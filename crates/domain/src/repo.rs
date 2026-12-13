@@ -15293,24 +15293,182 @@ pub mod server_samples {
     /// 延迟只取**在线采样**的 `AVG(latency_ms)`：离线样本带的是掉线前最后一帧，
     /// 算进去会给出一个已经过期的 RTT；`AVG` 自动跳过 NULL，因此旧 Agent /
     /// 探测失败不会被混成 0。`CAST(ROUND(...))` 与公开页的毫秒取整一致。
+    ///
+    /// 24h **优先读 5 分钟 rollup**（迁移 0082 的 `samples` /
+    /// `online_samples`）：`SUM(online_samples) / SUM(samples)` 与原始表逐条
+    /// 计数同口径，`latency_ms` 按 5m 桶的在线采样数加权后再四舍五入；整窗
+    /// 只读 288 个桶 / 台，不再扫 1440 条 1 分钟原始采样。
+    ///
+    /// 窗口起点对齐到 5 分钟桶（[`uptime_window_start`]）：rollup 行是该桶
+    /// 全部 1 分钟采样的汇总，只有把原始表也按同一个桶起点读，两条路径才
+    /// 能逐字段相等。代价是窗口起点最多提前 299 秒，与公开页
+    /// [`uptime_all`] 的 5 分钟边界口径一致。
+    ///
+    /// 回退：窗口内没有可用 rollup counts（升级首轮 / 旧行 `samples = 0`），
+    /// 或 rollup 从窗口中途才开始（只覆盖部分窗口）的服务器，逐台回退
+    /// `server_samples`；已有完整 rollup 的服务器不重扫。延迟加权假设
+    /// 「在线采样都有延迟值」（当前 Agent 的心跳语义）；旧 Agent 的部分在线
+    /// 采样没有延迟时，rollup 路径得到的是按在线采样数加权的近似值，计数 /
+    /// 可用率仍严格一致。
     pub async fn uptime_metrics(
         pool: &SqlitePool,
         now: i64,
     ) -> anyhow::Result<Vec<ServerUptimeMetrics>> {
-        Ok(sqlx::query_as::<_, ServerUptimeMetrics>(
+        uptime_metrics_filtered(pool, now, None).await
+    }
+
+    /// 同 [`uptime_metrics`]，但只统计 `server_ids` 里的服务器。
+    ///
+    /// `/me/node-status` 只关心当前用户可渲染节点涉及的服务器，传 `Some(&ids)`
+    /// 后连 rollup / 原始表都只扫这些服务器。`Some([])` 直接返回空数组，不回落
+    /// 到全站；`None` = 全站。
+    pub async fn uptime_metrics_filtered(
+        pool: &SqlitePool,
+        now: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerUptimeMetrics>> {
+        if server_ids.is_some_and(|ids| ids.is_empty()) {
+            return Ok(Vec::new());
+        }
+
+        let since = uptime_window_start(now);
+        let rollup_rows = rollup_uptime_metrics(pool, since, now, server_ids).await?;
+        if rollup_rows.is_empty() {
+            return raw_uptime_metrics(pool, since, now, server_ids).await;
+        }
+
+        let covered: std::collections::HashSet<String> = rollup_rows
+            .iter()
+            .map(|row| row.server_id.clone())
+            .collect();
+        // rollup 从窗口中途才开始 = 只覆盖部分窗口：该服务器回退原始表，
+        // 避免用半窗 counts 冒充 24h 可用率。
+        let mut fallback: Vec<String> = rollup_rows
+            .iter()
+            .filter(|row| row.first_ts > since)
+            .map(|row| row.server_id.clone())
+            .collect();
+        let mut rows: Vec<ServerUptimeMetrics> = rollup_rows
+            .into_iter()
+            .filter(|row| row.first_ts <= since)
+            .map(|row| ServerUptimeMetrics {
+                server_id: row.server_id,
+                samples: row.samples,
+                online_samples: row.online_samples,
+                latency_ms: row.latency_ms,
+            })
+            .collect();
+
+        let uncovered: Vec<String> = match server_ids {
+            Some(ids) => ids
+                .iter()
+                .filter(|id| !covered.contains(id.as_str()))
+                .cloned()
+                .collect(),
+            None => sqlx::query_scalar("SELECT id FROM servers ORDER BY id")
+                .fetch_all(pool)
+                .await?
+                .into_iter()
+                .filter(|id: &String| !covered.contains(id.as_str()))
+                .collect(),
+        };
+        fallback.extend(uncovered);
+        fallback.sort_unstable();
+        fallback.dedup();
+        if !fallback.is_empty() {
+            rows.extend(raw_uptime_metrics(pool, since, now, Some(&fallback)).await?);
+        }
+        rows.sort_by(|left, right| left.server_id.cmp(&right.server_id));
+        Ok(rows)
+    }
+
+    /// 「我的节点状态」24h 窗口起点：`now - 86400` 向下对齐到 5 分钟。
+    ///
+    /// rollup 桶宽是 300 秒，窗口边界必须与桶边界一致，否则同一个桶里
+    /// `since` 之前的采样会被 rollup 计入、被原始表排除，两条读路径的结果
+    /// 就不相等。
+    fn uptime_window_start(now: i64) -> i64 {
+        super::server_metrics::align_ts(now - 86_400, super::server_metrics::STEP_5M)
+    }
+
+    /// [`RollupUptimeRow`] 的查询结果（比公开模型多一个 `first_ts`）。
+    #[derive(sqlx::FromRow)]
+    struct RollupUptimeRow {
+        server_id: String,
+        samples: i64,
+        online_samples: i64,
+        latency_ms: Option<i64>,
+        /// 该服务器在窗口内的第一行 rollup 桶起点。
+        first_ts: i64,
+    }
+
+    /// `server_samples` 版本的 24h 采样汇总（rollup 缺失时的回退路径）。
+    async fn raw_uptime_metrics(
+        pool: &SqlitePool,
+        since: i64,
+        now: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerUptimeMetrics>> {
+        let mut builder = sqlx::QueryBuilder::new(
             "SELECT server_id,
                     COUNT(*) AS samples,
                     SUM(online) AS online_samples,
                     CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER)
                         AS latency_ms
-             FROM server_samples
-             WHERE ts >= ? AND ts <= ?
-             GROUP BY server_id",
-        )
-        .bind(now - 86_400)
-        .bind(now)
-        .fetch_all(pool)
-        .await?)
+               FROM server_samples
+              WHERE ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts <= ");
+        builder.push_bind(now);
+        if let Some(ids) = server_ids {
+            push_server_ids(&mut builder, ids);
+        }
+        builder.push(" GROUP BY server_id");
+        Ok(builder
+            .build_query_as::<ServerUptimeMetrics>()
+            .fetch_all(pool)
+            .await?)
+    }
+
+    /// `server_metric_rollups` 版本的 24h 采样汇总。
+    ///
+    /// 延迟按 5m 桶的 `online_samples` 加权（与 0083 的 60m 写入同一口径）；
+    /// 整窗没有非 NULL 延迟时保持 NULL，绝不写 0。只读
+    /// `step_secs = 300 AND samples > 0`，旧行 / 未回填行由调用方回退原始表。
+    async fn rollup_uptime_metrics(
+        pool: &SqlitePool,
+        since: i64,
+        now: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<RollupUptimeRow>> {
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT server_id,
+                    SUM(samples) AS samples,
+                    SUM(online_samples) AS online_samples,
+                    CAST(ROUND(
+                        CASE WHEN SUM(CASE WHEN latency_ms IS NOT NULL
+                                           THEN online_samples ELSE 0 END) > 0
+                             THEN SUM(latency_ms * online_samples)
+                                  / SUM(CASE WHEN latency_ms IS NOT NULL
+                                             THEN online_samples ELSE 0 END)
+                        END
+                    ) AS INTEGER) AS latency_ms,
+                    MIN(ts) AS first_ts
+               FROM server_metric_rollups
+              WHERE step_secs = 300 AND samples > 0 AND ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts <= ");
+        builder.push_bind(now);
+        if let Some(ids) = server_ids {
+            push_server_ids(&mut builder, ids);
+        }
+        builder.push(" GROUP BY server_id");
+        Ok(builder
+            .build_query_as::<RollupUptimeRow>()
+            .fetch_all(pool)
+            .await?)
     }
 
     /// `[since, until)` 内按小时聚合的在线比例，只返回有采样的 (server, 小时)。
@@ -16780,6 +16938,278 @@ pub mod server_samples {
                 .await
                 .unwrap();
             assert!(buckets.is_empty(), "空筛选 = 空结果，不回落全站");
+        }
+
+        /// 直接写一条带延迟的 1 分钟采样（`uptime_metrics` 测试用）。
+        async fn insert_latency_sample(
+            pool: &SqlitePool,
+            server_id: &str,
+            ts: i64,
+            online: bool,
+            latency_ms: Option<i64>,
+        ) {
+            sqlx::query(
+                "INSERT INTO server_samples
+                    (server_id, ts, sample_secs, online, latency_ms)
+                 VALUES (?, ?, 60, ?, ?)
+                 ON CONFLICT(server_id, ts) DO UPDATE SET
+                    online = excluded.online,
+                    latency_ms = excluded.latency_ms",
+            )
+            .bind(server_id)
+            .bind(ts)
+            .bind(i64::from(online))
+            .bind(latency_ms)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        /// 「我的节点状态」的 24h 指标优先读 5 分钟 rollup：计数 / 可用率 /
+        /// 在线延迟都与原始表一致；没有 rollup 时回退原始表，空筛选不查库。
+        #[tokio::test]
+        async fn uptime_metrics_prefers_rollup_and_matches_raw() {
+            let (pool, server_id) = setup().await;
+            let base = 1_800_000_000_i64; // 可被 300 整除
+            let now = base + 3_600;
+            for (offset, online, latency) in [
+                (0_i64, true, Some(30_i64)),
+                (60, true, Some(50)),
+                (120, true, Some(70)),
+                // 在线但探测失败：延迟 NULL，仍进入 online_samples 分母。
+                (300, true, None),
+                (360, false, Some(999)),
+                (600, true, Some(100)),
+            ] {
+                insert_latency_sample(&pool, &server_id, base + offset, online, latency).await;
+            }
+
+            let raw = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(raw.len(), 1, "{raw:?}");
+            assert_eq!(raw[0].samples, 6);
+            assert_eq!(raw[0].online_samples, 5);
+            assert_eq!(raw[0].latency_ms, Some(63), "在线采样平均 62.5 → 63");
+
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let rolled = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(rolled, raw, "rollup 的计数 / 延迟必须与原始表一致");
+
+            let only = vec![server_id.clone()];
+            assert_eq!(
+                uptime_metrics_filtered(&pool, now, Some(&only))
+                    .await
+                    .unwrap(),
+                raw,
+                "带服务器筛选时结果不变"
+            );
+
+            let empty: &[String] = &[];
+            assert!(
+                uptime_metrics_filtered(&pool, now, Some(empty))
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                "空筛选 = 空结果，不能回落全站"
+            );
+            assert!(
+                uptime_metrics(&pool, 0).await.unwrap().is_empty(),
+                "窗口内没有采样时返回空数组"
+            );
+        }
+
+        /// 24h 窗口起点按 5 分钟桶对齐：rollup 是整桶汇总，只有原始表也从
+        /// 同一个桶起点读，边界处的采样才不会一边计入、一边排除。
+        /// rollup 从窗口中途才开始（只覆盖部分窗口）时必须回退该服务器。
+        #[tokio::test]
+        async fn uptime_metrics_aligns_the_window_and_falls_back_for_partial_rollup() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_123_i64; // 不对齐 5 分钟
+            let since = (now - 86_400) - (now - 86_400).rem_euclid(300);
+            assert!(since < now - 86_400, "窗口起点向下对齐到 5 分钟桶");
+
+            // 窗口前 60 秒的采样不能计入；窗口内跨 3 个 5m 桶。
+            for (offset, online, latency) in [
+                (-60_i64, true, Some(7_i64)),
+                (0, true, Some(10)),
+                (300, false, None),
+                (600, true, Some(30)),
+                (900, true, Some(50)),
+            ] {
+                insert_latency_sample(&pool, &server_id, since + offset, online, latency).await;
+            }
+
+            let raw = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(raw.len(), 1, "{raw:?}");
+            assert_eq!(raw[0].samples, 4, "窗口前的采样不能计入");
+            assert_eq!(raw[0].online_samples, 3);
+            assert_eq!(raw[0].latency_ms, Some(30));
+
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let rolled = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(rolled, raw, "对齐窗口后 rollup 必须与原始表一致");
+
+            // 删掉窗口首个 5m 桶的 rollup：first_ts 晚于 since，必须整台回退
+            // 原始表，不能用剩余 3 个桶冒充整窗。
+            sqlx::query(
+                "DELETE FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(since)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let partial = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(partial, raw, "部分窗口 rollup 必须回退原始表");
+        }
+
+        /// rollup 只覆盖一部分服务器时逐台回退：有 counts 的继续读 rollup，
+        /// 没有 counts（升级首轮 / 旧行 `samples = 0`）的只回退自己。
+        #[tokio::test]
+        async fn uptime_metrics_falls_back_per_server_without_rollup() {
+            let (pool, first) = setup().await;
+            let (second, _) = servers::create(&pool, "日本-01", "10.0.0.2", "external")
+                .await
+                .unwrap();
+            let second_id = second.id.clone();
+            let now = 1_800_000_000_i64;
+            for (server, ts, online, latency) in [
+                (&first, now - 600, true, Some(10_i64)),
+                (&first, now - 540, false, Some(20)),
+                (&second_id, now - 600, true, Some(30)),
+                (&second_id, now - 540, true, Some(50)),
+            ] {
+                insert_latency_sample(&pool, server, ts, online, latency).await;
+            }
+            // 两台各补一条不同时间的采样，避免同一主键互相覆盖。
+            insert_latency_sample(&pool, &first, now - 60, true, Some(40)).await;
+            insert_latency_sample(&pool, &second_id, now - 60, true, Some(70)).await;
+
+            let raw = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(raw.len(), 2, "{raw:?}");
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+
+            // 删掉第二台的 rollup：第一台读 rollup，第二台回退原始表。
+            sqlx::query("DELETE FROM server_metric_rollups WHERE server_id = ?")
+                .bind(&second_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let partial = uptime_metrics(&pool, now).await.unwrap();
+            assert_eq!(partial, raw, "逐台回退必须与原始表一致：{partial:?}");
+
+            let only_second = vec![second_id.clone()];
+            assert_eq!(
+                uptime_metrics_filtered(&pool, now, Some(&only_second))
+                    .await
+                    .unwrap(),
+                raw.into_iter()
+                    .filter(|row| row.server_id == second_id)
+                    .collect::<Vec<_>>(),
+                "筛选后只回退选中的服务器"
+            );
+        }
+
+        /// 200 台 × 24h 的 `/me/node-status` 指标基准：原始 1 分钟表 vs
+        /// 5 分钟 rollup。默认 `#[ignore]`，手动运行：
+        ///
+        /// ```text
+        /// PIERWAVE_BENCH_SERVERS=200 cargo test -p pierwave-domain \
+        ///   node_status_uptime_rollup_benchmark -- --ignored --nocapture
+        /// ```
+        #[ignore = "manual benchmark; run with --ignored --nocapture"]
+        #[tokio::test]
+        async fn node_status_uptime_rollup_benchmark() {
+            use std::time::{Duration, Instant};
+
+            let servers_count: i64 = std::env::var("PIERWAVE_BENCH_SERVERS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(200);
+            let path = std::env::temp_dir().join(format!(
+                "pierwave-node-status-bench-{}-{servers_count}.db",
+                std::process::id()
+            ));
+            let url = format!("sqlite://{}?mode=rwc", path.display());
+            let db = Db::connect(&url).await.unwrap();
+            db.migrate().await.unwrap();
+            for index in 0..servers_count {
+                servers::create(
+                    &db.pool,
+                    &format!("node-status-bench-{index:04}"),
+                    &format!(
+                        "10.{}.{}.{}",
+                        index / 65_536,
+                        (index / 256) % 256,
+                        index % 256
+                    ),
+                    "external",
+                )
+                .await
+                .unwrap();
+            }
+
+            // now 对齐到 5 分钟；24h = 1440 条 / 台，每 13 条 1 条离线。
+            let now = 1_800_000_000_i64;
+            assert_eq!(now % 300, 0);
+            let since = now - 86_400;
+            sqlx::query(
+                "WITH RECURSIVE nums(n) AS (
+                     SELECT 0 UNION ALL SELECT n + 1 FROM nums WHERE n < 1439
+                 )
+                 INSERT INTO server_samples
+                     (server_id, ts, sample_secs, online, latency_ms)
+                 SELECT s.id, ? + n * 60, 60,
+                        CASE WHEN (n + s.rowid) % 13 = 0 THEN 0 ELSE 1 END,
+                        CASE WHEN (n + s.rowid) % 13 = 0 THEN NULL
+                             ELSE 40 + (n % 50) END
+                   FROM servers s CROSS JOIN nums",
+            )
+            .bind(since)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+            async fn timed<F, T>(future: F) -> (T, Duration)
+            where
+                F: std::future::Future<Output = T>,
+            {
+                let start = Instant::now();
+                let value = future.await;
+                (value, start.elapsed())
+            }
+
+            let (raw, raw_dur) =
+                timed(async { uptime_metrics(&db.pool, now).await.unwrap() }).await;
+            assert_eq!(raw.len() as i64, servers_count);
+
+            let rollup_start = Instant::now();
+            server_metrics::rollup_round(&db.pool, now).await.unwrap();
+            let rollup_dur = rollup_start.elapsed();
+
+            let (rolled, rolled_dur) =
+                timed(async { uptime_metrics(&db.pool, now).await.unwrap() }).await;
+            assert_eq!(rolled, raw, "node-status 的 rollup 结果必须与原始表一致");
+
+            let speedup = raw_dur.as_secs_f64() / rolled_dur.as_secs_f64();
+            println!(
+                "[node-status-bench] servers={servers_count} samples={} \
+                 rollup_round={rollup_dur:?}",
+                servers_count * 1440
+            );
+            println!(
+                "[node-status-bench] uptime_metrics: raw={raw_dur:?} rollup={rolled_dur:?} \
+                 speedup={speedup:.1}x"
+            );
+            assert!(
+                rolled_dur < raw_dur,
+                "rollup 必须快于原始表：raw={raw_dur:?} rollup={rolled_dur:?}"
+            );
+
+            drop(db);
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+            }
         }
 
         /// 健康查询必须走索引，不能全表扫描：未筛选走 `idx_server_samples_ts`，

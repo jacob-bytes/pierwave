@@ -16,6 +16,7 @@ use pierwave_domain::{password, repo, user_agent as ua};
 
 use crate::auth::{clear_cookie, session_cookie, CurrentUser, SESSION_COOKIE};
 use crate::error::{AppError, AppResult};
+use crate::login_audit::RateLimitedAudit;
 use crate::state::AppState;
 use crate::throttle::{Key, LockoutScope, ThrottleKey};
 
@@ -503,7 +504,21 @@ pub async fn login(
     // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
     // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
     if let Err(retry_after) = state.login_throttle.reserve(&key, lockout_scope) {
-        audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
+        // 429 是攻击者唯一能无限触发的分支：同一 `(username, ip_key)` 的
+        // `rate_limited` 审计 5 分钟内只写第一行，后续只计数。正常失败
+        // （bad_password / unknown_user / disabled）不受影响，仍逐条记录。
+        match state.login_audit.record_rate_limited(username, ip_key) {
+            RateLimitedAudit::Record => {
+                audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
+            }
+            RateLimitedAudit::Suppressed { attempts } => {
+                tracing::debug!(
+                    username,
+                    attempts,
+                    "限流登录审计已去重（5 分钟窗口内只写第一行）"
+                );
+            }
+        }
         maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
         return Err(AppError::TooManyAttempts(retry_after));
     }
@@ -923,7 +938,8 @@ mod tests {
         );
         assert_eq!(limited, attempts - unauthorized);
 
-        // 审计：每个请求恰好一条，失败 5 条 bad_password，其余 rate_limited。
+        // 审计：失败仍逐条记录（bad_password），限流按 5 分钟窗口去重，
+        // 所以所有 429 只会留下第一条 rate_limited。
         let page = repo::audit::page(
             &state.db.pool,
             &repo::audit::Filter {
@@ -935,7 +951,6 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(page.items.len(), attempts, "每个请求必须恰好一条审计");
         let mut bad_password = 0usize;
         let mut rate_limited = 0usize;
         for item in &page.items {
@@ -950,8 +965,141 @@ mod tests {
                 other => panic!("意外的登录失败分类：{other}"),
             }
         }
-        assert_eq!(bad_password, unauthorized);
-        assert_eq!(rate_limited, limited);
+        assert_eq!(bad_password, unauthorized, "密码错误必须逐条记录");
+        assert_eq!(
+            rate_limited,
+            usize::from(limited > 0),
+            "同一 (username, ip) 的 429 审计在 5 分钟窗口内只写一条"
+        );
+        assert_eq!(
+            page.items.len(),
+            bad_password + rate_limited,
+            "除第一条 rate_limited 外，其余 429 不应写审计"
+        );
+    }
+
+    /// 同一 `(username, ip)` 被锁后持续打 429：审计只在窗口内写第一行，
+    /// 攻击者无法再靠重试放大审计表。
+    #[tokio::test]
+    async fn rate_limited_audit_is_deduped_after_the_first_row() {
+        let (app, state) = setup().await;
+        let ip = "203.0.113.160";
+
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        for _ in 0..20 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        }
+
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        let reasons: Vec<&str> = page
+            .items
+            .iter()
+            .map(|item| {
+                item.detail
+                    .as_ref()
+                    .and_then(|detail| detail["reason"].as_str())
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| **reason == "bad_password")
+                .count(),
+            5,
+            "密码错误必须逐条记录：{reasons:?}"
+        );
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| **reason == "rate_limited")
+                .count(),
+            1,
+            "20 次 429 只能写一条限流审计：{reasons:?}"
+        );
+        assert_eq!(page.items.len(), 6, "{reasons:?}");
+
+        let limited = page
+            .items
+            .iter()
+            .find(|item| {
+                item.detail
+                    .as_ref()
+                    .and_then(|detail| detail["reason"].as_str())
+                    == Some("rate_limited")
+            })
+            .unwrap();
+        let detail = limited.detail.as_ref().unwrap();
+        assert_eq!(detail["username"], "admin");
+        assert_eq!(detail["ip"], ip);
+        assert!(
+            !detail.to_string().contains("wrong-password"),
+            "审计不能记录密码：{detail}"
+        );
+    }
+
+    /// 去重按 `(username, ip_key)` 分桶：换了 IP 就是新的窗口；同时
+    /// `bad_password` 不受去重影响，每次失败都要留下证据。
+    #[tokio::test]
+    async fn rate_limited_dedupe_is_per_key_and_keeps_every_bad_password() {
+        let (app, state) = setup().await;
+        let locked_ips = ["203.0.113.171", "203.0.113.172"];
+
+        for ip in locked_ips {
+            for _ in 0..5 {
+                let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED);
+            }
+            // 第一个 IP 的 429 写一行；同 IP 后续 429 全部去重。
+            for _ in 0..3 {
+                let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+                assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+            }
+        }
+
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        let mut bad_password = 0usize;
+        let mut rate_limited = 0usize;
+        for item in &page.items {
+            match item
+                .detail
+                .as_ref()
+                .and_then(|detail| detail["reason"].as_str())
+            {
+                Some("bad_password") => bad_password += 1,
+                Some("rate_limited") => rate_limited += 1,
+                other => panic!("意外的登录失败分类：{other:?}"),
+            }
+        }
+        assert_eq!(bad_password, 10, "每次密码错误都要单独记录");
+        assert_eq!(
+            rate_limited, 2,
+            "两个 (username, ip) 键各自写第一条，不能共用一个窗口"
+        );
     }
 
     /// 唯一管理员不能被分布式失败锁在门外：账号级跨 IP 桶不参与，

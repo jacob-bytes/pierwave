@@ -408,3 +408,84 @@ grows with history — about 0.9 s at 200 servers) now runs in a background task
 spawned by `startup::spawn_traffic_rollup_check`; `axum::serve` no longer waits
 for it, failures only `warn`, and the next start retries idempotently. Tests
 cover non-blocking spawn, swallowed failures and a real empty-database check.
+
+## P8：`/me/node-status` 24h 指标改读 5 分钟 rollup（2026-12）
+
+**问题**：`GET /api/v1/me/node-status` 每次请求都调用
+`repo::server_samples::uptime_metrics`，对**全舰队** `server_samples` 做
+`WHERE ts >= now - 86400 GROUP BY server_id`。700 台服务器约 70 万条 1 分钟
+采样，单次约 700 ms；用户看到的只是自己的几个节点，却要等全站聚合。
+
+**改动**：
+
+- `uptime_metrics` 增加 `server_ids` 筛选并**优先读 5 分钟 rollup**
+  （迁移 0082 的 `samples` / `online_samples`）：
+  `SUM(online_samples) / SUM(samples)` 与原始表逐条计数同口径；
+  `latency_ms` 用 5m 桶的在线采样数加权后 `ROUND`，与原始
+  `AVG(CASE WHEN online = 1 THEN latency_ms END)` 在「在线采样都有延迟值」
+  时一致。
+- 某台服务器整窗没有可用 rollup counts（升级首轮 / 回填未完成 /
+  旧行 `samples = 0`）时**只回退这一台**到 `server_samples`，已有 rollup 的
+  服务器不重扫；`Some([])` 直接返回空结果，不回落全站。
+- `routes/me.rs` 只把当前用户可渲染节点涉及的 `server_id`（排序去重）传给
+  仓储：查询量从「全舰队」降到「这个用户的节点所在服务器」。响应字段
+  （`node_id` / `node_name` / `server_name` / `online` / `latency_ms` /
+  `uptime_24h` / `last_seen_at` / `has_data`）与前端契约一个都没变。
+- 精度：24h 窗口起点对齐到 5 分钟桶（最多比 `now - 86400` 提前 299 秒，
+  与公开页 5 分钟边界口径一致），原始表与 rollup 读同一批采样，因此可用率、
+  `samples` / `online_samples` 计数、5 分钟 / 小时时间桶严格一致。rollup 从
+  窗口中途才开始（只覆盖部分窗口）的服务器整台回退原始表，不用半窗 counts
+  冒充 24h。延迟是 5m 桶均值的在线采样数加权；若旧 Agent 存在「在线但没有
+  延迟值」的采样，rollup 路径得到近似值（原始路径只对非 NULL 延迟求平均）。
+  rollup 尾部最多落后一个调度周期（默认 5 分钟）。
+- `/me/summary` **没有** 24h 全表聚合：它只读今日 / 本月
+  `traffic_daily` 汇总、套餐 / 授权节点与服务器名，不扫 `server_samples`，
+  本轮不需要改动。
+
+**debug 基准**（临时 SQLite 文件库，200 台 × 24h × 1440 = 28.8 万条 1 分钟
+采样，每 13 条 1 条离线；`uptime_metrics` 全舰队口径）：
+
+| 查询 | 原始表 | 5m rollup | 加速 |
+|---|---:|---:|---:|
+| `uptime_metrics`（24h） | 276.2 ms | **63.6 ms** | 4.3× |
+
+基准测试内直接断言 rollup 结果与原始表逐行相等且更快，并打印读数：
+
+```bash
+PIERWAVE_BENCH_SERVERS=200 CARGO_HOME=$PWD/.cargo-home \
+  cargo test -p pierwave-domain --lib \
+  node_status_uptime_rollup_benchmark -- --ignored --nocapture
+```
+
+生产请求还会按用户节点服务器过滤，实际扫描量小于上表；回填 / 稳态 rollup
+成本不变（仍是每 5 分钟一轮的尾部重算）。
+
+English: `GET /api/v1/me/node-status` used to call
+`repo::server_samples::uptime_metrics`, a 24-hour `GROUP BY server_id` over the
+whole fleet's `server_samples` on every request (about 700 ms at 700 servers /
+700k one-minute rows) even though the caller only renders a handful of nodes.
+`uptime_metrics` now accepts a `server_ids` filter and reads five-minute rollups
+first: `SUM(online_samples) / SUM(samples)` is identical to raw row counting, and
+`latency_ms` is the online-sample-weighted mean of the 5-minute bucket latency,
+rounded like the raw `AVG(CASE WHEN online = 1 THEN latency_ms END)` (exact when
+every online sample carries a latency; a slight approximation if a legacy agent
+has online samples with NULL latency). A server with no usable rollup counts in
+the window (first upgrade round, unfinished backfill, legacy `samples = 0`) falls
+back to `server_samples` for that server only; `Some([])` returns an empty result
+instead of falling back to the whole fleet. `routes/me.rs` passes only the
+sorted, de-duplicated server ids of the current user's renderable nodes, so the
+query footprint drops from fleet-wide to this user's servers. The response
+contract (`node_id`, `node_name`, `server_name`, `online`, `latency_ms`,
+`uptime_24h`, `last_seen_at`, `has_data`) is unchanged. The 24-hour window
+start is aligned down to a five-minute bucket (at most 299 seconds earlier than
+`now - 86400`, matching the public page's five-minute boundary semantics), so
+the raw and rollup paths read the same samples and availability, sample counts
+and five-minute / hourly buckets match exactly. A server whose rollup only
+starts mid-window falls back to the raw table entirely instead of reporting a
+partial window as 24 hours. Latency is the online-sample-weighted 5-minute
+bucket mean (a slight approximation if a legacy agent has online samples with
+NULL latency, which the raw path excludes). Rollup data lags the raw tail by at
+most one scheduler round (five minutes by default). Debug benchmark (200 servers
+× 24h = 288k samples): 276.2 ms raw → 63.6 ms rollup (4.3×), with the test
+asserting row-for-row equality and a faster loop. `/me/summary` has no 24-hour
+full-table aggregation, so it needs no change.

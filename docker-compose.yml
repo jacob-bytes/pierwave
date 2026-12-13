@@ -3,25 +3,62 @@
 #   cp .env.example .env   # 填 PIERWAVE_ADMIN_PASSWORD
 #   docker compose up -d
 #
+# 默认只把 8787 发布到宿主机回环地址（127.0.0.1）。公网访问请用 nginx / Caddy
+# 终止 TLS 后反代到 127.0.0.1:8787，不要把端口直接改成 0.0.0.0。
+# 反代与 HTTPS 要点见 docs/DEPLOY.md 的「Docker / 反代与 HTTPS」。
+#
 # 注意：Agent 不在这里 —— 它要跑在每台被控服务器上，见 README 的安装章节。
 
 services:
+  # 一次性初始化：bind mount 的 ./data 在全新机器上通常由 Docker 以 root 创建，
+  # 直接以非 root 启动会写不了 SQLite。这里先把它交给运行用户再退出。
+  # 只在 compose 里存在；`docker run` 用镜像默认的 /data（属主已是 1000）。
+  prepare-data:
+    build: .
+    image: pierwave:latest
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /data
+        chown -R "${PIERWAVE_UID:-1000}:${PIERWAVE_GID:-1000}" /data
+    volumes:
+      - ./data:/data
+    restart: "no"
+
   pierwave:
     build: .
     image: pierwave:latest
     container_name: pierwave
     restart: unless-stopped
+    depends_on:
+      prepare-data:
+        condition: service_completed_successfully
+    # 与镜像内用户一致（uid/gid 1000）；宿主机普通用户不是 1000 时，用
+    #   PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g) docker compose up -d
+    # prepare-data 会按同一组变量 chown，不需要手动处理 ./data。
+    user: "${PIERWAVE_UID:-1000}:${PIERWAVE_GID:-1000}"
     ports:
-      - "8787:8787"
+      # 只发布到回环：HTTPS / 鉴权边界交给同机反向代理。
+      - "127.0.0.1:8787:8787"
     volumes:
-      # 数据库与 Agent 发布缓存都在这里，删容器不丢数据
+      # 数据库、secret.key 与 Agent 发布缓存都在这里，删容器不丢数据。
       - ./data:/data
     environment:
       # 首次启动用它初始化管理员；不设则随机生成并打印在日志里
       PIERWAVE_ADMIN_PASSWORD: ${PIERWAVE_ADMIN_PASSWORD:?请在 .env 里设置 PIERWAVE_ADMIN_PASSWORD}
+      # 反代跑在宿主机上时，容器看到的客户端来源是 Docker 网桥网关，不是 127.0.0.1。
+      # 需要按真实 IP 做登录限流/审计时，在 .env 里设置并取消下一行注释：
+      #   PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
+      # PIERWAVE_TRUSTED_PROXIES: ${PIERWAVE_TRUSTED_PROXIES}
+    # 主控只用非特权端口 8787，不需要任何 capability。
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/v1/health"]
       interval: 30s
-      timeout: 3s
+      timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 20s

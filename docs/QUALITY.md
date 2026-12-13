@@ -7,7 +7,7 @@
 |---|---|
 | `scripts/flaky-baseline.sh` | 同一份代码连跑 N 次测试，暴露偶发失败 |
 | `.github/workflows/ci.yml` | Rust / web / 依赖扫描拆成并行 job（flaky 基线不在 CI 里跑） |
-| `scripts/audit.sh` | Rust `cargo audit` + 前端 `npm audit`，默认只观察 |
+| `scripts/audit.sh` | Rust `cargo audit` + 前端 `npm audit`；CI 以阻塞模式调用 |
 | `scripts/verify-backup.sh` | 真实 HTTP 导出/导入（加密 + 明文），断言关键数据一致 |
 | `scripts/verify-upgrade.sh` | v0.15.0 建库 → HEAD 打开同一个库，断言迁移、数据与旧备份恢复 |
 
@@ -98,6 +98,16 @@ CI 里**没有** flaky job（避免拖慢 push/PR）；需要时按上面的命�
 `.cargo-home/bin/cargo-audit`，安装前先 `--version` 验活；热缓存轮次这项从
 175s 降到几秒，而且它已经不在 `check` 的关键路径上。
 
+> 2026-12 追加两个与 `check` 并行的交付 job：`musl` 编译 x86_64 musl 后**实际执行**
+> `--version` 并起一次最小主控；`docker` 构建镜像并用真实 compose 起栈，断言
+> `/api/v1/health`、SPA、`./data` 里的 SQLite、进程不是 root。它们不进 `check` 的
+> 关键路径，慢或失败不会拖延 Rust 测试反馈。
+
+**工具链固定**：Rust 版本在 CI 与 Docker 中固定为 `1.98.1`；本地使用已安装的 stable，不强制下载工具链（沙箱环境无法写 `~/.rustup`）。
+前端 Node 固定在 `setup-node` 的 `22` 大版本，包管理器是 **npm**
+（`web/package-lock.json` + `npm ci`），仓库没有 pnpm，因此不需要额外固定 pnpm；
+npm 随 Node 22 分发，升级 Node 时连 lockfile 一起评估。
+
 > 为什么 `check` job 不改名：分支保护按 job 名匹配 required check，改名会让 PR
 > 一直等一个永远不会出现的检查。名字里的 `web build` 现在由 `web` job 承担，
 > 这只是历史名称，不代表检查项缺失。
@@ -122,27 +132,31 @@ CI 里是独立的 `audit` job（与 `check` / `web` / `e2e` 并行，见第 2 �
 - **前端**：在 `web/` 下执行 `npm audit --audit-level=high`，缓存走仓库内的
   `NPM_CONFIG_CACHE`（`.npm-cache`）。
 
-**默认不阻塞**：发现漏洞也以 0 退出，但会把摘要写进 job summary，并把每条发现
-打成 annotation（非阻塞轮次用 warning）。需要阻塞时二选一：
+**默认阻塞**：`scripts/audit.sh` 与 CI 的 `audit` job 都默认 `AUDIT_BLOCKING=1`，
+发现达到阈值的漏洞或扫描器失败就让 `audit` job 红；脚本仍然会先把完整摘要写进 job
+summary、把每条发现打成 annotation，再按退出码决定 job 成败。需要临时只观察时：
 
-- 手动触发 CI（Actions → CI → Run workflow）勾选 `audit_blocking`；
-- 本地 `AUDIT_BLOCKING=1 ./scripts/audit.sh`。
+- 手动触发 CI（Actions → CI → Run workflow）**取消勾选** `audit_blocking`，即 `AUDIT_BLOCKING=0`；
+- 本地 `AUDIT_BLOCKING=0 ./scripts/audit.sh`。
 
-阻塞阈值与工具语义一致：Rust 任意漏洞 + npm `critical` / `high`。
+阻塞阈值与工具语义一致：Rust 任意漏洞 + npm `critical` / `high`。**注意**：启用默认阻塞后，
+下面「当前发现」里的 2 个 Rust moderate 会让 `audit` job 直接变红，直到升级依赖或
+走明确的安全豁免流程；这是 fail-closed 的预期结果，不是新的 flaky。
 
 ```bash
-./scripts/audit.sh                       # Rust + 前端，非阻塞
+./scripts/audit.sh                       # 默认阻塞：达到阈值退出码非零
+AUDIT_BLOCKING=0 ./scripts/audit.sh      # 显式只观察
 RUST=0 ./scripts/audit.sh                # 只跑前端
 NPM=0 ./scripts/audit.sh                 # 只跑 Rust
-AUDIT_BLOCKING=1 ./scripts/audit.sh      # 达到阈值时退出码非零
 AUDIT_SUMMARY=/tmp/audit.md ./scripts/audit.sh
 RUSTSEC_DB=/path/to/advisory-db ./scripts/audit.sh   # GitHub 不可达时用本地 RustSec 库
 ```
 
 > 为什么不用 `rustsec/audit-check`：它把「安装 + 运行 + 注解」打包成一个 action，
-> 但我们要自己控制「默认不阻塞 / 阻塞开关 / job summary / 阈值」，用
-> `cargo install` 后调脚本更直接，也不需要额外信任一个第三方 action。
-> cargo-audit 安装失败时只记 scanner error：非阻塞轮次不红，阻塞模式再失败。
+> 但我们要自己控制「阻塞开关 / job summary / 阈值」，用 `cargo install` 后调脚本更直接，
+> 也不需要额外信任一个第三方 action。
+> cargo-audit 安装失败时记 scanner error：默认阻塞会变红；只有显式
+> `AUDIT_BLOCKING=0` 的观察轮次才保持绿色。
 
 当前发现（2026-11-19，HEAD `e0ed3f7`；前端数据来自
 `npm audit --audit-level=high --json` 实测）：
@@ -183,8 +197,9 @@ npm 当前 4 个 moderate 是**同一条链**（`shadcn` CLI 的 AST 工具链�
 - **影响面**：这些包只在构建/代码生成期使用（`shadcn` CLI 的 `ts-morph` 解析、
   `minimatch` glob 匹配；`shadcn/tailwind.css` 只在构建期被 Tailwind/Vite 处理），
   不进入 SPA 的运行时 JS 逻辑，也不出现在 `web/dist` 的 JS 产物里。
-- **跟踪方式**：`scripts/audit.sh` 里的 `npm audit` 保持**非阻塞**，每次 CI 的
-  `audit` job 写 job summary + annotation；达到 `critical` / `high` 才会在阻塞模式下变红。
+- **跟踪方式**：`scripts/audit.sh` 的 npm 扫描默认阻塞；`critical` / `high` 会让
+  `audit` job 变红，moderate 只写 job summary + annotation。需要临时观察时手动触发 CI
+  并取消勾选 `audit_blocking`（或本地设 `AUDIT_BLOCKING=0`）。
 - **升级触发条件**：等上游发布修复版——`ts-morph > 27.0.2`（或
   `@ts-morph/common > 0.29.0` 带 `minimatch >= 11.0.1`）进入 `shadcn` 的正式依赖；
   届时升 `web/package.json` 的 `shadcn`，再跑 `npm audit`、`npm test`、`npm run build`。
@@ -317,7 +332,7 @@ in `scripts/`; the CI change is `.github/workflows/ci.yml`.
 |---|---|
 | `scripts/flaky-baseline.sh` | Run the test suite N times on identical code to expose flakes |
 | `.github/workflows/ci.yml` | Rust, web and dependency audit run as parallel jobs (the flaky baseline is local-only) |
-| `scripts/audit.sh` | `cargo audit` + `npm audit`, non-blocking by default |
+| `scripts/audit.sh` | `cargo audit` + `npm audit`; CI calls it in blocking mode |
 | `scripts/verify-backup.sh` | Export/import (encrypted + plaintext) through the real HTTP API and assert the data survives |
 | `scripts/verify-upgrade.sh` | Build a DB with v0.15.0, open it with HEAD, assert migrations, data and legacy-backup restore |
 
@@ -413,6 +428,17 @@ The `audit` job now caches just `.cargo-home/bin/cargo-audit` under a fixed key 
 with `--version` before use); on a warm cache that step drops to seconds and is no longer on
 the `check` critical path.
 
+> December 2026 added two delivery jobs that run in parallel with `check`: `musl` builds the
+> x86_64 musl binary and **actually runs** `--version` plus a minimal master startup, while
+> `docker` builds the image and starts a real compose stack, asserting `/api/v1/health`, the
+> SPA, a SQLite file in `./data` and a non-root process. Neither is on the `check` critical
+> path.
+
+**Pinned toolchain**: Rust is pinned to `1.98.1` in CI and the Docker builder; local builds use the installed stable and do not force a toolchain download. The frontend
+stays on the Node 22 major line from `setup-node`. The package manager is **npm**
+(`web/package-lock.json` + `npm ci`); the repo does not use pnpm, so there is no pnpm version
+to pin, and npm ships with Node 22.
+
 > Why the `check` job keeps its name: branch protection matches required checks by job name,
 > so renaming it would leave PRs waiting for a check that never reports. Its old `web build`
 > suffix is a historical label; the web job now performs that work.
@@ -437,28 +463,34 @@ section 2):
 - **Frontend**: `npm audit --audit-level=high` inside `web/`, with `NPM_CONFIG_CACHE`
   pointing at the repo-local `.npm-cache`.
 
-**Non-blocking by default**: findings still exit 0, but the summary is written to the job
-summary and every finding becomes an annotation (warning in the observation round). To block:
+**Blocking by default**: `scripts/audit.sh` and the CI `audit` job both default to
+`AUDIT_BLOCKING=1`, so findings at or above the threshold — or a scanner failure — fail the
+job. The script still writes the full summary to the job summary and turns every finding into
+an annotation first, then the exit code decides the job. To observe only, temporarily:
 
-- trigger the workflow manually (Actions → CI → Run workflow) and tick `audit_blocking`;
-- or run `AUDIT_BLOCKING=1 ./scripts/audit.sh` locally.
+- trigger the workflow manually (Actions → CI → Run workflow) and **untick** `audit_blocking`
+  (`AUDIT_BLOCKING=0`);
+- locally run `AUDIT_BLOCKING=0 ./scripts/audit.sh`.
 
 Blocking threshold matches the tools: any Rust advisory plus npm `critical` / `high`.
+**Note:** with blocking enabled, the 2 Rust moderate advisories listed below will turn the
+`audit` job red until the dependencies are upgraded or an explicit security-exemption process
+is followed. That is the intended fail-closed behavior, not a new flaky test.
 
 ```bash
-./scripts/audit.sh                       # Rust + frontend, non-blocking
+./scripts/audit.sh                       # default: blocking, non-zero at the threshold
+AUDIT_BLOCKING=0 ./scripts/audit.sh      # explicitly observe-only
 RUST=0 ./scripts/audit.sh                # frontend only
 NPM=0 ./scripts/audit.sh                 # Rust only
-AUDIT_BLOCKING=1 ./scripts/audit.sh      # non-zero exit at the threshold
 AUDIT_SUMMARY=/tmp/audit.md ./scripts/audit.sh
 RUSTSEC_DB=/path/to/advisory-db ./scripts/audit.sh   # local RustSec DB when GitHub is unreachable
 ```
 
 > Why not `rustsec/audit-check`: the action bundles install + run + annotations, but we need
-> our own non-blocking switch, job summary and threshold. Installing with cargo and calling
-> our script gives that control without trusting an extra third-party action. A failed
-> install is recorded as a scanner error: the observation round stays green, blocking mode
-> fails.
+> our own blocking switch, job summary and threshold. Installing with cargo and calling our
+> script gives that control without trusting an extra third-party action. A failed install is
+> recorded as a scanner error: the default blocking mode fails; only an explicit
+> `AUDIT_BLOCKING=0` observation run stays green.
 
 Current findings (2026-11-19, HEAD `e0ed3f7`; the npm numbers are a fresh
 `npm audit --audit-level=high --json` run):
@@ -501,9 +533,10 @@ The 4 npm moderates are one chain (the `shadcn` CLI AST tooling):
   `minimatch` glob matching; `shadcn/tailwind.css` is only processed by Tailwind/Vite at
   build time). It is not part of the SPA's runtime JS and does not appear in the `web/dist`
   JS output.
-- **Tracking**: the `npm audit` inside `scripts/audit.sh` stays **non-blocking**; every CI
-  `audit` job writes the summary plus annotations, and only `critical` / `high` can fail the
-  opt-in blocking mode.
+- **Tracking**: the npm scan in `scripts/audit.sh` now defaults to blocking; `critical` /
+  `high` fail the `audit` job while moderate findings only produce the summary plus
+  annotations. To observe temporarily, trigger CI manually and untick `audit_blocking` (or set
+  `AUDIT_BLOCKING=0` locally).
 - **Upgrade trigger**: when upstream ships the fix — `ts-morph > 27.0.2` (or
   `@ts-morph/common > 0.29.0` with `minimatch >= 11.0.1`) in `shadcn`'s stable dependency
   set. Then bump `shadcn` in `web/package.json` and run `npm audit`, `npm test`,
@@ -582,3 +615,9 @@ startup-to-healthy 0.9s, legacy restore pending 565248 B, `PASS`.
    Sessions come back as of the backup moment, so clients must log in again; the script logs
    in again after the restore. Restoring an older backup also runs migrations forward at
    startup, which the upgrade-path check covers.
+
+## 依赖审计例外 / Audit exceptions
+
+`.cargo/audit.toml` 只豁免 4 个当前无可升级修复的告警（libsqlite3-sys bundled SQLite、rsa Marvin、curve25519-dalek AVX-512、url blob origin）。新增告警仍会让 CI 失败；每次升级依赖后应先删除已修复的例外。
+
+`.cargo/audit.toml` exempts only four advisories with no fixed release yet. New advisories still fail CI; remove an exemption as soon as a dependency upgrade fixes it.

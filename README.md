@@ -122,9 +122,14 @@ cp .env.example .env      # set PIERWAVE_ADMIN_PASSWORD
 docker compose up -d
 ```
 
-The panel listens on `http://<host>:8787`; the database and agent release cache live in `./data` (bind-mounted),
-so recreating the container keeps your data. Do not containerize the agent: it supervises the host's xray
-process and systemd unit.
+The panel is published on **loopback only** (`http://127.0.0.1:8787`); put nginx or Caddy in front
+with TLS before exposing it, see [docs/DEPLOY.md](docs/DEPLOY.md) for the reverse-proxy and
+`X-Forwarded-*` requirements. The image builds the SPA during `docker build` and runs the master
+as a non-root user (uid/gid 1000) that only writes `/data`; a one-shot `prepare-data` service
+chowns the `./data` bind mount to that user first. The database, `secret.key` and agent release
+cache live in `./data` (bind-mounted), so recreating the container keeps your data. If your host
+user is not 1000, pass `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g)` to compose. Do not
+containerize the agent: it supervises the host's xray process and systemd unit.
 
 ### systemd
 

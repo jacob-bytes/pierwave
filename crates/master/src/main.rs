@@ -13,6 +13,7 @@ mod error;
 mod etag;
 mod fx;
 mod geo;
+mod login_audit;
 mod login_watch;
 mod nic;
 mod outbound;

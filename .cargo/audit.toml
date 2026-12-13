@@ -1,0 +1,9 @@
+# 已知且上游暂无修复版本的告警 / Known advisories with no fixed release yet.
+# 这些条目必须随依赖升级移除；新增告警仍然会让 CI 失败。
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0459", # libsqlite3-sys bundled SQLite CVE; sqlx 0.8 still pins it
+  "RUSTSEC-2023-0071", # rsa Marvin timing; no fixed release, not used at runtime
+  "RUSTSEC-2026-0620", # curve25519-dalek AVX-512 scalar bug; latest 4.1.3
+  "RUSTSEC-2026-0592", # url blob nested origin stack overflow; latest compatible
+]

@@ -422,8 +422,12 @@ pub async fn node_usage(
 ///
 /// 节点 → 服务器映射与 `/me/summary.nodes` 同源（`subscription_nodes_report`），
 /// 因此节点授权/渲染过滤只有一份实现。`online` 只认 `servers.status = online`；
-/// `latency_ms` / `uptime_24h` 来自 `server_samples` 的 24h 聚合，没有采样时
-/// `has_data = false` 且两个指标都是 `null`，绝不补 0。
+/// `latency_ms` / `uptime_24h` 来自 24h 聚合，没有采样时 `has_data = false`
+/// 且两个指标都是 `null`，绝不补 0。
+///
+/// 24h 聚合优先读 5 分钟 rollup（迁移 0082 的 counts），只为当前用户节点涉及的
+/// 服务器查询；某台服务器整窗没有可用 rollup、或 rollup 只覆盖部分窗口时才回退
+/// 原始 `server_samples`。响应字段与前端契约完全不变。
 pub async fn node_status(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -437,7 +441,18 @@ pub async fn node_status(
         .iter()
         .map(|server| (server.id.as_str(), server))
         .collect();
-    let metrics = repo::server_samples::uptime_metrics(&state.db.pool, now).await?;
+    // 只查当前用户节点涉及的服务器：节点可能共用服务器，先排序去重；空集合
+    // 直接返回空结果，不会回落成全站扫描。
+    let mut server_ids: Vec<String> = rendered
+        .sources
+        .iter()
+        .map(|row| row.node.server_id.clone())
+        .collect();
+    server_ids.sort_unstable();
+    server_ids.dedup();
+    let metrics =
+        repo::server_samples::uptime_metrics_filtered(&state.db.pool, now, Some(&server_ids))
+            .await?;
     let metrics_by_server: std::collections::HashMap<
         &str,
         &pierwave_domain::models::ServerUptimeMetrics,
@@ -3957,6 +3972,101 @@ mod tests {
         assert!(fresh["latency_ms"].is_null(), "没有采样不能写 0：{fresh}");
         assert!(fresh["uptime_24h"].is_null(), "没有采样不能写 0%：{fresh}");
         assert!(fresh["last_seen_at"].is_number(), "{fresh}");
+    }
+
+    /// `/me/node-status` 的 24h 指标优先读 5 分钟 rollup，且响应与原始表
+    /// 完全一致；某台服务器没有 rollup（升级首轮 / 回填未完成）时只回退这一台。
+    #[tokio::test]
+    async fn node_status_reads_rollup_and_matches_raw_response() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+
+        let (server_a, node_a) = make_server_node(&state, "hk-a", "a").await;
+        let (server_b, node_b) =
+            make_server_node_at(&state, "jp-b", "b", OTHER_SERVER_ADDRESS).await;
+
+        // 两台各两轮在线采样，延迟不同；rollup 后可用率 / 计数 / 延迟都必须
+        // 与原始表一致。
+        for (server, latency) in [(&server_a, 40_i64), (&server_b, 60_i64)] {
+            servers::update_health(
+                &state.db.pool,
+                server,
+                "1.0.0",
+                &servers::HealthSnapshot {
+                    latency_ms: Some(latency),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let now = repo::now();
+        let base = repo::server_samples::align_ts(now);
+        // 窗口起点也写一条采样，保证 rollup 从第一桶就覆盖整个窗口，
+        // 端到端测试才会真正走 rollup 快路径（否则会按「部分窗口」回退）。
+        let window_start = (now - 86_400) - (now - 86_400).rem_euclid(300);
+        repo::server_samples::record_round(&state.db.pool, window_start)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, base - 600)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, base - 300)
+            .await
+            .unwrap();
+        servers::mark_offline(&state.db.pool, &server_a)
+            .await
+            .unwrap();
+        servers::update_health(
+            &state.db.pool,
+            &server_b,
+            "1.0.0",
+            &servers::HealthSnapshot {
+                latency_ms: Some(80),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::server_samples::record_round(&state.db.pool, base)
+            .await
+            .unwrap();
+
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![node_a.clone(), node_b.clone()]),
+        )
+        .await;
+
+        let app = crate::app::router(state.clone());
+        let (status, raw) = get(&app, Some(&alice_cookie), "/api/v1/me/node-status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        // 回退路径（还没有 rollup）先给出基准响应。
+        let raw_items = raw["items"].as_array().unwrap().clone();
+        assert_eq!(raw_items.len(), 2, "{raw}");
+
+        repo::server_metrics::rollup_round(&state.db.pool, now)
+            .await
+            .unwrap();
+        let (status, rolled) = get(&app, Some(&alice_cookie), "/api/v1/me/node-status").await;
+        assert_eq!(status, StatusCode::OK, "{rolled}");
+        assert_eq!(rolled, raw, "rollup 路径必须与原始表响应完全一致");
+
+        // 部分回退：删掉 B 的 rollup，A 继续走 rollup、B 回退原始表。
+        sqlx::query("DELETE FROM server_metric_rollups WHERE server_id = ?")
+            .bind(&server_b)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (status, partial) = get(&app, Some(&alice_cookie), "/api/v1/me/node-status").await;
+        assert_eq!(status, StatusCode::OK, "{partial}");
+        assert_eq!(partial, raw, "逐台回退后结果仍必须与原始表一致");
     }
 
     /// Telegram 状态只返回会话用户自己的绑定，且 chat id 必须打码。

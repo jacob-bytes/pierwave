@@ -8,10 +8,96 @@ cp .env.example .env      # 填 PIERWAVE_ADMIN_PASSWORD
 docker compose up -d
 ```
 
-- 面板：`http://<主机>:8787`
-- 数据：`./data`（bind mount，含 `pierwave.db` 与 `agent-cache/`）
-- 镜像内已包含前端静态资源与 `curl`（Agent 升级中转回源要用）
-- **Agent 不进容器**：它需要操作宿主机的 xray 进程与 systemd
+- 面板：`http://127.0.0.1:8787`。compose **默认只把端口发布到宿主机回环地址**，
+  公网访问请在前面加 nginx / Caddy 并启用 HTTPS（见下一节），不要把端口改成 `0.0.0.0`。
+- 数据：`./data`（bind mount，含 `pierwave.db`、`secret.key` 与 `agent-cache/`），重建容器不丢。
+- 前端在**镜像构建阶段**完成 `npm run build` 与预压缩，运行期不依赖 Node；
+  镜像内也保留 `curl`（Agent 升级中转回源要用）。
+- 容器以非 root（uid/gid 1000）运行，只写 `/data`，不需要任何 capability。
+  compose 会先跑一个一次性的 `prepare-data` 容器，把 `./data` 的属主改成运行用户
+  （全新机器上 bind mount 常由 Docker 以 root 创建，不处理会写不了 SQLite）。
+  宿主机用户不是 1000 时，用
+  `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g) docker compose up -d`，
+  `prepare-data` 会按同一组变量 chown，**不需要**手动处理目录。
+- **Agent 不进容器**：它需要操作宿主机的 xray 进程与 systemd。
+
+### 反代与 HTTPS / Reverse proxy and HTTPS
+
+主控自身只监听 HTTP，TLS 必须由反向代理终止。把面板域名反代到
+`127.0.0.1:8787`，并注意三件事：
+
+1. **WebSocket**：`/api/agent/ws` 与 `/api/v1/public/ws` 需要 upgrade 头；
+2. **真实客户端 IP**：用 `$remote_addr` **覆盖** `X-Forwarded-For`，不要追加；
+3. **协议与 Host**：透传 `X-Forwarded-Proto: https` 与原始 `Host`
+   （`X-Forwarded-Host` 可选），否则生成的 Agent 安装命令会退回 `http://`，
+   面板的 CSRF 同源校验也会对不上。
+
+nginx 示例（`map` 放在 `http {}` 里）：
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name panel.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # 覆盖而不是追加：不要让客户端自带的值传进来
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+}
+```
+
+Caddy 更简单（自动签发证书、自动处理 WebSocket 与转发头）：
+
+```caddyfile
+panel.example.com {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+**Docker 下的真实 IP**：compose 把端口发布在 `127.0.0.1`，宿主机的反代连进来后，
+容器看到的来源是 Docker 网桥网关（通常 `172.x.x.x`），不是 `127.0.0.1`。
+需要按真实 IP 做登录限流/审计时，在 `.env` 里设置并取消 `docker-compose.yml`
+中对应行的注释：
+
+```dotenv
+PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
+```
+
+该列表会**替换**默认的回环信任；反代在其它内网机器上时改成对应 CIDR。
+反代与主控同机、直接用 systemd 部署（非 Docker）时默认只信回环，无需设置。
+
+> **English.** `docker compose up -d` publishes port 8787 on **loopback only**
+> (`127.0.0.1`); put nginx or Caddy in front for public access and TLS. The image
+> builds the SPA during `docker build` (Node is not needed at runtime) and runs as
+> a non-root user (uid/gid 1000) that only writes `/data`. A one-shot `prepare-data`
+> compose service chowns the `./data` bind mount to the runtime user first (Docker
+> often creates that directory as root on a fresh host), so no manual `chown` is
+> needed; if your host user is not 1000, pass
+> `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g)` and the same service uses those ids.
+> The reverse proxy must upgrade WebSocket connections
+> (`/api/agent/ws`, `/api/v1/public/ws`), overwrite `X-Forwarded-For` with
+> `$remote_addr`, and forward `X-Forwarded-Proto: https` and the original `Host`
+> so generated install commands stay on `https://` and CSRF same-origin checks
+> pass. Behind Docker the container sees the bridge gateway as the peer; set
+> `PIERWAVE_TRUSTED_PROXIES` (for example `172.16.0.0/12`) to trust the forwarded
+> client address. That list replaces the loopback default; a same-host systemd
+> deployment needs no extra setting.
 
 ## systemd（生产推荐）
 

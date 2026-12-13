@@ -17,6 +17,7 @@ use crate::alerts::Alerts;
 use crate::api_token::{ApiTokenRateLimiter, ApiTokenUsage};
 use crate::enforcement::Enforcer;
 use crate::error::{AppError, AppResult};
+use crate::login_audit::LoginAuditDeduper;
 use crate::login_watch::LoginWatch;
 use crate::public_rates::PublicRateService;
 use crate::session_touch::SessionTouch;
@@ -1178,6 +1179,8 @@ pub struct AppState {
     pub subscription_read_throttle: Arc<PublicReadThrottle>,
     /// 连续失败计数（登录失败告警）；与限流分开，成功登录时清零。
     pub login_watch: LoginWatch,
+    /// 限流登录审计的 5 分钟去重；进程内状态，多实例各自去重。
+    pub login_audit: LoginAuditDeduper,
     /// 会话 `last_seen_at` 的低频写回节流（默认 60 秒）。
     pub session_touch: SessionTouch,
     /// Agent 发布产物的缓存/回源配置。
@@ -1241,6 +1244,7 @@ impl AppState {
                 PublicReadThrottle::new(sub_read_limit_from_env()),
             ),
             login_watch: LoginWatch::default(),
+            login_audit: LoginAuditDeduper::default(),
             session_touch: SessionTouch::default(),
             agent_release: AgentReleaseConfig::from_env(),
             agent_install: AgentInstallConfig::from_env(),

@@ -116,7 +116,12 @@ cp .env.example .env      # 填 PIERWAVE_ADMIN_PASSWORD
 docker compose up -d
 ```
 
-面板在 `http://<主机>:8787`；数据库与 Agent 发布缓存都在 `./data`（bind mount），重建容器不丢数据。
+面板**只发布到回环地址**（`http://127.0.0.1:8787`）；公网访问请在前面加 nginx / Caddy 并启用
+HTTPS，反代与 `X-Forwarded-*` 要求见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+镜像在 `docker build` 阶段构建前端，运行期以非 root（uid/gid 1000）只写 `/data`；
+compose 会先用一次性 `prepare-data` 容器把 `./data` 的属主改成运行用户。
+数据库、`secret.key` 与 Agent 发布缓存都在 `./data`（bind mount），重建容器不丢数据。
+宿主机用户不是 1000 时，给 compose 传 `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g)` 即可。
 Agent 不要放进容器：它要守护宿主机的 xray 进程与 systemd 服务。
 
 ### systemd

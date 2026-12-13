@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # 手动发版：必须把 ref 选成要发布的 tag（gh workflow run release.yml --ref vX.Y.Z），
+  # 否则 verify job 的 “Require a v* tag ref” 会明确报错。
   workflow_dispatch:
 
 permissions:
@@ -12,8 +14,110 @@ env:
   CARGO_HOME: ${{ github.workspace }}/.cargo-home
 
 jobs:
+  # 发布闸门：任何产物构建/上传之前，先把 tag 指向的代码真的跑起来验证一遍。
+  # 以前 verify.yml 与 release.yml 由同一个 tag 并行触发，验证失败也照样发布；
+  # 现在 release 的 `linux` job 显式 `needs: verify`，验证不通过就没有产物。
+  # 这里跑的是与 Verify Xray 完全相同的脚本，不引入第二套判定标准。
+  verify:
+    name: verify before publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require a v* tag ref
+        run: |
+          case "${GITHUB_REF}" in
+            refs/tags/v*) ;;
+            *)
+              echo "::error::发布必须在 v* tag 上执行；手动触发时请把 ref 选成 tag（gh workflow run release.yml --ref vX.Y.Z）"
+              exit 1
+              ;;
+          esac
+
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home
+            target
+          key: release-verify-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: release-verify-
+
+      - name: Build master for verification
+        run: cargo build --release --locked -p pierwave-master
+
+      # 最小发布冒烟：版本号必须与 workspace 一致，主控真的能建库、监听、返回 SPA。
+      - name: Release smoke (version + health)
+        run: |
+          set -euo pipefail
+          bin="target/release/pierwave-master"
+          expected="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          got="$("$bin" --version)"
+          [ "$got" = "$expected" ] || {
+            echo "::error::--version 输出 ${got}，期望 ${expected}"
+            exit 1
+          }
+
+          work="$(mktemp -d)"
+          mkdir -p "$work/web"
+          printf '<div id="root"></div>\n' > "$work/web/index.html"
+          PIERWAVE_ADDR=127.0.0.1:18990 \
+          PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+          PIERWAVE_WEB_DIR="$work/web" \
+          PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
+            "$bin" >"$work/master.log" 2>&1 &
+          pid=$!
+          cleanup() {
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18990/api/v1/health >"$work/health.json" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [ ! -s "$work/health.json" ]; then
+            echo "::error::发布冒烟失败：主控没有通过健康检查"
+            tail -50 "$work/master.log"
+            exit 1
+          fi
+          cat "$work/health.json"
+          python3 - "$work/health.json" <<'PY'
+          import json
+          import sys
+
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert data.get("status") == "ok", data
+          assert data.get("version"), data
+          print("release health ok", data["version"])
+          PY
+          curl -fsS http://127.0.0.1:18990/ | grep -q 'id="root"'
+          echo "release smoke ok: ${got}"
+
+      # 与 Verify Xray 使用同一个脚本：真实 Xray 接受配置、端到端握手、计数器非零。
+      # 只有这一步通过，下面的 linux matrix 才会开始构建可发布产物。
+      - name: Verify against real Xray
+        run: ./scripts/verify-xray.sh
+
+      - name: Annotate verify failure
+        if: failure()
+        run: |
+          echo "::error::发布前验证失败，未构建、未发布任何产物。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
+
   linux:
     name: linux ${{ matrix.target }}
+    needs: verify
     runs-on: ubuntu-latest
     env:
       # 放在 job 级：step 级 env 在 `if:` 里读不到
@@ -28,6 +132,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # 宿主 cargo 也要固定版本：下面的 Sign checksums 会用宿主机二进制。
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
 
       # cross 用容器里的 musl 工具链，aarch64 也不用额外装链接器
       - uses: taiki-e/install-action@v2
@@ -69,6 +180,64 @@ jobs:
               exit 1
             fi
           done
+
+      # 编译成功不等于能跑：x86_64 直接执行，aarch64 用 qemu 执行 --version，
+      # 再在原生架构上起一次最小主控。静态链接缺符号/一启动就崩会在这里暴露。
+      - name: Run the musl artifact
+        run: |
+          set -euo pipefail
+          bin="dist/pierwave-master-${{ matrix.target }}"
+          runner=()
+          case "${{ matrix.target }}" in
+            aarch64-*)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq qemu-user-static
+              runner=(qemu-aarch64-static)
+              ;;
+          esac
+
+          file "$bin"
+          expected="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          got="$("${runner[@]}" "$bin" --version)"
+          [ "$got" = "$expected" ] || {
+            echo "::error::${{ matrix.target }} 产物 --version 输出 ${got}，期望 ${expected}"
+            exit 1
+          }
+          echo "${{ matrix.target }} --version ok: ${got}"
+
+          # 只有原生 x86_64 做完整最小启动；aarch64 在 qemu 下跑一次版本已能证明
+          # 静态链接与入口可用，完整启动留给真实 aarch64 机器的 verify-xray。
+          if [ "${#runner[@]}" -eq 0 ]; then
+            work="$(mktemp -d)"
+            mkdir -p "$work/web"
+            printf '<div id="root"></div>\n' > "$work/web/index.html"
+            PIERWAVE_ADDR=127.0.0.1:18991 \
+            PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+            PIERWAVE_WEB_DIR="$work/web" \
+            PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
+              "$bin" >"$work/master.log" 2>&1 &
+            pid=$!
+            cleanup() {
+              kill "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              rm -rf "$work"
+            }
+            trap cleanup EXIT
+            for _ in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:18991/api/v1/health >"$work/health.json" 2>/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+            if [ ! -s "$work/health.json" ]; then
+              echo "::error::musl 产物没有通过健康检查"
+              tail -50 "$work/master.log"
+              exit 1
+            fi
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert d.get("status") == "ok", d; print("musl artifact health ok", d.get("version"))' "$work/health.json"
+            curl -fsS http://127.0.0.1:18991/ | grep -q 'id="root"'
+            echo "musl artifact actually started and served the SPA"
+          fi
 
       # 对 SHA256SUMS 做 Ed25519 签名：只校验 sha256 挡不住「清单和二进制一起被改」。
       # 私钥放在仓库 Secret（PIERWAVE_RELEASE_SIGNING_KEY）里，公钥编译期内置。

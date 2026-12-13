@@ -4,13 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
-  # 手动触发时可以打开依赖扫描的阻塞开关（默认仍然只观察）。
+  # 手动触发时可以临时关闭依赖扫描的阻断（默认阻塞）。
   workflow_dispatch:
     inputs:
       audit_blocking:
-        description: "依赖扫描发现漏洞时让 job 失败 / Fail the job on dependency audit findings"
+        description: "依赖扫描发现漏洞时让 job 失败（取消勾选=仅观察）/ Fail the audit job on findings (uncheck to observe only)"
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,9 +32,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # 版本固定为 1.98.1，不再用会漂移的 @stable；本地不强制。
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          echo "pinned channel: ${channel}"
+          rustup toolchain install "${channel}" --profile minimal \
+            --component rustfmt,clippy --no-self-update
+          rustc --version
+          cargo --version
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -133,7 +139,8 @@ jobs:
       - name: Web build
         run: make web-build
 
-  # 依赖漏洞扫描：默认只观察（AUDIT_BLOCKING=0），发现漏洞也写 summary/annotation。
+  # 依赖漏洞扫描：**默认阻塞**，发现达到阈值的漏洞或扫描器失败就让 job 红。
+  # 需要临时只观察时，手动触发 CI 并取消勾选 audit_blocking（AUDIT_BLOCKING=0）。
   # 单独一个 job 的原因：cargo-audit 首次编译约 3 分钟，留在 check 里每天都是
   # 最长的一段串行等待。这里与 Rust 测试并行，再用独立缓存复用二进制。
   audit:
@@ -142,7 +149,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
 
       - uses: actions/setup-node@v4
         with:
@@ -166,12 +177,13 @@ jobs:
             cargo install cargo-audit --locked --root "$CARGO_HOME"
           fi
 
+      # 先收集摘要 / annotation，再按脚本退出码决定 job 成败：
+      # 默认 AUDIT_BLOCKING=1；只有手动触发且显式取消勾选时才为 0。
       - name: Dependency audit
         id: audit
         env:
           AUDIT_SUMMARY: ${{ runner.temp }}/audit-summary.md
-          # 默认 0（观察期）。手动触发时勾选 audit_blocking 才变成 1。
-          AUDIT_BLOCKING: ${{ github.event_name == 'workflow_dispatch' && inputs.audit_blocking == true && '1' || '0' }}
+          AUDIT_BLOCKING: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.audit_blocking == 'false' && '0' || '1' }}
         run: |
           set -o pipefail
           rm -f "$AUDIT_SUMMARY" audit.log
@@ -197,7 +209,7 @@ jobs:
             done || true
           fi
           if [ "$status" -ne 0 ]; then
-            echo "::warning title=Dependency audit::scanner exited with ${status}; see job summary"
+            echo "::error title=Dependency audit::AUDIT_BLOCKING=${AUDIT_BLOCKING}；发现达到阈值的漏洞或扫描失败，见 job summary / blocking audit found vulnerabilities or the scanner failed"
           fi
 
           if [ -f "$AUDIT_SUMMARY" ]; then
@@ -205,14 +217,203 @@ jobs:
           else
             echo "### 依赖扫描没有生成摘要 / no audit summary (scanner exit ${status})" >> "$GITHUB_STEP_SUMMARY"
           fi
-          # 默认不阻塞；是否失败由下一步按 AUDIT_BLOCKING 决定。
-          exit 0
+          # 默认阻塞：把脚本退出码原样传给 job；AUDIT_BLOCKING=0 时脚本自身返回 0。
+          exit "$status"
 
-      - name: Enforce dependency audit
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.audit_blocking == true && (steps.audit.outputs.blocking_findings != '0' || steps.audit.outputs.status != '0') }}
+  # musl 静态产物：不只编译，还要真的执行 --version 并起一次最小主控。
+  # 这能抓到「链接成功但运行时缺符号 / 静态链接不完整 / 一启动就崩」的问题，
+  # release 工作流会再对两个架构各跑一次产物。
+  musl:
+    name: musl build + run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
         run: |
-          echo "::error title=Dependency audit::AUDIT_BLOCKING=1 且依赖扫描发现漏洞或扫描失败，见 job summary"
-          exit 1
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
+
+      - name: Install musl linker and target
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Cache cargo (musl)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home
+            target
+          key: cargo-musl-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-musl-${{ runner.os }}-
+
+      - name: Build musl binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl -p pierwave-master
+
+      - name: Run the musl binary
+        run: |
+          set -euo pipefail
+          bin="target/x86_64-unknown-linux-musl/release/pierwave-master"
+          file "$bin"
+          file "$bin" | grep -qE 'statically linked|static-pie linked' || {
+            echo "::error::$bin 不是静态链接的 musl 产物"
+            exit 1
+          }
+
+          expected="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          got="$("$bin" --version)"
+          [ "$got" = "$expected" ] || {
+            echo "::error::--version 输出 ${got}，期望 ${expected}"
+            exit 1
+          }
+          echo "musl --version ok: ${got}"
+
+          work="$(mktemp -d)"
+          mkdir -p "$work/web"
+          printf '<div id="root"></div>\n' > "$work/web/index.html"
+          PIERWAVE_ADDR=127.0.0.1:18989 \
+          PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+          PIERWAVE_WEB_DIR="$work/web" \
+          PIERWAVE_ADMIN_PASSWORD=musl-smoke-pass \
+            "$bin" >"$work/master.log" 2>&1 &
+          pid=$!
+          cleanup() {
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18989/api/v1/health >"$work/health.json" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [ ! -s "$work/health.json" ]; then
+            echo "::error::musl 主控没有通过健康检查"
+            tail -50 "$work/master.log"
+            exit 1
+          fi
+          cat "$work/health.json"
+          python3 - "$work/health.json" <<'PY'
+          import json
+          import sys
+
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert data.get("status") == "ok", data
+          print("musl health ok", data.get("version"))
+          PY
+          curl -fsS http://127.0.0.1:18989/ | grep -q 'id="root"'
+          echo "musl 主控已实际启动并返回 SPA / musl master started and served the SPA"
+
+  # Docker：构建镜像（含 web build）→ 起容器 → 健康检查 + SPA 冒烟 + 非 root 断言。
+  # 这是交付项里唯一能证明「镜像真的能跑」的自动化；本机没有 Docker 时靠它兜底。
+  docker:
+    name: docker image + smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: pierwave:ci
+          cache-from: type=gha,scope=pierwave-docker
+          cache-to: type=gha,mode=max,scope=pierwave-docker
+
+      - name: Tag image for compose
+        run: docker tag pierwave:ci pierwave:latest
+
+      - name: Validate compose file
+        env:
+          PIERWAVE_ADMIN_PASSWORD: ci-smoke-password
+        run: docker compose config >/dev/null
+
+      # 用真实 compose 启动，而不是只 docker run：这样同时覆盖
+      # 127.0.0.1 端口发布、prepare-data 的属主修复、非 root 运行与 bind mount。
+      - name: Start compose stack and smoke-test
+        run: |
+          set -euo pipefail
+          export PIERWAVE_ADMIN_PASSWORD=ci-smoke-password
+          export PIERWAVE_UID="$(id -u)"
+          export PIERWAVE_GID="$(id -g)"
+          docker compose up -d --no-build
+
+          uid="$(docker exec pierwave id -u)"
+          [ "$uid" != "0" ] || {
+            echo "::error::容器以 root 运行（uid=0）"
+            exit 1
+          }
+          echo "container uid=${uid}"
+
+          ok=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/v1/health >/tmp/health.json 2>/dev/null; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::/api/v1/health 在 120 秒内没有就绪"
+            docker compose logs --no-color | tail -50
+            exit 1
+          fi
+          cat /tmp/health.json
+          python3 - <<'PY'
+          import json
+
+          data = json.load(open("/tmp/health.json", encoding="utf-8"))
+          assert data.get("status") == "ok", data
+          assert data.get("version"), data
+          print("health ok", data["version"])
+          PY
+
+          # 前端是在镜像构建阶段产出的：根路径能返回 SPA 才证明 web build 进镜像了。
+          curl -fsS http://127.0.0.1:8787/ | grep -q 'id="root"'
+          echo "SPA served from the compose stack"
+
+          # prepare-data 必须成功退出，否则主服务不会启动；再确认 SQLite 真的落在 bind mount 上。
+          init_id="$(docker compose ps -a -q prepare-data)"
+          init_state="$(docker inspect -f '{{.State.Status}}' "$init_id")"
+          [ "$init_state" = "exited" ] || {
+            echo "::error::prepare-data 状态为 ${init_state}，应已成功退出"
+            exit 1
+          }
+          test -f data/pierwave.db
+          ls -l data/pierwave.db
+          echo "bind mount ./data contains pierwave.db"
+
+          health="unknown"
+          for _ in $(seq 1 30); do
+            health="$(docker inspect -f '{{.State.Health.Status}}' pierwave 2>/dev/null || echo unknown)"
+            [ "$health" = "healthy" ] && break
+            sleep 2
+          done
+          [ "$health" = "healthy" ] || {
+            echo "::error::容器健康检查状态为 ${health}"
+            docker inspect -f '{{json .State.Health}}' pierwave || true
+            exit 1
+          }
+          echo "docker healthcheck: ${health}"
+
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color 2>&1 | tail -100 || true
+
+      - name: Tear down compose stack
+        if: always()
+        run: docker compose down --remove-orphans >/dev/null 2>&1 || true
 
   e2e:
     name: end-to-end
@@ -220,7 +421,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
 
       - name: Cache cargo
         uses: actions/cache@v4

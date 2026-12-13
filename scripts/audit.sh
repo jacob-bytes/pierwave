@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # 依赖漏洞扫描：Rust（cargo audit）+ 前端（npm audit --audit-level=high）。
 #
-# 默认只观察、不阻塞：即使发现漏洞也以 0 退出，避免第一轮接入就把 CI 打红。
-# 需要阻塞时显式设置 AUDIT_BLOCKING=1（CI 里由 workflow_dispatch 的
-# audit_blocking 输入映射成这个环境变量）。
+# 默认**阻塞**：发现达到阈值的漏洞或扫描器失败时以非 0 退出，CI 直接变红。
+# 需要临时只观察时显式设置 AUDIT_BLOCKING=0（CI 里由 workflow_dispatch 的
+# audit_blocking 输入取消勾选映射成这个值）。
 #
 # 用法：
-#   ./scripts/audit.sh                     # Rust + 前端都跑，非阻塞
+#   ./scripts/audit.sh                     # Rust + 前端都跑，默认阻塞
+#   AUDIT_BLOCKING=0 ./scripts/audit.sh    # 只观察，发现漏洞也以 0 退出
 #   RUST=0 ./scripts/audit.sh              # 只跑前端
 #   NPM=0 ./scripts/audit.sh               # 只跑 Rust
-#   AUDIT_BLOCKING=1 ./scripts/audit.sh    # 发现漏洞 / 扫描失败时退出码非零
 #   AUDIT_SUMMARY=/tmp/audit.md ./scripts/audit.sh   # 额外写一份 markdown 摘要
 #   RUSTSEC_DB=/path/to/advisory-db ./scripts/audit.sh  # 离线/受限网络用本地库
 #
@@ -19,7 +19,7 @@
 #   - npm + web/package-lock.json；缓存走仓库内 .npm-cache。
 #
 # 退出码：
-#   0 = 干净，或非阻塞模式（无论是否发现漏洞）
+#   0 = 干净，或显式 AUDIT_BLOCKING=0（无论是否发现漏洞）
 #   1 = 阻塞模式且发现漏洞，或阻塞模式下扫描工具失败
 #   2 = 参数错误（RUST=0 NPM=0）
 set -uo pipefail
@@ -39,7 +39,7 @@ RUST="${RUST:-1}"
 NPM="${NPM:-1}"
 AUDIT_TOP="${AUDIT_TOP:-10}"
 NPM_AUDIT_LEVEL="${NPM_AUDIT_LEVEL:-high}"
-AUDIT_BLOCKING="${AUDIT_BLOCKING:-0}"
+AUDIT_BLOCKING="${AUDIT_BLOCKING:-1}"
 AUDIT_SUMMARY="${AUDIT_SUMMARY:-}"
 
 case "$AUDIT_BLOCKING" in
@@ -486,8 +486,8 @@ if summary_path:
             )
         lines.append("")
     lines.append(
-        f"模式 / mode：{mode}。设置 `AUDIT_BLOCKING=1`（或 workflow_dispatch 的 "
-        "`audit_blocking`）可切换为阻塞。"
+        f"模式 / mode：{mode}。设置 `AUDIT_BLOCKING=0`（或 workflow_dispatch 的 "
+        "`audit_blocking` 取消勾选）可切换为只观察。"
     )
     lines.append(
         f"阻塞阈值 / blocking threshold：Rust 任意漏洞 + npm critical/high，"
@@ -507,7 +507,7 @@ printf '发现 %s 个依赖漏洞（达到阻塞阈值 %s 个；扫描失败=%s�
   "$total" "$blocking_total" "$scan_error" "$total" "$blocking_total" "$scan_error" >&2
 
 if [ "$BLOCKING" = "1" ] && { [ "$blocking_total" -gt 0 ] || [ "$scan_error" = "1" ]; }; then
-  printf 'AUDIT_BLOCKING=1：发现达到阈值的漏洞或扫描失败，退出码 1\n' >&2
+  printf '阻塞模式（默认）：发现达到阈值的漏洞或扫描失败，退出码 1（AUDIT_BLOCKING=0 可只观察）\n' >&2
   exit 1
 fi
 exit 0

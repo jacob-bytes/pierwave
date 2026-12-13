@@ -172,6 +172,20 @@ leaves blank UAs at 0. `GET /api/v1/me/login-history` now returns
 `reason` 分类：`bad_password`、`unknown_user`、`rate_limited`、`disabled`。
 失败记录包含用户名（即使账号不存在，便于排查撞库），**任何一条都不包含密码**。
 
+**限流审计去重（防审计放大）**：`rate_limited` 是攻击者唯一能无限触发的分支，
+旧实现每个 429 都写一行，持续打一个已锁定的 `(username, ip)` 就能按请求速率
+写满审计表。现在同一 `(username, 限流 IP 键)` 的 `rate_limited` 审计在
+**5 分钟**窗口内只写第一行，后续 429 只在进程内计数、不再落库；窗口到期后的
+第一次限流重新写一行。不同用户名 / 不同 IP 键各自独立，多实例部署各自去重
+（重启最多多写一行）。IP 键与登录限流一致：IPv6 按 `/64` 聚合，轮换单地址
+不能绕过；审计 detail 里的 `ip` 仍是第一个请求的完整地址。
+
+`bad_password` / `unknown_user` / `disabled` **不参与去重**：它们在进入
+Argon2 前已经被 `LoginThrottle` 限次，单个键在一个锁定窗口内最多
+`login_max_attempts` 条，不会被无限放大；同时它们是判断撞库 / 密码喷洒的
+关键证据，每次失败都必须留一条。去重状态只在进程内（同登录限流），没有新增
+表或迁移。
+
 `/api/v1/audit` 与 `/logs?tab=audit` 仍然只对管理员开放；普通用户的「最近登录」
 只返回自己的成功登录，不暴露别人的失败尝试。
 
@@ -272,8 +286,9 @@ IP 来源不再取 XFF 第一段：
 登录限流不再「先 check、验完密码失败再 record」：`LoginThrottle::reserve` 在
 Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再重复记数，成功登录
 `clear` 清零。并发请求在互斥锁内串行化，阈值（默认 5）之后到达的请求直接
-`429 + Retry-After`，不会进入 Argon2。每个请求（失败或限流）仍然只写一条
-`auth.login_failed` 审计。
+`429 + Retry-After`，不会进入 Argon2。失败（`bad_password` 等）每个请求写一条
+`auth.login_failed`；限流（`rate_limited`）按上面的 5 分钟窗口去重，20 次 429
+只留 1 条审计。
 
 最后管理员策略：当登录目标是一个 `role = 'admin'`、`status = 'active'` 且
 **当前唯一**的管理员时，这次尝试只占用 `(用户名, IP)` 与 IP 两个桶，不做跨 IP
@@ -286,8 +301,10 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 > the reservation is the count, a failed password does not count twice, and a
 > successful login clears the reservation. Concurrent requests serialize on the
 > mutex; requests beyond the threshold (default 5) get `429 + Retry-After` without
-> touching Argon2. Each request (failure or rate-limited) still writes exactly one
-> `auth.login_failed` audit row.
+> touching Argon2. Every failed credential check (`bad_password` and friends)
+> still writes one `auth.login_failed` audit row; `rate_limited` rows are
+> deduplicated per `(username, IP key)` for five minutes, so 20 consecutive 429s
+> leave exactly one audit row.
 >
 > If the target is the **only** active admin, the attempt reserves only the
 > `(username, IP)` and IP buckets, not the cross-IP account bucket. The account
@@ -317,6 +334,24 @@ Audit actions: `auth.login`, `auth.login_failed`, `auth.logout`,
 and a reason (`bad_password`, `unknown_user`, `rate_limited`, `disabled`) but
 never the password. The audit API and panel remain admin-only; regular users
 can see their own last five successful sign-ins via `/api/v1/me/logins`.
+
+**Rate-limited audit de-duplication:** `rate_limited` is the only branch an
+attacker can trigger without bound, so writing one row per 429 let a steady
+stream against one locked `(username, IP)` fill the audit table at request rate.
+The same `(username, rate-limit IP key)` now writes the first `rate_limited` row
+of a **five-minute** window only; later 429s are counted in process memory and
+not persisted, and the first request after the window writes a fresh row.
+Different usernames / IP keys are independent, and each process (or instance)
+de-duplicates on its own, so a restart can add at most one extra row. The IP key
+is the same one login throttling uses (IPv6 aggregated to `/64`), so rotating
+addresses inside one `/64` does not bypass it; `detail.ip` still holds the full
+address of the first request.
+
+`bad_password` / `unknown_user` / `disabled` are **not** de-duplicated: they are
+already bounded by `LoginThrottle` (at most `login_max_attempts` per key per
+lockout window) and are the primary evidence for credential stuffing / password
+spraying. Every such failure keeps its own row. The de-duplication state is
+in-process (like login throttling); no table or migration is added.
 
 Migration 0071 adds `login_events`; every successful sign-in appends one row and
 each user keeps the latest 200. Migration 0074 appends `is_new_device`, set when

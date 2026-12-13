@@ -4,12 +4,15 @@
 #   - 它依赖外网（下载 Xray、访问 gstatic），比单元测试脆弱，不该拖住每次 push；
 #   - 但它是唯一能发现「配置字段名写错、真实 Xray 静默忽略」这类问题的手段
 #     （`streamSettings`、`policy.levels` 两个致命 bug 都是它抓到的）。
-# 所以：打 tag 时跑一次、每周跑一次、也可以手动触发。
+#
+# 触发方式：
+#   - Release workflow 的 `verify` job 在**发布前**调用同一个脚本
+#     （scripts/verify-xray.sh）；验证失败时不会构建或上传任何产物。
+#   - 本 workflow 保留每周一与手动触发，用来发现「代码没动但上游 Xray 变了」；
+#     打 tag 时不再单独并行触发，避免出现「verify 红了但 release 已经发出去」。
 name: Verify Xray
 
 on:
-  push:
-    tags: ["v*"]
   schedule:
     - cron: "0 3 * * 1" # 每周一 03:00 UTC
   workflow_dispatch:
@@ -28,7 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
 
       - name: Cache cargo
         uses: actions/cache@v4

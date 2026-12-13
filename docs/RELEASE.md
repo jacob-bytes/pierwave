@@ -107,10 +107,19 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > run `make check`, then release **both** repositories — only releasing one side leaves the
 > other unable to install.
 
-## 发布前必须做的真机验证（已进 CI）
+## 发布前必须做的真机验证（现在是发布闸门）
 
-主仓打 `v*` tag 会触发 `.github/workflows/verify.yml`，它会用真实 Xray 跑一遍完整链路；
-另外每周一自动跑一次，防止「代码没动但上游 Xray 变了」的情况被漏掉。
+打 `v*` tag 只触发 `.github/workflows/release.yml`。它的第一个 job 是
+`verify before publish`：
+
+1. 校验 ref 必须是 `v*` tag（手动 `workflow_dispatch` 时也要把 ref 选成 tag）；
+2. 构建 `pierwave-master`，跑最小发布冒烟（`--version` + 建库 + `/api/v1/health` + SPA）；
+3. 跑 `./scripts/verify-xray.sh`——与 `Verify Xray` workflow 完全相同的真实 Xray 全链路。
+
+`linux` matrix 显式 `needs: verify`。**验证失败时不会构建、签名或上传任何产物**，
+不存在「verify 红了但 release 已经发出去」的并行窗口。`Verify Xray` 自己保留
+每周一与手动触发（不再在 tag 上重复并行触发），用于发现「代码没动但上游 Xray 变了」。
+realm / nftables 的验证 workflow 仍各自独立，它们验证 Agent 侧的引擎，不参与主控产物的闸门。
 
 手动跑（推荐在发版前自己先跑一次）：
 
@@ -119,6 +128,14 @@ make verify-xray
 ```
 
 下面这段是本地手跑的说明，保留作为排查参考。
+
+> **English.** A `v*` tag now triggers only `release.yml`. Its first job (`verify before
+> publish`) requires a tag ref, builds the master, runs a minimal release smoke
+> (`--version`, database creation, `/api/v1/health`, SPA), then runs the same real-Xray
+> round-trip as `scripts/verify-xray.sh`. The `linux` matrix has `needs: verify`, so nothing
+> is built, signed or uploaded unless verification passes. The standalone `Verify Xray`
+> workflow remains for the weekly schedule and manual runs; the realm/nftables workflows stay
+> independent because they verify agent-side engines rather than the master artifact.
 
 ## realm 引擎的验证（已进 CI）
 
@@ -190,10 +207,25 @@ git push origin v0.19.0
 
 推送 tag 会触发主仓的 `.github/workflows/release.yml`：
 
-1. 用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`；
-2. 校验产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
-3. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
-4. 以 tag 消息作为 release 正文，上传全部主控产物。
+1. `verify` job 先跑发布闸门（tag ref 校验 → 构建 → 最小发布冒烟 → 真实 Xray 全链路）；
+2. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`；
+3. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查，aarch64 在 qemu 下跑 `--version`，
+   编译成功但静态链接不完整/一启动就崩会在这里失败；
+4. 校验产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
+5. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
+6. 以 tag 消息作为 release 正文，上传全部主控产物。
+
+Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`）；CI 用
+`rustup toolchain install` 读这个文件，不再依赖会漂移的 `@stable`。升级工具链时先确认
+`make check` 全绿，再改文件里的 `channel`。
+
+> **English.** A tag push triggers `release.yml`: the `verify` job gates the run
+> (tag check → build → release smoke → real-Xray round-trip), and only then does the Linux
+> matrix build the musl artifacts, actually execute them (native x86_64 version + minimal
+> startup; aarch64 `--version` under qemu), check their size, sign the checksum manifest and
+> publish. The Rust toolchain is pinned in `rust-toolchain.toml` (currently `1.98.1`) and CI
+> installs that exact channel instead of floating `@stable`; bump the file only after
+> `make check` passes on the new version.
 
 ### Agent（`pierwave-agent` 仓库）
 
