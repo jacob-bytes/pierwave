@@ -131,14 +131,14 @@ fi
 
 # ------------------------------------------------------------------ npm
 if [ "$NPM" = "1" ]; then
-  log "前端：npm audit --audit-level=${NPM_AUDIT_LEVEL}（web/）"
+  log "前端生产依赖：npm audit --omit=dev --audit-level=${NPM_AUDIT_LEVEL}（web/；dev 工具告警不阻塞）"
   if [ ! -f "$ROOT/web/package-lock.json" ]; then
     warn "web/package-lock.json 不存在；跳过前端扫描"
     npm_status="error"
   else
     (
       cd "$ROOT/web" &&
-        npm audit --audit-level="$NPM_AUDIT_LEVEL" --json >"$TMP/npm.json" 2>"$TMP/npm.err"
+        npm audit --omit=dev --audit-level="$NPM_AUDIT_LEVEL" --json >"$TMP/npm.json" 2>"$TMP/npm.err"
     )
     npm_rc=$?
     case "$npm_rc" in
