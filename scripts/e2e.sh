@@ -108,7 +108,7 @@ xray_test_command = "true"
 stats_query_command = "$WORK/fake-stats.sh"
 stats_interval_secs = 1
 TOML
-./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
+PIERWAVE_HEALTH_CHECK_COMMAND=true ./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 
 for _ in $(seq 1 60); do [ -f "$WORK/xray/config.json" ] && break; sleep 0.2; done
@@ -383,7 +383,7 @@ echo "--- 出站与路由：下发到 Agent 的配置里要能看到自定义出
 # 否则 apply 的广播没有接收方，配置不会落盘。
 kill "$AGENT_PID" 2>/dev/null || true
 wait "$AGENT_PID" 2>/dev/null || true
-./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
+PIERWAVE_HEALTH_CHECK_COMMAND=true ./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 for _ in $(seq 1 60); do
   STATUS=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/servers" | jget '["items"][0]["status"]')

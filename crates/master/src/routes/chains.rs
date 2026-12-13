@@ -1656,54 +1656,78 @@ async fn load_probe_totals(
 /// 只看**已启用**且包含这台服务器的链；窗口是最近 15 分钟（比 24h 更灵敏，
 /// 见 `telemetry::DEGRADED_WINDOW_SECS`）。连续 N 次低于阈值才发一次
 /// `chain_degraded`，恢复后重新武装。不新增事件类型。
+#[cfg(test)]
 pub(crate) async fn evaluate_availability_alerts_for_server(state: &AppState, server_id: &str) {
-    let policy = probe_policy();
-    let chains_list: Vec<ChainWithGroups> = match repo::chains::list(&state.db.pool).await {
-        Ok(list) => list
-            .into_iter()
-            .filter(|chain| {
-                chain.chain.enabled
-                    && chain
-                        .groups
-                        .iter()
-                        .flat_map(|group| group.members.iter())
-                        .any(|member| member.server_id == server_id)
-            })
-            .collect(),
+    let chains_list = match repo::chains::list_for_server(&state.db.pool, server_id).await {
+        Ok(list) => list,
         Err(error) => {
             tracing::warn!(error = %error, "可用率告警：读取链列表失败");
             return;
         }
     };
+    evaluate_availability_alerts_for_chains(state, &chains_list).await;
+}
+
+/// 已读出拓扑时的可用率告警评估。
+///
+/// 固定查询次数：1 条探测计数（所有成员一次 `IN`）+ 1 条降级状态（所有链
+/// 一次 `IN`）；只有状态真正变化时才逐链写回。逐链查库会随链数增长，心跳
+/// 每 15 秒一轮不能接受。
+pub(crate) async fn evaluate_availability_alerts_for_chains(
+    state: &AppState,
+    chains_list: &[ChainWithGroups],
+) {
+    let chains_list: Vec<&ChainWithGroups> = chains_list
+        .iter()
+        .filter(|chain| chain.chain.enabled)
+        .collect();
     if chains_list.is_empty() {
         return;
     }
+    let policy = probe_policy();
     let now = repo::now();
+    let mut forward_ids: Vec<String> = chains_list
+        .iter()
+        .flat_map(|chain| chain_forward_ids(chain))
+        .collect();
+    forward_ids.sort();
+    forward_ids.dedup();
+    let totals = match repo::chain_probe::totals_for_forwards(
+        &state.db.pool,
+        &forward_ids,
+        now - telemetry::DEGRADED_WINDOW_SECS,
+        now + telemetry::PROBE_BUCKET_SECS,
+    )
+    .await
+    {
+        Ok(totals) => totals,
+        Err(error) => {
+            tracing::warn!(error = %error, "可用率告警：读取探测样本失败");
+            return;
+        }
+    };
+    let mut chain_ids: Vec<String> = chains_list
+        .iter()
+        .map(|chain| chain.chain.id.clone())
+        .collect();
+    chain_ids.sort();
+    chain_ids.dedup();
+    let states = match repo::chain_probe::degradations(&state.db.pool, &chain_ids).await {
+        Ok(states) => states,
+        Err(error) => {
+            tracing::warn!(error = %error, "可用率告警：读取降级状态失败");
+            return;
+        }
+    };
+
     for chain in chains_list {
-        let ids = chain_forward_ids(&chain);
-        let totals = match repo::chain_probe::totals_for_forwards(
-            &state.db.pool,
-            &ids,
-            now - telemetry::DEGRADED_WINDOW_SECS,
-            now + telemetry::PROBE_BUCKET_SECS,
-        )
-        .await
-        {
-            Ok(totals) => totals,
-            Err(error) => {
-                tracing::warn!(error = %error, chain = %chain.chain.name, "可用率告警：读取探测样本失败");
-                continue;
-            }
-        };
-        let health =
-            telemetry::probe_health(telemetry::fold_probe_counts(totals.values().copied()));
-        let before = match repo::chain_probe::degradation(&state.db.pool, &chain.chain.id).await {
-            Ok(state) => state,
-            Err(error) => {
-                tracing::warn!(error = %error, "可用率告警：读取降级状态失败");
-                continue;
-            }
-        };
+        let ids = chain_forward_ids(chain);
+        let counts = telemetry::fold_probe_counts(
+            ids.iter()
+                .filter_map(|forward_id| totals.get(forward_id).copied()),
+        );
+        let health = telemetry::probe_health(counts);
+        let before = states.get(&chain.chain.id).copied().unwrap_or_default();
         let (next, should_alert) = telemetry::observe_degradation(before, health, policy);
         if next != before {
             if let Err(error) =
@@ -1747,21 +1771,17 @@ async fn load_status_map(
     state: &AppState,
     chains_list: &[ChainWithGroups],
 ) -> AppResult<HashMap<String, ForwardStatusRow>> {
-    let mut map = HashMap::new();
-    let mut seen = HashSet::new();
-    for chain in chains_list {
-        for member in chain.groups.iter().flat_map(|group| group.members.iter()) {
-            if !seen.insert(member.server_id.clone()) {
-                continue;
-            }
-            for row in
-                repo::forwards::list_status_by_server(&state.db.pool, &member.server_id).await?
-            {
-                map.insert(row.forward_id.clone(), row);
-            }
-        }
+    let mut ids: Vec<String> = chains_list.iter().flat_map(chain_forward_ids).collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
     }
-    Ok(map)
+    Ok(repo::forwards::list_status_by_ids(&state.db.pool, &ids)
+        .await?
+        .into_iter()
+        .map(|row| (row.forward_id.clone(), row))
+        .collect())
 }
 
 /// 读取一条 `forward_status` 行里的逐目标探测结果。
@@ -2029,30 +2049,18 @@ fn chain_json(
     })
 }
 
-/// 指定服务器参与的链的整体降级状态：`chain_id -> (链名, 是否降级)`。
+/// 已读出拓扑时的降级判定。
 ///
-/// 心跳处理用它在 `save_status` 前后各算一次，只有 false → true 的跃迁才告警，
-/// 避免同一条降级链每 15 秒刷一次通知。状态本身不落库：`forward_status`
-/// 才是事实来源，链视图每次现算。
-pub(crate) async fn degradation_for_server(
+/// 心跳同一轮会算「保存前」「保存后」两次，两次必须用同一份拓扑，不能重复
+/// 查库；只有 `forward_status` 变了。返回空拓扑时不查状态。
+pub(crate) async fn degradation_for_chains(
     state: &AppState,
-    server_id: &str,
+    chains_list: &[ChainWithGroups],
 ) -> AppResult<HashMap<String, (String, bool)>> {
-    let chains_list: Vec<ChainWithGroups> = repo::chains::list(&state.db.pool)
-        .await?
-        .into_iter()
-        .filter(|chain| {
-            chain
-                .groups
-                .iter()
-                .flat_map(|group| group.members.iter())
-                .any(|member| member.server_id == server_id)
-        })
-        .collect();
     if chains_list.is_empty() {
         return Ok(HashMap::new());
     }
-    let statuses = load_status_map(state, &chains_list).await?;
+    let statuses = load_status_map(state, chains_list).await?;
     let mut result = HashMap::with_capacity(chains_list.len());
     for chain in chains_list {
         let degraded = chain.groups.iter().any(|group| {
@@ -2063,7 +2071,7 @@ pub(crate) async fn degradation_for_server(
                     .is_some_and(|row| chains::is_degraded(row.target_fail_count))
             })
         });
-        result.insert(chain.chain.id, (chain.chain.name, degraded));
+        result.insert(chain.chain.id.clone(), (chain.chain.name.clone(), degraded));
     }
     Ok(result)
 }
@@ -3398,7 +3406,8 @@ pub async fn me_create(
 
     let target_host = forwards::normalize_target_host(&req.target_host)?;
     forwards::validate_target_port(req.target_port)?;
-    super::forwards::ensure_member_target_allowed(&user, &target_host, req.target_port).await?;
+    super::forwards::ensure_member_target_allowed(&state, &user, &target_host, req.target_port)
+        .await?;
     let template_groups = chain_templates::parse_groups(&template.groups_json)?;
 
     // 入口端口分配 + 中间端口分配 + 插入全部在同一个 BEGIN IMMEDIATE 里，
@@ -3716,8 +3725,13 @@ pub async fn me_update(
     }
     // 更新目标（或重新启用旧链）时同样做 SSRF 防护：只改 name / enabled 的
     // 请求也会校验最终目标，避免用旧的不安全地址绕过创建时的新校验。
-    super::forwards::ensure_member_target_allowed(&user, &final_target_host, final_target_port)
-        .await?;
+    super::forwards::ensure_member_target_allowed(
+        &state,
+        &user,
+        &final_target_host,
+        final_target_port,
+    )
+    .await?;
 
     // 先拿写锁再读旧值 / 重新分配端口，和建链同口径，避免并发抢同一个端口。
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;

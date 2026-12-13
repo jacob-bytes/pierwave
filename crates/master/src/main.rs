@@ -25,6 +25,7 @@ mod session_touch;
 mod startup;
 mod state;
 mod static_cache;
+mod target_guard;
 mod tcping;
 mod telegram_bot;
 mod throttle;
@@ -216,7 +217,12 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let db = Db::connect(&db_url).await?;
-    db.migrate().await?;
+    // 大库从 0087 升级时，迁移 0088 的三条索引不能在监听前同步建（992 万行
+    // 7.15s，会挡住启动写）。这里只推迟 0088：其它迁移照常先跑，监听后由
+    // `startup::spawn_capacity_index_build` 后台逐条建，保留期清理等索引就绪。
+    let deferred_indexes = db
+        .migrate_deferring_large_indexes(pierwave_domain::capacity_indexes::DEFER_MIN_DB_BYTES)
+        .await?;
 
     // 启动时应用/拒绝恢复也要进审计；此时还没有登录用户，记系统审计。
     match restore_outcome {
@@ -289,8 +295,6 @@ async fn main() -> anyhow::Result<()> {
     let _reset_task = scheduler::spawn_daily_reset(state.clone());
     // 过期会话清理：每小时一轮，启动时先跑一次。
     let _session_purge = scheduler::spawn_session_purge(state.clone());
-    // 容量保留期清理：每日一轮（启动先跑），分块删除过期回执 / 审计 / 日账本。
-    let _retention = scheduler::spawn_retention_cleanup(state.clone());
     // 断流：流量上报实时标记 + 每 5 分钟过期对账，统一交给去抖 worker 收敛。
     let _enforce_worker = enforcement::spawn_worker(state.clone());
     let _enforce_reconcile = scheduler::spawn_enforcement_reconcile(state.clone());
@@ -329,9 +333,20 @@ async fn main() -> anyhow::Result<()> {
     let _user_telegram = user_telegram::spawn(state.clone());
     // 每日续费扫描：按 7/3/1 天阈值入队，outbox 唯一键保证同一阈值只发一次。
     let _renewal_scan = scheduler::spawn_user_renewal(state.clone());
-    let app = app::router(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on http://{addr}, web dir = {web_dir}");
+    // 监听之后才启动索引后台构建：推迟的 0088 在这里补齐，启动到监听之间
+    // 不再有 7s 的同步 DDL。保留期清理等它放行，避免缺索引时从头扫描。
+    let (index_ready_tx, index_ready_rx) = tokio::sync::watch::channel(false);
+    let _capacity_indexes = startup::spawn_capacity_index_build(
+        state.db.pool.clone(),
+        deferred_indexes,
+        index_ready_tx,
+    );
+    // 容量保留期清理：索引就绪后先跑一轮，之后每日一轮；撞到 5s / 100 块
+    // 预算时 5s 后续跑，不会一次占住写锁 43s。
+    let _retention = scheduler::spawn_retention_cleanup(state.clone(), index_ready_rx);
+    let app = app::router(state);
     // 开启 ConnectInfo，登录限流在拿不到 X-Forwarded-For 时回落到真实对端 IP。
     axum::serve(
         listener,

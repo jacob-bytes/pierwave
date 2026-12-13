@@ -13,23 +13,35 @@ user credentials / private key contents are not duplicated on disk.
 
 | 文件 / File | 内容 / Contents | 用途 / Purpose |
 |---|---|---|
-| `xray-applied.json` | `version`、`config_sha256`、`fingerprint`、受管文件路径与内容哈希 | 判断「配置没变，不要重启 xray」 |
-| `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速 |
+| `xray-applied.json` | `version`、`config_sha256`、`fingerprint`、受管文件路径与内容哈希、`server_id`、`token_fingerprint`、`restart_pending` | 判断「配置没变且进程健康，不要重启 xray」；记录待重启状态 |
+| `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes`、`server_id`、`token_fingerprint` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速；身份不匹配则丢弃 |
 
 | File | Contents | Purpose |
 |---|---|---|
-| `xray-applied.json` | `version`, `config_sha256`, `fingerprint`, managed-file paths + content hashes | Skip needless xray restarts |
-| `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable |
+| `xray-applied.json` | `version`, `config_sha256`, `fingerprint`, managed-file paths + content hashes, `server_id`, `token_fingerprint`, `restart_pending` | Skip needless xray restarts when the config and process are healthy; remember a pending restart |
+| `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes`, `server_id`, `token_fingerprint` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable; discard on identity mismatch |
 
 `fingerprint` 覆盖 xray 配置与全部受管文件（按路径排序后计算，模式也参与）。
 启动时先校验磁盘上的 xray 配置与受管文件哈希；被手工改过或删掉时整份缓存失效，
 下一次期望态会重新收敛，避免把坏状态永久当成「已经应用」。
 缓存损坏、目录只读等情况只 `warn`，不影响 Agent 启动。
 
+两份缓存都记录 `server_id`（来自注册 Ack）与 `token_fingerprint`（token 的
+SHA-256，**不存明文**）。加载时 token 指纹不匹配、或旧版本缓存没有身份字段，
+整份缓存直接丢弃；同 token 但 Ack 返回的 `server_id` 不同，也会丢弃缓存并
+清掉离线恢复的旧转发。禁止把上一个 token/服务器的转发规则带到新部署。
+
 The `fingerprint` covers the xray config plus every managed file (sorted by path,
 mode included). At startup the live config and files are hashed again; a manual
 edit or deletion invalidates the cache so the next desired state is reapplied.
 Corrupt caches or a read-only directory only log a warning and never block startup.
+
+Both caches record `server_id` (from the registration ack) and `token_fingerprint`
+(a SHA-256 of the token, never the plaintext). A cache with a different token
+fingerprint, or a legacy cache without identity fields, is discarded at load. If
+the token matches but the ack reports a different `server_id`, the cache is
+discarded and offline-restored forwards are stopped. Forwarding rules from a
+previous token / server are never carried into a new deployment.
 
 ## 何时重启 xray / When xray restarts
 
@@ -38,43 +50,130 @@ Corrupt caches or a read-only directory only log a warning and never block start
 1. 期望态版本比已应用版本新；
 2. xray 配置 + 受管文件的指纹与缓存不同；
 3. 磁盘上的 xray 配置哈希与缓存记录的 `config_sha256` 不同（手工改动）；
-4. 没有可用缓存（首次启动 / 缓存损坏）。
+4. 没有可用缓存（首次启动 / 缓存损坏）；
+5. 配置指纹一致，但 `stats_query_command` 健康检查失败（进程挂了 / API 不可达）；
+6. 缓存记录了 `restart_pending`（上次因 `restart_command` 为空只写了配置）。
 
-版本相同且指纹一致时只重新对齐转发、隧道、DNAT 与 tc 规则，**不 restart xray**，
-已有连接保持不断。进程重启后从 `xray-applied.json` 恢复版本与指纹，因此 Agent
+版本相同且指纹一致时，先做一次轻量健康检查；健康才只重新对齐转发、隧道、
+DNAT 与 tc 规则，**不 restart xray**，已有连接保持不断。健康检查失败只把本轮
+降级为「重新应用 + 重启」，**不会改配置指纹、也不会被当成配置变更**，日志会
+明确写出原因。进程重启后从 `xray-applied.json` 恢复版本与指纹，因此 Agent
 自身重启也不会无条件重启 xray。
 
-After a desired state arrives, xray restarts only if one of these holds: the version
-is newer; the config + managed-file fingerprint changed; the live config hash no
-longer matches the cached one; or no usable cache exists. When version and
-fingerprint match, forwards / tunnels / DNAT / tc are re-aligned without restarting
-xray, so existing connections stay alive. The version and fingerprint are loaded
-from `xray-applied.json` on process start.
+After a desired state arrives, xray restarts if any of these holds: the version is
+newer; the config + managed-file fingerprint changed; the live config hash no
+longer matches the cached one; no usable cache exists; the fingerprint matches but
+the `stats_query_command` health check fails (process gone / API unreachable); or
+the cache carries `restart_pending` (the previous apply wrote the config with an
+empty `restart_command`).
 
-## 重启后的健康检查与回滚 / Health check and rollback
+When version and fingerprint match, the Agent first runs a lightweight health
+check. Only a healthy process skips the restart and re-aligns forwards / tunnels /
+DNAT / tc, so existing connections stay alive. A failed health check only downgrades
+this round to "reapply + restart"; it never changes the config fingerprint and is
+not treated as a config change. The log states the reason explicitly. The version
+and fingerprint are loaded from `xray-applied.json` on process start.
+
+## 重启后的健康检查、超时与回滚 / Health check, timeouts and rollback
 
 `restart_command` 的退出码只说明 systemd（或其它服务管理器）接受了动作，不代表
 xray 真的可用。重启成功后用 `stats_query_command`（默认
-`xray api statsquery --server=127.0.0.1:10085`）做健康检查，最多 5 次、间隔
-300ms；命令为空时跳过并 `warn`。
+`xray api statsquery --server=127.0.0.1:10085`）做健康检查。
+
+健康检查预算可配，默认不是旧的「总共 1.2s」：
+
+| 配置项 / Key | 默认 / Default | 含义 / Meaning |
+|---|---|---|
+| `restart_timeout_secs` | `60` | 重启命令（以及配置校验命令）的硬超时；超时杀进程并按失败回滚 / hard timeout for restart + config validation |
+| `health_check_attempts` | `5` | 最多尝试次数 / maximum attempts |
+| `health_check_interval_ms` | `300` | 两次尝试之间的间隔 / delay between attempts |
+| `health_check_timeout_ms` | `2000` | **单次**健康检查命令的超时 / timeout for one probe |
+
+所以默认总窗口约为 `5 × 2s + 4 × 300ms ≈ 11.2s`，慢启动不会在 1.2s 就被
+误判；需要更久时可以只调大 `health_check_timeout_ms` 或
+`health_check_attempts`。任何一次命令超时都按失败处理，不会无限阻塞心跳。
+`stats_query_command` 为空时跳过探测并 `warn`。
 
 A zero exit status from `restart_command` only means the service manager accepted
 the request. After a successful restart the Agent probes `stats_query_command`
-(default `xray api statsquery --server=127.0.0.1:10085`) up to 5 times at 300ms
-intervals. An empty command skips the probe with a warning.
+(default `xray api statsquery --server=127.0.0.1:10085`).
 
-健康检查失败（或 restart 本身失败）时：
+The health-check budget is configurable and is no longer the old 1.2s total:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `restart_timeout_secs` | `60` | Hard timeout for the restart command (and config validation); a timeout kills the child and rolls back |
+| `health_check_attempts` | `5` | Maximum attempts |
+| `health_check_interval_ms` | `300` | Delay between attempts |
+| `health_check_timeout_ms` | `2000` | Timeout for one probe |
+
+The default window is therefore about `5 × 2s + 4 × 300ms ≈ 11.2s`, so a slow
+start is not misjudged at 1.2s. Increase `health_check_timeout_ms` or
+`health_check_attempts` if a node needs longer. Any timeout counts as a failure and
+never blocks the heartbeat indefinitely. An empty `stats_query_command` skips the
+probe with a warning.
+
+健康检查失败（或 restart 本身失败 / 超时）时：
 
 1. 把线上配置恢复成上一版（没有上一版则删除新写入的文件）；
-2. 用恢复后的配置**再 restart 一次**；
+2. 用恢复后的配置**再 restart 一次**（同样受 `restart_timeout_secs` 约束）；
 3. 再跑一次健康检查；
 4. `ApplyResult` 返回 `ok = false`，错误信息分别列出「原始失败 / 文件回滚 /
    回滚后重启 / 回滚后健康检查」的结果。
 
-On a failed health check (or failed restart) the Agent restores the previous config
-(or removes the new file when there was none), restarts again, re-runs the health
-check, and reports `ok = false` with each step's outcome. A runtime failure is never
-reported as success.
+On a failed health check (or a failed / timed-out restart) the Agent restores the
+previous config (or removes the new file when there was none), restarts again under
+the same `restart_timeout_secs`, re-runs the health check, and reports `ok = false`
+with each step's outcome. A runtime failure is never reported as success.
+
+## `restart_command` 为空 / Empty restart command
+
+`restart_command` 为空时 Agent 不会拉起 xray。此时：
+
+- 配置仍会写盘并通过校验，但**不会**把「旧进程健康」记成「重启成功」；
+- 先用 `stats_query_command` 确认旧进程仍在运行；没有 health 命令时退回
+  `systemctl is-active xray`。旧进程也不可用则回滚并返回 `ok = false`；
+- 成功时日志明确写「配置已写入、未重启」，`xray-applied.json` 记录
+  `restart_pending = true`；
+- 下一轮收敛会重新尝试；运维补上 `restart_command`（或重启 Agent）后，
+  即使版本/指纹没变也会真正重启一次并清除待重启标记。
+
+When `restart_command` is empty the Agent does not launch xray:
+
+- The config is still written and validated, but the health of the old process is
+  **never** recorded as a successful restart.
+- The Agent first confirms the old process is alive via `stats_query_command`, or
+  falls back to `systemctl is-active xray` when no health command is configured.
+  If the old process is also unhealthy, the config is rolled back and
+  `ok = false` is returned.
+- On success the log explicitly says "config written, not restarted", and
+  `xray-applied.json` stores `restart_pending = true`.
+- The next convergence retries. Once `restart_command` is configured (or the Agent
+  restarts), it performs a real restart even when version and fingerprint are
+  unchanged, then clears the pending flag.
+
+## 缓存身份 / Cache identity
+
+`desired-state.json` 与 `xray-applied.json` 都绑定 `server_id` + token 指纹：
+
+- 换 token 后 token 指纹不匹配 → 启动时丢弃缓存，不恢复旧转发；
+- 同 token 但注册 Ack 的 `server_id` 不匹配 → 丢弃两份缓存、删除缓存文件，
+  并清空已经离线恢复的转发与 tc 规则，等新期望态重新收敛；
+- 身份匹配 → 保持原有离线恢复行为；
+- 旧版本缓存没有身份字段 → 按不可信处理，丢弃一次（随后会重新收敛并写回
+  带身份的新缓存）。
+
+Both `desired-state.json` and `xray-applied.json` are bound to `server_id` plus a
+token fingerprint:
+
+- A token change makes the fingerprint mismatch, so startup discards the cache and
+  never restores the previous forwards.
+- If the token matches but the registration ack reports a different `server_id`,
+  both caches are discarded, their files removed, and any offline-restored forwards
+  and tc rules cleared until the new desired state converges.
+- Matching identity keeps the existing offline-restore behavior.
+- Legacy caches without identity fields are treated as untrusted and discarded once;
+  the next convergence writes a new cache with identity.
 
 ## 离线启动恢复 / Offline startup restore
 
@@ -127,36 +226,67 @@ The master `PROTOCOL_VERSION` moves from 33 to 34 with this agent-side handshake
 increment; no cross-process JSON fields change, old agents keep working, and it is
 not a dispatch gate.
 
-## 流量上报 / Traffic reports
+## 流量上报与主控确认 / Traffic reports and master acknowledgement
 
-采样得到的增量先暂存为一份带 `seq` 的未确认报告；`ws.send` 成功后才提交基线
-（ack）。发送失败时报告保留，重连后重试同一个 `seq`；主控按
-`(server_id, boot_id, seq)` 幂等去重。未确认期间不再采样，避免把新快照混进
-同一个 `seq` 被去重键静默丢弃。新进程的第一次成功采样仍只建立基线、不报历史
-累计值。
+协议 35 起，采样得到的增量先暂存为一份带 `seq` 的未确认报告；`ws.send` 成功
+只代表写进了连接，**不代表主控已落库**。主控在事务提交成功后回
+`TrafficAck { boot_id, seq }`；Agent 收到匹配的确认才推进采样基线。
 
-Sampled deltas become an unacknowledged report with a `seq`. The baseline advances
-only after `ws.send` succeeds. A failed send keeps the report and retries the same
-`seq` after reconnecting; the master deduplicates by `(server_id, boot_id, seq)`.
-No new sampling happens while a report is unacknowledged, so a newer snapshot can
-never be merged into an already-recorded `seq`. The first successful sample of a new
-process still only establishes the baseline.
+- 注册 Ack 的 `protocol_version >= 35` 才启用确认模式；
+- 发送后保留 pending；未确认期间不重新采样，新快照不能混进同一个 `seq`；
+- 只有 `boot_id` 与本地一致、`seq` 与 pending 一致的 `TrafficAck` 才 ack；
+  错误或过期的 `seq` 直接忽略，pending 保持不变；
+- 主控落库失败/事务回滚不会发 ack。断线或确认写失败时 Agent 保留 pending，
+  重连后重发同一个 `seq`；主控按 `(server_id, boot_id, seq)` 幂等去重；
+- 主控协议 < 35（旧主控）没有确认消息：保持旧行为，`ws.send` 成功即 ack，
+  并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
+- 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
+- 新进程的第一次成功采样仍只建立基线、不报历史累计值。
+
+Since protocol 35 a sampled delta is staged as an unacknowledged report with a
+`seq`. A successful `ws.send` only means the frame reached the socket, not that
+the master persisted it. The master replies with `TrafficAck { boot_id, seq }`
+after the transaction commits, and only a matching ack advances the baseline.
+
+- Acknowledgement mode is enabled only when the registration `Ack` reports
+  `protocol_version >= 35`.
+- A sent report stays pending; no new sample is taken while it is unacknowledged,
+  so a newer snapshot can never be merged into the same `seq`.
+- Only an ack whose `boot_id` matches the local one and whose `seq` matches the
+  pending report advances the baseline. A wrong or stale `seq` is ignored and
+  leaves pending untouched.
+- A failed write or rolled-back transaction produces no ack. If the connection
+  or the ack write fails, the Agent keeps the pending report and resends the
+  same `seq` after reconnecting; the master deduplicates by
+  `(server_id, boot_id, seq)`.
+- An old master (< 35) has no ack message: the Agent keeps the old behavior
+  (advance on a successful send) and logs a warning, otherwise pending would
+  never clear and sampling would stall.
+- A missing ack never advances or drops pending; the Agent waits or resends on
+  the existing reconnect path.
+- The first successful sample of a new process still only establishes the
+  baseline and never re-reports historical counters.
 
 ## 测试 / Tests
 
 - `state`：指纹稳定性/敏感性、缓存往返、磁盘漂移检测、损坏缓存回退、0600/0700。
-- `traffic`：pending/ack、失败重试同 `seq`、失败查询不覆盖基线、首轮只建基线。
+- `traffic`：pending/ack、协议 35 确认前不推进/确认后推进、错误 seq 忽略、
+  旧主控发送成功即 ack、重连重发同一个 `seq`、失败查询不覆盖基线、首轮只建基线。
 - `tunnel::tests`：v2 同秒不同 nonce 两条连接都成功、同 nonce 重放被拒、
   v1 旧客户端仍可握手、v2 客户端对 v1 服务端回退一次、v1 跨秒重试与重试上限。
 - `tunnel::handshake`：v1/v2 proof 向量、同秒 nonce 唯一性、v2 缺 nonce
   fail-closed、ServerHello 版本回显、未知版本与截断帧拒绝。
-- `main::tests`：配置未变不重启、进程重启后仍不重启、配置/受管文件变化必重启、
-  健康检查失败回滚并重启、离线缓存恢复监听、无缓存不建监听。
+- `main::tests`：配置未变且健康不重启、配置未变但不健康会重启且不改指纹、
+  重启/健康检查命令卡住会超时回滚、健康预算覆盖 1.2s 以上的慢启动、
+  `restart_command` 为空会标记待重启并在补上命令后真正重启、换 token/服务器
+  不恢复旧转发、离线缓存恢复监听、无缓存不建监听。
 
 - `state`: fingerprint stability/sensitivity, cache round-trip, drift detection,
   corrupt-cache fallback, 0600/0700 permissions.
-- `traffic`: pending/ack, same-`seq` retry after failure, failed queries never move
-  the baseline, first sample only establishes the baseline.
+- `traffic`: pending/ack, no advance before the protocol-35 ack and advance
+  after it, wrong `seq` ignored, old master advances on send, reconnect replays
+  the same `seq`, failed queries never move the baseline, first sample only
+  establishes the baseline.
 - `tunnel::tests`: two same-second v2 connections with distinct nonces both
   succeed, the same nonce is rejected as replay, v1 clients still handshake, a v2
   client falls back once to a v1 server, and the v1 cross-second retry and retry
@@ -164,9 +294,12 @@ process still only establishes the baseline.
 - `tunnel::handshake`: v1/v2 proof vectors, same-second nonce uniqueness, v2
   without a nonce fails closed, ServerHello version echo, unknown versions and
   truncated frames are rejected.
-- `main::tests`: unchanged config skips restart, process restart still skips it,
-  config/managed-file changes restart, health-check failure rolls back and restarts,
-  cached rules restore listeners offline, no cache means no listeners.
+- `main::tests`: unchanged config with a healthy xray skips the restart; unchanged
+  config with an unhealthy xray restarts without changing the fingerprint; stuck
+  restart / health commands time out and roll back; the health budget covers a slow
+  start beyond 1.2s; an empty `restart_command` marks a pending restart and retries
+  once a command is configured; a token / server change never restores old forwards;
+  cached rules restore listeners offline; no cache means no listeners.
 
 ## 仍存风险 / Residual risks
 
@@ -176,13 +309,15 @@ process still only establishes the baseline.
 - 新客户端对旧服务端会先发一次 v2、被拒后再回退 v1：多一个 TLS/QUIC 握手
   往返；只在升级期出现，失败不会降级成明文。
 - 健康检查依赖 `stats_query_command` 指向的 API；API 未启用且命令留空时无法
-  验证 xray 是否可用，只能跳过并打日志。
+  验证 xray 是否可用，只能跳过并打日志。`restart_command` 为空时若 health 命令
+  也为空，只能用 `systemctl is-active xray` 做进程级确认，无法证明新配置已被加载。
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
   的本机用户仍可看到这些参数。
 - 流量 pending 报告只在内存里：Agent 进程重启后按「首次采样只建基线」处理，
   上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。
-- 缓存完好但 xray 在 Agent 停机期间已经崩溃时，启动阶段不会主动重启它
-  （避免误判打断健康连接）；要等下一次配置/版本变化或人工重启。
+- 缓存完好但 xray 在 Agent 停机期间已经崩溃时，启动阶段仍不会主动重启它
+  （避免误判打断健康连接）；但连上主控收到第一份期望态后，跳过 restart 前的
+  健康检查会发现它并走重启 + 回滚逻辑。主控一直不可达时仍要等人工重启。
 - tc 安全阀在断线 30 秒后仍会删除限速规则（原有设计），离线恢复只保证转发 /
   隧道 / DNAT 端口不断。
 
@@ -195,14 +330,18 @@ process still only establishes the baseline.
   only. The failure path never downgrades to plaintext.
 - The health check depends on the API behind `stats_query_command`; when the API is
   disabled and the command is empty, the Agent can only skip it with a warning.
+  With an empty `restart_command` and no health command, it can only confirm the
+  process via `systemctl is-active xray`, which cannot prove the new config loaded.
 - `desired-state.json` stores tunnel `hop_secret` values and forward targets at 0600;
   local users able to read that file can still see them.
 - Pending traffic reports live in memory only: after an Agent process restart the
   first sample just establishes the baseline, so deltas collected but not yet
   acknowledged before the restart are not re-reported (same billing semantics as
   before).
-- If the cache is intact but xray crashed while the Agent was down, startup does
-  not proactively restart it (to avoid interrupting healthy connections on a false
-  positive); it waits for the next config/version change or an operator restart.
+- If the cache is intact but xray crashed while the Agent was down, startup still
+  does not proactively restart it (to avoid interrupting healthy connections on a
+  false positive). Once the master connection delivers the first desired state, the
+  pre-skip health check detects it and takes the restart + rollback path. If the
+  master stays unreachable, an operator restart is still required.
 - The tc safety valve still removes limits 30s after contact is lost (pre-existing
   design); offline restore only guarantees forwards / tunnels / DNAT stay up.

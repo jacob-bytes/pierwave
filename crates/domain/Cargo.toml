@@ -17,6 +17,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
+# 保留期清理在块间 `sleep` 让出写锁；只用到 time，features 由 workspace 统一。
+tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 x25519-dalek = { workspace = true }
@@ -26,4 +28,3 @@ ring = { workspace = true }
 
 [dev-dependencies]
 serde_yaml = { workspace = true }
-tokio = { workspace = true }

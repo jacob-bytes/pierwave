@@ -17,10 +17,13 @@
 - 监听端口由服务器端口策略自动分配（区间 ∪ 额外端口；未限制时用 20000-29999 池）；
   请求里的 `listen_port` 会被忽略，用户不能指定端口。
 - 协议缺省 `tcp`，允许 `tcp` / `both`；`udp` 仍要求目标服务器 Agent 协议版本 ≥ 16。
-- 目标地址做 SSRF 防护：成员自助接口拒绝 loopback（127/8、::1、::ffff:127/8）、
-  unspecified（0.0.0.0、::）、link-local（169.254/16、fe80::/10）与 multicast；
-  主机名解析后任一地址命中即 400 `forward.target_host_forbidden`。解析失败按原
-  行为放行（DNS rebinding 仍是剩余风险）；管理员管理端接口不受影响。
+- 目标地址做 SSRF 防护：成员自助接口对直填 IP 拒绝 loopback（127/8、::1、
+  ::ffff:127/8）、unspecified（0.0.0.0、::）、link-local（169.254/16、含云元数据
+  169.254.169.254）与 multicast；RFC1918 / ULA 字面量仍允许（既有内网转发）。
+  主机名必须当前解析成功（3 秒超时）：失败/超时 400
+  `forward.target_host_unresolvable`，不再放行；任一解析结果命中禁止范围或
+  私有/共享网段（RFC1918、fc00::/7、100.64/10）400 `forward.target_host_forbidden`。
+  管理员管理端接口不受影响。
 - 用户只能看 / 停用 / 删除自己的转发；管理员用原有
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - **计费必须开启**：成员自助创建或更新转发时 `count_traffic = false` 一律
@@ -45,11 +48,15 @@
   is ignored.
 - `protocol` defaults to `tcp`; `tcp` / `both` are allowed, `udp` still requires the
   server agent to speak wire protocol ≥ 16.
-- Targets are SSRF-guarded on member self-service endpoints: loopback (127/8, ::1,
-  ::ffff:127/8), unspecified (0.0.0.0, ::), link-local (169.254/16, fe80::/10) and
-  multicast are rejected with 400 `forward.target_host_forbidden`, including any
-  resolved address of a hostname. Resolution failures stay allowed (DNS rebinding
-  remains a residual risk); administrator endpoints are unaffected.
+- Targets are SSRF-guarded on member self-service endpoints: literal IPs are
+  rejected for loopback (127/8, ::1, ::ffff:127/8), unspecified (0.0.0.0, ::),
+  link-local (169.254/16, including metadata 169.254.169.254) and multicast;
+  RFC1918 / ULA literals stay allowed for the existing intra-network forwarding
+  use case. A hostname must resolve now (3-second timeout): failures/timeouts
+  return 400 `forward.target_host_unresolvable` instead of being allowed; any
+  resolved address inside the forbidden ranges or a private/shared range
+  (RFC1918, fc00::/7, 100.64/10) returns 400 `forward.target_host_forbidden`.
+  Administrator endpoints are unaffected.
 - Users can only list / toggle / delete their own rules. Administrators keep using
   `/api/v1/servers/{id}/forwards` for every rule.
 - Touching someone else's rule returns 404 `me.forward_not_found` (not 403, to avoid
@@ -63,6 +70,48 @@
   message); omitting it or sending `true` is fine. Administrators can still disable
   billing through the admin endpoints. Legacy member rules that were already
   disabled keep their stored value; they are not force-enabled.
+
+## 目标 DNS 复查 / Target DNS re-check
+
+写入时只保证「此刻解析安全」；域名之后仍可能被改成内网地址，所以期望态在
+每次真正下发前会再查一遍成员规则的目标：
+
+- 只看**成员**规则（owner 为空 = 管理员创建，或 owner 角色是 admin，完全跳过）；
+- 命中 loopback / link-local / 元数据 / multicast → 本次渲染剔除该转发/链，
+  warning 写明原因；数据库行与端口分配都保留，链的证书材料也不会被签掉；
+- 解析失败 / 超时 → 无法证明危险，保留规则继续下发（与写入路径的「失败拒绝」
+  不同：写入可以拒绝让用户重试，已有规则不应因一次 DNS 抖动被摘掉）；
+- 剔除会写进 `desired_snapshots.suppressed_rules`；现有 5 分钟双向对账发现
+  当前剔除集合与快照不同就标记服务器重发，因此**恢复检测粒度是 5 分钟 +
+  30 秒去抖**，不新增定时器；
+- 解析结果缓存 5 分钟（按主机名，大小写不敏感；失败也缓存，避免每次 apply
+  等 3 秒超时），同一份期望态里多个规则指向同一主机名只解析一次；写入路径
+  用 `fresh` 查询绕过缓存，但结果会回填缓存。心跳**不解析**目标。
+
+**剩余 TOCTOU**：写入到 Agent 真正建连之间，DNS 仍可能改变；期望态复查把
+窗口压到「上一次 apply 的解析结果 / 5 分钟缓存」以内，但 Agent 建连时的
+最终解析不受主控控制。要彻底消除需要让 Agent 固定解析结果（pin）或由 Agent
+回报实际连接的 IP，这超出本期范围。
+
+English: a write only proves the target is safe **at that moment**; a hostname can
+later be repointed at an internal address, so desired state re-checks every member
+rule target before dispatch. Only member rules are screened (no owner =
+administrator-created, or an admin owner, is skipped entirely). Loopback /
+link-local / metadata / multicast hits are skipped for this render with a warning;
+the database row, port allocation and chain certificate material stay. Resolution
+failures/timeouts keep the rule (unlike the write path, an existing rule must not
+disappear on a transient DNS failure). Skips are recorded in
+`desired_snapshots.suppressed_rules`, and the existing 5-minute reconcile re-applies
+when the set changes, so recovery latency is 5 minutes + the 30-second debounce,
+with no new timer. Results are cached for 5 minutes by host (case-insensitive;
+failures are cached too, so an apply never waits 3 seconds repeatedly), and
+multiple rules for the same hostname resolve once per render. The write path uses a
+`fresh` lookup that bypasses the cache but writes the result back. Heartbeats never
+resolve targets. **Residual TOCTOU**: DNS can still change between the write and the
+Agent's connection; the re-check bounds the window to the last apply's result /
+5-minute cache, but the final resolution when the Agent connects is outside the
+master's control. Closing it fully would require pinning addresses in the Agent or
+reporting the connected IP, which is out of scope here.
 
 ## 资格与期望态 / Eligibility and desired state
 

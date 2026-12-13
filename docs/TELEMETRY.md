@@ -336,6 +336,13 @@ Insufficient samples never raise an alert.
   `PROTOCOL_VERSION` 分开编号：v1/v2 兼容矩阵见 `docs/PLAN.md` 的 P16 §3。旧 Agent
   仍能与新主控、新 Agent 互通（新服务端接受 v1，新客户端遇旧服务端回退一次）；
   无迁移、无下发门禁。升到 34 只是让线上的 Agent 版本可被区分。
+- `PROTOCOL_VERSION` 35（流量上报确认）：`MasterMessage` 新增
+  `TrafficAck { boot_id, seq }`（serde tag 与既有消息一致：`"type": "traffic_ack"`）。
+  主控只在流量事务**提交成功后**回确认，重复的 `(server_id, boot_id, seq)` 也回
+  确认；落库失败/回滚不 ack。Agent 在注册 `Ack` 中读主控版本，`>= 35` 才在发送
+  后等待匹配的确认，未确认期间保留 pending、重连后重发同一个 `seq`；主控 `< 35`
+  时回退为「发送成功即 ack」。旧 Agent 忽略未知 variant，上报 JSON 不变。
+  无迁移、无下发门禁，只影响流量上报的提交语义。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -382,6 +389,16 @@ from the master `PROTOCOL_VERSION`; see the v1/v2 compatibility matrix in
 `docs/PLAN.md` (P16 §3). Old agents still interoperate (the new server accepts v1 and a
 new client falls back once to a v1-only server), so there is no migration and no
 dispatch gate; the bump only makes deployed agent builds distinguishable.
+Protocol 35 adds `MasterMessage::TrafficAck { boot_id, seq }` (same serde tag
+style: `"type": "traffic_ack"`). The master acknowledges only after the traffic
+transaction commits and also acks a duplicate `(server_id, boot_id, seq)`; a
+failed write or rollback produces no ack. The agent reads the master version
+from the registration `Ack`: at `>= 35` it waits for the matching ack, keeps the
+report pending while unconfirmed, and resends the same `seq` after reconnecting;
+against an old master (`< 35`) it falls back to "advance on a successful send".
+Old agents ignore the unknown variant and their report JSON is unchanged. There
+is no migration and no dispatch gate; only the commit semantics of traffic
+reports change.
 
 ## 5. 测试 / Tests
 

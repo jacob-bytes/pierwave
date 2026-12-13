@@ -5,7 +5,18 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 34;
+pub const PROTOCOL_VERSION: u32 = 35;
+
+/// 主控开始对流量上报回 **`TrafficAck`** 的最低协议版本。
+///
+/// 协议 34 及更早的主控没有确认消息：Agent 发送成功就推进采样基线，主控落库
+/// 失败时那一段字节会永久丢失。协议 35 起主控只有在事务**提交成功后**才回
+/// `TrafficAck { boot_id, seq }`；Agent 收到匹配的确认才推进基线，否则保留
+/// pending 并在重连后重发同一个 `seq`（主控按 `(server_id, boot_id, seq)` 幂等去重）。
+///
+/// 旧 Agent 会忽略不认识的 `traffic_ack` 消息；新 Agent 连接旧主控时按
+/// [`PROTOCOL_VERSION`] 之前的行为处理（发送成功即 ack），不会永远卡住。
+pub const TRAFFIC_ACK_PROTOCOL_VERSION: u32 = 35;
 
 /// 主控开始支持 **nftables 多目标选路**（`DesiredForward.targets` 里超过一个
 /// 成员 + `strategy = round_robin / weighted / ip_hashed`）的最低 Agent 协议版本。
@@ -860,6 +871,15 @@ pub enum MasterMessage {
     Ack(ServerAck),
     Desired(DesiredState),
     Ping,
+    /// 流量上报已提交（或该 `(boot_id, seq)` 已经提交过）的确认（协议 35）。
+    ///
+    /// 只在主控事务**提交成功后**发送；落库失败/回滚时不发。`boot_id` 与
+    /// `seq` 原样回显 Agent 的上报，Agent 只推进匹配的那一份 pending。
+    /// 旧 Agent 不认识这个 variant，会把它当成未知消息忽略。
+    TrafficAck {
+        boot_id: String,
+        seq: u64,
+    },
     /// 握手失败等致命错误：Agent 应记录并退出重试
     Error {
         message: String,
@@ -918,6 +938,38 @@ mod tests {
         let old = r#"{"type":"heartbeat","seq":1,"protocol_version":32,"uptime_secs":9,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":true,"nginx_running":false}"#;
         let parsed: AgentMessage = serde_json::from_str(old).unwrap();
         assert!(matches!(parsed, AgentMessage::Heartbeat(_)));
+    }
+
+    /// 协议 35：确认消息沿用现有 `type` tag，`boot_id`/`seq` 原样往返；
+    /// 旧 Agent 的 MasterMessage 里没有这个 variant，反序列化会走未知消息分支
+    /// （Agent 只记 warn），旧 Agent 上报的 JSON 本身完全不变。
+    #[test]
+    fn traffic_ack_roundtrips_and_stays_additive() {
+        let msg = MasterMessage::TrafficAck {
+            boot_id: "boot-1".into(),
+            seq: 42,
+        };
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains("\"type\":\"traffic_ack\""), "{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["boot_id"], "boot-1");
+        assert_eq!(value["seq"], 42);
+
+        let back: MasterMessage = serde_json::from_str(&json).unwrap();
+        match back {
+            MasterMessage::TrafficAck { boot_id, seq } => {
+                assert_eq!(boot_id, "boot-1");
+                assert_eq!(seq, 42);
+            }
+            other => panic!("反序列化成了错误的消息：{other:?}"),
+        }
+
+        // 旧 Agent 的流量上报没有新增字段，形状不变。
+        let old = r#"{"type":"traffic","seq":7,"boot_id":"boot-1","deltas":[{"email":"a@b","uplink":1,"downlink":2}]}"#;
+        assert!(matches!(
+            serde_json::from_str::<AgentMessage>(old).unwrap(),
+            AgentMessage::Traffic(_)
+        ));
     }
 
     #[test]
@@ -999,8 +1051,12 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 34,
-            "隧道握手 v2 nonce 是线协议增量，必须升协议版本"
+            PROTOCOL_VERSION, 35,
+            "流量上报确认（TrafficAck）是线协议增量，必须升协议版本"
+        );
+        assert_eq!(
+            TRAFFIC_ACK_PROTOCOL_VERSION, 35,
+            "主控从协议 35 起才对流量上报回确认"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,

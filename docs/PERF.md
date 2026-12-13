@@ -568,3 +568,96 @@ clients that omit the parameters keep the full response. Consistency, fallback,
 empty-data and ETag regressions live in `crates/domain/src/repo.rs` and
 `crates/master/src/routes/public_status.rs`; pagination fields, empty nodes and
 old-client compatibility are covered in `crates/master/src/routes/me.rs`.
+
+## P10：心跳链拓扑 3×(1+2C) → 固定 3 条 SQL（2026-12）
+
+**问题**：`repo::chains::list` 每条链再 `assemble` 两次（组、成员），链数 C 时
+一次就是 `1 + 2C` 条 SQL。心跳一轮却在三个地方调用它：`save_status` 前后各
+算一次链降级、再算一次可用率告警，合计 `3 × (1 + 2C)`；而结果只用来找「这台
+服务器参与的链」。链越多、心跳越慢，且与目标服务器无关。
+
+**改动**：
+
+- `chains::list` / `list_enabled` / `list_topology` 统一走批量装载：链、组、
+  成员各一条 SQL，固定 3 条，干掉逐链 `assemble` 的 N+1。
+- 新增 `chains::list_for_server(server_id)`：先用
+  `chain_group_members.server_id` 选出链，再按这批 chain_id 批量读组/成员，
+  同样固定 3 条；心跳只读这台服务器参与的拓扑。
+- 心跳一轮只调用一次 `list_for_server`，保存前/后的降级判定与可用率告警
+  复用同一份内存拓扑；`forward_status` 改为按 forward_id 一条 `IN (...)`，
+  可用率计数与 `chain_degradation` 也各一条批量查询。
+- 行为不变：降级仍是 false → true 才告警，可用率仍是 15 分钟窗口 + 连续
+  阈值；`/chains`、概览、`chain-health` 的读结果与旧逐链装载一致。
+
+**回归测试**（`crates/master/src/routes/agent.rs`）：
+
+- `heartbeat_chain_topology_queries_are_constant`：8 条无关链时
+  `list_for_server` 仍只发 **3** 条 SQL，且只返回本机参与的 1 条链；
+- `heartbeat_query_count_does_not_scale_with_unrelated_chains`：1 条 vs 12 条
+  无关链，整轮心跳 SQL 数**完全相等**（当前 12 条；含健康落库/状态缓存/
+  升级确认等固定开销，其中链拓扑固定 3 条）；
+- `heartbeat_never_resolves_member_targets`：注入解析计数器，心跳期间 DNS
+  调用为 **0**。
+
+English: `repo::chains::list` re-queried groups and members per chain, so one
+call cost `1 + 2C` SQL. A heartbeat called it three times (degradation before and
+after `save_status`, plus availability alerts), i.e. `3 × (1 + 2C)`, only to find
+the chains that contain the reporting server. `list` / `list_enabled` /
+`list_topology` now batch-load chains, groups and members in exactly three
+statements, and the new `list_for_server(server_id)` selects only chains that
+contain that server (again three fixed statements). A heartbeat reads topology
+once and reuses it for the before/after degradation comparison and availability
+alerts; `forward_status` is read with one `IN (...)`, and availability counts and
+`chain_degradation` are each batched into one query. Behaviour is unchanged:
+degradation only alerts on false → true, availability keeps its 15-minute window
+and streak threshold, and `/chains`, overview and chain-health return the same
+data. Tests assert three SQL for `list_for_server` even with eight unrelated
+chains, an identical whole-heartbeat query count with 1 vs 12 unrelated chains
+(12 statements currently, including fixed health/status/upgrade work), and zero
+DNS lookups during a heartbeat.
+
+## P11：升级首轮清理 43s → 分轮预算，0088 索引移出启动路径（2026-12）
+
+**问题**：审计在 992 万行的库上测得，升级首轮保留期清理 648 块 / 43s，
+单行写等 1.3–2.4s；迁移 0088 建 3 条索引 7.15s，且发生在监听之前。
+
+**改动**：
+
+- 清理仍是 5000 行 / 块，但块间默认 `sleep 30ms`（可配 0–1000ms），让排队
+  的写请求真正拿到写锁；每轮 5s / 100 块预算（可配），撞线即停，未清完
+  5 秒后续跑，清完才回到每日一轮。日志记 `chunks` / `deleted` /
+  `incomplete` / `elapsed_ms`。
+- 迁移 0088 只对「尚未应用 + 库 ≥64 MiB」的升级推迟：同步迁移先跑其它版本，
+  监听后后台逐条 `CREATE INDEX IF NOT EXISTS`（条间 50ms），三条就绪后按真实
+  checksum 补记 0088。已应用 0088 的库零索引工作；没有新增 0090 DROP /
+  0091 CREATE（追加迁移救不了 0087→新版本的同步路径，还会让已应用 0088 的
+  库每次升级重建索引）。
+- 保留期清理等索引就绪后再跑首轮，避免缺少 `traffic_reports(received_at)`
+  时每个删除块从表头扫描。
+
+**预期读数**：启动到监听不再出现 7.15s 的同步索引构建；大库升级后后台索引
+约 7.15s 总写锁，拆成 3 条约 2–3s 的窗口（低于 `busy_timeout = 10s`）；
+首轮清理约 13 轮 × 5s + 轮间 5s，约 2 分钟，每块后释放写锁。详细最坏窗口、
+环境变量与测试见 [RETENTION.md](RETENTION.md) §7。
+
+English: the audit measured a 648-chunk / 43 s first retention round with
+single-row writes waiting 1.3–2.4 s, plus a 7.15 s migration-0088 index build
+before the listener on a 9.92-million-row database. Retention still deletes
+5,000 rows per chunk but now sleeps 30 ms (configurable 0–1000 ms) between
+chunks so queued writers acquire the lock, and each round is capped at 5 s /
+100 chunks; an unfinished round resumes after 5 seconds, while a complete one
+returns to the daily schedule. Every round logs chunks, deleted rows, the
+incomplete flag and elapsed time. Migration 0088 is deferred only for upgrades
+where it is still pending and the database is at least 64 MiB: synchronous
+migrations apply everything else, the listener binds, and a background task
+creates the three indexes one at a time with `IF NOT EXISTS` (50 ms between),
+then records 0088 with its real checksum. Databases that already applied 0088 do
+no index work; no 0090 DROP / 0091 CREATE was added because appending migrations
+cannot help the synchronous 0087→new path and would make every already-migrated
+database rebuild its indexes. Retention waits for the indexes before its first
+round, so it never scans `traffic_reports` from the table head. Startup no
+longer blocks on the 7.15 s build; after listen the build holds the write lock
+for about 7.15 s total, split into three roughly 2–3 s statements below
+`busy_timeout = 10 s`, and the first cleanup takes about 2 minutes across roughly
+13 budgeted rounds. See [RETENTION.md](RETENTION.md) §7 for the full worst-case
+table, environment variables and tests.

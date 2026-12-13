@@ -58,6 +58,36 @@ and reports nothing, then diffs normally from the following round. A failed
 sample never overwrites the baseline; if the first sample fails, the next
 successful one still only aligns the baseline.
 
+### 协议 35：上报确认 / Protocol 35: report acknowledgement
+
+协议 35 起新增 `MasterMessage::TrafficAck { boot_id, seq }`（JSON
+`type = "traffic_ack"`）。主控只在 `TrafficReport` 的 `BEGIN IMMEDIATE` 事务
+**提交成功后**回确认；重复的 `(server_id, boot_id, seq)`（已经提交过）也回确认，
+让 Agent 能推进积压的 pending。落库失败/事务回滚**不**回确认，Agent 保留
+pending，重连后重发同一个 `seq`；断线或确认写失败只记日志。
+
+Agent 在注册 `Ack` 里读取主控 `protocol_version`：`>= 35` 才在发送后等待匹配的
+`TrafficAck`，未确认期间不 `ack()`、不重新采样；`< 35`（旧主控）没有确认消息，
+保持旧行为（发送成功即 ack）并记 warn，避免永远卡住。旧 Agent 不认识新消息，
+会把 `traffic_ack` 当未知消息忽略；主控对旧 Agent 照常回确认，旧 Agent 的
+`TrafficReport` 形状完全没有变化。
+
+Protocol 35 adds `MasterMessage::TrafficAck { boot_id, seq }` (JSON
+`type = "traffic_ack"`). The master acknowledges only after the `TrafficReport`
+`BEGIN IMMEDIATE` transaction commits; a duplicate `(server_id, boot_id, seq)`
+that was already committed is acknowledged too, so the Agent can advance a stuck
+pending report. A failed write or rollback produces no ack, the Agent keeps the
+report pending and resends the same `seq` after reconnecting; a broken connection
+or failed ack write is only logged.
+
+The Agent reads the master `protocol_version` from the registration `Ack`: at
+`>= 35` it waits for a matching `TrafficAck` and does not `ack()` or sample again
+before the confirmation. An old master (`< 35`) has no ack message, so the Agent
+keeps the old behavior (advance on a successful send) and logs a warning instead
+of stalling forever. Old Agents do not know the new message and ignore
+`traffic_ack` as an unknown message; the master still acks them and the
+`TrafficReport` wire shape is unchanged.
+
 ## 3. 主控侧：归因 + 加权
 
 email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里没有 @）。
@@ -81,7 +111,8 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
   - `users.used_bytes` 累加计费值；
   - 实例层：**瀑布分配** —— 按 `created_at` 顺序，先填满第一个未用尽的 active 实例，再填下一个。
     多卡拼车的用户在「哪张卡先扣」上不需要公平，只需要确定性。
-- 幂等：`(server_id, boot_id, seq)` 已有一张 `traffic_reports` 表，重复上报直接丢。
+- 幂等：`(server_id, boot_id, seq)` 已有一张 `traffic_reports` 表，重复上报直接丢；
+  协议 35 起，对已经提交过的重复 `seq` 仍然回 `TrafficAck`（只确认、不重复计费）。
 - **事务边界**：一次 `TrafficReport` 的 `traffic_reports` 去重占位、`traffic_daily` /
   `traffic_node_daily` 累加、`users.used_bytes` 与套餐实例扣费在同一个
   `BEGIN IMMEDIATE` 事务里提交。任何一步失败（包括节点账本写失败）都会整体回滚，

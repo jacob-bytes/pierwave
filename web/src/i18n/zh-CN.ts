@@ -5269,6 +5269,7 @@ const zhCN = {
     "chain.availability_hours_invalid": "hours 必须是 {min}-{max} 之间的整数",
     "chain.transport_invalid": "链的加密模式「{transport}」无效（可选：{allowed}）",
     "forward.target_host_forbidden": "目标地址 {host} 指向本机、未指定、链路本地或组播地址；成员自助转发与链必须使用远程目标",
+    "forward.target_host_unresolvable": "目标主机无法解析：{host}，请检查域名或先使用 IP",
     "forward.tunnel_requires_chain": "tunnel 引擎只能用于转发链，不能创建独立转发",
     "install.binary_missing": "主控缺少 Agent 安装包（{file}），暂时无法安装",
     "install.binary_too_large": "Agent 安装包超过 {max_mib} MB 上限，已拒绝下发",

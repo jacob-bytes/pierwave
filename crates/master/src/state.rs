@@ -1209,6 +1209,8 @@ pub struct AppState {
     pub session_touch: SessionTouch,
     /// Agent 发布产物的缓存/回源配置。
     pub agent_release: AgentReleaseConfig,
+    /// 成员自助转发/链目标的 DNS 解析缓存（期望态复查用，5 分钟）。
+    pub target_guard: crate::target_guard::TargetGuard,
     /// 安装专用本地产物目录 + 验签公钥。
     pub agent_install: AgentInstallConfig,
     /// 「最新版本」缓存（5 分钟）。
@@ -1271,6 +1273,7 @@ impl AppState {
             login_audit: LoginAuditDeduper::default(),
             session_touch: SessionTouch::default(),
             agent_release: AgentReleaseConfig::from_env(),
+            target_guard: crate::target_guard::TargetGuard::new(),
             agent_install: AgentInstallConfig::from_env(),
             latest_version: LatestVersionCache::default(),
             public_status: PublicStatusCache::default(),

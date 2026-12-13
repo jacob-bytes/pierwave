@@ -186,6 +186,34 @@ fn is_forbidden_target_v4(ip: std::net::Ipv4Addr) -> bool {
     ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() || ip.is_multicast()
 }
 
+/// 成员自助目标经**主机名解析**后不允许落到的私有/内部网段。
+///
+/// 与 [`is_forbidden_target_ip`] 分开：直接填写的 RFC1918 / ULA 地址仍是既有
+/// 内网转发用法（显式、可审计），但主机名解析到这些网段等于让 DNS 决定流量
+/// 去向，容易被 DNS rebinding 指向内网服务，所以只对「解析结果」加严。
+///
+/// * RFC1918：`10/8`、`172.16/12`、`192.168/16`；
+/// * IPv6 ULA：`fc00::/7`；
+/// * 共享地址 `100.64/10`（运营商级 NAT，公网成员不应主动触达）。
+///
+/// IPv4-mapped IPv6 同样先还原成 IPv4 再判断。
+pub fn is_private_target_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => is_private_target_v4(ip),
+        std::net::IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(ip) => is_private_target_v4(ip),
+            None => (ip.segments()[0] & 0xfe00) == 0xfc00,
+        },
+    }
+}
+
+fn is_private_target_v4(ip: std::net::Ipv4Addr) -> bool {
+    // `is_private` 覆盖 10/8、172.16/12、192.168/16；`is_shared` 已弃用/不稳定，
+    // 这里手写 100.64/10（运营商级 NAT，公网成员不应主动触达）。
+    let octets = ip.octets();
+    ip.is_private() || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+}
+
 /// 自助转发的生效额度快照（迁移 0044）。
 ///
 /// 由 master 在每次写入前从库里现算，**不做缓存**：管理员改套餐后立即生效。
@@ -467,6 +495,44 @@ mod tests {
         for host in allowed {
             let ip: IpAddr = host.parse().unwrap();
             assert!(!is_forbidden_target_ip(ip), "host={host} 不能被误伤");
+        }
+    }
+
+    /// 解析结果里的私有/共享地址比「字面量」更严格：主机名不能把成员转发
+    /// 悄悄指向内网。字面量仍由调用方按既有行为放行。
+    #[test]
+    fn private_resolution_targets_are_flagged_but_public_ones_are_not() {
+        use std::net::IpAddr;
+
+        let private = [
+            "10.0.0.1",
+            "10.255.255.254",
+            "172.16.0.1",
+            "172.31.255.254",
+            "192.168.0.1",
+            "100.64.0.1",
+            "100.127.255.254",
+            "fc00::1",
+            "fd12:3456::1",
+            "::ffff:10.0.0.1",
+        ];
+        for host in private {
+            let ip: IpAddr = host.parse().unwrap();
+            assert!(is_private_target_ip(ip), "host={host} 必须判为私有");
+        }
+
+        let public = [
+            "1.1.1.1",
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.128.0.1",
+            "192.169.0.1",
+            "2001:db8::1",
+            "2606:4700:4700::1111",
+        ];
+        for host in public {
+            let ip: IpAddr = host.parse().unwrap();
+            assert!(!is_private_target_ip(ip), "host={host} 不能被误判");
         }
     }
 

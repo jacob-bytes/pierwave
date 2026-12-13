@@ -650,14 +650,17 @@ pub async fn delete(
 /// 只对非管理员生效：管理端 `/servers/{id}/forwards` 与 `/chains` 仍可填
 /// `127.0.0.1` / 内网地址，运维需要把本机管理端口挂出来。
 ///
-/// 拒绝范围见 [`forwards::is_forbidden_target_ip`]：loopback / unspecified /
-/// link-local / multicast。主机名先解析，任一地址命中就拒绝；IPv4-mapped IPv6
-/// 会还原成 IPv4 再判断。
+/// * 直接填写的 IP：拒绝 [`forwards::is_forbidden_target_ip`]（loopback /
+///   unspecified / link-local / multicast）。RFC1918 / ULA 字面量仍是既有的
+///   内网转发用法，保持放行。
+/// * 主机名：必须**当前**解析成功（[`TargetGuard`] 的 fresh 查询，3 秒超时），
+///   且解析结果不能命中禁止范围或私有/共享网段。解析失败/超时不放行：
+///   本机不能证明它安全，错误码 `forward.target_host_unresolvable`。
 ///
-/// 解析失败（含 3 秒超时）按现有行为**放行**：DNS 错误不能证明目标安全，
-/// 离线环境下也不该因为解析不了而拒绝保存；真正的连接由 Agent 发起，解析型
-/// 绕过（DNS rebinding）仍是剩余风险，见 docs/ERRORS.md。
+/// 解析结果命中内部地址时用 `forward.target_host_forbidden`，`params.host`
+/// 只放用户提交的原始地址，不泄露解析列表。
 pub(crate) async fn ensure_member_target_allowed(
+    state: &AppState,
     user: &CurrentUser,
     host: &str,
     port: i64,
@@ -681,22 +684,24 @@ pub(crate) async fn ensure_member_target_allowed(
         return Ok(());
     }
 
-    let port = u16::try_from(port).unwrap_or(0);
-    let resolved = tokio::time::timeout(
-        std::time::Duration::from_secs(3),
-        tokio::net::lookup_host((bare, port)),
-    )
-    .await;
-    let Ok(Ok(addresses)) = resolved else {
-        return Ok(());
-    };
-    if addresses
-        .map(|address| address.ip())
-        .any(forwards::is_forbidden_target_ip)
-    {
-        return Err(target_forbidden(host));
+    match state.target_guard.resolve(host, port, true).await {
+        crate::target_guard::Resolved::Addresses(addresses) => {
+            if crate::target_guard::first_forbidden(&addresses).is_some()
+                || crate::target_guard::first_private(&addresses).is_some()
+            {
+                return Err(target_forbidden(host));
+            }
+            Ok(())
+        }
+        crate::target_guard::Resolved::Failed(reason) => {
+            tracing::warn!(
+                host,
+                error = %reason,
+                "成员自助目标 DNS 解析失败/超时，拒绝保存"
+            );
+            Err(target_unresolvable(host))
+        }
     }
-    Ok(())
 }
 
 fn target_forbidden(host: &str) -> AppError {
@@ -704,7 +709,18 @@ fn target_forbidden(host: &str) -> AppError {
         "forward.target_host_forbidden",
         Some(json!({ "host": host })),
         format!(
-            "目标地址 {host} 指向本机 / 未指定 / 链路本地 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target"
+            "目标地址 {host} 指向本机 / 内网 / 链路本地 / 元数据 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, private, link-local, metadata or multicast address; member-created forwards and chains must use a remote target"
+        ),
+    )
+}
+
+/// 主机名解析失败/超时：不能按「未知即放行」处理，明确要求用户先确认目标。
+fn target_unresolvable(host: &str) -> AppError {
+    AppError::coded(
+        "forward.target_host_unresolvable",
+        Some(json!({ "host": host })),
+        format!(
+            "目标地址 {host} 解析失败或超时，无法确认它不指向内网；请检查域名或稍后重试 / target address {host} could not be resolved (DNS failure or timeout); member-created forwards and chains must resolve to a remote target"
         ),
     )
 }
@@ -930,7 +946,7 @@ pub async fn me_create(
 
     let target_host = forwards::normalize_target_host(&req.target_host)?;
     forwards::validate_target_port(req.target_port)?;
-    ensure_member_target_allowed(&user, &target_host, req.target_port).await?;
+    ensure_member_target_allowed(&state, &user, &target_host, req.target_port).await?;
     let protocol = match req.protocol.as_deref() {
         Some(raw) => protocol::normalize_forward(raw)?,
         None => protocol::DEFAULT.to_string(),
@@ -2456,6 +2472,114 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "administrator: {body}");
         assert_eq!(body["forward"]["target_host"], "127.0.0.1");
+    }
+
+    /// DNS 失败/超时不能按「未知即放行」；主机名解析到内网（私有/链路本地/
+    /// 元数据/回环）必须拒绝。直填 RFC1918 仍是既有内网用法，管理员完全不受限。
+    #[tokio::test]
+    async fn member_forward_rejects_dns_failure_and_internal_resolution() {
+        let (app, state, admin_cookie, server_id) = setup().await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let package =
+            create_forward_package(&state, "DNS", 20, std::slice::from_ref(&server_id)).await;
+        bind_user_to_package(&state, &alice_id, &package).await;
+
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "rebind.example" => Ok(vec!["10.9.9.9".parse().unwrap()]),
+                "metadata.example" => Ok(vec!["169.254.169.254".parse().unwrap()]),
+                "loopback.example" => Ok(vec!["127.0.0.1".parse().unwrap()]),
+                "public.example" => Ok(vec!["1.1.1.1".parse().unwrap()]),
+                "broken.example" => Err(std::io::Error::other("nxdomain")),
+                other => Err(std::io::Error::other(format!("no fixture for {other}"))),
+            };
+            Box::pin(async move { result })
+        });
+
+        // 解析失败：400 `forward.target_host_unresolvable`，中英双语。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "broken.example", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "body={body}");
+        assert_eq!(body["code"], "forward.target_host_unresolvable");
+        assert_eq!(body["params"]["host"], "broken.example");
+        let error = body["error"].as_str().unwrap();
+        assert!(error.contains("解析失败或超时"), "error={error}");
+        assert!(error.contains("could not be resolved"), "error={error}");
+
+        // 解析到私有 / 链路本地元数据 / 回环：一律 forbidden。
+        for host in ["rebind.example", "metadata.example", "loopback.example"] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/forwards",
+                Some(user_forward_body(&server_id, host, 443)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(
+                body["code"], "forward.target_host_forbidden",
+                "host={host} body={body}"
+            );
+            let error = body["error"].as_str().unwrap();
+            assert!(error.contains("目标地址"), "host={host} error={error}");
+            assert!(
+                error.contains("target address"),
+                "host={host} error={error}"
+            );
+        }
+
+        // 失败的请求不消耗配额；解析到公网才允许保存。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/forwards",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert!(body["items"].as_array().unwrap().is_empty());
+        assert_eq!(body["quota"], json!({"limit": 20, "used": 0}));
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "public.example", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["forward"]["target_host"], "public.example");
+
+        // 管理员仍可把解析失败的主机名 / 本机地址挂出去。
+        for (name, host, listen_port) in [
+            ("管理员解析失败", "broken.example", 18991),
+            ("管理员本机", "127.0.0.1", 18992),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&admin_cookie),
+                Method::POST,
+                &format!("/api/v1/servers/{server_id}/forwards"),
+                Some(json!({
+                    "name": name,
+                    "listen_port": listen_port,
+                    "target_host": host,
+                    "target_port": 443,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "host={host} body={body}");
+            assert_eq!(body["forward"]["target_host"], host);
+        }
     }
 
     /// 用户只能看/改/删自己的；管理员仍可用原管理端接口删任意规则。

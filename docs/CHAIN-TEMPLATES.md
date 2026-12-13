@@ -265,10 +265,13 @@ the template.
   端口策略**重新分配**端口，可能拿到不同端口；中间组同样重新分配。
 - **配额**：编辑不计入配额，只有删除才释放配额（与现状一致）。
 - **校验**：目标地址/端口范围沿用自助转发（`forward.target_host_required` /
-  `forward.target_port_invalid`）；目标地址另做 SSRF 防护，loopback / unspecified /
-  link-local / multicast（含主机名解析结果）返回 400 `forward.target_host_forbidden`；
-  启用的链目标不可为空；停用的链端口冲突检查
-  直接跳过（它此时不占端口）；别人的链仍返回 404 `me.chain_not_found`。
+  `forward.target_port_invalid`）；目标地址另做 SSRF 防护：直填 loopback /
+  unspecified / link-local / multicast 与主机名解析到禁止范围或私有/共享网段
+  返回 400 `forward.target_host_forbidden`；主机名当前解析失败 / 超时返回 400
+  `forward.target_host_unresolvable`（不再「未知即放行」）；启用的链目标不可为空；
+  停用的链端口冲突检查直接跳过（它此时不占端口）；别人的链仍返回 404
+  `me.chain_not_found`。期望态下发前还会复查成员链目标，命中内部地址时整链
+  临时剔除（DB 保留，解析恢复后回归），细节见 `docs/USER-FORWARDS.md`。
 - **回滚**：快照、删组、端口重分配、字段更新都在同一个 `BEGIN IMMEDIATE`
   事务里；任何一步失败都不 COMMIT，旧配置原样可用。
 
@@ -283,11 +286,16 @@ and members, so the unique `(server_id, listen_port)` index really frees the
 ports while the record and quota count stay. Enabling rebuilds the topology from
 the snapshot (or from existing groups for admin-disabled chains) and allocates
 fresh ports, which may differ. Edits never consume quota. Validation reuses the
-self-service forward rules; targets are additionally SSRF-guarded (loopback,
-unspecified, link-local and multicast, including resolved hostnames, return 400
-`forward.target_host_forbidden`). An enabled chain may not have an empty target,
-port conflict checks are skipped while disabled, and other users' chains are 404.
-All writes share one transaction, so a failure rolls back to the old config.
+self-service forward rules; targets are additionally SSRF-guarded (literal
+loopback, unspecified, link-local and multicast, and hostnames resolving into
+those ranges or a private/shared range, return 400
+`forward.target_host_forbidden`; resolution failures/timeouts return 400
+`forward.target_host_unresolvable`). An enabled chain may not have an empty
+target, port conflict checks are skipped while disabled, and other users' chains
+are 404. Before dispatch, desired state re-checks member chain targets and skips
+the whole chain for that render on internal-address hits (the database row stays
+and comes back after resolution recovers; see `docs/USER-FORWARDS.md`). All writes
+share one transaction, so a failure rolls back to the old config.
 
 ### 入口端口语义 / Entry port semantics
 

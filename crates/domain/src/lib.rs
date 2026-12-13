@@ -9,6 +9,7 @@ pub use pierwave_common::{error, fs_security, release};
 pub mod apply;
 pub mod backup;
 pub mod billing;
+pub mod capacity_indexes;
 pub mod certificate;
 pub mod chain_health;
 pub mod chain_template_insight;
@@ -212,6 +213,45 @@ impl Db {
             .run(&self.pool)
             .await
             .context("执行数据库迁移失败")?;
+        self.encrypt_existing_settings().await
+    }
+
+    /// 启动路径专用：大库首次升级时把迁移 0088 的三条容量索引推迟到监听后。
+    ///
+    /// 只有「`_sqlx_migrations` 已存在、0088 尚未应用、库体积 ≥
+    /// `min_db_bytes`」才推迟；已经应用 0088 的库（v0.19.13 起）完全不受
+    /// 影响，不会为了「后台建索引」先 DROP 再重建。返回 `true` 表示 0088
+    /// 仍待应用，调用方必须在监听后调用
+    /// [`capacity_indexes::ensure`]；保留期清理要等索引就绪（见 master 启动
+    /// 任务），否则缺少 `traffic_reports(received_at)` 的删除块会从表头扫描。
+    ///
+    /// 推迟时同步执行的迁移集合排除 0088，其它待应用迁移（0089 等）照常
+    /// 先跑完，schema 在监听前仍是完整的——0088 只有 CREATE INDEX。
+    pub async fn migrate_deferring_large_indexes(&self, min_db_bytes: u64) -> anyhow::Result<bool> {
+        let deferred = capacity_indexes::should_defer(&self.pool, min_db_bytes).await?;
+        if deferred {
+            capacity_indexes::migrator_without_deferred()
+                .run(&self.pool)
+                .await
+                .context("执行数据库迁移失败（迁移 0088 容量索引已推迟）")?;
+            tracing::warn!(
+                min_db_bytes,
+                "检测到大库升级：迁移 0088 的 3 条容量索引推迟到监听后后台构建 / \
+                 large upgrade: migration 0088 capacity indexes deferred until after listen"
+            );
+        } else {
+            MIGRATOR
+                .run(&self.pool)
+                .await
+                .context("执行数据库迁移失败")?;
+        }
+        self.encrypt_existing_settings().await?;
+        Ok(deferred)
+    }
+
+    /// 迁移之后的历史明文秘密加密（迁移 0058 的 Rust 侧）。两个入口共用，
+    /// 顺序与回滚语义见 [`Self::migrate`] 的注释。
+    async fn encrypt_existing_settings(&self) -> anyhow::Result<()> {
         // 已带 `enc:v1:` 但当前密钥解不开的值不能静默跳过：日志里只出现键名。
         // 常见原因是恢复/迁移时换了主密钥；管理员需要据此恢复 secret.key。
         let unreadable = secret_box::find_unreadable_settings(&self.pool, &self.secret_key)

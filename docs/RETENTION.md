@@ -41,9 +41,15 @@
 - 截止语义：时间戳列删 `received_at/created_at < now - N 天`，日账本删
   `day < 今天 - N 天`；**恰好等于截止点**的行保留。
 - 清理在调度器里**每日一轮**，启动后的第一次 tick 立即执行（停机很久的实例
-  不用等第二天）。
-- 每张表按 `CHUNK_ROWS = 5000` 行一块删除，每块是独立自动提交语句，块间释放
-  写锁，避免一个整天量级的大 DELETE 把心跳 / 流量上报卡到 `busy_timeout`。
+  不用等第二天）；大库升级时首轮会等迁移 0088 的索引就绪（见 §7）。
+- 每张表按 `CHUNK_ROWS = 5000` 行一块删除，每块是独立自动提交语句；块间
+  默认再 `sleep 30ms`（`PIERWAVE_RETENTION_CHUNK_DELAY_MS`，0–1000），
+  让排队的心跳 / 审计 / 流量写入真正拿到写锁，而不是刚释放就被下一块抢回。
+- 每轮有**时间 / 块数预算**：默认 5s 或 100 块，先到先停
+  （`PIERWAVE_RETENTION_BUDGET_MS` / `PIERWAVE_RETENTION_BUDGET_CHUNKS`）。
+  未清完时 5 秒后续跑下一轮，清完才回到 24 小时；不会一次占住写锁 43s。
+- 日志每轮记录 `chunks` / `deleted` / `incomplete` / `elapsed_ms`；`incomplete`
+  表示本轮被预算截断、下一轮继续。
 - 顺序固定：先删原始日账本（触发器把对应汇总减掉），再删 `traffic_daily_rollup`。
   反过来会让原始表 DELETE 触发器重新插入负值汇总行，清理永远追不上。
 - 备份体积：导出使用 `VACUUM INTO`，会把空闲页压掉，所以删掉旧行后备份文件
@@ -69,6 +75,27 @@
 `server_metric_rollups.disk_ratio_max`：5m 行存桶内**单条原始采样**的最坏
 磁盘比例，60m 行存该小时 5m 的最大值。窗口级 `MAX(disk_ratio_max)` 与原始表
 `MAX(disk_used/disk_total)` 完全等价，24h 汇总因此不再为磁盘峰值回退原始表。
+
+**升级路径**：0088 在 992 万行的库上要 7.15s，且原本发生在 `MIGRATOR.run`
+里、监听之前。现在只对「0088 尚未应用且库体积 ≥ 64 MiB」的升级把 0088 推迟
+到监听之后（实现见 `crates/domain/src/capacity_indexes.rs`）：同步迁移排除
+0088、其它待应用迁移照常跑完，端口 bind 后后台逐条执行
+`CREATE INDEX IF NOT EXISTS`，三条都好后把 0088 按真实 checksum 记为已应用。
+已经应用过 0088 的库（v0.19.13 起）索引本来就在，**不做任何索引工作**；不会
+为了“后台建索引”先 DROP 再重建。
+
+**为什么没有 0090 DROP / 0091 后台 CREATE**：
+
+1. 从 0087 以前的库升级时，0088 一定在 0090 之前同步执行，7.15s 仍然挡在
+   监听前面——追加迁移救不了这条最关键的目标路径；
+2. 对已经应用 0088 的库，DROP 再重建会让每次升级都多付一次 7.15s；
+3. SQLite 没有在线建索引，后台 `CREATE INDEX` 仍持唯一写锁。但逐条执行把
+   单次写锁窗口从整条迁移的 7.15s 降到约 2–3s，低于 `busy_timeout = 10s`；
+   条间还有 50ms 让步。监听先起来、写入排队但通常不超时，这是能拿到的最好
+   折中。
+
+后台构建失败只记 error：0088 没有记账，下次启动重试；保留期清理仍按预算
+继续（会慢一些），不会因为索引缺失而永久停摆。
 
 ## 4. 概览 24h 可用率读 5m rollup
 
@@ -127,6 +154,46 @@
   设置保存只失效当前进程。
 - SQLite 仍是单写者；8 条连接只提高并发读，写高峰仍可能排队到 10 秒超时。
 
+## 7. 升级首轮：预算、块间让步、索引构建与最坏窗口
+
+审计读数（992 万行库，从 0087 升级）：首轮清理 648 块 / 43s，单行写等
+1.3–2.4s；迁移 0088 建 3 条索引 7.15s，发生在监听之前。
+
+### 7.1 清理
+
+- 5000 行 / 块，块间默认 30ms 让步；每轮 5s 或 100 块，未清完 5 秒后续跑。
+- 648 块最坏约 13 轮：43s 删除 + 648 × 30ms ≈ 19.4s 让步，再加轮间 5s，
+  合计约 2 分钟；每一块之后写锁都会释放。
+- 写入不再等单行 1.3–2.4s 的连续占锁：块间有明确的 30ms 窗口，测试
+  `writes_succeed_between_chunks` 验证清理进行中插入的新行能成功落库。
+
+### 7.2 索引
+
+- 只推迟「0088 待应用 + 库 ≥ 64 MiB」的升级；已应用 0088 的库零索引工作。
+- 后台逐条 `CREATE INDEX IF NOT EXISTS`（条间 50ms），单次写锁约 2–3s；
+  中断后下次启动跳过已建好的索引继续。
+- 保留期清理等索引就绪后再跑首轮：缺少 `traffic_reports(received_at)` 时
+  每个删除块都要从表头扫，正是 43s / 648 块的来源之一。
+
+### 7.3 最坏窗口
+
+| 场景 | 启动到监听 | 监听后写锁 | 首轮清理 |
+|---|---|---|---|
+| 空库 / 小库 | 建 3 条索引 <100ms | 无额外 | 正常预算轮 |
+| v0.19.13+ 升级 | **无索引迁移** | 无额外 | 索引已就绪，按预算轮 |
+| ≤v0.19.12 大库升级（992 万行） | **不再被 7.15s 阻塞** | 3 条索引共约 7.15s，单条约 2–3s，条间 50ms | 等索引后开跑，约 2 分钟清完 |
+| 后台建索引失败 | 同上，不阻塞 | 无（失败即返回） | 仍按预算继续，稍慢；下次启动重试 |
+
+结论：启动到监听不再等待 7.15s；代价是大库升级后约 7.15s 的后台写锁窗口
+（被拆成三条，每条低于 `busy_timeout`），以及首轮清理从一次 43s 变成约 2
+分钟的分轮执行。两者都只在**跨版本升级**时出现一次。索引建好前的几秒内，
+用户自助页的节点用量 / 事件列表可能走全表扫描（只影响速度，不影响正确性）；
+保留期清理已经等索引就绪，不会在这个窗口里跑。如果单条索引在更大的库上
+超过 `busy_timeout = 10s`，排队的写请求仍可能超时；逐条拆分的意义就是把
+这种风险从整条迁移的 7.15s 降到单条，而不是完全消除——SQLite 没有在线
+建索引。
+
+
 ---
 
 ## English
@@ -152,12 +219,19 @@ Tests fill all 8 pooled connections and assert each PRAGMA, and keep the memory
 `traffic_reports` 30 days, `audit_log` 180 days, `traffic_daily` and
 `traffic_node_daily` 730 days. The derived `traffic_daily_rollup` uses the same
 730-day cutoff. A row exactly at the cutoff is kept. A daily scheduler task
-runs the cleanup (the first tick is immediate on startup). Deletes are chunked
-at 5,000 rows per autocommit statement so the write lock is released between
-chunks. Raw daily tables are deleted first, then the rollup; the reverse order
-would let the raw DELETE triggers insert new negative rollup rows forever.
-Backups use `VACUUM INTO`, which compacts free pages, so backup files shrink
-after pruning; the live database file itself does not shrink without VACUUM.
+runs the cleanup (the first tick is immediate on startup, after migration 0088's
+indexes are ready on a large upgrade). Deletes are chunked at 5,000 rows per
+autocommit statement, with a default 30 ms `sleep` between chunks
+(`PIERWAVE_RETENTION_CHUNK_DELAY_MS`, 0–1000) so queued heartbeat / audit /
+traffic writes actually acquire the lock instead of losing it to the next chunk
+immediately. Each round has a time/chunk budget of 5 s or 100 chunks by default
+(`PIERWAVE_RETENTION_BUDGET_MS` / `PIERWAVE_RETENTION_BUDGET_CHUNKS`); an
+unfinished round resumes after 5 seconds, while a complete one waits 24 hours.
+Every round logs `chunks`, `deleted`, `incomplete` and `elapsed_ms`. Raw daily
+tables are deleted first, then the rollup; the reverse order would let the raw
+DELETE triggers insert new negative rollup rows forever. Backups use
+`VACUUM INTO`, which compacts free pages, so backup files shrink after pruning;
+the live database file itself does not shrink without VACUUM.
 
 ### 3. Indexes
 
@@ -174,6 +248,28 @@ stores the worst single-sample disk ratio in its bucket, the 60-minute row the
 maximum across its 5-minute rows. A window-level MAX is exactly equivalent to
 the raw query, so the 24h summary no longer falls back to `server_samples` for
 this field.
+
+**Upgrade path**: 0088 needs 7.15 s on a 9.92-million-row database and used to
+run inside `MIGRATOR.run`, before the listener. Now, only when 0088 is still
+pending and the database is at least 64 MiB, the startup migration set excludes
+0088 (other pending migrations still run), the port is bound, and a background
+task creates the three indexes one at a time with `CREATE INDEX IF NOT EXISTS`;
+after all three exist it records 0088 with the file's real checksum.
+Databases that already applied 0088 (v0.19.13 and later) keep their indexes and
+do **no index work** — nothing is dropped and rebuilt.
+
+**Why there is no 0090 DROP / 0091 background CREATE**: on an upgrade from 0087
+or older, 0088 still runs synchronously before 0090, so the 7.15 s would still
+block the listener — appending migrations cannot fix the path that matters. For
+databases that already have 0088, dropping and recreating would make every
+upgrade pay 7.15 s again. SQLite has no online index build: a background
+`CREATE INDEX` still holds the single write lock, but creating one index per
+statement cuts the maximum lock hold from 7.15 s to roughly 2–3 s, below
+`busy_timeout = 10 s`, with a 50 ms yield between indexes. Listening first and
+queueing writes (usually without timing out) is the best available trade-off.
+A failed background build only logs an error: 0088 stays unrecorded and the next
+startup retries, while retention keeps running with its budget (slower, but
+never permanently stuck).
 
 ### 4. 24h overview from 5-minute rollups
 
@@ -220,3 +316,41 @@ persisted. `bad_password` / `unknown_user` / `disabled` still write one row per
 failure and are bounded by login throttling. Settings and public snapshots are
 per-process caches, and SQLite remains a single-writer database even with 8
 connections.
+
+### 7. First upgrade round: budget, inter-chunk yield, index build, worst window
+
+Audit readings (9.92-million-row database, upgrading from 0087): the first
+cleanup round was 648 chunks / 43 s with single-row writes waiting 1.3–2.4 s,
+and migration 0088 built three indexes in 7.15 s before the listener.
+
+- Cleanup: 5,000 rows per chunk, default 30 ms yield between chunks; 5 s or 100
+  chunks per round, unfinished rounds resume after 5 s. 648 chunks take about
+  13 rounds: 43 s of deletes + 648 × 30 ms ≈ 19.4 s of yields + 5 s between
+  rounds, roughly 2 minutes, and the write lock is released after every chunk.
+  `writes_succeed_between_chunks` verifies that an insert issued during the
+  cleanup lands while the round is still running.
+- Indexes: defer only when 0088 is pending and the database is at least 64 MiB.
+  The background task creates one index per statement (`IF NOT EXISTS`, 50 ms
+  between), so a single lock hold is about 2–3 s and an interrupted build
+  resumes by skipping existing indexes. Retention waits for the indexes before
+  its first round; without `traffic_reports(received_at)` every delete chunk
+  would scan from the table head, which is part of the 43 s / 648-chunk reading.
+- Worst window:
+
+| Case | Startup → listen | Post-listen write lock | First cleanup |
+|---|---|---|---|
+| Empty / small DB | three indexes in <100 ms | none extra | normal budgeted round |
+| Upgrade from v0.19.13+ | **no index migration** | none extra | indexes ready, budgeted round |
+| Large upgrade from ≤v0.19.12 (9.92M rows) | **no 7.15 s block** | ~7.15 s total, ~2–3 s per index, 50 ms between | after indexes, ~2 minutes |
+| Background build fails | same, not blocked | none (returns on failure) | continues budgeted, slower; retried next boot |
+
+The listener no longer waits 7.15 s. The price is an approximately 7.15 s
+post-listen write-lock window split into three sub-`busy_timeout` statements,
+plus a first cleanup spread over about 2 minutes instead of one 43 s burst.
+Both happen once, only on a cross-version upgrade. For the few seconds before
+the indexes exist, the user node-usage / event-list pages may fall back to a
+full scan (a speed cost only); retention already waits for the indexes and does
+not run inside that window. If a single index exceeds
+`busy_timeout = 10 s` on a much larger database, queued writers can still time
+out; splitting by index reduces that risk from the whole 7.15 s migration to one
+statement — it does not eliminate it, because SQLite has no online index build.

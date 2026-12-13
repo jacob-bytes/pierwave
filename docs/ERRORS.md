@@ -16,19 +16,35 @@ Backup errors have a fixed split: **an oversized database always uses
 (502) means a real transport, authentication or disk failure only** and must not
 be used for the size limit.
 
-`forward.target_host_forbidden` 只用于**成员自助**的转发 / 链写入（管理员管理端
-接口不经过该校验）。拒绝 loopback（127/8、::1、::ffff:127/8）、unspecified
-（0.0.0.0、::）、link-local（169.254/16、fe80::/10）与 multicast；主机名解析后
-任一地址命中即拒绝，解析失败 / 超时按原行为放行（DNS rebinding 仍是剩余风险）。
-`params.host` 是用户提交的原始目标地址（已 trim），不泄露解析结果。
+`forward.target_host_forbidden` / `forward.target_host_unresolvable` 只用于
+**成员自助**的转发 / 链写入（管理员管理端接口不经过该校验）。直填 IP 时拒绝
+loopback（127/8、::1、::ffff:127/8）、unspecified（0.0.0.0、::）、link-local
+（169.254/16、含云元数据 169.254.169.254）与 multicast；RFC1918 / ULA 字面量
+仍是既有内网转发用法，保持放行。主机名必须**当前**解析成功（3 秒超时）：
+解析失败 / 超时返回 400 `forward.target_host_unresolvable`，不再「未知即放行」；
+解析结果任一地址命中禁止范围或私有 / 共享网段（RFC1918、fc00::/7、100.64/10）
+返回 400 `forward.target_host_forbidden`。`params.host` 是用户提交的原始目标
+地址（已 trim），不泄露解析结果。期望态下发前会按 5 分钟缓存复查成员规则
+目标，命中 loopback / link-local / 元数据 / multicast 时临时剔除（规则保留在
+库里，解析恢复后下一次 apply 回归）；复查时解析失败保留规则。剩余 TOCTOU
+窗口见 `docs/USER-FORWARDS.md`。
 
-`forward.target_host_forbidden` applies only to **member self-service** forward /
-chain writes; administrator endpoints bypass it. It rejects loopback (127/8, ::1,
-::ffff:127/8), unspecified (0.0.0.0, ::), link-local (169.254/16, fe80::/10) and
-multicast targets. A hostname is resolved and rejected when any address falls in
-those ranges; resolution failures/timeouts keep the previous behaviour (allowed),
-because DNS rebinding is outside the scope of this guard. `params.host` is the
-trimmed user-supplied host, never a resolved address.
+`forward.target_host_forbidden` / `forward.target_host_unresolvable` apply only
+to **member self-service** forward / chain writes; administrator endpoints bypass
+them. Literal IPs are rejected for loopback (127/8, ::1, ::ffff:127/8),
+unspecified (0.0.0.0, ::), link-local (169.254/16, including cloud metadata
+169.254.169.254) and multicast; RFC1918 / ULA literals remain allowed as the
+existing intra-network forwarding use case. A hostname must resolve **now**
+(3-second timeout): failures/timeouts are rejected with 400
+`forward.target_host_unresolvable` instead of being let through. Any resolved
+address inside the forbidden ranges or a private/shared range (RFC1918,
+fc00::/7, 100.64/10) is rejected with 400 `forward.target_host_forbidden`.
+`params.host` is the trimmed user-supplied host, never a resolved address.
+Before dispatching desired state, member targets are re-checked through a
+5-minute cache; loopback / link-local / metadata / multicast hits are skipped
+for this render while the database row stays (it comes back once resolution is
+safe again). Resolution failures during the re-check keep the rule. See
+`docs/USER-FORWARDS.md` for the remaining TOCTOU window.
 
 `auth.csrf_rejected`（403）只用于**Cookie 会话**的写请求：`Origin` 与请求
 Host（含 `X-Forwarded-Host` / `X-Forwarded-Proto`）不同源，或没有 `Origin`
@@ -135,7 +151,8 @@ makes startup fail before the admin is created.
 | `forward.target_port_invalid` | 目标端口必须在 {min}-{max} 之间 | max, min |
 | `forward.target_host_required` | 目标地址不能为空 | — |
 | `forward.target_host_too_long` | 目标地址最多 {max} 个字符 | max |
-| `forward.target_host_forbidden` | 目标地址 {host} 指向本机 / 未指定 / 链路本地 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target | host |
+| `forward.target_host_forbidden` | 目标地址 {host} 指向本机 / 内网 / 链路本地 / 元数据 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, private, link-local, metadata or multicast address; member-created forwards and chains must use a remote target | host |
+| `forward.target_host_unresolvable` | 目标地址 {host} 解析失败或超时，无法确认它不指向内网；请检查域名或稍后重试 / target address {host} could not be resolved (DNS failure or timeout); member-created forwards and chains must resolve to a remote target | host |
 | `forward.port_reserved` | 端口 {port} 是保留端口（API 10085 / SSH 22），不能用于转发 | port |
 | `forward.port_conflict_node` | 监听端口 {port} 与节点「{node}」的端口冲突 | node, port |
 | `forward.port_conflict_forward` | 监听端口 {port} 已被转发规则「{name}」占用 | name, port |

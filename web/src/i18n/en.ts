@@ -5536,6 +5536,8 @@ const en = {
       "Unsupported chain encryption mode “{transport}” (allowed: {allowed})",
     "forward.target_host_forbidden":
       "Target {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target",
+    "forward.target_host_unresolvable":
+      "Target host cannot be resolved: {host}. Check the name or use an IP address.",
     "forward.tunnel_requires_chain":
       "The tunnel engine can only be used in forward chains, not standalone forwards",
     "install.binary_missing":

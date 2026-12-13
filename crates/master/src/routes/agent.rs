@@ -192,7 +192,18 @@ async fn handle_with_timeout(
             frame = socket.recv() => {
                 match frame {
                     Some(Ok(Message::Text(text))) => {
-                        handle_agent_message(&state, &server.id, &agent_version, &text).await;
+                        if let Some(reply) =
+                            handle_agent_message(&state, &server.id, &agent_version, &text).await
+                        {
+                            // 流量确认是「尽力而为」：写失败只记日志，Agent 会保留
+                            // pending 并在重连后重发同一个 seq；断线由下面的 recv 分支处理。
+                            if !send_json(&mut socket, &reply).await {
+                                tracing::warn!(
+                                    server = %server.name,
+                                    "发送流量确认失败，连接可能已断开"
+                                );
+                            }
+                        }
                     }
                     Some(Ok(Message::Close(_))) | None => break,
                     Some(Ok(_)) => {}
@@ -424,7 +435,13 @@ async fn send_json(socket: &mut WebSocket, message: &MasterMessage) -> bool {
     }
 }
 
-async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: &str, text: &str) {
+/// 处理一条 Agent 消息。返回 `Some` 表示需要回执（目前只有流量确认）。
+async fn handle_agent_message(
+    state: &AppState,
+    server_id: &str,
+    agent_version: &str,
+    text: &str,
+) -> Option<MasterMessage> {
     match serde_json::from_str::<AgentMessage>(text) {
         Ok(AgentMessage::Heartbeat(hb)) => {
             // 先序列化网卡列表再逐个 move hb 的字段，避免部分移动。
@@ -511,15 +528,24 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                 })
                 .collect();
             // 链降级是「状态跃迁」事件：save 前后各算一次，只在 false → true 时通知。
-            // 读失败只 warn，不影响心跳落库。
-            let chains_before = match super::chains::degradation_for_server(state, server_id).await
-            {
-                Ok(map) => map,
-                Err(error) => {
-                    tracing::warn!(error = %error, "读取链降级状态失败（心跳前）");
-                    Default::default()
-                }
-            };
+            // 拓扑只按 server_id 读一次（固定 3 条 SQL），两次判定复用同一份内存
+            // 拓扑；只有 forward_status 会变。读失败只 warn，不影响心跳落库。
+            let chain_topology =
+                match repo::chains::list_for_server(&state.db.pool, server_id).await {
+                    Ok(chains) => chains,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "读取链拓扑失败（心跳）");
+                        Vec::new()
+                    }
+                };
+            let chains_before =
+                match super::chains::degradation_for_chains(state, &chain_topology).await {
+                    Ok(map) => map,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "读取链降级状态失败（心跳前）");
+                        Default::default()
+                    }
+                };
             let status_saved =
                 match repo::forwards::save_status(&state.db.pool, server_id, &forward_status).await
                 {
@@ -530,7 +556,7 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                     }
                 };
             if status_saved {
-                match super::chains::degradation_for_server(state, server_id).await {
+                match super::chains::degradation_for_chains(state, &chain_topology).await {
                     Ok(chains_after) => {
                         for (chain_id, (chain_name, degraded)) in chains_after {
                             if !degraded {
@@ -561,7 +587,8 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                 // 可用率口径的降级：最近窗口的探测失败率连续 N 次低于阈值。
                 // 与上面的「目标连续不可达」是两条独立判定，共用
                 // `chain_degraded` 事件类型（需求明确不新增事件类型）。
-                super::chains::evaluate_availability_alerts_for_server(state, server_id).await;
+                super::chains::evaluate_availability_alerts_for_chains(state, &chain_topology)
+                    .await;
             }
             settle_agent_upgrade(state, server_id, version, time::now()).await;
             tracing::debug!(seq = hb.seq, xray = hb.xray_running, "heartbeat");
@@ -609,12 +636,45 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                 deltas = report.deltas.len(),
                 "收到流量上报"
             );
-            if let Err(e) = record_traffic(state, server_id, &report).await {
-                tracing::error!(error = %e, "traffic report failed");
-            }
+            // 只有事务提交成功（或该 seq 已经提交过）才回确认；失败不 ack，
+            // Agent 保留 pending，重连后重发同一个 seq。
+            return traffic_ack(state, server_id, &report).await;
         }
         Ok(AgentMessage::Hello(_)) => {}
         Err(e) => tracing::warn!(error = %e, "unparsable agent message"),
+    }
+    None
+}
+
+/// 流量上报落库后生成确认消息。
+///
+/// * 提交成功 → `TrafficAck`；
+/// * 重复 `(server_id, boot_id, seq)`（已经提交过）→ 同样 `TrafficAck`，让 Agent
+///   推进积压的 pending，而不是永远停在同一个 seq；
+/// * 落库失败/事务回滚 → `None`，绝不确认未提交的字节。
+async fn traffic_ack(
+    state: &AppState,
+    server_id: &str,
+    report: &TrafficReport,
+) -> Option<MasterMessage> {
+    match record_traffic(state, server_id, report).await {
+        Ok(()) => {
+            tracing::debug!(
+                server_id,
+                boot_id = %report.boot_id,
+                seq = report.seq,
+                "flow report committed, acking"
+            );
+            Some(MasterMessage::TrafficAck {
+                boot_id: report.boot_id.clone(),
+                seq: report.seq,
+            })
+        }
+        Err(error) => {
+            // 不 ack：Agent 的 pending 仍在，重连后同 seq 重试。
+            tracing::error!(server_id, error = %error, "traffic report failed");
+            None
+        }
     }
 }
 
@@ -1102,6 +1162,130 @@ mod tests {
         assert_eq!(
             (node_daily.uplink, node_daily.downlink, node_daily.weighted),
             (1000, 500, 3000)
+        );
+    }
+
+    /// 把一条流量上报按 Agent 上行的 JSON 形状送进处理器，返回需要回执的消息。
+    async fn deliver_traffic(state: &AppState, report: &TrafficReport) -> Option<MasterMessage> {
+        let text = serde_json::to_string(&AgentMessage::Traffic(report.clone())).unwrap();
+        handle_agent_message(state, "server-1", "0.19.13", &text).await
+    }
+
+    fn expect_traffic_ack(message: Option<MasterMessage>, boot_id: &str, seq: u64) {
+        match message {
+            Some(MasterMessage::TrafficAck {
+                boot_id: actual_boot,
+                seq: actual_seq,
+            }) => {
+                assert_eq!(actual_boot, boot_id);
+                assert_eq!(actual_seq, seq);
+            }
+            other => panic!("expected traffic_ack({boot_id}, {seq}), got {other:?}"),
+        }
+    }
+
+    /// 协议 35：事务提交成功后回 `TrafficAck`，且确认对应的账本已经落库。
+    #[tokio::test]
+    async fn traffic_report_is_acked_after_commit() {
+        let fixture = fixture().await;
+        add_package(&fixture.state, &fixture.user_id, None, "both", 2.0).await;
+        let email = format!("{}@hk-1", fixture.user_id);
+
+        let ack = deliver_traffic(&fixture.state, &report(3, &email, 1000, 500)).await;
+        expect_traffic_ack(ack, "boot-1", 3);
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            3000,
+            "ack 必须对应已经提交的计费结果"
+        );
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            1
+        );
+    }
+
+    /// 协议 35：落库失败/回滚时不回 ack，Agent 才能保留 pending 重试。
+    #[tokio::test]
+    async fn traffic_report_is_not_acked_when_the_transaction_fails() {
+        let fixture = fixture().await;
+        add_package(&fixture.state, &fixture.user_id, None, "both", 1.0).await;
+        // 第二个 delta 用 fail-node（归因后是节点 tag），写节点账本时注入失败。
+        let email = format!("{}@fail-node", fixture.user_id);
+        sqlx::query(
+            "CREATE TRIGGER test_fail_traffic_node
+             BEFORE INSERT ON traffic_node_daily
+             WHEN NEW.node_tag = 'fail-node'
+             BEGIN SELECT RAISE(ABORT, 'injected traffic failure'); END",
+        )
+        .execute(&fixture.state.db.pool)
+        .await
+        .unwrap();
+
+        let ack = deliver_traffic(&fixture.state, &report(4, &email, 1000, 500)).await;
+        assert!(
+            ack.is_none(),
+            "事务回滚后绝不能 ack，否则 Agent 会丢掉未落库的字节"
+        );
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 0);
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            0,
+            "失败后不能留下已认领的 traffic_reports"
+        );
+    }
+
+    /// 协议 35：重复 `(server_id, boot_id, seq)`（幂等重放）也要 ack，
+    /// 否则 Agent 的 pending 永远推不动；计费仍然只算一次。
+    #[tokio::test]
+    async fn duplicate_traffic_report_is_acked_again() {
+        let fixture = fixture().await;
+        add_package(&fixture.state, &fixture.user_id, None, "both", 2.0).await;
+        let email = format!("{}@hk-1", fixture.user_id);
+        let report = report(5, &email, 1000, 500);
+
+        expect_traffic_ack(deliver_traffic(&fixture.state, &report).await, "boot-1", 5);
+        expect_traffic_ack(deliver_traffic(&fixture.state, &report).await, "boot-1", 5);
+
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            3000,
+            "重复上报不能重复计费"
+        );
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            1
+        );
+    }
+
+    /// 旧 Agent（协议 34）的上报 JSON 没有任何新字段，仍然正常落库；
+    /// 其它旧消息也不需要新的回执，不受协议 35 影响。
+    #[tokio::test]
+    async fn protocol_34_agent_messages_still_work_without_new_fields() {
+        let fixture = fixture().await;
+        add_package(&fixture.state, &fixture.user_id, None, "both", 1.0).await;
+        let email = format!("{}@hk-1", fixture.user_id);
+
+        // 与协议 34 完全一致的流量 JSON（没有 ack 相关字段）。
+        let raw = format!(
+            r#"{{"type":"traffic","seq":9,"boot_id":"boot-old","deltas":[{{"email":"{email}","uplink":100,"downlink":50}}]}}"#
+        );
+        let ack = handle_agent_message(&fixture.state, "server-1", "0.19.12", &raw).await;
+        expect_traffic_ack(ack, "boot-old", 9);
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 150);
+
+        // 旧 Agent 的其它消息保持「不需要回执」的既有行为。
+        let old_apply = r#"{"type":"apply_result","version":1,"ok":true}"#;
+        assert!(
+            handle_agent_message(&fixture.state, "server-1", "0.19.12", old_apply)
+                .await
+                .is_none(),
+            "非流量消息不应凭空产生新回执"
         );
     }
 
@@ -3228,6 +3412,292 @@ mod enforcement_tests {
         assert_no_more_desired(&mut subscription.receiver, Duration::from_millis(200)).await;
     }
 
+    /// 统计一段异步代码里 SQLx 实际执行的语句数。
+    ///
+    /// SQLx 在 DEBUG 级别对每条语句发 `target = "sqlx::query"` 事件，但语句
+    /// 跑在 SQLite 的连接工作线程上，线程局部 subscriber 收不到。这里装一个
+    /// **全局** subscriber，只记录 `db.statement`；先用一条带唯一标记的
+    /// `SELECT` 找到本测试连接的工作线程，再只统计该线程上的事件。其它并行
+    /// 测试的语句在别的线程上，不会污染计数。
+    ///
+    /// 计数期间用进程内互斥串行化；本测试的库固定单连接（`sqlite://?mode=memory`）。
+    async fn count_sqlx_queries<F, Fut, T>(pool: &sqlx::SqlitePool, make: F) -> (T, usize)
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = T>,
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Mutex, OnceLock};
+        use std::thread::ThreadId;
+
+        use tracing_subscriber::layer::SubscriberExt;
+
+        struct QueryTrace {
+            active: AtomicBool,
+            events: Mutex<Vec<(ThreadId, String)>>,
+        }
+
+        struct QueryLayer(Arc<QueryTrace>);
+
+        struct StatementVisitor {
+            statement: Option<String>,
+        }
+
+        impl tracing::field::Visit for StatementVisitor {
+            fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+                // `summary` 是 SQLx 每条语句都会带的摘要（前 4 个词）；
+                // `db.statement` 在简单语句里可能是空串，不能当唯一来源。
+                if field.name() == "summary" {
+                    self.statement = Some(value.to_string());
+                }
+            }
+
+            fn record_debug(
+                &mut self,
+                _field: &tracing::field::Field,
+                _value: &dyn std::fmt::Debug,
+            ) {
+            }
+        }
+
+        impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for QueryLayer {
+            fn on_event(
+                &self,
+                event: &tracing::Event<'_>,
+                _context: tracing_subscriber::layer::Context<'_, S>,
+            ) {
+                if event.metadata().target() != "sqlx::query"
+                    || *event.metadata().level() != tracing::Level::DEBUG
+                    || !self.0.active.load(Ordering::SeqCst)
+                {
+                    return;
+                }
+                let mut visitor = StatementVisitor { statement: None };
+                event.record(&mut visitor);
+                let Some(statement) = visitor.statement else {
+                    return;
+                };
+                self.0
+                    .events
+                    .lock()
+                    .expect("query trace poisoned")
+                    .push((std::thread::current().id(), statement));
+            }
+        }
+
+        static QUERY_TRACE: OnceLock<Arc<QueryTrace>> = OnceLock::new();
+        static QUERY_TRACE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+        let trace = QUERY_TRACE
+            .get_or_init(|| {
+                let trace = Arc::new(QueryTrace {
+                    active: AtomicBool::new(false),
+                    events: Mutex::new(Vec::new()),
+                });
+                let subscriber = tracing_subscriber::registry()
+                    .with(tracing_subscriber::filter::LevelFilter::DEBUG)
+                    .with(QueryLayer(trace.clone()));
+                tracing::subscriber::set_global_default(subscriber)
+                    .expect("install global query trace subscriber");
+                trace
+            })
+            .clone();
+        let _serial = QUERY_TRACE_LOCK.lock().await;
+        trace.active.store(true, Ordering::SeqCst);
+        trace.events.lock().expect("query trace poisoned").clear();
+
+        // 唯一标记只出现在本测试的 SELECT 里；它所在的线程就是本测试连接
+        // 的工作线程。
+        sqlx::query("SELECT 'pierwave-query-count-sentinel'")
+            .execute(pool)
+            .await
+            .unwrap();
+        // SQLx 的日志在连接工作线程上、结果返回后才 Drop，等一小段时间再读。
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let worker = {
+            let events = trace.events.lock().expect("query trace poisoned");
+            events
+                .iter()
+                .find(|(_, statement)| statement.contains("pierwave-query-count-sentinel"))
+                .map(|(thread, _)| *thread)
+                .expect("sentinel query must be traced")
+        };
+        let start = trace.events.lock().expect("query trace poisoned").len();
+
+        let value = make().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+
+        let count = {
+            let events = trace.events.lock().expect("query trace poisoned");
+            events[start..]
+                .iter()
+                .filter(|(thread, _)| *thread == worker)
+                .count()
+        };
+        trace.active.store(false, Ordering::SeqCst);
+        trace.events.lock().expect("query trace poisoned").clear();
+        (value, count)
+    }
+
+    /// 造一套心跳场景：目标服务器参与 1 条链，另造 `unrelated` 条只落在别的
+    /// 服务器上的链。心跳只应读「包含这台服务器」的拓扑。
+    async fn seed_heartbeat_chains(unrelated: usize) -> (AppState, String) {
+        // 单连接内存库：计数时一条查询只落在一个工作线程上。
+        let db = Db::connect("sqlite://?mode=memory").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (server, _) = repo::servers::create(&state.db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        let (other, _) = repo::servers::create(&state.db.pool, "jp-1", "5.6.7.8", "external")
+            .await
+            .unwrap();
+
+        let chain_input = |name: String, server_id: &str, port: i64| repo::chains::NewChain {
+            name,
+            target_host: "1.1.1.1".into(),
+            target_port: 443,
+            enabled: true,
+            engine: "native".into(),
+            protocol: "tcp".into(),
+            transport: "none".into(),
+            tunnel_security: "tls".into(),
+            groups: vec![repo::chains::NewChainGroup {
+                name: None,
+                strategy: "round_robin".into(),
+                cert_id: None,
+                public_port: None,
+                use_internal_address: false,
+                members: vec![repo::chains::NewChainGroupMember {
+                    server_id: server_id.to_string(),
+                    listen_port: port,
+                    priority: 0,
+                    weight: 1,
+                }],
+            }],
+            proxy_protocol: false,
+        };
+        repo::chains::create(
+            &state.db.pool,
+            chain_input("target-chain".into(), &server.id, 9001),
+        )
+        .await
+        .unwrap();
+        for index in 0..unrelated {
+            repo::chains::create(
+                &state.db.pool,
+                chain_input(format!("other-{index}"), &other.id, 9100 + index as i64),
+            )
+            .await
+            .unwrap();
+        }
+        (state, server.id)
+    }
+
+    fn heartbeat_frame() -> String {
+        serde_json::json!({
+            "type": "heartbeat",
+            "seq": 1,
+            "uptime_secs": 10,
+            "load1": 0.1,
+            "mem_used": 1,
+            "mem_total": 2,
+            "disk_used": 1,
+            "disk_total": 2,
+            "xray_running": true,
+            "nginx_running": true,
+            "forwards": [],
+        })
+        .to_string()
+    }
+
+    /// 心跳不解析成员规则的目标：DNS 只在写路径与期望态 apply 时发生。
+    #[tokio::test]
+    async fn heartbeat_never_resolves_member_targets() {
+        let (state, server_id) = seed_heartbeat_chains(3).await;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = calls.clone();
+        state.target_guard.set_lookup(move |_host, _port| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Err(std::io::Error::other("heartbeat must not resolve")) })
+        });
+        let heartbeat = heartbeat_frame();
+        let (_, queries) = count_sqlx_queries(&state.db.pool, || {
+            handle_agent_message(&state, &server_id, "0.1.0", &heartbeat)
+        })
+        .await;
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "心跳只读链拓扑与状态，不做 DNS 解析"
+        );
+        assert!(queries > 0);
+    }
+
+    /// 链拓扑装载固定 3 条 SQL：逐链 `assemble` 的 N+1 与心跳的
+    /// `3 × (1 + 2C)` 都不许回来。
+    #[tokio::test]
+    async fn heartbeat_chain_topology_queries_are_constant() {
+        let (state, server_id) = seed_heartbeat_chains(8).await;
+        let (chains, queries) = count_sqlx_queries(&state.db.pool, || {
+            repo::chains::list_for_server(&state.db.pool, &server_id)
+        })
+        .await;
+        let chains = chains.unwrap();
+        assert_eq!(chains.len(), 1, "只应读这台服务器参与的链");
+
+        // 与全量列表过滤后的结果一致：批量装载不能改变数据。
+        let all = repo::chains::list(&state.db.pool).await.unwrap();
+        let expected: Vec<&str> = all
+            .iter()
+            .filter(|chain| {
+                chain
+                    .groups
+                    .iter()
+                    .flat_map(|group| group.members.iter())
+                    .any(|member| member.server_id == server_id)
+            })
+            .map(|chain| chain.chain.id.as_str())
+            .collect();
+        assert_eq!(
+            chains
+                .iter()
+                .map(|chain| chain.chain.id.as_str())
+                .collect::<Vec<_>>(),
+            expected,
+            "按服务器查询与全量过滤的结果必须一致"
+        );
+        assert_eq!(queries, 3, "按服务器查询必须固定 3 条 SQL");
+
+        let (all, all_queries) =
+            count_sqlx_queries(&state.db.pool, || repo::chains::list(&state.db.pool)).await;
+        assert_eq!(all.unwrap().len(), 9, "1 条目标链 + 8 条无关链");
+        assert_eq!(all_queries, 3, "list 也不能退回逐链 N+1");
+    }
+
+    /// 同一台服务器：1 条无关链 vs 12 条无关链，整轮心跳的 SQL 数量必须一致。
+    /// 这直接锁住旧的 `3 × (1 + 2C)` 退化。
+    #[tokio::test]
+    async fn heartbeat_query_count_does_not_scale_with_unrelated_chains() {
+        let heartbeat = heartbeat_frame();
+        let (state_one, server_one) = seed_heartbeat_chains(1).await;
+        let (_, one) = count_sqlx_queries(&state_one.db.pool, || {
+            handle_agent_message(&state_one, &server_one, "0.1.0", &heartbeat)
+        })
+        .await;
+
+        let (state_many, server_many) = seed_heartbeat_chains(12).await;
+        let (_, many) = count_sqlx_queries(&state_many.db.pool, || {
+            handle_agent_message(&state_many, &server_many, "0.1.0", &heartbeat)
+        })
+        .await;
+
+        assert_eq!(
+            one, many,
+            "心跳 SQL 数量不能随无关链增长（1 条链 {one} 条 SQL，12 条链 {many} 条）"
+        );
+    }
+
     /// 心跳必须把健康指标和 agent 版本落库，否则面板只能看到「在线」，
     /// 而「agent 活着但 xray 崩了」会完全不可见。
     #[tokio::test]
@@ -4248,6 +4718,49 @@ mod ws_tests {
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "server_offline");
         assert_eq!(sent[0].target, server_id);
+    }
+
+    /// 协议 35：真实连接上流量上报在事务提交后收到 `traffic_ack`；
+    /// 同一个 `(boot_id, seq)` 重放也回 ack（幂等），计费只算一次。
+    #[tokio::test]
+    async fn traffic_report_gets_ack_over_the_wire() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut socket = server.connect().await;
+        socket
+            .send(ClientMessage::Text(hello_json(&token, "hk-1", "0.19.13")))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut socket).await,
+            Some(MasterMessage::Ack(_))
+        ));
+        wait_status(&state, &server_id, "online").await;
+
+        let traffic = r#"{"type":"traffic","seq":11,"boot_id":"boot-wire","deltas":[{"email":"ghost@hk-1","uplink":100,"downlink":50}]}"#;
+        for _ in 0..2 {
+            socket
+                .send(ClientMessage::Text(traffic.into()))
+                .await
+                .unwrap();
+            match next_message(&mut socket).await {
+                Some(MasterMessage::TrafficAck { boot_id, seq }) => {
+                    assert_eq!(boot_id, "boot-wire");
+                    assert_eq!(seq, 11);
+                }
+                other => panic!("expected traffic_ack, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            repo::traffic::count_reports(&state.db.pool, &server_id)
+                .await
+                .unwrap(),
+            1,
+            "重复上报只提交一次"
+        );
+
+        socket.close(None).await.unwrap();
     }
 
     /// 删除服务器会断开旧连接：这行已经不存在了，不能再发「服务器离线」告警。

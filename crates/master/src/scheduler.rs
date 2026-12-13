@@ -28,8 +28,25 @@ const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// 容量保留期清理：每天一轮，启动时先跑一次。
 ///
 /// 具体保留期与分块大小在 [`repo::retention`]；这里只负责触发。启动先跑一轮
-/// 是为了让停机很久的实例不必等到第二天才回收旧行。
+/// 是为了让停机很久的实例不必等到第二天才回收旧行；大库升级时首轮会等迁移
+/// 0088 的索引就绪（见 `spawn_retention_cleanup` 的 `indexes_ready`）。
 const RETENTION_CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// 本轮撞到预算（未清完）时，隔多久续跑下一轮。
+///
+/// 审计实测 648 块 / 43s；一轮 100 块 / 5s、块间 30ms 让步，约 7–13 轮。
+/// 5 秒间隔让清理尽快收尾（约 1–2 分钟），又不会让两个清理轮次背靠背占锁。
+const RETENTION_CONTINUE_INTERVAL: Duration = Duration::from_secs(5);
+
+/// 清理报错后的重试间隔：不按 5 秒重试，避免数据库持续故障时刷日志。
+const RETENTION_ERROR_RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// 块间让步的环境变量（毫秒，默认 30，允许 0–1000）。
+pub const RETENTION_CHUNK_DELAY_ENV: &str = "PIERWAVE_RETENTION_CHUNK_DELAY_MS";
+/// 单轮时间预算的环境变量（毫秒，默认 5000，允许 100–600000）。
+pub const RETENTION_BUDGET_MS_ENV: &str = "PIERWAVE_RETENTION_BUDGET_MS";
+/// 单轮块数预算的环境变量（默认 100，允许 1–100000）。
+pub const RETENTION_BUDGET_CHUNKS_ENV: &str = "PIERWAVE_RETENTION_BUDGET_CHUNKS";
 
 /// 服务器采样：1 分钟一笔，公开状态页的可用率依赖它。
 const SERVER_SAMPLE_INTERVAL: Duration =
@@ -1038,12 +1055,62 @@ pub fn spawn_session_purge(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 
+/// 解析块间让步毫秒数：缺省 / 非数字回落 30；0 表示不让步；上限 1000。
+fn parse_retention_delay_ms(raw: Option<&str>) -> u64 {
+    raw.and_then(|value| value.trim().parse::<u64>().ok())
+        .map(|millis| millis.min(1_000))
+        .unwrap_or(30)
+}
+
+/// 解析单轮时间预算（毫秒）：缺省 / 过小回落 5000；上限 10 分钟。
+fn parse_retention_budget_ms(raw: Option<&str>) -> u64 {
+    raw.and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|millis| *millis >= 100)
+        .map(|millis| millis.min(600_000))
+        .unwrap_or(5_000)
+}
+
+/// 解析单轮块数预算：缺省 / 0 / 非数字回落 100；上限 100000。
+fn parse_retention_budget_chunks(raw: Option<&str>) -> u64 {
+    raw.and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|chunks| *chunks > 0)
+        .map(|chunks| chunks.min(100_000))
+        .unwrap_or(100)
+}
+
+/// 从环境变量读取保留期清理预算；注入 `lookup` 便于单测不污染进程环境。
+pub fn retention_budget_from<F>(lookup: F) -> repo::retention::Budget
+where
+    F: Fn(&str) -> Option<String>,
+{
+    repo::retention::Budget {
+        chunk_rows: repo::retention::CHUNK_ROWS,
+        chunk_delay: Duration::from_millis(parse_retention_delay_ms(
+            lookup(RETENTION_CHUNK_DELAY_ENV).as_deref(),
+        )),
+        max_chunks: parse_retention_budget_chunks(lookup(RETENTION_BUDGET_CHUNKS_ENV).as_deref()),
+        max_elapsed: Some(Duration::from_millis(parse_retention_budget_ms(
+            lookup(RETENTION_BUDGET_MS_ENV).as_deref(),
+        ))),
+    }
+}
+
+fn retention_budget_from_env() -> repo::retention::Budget {
+    retention_budget_from(|key| std::env::var(key).ok())
+}
+
 /// 执行一轮容量保留期清理；幂等，可安全重复调用。
-pub async fn run_retention_cleanup(
+///
+/// 预算与块间让步由环境变量在启动时读取一次，之后每轮复用。
+pub async fn run_retention_cleanup_with_budget(
     state: &AppState,
+    budget: repo::retention::Budget,
 ) -> anyhow::Result<repo::retention::RetentionReport> {
-    let report = repo::retention::run_round(&state.db.pool, repo::now()).await?;
-    if report.total() > 0 {
+    let started = std::time::Instant::now();
+    let report =
+        repo::retention::run_round_with_budget(&state.db.pool, repo::now(), budget).await?;
+    let deleted = report.total();
+    if deleted > 0 || report.incomplete {
         tracing::info!(
             traffic_reports = report.traffic_reports,
             audit_log = report.audit_log,
@@ -1051,7 +1118,10 @@ pub async fn run_retention_cleanup(
             traffic_node_daily = report.traffic_node_daily,
             traffic_daily_rollup = report.traffic_daily_rollup,
             chunks = report.chunks,
-            "容量保留期清理完成"
+            deleted,
+            incomplete = report.incomplete,
+            elapsed_ms = started.elapsed().as_millis(),
+            "容量保留期清理完成一轮"
         );
     } else {
         tracing::debug!("容量保留期清理：没有过期行");
@@ -1059,17 +1129,34 @@ pub async fn run_retention_cleanup(
     Ok(report)
 }
 
-/// 启动容量保留期清理；第一次 tick 立即执行（启动先跑一轮）。
-pub fn spawn_retention_cleanup(state: AppState) -> tokio::task::JoinHandle<()> {
+/// 启动容量保留期清理；索引就绪后立即跑第一轮，未清完的批次间隔几秒续跑。
+///
+/// `indexes_ready` 由 [`crate::startup::spawn_capacity_index_build`] 放行：
+/// 大库升级时迁移 0088 被推迟，缺少 `traffic_reports(received_at)` 的话每个
+/// 删除块都要从表头扫描，首轮必须等它。
+pub fn spawn_retention_cleanup(
+    state: AppState,
+    mut indexes_ready: tokio::sync::watch::Receiver<bool>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(RETENTION_CLEANUP_INTERVAL);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        if !*indexes_ready.borrow() {
+            // sender 被 drop（构建任务提前退出）时也继续：清理本身有预算兜底，
+            // 不能因为等待而永久停摆。
+            let _ = indexes_ready.changed().await;
+        }
+        let budget = retention_budget_from_env();
         loop {
-            ticker.tick().await;
-            if let Err(error) = run_retention_cleanup(&state).await {
-                // 清理是旁路：失败只记日志，不影响采集 / 上报 / HTTP。
-                tracing::error!(error = %error, "容量保留期清理失败");
-            }
+            let delay = match run_retention_cleanup_with_budget(&state, budget).await {
+                // 未清完（撞到 5s / 100 块预算）：隔几秒续跑，不要等到明天。
+                Ok(report) if report.incomplete => RETENTION_CONTINUE_INTERVAL,
+                Ok(_) => RETENTION_CLEANUP_INTERVAL,
+                Err(error) => {
+                    // 清理是旁路：失败只记日志，不影响采集 / 上报 / HTTP。
+                    tracing::error!(error = %error, "容量保留期清理失败");
+                    RETENTION_ERROR_RETRY_INTERVAL
+                }
+            };
+            tokio::time::sleep(delay).await;
         }
     })
 }
@@ -2781,6 +2868,74 @@ mod tests {
     async fn anomaly_spawner_is_wired_and_cancellable() {
         let (state, _transport) = setup_anomaly_state().await;
         let handle = spawn_server_anomaly(state);
+        handle.abort();
+        assert!(handle.await.unwrap_err().is_cancelled());
+    }
+
+    /// 预算解析：默认值、合法覆盖、非法回落与上限夹取；块间让步允许 0。
+    #[test]
+    fn retention_budget_parsing_has_safe_defaults_and_clamps() {
+        let default = retention_budget_from(|_| None);
+        assert_eq!(default.chunk_rows, repo::retention::CHUNK_ROWS);
+        assert_eq!(default.chunk_delay, Duration::from_millis(30));
+        assert_eq!(default.max_chunks, 100);
+        assert_eq!(default.max_elapsed, Some(Duration::from_secs(5)));
+
+        let custom = retention_budget_from(|key| match key {
+            RETENTION_CHUNK_DELAY_ENV => Some("50".into()),
+            RETENTION_BUDGET_MS_ENV => Some("8000".into()),
+            RETENTION_BUDGET_CHUNKS_ENV => Some("7".into()),
+            _ => None,
+        });
+        assert_eq!(custom.chunk_delay, Duration::from_millis(50));
+        assert_eq!(custom.max_elapsed, Some(Duration::from_secs(8)));
+        assert_eq!(custom.max_chunks, 7);
+
+        // 0ms 是合法的“不复位”；0 块 / 非数字 / 过小的毫秒回落默认值。
+        let zero = retention_budget_from(|key| match key {
+            RETENTION_CHUNK_DELAY_ENV => Some("0".into()),
+            RETENTION_BUDGET_MS_ENV => Some("50".into()),
+            RETENTION_BUDGET_CHUNKS_ENV => Some("0".into()),
+            _ => None,
+        });
+        assert_eq!(zero.chunk_delay, Duration::ZERO);
+        assert_eq!(zero.max_elapsed, Some(Duration::from_secs(5)));
+        assert_eq!(zero.max_chunks, 100);
+
+        let invalid = retention_budget_from(|key| match key {
+            RETENTION_CHUNK_DELAY_ENV => Some("not-a-number".into()),
+            RETENTION_BUDGET_MS_ENV => Some("also-bad".into()),
+            RETENTION_BUDGET_CHUNKS_ENV => Some("-1".into()),
+            _ => None,
+        });
+        assert_eq!(invalid, default);
+
+        // 上限夹取：单条 DDL 也不能把一轮拖成小时级。
+        let huge = retention_budget_from(|key| match key {
+            RETENTION_CHUNK_DELAY_ENV => Some("999999".into()),
+            RETENTION_BUDGET_MS_ENV => Some("999999999".into()),
+            RETENTION_BUDGET_CHUNKS_ENV => Some("999999999".into()),
+            _ => None,
+        });
+        assert_eq!(huge.chunk_delay, Duration::from_secs(1));
+        assert_eq!(huge.max_elapsed, Some(Duration::from_secs(600)));
+        assert_eq!(huge.max_chunks, 100_000);
+    }
+
+    /// 调度器入口可启动 / 可取消；首轮逻辑与预算续跑由领域层测试覆盖。
+    #[tokio::test]
+    async fn retention_spawner_waits_for_indexes_and_is_cancellable() {
+        use pierwave_domain::Db;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (ready_tx, ready_rx) = tokio::sync::watch::channel(false);
+        let handle = spawn_retention_cleanup(state, ready_rx);
+        // 索引未就绪时任务应停在 wait 上，而不是先跑一轮清理。
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!handle.is_finished());
+        ready_tx.send(true).unwrap();
         handle.abort();
         assert!(handle.await.unwrap_err().is_cancelled());
     }

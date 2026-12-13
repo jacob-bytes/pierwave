@@ -122,13 +122,19 @@ pub mod settings {
 /// 行删掉后汇总会永远留着一条越积越多的零行。
 ///
 /// 清理按 [`CHUNK_ROWS`] 行一块执行，**每块一条独立的自动提交语句**，不包在
-/// 一个大事务里：SQLite 只有一个写者，整天量级的 DELETE 如果占着写锁，心跳、
-/// 流量上报、采样都会排队到 `busy_timeout`。块与块之间写锁会释放，其它写入
-/// 可以插进来；重复调用天然幂等。
+/// 一个大事务里：SQLite 只有一个写者，整天量级的 DELETE 如果一直占着写锁，
+/// 心跳、流量上报、采样都会排队到 `busy_timeout`。块与块之间不仅释放写锁，
+/// 还主动 [`tokio::time::sleep`] [`CHUNK_YIELD`]：审计实测首轮 648 块跑了
+/// 43s，单行写等 1.3–2.4s——写锁刚释放就被下一块 DELETE 抢回去，排队者没有
+/// 插入窗口。每轮还有块数 / 时间预算（[`ROUND_CHUNK_BUDGET`] 块或
+/// [`ROUND_TIME_BUDGET`]，先到先停），未清完由调度器隔几秒再开一轮，不会
+/// 一次跑满 43s。
 ///
 /// 顺序：先删原始日账本（触发器会把对应汇总减成 0），再删派生汇总。反过来
 /// 先删汇总的话，原始行删除触发器会重新插入一条负值行，清理就永远追不上。
 pub mod retention {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     /// `traffic_reports` 保留天数：只用于上报幂等去重。
@@ -139,8 +145,49 @@ pub mod retention {
     pub const TRAFFIC_DAILY_RETENTION_DAYS: i64 = 730;
 
     /// 单块删除行数。5000 行在 4 KiB/页的库上通常只占几百页，写锁窗口在
-    /// 毫秒级；再小会让清理轮次变多，再大则容易在慢盘上顶到 busy_timeout。
+    /// 毫秒级；再小会让清理轮次变多，再大则容易在慢盘上顶到 `busy_timeout`。
     pub const CHUNK_ROWS: i64 = 5_000;
+
+    /// 块间让步默认值。审计给出的安全区间是 20–50ms：单块 5000 行约几十
+    /// 毫秒，30ms 足够让排队的心跳 / 审计 / 流量写入拿到写锁，又不至于把
+    /// 648 块的清理拖成分钟级。
+    pub const CHUNK_YIELD: Duration = Duration::from_millis(30);
+
+    /// 一轮最多提交的块数（所有表合计）。
+    pub const ROUND_CHUNK_BUDGET: u64 = 100;
+
+    /// 一轮最多持续的时间（含块间让步）。5s 让 HTTP 写请求最多排一两轮；
+    /// 未清完的批次由 master 调度器间隔几秒续跑。
+    pub const ROUND_TIME_BUDGET: Duration = Duration::from_secs(5);
+
+    /// 一轮清理的配额。时间与块数先到先停；`max_elapsed = None` 表示不设
+    /// 时间上限（测试用），`max_chunks = u64::MAX` 表示不限块数。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Budget {
+        pub chunk_rows: i64,
+        pub chunk_delay: Duration,
+        pub max_chunks: u64,
+        pub max_elapsed: Option<Duration>,
+    }
+
+    impl Budget {
+        pub const DEFAULT: Self = Self {
+            chunk_rows: CHUNK_ROWS,
+            chunk_delay: CHUNK_YIELD,
+            max_chunks: ROUND_CHUNK_BUDGET,
+            max_elapsed: Some(ROUND_TIME_BUDGET),
+        };
+
+        /// 测试 / 手工维护用：不限时间与块数，块间不等待。
+        pub const fn unbounded(chunk_rows: i64) -> Self {
+            Self {
+                chunk_rows,
+                chunk_delay: Duration::ZERO,
+                max_chunks: u64::MAX,
+                max_elapsed: None,
+            }
+        }
+    }
 
     /// 本轮使用的三个截止点。时间戳列用「早于 `<`」，日账本用「日期早于」。
     ///
@@ -176,6 +223,10 @@ pub mod retention {
         pub traffic_node_daily: u64,
         pub traffic_daily_rollup: u64,
         pub chunks: u64,
+        /// 本轮先撞到时间 / 块数预算，后面的阶段还没轮到。下一轮会从头重新
+        /// 扫描（已完成阶段只删 0 行，索引探测很便宜），所以不需要持久化游标。
+        /// 刚好在最后一块撞上预算时这里也可能为 true，下一轮空跑一次后恢复。
+        pub incomplete: bool,
     }
 
     impl RetentionReport {
@@ -186,27 +237,109 @@ pub mod retention {
                 + self.traffic_node_daily
                 + self.traffic_daily_rollup
         }
+
+        fn add(&mut self, stage: Stage, deleted: u64) {
+            match stage {
+                Stage::TrafficReports => self.traffic_reports += deleted,
+                Stage::AuditLog => self.audit_log += deleted,
+                Stage::TrafficDaily => self.traffic_daily += deleted,
+                Stage::TrafficNodeDaily => self.traffic_node_daily += deleted,
+                Stage::Rollup(_) => self.traffic_daily_rollup += deleted,
+            }
+        }
     }
 
-    /// 每日清理入口：使用 [`CHUNK_ROWS`] 分块。
+    /// 清理阶段。顺序固定：原始日账本在派生汇总之前；`traffic_daily_rollup`
+    /// 按 scope 分开删，带 scope 才能走 `(scope, day, key)` 主键的日期区间。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Stage {
+        TrafficReports,
+        AuditLog,
+        TrafficDaily,
+        TrafficNodeDaily,
+        Rollup(&'static str),
+    }
+
+    const STAGES: [Stage; 8] = [
+        Stage::TrafficReports,
+        Stage::AuditLog,
+        Stage::TrafficDaily,
+        Stage::TrafficNodeDaily,
+        Stage::Rollup("subject"),
+        Stage::Rollup("server"),
+        Stage::Rollup("legacy"),
+        Stage::Rollup("node"),
+    ];
+
+    /// 每日清理入口：使用默认预算（5000 行/块、30ms 让步、5s / 100 块）。
     pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<RetentionReport> {
-        run_round_with_chunk(pool, now, CHUNK_ROWS).await
+        run_round_with_budget(pool, now, Budget::DEFAULT).await
     }
 
-    /// 测试用：可选更小的块宽，验证「分块 + 逐块提交」而不是一次大删除。
+    /// 带预算与块间让步的清理入口。
+    ///
+    /// 预算只限制「本轮的删除量」，不改变截止点：每轮都用同一个 `now` 计算
+    /// 截止点，重复调用天然幂等。返回的 [`RetentionReport::incomplete`]
+    /// 告诉调度器是否要尽快续跑。
+    pub async fn run_round_with_budget(
+        pool: &SqlitePool,
+        now: i64,
+        budget: Budget,
+    ) -> anyhow::Result<RetentionReport> {
+        let budget = Budget {
+            chunk_rows: budget.chunk_rows.max(1),
+            ..budget
+        };
+        let cutoffs = cutoffs(now);
+        let mut report = RetentionReport::default();
+        let started = Instant::now();
+        let deadline = budget.max_elapsed.map(|duration| started + duration);
+        let mut stage = 0;
+
+        while stage < STAGES.len() {
+            if report.chunks >= budget.max_chunks
+                || deadline.is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                report.incomplete = true;
+                break;
+            }
+            let deleted = delete_chunk(pool, &cutoffs, STAGES[stage], budget.chunk_rows).await?;
+            if deleted == 0 {
+                stage += 1;
+                continue;
+            }
+            report.add(STAGES[stage], deleted);
+            report.chunks += 1;
+            // 关键：让出写锁。放在删除之后、下一次探测之前，其它写请求就能
+            // 在块间拿到锁；最后一块之后多睡一次只多几十毫秒。
+            if !budget.chunk_delay.is_zero() {
+                tokio::time::sleep(budget.chunk_delay).await;
+            }
+        }
+
+        Ok(report)
+    }
+
+    /// 测试用：较小的块宽 + 不限预算，验证「分块 + 逐块提交」而不是一次大删除。
+    #[cfg(test)]
     async fn run_round_with_chunk(
         pool: &SqlitePool,
         now: i64,
         chunk_rows: i64,
     ) -> anyhow::Result<RetentionReport> {
-        let chunk_rows = chunk_rows.max(1);
-        let cutoffs = cutoffs(now);
-        let mut report = RetentionReport::default();
+        run_round_with_budget(pool, now, Budget::unbounded(chunk_rows)).await
+    }
 
-        // 1. 上报回执。received_at 上没有索引时，按 rowid 子查询仍会从表头
-        //    开始找旧行；旧行通常就在开头，且每块删除后扫描范围越来越小。
-        loop {
-            let deleted = sqlx::query(
+    async fn delete_chunk(
+        pool: &SqlitePool,
+        cutoffs: &Cutoffs,
+        stage: Stage,
+        chunk_rows: i64,
+    ) -> anyhow::Result<u64> {
+        let deleted = match stage {
+            // 1. 上报回执。received_at 上没有索引时，按 rowid 子查询仍会从表头
+            //    开始找旧行；旧行通常就在开头，且每块删除后扫描范围越来越小。
+            Stage::TrafficReports => sqlx::query(
                 "DELETE FROM traffic_reports
                   WHERE rowid IN (
                       SELECT rowid FROM traffic_reports
@@ -217,17 +350,9 @@ pub mod retention {
             .bind(chunk_rows)
             .execute(pool)
             .await?
-            .rows_affected();
-            if deleted == 0 {
-                break;
-            }
-            report.traffic_reports += deleted;
-            report.chunks += 1;
-        }
-
-        // 2. 审计日志：`(created_at, id)` 既有索引可以直接定位旧行。
-        loop {
-            let deleted = sqlx::query(
+            .rows_affected(),
+            // 2. 审计日志：`(created_at, id)` 既有索引可以直接定位旧行。
+            Stage::AuditLog => sqlx::query(
                 "DELETE FROM audit_log
                   WHERE rowid IN (
                       SELECT rowid FROM audit_log
@@ -238,70 +363,50 @@ pub mod retention {
             .bind(chunk_rows)
             .execute(pool)
             .await?
-            .rows_affected();
-            if deleted == 0 {
-                break;
-            }
-            report.audit_log += deleted;
-            report.chunks += 1;
-        }
-
-        // 3. 流量日账本。主键以 day 开头，日期区间可以直接走索引。
-        for (table, counter) in [("traffic_daily", 0_u8), ("traffic_node_daily", 1_u8)] {
-            loop {
-                let sql = format!(
-                    "DELETE FROM {table}
-                      WHERE rowid IN (
-                          SELECT rowid FROM {table} WHERE day < ? LIMIT ?
-                      )"
-                );
-                let deleted = sqlx::query(&sql)
-                    .bind(&cutoffs.daily_before)
-                    .bind(chunk_rows)
-                    .execute(pool)
-                    .await?
-                    .rows_affected();
-                if deleted == 0 {
-                    break;
-                }
-                if counter == 0 {
-                    report.traffic_daily += deleted;
-                } else {
-                    report.traffic_node_daily += deleted;
-                }
-                report.chunks += 1;
-            }
-        }
-
-        // 4. 派生日汇总。WITHOUT ROWID 表用 (day, key) 行值删；按 scope 分开
-        //    是因为主键是 `(scope, day, key)`，带 scope 才能走主键日期区间。
-        //    必须在原始表之后执行，见模块注释。
-        for scope in ["subject", "server", "legacy", "node"] {
-            loop {
-                let deleted = sqlx::query(
-                    "DELETE FROM traffic_daily_rollup
-                      WHERE scope = ?
-                        AND (day, key) IN (
-                            SELECT day, key FROM traffic_daily_rollup
-                             WHERE scope = ? AND day < ? LIMIT ?
-                        )",
-                )
-                .bind(scope)
-                .bind(scope)
-                .bind(&cutoffs.daily_before)
-                .bind(chunk_rows)
-                .execute(pool)
-                .await?
-                .rows_affected();
-                if deleted == 0 {
-                    break;
-                }
-                report.traffic_daily_rollup += deleted;
-                report.chunks += 1;
-            }
-        }
-
-        Ok(report)
+            .rows_affected(),
+            // 3. 流量日账本。主键以 day 开头，日期区间可以直接走索引。
+            Stage::TrafficDaily => sqlx::query(
+                "DELETE FROM traffic_daily
+                  WHERE rowid IN (
+                      SELECT rowid FROM traffic_daily WHERE day < ? LIMIT ?
+                  )",
+            )
+            .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            Stage::TrafficNodeDaily => sqlx::query(
+                "DELETE FROM traffic_node_daily
+                  WHERE rowid IN (
+                      SELECT rowid FROM traffic_node_daily WHERE day < ? LIMIT ?
+                  )",
+            )
+            .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 4. 派生日汇总。WITHOUT ROWID 表用 (day, key) 行值删；按 scope
+            //    分开是因为主键是 `(scope, day, key)`，带 scope 才能走主键日期
+            //    区间。必须在原始表之后执行，见模块注释。
+            Stage::Rollup(scope) => sqlx::query(
+                "DELETE FROM traffic_daily_rollup
+                  WHERE scope = ?
+                    AND (day, key) IN (
+                        SELECT day, key FROM traffic_daily_rollup
+                         WHERE scope = ? AND day < ? LIMIT ?
+                    )",
+            )
+            .bind(scope)
+            .bind(scope)
+            .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+        };
+        Ok(deleted)
     }
 
     #[cfg(test)]
@@ -317,6 +422,25 @@ pub mod retention {
         fn day_offset(now: i64, offset_days: i64) -> String {
             let day = crate::time::business_day(now) + offset_days;
             crate::time::business_date(crate::time::business_day_start(day))
+        }
+
+        async fn insert_audit(pool: &SqlitePool, id: &str, created_at: i64) {
+            sqlx::query(
+                "INSERT INTO audit_log (id, actor_id, action, target, detail, created_at)
+                 VALUES (?, 'u1', 'auth.login', 'u1', '{}', ?)",
+            )
+            .bind(id)
+            .bind(created_at)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        async fn audit_count(pool: &SqlitePool) -> i64 {
+            sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+                .fetch_one(pool)
+                .await
+                .unwrap()
         }
 
         /// 四张表各插入「截止点前一秒/一天、正好截止、截止点后」三行，
@@ -352,15 +476,7 @@ pub mod retention {
                 ("a-boundary", cutoffs.audit_log_before),
                 ("a-keep", cutoffs.audit_log_before + 1),
             ] {
-                sqlx::query(
-                    "INSERT INTO audit_log (id, actor_id, action, target, detail, created_at)
-                     VALUES (?, 'u1', 'auth.login', 'u1', '{}', ?)",
-                )
-                .bind(id)
-                .bind(created_at)
-                .execute(&pool)
-                .await
-                .unwrap();
+                insert_audit(&pool, id, created_at).await;
             }
 
             for (day, subject) in [
@@ -408,6 +524,7 @@ pub mod retention {
             assert_eq!(report.traffic_node_daily, 1);
             assert!(report.traffic_daily_rollup >= 1);
             assert!(report.chunks >= 3, "必须按 2 行一块分块删除：{report:?}");
+            assert!(!report.incomplete, "不限预算时一轮必须跑完：{report:?}");
 
             let reports: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM traffic_reports")
                 .fetch_one(&pool)
@@ -415,10 +532,7 @@ pub mod retention {
                 .unwrap();
             assert_eq!(reports, 2, "截止点与截止点之后的行必须保留");
 
-            let audits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+            let audits = audit_count(&pool).await;
             assert_eq!(audits, 2);
 
             for table in ["traffic_daily", "traffic_node_daily"] {
@@ -457,6 +571,7 @@ pub mod retention {
             let second = run_round_with_chunk(&pool, now, 2).await.unwrap();
             assert_eq!(second.total(), 0, "第二轮不应再删任何行：{second:?}");
             assert_eq!(second.chunks, 0);
+            assert!(!second.incomplete);
         }
 
         /// 保留期常量是产品承诺，改动必须同时改文档与迁移说明。
@@ -466,6 +581,210 @@ pub mod retention {
             assert_eq!(AUDIT_LOG_RETENTION_DAYS, 180);
             assert_eq!(TRAFFIC_DAILY_RETENTION_DAYS, 730);
             assert_eq!(CHUNK_ROWS, 5_000);
+            assert_eq!(CHUNK_YIELD, Duration::from_millis(30));
+            assert_eq!(ROUND_CHUNK_BUDGET, 100);
+            assert_eq!(ROUND_TIME_BUDGET, Duration::from_secs(5));
+        }
+
+        /// 预算撞线就停：第一轮只删 5 块；下一轮从已完成阶段之后继续，
+        /// 最终删完且不重复计数。
+        #[tokio::test]
+        async fn budget_stops_the_round_and_the_next_round_resumes() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            for index in 0..23_i64 {
+                insert_audit(
+                    &pool,
+                    &format!("old-{index}"),
+                    cutoffs.audit_log_before - 1 - index,
+                )
+                .await;
+            }
+            let budget = Budget {
+                chunk_rows: 1,
+                chunk_delay: Duration::ZERO,
+                max_chunks: 5,
+                max_elapsed: None,
+            };
+
+            let first = run_round_with_budget(&pool, now, budget).await.unwrap();
+            assert_eq!(first.audit_log, 5, "第一轮只允许 5 块：{first:?}");
+            assert_eq!(first.chunks, 5);
+            assert!(first.incomplete, "撞到块数预算必须标记未完成");
+            assert_eq!(audit_count(&pool).await, 18);
+
+            let mut deleted = first.audit_log;
+            let mut rounds = 1;
+            loop {
+                let report = run_round_with_budget(&pool, now, budget).await.unwrap();
+                deleted += report.audit_log;
+                rounds += 1;
+                if !report.incomplete {
+                    break;
+                }
+                assert!(rounds < 10, "预算续跑必须能收敛：{report:?}");
+            }
+            assert_eq!(deleted, 23, "续跑必须删完且不重复计数");
+            assert!(rounds > 1, "23 行 / 每轮 5 块至少需要两轮");
+            assert_eq!(audit_count(&pool).await, 0);
+
+            // 清完后恢复每日节奏：再跑一轮是空轮。
+            let done = run_round_with_budget(&pool, now, budget).await.unwrap();
+            assert_eq!(done.total(), 0);
+            assert_eq!(done.chunks, 0);
+            assert!(!done.incomplete);
+        }
+
+        /// 时间预算与块数预算等价：已经过期就直接停，下一轮还能继续。
+        #[tokio::test]
+        async fn time_budget_stops_the_round_and_the_next_round_resumes() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            for index in 0..3_i64 {
+                insert_audit(
+                    &pool,
+                    &format!("old-{index}"),
+                    cutoffs.audit_log_before - 1 - index,
+                )
+                .await;
+            }
+            let report = run_round_with_budget(
+                &pool,
+                now,
+                Budget {
+                    chunk_rows: 1,
+                    chunk_delay: Duration::ZERO,
+                    max_chunks: u64::MAX,
+                    max_elapsed: Some(Duration::ZERO),
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(report.total(), 0, "时间预算已耗尽，本轮不能删任何行");
+            assert!(report.incomplete);
+            assert_eq!(audit_count(&pool).await, 3);
+
+            let resumed = run_round_with_budget(&pool, now, Budget::unbounded(1))
+                .await
+                .unwrap();
+            assert_eq!(resumed.audit_log, 3);
+            assert!(!resumed.incomplete);
+            assert_eq!(audit_count(&pool).await, 0);
+        }
+
+        /// 块间让步必须真的发生：20 块 × 50ms 的轮次至少持续 1s；同时在
+        /// 块间插入的写操作要能成功，且新行不会被清理误删。
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn writes_succeed_between_chunks() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            for index in 0..20_i64 {
+                insert_audit(
+                    &pool,
+                    &format!("old-{index}"),
+                    cutoffs.audit_log_before - 1 - index,
+                )
+                .await;
+            }
+
+            let writer_pool = pool.clone();
+            let writer_cutoff = cutoffs.audit_log_before;
+            let writer = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                let started = Instant::now();
+                sqlx::query(
+                    "INSERT INTO audit_log (id, actor_id, action, target, detail, created_at)
+                     VALUES ('during-cleanup', 'u1', 'auth.login', 'u1', '{}', ?)",
+                )
+                .bind(writer_cutoff + 60)
+                .execute(&writer_pool)
+                .await
+                .expect("块间写必须成功");
+                started.elapsed()
+            });
+
+            // 21 而不是 20：第 20 块删完后还要再探测一次 0 行，预算留一格
+            // 才能让本轮自然结束、`incomplete = false`。
+            let budget = Budget {
+                chunk_rows: 1,
+                chunk_delay: Duration::from_millis(50),
+                max_chunks: 21,
+                max_elapsed: None,
+            };
+            let cleanup_started = Instant::now();
+            let report = run_round_with_budget(&pool, now, budget).await.unwrap();
+            let cleanup_elapsed = cleanup_started.elapsed();
+            let write_elapsed = writer.await.unwrap();
+
+            assert_eq!(report.audit_log, 20);
+            assert!(!report.incomplete);
+            assert!(
+                cleanup_elapsed >= Duration::from_millis(20 * 50),
+                "块间让步必须真实生效，实际 {cleanup_elapsed:?}"
+            );
+            assert!(
+                write_elapsed < Duration::from_millis(800),
+                "写请求应在块间插入，实际等了 {write_elapsed:?}"
+            );
+            // 新写入的行时间在截止点之后，不能被清理删掉。
+            let kept: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE id = 'during-cleanup'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(kept, 1);
+        }
+
+        /// 顺序：预算在第一块就撞线时，原始日账本先删，派生汇总留到下一轮。
+        #[tokio::test]
+        async fn raw_daily_tables_still_go_before_the_rollup_under_a_budget() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            let old_day = day_offset(now, -(TRAFFIC_DAILY_RETENTION_DAYS + 1));
+            sqlx::query(
+                "INSERT INTO traffic_daily (day, server_id, subject, uplink, downlink, weighted)
+                 VALUES (?, 's1', 'old-user', 1, 2, 3)",
+            )
+            .bind(&old_day)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let budget = Budget {
+                chunk_rows: 1,
+                chunk_delay: Duration::ZERO,
+                max_chunks: 1,
+                max_elapsed: None,
+            };
+            let first = run_round_with_budget(&pool, now, budget).await.unwrap();
+            assert_eq!(first.traffic_daily, 1);
+            assert!(first.incomplete);
+            let rollup_before: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM traffic_daily_rollup WHERE day < ?")
+                    .bind(&cutoffs.daily_before)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            // INSERT 触发器会同时写 subject 与 server 两个 scope。
+            assert!(
+                rollup_before >= 1,
+                "第一轮预算只够删原始日账本，汇总留到下一轮"
+            );
+
+            let second = run_round_with_budget(&pool, now, Budget::unbounded(1))
+                .await
+                .unwrap();
+            let rollup_after: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM traffic_daily_rollup WHERE day < ?")
+                    .bind(&cutoffs.daily_before)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(rollup_after, 0, "下一轮继续删派生汇总：{second:?}");
         }
     }
 }
@@ -667,6 +986,33 @@ pub mod users {
         find_by_id_opt(pool, id)
             .await?
             .ok_or_else(|| sqlx::Error::RowNotFound.into())
+    }
+
+    /// 一批用户里哪些是管理员（`role = 'admin'`）。
+    ///
+    /// 期望态对成员规则做 DNS 复查时需要区分「管理员创建 / 归属管理员账号」
+    /// 的规则：管理员不受 SSRF 限制。固定一条 `IN (...)`，空输入不查库。
+    pub async fn admin_ids(
+        pool: &SqlitePool,
+        ids: &[String],
+    ) -> anyhow::Result<std::collections::HashSet<String>> {
+        if ids.is_empty() {
+            return Ok(std::collections::HashSet::new());
+        }
+        let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT id FROM users WHERE role = 'admin' AND id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for id in ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        Ok(builder
+            .build_query_scalar::<String>()
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect())
     }
 
     pub async fn find_by_id_opt(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<User>> {
@@ -6728,6 +7074,31 @@ pub mod forwards {
         .await?)
     }
 
+    /// 按 `forward_id` 批量读运行状态。
+    ///
+    /// 链视图需要「这些成员上一轮是否连续探测失败」，成员可能分散在多台服务器；
+    /// 按服务器循环查会变成 N+1，这里固定一条 `IN (...)`。空列表不查库。
+    pub async fn list_status_by_ids(
+        pool: &SqlitePool,
+        forward_ids: &[String],
+    ) -> anyhow::Result<Vec<ForwardStatusRow>> {
+        if forward_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT * FROM forward_status WHERE forward_id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for id in forward_ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        Ok(builder
+            .build_query_as::<ForwardStatusRow>()
+            .fetch_all(pool)
+            .await?)
+    }
+
     /// 按 `forward_id` 取最近一轮心跳里的逐目标探测 JSON。
     ///
     /// 只取 `forward_id` / `targets_json` 两列；空列表直接返回，不生成 `IN ()`。
@@ -10930,14 +11301,54 @@ pub mod chain_probe {
         .bind(chain_id)
         .fetch_optional(pool)
         .await?;
-        Ok(row
-            .map(
-                |(consecutive_below, alerted)| crate::telemetry::DegradationState {
-                    consecutive_below,
-                    alerted: alerted != 0,
-                },
-            )
-            .unwrap_or_default())
+        Ok(degradation_state(row))
+    }
+
+    /// 批量读多条链的降级状态机状态，返回 `chain_id -> state`。
+    ///
+    /// 心跳的可用率告警每轮只看这台服务器参与的链；逐链 [`degradation`] 会让
+    /// 查询次数随链数增长。这里固定一条 `IN (...)`；没有记录的链不在 map 里，
+    /// 调用方按 [`Default`] 补齐。空列表不查库。
+    pub async fn degradations(
+        pool: &SqlitePool,
+        chain_ids: &[String],
+    ) -> anyhow::Result<HashMap<String, crate::telemetry::DegradationState>> {
+        if chain_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT chain_id, consecutive_below, alerted
+               FROM chain_degradation
+              WHERE chain_id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for id in chain_ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        let rows: Vec<(String, i64, i64)> = builder.build_query_as().fetch_all(pool).await?;
+        Ok(rows
+            .into_iter()
+            .map(|(chain_id, consecutive_below, alerted)| {
+                (
+                    chain_id,
+                    crate::telemetry::DegradationState {
+                        consecutive_below,
+                        alerted: alerted != 0,
+                    },
+                )
+            })
+            .collect())
+    }
+
+    fn degradation_state(row: Option<(i64, i64)>) -> crate::telemetry::DegradationState {
+        row.map(
+            |(consecutive_below, alerted)| crate::telemetry::DegradationState {
+                consecutive_below,
+                alerted: alerted != 0,
+            },
+        )
+        .unwrap_or_default()
     }
 
     /// 写回降级状态机状态。
@@ -11330,11 +11741,7 @@ pub mod chains {
             "SELECT * FROM chains ORDER BY created_at ASC, rowid ASC"
         };
         let chains = sqlx::query_as::<_, Chain>(sql).fetch_all(pool).await?;
-        let mut items = Vec::with_capacity(chains.len());
-        for chain in chains {
-            items.push(assemble(pool, chain).await?);
-        }
-        Ok(items)
+        assemble_many(pool, chains).await
     }
 
     pub async fn list(pool: &SqlitePool) -> anyhow::Result<Vec<ChainWithGroups>> {
@@ -11348,9 +11755,8 @@ pub mod chains {
 
     /// 一次读出全部链的拓扑（链 + 组 + 成员）。
     ///
-    /// 与 [`Self::list`] 的**数据**完全一致，区别只在查询次数：`list` 逐链
-    /// `assemble`，链一多就是 N+1；跨链聚合（链路时延）不能按链循环查库，
-    /// 这里固定 3 条 SQL：
+    /// 与 [`Self::list`] 的**数据**完全一致，固定 3 条 SQL（链、组、成员
+    /// 各一条），查询次数与链数量无关：
     ///
     /// 1. `chains`（按 `created_at, rowid`，与列表顺序一致）；
     /// 2. `chain_groups`（按 `chain_id, seq, rowid`）；
@@ -11359,21 +11765,36 @@ pub mod chains {
     /// 返回的组与成员顺序与 [`Self::find_by_id`] 相同，调用方可以直接用
     /// `groups[0..]` 做「第 N 组 → 第 N+1 组」的映射。
     pub async fn list_topology(pool: &SqlitePool) -> anyhow::Result<Vec<ChainWithGroups>> {
-        let chains =
-            sqlx::query_as::<_, Chain>("SELECT * FROM chains ORDER BY created_at ASC, rowid ASC")
-                .fetch_all(pool)
-                .await?;
-        if chains.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut groups = load_all_groups(pool).await?;
-        Ok(chains
-            .into_iter()
-            .map(|chain| ChainWithGroups {
-                groups: groups.remove(&chain.id).unwrap_or_default(),
-                chain,
-            })
-            .collect())
+        list_where(pool, false).await
+    }
+
+    /// 只读「包含某台服务器」的链拓扑（链 + 组 + 成员）。
+    ///
+    /// 心跳每轮都要判断这台服务器参与的链是否降级 / 可用率是否告警。以前调用
+    /// [`Self::list`] 三次、每次再逐链 `assemble`，一轮心跳是 `3 × (1 + 2C)`
+    /// 条 SQL，链越多越慢，而结果里只用到其中一台服务器的成员。
+    ///
+    /// 这里固定 3 条 SQL：先按 `chain_group_members.server_id` 选出链，再批量
+    /// 读这些链的组与成员。查询次数与链数量、其它服务器数量都无关；返回的
+    /// 组/成员顺序与 [`Self::find_by_id`] 一致。
+    pub async fn list_for_server(
+        pool: &SqlitePool,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<ChainWithGroups>> {
+        let chains = sqlx::query_as::<_, Chain>(
+            "SELECT * FROM chains
+              WHERE id IN (
+                    SELECT g.chain_id
+                      FROM chain_groups g
+                      JOIN chain_group_members m ON m.group_id = g.id
+                     WHERE m.server_id = ?
+              )
+              ORDER BY created_at ASC, rowid ASC",
+        )
+        .bind(server_id)
+        .fetch_all(pool)
+        .await?;
+        assemble_many(pool, chains).await
     }
 
     /// 概览用：被整链阻断的链数。
@@ -11467,26 +11888,64 @@ pub mod chains {
             .collect())
     }
 
-    /// 一次性读出所有链的组与成员：概览计数专用，避免逐链查库。
+    /// 把一批已读出的链补齐组与成员，一次批量读组、一次批量读成员。
     ///
-    /// 成员按 `priority ASC, rowid ASC` 排好，与 [`load_groups`] 的读接口一致，
-    /// 后续判定即使只用到成员数/能力字段，也不会出现两种顺序。
+    /// 查询次数固定为 2（链已由调用方读出），与链数量无关；空输入不查库。
+    async fn assemble_many(
+        pool: &SqlitePool,
+        chains: Vec<Chain>,
+    ) -> anyhow::Result<Vec<ChainWithGroups>> {
+        if chains.is_empty() {
+            return Ok(Vec::new());
+        }
+        let chain_ids: Vec<String> = chains.iter().map(|chain| chain.id.clone()).collect();
+        let mut groups = load_all_groups(pool, Some(&chain_ids)).await?;
+        Ok(chains
+            .into_iter()
+            .map(|chain| ChainWithGroups {
+                groups: groups.remove(&chain.id).unwrap_or_default(),
+                chain,
+            })
+            .collect())
+    }
+
+    /// 一次性读出链的组与成员，避免逐链查库。
+    ///
+    /// `chain_ids` 为 `None` 时读全库（概览计数等跨链聚合用）；为 `Some` 时只读
+    /// 这些链，且空切片直接返回、不生成 `IN ()`。成员按 `priority ASC, rowid ASC`
+    /// 排好，与 [`load_groups`] 的读接口一致，后续判定即使只用到成员数/能力字段，
+    /// 也不会出现两种顺序。
     async fn load_all_groups(
         pool: &SqlitePool,
+        chain_ids: Option<&[String]>,
     ) -> anyhow::Result<HashMap<String, Vec<ChainGroupWithMembers>>> {
-        let groups = sqlx::query_as::<_, ChainGroup>(
+        if chain_ids.is_some_and(<[String]>::is_empty) {
+            return Ok(HashMap::new());
+        }
+
+        let mut groups_query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT id, chain_id, seq, name, strategy, cert_id, public_port,
                     use_internal_address
-             FROM chain_groups
-             ORDER BY chain_id ASC, seq ASC, rowid ASC",
-        )
-        .fetch_all(pool)
-        .await?;
+             FROM chain_groups",
+        );
+        if let Some(ids) = chain_ids {
+            groups_query.push(" WHERE chain_id IN (");
+            let mut separated = groups_query.separated(", ");
+            for id in ids {
+                separated.push_bind(id.clone());
+            }
+            separated.push_unseparated(")");
+        }
+        groups_query.push(" ORDER BY chain_id ASC, seq ASC, rowid ASC");
+        let groups = groups_query
+            .build_query_as::<ChainGroup>()
+            .fetch_all(pool)
+            .await?;
         if groups.is_empty() {
             return Ok(HashMap::new());
         }
 
-        let members = sqlx::query_as::<_, ChainGroupMember>(
+        let mut members_query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT m.group_id, g.chain_id, g.seq, g.strategy,
                     m.server_id, s.name AS server_name, s.status AS server_status,
                     s.address AS server_address,
@@ -11496,11 +11955,21 @@ pub mod chains {
                     s.protocol_version AS server_protocol_version, s.last_seen_at
              FROM chain_group_members m
              JOIN chain_groups g ON g.id = m.group_id
-             JOIN servers s ON s.id = m.server_id
-             ORDER BY g.chain_id ASC, g.seq ASC, m.priority ASC, m.rowid ASC",
-        )
-        .fetch_all(pool)
-        .await?;
+             JOIN servers s ON s.id = m.server_id",
+        );
+        if let Some(ids) = chain_ids {
+            members_query.push(" WHERE g.chain_id IN (");
+            let mut separated = members_query.separated(", ");
+            for id in ids {
+                separated.push_bind(id.clone());
+            }
+            separated.push_unseparated(")");
+        }
+        members_query.push(" ORDER BY g.chain_id ASC, g.seq ASC, m.priority ASC, m.rowid ASC");
+        let members = members_query
+            .build_query_as::<ChainGroupMember>()
+            .fetch_all(pool)
+            .await?;
 
         let mut by_group: HashMap<String, Vec<ChainGroupMember>> = HashMap::new();
         for member in members {

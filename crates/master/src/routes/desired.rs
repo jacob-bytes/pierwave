@@ -45,6 +45,28 @@ pub struct DesiredConfig {
     pub agent_upgrade: Option<AgentUpgradePlan>,
 }
 
+/// 成员规则的 DNS 复查：只剔除「解析结果命中回环 / 链路本地 / 元数据 /
+/// 组播」的规则。解析失败时无法证明目标危险，按既有规则继续下发；缓存/频率
+/// 由 [`crate::target_guard::TargetGuard`] 控制（期望态 apply 时查，心跳不查）。
+async fn member_target_blocked(state: &AppState, host: &str, port: i64) -> Option<String> {
+    match state.target_guard.resolve(host, port, false).await {
+        crate::target_guard::Resolved::Addresses(addresses) => {
+            crate::target_guard::first_forbidden(&addresses).map(|ip| {
+                tracing::warn!(
+                    host,
+                    resolved = %ip,
+                    "成员规则目标解析到本机/链路本地/元数据/组播地址，本次不下发"
+                );
+                "目标地址解析到本机 / 链路本地 / 元数据 / 组播地址，本次不下发（解析恢复后自动下发）".to_string()
+            })
+        }
+        crate::target_guard::Resolved::Failed(reason) => {
+            tracing::debug!(host, error = %reason, "成员规则目标解析失败，本次保留规则");
+            None
+        }
+    }
+}
+
 /// 一次成功下发的产物。
 pub struct ApplyOutcome {
     pub version: i64,
@@ -111,6 +133,28 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     let owner_allowed = |owner: Option<&str>| match owner {
         None => true,
         Some(owner) => eligible_owners.contains(owner),
+    };
+    // DNS 复查也只看成员规则：owner 为 `None` 或 owner 是管理员时完全跳过。
+    // 资格查询里的管理员集合不可复用（它只返回「有资格」的 id），这里再批量
+    // 查一次角色；查不到角色时按成员处理（宁可多复查，不放过成员规则）。
+    let admin_owners: HashSet<String> = if owner_ids.is_empty() {
+        HashSet::new()
+    } else {
+        match repo::users::admin_ids(&state.db.pool, &owner_ids).await {
+            Ok(ids) => ids,
+            Err(error) => {
+                tracing::error!(
+                    server = %server.name,
+                    error = %error,
+                    "查询规则 owner 管理员角色失败，本次按成员规则做 DNS 复查"
+                );
+                HashSet::new()
+            }
+        }
+    };
+    let owner_is_admin = |owner: Option<&str>| match owner {
+        None => true,
+        Some(owner) => admin_owners.contains(owner),
     };
     let mut suppressed_rule_ids: Vec<String> = Vec::new();
 
@@ -217,6 +261,18 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
             ));
             continue;
         }
+        // 成员规则在真正下发前复查目标：创建时解析安全、之后 DNS 改指内网时
+        // 必须剔除；规则保留在库里，解析恢复后下一次 apply 自动回归。
+        if !owner_is_admin(forward.owner_user_id.as_deref()) {
+            if let Some(reason) =
+                member_target_blocked(state, &forward.target_host, forward.target_port).await
+            {
+                suppressed_rule_ids
+                    .push(repo::authorization::member_rule_key("forward", &forward.id));
+                warnings.push(format!("转发「{}」未下发：{reason}", forward.name));
+                continue;
+            }
+        }
         let engine_name = engine::from_db(&forward.engine);
         // tunnel 需要链的 hop/证书/对端信息；独立转发没有这些，必须拒绝而不是
         // 下发一个 engine=tunnel、tunnel=None 的残缺规则。
@@ -317,6 +373,29 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
                 ));
             }
             continue;
+        }
+        // 成员链的目标同样在每次下发前复查；命中内部地址时整链剔除（规则与
+        // 证书材料都保留），解析恢复后自动回归。管理员链完全不受影响。
+        if !owner_is_admin(chain.chain.owner_user_id.as_deref()) {
+            if let Some(reason) =
+                member_target_blocked(state, &chain.chain.target_host, chain.chain.target_port)
+                    .await
+            {
+                let touches_server = chain.groups.iter().any(|group| {
+                    group
+                        .members
+                        .iter()
+                        .any(|member| member.server_id == server.id)
+                });
+                if touches_server {
+                    suppressed_rule_ids.push(repo::authorization::member_rule_key(
+                        "chain",
+                        &chain.chain.id,
+                    ));
+                    warnings.push(format!("链「{}」未下发：{reason}", chain.chain.name));
+                }
+                continue;
+            }
         }
         // 空成员组对所有引擎都是整链失败：与列表/概览的 blocked 判定同一套
         // 规则，先于引擎分支挡住，避免隧道等专用推导给出不同的原因。
@@ -942,13 +1021,23 @@ mod tests {
         owner: &str,
         port: i64,
     ) -> String {
+        add_owned_forward_to(state, server_id, owner, port, "10.0.0.8").await
+    }
+
+    async fn add_owned_forward_to(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        port: i64,
+        target_host: &str,
+    ) -> String {
         repo::forwards::create_owned(
             &state.db.pool,
             server_id,
             repo::forwards::NewForward {
                 name: format!("{owner}-{port}"),
                 listen_port: port,
-                target_host: "10.0.0.8".into(),
+                target_host: target_host.into(),
                 target_port: 443,
                 enabled: true,
                 count_traffic: true,
@@ -1018,17 +1107,23 @@ mod tests {
         owner: &str,
         listen_port: i64,
     ) -> String {
-        repo::chains::create_owned(
-            &state.db.pool,
-            chain_input(owner, server_id, listen_port),
-            "tpl-test",
-            owner,
-            100,
-        )
-        .await
-        .unwrap()
-        .chain
-        .id
+        add_owned_chain_to(state, server_id, owner, listen_port, "1.1.1.1").await
+    }
+
+    async fn add_owned_chain_to(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        listen_port: i64,
+        target_host: &str,
+    ) -> String {
+        let mut input = chain_input(owner, server_id, listen_port);
+        input.target_host = target_host.into();
+        repo::chains::create_owned(&state.db.pool, input, "tpl-test", owner, 100)
+            .await
+            .unwrap()
+            .chain
+            .id
     }
 
     async fn add_admin_chain(state: &AppState, server_id: &str, listen_port: i64) -> String {
@@ -1478,6 +1573,114 @@ mod tests {
         assert_eq!(exit.listen_transport, None, "明文链没有加密端点");
         assert_eq!(exit.remote_transport, None);
         assert!(!exit.disable_udp);
+    }
+
+    /// 同一份期望态里多个成员规则指向同一主机名时只解析一次（5 分钟缓存），
+    /// 不会按规则数产生 N 次 DNS 查询。
+    #[tokio::test]
+    async fn desired_state_resolves_each_member_target_once_per_render() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(100_000), None).await;
+
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = calls.clone();
+        state.target_guard.set_lookup(move |_host, _port| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Ok(vec!["1.1.1.1".parse().unwrap()]) })
+        });
+
+        for index in 0..8 {
+            add_owned_forward_to(&state, &server.id, &alice, 22000 + index, "shared.example").await;
+        }
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(desired.forwards.len(), 8);
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "同一主机名在一次渲染里只解析一次"
+        );
+    }
+
+    /// 成员规则的 DNS 复查：目标解析到回环/链路本地/元数据时本次剔除并写
+    /// 快照，规则保留；解析恢复后下一次渲染自动回归。管理员规则不受影响。
+    #[tokio::test]
+    async fn desired_state_suppresses_member_targets_that_resolve_internal_and_recovers() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(100_000), None).await;
+        let admin = add_admin_user(&state, "root").await;
+
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "rebind.example" => Ok(vec!["127.0.0.1".parse().unwrap()]),
+                _ => Ok(vec!["1.1.1.1".parse().unwrap()]),
+            };
+            Box::pin(async move { result })
+        });
+
+        let member_forward =
+            add_owned_forward_to(&state, &server.id, &alice, 21001, "rebind.example").await;
+        let member_chain =
+            add_owned_chain_to(&state, &server.id, &alice, 21002, "rebind.example").await;
+        // 管理员：无 owner（管理端创建）与 owner=admin 两种都必须放行。
+        let admin_forward = add_admin_forward(&state, &server.id, 21003).await;
+        let admin_owned =
+            add_owned_forward_to(&state, &server.id, &admin, 21004, "rebind.example").await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(!ids.contains(&pierwave_domain::forwards::desired_id(&member_forward)));
+        assert!(!ids.contains(&pierwave_domain::chains::legacy_forward_id(
+            &member_chain,
+            0
+        )));
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&admin_forward)));
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&admin_owned)));
+        assert!(desired
+            .suppressed_rule_ids
+            .contains(&repo::authorization::member_rule_key(
+                "forward",
+                &member_forward
+            )));
+        assert!(desired
+            .suppressed_rule_ids
+            .contains(&repo::authorization::member_rule_key(
+                "chain",
+                &member_chain
+            )));
+        let warnings = desired.warnings.join("\n");
+        assert!(warnings.contains("本次不下发"), "warnings={warnings}");
+
+        // 解析失败：无法证明危险，保留规则继续下发（不写剔除快照）。
+        state
+            .target_guard
+            .set_lookup(|_host, _port| Box::pin(async { Err(std::io::Error::other("nxdomain")) }));
+        let unresolved = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&unresolved);
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&member_forward)));
+        assert!(unresolved.suppressed_rule_ids.is_empty());
+
+        // DNS 恢复：同一份库里规则立即回归。
+        state
+            .target_guard
+            .set_lookup(|_host, _port| Box::pin(async { Ok(vec!["1.1.1.1".parse().unwrap()]) }));
+        let recovered = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&recovered);
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&member_forward)));
+        assert!(ids.contains(&pierwave_domain::chains::legacy_forward_id(
+            &member_chain,
+            0
+        )));
+        assert!(recovered.suppressed_rule_ids.is_empty());
     }
 
     /// 独立转发的 engine 必须透传到期望态；缺省（库默认值）是 native。
