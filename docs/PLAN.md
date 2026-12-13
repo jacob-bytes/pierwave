@@ -538,9 +538,18 @@ CREATE TABLE server_routing_rules (
 `build_config` 增加 `outbounds` 与 `rules` 入参（建议抽一个 `ServerPlan` 结构体，别再加一串位置参数）：
 
 ```
-outbounds = [direct(freedom), blocked(blackhole)] + 自定义（enabled 的，按创建顺序）
-routing.rules = [ {inboundTag:["api"], outboundTag:"api"} ] + 自定义规则（按 sort_order, created_at）
+outbounds = [direct(freedom), blocked(blackhole), api(freedom)] + 自定义（enabled 的，按创建顺序）
+routing.domainStrategy = "IPIfNonMatch"   // 域名先解析成 IP，IP 规则才对域名生效
+routing.rules = [
+  { inboundTag:["api"], outboundTag:"api" },                 // 固定第一
+  { ip:[geoip:private, 127/8, 10/8, … IPv6 …], outboundTag:"blocked" }, // 固定第二：SSRF 拦截
+] + 自定义规则（按 sort_order, created_at）
 ```
+
+私网拦截规则覆盖 loopback、RFC1918、link-local、multicast、unspecified（IPv4 + IPv6），
+`geoip:private` 与显式 CIDR 同时给出；用户规则只能排在它后面，无法用 `MATCH` 规则绕过。
+API 入站只开 `StatsService`（Agent 只跑 `xray api statsquery`），不再暴露
+`HandlerService` / `RoutingService` 等管理服务。
 
 自定义出站的 `config_json` 原样合并进 outbound 对象（`tag`/`protocol` 以数据库为准）。
 

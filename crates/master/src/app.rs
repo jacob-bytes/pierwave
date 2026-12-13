@@ -146,7 +146,7 @@ fn make_span(request: &Request<Body>) -> tracing::Span {
 /// 两张表互不写入。读公开页再多也不会把登录 / Bearer 认证打成 429，反过来
 /// 撞库失败也不会消耗公开页的读取额度。
 ///
-/// 键复用 [`crate::routes::auth::client_ip`]：XFF 信任边界（只信回环/内网反代）、
+/// 键复用 [`crate::routes::auth::client_ip`]：XFF 信任边界（默认只信回环，可用 PIERWAVE_TRUSTED_PROXIES 扩充）、
 /// IPv4-mapped 归一、IPv6 `/64` 聚合都只有一套实现，这里不另写地址解析。
 ///
 /// 健康检查 `/api/v1/health` 刻意**不**限流：监控探针按秒级轮询，面板被刷时
@@ -629,6 +629,9 @@ pub fn router(state: AppState) -> Router {
         // JSON 提取失败（422 纯文本）统一改写成 `request.invalid_json` 信封；
         // 必须包在业务路由外层，才能覆盖所有端点的 `Json<T>` 提取。
         .layer(axum::middleware::from_fn(crate::error::map_json_rejections))
+        // CSRF / Origin 校验：只拦「Cookie 会话 + 写方法」，Bearer 与无头 CLI
+        // 不受影响。放在安全响应头内层，403 也带上 nosniff / frame-ancestors。
+        .layer(axum::middleware::from_fn(crate::csrf::csrf_middleware))
         .layer(axum::middleware::from_fn(security_headers))
         .layer(TraceLayer::new_for_http().make_span_with(make_span))
         // gzip 必须包在最外层：公开状态页、MCP、订阅等 JSON 体积大且重复度高，

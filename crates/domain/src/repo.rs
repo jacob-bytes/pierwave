@@ -5175,6 +5175,8 @@ pub mod nodes {
                 format!("{}-{suffix}", input.protocol.trim().to_ascii_lowercase())
             }
         };
+        // `@` 是 stats email 的用户/节点分隔符，含 `@` 的 tag 会让旧流量归因错位。
+        validate_node_tag(&tag)?;
         sqlx::query(
             "INSERT INTO nodes
                 (id, server_id, tag, name, protocol, transport, security, port, public_port,
@@ -5528,6 +5530,9 @@ pub mod nodes {
         id: &str,
         input: UpdateNode,
     ) -> anyhow::Result<Option<Node>> {
+        if let Some(tag) = input.tag.as_deref() {
+            validate_node_tag(tag)?;
+        }
         let res = sqlx::query(
             "UPDATE nodes SET
                 tag = COALESCE(?, tag),
@@ -5653,6 +5658,78 @@ pub mod nodes {
             )
             .await
             .unwrap()
+        }
+
+        #[tokio::test]
+        async fn tag_with_at_is_rejected_on_create_and_update() {
+            let pool = setup().await;
+            let server = create_server(&pool, "hk-1", "1.2.3.4").await;
+
+            let error = create(
+                &pool,
+                &server,
+                NewNode {
+                    tag: Some("legacy@node".into()),
+                    name: "历史节点".into(),
+                    protocol: "vless".into(),
+                    transport: "tcp".into(),
+                    security: "none".into(),
+                    port: 443,
+                    public_port: None,
+                    config_json: "{}".into(),
+                    enabled: true,
+                    cert_id: None,
+                    bandwidth_kbps: None,
+                    tags: Vec::new(),
+                    region: None,
+                },
+            )
+            .await
+            .unwrap_err();
+            let domain = error
+                .downcast_ref::<crate::error::DomainError>()
+                .expect("必须带可翻译错误码");
+            assert_eq!(domain.code, "node.tag_invalid");
+            assert_eq!(domain.params["tag"], "legacy@node");
+
+            // 更新路径同样拒绝，且不影响既有节点本身。
+            let node = create_node(&pool, &server, 8443, None).await;
+            let error = update(
+                &pool,
+                &node.id,
+                UpdateNode {
+                    tag: Some("new@tag".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(
+                error
+                    .downcast_ref::<crate::error::DomainError>()
+                    .unwrap()
+                    .code,
+                "node.tag_invalid"
+            );
+            assert_eq!(
+                find_by_id(&pool, &node.id).await.unwrap().unwrap().tag,
+                node.tag,
+                "拒绝后不能改掉原 tag"
+            );
+
+            // 正常 tag 的更新不受影响。
+            let renamed = update(
+                &pool,
+                &node.id,
+                UpdateNode {
+                    tag: Some("new-tag".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(renamed.tag, "new-tag");
         }
 
         #[tokio::test]

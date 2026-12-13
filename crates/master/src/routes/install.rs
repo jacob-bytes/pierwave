@@ -33,7 +33,7 @@ pub struct InstallQuery {
 /// 认证失败按 IP 计数用的键。
 ///
 /// 信任边界与 API Token / Agent Hello 完全一致（[`crate::routes::auth::client_ip_with_peer`]）：
-/// 公网直连无视 XFF，只有回环/内网反代转发的头才采信；拿不到地址时返回
+/// 非可信反代直连无视 XFF，只有可信反代（默认回环）转发的头才采信；拿不到地址时返回
 /// `None`，不拿占位符当键。
 ///
 /// 与 API Token 共用 `AppState::ip_throttle` 同一张表：安装脚本、发布中转、

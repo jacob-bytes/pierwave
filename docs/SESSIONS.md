@@ -242,12 +242,17 @@ Telegram / Webhook 投递、`alert_events` 白名单与冷却；关闭渠道或�
 
 IP 来源不再取 XFF 第一段：
 
-1. 直连对端是公网 → 不采信 XFF，直接用对端地址；
-2. 对端是回环 / 私网反代 → 解析整条 XFF（支持多条同名头），从**右往左**遍历，
-   跳过回环 / 私网可信代理，取第一个不可信地址；
+1. 直连对端不在可信反代列表 → 不采信 XFF，直接用对端地址；
+2. 对端是可信反代 → 解析整条 XFF（支持多条同名头），从**右往左**遍历，
+   跳过可信代理，取第一个不可信地址；
 3. 整条链都可信 → 取最左（更靠近客户端的一端）；
 4. 每段必须能 `IpAddr::parse`，解析失败的段直接忽略；整条都不可用时返回
    `None`，限流退回「按连接对端地址」，而不是拿垃圾字符串当键。
+
+默认只信任回环（`127.0.0.0/8`、`::1/128`）。需要信任其它反代网段时显式设置
+`PIERWAVE_TRUSTED_PROXIES`（逗号分隔 IP/CIDR，IPv4/IPv6）；显式列表**替换**
+默认值，所以本机反代仍需把 `127.0.0.1` / `::1` 写进去。未设置或解析失败时
+回落到只信回环——面板监听 LAN / VPN 时，私网直连不能再伪造 XFF 绕过限流。
 
 规范化：IPv4-mapped IPv6（`::ffff:1.2.3.4`）统一成 IPv4；IPv6 的**限流键**
 取 `/64` 前缀（单个地址可轮换，按单地址计数等于无限免费桶），但审计、登录
@@ -358,13 +363,19 @@ Public entry points (`/api/v1/health`, `/api/v1/public/status`,
 still sign in and clear it. The WS Upgrade still counts against the separate
 public-read rate limit, which has no lockout state.
 
-XFF parsing: when the direct peer is public, `X-Forwarded-For` is ignored. Only a
-loopback/private reverse-proxy peer is trusted: the whole chain (including
-multiple same-name headers) is parsed right-to-left, skipping loopback/private
+XFF parsing: when the direct peer is not a trusted reverse proxy,
+`X-Forwarded-For` is ignored. Only a trusted proxy peer is trusted: the whole
+chain (including multiple same-name headers) is parsed right-to-left, skipping
 trusted proxies, and the first untrusted hop is the client. If the entire chain
 is trusted, the leftmost hop is used. Every segment must parse as an `IpAddr`;
 unparseable segments are ignored, and an entirely unusable chain yields `None`
 so throttling falls back to the connection peer instead of a garbage string.
+Loopback (`127.0.0.0/8`, `::1/128`) is trusted by default. Set
+`PIERWAVE_TRUSTED_PROXIES` (comma-separated IPs/CIDRs, IPv4 or IPv6) to trust
+other proxy networks; the explicit list **replaces** the default, so include
+`127.0.0.1` / `::1` for a local proxy. Unset or invalid values fall back to
+loopback-only, so a private-network peer can no longer spoof XFF when the panel
+listens on a LAN/VPN.
 IPv4-mapped IPv6 is normalized to IPv4; audit, session-device and `login_ips`
 records keep the full normalized address, while IPv6 throttle keys use the /64
 prefix because single addresses inside a /64 can be rotated freely.

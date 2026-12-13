@@ -51,11 +51,12 @@ fn validate_username(username: &str) -> AppResult<String> {
 }
 
 fn validate_password(password: &str) -> AppResult<()> {
-    if password.chars().count() < 8 {
+    let min = pierwave_domain::password::MIN_LENGTH;
+    if password.chars().count() < min {
         return Err(AppError::coded(
             "user.password_too_short",
-            Some(json!({ "min": 8 })),
-            "密码至少 8 位",
+            Some(json!({ "min": min })),
+            format!("密码至少 {min} 位"),
         ));
     }
     Ok(())

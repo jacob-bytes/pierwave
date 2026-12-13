@@ -814,6 +814,24 @@ impl Node {
     }
 }
 
+/// 校验节点 tag 里不含 `@`。
+///
+/// Xray 的流量统计 email 是 `{user_id}@{node_tag}`，最后一个 `@` 在 tag 里时
+/// 归因会错位（历史实现按 `rsplit_once('@')` 拆分，tag 含 `@` 的节点流量会被
+/// 记到不存在的用户上）。现在统计侧统一按**第一个** `@` 拆分，同时新建/更新
+/// 节点时拒绝 `@`；旧数据仍能按首 `@` 正确归因。
+pub fn validate_node_tag(raw: &str) -> Result<(), crate::error::DomainError> {
+    if raw.contains('@') {
+        return Err(crate::error::DomainError::with_params(
+            "node.tag_invalid",
+            serde_json::json!({ "tag": raw.trim() }),
+            "节点 tag 不能包含 @：流量统计用 @ 分隔用户与节点 \
+             / Node tags cannot contain @: the traffic stats email uses @ to separate the user from the node",
+        ));
+    }
+    Ok(())
+}
+
 /// 服务器上的一条自定义出站。
 ///
 /// `tag` / `protocol` 是权威字段：`config_json` 在生成配置时被合并进出站对象，
@@ -1843,6 +1861,31 @@ fn worst_status(packages: &[UserPackageView]) -> &'static str {
         "disabled"
     } else {
         "active"
+    }
+}
+
+#[cfg(test)]
+mod node_tag_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_at_in_node_tag() {
+        let error = validate_node_tag("hk@1").unwrap_err();
+        assert_eq!(error.code, "node.tag_invalid");
+        assert_eq!(error.params["tag"], "hk@1");
+        assert!(error.message.contains("不能包含 @"), "{}", error.message);
+        assert!(
+            error.message.contains("cannot contain @"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn normal_tags_are_unchanged() {
+        assert!(validate_node_tag("hk-1").is_ok());
+        assert!(validate_node_tag("legacy_tag").is_ok());
+        assert!(validate_node_tag("  hk-1  ").is_ok());
     }
 }
 

@@ -999,6 +999,57 @@ mod tests {
         })
     }
 
+    /// 节点 tag 含 `@` 时创建必须被拒绝：`@` 是 stats email 的用户/节点分隔符。
+    #[tokio::test]
+    async fn tag_with_at_is_rejected_with_bilingual_error_code() {
+        let (app, _state, cookie) = setup().await;
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/servers",
+            Some(json!({"name": "hk-1", "address": "1.2.3.4"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let server_id = body["server"]["id"].as_str().unwrap().to_string();
+
+        let mut node = vless_node();
+        node["tag"] = json!("hk@1");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            Some(node),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "node.tag_invalid");
+        let message = body["error"].as_str().unwrap();
+        assert!(message.contains("不能包含 @"), "缺少中文兜底：{message}");
+        assert!(
+            message.contains("cannot contain @"),
+            "缺少英文兜底：{message}"
+        );
+        assert_eq!(body["params"]["tag"], "hk@1");
+
+        // 正常 tag 仍可创建。
+        let mut ok = vless_node();
+        ok["tag"] = json!("hk-1");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            Some(ok),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["node"]["tag"], "hk-1");
+    }
+
     #[tokio::test]
     async fn node_crud_and_apply_flow() {
         let (app, state, cookie) = setup().await;

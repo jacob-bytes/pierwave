@@ -655,11 +655,12 @@ pub async fn change_password(
     if !password::verify(&req.old_password, &user.0.password_hash) {
         return Err(AppError::WrongPassword);
     }
-    if req.new_password.chars().count() < 8 {
+    let min = password::MIN_LENGTH;
+    if req.new_password.chars().count() < min {
         return Err(AppError::coded(
             "user.password_too_short",
-            Some(json!({ "min": 8 })),
-            "新密码至少 8 位",
+            Some(json!({ "min": min })),
+            format!("新密码至少 {min} 位"),
         ));
     }
 

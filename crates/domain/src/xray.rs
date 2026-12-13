@@ -139,8 +139,10 @@ impl<'a> ServerPlan<'a> {
 ///   `clients`（保持历史行为）；
 /// * `outbounds` = 内置 direct/blocked/api + 启用的自定义出站（按创建顺序），
 ///   自定义项的 `config_json` 合并进对象、`tag`/`protocol` 以数据库为准；
-/// * `routing.rules` = api 规则固定第一 + 自定义规则（调用方已按排序取好），
-///   只带非空匹配字段，`inboundTag` / `domain` / `ip` 均为数组。
+/// * `routing.rules` = api 规则第一 + 私网目标拦截规则第二 + 自定义规则（调用方
+///   已按排序取好），只带非空匹配字段，`inboundTag` / `domain` / `ip` 均为数组；
+/// * `routing.domainStrategy = IPIfNonMatch`：先把域名解析成 IP 再匹配 IP 规则，
+///   否则私网拦截规则对「域名指向内网」的 SSRF 不生效。
 pub fn build_config(plan: &ServerPlan) -> Value {
     build_config_impl(plan, plan.nodes)
 }
@@ -245,7 +247,7 @@ fn build_config_impl(plan: &ServerPlan, nodes: &[Node]) -> Value {
         }
     }
 
-    let mut rules = vec![api_rule()];
+    let mut rules = vec![api_rule(), private_network_block_rule()];
     rules.extend(plan.rules.iter().filter_map(|rule| {
         let tag = rule.outbound_tag.trim();
         // 防御脏数据：规则指向已停用/不存在的出站时不能写进配置，
@@ -282,20 +284,18 @@ fn build_config_impl(plan: &ServerPlan, nodes: &[Node]) -> Value {
             }
         },
         // gRPC API：Agent 用 `xray api statsquery` 连 127.0.0.1:10085 取数。
-        // 只监听回环，绝不能暴露公网。
+        // 只监听回环，绝不能暴露公网。只保留 StatsService：Agent 不需要
+        // HandlerService（增删改 inbound/outbound）等管理面能力。
         "api": {
             "tag": "api",
-            "services": [
-                "HandlerService",
-                "LoggerService",
-                "StatsService",
-                "RoutingService"
-            ]
+            "services": ["StatsService"]
         },
         "inbounds": inbounds,
         "outbounds": outbounds,
         "routing": {
-            "domainStrategy": "AsIs",
+            // IPIfNonMatch：域名先解析成 IP 再跑 IP 规则，私网拦截才会对
+            // 「域名解析到 127.0.0.1 / 10.x」的 SSRF 生效。
+            "domainStrategy": "IPIfNonMatch",
             "rules": rules
         }
     })
@@ -397,6 +397,42 @@ fn api_rule() -> Value {
         "type": "field",
         "inboundTag": ["api"],
         "outboundTag": "api"
+    })
+}
+
+/// 私网 / 本机 / 链路本地 / 组播 / 未指定地址的 Xray 匹配串。
+///
+/// `geoip:private` 覆盖常见私网段；后面的显式 CIDR 是兜底：即使 Agent 没有
+/// geoip 数据，或 GeoIP 库版本漏了某个段，最危险的几类目标仍然被拦住。
+/// 必须同时给出 IPv4 与 IPv6，否则 `::1`、`fc00::/7`、`fe80::/10` 会漏。
+pub const PRIVATE_NETWORK_MATCHES: &[&str] = &[
+    "geoip:private",
+    // IPv4：unspecified / loopback / RFC1918 / link-local / multicast。
+    "0.0.0.0/8",
+    "10.0.0.0/8",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "224.0.0.0/4",
+    // IPv6：unspecified / loopback / ULA / link-local / multicast。
+    "::/128",
+    "::1/128",
+    "fc00::/7",
+    "fe80::/10",
+    "ff00::/8",
+];
+
+/// 内置 SSRF 拦截：目标是私网 / 本机 / 链路本地 / 组播 / 未指定地址时走黑洞。
+///
+/// 放在 api 规则之后、用户规则之前。用户规则无法把它覆盖掉；Xray 直连出站只
+/// 服务节点流量，Agent 的转发/隧道走自己的 realm/nftables/TCP 通道，不经过
+/// Xray 出站，所以这条规则不会误伤其它 Agent 的合法转发。
+fn private_network_block_rule() -> Value {
+    json!({
+        "type": "field",
+        "ip": PRIVATE_NETWORK_MATCHES,
+        "outboundTag": "blocked"
     })
 }
 
@@ -1221,11 +1257,16 @@ mod tests {
         assert_eq!(config["outbounds"][1]["tag"], "blocked");
         assert_eq!(config["outbounds"][1]["protocol"], "blackhole");
         assert_eq!(config["outbounds"][2]["tag"], "api");
-        assert_eq!(config["routing"]["domainStrategy"], "AsIs");
+        assert_eq!(config["routing"]["domainStrategy"], "IPIfNonMatch");
+        let rules = config["routing"]["rules"].as_array().unwrap();
         assert_eq!(
-            config["routing"]["rules"],
-            json!([{"type": "field", "inboundTag": ["api"], "outboundTag": "api"}])
+            rules[0],
+            json!({"type": "field", "inboundTag": ["api"], "outboundTag": "api"})
         );
+        // 第二条固定是私网拦截；没有用户规则时也不能被省略。
+        assert_eq!(rules[1]["outboundTag"], "blocked");
+        assert_eq!(rules[1]["ip"], json!(PRIVATE_NETWORK_MATCHES));
+        assert_eq!(rules.len(), 2);
     }
 
     #[test]
@@ -1243,7 +1284,11 @@ mod tests {
         assert!(system.get("statsUserUplink").is_none());
         assert_eq!(config["api"]["tag"], "api");
         let services = config["api"]["services"].as_array().unwrap();
-        assert!(services.iter().any(|s| s == "StatsService"));
+        assert_eq!(services, &vec![json!("StatsService")]);
+        assert!(
+            !services.iter().any(|s| s == "HandlerService"),
+            "管理面 HandlerService 必须移除"
+        );
         // API 端口只绑定回环，避免把 gRPC 管理面带进公网。
         let api = config["inbounds"]
             .as_array()
@@ -1252,6 +1297,57 @@ mod tests {
             .find(|inbound| inbound["tag"] == "api")
             .unwrap();
         assert_eq!(api["listen"], "127.0.0.1");
+    }
+
+    /// 私网拦截规则必须覆盖 IPv4 / IPv6 的 loopback、RFC1918、link-local、
+    /// multicast 与 unspecified；并且只能由 `blocked` 出站处理。
+    #[test]
+    fn private_network_block_covers_ipv4_and_ipv6() {
+        let config = build("hk-1", &[], &[]);
+        let rule = &config["routing"]["rules"][1];
+
+        assert_eq!(rule["type"], "field");
+        assert_eq!(rule["outboundTag"], "blocked");
+        let matches: Vec<&str> = rule["ip"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap())
+            .collect();
+        assert_eq!(matches.first().copied(), Some("geoip:private"));
+        // IPv4：unspecified / loopback / RFC1918 / link-local / multicast。
+        for cidr in [
+            "0.0.0.0/8",
+            "10.0.0.0/8",
+            "127.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "224.0.0.0/4",
+        ] {
+            assert!(matches.contains(&cidr), "缺少 IPv4 段 {cidr}: {matches:?}");
+        }
+        // IPv6：unspecified / loopback / ULA / link-local / multicast。
+        for cidr in ["::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8"] {
+            assert!(matches.contains(&cidr), "缺少 IPv6 段 {cidr}: {matches:?}");
+        }
+    }
+
+    /// 拦截规则必须排在用户规则之前，否则用户可以用一条 `MATCH` 规则绕过。
+    #[test]
+    fn private_network_block_precedes_user_rules() {
+        let user_rule = rule("rule-1", 0, None, None, Some("0.0.0.0/0"), "direct");
+        let rules = [user_rule];
+        let config = build_config(&ServerPlan {
+            rules: &rules,
+            ..ServerPlan::new("hk-1", &[], &[])
+        });
+        let generated = config["routing"]["rules"].as_array().unwrap();
+
+        assert_eq!(generated[0]["inboundTag"][0], "api");
+        assert_eq!(generated[1]["outboundTag"], "blocked");
+        assert_eq!(generated[2]["outboundTag"], "direct");
+        assert_eq!(generated.len(), 3);
     }
 
     #[test]
@@ -2049,14 +2145,17 @@ mod tests {
         });
         let generated = config["routing"]["rules"].as_array().unwrap();
 
-        assert_eq!(generated.len(), 3);
+        assert_eq!(generated.len(), 4);
         // api 规则永远在第一条，且结构与旧版完全一致。
         assert_eq!(
             generated[0],
             json!({"type": "field", "inboundTag": ["api"], "outboundTag": "api"})
         );
+        // 内置私网拦截固定第二条，用户规则只能排在它后面。
+        assert_eq!(generated[1]["outboundTag"], "blocked");
+        assert_eq!(generated[1]["ip"], json!(PRIVATE_NETWORK_MATCHES));
         assert_eq!(
-            generated[1],
+            generated[2],
             json!({
                 "type": "field",
                 "inboundTag": ["hk-1"],
@@ -2065,16 +2164,16 @@ mod tests {
             })
         );
         assert_eq!(
-            generated[2],
+            generated[3],
             json!({
                 "type": "field",
                 "ip": ["10.0.0.0/8"],
                 "outboundTag": "blocked"
             })
         );
-        // 只带非空匹配条件：第二条规则不应出现 inboundTag/domain。
-        assert!(generated[2].get("inboundTag").is_none());
-        assert!(generated[2].get("domain").is_none());
+        // 只带非空匹配条件：最后一条用户规则不应出现 inboundTag/domain。
+        assert!(generated[3].get("inboundTag").is_none());
+        assert!(generated[3].get("domain").is_none());
     }
 
     #[test]
@@ -2087,10 +2186,15 @@ mod tests {
             ..ServerPlan::new("hk-1", &[], &[])
         });
 
+        let generated = config["routing"]["rules"].as_array().unwrap();
+        // api + 私网拦截；指向不可用出站的用户规则没有写进来。
+        assert_eq!(generated.len(), 2);
         assert_eq!(
-            config["routing"]["rules"],
-            json!([{"type": "field", "inboundTag": ["api"], "outboundTag": "api"}])
+            generated[0],
+            json!({"type": "field", "inboundTag": ["api"], "outboundTag": "api"})
         );
+        assert_eq!(generated[1]["outboundTag"], "blocked");
+        assert_eq!(generated[1]["ip"], json!(PRIVATE_NETWORK_MATCHES));
     }
 
     /// Xray 只认 `streamSettings`；历史片段里的 `stream` 必须被改名而不是原样透传，

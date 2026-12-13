@@ -7,6 +7,7 @@ mod api_token;
 mod app;
 mod audit;
 mod auth;
+mod csrf;
 mod enforcement;
 mod error;
 mod fx;
@@ -100,6 +101,9 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    // 启动时打印生效的 XFF 信任策略；配置写错会在日志里明确回落为「只信回环」。
+    routes::auth::init_trusted_proxies();
+
     let db_url = std::env::var("PIERWAVE_DB")
         .unwrap_or_else(|_| "sqlite://data/pierwave.db?mode=rwc".into());
     let addr: SocketAddr = std::env::var("PIERWAVE_ADDR")
@@ -107,6 +111,8 @@ async fn main() -> anyhow::Result<()> {
         .parse()
         .context("PIERWAVE_ADDR 不是合法地址")?;
     let web_dir = std::env::var("PIERWAVE_WEB_DIR").unwrap_or_else(|_| "web/dist".into());
+    // 只读取一次：启动时的提前校验与 ensure_admin 使用同一个值。
+    let admin_password = std::env::var("PIERWAVE_ADMIN_PASSWORD").ok();
 
     // 恢复必须在建连接池之前处理：池一旦打开就会持有旧数据库文件的 inode。
     // 校验失败只记日志并保留 `<db>.restore-pending`，主控照常启动。
@@ -144,6 +150,20 @@ async fn main() -> anyhow::Result<()> {
         }
         None => None,
     };
+
+    // 新建库时先校验初始管理员密码：太短就在建连接池之前退出，连库文件与
+    // secret.key 都不创建。已有库不在这里校验——admin 已存在，环境变量本来
+    // 就会被忽略，不能因为升级时残留的旧值让服务起不来。
+    let fresh_database = db_path.as_deref().is_none_or(|path| !path.exists());
+    if fresh_database {
+        if let Some(plain) = admin_password.as_deref() {
+            pierwave_domain::password::validate_bootstrap(plain).context(
+                "PIERWAVE_ADMIN_PASSWORD 不合法：初始管理员密码至少 8 位 / \
+                 invalid PIERWAVE_ADMIN_PASSWORD: the bootstrap admin password must be \
+                 at least 8 characters",
+            )?;
+        }
+    }
 
     let db = Db::connect(&db_url).await?;
     db.migrate().await?;
@@ -215,10 +235,7 @@ async fn main() -> anyhow::Result<()> {
         Some(RestoreOutcome::NoPending) | None => {}
     }
 
-    if let Some(generated) = db
-        .ensure_admin(std::env::var("PIERWAVE_ADMIN_PASSWORD").ok())
-        .await?
-    {
+    if let Some(generated) = db.ensure_admin(admin_password).await? {
         tracing::warn!("已创建初始管理员 admin，密码：{generated}（请立刻修改）");
     }
 

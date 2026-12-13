@@ -5291,6 +5291,8 @@ const en = {
     "auth.wrong_password": "Current password is incorrect",
     "auth.forbidden": "Permission denied",
     "auth.account_disabled": "This account has been disabled",
+    "auth.csrf_rejected":
+      "Cross-site request rejected: the request origin failed verification; retry from this site",
     "auth.too_many_attempts": "Too many attempts. Try again in {minutes} minutes.",
     "common.resource_not_found": "Resource not found",
     "common.enum_invalid": "Unsupported {field}: {value}",
@@ -5360,6 +5362,8 @@ const en = {
     "node.public_port_conflict":
       "Public port {public_port} is already used by node “{node_name}” on server “{server_name}”",
     "node.tag_too_long": "Tag must be at most {max} characters",
+    "node.tag_invalid":
+      "Node tag “{tag}” cannot contain @: traffic stats use @ to separate the user from the node",
     "node.tag_conflict": "A node with this tag already exists on this server",
     "node.config_invalid": "config must be a JSON object",
     "node.cert_required": "TLS nodes must have a certificate bound",

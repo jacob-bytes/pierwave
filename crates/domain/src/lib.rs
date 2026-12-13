@@ -210,12 +210,18 @@ impl Db {
     }
 
     /// 首次启动建管理员；返回生成的明文密码（仅当随机生成时）。
+    ///
+    /// 显式提供 `PIERWAVE_ADMIN_PASSWORD` 时先校验最小长度（与用户密码同为
+    /// 8 个字符）：太短直接报错，**不会**创建 admin，避免留下弱口令管理员。
     pub async fn ensure_admin(&self, password: Option<String>) -> anyhow::Result<Option<String>> {
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
             .fetch_one(&self.pool)
             .await?;
         if count > 0 {
             return Ok(None);
+        }
+        if let Some(plain) = password.as_deref() {
+            password::validate_bootstrap(plain)?;
         }
         let (plain, generated) = match password {
             Some(p) => (p, None),
@@ -649,6 +655,56 @@ mod tests {
             assert!(file.exists(), "旁路文件应存在：{}", file.display());
             assert_eq!(mode_of(&file), 0o600, "{} 必须是 0600", file.display());
         }
+        db.pool.close().await;
+    }
+
+    /// 初始管理员密码与用户密码同规则：7 位必须拒绝，且不能创建 admin。
+    #[tokio::test]
+    async fn ensure_admin_rejects_a_seven_character_bootstrap_password() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+
+        let error = db
+            .ensure_admin(Some("1234567".into()))
+            .await
+            .expect_err("7 位初始管理员密码必须被拒绝");
+        let domain = error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<error::DomainError>())
+            .expect("错误链里应有稳定错误码");
+        assert_eq!(domain.code, "user.password_too_short");
+        assert_eq!(domain.params["min"], password::MIN_LENGTH);
+        assert!(
+            error.to_string().contains("至少 8 位"),
+            "错误必须明确说明最小长度：{error}"
+        );
+        assert!(
+            repo::users::find_by_username(&db.pool, "admin")
+                .await
+                .unwrap()
+                .is_none(),
+            "校验失败时不能留下弱口令管理员"
+        );
+        db.pool.close().await;
+    }
+
+    /// 8 位是边界值：必须放行，并真的创建 admin。
+    #[tokio::test]
+    async fn ensure_admin_accepts_an_eight_character_bootstrap_password() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+
+        let generated = db
+            .ensure_admin(Some("12345678".into()))
+            .await
+            .expect("8 位初始管理员密码必须被接受");
+        assert!(generated.is_none(), "显式密码不应回显");
+        let admin = repo::users::find_by_username(&db.pool, "admin")
+            .await
+            .unwrap()
+            .expect("应创建 admin");
+        assert_eq!(admin.role, "admin");
+        assert!(password::verify("12345678", &admin.password_hash));
         db.pool.close().await;
     }
 }

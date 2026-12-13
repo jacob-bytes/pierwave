@@ -16,7 +16,7 @@ rm -rf "$WORK"; mkdir -p "$WORK"
 CARGO_HOME=$ROOT/.cargo-home cargo build -q -p pierwave-master -p pierwave-agent
 
 PIERWAVE_ADDR="127.0.0.1:$PORT" PIERWAVE_DB="sqlite://$WORK/db.sqlite?mode=rwc" \
-PIERWAVE_ADMIN_PASSWORD=devpass ./target/debug/pierwave-master > "$WORK/master.log" 2>&1 &
+PIERWAVE_ADMIN_PASSWORD=devpass1 ./target/debug/pierwave-master > "$WORK/master.log" 2>&1 &
 MASTER_PID=$!
 AGENT_PID=""
 UDP_ECHO_PID=""
@@ -29,7 +29,7 @@ curl -sf "$BASE/api/v1/health" >/dev/null || { echo "FAIL: master 未启动"; ta
 jget() { python3 -c 'import sys,json;print(json.load(sys.stdin)'"$1"')'; }
 
 curl -sf -c "$WORK/cookie" -X POST "$BASE/api/v1/auth/login" \
-  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass"}' >/dev/null
+  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass1"}' >/dev/null
 echo "ok 登录"
 
 TOKEN=$(curl -sf -b "$WORK/cookie" -X POST "$BASE/api/v1/servers" -H 'Content-Type: application/json' \
@@ -792,7 +792,7 @@ AGENT_PID=""
 kill "$MASTER_PID" 2>/dev/null || true
 wait "$MASTER_PID" 2>/dev/null || true
 PIERWAVE_ADDR="127.0.0.1:$PORT" PIERWAVE_DB="sqlite://$WORK/db.sqlite?mode=rwc" \
-PIERWAVE_ADMIN_PASSWORD=devpass ./target/debug/pierwave-master >> "$WORK/master.log" 2>&1 &
+PIERWAVE_ADMIN_PASSWORD=devpass1 ./target/debug/pierwave-master >> "$WORK/master.log" 2>&1 &
 MASTER_PID=$!
 for _ in $(seq 1 100); do curl -sf "$BASE/api/v1/health" >/dev/null 2>&1 && break; sleep 0.2; done
 curl -sf "$BASE/api/v1/health" >/dev/null \
@@ -802,7 +802,7 @@ grep -q "已应用待恢复的数据库备份" "$WORK/master.log" \
 echo "ok 重启后主控应用了待恢复的数据库"
 
 curl -sf -c "$WORK/cookie" -X POST "$BASE/api/v1/auth/login" \
-  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass"}' >/dev/null \
+  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass1"}' >/dev/null \
   || { echo "FAIL: 恢复后无法用原管理员密码登录（恢复没有带回账号数据）"; exit 1; }
 snapshot_facts "$WORK/facts-after.json" "$WORK/sub-after.yaml" \
   || { echo "FAIL: 恢复后的数据快照失败（见上）"; exit 1; }

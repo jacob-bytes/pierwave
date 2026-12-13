@@ -102,7 +102,7 @@ node -e 'if (typeof WebSocket !== "function") process.exit(1)' \
 
 # ---------------------------------------------------------------- 主控
 PIERWAVE_ADDR="127.0.0.1:$PORT" PIERWAVE_DB="sqlite://$WORK/db.sqlite?mode=rwc" \
-PIERWAVE_ADMIN_PASSWORD=devpass ./target/debug/pierwave-master > "$WORK/master.log" 2>&1 &
+PIERWAVE_ADMIN_PASSWORD=devpass1 ./target/debug/pierwave-master > "$WORK/master.log" 2>&1 &
 MASTER_PID=$!
 
 for _ in $(seq 1 100); do
@@ -115,7 +115,7 @@ curl -sf "$BASE/api/v1/health" >/dev/null || fail "master 未启动"
 kill -0 "$MASTER_PID" 2>/dev/null || fail "本次启动的 master 进程已退出（端口 $PORT 被占用？）"
 
 curl -sf -c "$WORK/cookie" -X POST "$BASE/api/v1/auth/login" \
-  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass"}' >/dev/null \
+  -H 'Content-Type: application/json' -d '{"username":"admin","password":"devpass1"}' >/dev/null \
   || fail "登录失败"
 echo "ok 主控已启动并登录（${BASE}）"
 

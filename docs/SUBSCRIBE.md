@@ -88,23 +88,32 @@ GET /api/v1/sub/{short_code}?target=singbox
 
 - 优先 `?target=`，其次 UA 嗅探（`clash|mihomo|stash|surge|sing-box|shadowrocket`），最后回落到 clash。
 - 响应头必带 `Subscription-Userinfo: upload=..; download=..; total=..; expire=..`（客户端会显示流量条）。
-- `total` / `expire` 都取**生效中套餐实例**，不能一个取套餐一个取账户：
+- `upload` / `download` / `total` / `expire` 全部取**当前生效中的套餐实例**（`status = active`
+  且未过期），与订阅节点资格同一口径：
+  - used = 生效实例的 `used_bytes` 之和（拆不出上下行，沿用旧行为记到 `download`，
+    `upload` 恒为 0）。**不能用 `users.used_bytes` 这类终身累计值**，否则旧卡用尽、
+    新卡生效时新卡会一上线就显示 100%；
   - `total` = 实例额度合计（与用户列表的 `package_quota_bytes` 同一合计口径：多张卡累加，
     任一张不限量则合计不限量），再与账户级 `users.quota_bytes` 总闸取较小值；
   - `expire` = 同一批实例里最晚的 `expires_at`；
-  - 没有生效套餐时两段都省略——账户级额度不会冒充套餐额度，客户端按「不限量」显示。
+  - 没有生效套餐时明确返回 `total=0`、used=0，并省略 `expire`——账户级额度不会冒充
+    套餐额度，客户端不会误显示「不限量」。
 - 内容不允许缓存：`Cache-Control: no-store`。
 - `short_code` 不是密钥，但泄漏等于送人流量，所以支持一键重置短码。
 
 - The response always carries `Subscription-Userinfo: upload=..; download=..; total=..; expire=..`.
-- `total` and `expire` both come from **active package instances** (never one from the
-  package and the other from the account):
+- `upload`, `download`, `total` and `expire` all come from **currently active package
+  instances** (`status = active` and not expired), the same set that grants subscription nodes:
+  - used is the sum of those instances' `used_bytes` (directions cannot be split, so it is
+    counted as `download` as before; `upload` stays 0). **Never use the lifetime
+    `users.used_bytes`**, otherwise a newly activated card shows 100% immediately after the
+    old one is exhausted;
   - `total` is the sum of instance quotas (same aggregation as the user list's
     `package_quota_bytes`: multiple cards add up, any unlimited card makes the total
     unlimited), clamped by the account-level `users.quota_bytes` gate;
   - `expire` is the latest `expires_at` among the same instances;
-  - with no active package both segments are omitted; the account quota never
-    masquerades as a package quota and clients show "unlimited".
+  - with no active package the header explicitly returns `total=0` and used 0 and omits
+    `expire`; the account quota never masquerades as a package quota.
 - Responses must not be cached: `Cache-Control: no-store`.
 - `short_code` is not a secret key, but leaking it gives away traffic; resetting it
   invalidates the old link immediately.

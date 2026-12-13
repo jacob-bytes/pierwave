@@ -72,10 +72,11 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `PIERWAVE_ADDR` | `127.0.0.1:8787` | 监听地址；建议只监听回环，由 nginx/caddy 反代 |
+| `PIERWAVE_TRUSTED_PROXIES` | 回环 | 逗号分隔的 IP/CIDR（IPv4/IPv6），只有这些反代地址转发的 `X-Forwarded-For` 会被采信；未设置或解析失败时只信回环。**设置后替换默认值**，本机反代要显式写 `127.0.0.1` / `::1` / Comma-separated IPs/CIDRs (IPv4/IPv6) whose forwarded `X-Forwarded-For` is trusted; defaults to loopback only, and invalid/unset values fall back to loopback. The explicit list **replaces** the default, so include `127.0.0.1` / `::1` if a local proxy is used |
 | `PIERWAVE_DB` | `sqlite://data/pierwave.db?mode=rwc` | 数据库 |
 | `PIERWAVE_WEB_DIR` | `web/dist` | 前端产物（`make web-build` 生成） |
 | `PIERWAVE_SECRET_KEY` | 未设置 | 备份/设置加密的主密钥，base64 的 32 字节；未设置时自动生成 `data/secret.key`（0600）。**必须备份**，丢失后已加密的备份与设置无法解密 / master key for backup and secret encryption; auto-generated as `data/secret.key` when unset. Back it up: losing it makes encrypted data unrecoverable |
-| `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，密码会打印在日志里 |
+| `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，至少 8 个字符；太短会启动失败且不创建数据库，密码会打印在日志里 / used only when the database is first created; minimum 8 characters, a shorter value aborts startup before the database is created; a generated password is printed to the log |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
 | `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回 / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes |
@@ -106,9 +107,33 @@ heartbeat flips the server back to `online` automatically. The sweep only change
 
 **反代要点**：`/api/agent/ws` 必须支持 WebSocket 升级；`X-Forwarded-Proto` 要透传——主控靠它生成安装命令里的 `https://`。
 
-**关于 `X-Forwarded-For`**：主控只在直连方是回环/内网地址时才采信它（用于登录限流的 IP 维度）。
-- 走 Nginx/Caddy 反代（master 监听 127.0.0.1）→ XFF 生效，建议用 `$remote_addr` 覆盖而不是透传客户端值；
-- 直接 `IP:port` 暴露 → XFF 被忽略，一律按真实对端 IP 计数，避免伪造头绕过限流。
+**关于 `X-Forwarded-For`**：主控只采信**可信反代**转发的 XFF（用于登录限流、审计与公开页限流）。
+- 默认只信任回环（`127.0.0.0/8`、`::1/128`）：Nginx/Caddy 与 master 同机、master 监听 `127.0.0.1` 时直接生效，建议用 `$remote_addr` 覆盖而不是透传客户端值；
+- 面板跑在 LAN / VPN、反代在其它内网机器上时，显式设置 `PIERWAVE_TRUSTED_PROXIES`（逗号分隔的 IP/CIDR，IPv4/IPv6，例如 `10.0.0.0/8,fd00::/8`）。**设置后列表替换默认值**，需要回环时把 `127.0.0.1` / `::1` 一起写进去；
+- 不在可信列表里的直连对端（公网**或私网**）→ XFF 被忽略，一律按真实对端 IP 计数。内网机器不能再伪造 XFF 绕过限流；
+- 配置为空 / 任一段解析失败 → 回落到只信回环并打一条 warn，不会部分采信。
+
+**CSRF / Origin 校验**：携带 `pierwave_session` Cookie 的
+`POST`/`PUT`/`PATCH`/`DELETE` 必须同源。
+- 有 `Origin`：scheme / host / port 必须与请求 Host 一致（Host 取
+  `X-Forwarded-Host`，协议取 `X-Forwarded-Proto`），否则 `403` +
+  `auth.csrf_rejected`；
+- 无 `Origin` 但 `Sec-Fetch-Site: cross-site`：拒绝；
+- 无 `Origin` 且无 `Sec-Fetch-Site`（curl / CLI）：放行；
+- `Authorization: Bearer` 请求不经过 Cookie 会话，不受影响。
+
+English: only a **trusted reverse proxy** may set the client address. Loopback is
+trusted by default; for a LAN/VPN proxy set `PIERWAVE_TRUSTED_PROXIES` to a
+comma-separated list of IPs/CIDRs (IPv4 and IPv6). The explicit list replaces the
+default, so include `127.0.0.1` / `::1` when a local proxy is still in use. Any
+other direct peer (public **or private**) has its `X-Forwarded-For` ignored, and
+an empty or invalid list falls back to loopback-only with a warning.
+
+Cookie-session `POST`/`PUT`/`PATCH`/`DELETE` requests must be same-origin: a
+present `Origin` must match the request Host (honouring `X-Forwarded-Host` and
+`X-Forwarded-Proto`), or the request is rejected with `403` +
+`auth.csrf_rejected`; without `Origin`, `Sec-Fetch-Site: cross-site` is rejected
+while header-less CLI requests are allowed. Bearer requests are unaffected.
 
 **公开状态页限流 / Public status rate limiting**：`GET /api/v1/public/status` 与
 `GET /api/v1/public/status/{id}` 按客户端 IP 限流，默认每 IP **每分钟 60 次**，

@@ -671,10 +671,11 @@ mod tests {
             panic!("expected desired state");
         };
         let rules = desired.xray["routing"]["rules"].as_array().unwrap();
-        assert_eq!(rules.len(), 3, "api + 两条自定义：{rules:?}");
+        assert_eq!(rules.len(), 4, "api + 私网拦截 + 两条自定义：{rules:?}");
         assert_eq!(rules[0]["outboundTag"], "api");
-        assert_eq!(rules[1]["domain"], json!(["geosite:google"]));
-        assert_eq!(rules[2]["domain"], json!(["geosite:cn"]));
+        assert_eq!(rules[1]["outboundTag"], "blocked", "内置私网拦截固定在第二");
+        assert_eq!(rules[2]["domain"], json!(["geosite:google"]));
+        assert_eq!(rules[3]["domain"], json!(["geosite:cn"]));
 
         // 自定义出站也在下发的配置里。
         let outbounds = desired.xray["outbounds"].as_array().unwrap();

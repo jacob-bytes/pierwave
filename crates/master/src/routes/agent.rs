@@ -75,7 +75,7 @@ async fn handle_with_timeout(
     peer: Option<IpAddr>,
     hello_timeout: Duration,
 ) {
-    // 与 HTTP 共用同一套 IP 信任边界：公网直连无视 XFF，只有回环/内网反代才采信。
+    // 与 HTTP 共用同一套 IP 信任边界：非可信反代直连无视 XFF，只有可信反代（默认回环）才采信。
     // 限流键用规范化后的 /64（IPv6）或 IPv4 地址；没有可用地址时跳过 IP 限流。
     let ip_key = super::auth::client_ip_with_peer(&headers, peer).map(|addr| addr.throttle_key());
     let first = match tokio::time::timeout(hello_timeout, socket.recv()).await {
@@ -776,18 +776,15 @@ async fn record_delta(
     uplink: u64,
     downlink: u64,
 ) -> anyhow::Result<Option<RemovalCandidate>> {
-    // 按最后一个 `@` 切分：用户 ID 是 UUID（无 @），node_tag 里可能有 @。
+    // 按**第一个** `@` 切分：用户 ID 是 UUID（不含 @），node_tag 历史上可能含 @。
+    // 旧的 rsplit 会在 tag 含 @ 时把用户 ID 切错、导致整条流量不计费；SQL 侧
+    // 历史归因（repo::traffic）同样按第一个 @ 取 tag，两处口径必须一致。
     // 归因失败也要保留能拿到的 node_tag：节点总量不能因为用户脏数据而丢。
-    let (user, node_tag) = match email.rsplit_once('@') {
-        Some((user_id, node_tag)) => {
-            let user = if user_id.is_empty() || node_tag.is_empty() {
-                None
-            } else {
-                repo::users::find_by_id_opt_in(write.conn(), user_id).await?
-            };
-            (user, node_tag)
-        }
-        None => (None, ""),
+    let (user_id, node_tag) = email.split_once('@').unwrap_or(("", ""));
+    let user = if user_id.is_empty() || node_tag.is_empty() {
+        None
+    } else {
+        repo::users::find_by_id_opt_in(write.conn(), user_id).await?
     };
 
     let Some(user) = user else {
@@ -1105,6 +1102,63 @@ mod tests {
         assert_eq!(
             (node_daily.uplink, node_daily.downlink, node_daily.weighted),
             (1000, 500, 3000)
+        );
+    }
+
+    /// 历史节点 tag 里可能含 `@`：email 必须按**第一个** `@` 拆分，用户归因、
+    /// 套餐扣费与节点维度账本都不能因为 tag 里的第二个 `@` 而错位。
+    #[tokio::test]
+    async fn legacy_tag_with_at_is_attributed_by_the_first_at() {
+        let fixture = fixture().await;
+        let package = add_package(&fixture.state, &fixture.user_id, None, "both", 1.0).await;
+        let email = format!("{}@legacy@node", fixture.user_id);
+
+        record_traffic(&fixture.state, "server-1", &report(1, &email, 1000, 500))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            1500,
+            "用户必须按第一个 @ 正确归因"
+        );
+        assert_eq!(
+            repo::user_packages::find_view_by_id(&fixture.state.db.pool, &package.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes,
+            1500,
+            "套餐实例必须正常扣费"
+        );
+
+        let day = time::business_date(time::now());
+        let node_daily = repo::traffic::find_node_daily(
+            &fixture.state.db.pool,
+            &day,
+            "server-1",
+            "legacy@node",
+            &fixture.user_id,
+        )
+        .await
+        .unwrap()
+        .expect("节点维度账本应保留完整 tag");
+        assert_eq!(
+            (node_daily.uplink, node_daily.downlink, node_daily.weighted),
+            (1000, 500, 1500)
+        );
+        assert!(
+            repo::traffic::find_node_daily(
+                &fixture.state.db.pool,
+                &day,
+                "server-1",
+                "node",
+                &fixture.user_id,
+            )
+            .await
+            .unwrap()
+            .is_none(),
+            "不能把 tag 的最后一个 @ 之后当成节点"
         );
     }
 

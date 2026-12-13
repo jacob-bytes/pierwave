@@ -1,6 +1,32 @@
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 
+use crate::error::DomainError;
+
+/// 密码最小长度（按字符数，不是字节）。与用户密码校验保持一致。
+pub const MIN_LENGTH: usize = 8;
+
+/// 校验密码长度；`user.password_too_short` 是稳定错误码。
+///
+/// 初始管理员密码与用户密码共用同一条规则：bootstrap 时如果
+/// `PIERWAVE_ADMIN_PASSWORD` 太短，必须在创建 admin 之前失败，不能留下一个
+/// 弱口令管理员。
+pub fn validate_length(plain: &str) -> Result<(), DomainError> {
+    if plain.chars().count() < MIN_LENGTH {
+        return Err(DomainError::with_params(
+            "user.password_too_short",
+            serde_json::json!({ "min": MIN_LENGTH }),
+            format!("密码至少 {MIN_LENGTH} 位 / password must be at least {MIN_LENGTH} characters"),
+        ));
+    }
+    Ok(())
+}
+
+/// 启动时校验初始管理员密码；返回的错误链里能取到 [`DomainError`]。
+pub fn validate_bootstrap(plain: &str) -> anyhow::Result<()> {
+    validate_length(plain).map_err(anyhow::Error::new)
+}
+
 pub fn hash(plain: &str) -> anyhow::Result<String> {
     // 16 字节随机盐，省掉 rand_core/getrandom 依赖
     let salt = SaltString::encode_b64(uuid::Uuid::new_v4().as_bytes())

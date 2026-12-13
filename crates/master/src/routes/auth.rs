@@ -1,5 +1,6 @@
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::OnceLock;
 
 use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -72,14 +73,7 @@ pub struct ClientAddr(IpAddr);
 
 impl ClientAddr {
     fn new(addr: IpAddr) -> Self {
-        let addr = match addr {
-            IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
-                Some(v4) => IpAddr::V4(v4),
-                None => IpAddr::V6(v6),
-            },
-            IpAddr::V4(_) => addr,
-        };
-        Self(addr)
+        Self(normalize_ip(addr))
     }
 
     /// 审计、登录设备与告警里展示的地址（mapped 已转成 IPv4）。
@@ -96,12 +90,190 @@ impl ClientAddr {
     }
 }
 
+/// 可信反代网段（`PIERWAVE_TRUSTED_PROXIES`）。
+///
+/// 默认值只有回环：`127.0.0.0/8` 与 `::1/128`。**显式配置会替换默认值**，
+/// 所以本机反代仍需把 `127.0.0.1` / `::1` 写进列表。私网 / link-local 不再
+/// 被隐式信任——面板监听 LAN / VPN 时，任何能直连主控的内网机器都可以伪造
+/// `X-Forwarded-For`，隐式信任会直接绕过 IP 限流。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedProxies {
+    nets: Vec<IpCidr>,
+}
+
+impl TrustedProxies {
+    /// 未配置 / 配置解析失败时的安全默认：只信回环。
+    pub fn loopback_only() -> Self {
+        Self {
+            nets: vec![IpCidr::V4(0x7f00_0000, 8), IpCidr::V6(1, 128)],
+        }
+    }
+
+    /// 解析逗号分隔的 IP / CIDR（IPv4 与 IPv6）。
+    ///
+    /// 空项（例如末尾多一个逗号）会被忽略；任何一段不是合法 IP/CIDR 都返回
+    /// `None`，由调用方回落到 [`TrustedProxies::loopback_only`]。安全配置写错
+    /// 时宁可只信回环，也不能把未预期的网段当成反代。
+    pub fn parse(raw: &str) -> Option<Self> {
+        let mut nets = Vec::new();
+        for part in raw.split(',') {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            nets.push(IpCidr::parse(part)?);
+        }
+        (!nets.is_empty()).then_some(Self { nets })
+    }
+
+    fn from_env_value(raw: Option<&str>) -> Self {
+        match raw {
+            // 未设置或空串：默认策略，不当作配置错误刷 warn。
+            None => {
+                tracing::info!("未配置 PIERWAVE_TRUSTED_PROXIES：只信任回环反代");
+                Self::loopback_only()
+            }
+            Some(raw) if raw.trim().is_empty() => {
+                tracing::info!("PIERWAVE_TRUSTED_PROXIES 为空：只信任回环反代");
+                Self::loopback_only()
+            }
+            Some(raw) => match Self::parse(raw) {
+                Some(parsed) => {
+                    tracing::info!(
+                        nets = parsed.nets.len(),
+                        "PIERWAVE_TRUSTED_PROXIES 已生效：只采信这些网段转发的 X-Forwarded-For"
+                    );
+                    parsed
+                }
+                None => {
+                    tracing::warn!(
+                        "PIERWAVE_TRUSTED_PROXIES 解析失败（需要逗号分隔的 IP/CIDR），已回落到只信任回环"
+                    );
+                    Self::loopback_only()
+                }
+            },
+        }
+    }
+
+    /// `ip` 是否落在可信反代网段内。
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        let ip = normalize_ip(ip);
+        self.nets.iter().any(|net| net.contains(ip))
+    }
+}
+
+/// 进程内只读取一次环境变量：限流路径按请求调用，不能每次解析字符串。
+static TRUSTED_PROXIES: OnceLock<TrustedProxies> = OnceLock::new();
+
+pub fn trusted_proxies() -> &'static TrustedProxies {
+    TRUSTED_PROXIES.get_or_init(|| {
+        let raw = std::env::var("PIERWAVE_TRUSTED_PROXIES").ok();
+        TrustedProxies::from_env_value(raw.as_deref())
+    })
+}
+
+/// 启动时主动初始化一次，让生效策略/配置错误出现在启动日志里。
+pub fn init_trusted_proxies() {
+    let _ = trusted_proxies();
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IpCidr {
+    V4(u32, u8),
+    V6(u128, u8),
+}
+
+impl IpCidr {
+    fn parse(raw: &str) -> Option<Self> {
+        let (addr_raw, prefix_raw) = match raw.split_once('/') {
+            Some((addr, prefix)) => (addr.trim(), Some(prefix.trim())),
+            None => (raw.trim(), None),
+        };
+        if addr_raw.is_empty() {
+            return None;
+        }
+        let addr: IpAddr = addr_raw.parse().ok()?;
+        match addr {
+            IpAddr::V4(v4) => {
+                let prefix = match prefix_raw {
+                    Some(prefix) => prefix.parse::<u8>().ok()?,
+                    None => 32,
+                };
+                if prefix > 32 {
+                    return None;
+                }
+                Some(Self::V4(mask_v4(u32::from(v4), prefix), prefix))
+            }
+            IpAddr::V6(v6) => {
+                // `::ffff:10.0.0.0/104` 与 `::ffff:10.0.0.1` 这类写法归一成 IPv4，
+                // 与 `ClientAddr::new` 的 mapped 归一保持一致。
+                if let Some(v4) = v6.to_ipv4_mapped() {
+                    let prefix = match prefix_raw {
+                        Some(prefix) => {
+                            let prefix = prefix.parse::<u8>().ok()?;
+                            if !(96..=128).contains(&prefix) {
+                                return None;
+                            }
+                            prefix - 96
+                        }
+                        None => 32,
+                    };
+                    return Some(Self::V4(mask_v4(u32::from(v4), prefix), prefix));
+                }
+                let prefix = match prefix_raw {
+                    Some(prefix) => prefix.parse::<u8>().ok()?,
+                    None => 128,
+                };
+                if prefix > 128 {
+                    return None;
+                }
+                Some(Self::V6(mask_v6(u128::from(v6), prefix), prefix))
+            }
+        }
+    }
+
+    fn contains(self, ip: IpAddr) -> bool {
+        match (self, ip) {
+            (Self::V4(base, prefix), IpAddr::V4(v4)) => mask_v4(u32::from(v4), prefix) == base,
+            (Self::V6(base, prefix), IpAddr::V6(v6)) => mask_v6(u128::from(v6), prefix) == base,
+            _ => false,
+        }
+    }
+}
+
+fn mask_v4(value: u32, prefix: u8) -> u32 {
+    if prefix == 0 {
+        0
+    } else {
+        value & (!0u32 << (32 - prefix))
+    }
+}
+
+fn mask_v6(value: u128, prefix: u8) -> u128 {
+    if prefix == 0 {
+        0
+    } else {
+        value & (!0u128 << (128 - prefix))
+    }
+}
+
+/// IPv4-mapped IPv6 与 IPv4 归一成同一个地址。
+fn normalize_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => ip,
+        },
+        IpAddr::V4(_) => ip,
+    }
+}
+
 /// 客户端地址：从 `X-Forwarded-For` 的**最右**端往左解析，跳过可信代理。
 ///
-/// 信任策略：直连对端是公网就不采信任何 XFF（头可由它完全伪造）；只有对端是
-/// 回环/内网反代时才解析 XFF。`nginx $proxy_add_x_forwarded_for` 把真实地址
-/// **追加**在最右，客户端自带的伪造值只会留在左侧，因此取第一段等于直接采信
-/// 攻击者输入。
+/// 信任策略：直连对端不在 [`TrustedProxies`] 里就不采信任何 XFF（头可由它完全
+/// 伪造）；只有可信反代转发的 XFF 才解析。`nginx $proxy_add_x_forwarded_for`
+/// 把真实地址**追加**在最右，客户端自带的伪造值只会留在左侧，因此取第一段
+/// 等于直接采信攻击者输入。
 pub struct ClientIp(pub Option<ClientAddr>);
 
 impl FromRequestParts<AppState> for ClientIp {
@@ -115,18 +287,6 @@ impl FromRequestParts<AppState> for ClientIp {
         // 同一请求里可能还有别的代码要地址：缓存一次，避免重复解析 XFF。
         parts.extensions.insert(ResolvedClientAddr(addr));
         Ok(ClientIp(addr))
-    }
-}
-
-/// 只有直连方是回环/内网时，才相信它转发的 `X-Forwarded-For`。
-///
-/// 主控可能被直接暴露在公网（IP:port 直连部署），此时任何人都能伪造 XFF，
-/// 无条件采信会让「单 IP 撞多账号」这条限流形同虚设。
-fn is_trusted_proxy(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
-        // IPv6 唯一本地地址 fc00::/7
-        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
     }
 }
 
@@ -169,14 +329,24 @@ pub(crate) fn client_ip(headers: &HeaderMap, extensions: &Extensions) -> Option<
 
 /// 已知对端地址时的 IP 提取；WebSocket 升级拿不到 `ConnectInfo` 扩展时用。
 ///
-/// 信任边界与 [`client_ip`] 完全一致：对端是公网就无视 XFF，只有回环/内网
-/// 反代转发的头才采信。
+/// 信任边界与 [`client_ip`] 完全一致：对端不是可信反代就无视 XFF，只有
+/// [`TrustedProxies`] 里的地址（默认回环）转发的头才采信。
 pub(crate) fn client_ip_with_peer(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<ClientAddr> {
+    client_ip_with_peer_and_proxies(headers, peer, trusted_proxies())
+}
+
+/// 可注入可信网段的版本：测试用它验证「显式 CIDR / 只信回环」两种策略，
+/// 不依赖进程环境变量（测试并行时设置 env 会互相污染）。
+fn client_ip_with_peer_and_proxies(
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    proxies: &TrustedProxies,
+) -> Option<ClientAddr> {
     let peer = peer.map(ClientAddr::new);
 
     // 直连对端不可信：XFF 一律不采信。
     if let Some(peer) = peer {
-        if !is_trusted_proxy(peer.0) {
+        if !proxies.contains(peer.0) {
             return Some(peer);
         }
     }
@@ -187,7 +357,7 @@ pub(crate) fn client_ip_with_peer(headers: &HeaderMap, peer: Option<IpAddr>) -> 
         .iter()
         .rev()
         .copied()
-        .find(|addr| !is_trusted_proxy(*addr))
+        .find(|addr| !proxies.contains(*addr))
     {
         return Some(ClientAddr::new(addr));
     }
@@ -991,19 +1161,19 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(
             "x-forwarded-for",
-            HeaderValue::from_static(" 203.0.113.7 , 10.0.0.1"),
+            HeaderValue::from_static(" 203.0.113.7 , 127.0.0.1"),
         );
+        let mut extensions = Extensions::new();
+        extensions.insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 54321))));
         assert_eq!(
-            ip_text(client_ip(&headers, &Extensions::new())).as_deref(),
+            ip_text(client_ip(&headers, &extensions)).as_deref(),
             Some("203.0.113.7"),
-            "从右往左：10.0.0.1 是可信代理，落到真实客户端"
+            "从右往左：127.0.0.1 是默认可信的回环反代，落到真实客户端"
         );
 
         // 整条 XFF 都不可用时回落 TCP 对端地址。
         let mut empty = HeaderMap::new();
         empty.insert("x-forwarded-for", HeaderValue::from_static("  , "));
-        let mut extensions = Extensions::new();
-        extensions.insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 54321))));
         assert_eq!(
             ip_text(client_ip(&empty, &extensions)).as_deref(),
             Some("127.0.0.1")
@@ -1033,11 +1203,11 @@ mod tests {
         );
     }
 
-    /// 本机/内网反代转发的 XFF 才被采信。
+    /// 本机回环反代转发的 XFF 才被采信（默认策略）。
     #[test]
     fn xff_is_honored_behind_loopback_proxy() {
         let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "203.0.113.9, 10.0.0.1".parse().unwrap());
+        headers.insert("x-forwarded-for", "203.0.113.9, 127.0.0.1".parse().unwrap());
         let mut extensions = Extensions::new();
         let peer: SocketAddr = "127.0.0.1:5555".parse().unwrap();
         extensions.insert(ConnectInfo(peer));
@@ -1047,18 +1217,83 @@ mod tests {
         );
     }
 
+    /// 私网直连时伪造的 XFF 必须被忽略：内网机器不能绕过按 IP 的限流。
+    #[test]
+    fn private_peer_cannot_spoof_xff() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", "203.0.113.9".parse().unwrap());
+        let mut extensions = Extensions::new();
+        // 面板跑在 LAN / VPN 时，任何内网机器都能直连；10/8 不在默认可信列表里。
+        let peer: SocketAddr = "10.1.2.3:5555".parse().unwrap();
+        extensions.insert(ConnectInfo(peer));
+        assert_eq!(
+            ip_text(client_ip(&headers, &extensions)).as_deref(),
+            Some("10.1.2.3"),
+            "私网直连伪造 XFF 必须被忽略"
+        );
+    }
+
+    /// 显式配置的 CIDR 才额外采信，且仍按「从右向左」算法跳过可信跳点。
+    #[test]
+    fn explicit_trusted_cidr_honors_xff() {
+        let proxies = TrustedProxies::parse("10.0.0.0/8").unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            "1.1.1.1, 203.0.113.9, 10.9.8.7".parse().unwrap(),
+        );
+        assert_eq!(
+            ip_text(client_ip_with_peer_and_proxies(
+                &headers,
+                Some("10.1.2.3".parse().unwrap()),
+                &proxies
+            ))
+            .as_deref(),
+            Some("203.0.113.9"),
+            "显式 CIDR 内的对端才采信 XFF"
+        );
+    }
+
+    /// 信任策略的解析：默认/非法配置只信回环，IPv4 与 IPv6 CIDR 都支持。
+    #[test]
+    fn trusted_proxies_parse_and_fall_back_to_loopback() {
+        let loopback = TrustedProxies::loopback_only();
+        assert!(loopback.contains("127.0.0.1".parse().unwrap()));
+        assert!(loopback.contains("::1".parse().unwrap()));
+        assert!(!loopback.contains("10.0.0.1".parse().unwrap()));
+        assert!(!loopback.contains("192.168.1.1".parse().unwrap()));
+
+        assert_eq!(TrustedProxies::from_env_value(None), loopback);
+        assert_eq!(TrustedProxies::from_env_value(Some("")), loopback);
+        assert_eq!(TrustedProxies::from_env_value(Some("not-an-ip")), loopback);
+        assert_eq!(
+            TrustedProxies::from_env_value(Some("10.0.0.0/8, nope")),
+            loopback,
+            "任一段非法就整体回落，不能部分采信"
+        );
+
+        let explicit =
+            TrustedProxies::parse("10.0.0.0/8, 2001:db8::/32, ::ffff:192.0.2.0/120").unwrap();
+        // 显式配置替换默认值：回环不再自动可信，需要自己列出来。
+        assert!(!explicit.contains("127.0.0.1".parse().unwrap()));
+        assert!(explicit.contains("10.1.2.3".parse().unwrap()));
+        assert!(explicit.contains("2001:db8:1::1".parse().unwrap()));
+        assert!(!explicit.contains("2001:db9::1".parse().unwrap()));
+        assert!(explicit.contains("192.0.2.9".parse().unwrap()));
+    }
+
     // ---- T1：从右往左解析 XFF ----
 
     /// 从右往左遍历，跳过可信代理，取第一个不可信地址。
     ///
     /// `1.1.1.1` 是客户端伪造的，`2.2.2.2` 是代理追加的真实客户端，
-    /// `10.0.0.1` 是最内层代理自己的地址。从右往左第一个不可信者是 `2.2.2.2`。
+    /// `127.0.0.1` 是最内层代理自己的地址。从右往左第一个不可信者是 `2.2.2.2`。
     #[test]
     fn xff_is_walked_from_right_to_left() {
         let mut headers = HeaderMap::new();
         headers.insert(
             "x-forwarded-for",
-            "1.1.1.1, 2.2.2.2, 10.0.0.1".parse().unwrap(),
+            "1.1.1.1, 2.2.2.2, 127.0.0.1".parse().unwrap(),
         );
         let mut extensions = Extensions::new();
         let peer: SocketAddr = "127.0.0.1:5555".parse().unwrap();
@@ -1071,18 +1306,23 @@ mod tests {
     }
 
     /// 整条链都可信时取最左（更靠近客户端的一端）。
+    ///
+    /// 私网段只有显式配置后才可信；这里用注入的列表验证算法本身。
     #[test]
     fn all_trusted_chain_takes_the_leftmost_hop() {
+        let proxies = TrustedProxies::parse("10.0.0.0/8, 192.168.0.0/16, 127.0.0.0/8").unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(
             "x-forwarded-for",
             "10.0.0.1, 192.168.1.1, 127.0.0.1".parse().unwrap(),
         );
-        let mut extensions = Extensions::new();
-        let peer: SocketAddr = "127.0.0.1:5555".parse().unwrap();
-        extensions.insert(ConnectInfo(peer));
         assert_eq!(
-            ip_text(client_ip(&headers, &extensions)).as_deref(),
+            ip_text(client_ip_with_peer_and_proxies(
+                &headers,
+                Some("127.0.0.1".parse().unwrap()),
+                &proxies
+            ))
+            .as_deref(),
             Some("10.0.0.1")
         );
     }

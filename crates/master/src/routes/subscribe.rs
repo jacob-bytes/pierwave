@@ -319,14 +319,16 @@ pub(crate) async fn rules_for_package(
     Ok(subscribe::effective_rules(template))
 }
 
-/// 流量/额度/到期信息。拆不出上下行，`used_bytes` 记到 download 上。
+/// 流量/额度/到期信息，全部取**当前生效中的套餐实例**，与订阅节点资格同一口径。
 ///
-/// `total` / `expire` **都取生效中的套餐实例**，与订阅节点资格同一口径：
-/// * 额度 = 套餐实例合计（与用户列表的 `package_quota_bytes` 同口径），
-///   再与账户级总闸取较小值；
-/// * 到期 = 同一批实例里最晚的 `expires_at`；
-/// * 没有生效套餐时两者都省略——账户级 `quota_bytes` 通常为空，不能拿它冒充
-///   套餐额度（否则客户端会显示「不限量」而页面显示具体额度）。
+/// * `download`（即 used）= 生效实例的 `used_bytes` 之和。这里拆不出上下行，
+///   和旧版一样把已用流量记到 download 上；不能用 `users.used_bytes` 等终身累计，
+///   否则「旧卡用尽再买新卡」会让新卡一上来就显示 100%；
+/// * `total` = 同一批实例的额度合计（与用户列表的 `package_quota_bytes` 同口径），
+///   再与账户级 `quota_bytes` 总闸取较小值；
+/// * `expire` = 同一批实例里最晚的 `expires_at`；
+/// * 没有生效套餐时明确返回 `total = 0`、used = 0，并省略 `expire`——不能拿账户级
+///   `quota_bytes` 冒充套餐额度（否则客户端会显示「不限量」而页面显示具体额度）。
 async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
     let packages = repo::user_packages::list_views_by_user(pool, &user.id).await?;
     let active: Vec<_> = packages
@@ -334,16 +336,25 @@ async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
         .filter(|item| item.status == "active")
         .cloned()
         .collect();
+    if active.is_empty() {
+        return Ok(TrafficInfo {
+            upload: 0,
+            download: 0,
+            total: Some(0),
+            expire: None,
+        });
+    }
+
+    let used = active
+        .iter()
+        .map(|item| u64::try_from(item.used_bytes.max(0)).unwrap_or(0))
+        .fold(0u64, u64::saturating_add);
     let expire = active.iter().filter_map(|item| item.expires_at).max();
-    let total = if active.is_empty() {
-        None
-    } else {
-        subscribe::clamped_total(aggregate_quota(&active), user.quota_bytes)
-    };
+    let total = subscribe::clamped_total(aggregate_quota(&active), user.quota_bytes);
 
     Ok(TrafficInfo {
         upload: 0,
-        download: user.used_bytes.max(0) as u64,
+        download: used,
         total,
         expire,
     })
@@ -383,7 +394,7 @@ mod tests {
     use serde_json::json;
     use tower::ServiceExt;
 
-    use pierwave_domain::models::Patch;
+    use pierwave_domain::models::{Patch, UserPackageView};
     use pierwave_domain::repo::rule_templates::{NewRuleTemplate, UpdateRuleTemplate};
     use pierwave_domain::repo::users::NewUser;
     use pierwave_domain::repo::{nodes::NewNode, packages, rule_templates, servers, user_packages};
@@ -668,7 +679,7 @@ mod tests {
         user_id: &str,
         package: &Package,
         expires_at: Option<i64>,
-    ) {
+    ) -> UserPackageView {
         user_packages::create(
             &state.db.pool,
             user_id,
@@ -681,7 +692,13 @@ mod tests {
             package,
         )
         .await
-        .unwrap();
+        .unwrap()
+    }
+
+    async fn set_instance_used(state: &AppState, instance: &UserPackageView, used: i64) {
+        repo::user_packages::set_used_bytes(&state.db.pool, &instance.id, used)
+            .await
+            .unwrap();
     }
 
     async fn userinfo(app: &Router, short_code: &str) -> String {
@@ -710,23 +727,92 @@ mod tests {
         );
     }
 
-    /// 多套餐：与用户列表的「套餐流量」一样按实例累加，而不是只取主套餐/最大值。
+    /// 多套餐：额度与已用都与用户列表的「套餐流量」一样按生效实例累加，
+    /// 而不是只取主套餐/最大值。
     #[tokio::test]
-    async fn userinfo_total_sums_active_packages_like_the_page() {
+    async fn userinfo_sums_active_packages_like_the_page() {
         let (app, state, _short_code) = setup().await;
         let now = repo::now();
         let user = user_with_quota(&state, "multi-card", None).await;
         let first = create_quota_package(&state, "月卡", Some(50_000)).await;
         let second = create_quota_package(&state, "加油包", Some(20_000)).await;
-        bind_quota_package(&state, &user.id, &first, Some(now + 86_400)).await;
-        bind_quota_package(&state, &user.id, &second, Some(now + 7 * 86_400)).await;
+        let first_instance = bind_quota_package(&state, &user.id, &first, Some(now + 86_400)).await;
+        let second_instance =
+            bind_quota_package(&state, &user.id, &second, Some(now + 7 * 86_400)).await;
+        set_instance_used(&state, &first_instance, 1_500).await;
+        set_instance_used(&state, &second_instance, 2_500).await;
 
         let info = userinfo(&app, &user.short_code).await;
         assert!(info.contains("total=70000"), "多套餐应累加：{info}");
         assert!(
+            info.contains("download=4000"),
+            "已用应为生效实例之和：{info}"
+        );
+        assert!(info.contains("upload=0"), "拆不出上下行时 upload=0：{info}");
+        assert!(
             info.contains(&format!("expire={}", now + 7 * 86_400)),
             "到期取同一批套餐里最晚的一张：{info}"
         );
+    }
+
+    /// P0 回归：旧卡用尽后已不是有效实例，新卡有效时 userinfo 只能显示新卡，
+    /// 不能把终身累计 `users.used_bytes` 算到新卡上（否则一上来就 100%）。
+    #[tokio::test]
+    async fn userinfo_uses_only_the_new_card_after_the_old_one_is_exhausted() {
+        let (app, state, _short_code) = setup().await;
+        let user = user_with_quota(&state, "renewed", None).await;
+
+        let old = create_quota_package(&state, "旧卡", Some(10_000)).await;
+        let old_instance = bind_quota_package(&state, &user.id, &old, None).await;
+        set_instance_used(&state, &old_instance, 10_000).await;
+
+        let new = create_quota_package(&state, "新卡", Some(50_000)).await;
+        let new_instance = bind_quota_package(&state, &user.id, &new, None).await;
+        set_instance_used(&state, &new_instance, 1_200).await;
+
+        let info = userinfo(&app, &user.short_code).await;
+        assert!(info.contains("total=50000"), "只能显示新卡额度：{info}");
+        assert!(
+            info.contains("download=1200"),
+            "只能显示新卡已用，不能带旧卡累计：{info}"
+        );
+        assert!(
+            !info.contains("download=11200"),
+            "旧卡已用不能叠加到新卡：{info}"
+        );
+    }
+
+    /// 边界：唯一的卡刚好用尽（used == limit）时状态是 exhausted，不算生效实例；
+    /// 此时明确返回 total=0 / used=0，而不是显示 100%。
+    #[tokio::test]
+    async fn userinfo_is_zero_when_the_only_card_is_exhausted() {
+        let (app, state, _short_code) = setup().await;
+        let user = user_with_quota(&state, "exhausted-boundary", None).await;
+        let package = create_quota_package(&state, "刚好用尽", Some(10_000)).await;
+        let instance = bind_quota_package(&state, &user.id, &package, None).await;
+        set_instance_used(&state, &instance, 10_000).await;
+
+        let info = userinfo(&app, &user.short_code).await;
+        assert!(info.contains("download=0"), "exhausted 不算生效：{info}");
+        assert!(info.contains("total=0"), "exhausted 不算生效：{info}");
+        assert!(
+            !info.contains("expire="),
+            "没有生效实例时省略 expire：{info}"
+        );
+    }
+
+    /// 无有效套餐时明确返回 `total=0` / used=0，且不能用账户级 `quota_bytes`
+    /// 冒充套餐额度；`expire` 仍然省略。
+    #[tokio::test]
+    async fn userinfo_is_zero_without_an_active_package() {
+        let (app, state, _short_code) = setup().await;
+        let user = user_with_quota(&state, "no-card", Some(8_000)).await;
+
+        let info = userinfo(&app, &user.short_code).await;
+        assert!(info.contains("upload=0"), "unexpected: {info}");
+        assert!(info.contains("download=0"), "unexpected: {info}");
+        assert!(info.contains("total=0"), "无套餐必须明确 total=0：{info}");
+        assert!(!info.contains("expire="), "无套餐应省略 expire：{info}");
     }
 
     /// 账户级 `quota_bytes` 是跨套餐总闸：与套餐额度取较小值；
@@ -759,17 +845,6 @@ mod tests {
             info.contains("total=8000"),
             "不限量套餐应回落到账户闸：{info}"
         );
-    }
-
-    /// 无套餐时 `total` / `expire` 都省略：不能拿账户级 `quota_bytes` 冒充套餐额度。
-    #[tokio::test]
-    async fn userinfo_omits_total_and_expire_without_a_package() {
-        let (app, state, _short_code) = setup().await;
-        let user = user_with_quota(&state, "no-card", Some(8_000)).await;
-
-        let info = userinfo(&app, &user.short_code).await;
-        assert!(!info.contains("total="), "无套餐应省略 total：{info}");
-        assert!(!info.contains("expire="), "无套餐应省略 expire：{info}");
     }
 
     #[tokio::test]

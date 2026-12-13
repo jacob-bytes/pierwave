@@ -30,6 +30,21 @@ those ranges; resolution failures/timeouts keep the previous behaviour (allowed)
 because DNS rebinding is outside the scope of this guard. `params.host` is the
 trimmed user-supplied host, never a resolved address.
 
+`auth.csrf_rejected`（403）只用于**Cookie 会话**的写请求：`Origin` 与请求
+Host（含 `X-Forwarded-Host` / `X-Forwarded-Proto`）不同源，或没有 `Origin`
+但 `Sec-Fetch-Site: cross-site`。Bearer 请求、GET/HEAD 以及无 Origin /
+Sec-Fetch-Site 的 CLI 请求不会触发它。`auth.csrf_rejected` (403) applies only
+to mutating **cookie-session** requests: a mismatched `Origin` versus the
+request Host (including `X-Forwarded-Host` / `X-Forwarded-Proto`), or no
+`Origin` together with `Sec-Fetch-Site: cross-site`. Bearer requests, safe
+methods, and header-less CLI requests are never rejected by it.
+
+`user.password_too_short` 同时用于用户密码与 **初始管理员密码**
+（`PIERWAVE_ADMIN_PASSWORD`）：最小 8 个字符，太短时启动失败且不会创建
+admin。`user.password_too_short` also covers the **bootstrap admin password**
+(`PIERWAVE_ADMIN_PASSWORD`): the minimum is 8 characters, and a shorter value
+makes startup fail before the admin is created.
+
 | code | 中文兜底 | params |
 |---|---|---|
 | `auth.unauthorized` | 未登录 | — |
@@ -37,6 +52,7 @@ trimmed user-supplied host, never a resolved address.
 | `auth.wrong_password` | 旧密码错误 | — |
 | `auth.forbidden` | 权限不足 | — |
 | `auth.account_disabled` | 账号已被禁用 | — |
+| `auth.csrf_rejected` | 跨站请求被拒绝：请求来源校验未通过，请从本站页面重新操作 | — |
 | `auth.username_too_long` | 用户名最多 {max_bytes} 字节 | max_bytes |
 | `auth.password_too_long` | 密码最多 {max_bytes} 字节 | max_bytes |
 | `auth.too_many_attempts` | 尝试过于频繁，请 {minutes} 分钟后再试 | minutes |
@@ -100,6 +116,7 @@ trimmed user-supplied host, never a resolved address.
 | `node.public_port_invalid` | 对外端口必须在 {min}-{max} 之间 | max, min |
 | `node.public_port_conflict` | 对外端口 {public_port} 已被服务器「{server_name}」上的节点「{node_name}」占用 | address, node_id, node_name, node_tag, public_port, server_id, server_name |
 | `node.tag_too_long` | tag 不能超过 {max} 个字符 | max |
+| `node.tag_invalid` | 节点 tag 不能包含 @：流量统计用 @ 分隔用户与节点 / Node tags cannot contain @: the traffic stats email uses @ to separate the user from the node | tag |
 | `node.tag_conflict` | 该服务器下已存在相同的 tag | — |
 | `node.config_invalid` | config 必须是 JSON 对象 | — |
 | `node.ss_method_invalid` | 不支持的 Shadowsocks 加密方法：{method} | allowed, method |

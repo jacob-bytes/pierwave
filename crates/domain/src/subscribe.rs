@@ -453,6 +453,10 @@ pub fn effective_rules(template: Option<RuleTemplate>) -> EffectiveRules {
 }
 
 /// 写进 `Subscription-Userinfo` 头的流量信息。
+///
+/// 口径固定为**当前生效中的套餐实例**：`upload + download` = 这些实例的已用之和
+/// （拆不出上下行时记到 `download`），`total` = 这些实例的额度合计。不要用
+/// 用户终身累计值，否则「旧卡用尽再买新卡」会让新卡一上线就显示 100%。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrafficInfo {
     pub upload: u64,

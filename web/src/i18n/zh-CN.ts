@@ -5040,6 +5040,7 @@ const zhCN = {
     "auth.wrong_password": "旧密码错误",
     "auth.forbidden": "权限不足",
     "auth.account_disabled": "账号已被禁用",
+    "auth.csrf_rejected": "跨站请求被拒绝：请求来源校验未通过，请从本站页面重新操作",
     "auth.too_many_attempts": "尝试过于频繁，请 {minutes} 分钟后再试",
     "common.resource_not_found": "资源不存在",
     "common.enum_invalid": "不支持的{field}：{value}",
@@ -5106,6 +5107,7 @@ const zhCN = {
     "node.public_port_conflict":
       "对外端口 {public_port} 已被服务器「{server_name}」上的节点「{node_name}」占用",
     "node.tag_too_long": "tag 不能超过 {max} 个字符",
+    "node.tag_invalid": "节点 tag「{tag}」不能包含 @：流量统计用 @ 分隔用户与节点",
     "node.tag_conflict": "该服务器下已存在相同的 tag",
     "node.config_invalid": "config 必须是 JSON 对象",
     "node.cert_required": "TLS 节点必须绑定证书",
