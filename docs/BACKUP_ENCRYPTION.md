@@ -330,6 +330,11 @@ master key:
   非法值（空串 / `0` / 非数字）打 warn 并回落到下一个可用值；
 - `GET /api/v1/backup/info` 返回 `too_large: bool`、实际生效的 `max_bytes`
   与 `max_mb`，前端在管理员点击导出前提示，不写死 512 MB。
+- **恢复也使用同一个上限**：上传压缩体、解压后的数据库、启动时复核
+  `.restore-pending` 三条路径都读 `AppState.max_backup_bytes`；超限统一返回
+  `backup.restore_too_large`，`params` 同时带 `max_bytes` / `max_mb`，与
+  `/backup/info` 完全一致。领域层的 512 MiB 常量只作为“未传上限”的旧入口
+  兜底，不会让“上传 2 GiB 成功、重启复核按 512 MiB 拒绝”。
 
 **磁盘需求**：导出是 `VACUUM INTO` → gzip →（默认）AES-256-GCM 加密的链式
 落盘，峰值会同时存在「原库 + 一致性快照 + gzip 产物 + 加密产物」。按最坏
@@ -345,6 +350,14 @@ bytes variable wins when both are set. Invalid values fall through with a
 warning. `GET /api/v1/backup/info` returns `too_large: bool` plus the effective
 `max_bytes` / `max_mb`, so the UI can warn before the administrator clicks
 export instead of hard-coding 512 MB.
+
+Restore uses the same limit: the upload stream, the decompressed database and
+the startup re-check of `.restore-pending` all read
+`AppState.max_backup_bytes`. Oversized restores return
+`backup.restore_too_large` with `max_bytes` / `max_mb` matching
+`/backup/info`. The 512 MiB constant in the domain layer is only a fallback for
+legacy callers that pass no limit, so a 2 GiB upload can no longer be rejected
+by the startup check.
 
 Disk requirement: export writes `VACUUM INTO` → gzip → (by default)
 AES-256-GCM, so at peak it holds the original database, the consistent
@@ -580,14 +593,14 @@ reason on its next start.
 - **主密钥轮换 / key rotation**：没有 `re-encrypt` 命令；换密钥会导致旧密文
   解不开。需要轮换时应同时保留旧密钥并一次性重写备份与 `settings`。
 - 旧备份的重新加密 / re-encrypting existing backups。
-- 流式 AEAD：恢复加密备份时会先把 gzip 产物读进内存（仍受 512 MB 总上限约束）。
+- 流式 AEAD：恢复加密备份时会先把 gzip 产物读进内存（仍受配置的备份上限约束）。
 
 - **Key rotation**: there is no `re-encrypt` command; changing the key makes old
   ciphertext unreadable. Rotation would need the old key kept alongside and a
   one-shot rewrite of backups and `settings`.
 - Re-encrypting existing backups.
 - Streaming AEAD: restoring an encrypted backup reads the gzip artifact into
-  memory (still bounded by the 512 MB limit).
+  memory (still bounded by the configured backup limit).
 
 > `scripts/verify-backup.sh` 已覆盖加密与明文两条导出/恢复路径（见
 > `docs/QUALITY.md`）；`scripts/verify-upgrade.sh` 覆盖「旧版明文 `.db.gz`

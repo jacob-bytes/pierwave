@@ -862,7 +862,7 @@ const en = {
       nodeUnhealthyShort: "{name} unhealthy",
       nodeUnhealthyTitle:
         "A node on the chain is not online, so the chain is degraded",
-      slowTitle: "Overall latency is at least 8ms above the 24h baseline",
+      slowTitle: "Whole-chain latency is at least 8ms above the 24h baseline",
       statusWithReason: "{status} · {reason}",
       deltaVsBaseline: "vs. baseline",
       openChainAria:
@@ -907,12 +907,13 @@ const en = {
       range24: "24 hours",
       range7d: "7 days",
       rangeAria: "Switch latency time window",
-      hopP50: "Hop P50",
-      hopP50Hint: "Current overall P50 of the most degraded chain",
+      hopP50: "End-to-end P50",
+      hopP50Hint:
+        "Current end-to-end P50 of the most degraded chain (sum of segment medians)",
       delta: "vs. previous period",
       deltaHint: "Against the previous 24h baseline",
       slowChains: "Slower chains",
-      slowChainsHint: "Slower than the previous period",
+      slowChainsHint: "Whole-chain delta ≥ 8ms vs the previous period",
       worstHop: "Slowest hop",
       noSamplesShort: "No latency samples",
       noSamplesGroup: "{n} without samples",
@@ -991,6 +992,8 @@ const en = {
       segmentAria:
         "Hop {seq} {route}, P50 {p50}, change {delta}, contribution {pct}%, loss {loss}, probes {probes}",
       segmentTrendLoading: "Loading per-hop trend…",
+      segmentSlowHint:
+        "Whole chain {chain}, this segment {segment}; only a whole-chain change ≥ 8ms marks it slow",
       missingHop: "No history",
       diagnosisSingle:
         "Overall {delta}, with hop {seq} at {segmentDelta}, contributing {pct}%",
@@ -1939,7 +1942,8 @@ const en = {
       roleSelfHint: "You cannot demote your own account; this prevents locking yourself out.",
       rolePlaceholder: "Select a role",
       quota: "Total quota (GB)",
-      quotaHint: "Leave blank for unlimited; converted with 1024³.",
+      quotaHint:
+        "Leave blank for unlimited; 0 is not unlimited, enter a value greater than 0 (converted with 1024³).",
       quotaPlaceholder: "e.g. 100",
       package: "Package (optional)",
       packageLoading: "Loading packages…",
@@ -2159,7 +2163,8 @@ const en = {
       name: "Name",
       namePlaceholder: "e.g. 100G monthly",
       quota: "Quota (GB)",
-      quotaHint: "Leave blank for unlimited.",
+      quotaHint:
+        "Leave blank for unlimited; 0 is not unlimited, enter a value greater than 0.",
       quotaPlaceholder: "e.g. 100",
       speedLimit: "Speed limit (Mbps)",
       speedLimitPlaceholder: "e.g. 50 (blank or 0 = unlimited)",
@@ -3368,6 +3373,8 @@ const en = {
       cancelRestoreError:
         "Could not cancel the pending restore. Please try again.",
       uploadError: "Could not upload the backup. Please try again.",
+      uploadTimeout:
+        "The upload did not finish within {seconds}s and was cancelled. Check your network and try again, or use a smaller backup file.",
       forceTitle: "The backup uses another master key",
       forceDesc:
         "Continuing discards the secrets that cannot be decrypted and still replaces all current data with this backup.",
@@ -5643,6 +5650,8 @@ const en = {
   },
   validation: {
     gb: "Enter a number greater than or equal to 0",
+    gbPositive:
+      "Leave blank for unlimited; 0 is not unlimited, enter a value greater than 0",
     usernameMin: "Username must be at least 3 characters",
     usernameMax: "Username must be at most 32 characters",
     passwordMin: "Password must be at least 8 characters",

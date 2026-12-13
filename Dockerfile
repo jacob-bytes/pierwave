@@ -49,10 +49,12 @@ RUN groupadd --gid 1000 pierwave \
 COPY --from=builder /app/target/release/pierwave-master /usr/local/bin/pierwave-master
 COPY --from=web /app/web/dist /srv/web
 
+# 生产 release 默认只打 info；排障时用 -e PIERWAVE_LOG=debug 覆盖。
 ENV PIERWAVE_WEB_DIR=/srv/web \
     PIERWAVE_ADDR=0.0.0.0:8787 \
     PIERWAVE_DB="sqlite:///data/pierwave.db?mode=rwc" \
-    PIERWAVE_AGENT_CACHE=/data/agent-cache
+    PIERWAVE_AGENT_CACHE=/data/agent-cache \
+    PIERWAVE_LOG=info
 
 VOLUME ["/data"]
 EXPOSE 8787

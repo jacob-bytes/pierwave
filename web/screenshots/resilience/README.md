@@ -13,7 +13,7 @@ node scripts/shots-resilience.mjs          # 写回本目录
 OUT_DIR=/tmp/resilience node scripts/shots-resilience.mjs   # 只验证，不写仓库
 ```
 
-断言结果在同目录 `report.json`（29 项全部通过）。本次读数：
+断言结果在同目录 `report.json`（30 项全部通过）。本次读数：
 
 - 卡片抛错：`card-error-boundary` 只有 1 个，另一张正常卡片与页头仍在；
 - 登录抛错：`route-error-boundary` 铺满视口，返回按钮落点 `/login`；
@@ -23,7 +23,9 @@ OUT_DIR=/tmp/resilience node scripts/shots-resilience.mjs   # 只验证，不写
 - 无淡入：实时速率更新后仍复用同一 DOM 节点，`value-settle` 运行中动画数为 0；
 - 时区：页头显示 `更新于 HH:mm:ss · UTC+8`，可用率 / 延迟 / 资源趋势标题均标注 `UTC+8`；
 - 范围过期：1 小时数据末端停在 20 分钟前时，x 轴右端显示 `HH:mm` 而不是「现在」；
-  推进 61 秒后切回 1 小时，`metrics?range=1h` 请求数从 1 变为 2（TTL 生效）。
+  推进 61 秒后切回 1 小时，`metrics?range=1h` 请求数从 1 变为 2（TTL 生效）；
+- 7 天刷新：停留在 7 天范围不切走，推进 61 秒后 `metrics?range=7d` 请求数
+  从 1 变为 2（活动范围也按 TTL 轮询，不再只拉一次）。
 
 ### 主要产物
 
@@ -54,7 +56,7 @@ node scripts/shots-resilience.mjs          # writes into this directory
 OUT_DIR=/tmp/resilience node scripts/shots-resilience.mjs   # verify without writing
 ```
 
-Assertions live in `report.json` (29/29 passing). Current readings:
+Assertions live in `report.json` (30/30 passing). Current readings:
 
 - Card crash: exactly one `card-error-boundary`; the other card and the header remain;
 - Login crash: a full-viewport `route-error-boundary`; the back link targets `/login`;
@@ -83,7 +85,9 @@ Assertions live in `report.json` (29/29 passing). Current readings:
 - `no-fade.png` — realtime rate update on the same DOM node, with no replayed animation;
 - `timezone.png` — `UTC+8` labels on the public detail page;
 - `range-stale-edge.png` / `range-refetch.png` — the last bucket time at the axis edge,
-  and a refetch after the 60s range-cache TTL.
+  and a refetch after the 60s range-cache TTL;
+- `range-7d-refresh.png` — an active 7d range refetches after the TTL without
+  switching away.
 
 Known boundary: browsers do not surface ping/pong frames, so the 30s watchdog can only
 use application frames as liveness evidence. If the master has no rate changes for a

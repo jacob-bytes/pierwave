@@ -63,3 +63,17 @@ test("focusing a cell still opens the single shared tooltip", () => {
     assert.doesNotMatch(source, /TooltipProvider|TooltipTrigger|TooltipContent/);
   }
 });
+
+test("each availability cell exposes role=img alongside its aria-label", () => {
+  for (const [source, slot] of [
+    [CARD, "availability-cell"],
+    [DETAIL, "detail-days-cell"],
+  ]) {
+    const start = source.indexOf(`data-slot="${slot}"`);
+    assert.ok(start >= 0);
+    const block = source.slice(start, source.indexOf("/>", start));
+    // span 本身没有原生语义；补 role 后读屏才会把 aria-label 当成一个对象。
+    assert.match(block, /role="img"/);
+    assert.match(block, /aria-label=\{cellAriaLabel\(cell\)\}/);
+  }
+});

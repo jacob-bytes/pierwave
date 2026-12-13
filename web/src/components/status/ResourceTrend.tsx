@@ -27,6 +27,7 @@ import {
   isMetricRangeCacheFresh,
   metricAxisRightEdge,
   nearestMetricIndex,
+  PUBLIC_METRIC_RANGE_CACHE_TTL_MS,
   PUBLIC_METRIC_RANGES,
   type MetricAxisRightEdge,
   type PublicMetricRange,
@@ -984,14 +985,19 @@ function useResourceRangeMetrics(
   );
 
   const load = useCallback(
-    async (key: PublicMetricRange) => {
+    async (key: PublicMetricRange, options: { silent?: boolean } = {}) => {
       if (key === DEFAULT_PUBLIC_METRIC_RANGE || !serverId) return;
+      const silent = options.silent === true;
+      const previous = entriesRef.current[key];
       controllers.current.get(key)?.abort();
       const controller = new AbortController();
       controllers.current.set(key, controller);
       const sequence = (sequences.current.get(key) ?? 0) + 1;
       sequences.current.set(key, sequence);
-      setEntry(key, { status: "loading" });
+      // 后台刷新不清空曲线：否则停留 7d/30d 时每过 TTL 都会闪一次骨架。
+      if (!silent || previous?.data === undefined) {
+        setEntry(key, { status: "loading" });
+      }
       try {
         const data = await api.publicStatusMetrics(
           serverId,
@@ -1016,6 +1022,8 @@ function useResourceRangeMetrics(
           setEntries(next);
           return;
         }
+        // 后台刷新失败保留上一份曲线；下次 tick 会再试，不把可用视图打回错误态。
+        if (silent) return;
         setEntry(key, { status: "error", error });
       }
     },
@@ -1024,12 +1032,20 @@ function useResourceRangeMetrics(
 
   useEffect(() => {
     if (range === DEFAULT_PUBLIC_METRIC_RANGE || legacy) return;
-    const entry = entriesRef.current[range];
-    // loading 中不重复发请求；ready 但超过 TTL 必须重拉，避免切回旧范围
-    // 时无限期展示过期曲线。
-    if (entry?.status === "loading") return;
-    if (isMetricRangeCacheFresh(entry, Date.now())) return;
-    void load(range);
+    // 切到 7d/30d 时先拉一次；停留期间也按 TTL 轮询，不能只在切回旧范围时
+    // 才刷新。24h 由详情接口的轮询持续更新，不需要这个定时器。
+    const refreshWhenStale = () => {
+      const entry = entriesRef.current[range];
+      if (entry?.status === "loading") return;
+      if (isMetricRangeCacheFresh(entry, Date.now())) return;
+      void load(range, { silent: entry?.status === "ready" });
+    };
+    refreshWhenStale();
+    const id = window.setInterval(
+      refreshWhenStale,
+      Math.max(1_000, Math.min(15_000, PUBLIC_METRIC_RANGE_CACHE_TTL_MS / 4)),
+    );
+    return () => window.clearInterval(id);
   }, [range, legacy, load]);
 
   const activeEntry =

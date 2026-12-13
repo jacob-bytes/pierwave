@@ -12,10 +12,10 @@ import { ChainStatusBadge } from "@/components/overview/ChainStatusBadge";
 import { ChainFlowCard } from "@/components/overview/ChainFlowCard";
 import { chainLastHopReasonText } from "@/lib/chainStatusText";
 import {
-  SLOW_CHAIN_DELTA_MS,
   chainDiagnosis,
   chainDiagnosisReason,
   chainHasMultiPathHop,
+  chainSegmentSlowed,
   chainLastHopUnmeasurable,
   chainLatestSeriesTs,
   chainLossTone,
@@ -322,11 +322,15 @@ function SegmentContributions({ chain }: { chain: ChainHealthChain }) {
           segment.contributionPct === null
             ? 0
             : Math.max(0, Math.min(100, segment.contributionPct));
-        const slowed =
-          (chain.diagnosis.kind === "single_hop" &&
-            chain.diagnosis.seq === segment.seq) ||
-          (segment.deltaMs !== null &&
-            segment.deltaMs >= SLOW_CHAIN_DELTA_MS);
+        // 段级高亮沿用整链口径（与 KPI「变慢的链」一致）：整链未变慢时
+        // 不因为单段越过阈值就单独亮 warning。
+        const slowed = chainSegmentSlowed(chain, segment);
+        const slowedTitle = slowed
+          ? t("overview.chainLatency.segmentSlowHint", {
+              chain: formatSignedMs(chain.deltaMs),
+              segment: formatSignedMs(segment.deltaMs),
+            })
+          : undefined;
         const route = segmentRoute(segment);
         const probes = formatLossProbes(segment.attempts, segment.failures);
         const probesTitle =
@@ -352,6 +356,7 @@ function SegmentContributions({ chain }: { chain: ChainHealthChain }) {
             data-seq={segment.seq}
             data-missing={segment.missing ? "true" : "false"}
             data-unmeasurable={unmeasurable ? "true" : "false"}
+            data-segment-slow={slowed ? "true" : undefined}
             aria-label={
               unmeasurable && unmeasurableText !== null
                 ? `${label} · ${unmeasurableText}`
@@ -403,6 +408,7 @@ function SegmentContributions({ chain }: { chain: ChainHealthChain }) {
                 </span>
                 <span
                   data-segment-contribution
+                  title={slowedTitle}
                   className="flex min-w-10 flex-1 items-center gap-1.5 sm:w-28 sm:flex-none"
                 >
                   <span

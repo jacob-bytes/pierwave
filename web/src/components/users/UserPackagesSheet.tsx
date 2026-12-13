@@ -83,6 +83,7 @@ import {
 import {
   dateInputAfterDays,
   dateInputToUnixEndOfDay,
+  expiryAfterDateEdit,
   formatDate,
   toDateInputValue,
 } from "@/lib/time";
@@ -341,10 +342,13 @@ function EditUserPackageDialog({
   const { t: translate } = useI18n();
   const update = useUpdateUserPackage(userId);
   const schema = useMemo(() => editUserPackageSchema(translate), [translate]);
+  // 原始日期串是「用户有没有显式改到期」的判断依据：日期没改时必须保留
+  // 原 Unix 秒（原有时刻 / 日期语义），不能无条件改写成当天 23:59:59。
+  const originalExpiresDate = toDateInputValue(item.expires_at);
   const form = useForm<EditUserPackageValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      expires_at: toDateInputValue(item.expires_at),
+      expires_at: originalExpiresDate,
       quota_override_gb: bytesToGbInput(item.quota_override),
       reset_day: item.reset_day ? String(item.reset_day) : "",
     },
@@ -359,7 +363,11 @@ function EditUserPackageDialog({
     form.clearErrors("root");
     try {
       const input: UpdateUserPackageInput = {
-        expires_at: dateInputToUnixEndOfDay(values.expires_at),
+        expires_at: expiryAfterDateEdit(
+          item.expires_at,
+          originalExpiresDate,
+          values.expires_at,
+        ),
         reset_day: values.reset_day ? Number(values.reset_day) : null,
         // 空串必须显式发 null（清空覆写 = 改回继承）；省略字段会保留旧覆写。
         quota_override: parseGbInput(values.quota_override_gb),

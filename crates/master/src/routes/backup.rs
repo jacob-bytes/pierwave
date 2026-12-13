@@ -22,7 +22,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
-use pierwave_domain::backup::{self, MAX_BACKUP_BYTES};
+use pierwave_domain::backup;
 use pierwave_domain::error::DomainError;
 use pierwave_domain::fs_security;
 use pierwave_domain::repo;
@@ -221,11 +221,14 @@ pub async fn restore(
     fs_security::create_private_dir(dir)?;
     let pending = backup::pending_path(&db_path);
     let token = uuid::Uuid::new_v4();
+    // 恢复与导出 / `/backup/info` 使用同一个 state 上限（默认 2 GiB，可配置）。
+    // 这里只读一次，上传、解压、结构校验三条路径都用同一个值。
+    let max_bytes = state.max_backup_bytes;
 
     // 原始上传体（可能是 gzip，也可能直接是 .db）。
     let upload = dir.join(format!(".pierwave-restore-upload-{token}.tmp"));
     let _upload_guard = TempFile::new(upload.clone());
-    save_body(body, &upload).await?;
+    save_body(body, &upload, max_bytes).await?;
 
     // 按内容判断：加密信封 / gzip / 裸 SQLite。历史明文备份继续可用。
     let format = upload_format(&upload)?;
@@ -249,10 +252,10 @@ pub async fn restore(
             _raw_guard = Some(TempFile::new(raw.clone()));
             let source = gz_path.clone();
             let target = raw.clone();
-            tokio::task::spawn_blocking(move || gunzip_file(&source, &target))
+            tokio::task::spawn_blocking(move || gunzip_file(&source, &target, max_bytes))
                 .await
                 .map_err(|error| AppError::Internal(anyhow::anyhow!("解压备份失败：{error}")))?
-                .map_err(restore_gunzip_error)?;
+                .map_err(|message| restore_gunzip_error(message, max_bytes))?;
             raw_path = raw;
         }
         UploadFormat::Gzip => {
@@ -260,10 +263,10 @@ pub async fn restore(
             _raw_guard = Some(TempFile::new(raw.clone()));
             let source = upload.clone();
             let target = raw.clone();
-            tokio::task::spawn_blocking(move || gunzip_file(&source, &target))
+            tokio::task::spawn_blocking(move || gunzip_file(&source, &target, max_bytes))
                 .await
                 .map_err(|error| AppError::Internal(anyhow::anyhow!("解压备份失败：{error}")))?
-                .map_err(restore_gunzip_error)?;
+                .map_err(|message| restore_gunzip_error(message, max_bytes))?;
             raw_path = raw;
         }
         UploadFormat::Raw => {
@@ -272,9 +275,9 @@ pub async fn restore(
         }
     }
 
-    let raw_bytes = backup::validate_backup_file(&raw_path)
+    let raw_bytes = backup::validate_backup_file_with_limit(&raw_path, max_bytes)
         .await
-        .map_err(restore_validation_error)?;
+        .map_err(|error| restore_validation_error(error, max_bytes))?;
 
     // 结构校验通过后、rename 成 pending 之前，再校验秘密值能否被**当前主密钥**
     // 解开。否则恢复会“成功”，但重启后设置页 / WebDAV / 告警 / 订阅全部坏掉。
@@ -638,7 +641,7 @@ fn restore_key_mismatch_error(keys: Vec<String>) -> AppError {
 ///
 /// 领域层现在会直接给出 `DomainError`（优先使用其 code/params）；字符串匹配
 /// 只作为旧错误链的兜底，行为与以前一致。
-fn restore_validation_error(error: anyhow::Error) -> AppError {
+fn restore_validation_error(error: anyhow::Error, max_bytes: u64) -> AppError {
     if let Some(domain) = error
         .chain()
         .find_map(|cause| cause.downcast_ref::<DomainError>())
@@ -668,28 +671,42 @@ fn restore_validation_error(error: anyhow::Error) -> AppError {
             })),
             message,
         )
-    } else if message.contains("超过 512 MB") {
-        AppError::coded(
-            "backup.restore_too_large",
-            Some(json!({ "max_mb": 512 })),
-            message,
-        )
+    } else if message.contains("超过") && message.contains("上限") {
+        restore_too_large_error(max_bytes, message)
     } else {
         AppError::coded("backup.restore_invalid", None, message)
     }
 }
 
 /// gzip 解压失败：超过上限与坏包分开，其余归入解压失败。
-fn restore_gunzip_error(message: String) -> AppError {
-    if message.contains("超过 512 MB") {
-        AppError::coded(
-            "backup.restore_too_large",
-            Some(json!({ "max_mb": 512 })),
-            message,
-        )
+fn restore_gunzip_error(message: String, max_bytes: u64) -> AppError {
+    if message.contains("超过") && message.contains("上限") {
+        restore_too_large_error(max_bytes, message)
     } else {
         AppError::coded("backup.restore_bad_gzip", None, message)
     }
+}
+
+/// 上限的人类可读形式；与领域层 `backup::max_bytes_text` 保持一致。
+fn max_bytes_text(max_bytes: u64) -> String {
+    if max_bytes >= 1024 * 1024 {
+        format!("{} MB", max_bytes / (1024 * 1024))
+    } else {
+        format!("{max_bytes} 字节")
+    }
+}
+
+/// 恢复超限的统一错误：`max_bytes` / `max_mb` 必须与 `/backup/info` 和导出
+/// 使用同一个 state 配置，前端才能插值出正确上限。
+fn restore_too_large_error(max_bytes: u64, message: String) -> AppError {
+    AppError::coded(
+        "backup.restore_too_large",
+        Some(json!({
+            "max_bytes": max_bytes,
+            "max_mb": max_bytes / (1024 * 1024),
+        })),
+        message,
+    )
 }
 
 fn parent_dir(db_path: &Path) -> &Path {
@@ -789,15 +806,11 @@ fn gzip_file_to(source: &Path, target: &Path) -> AppResult<()> {
 }
 
 /// gzip 解压到临时文件，返回解压后字节数；超过上限直接拒绝（防 zip bomb）。
-fn gunzip_file(source: &Path, target: &Path) -> Result<u64, String> {
-    gunzip_file_with_limit(source, target, MAX_BACKUP_BYTES)
-}
-
-/// [`gunzip_file`] 的可测版本：上限可注入，便于用小样本覆盖超限路径。
 ///
-/// 任何失败都删除 `target`：调用方即便忘了守卫，也不能把解压到一半的明文
-/// 业务数据库留在磁盘上。
-fn gunzip_file_with_limit(source: &Path, target: &Path, max_bytes: u64) -> Result<u64, String> {
+/// `max_bytes` 由调用方传入，与导出 / `/backup/info` 共用 state 配置；测试可
+/// 注入很小的值覆盖超限路径。任何失败都删除 `target`：调用方即便忘了守卫，
+/// 也不能把解压到一半的明文业务数据库留在磁盘上。
+fn gunzip_file(source: &Path, target: &Path, max_bytes: u64) -> Result<u64, String> {
     let result = (|| -> Result<u64, String> {
         let input =
             std::fs::File::open(source).map_err(|error| format!("打开上传文件失败：{error}"))?;
@@ -824,8 +837,8 @@ fn gunzip_file_with_limit(source: &Path, target: &Path, max_bytes: u64) -> Resul
     result
 }
 
-/// 流式落盘，边写边计数，避免把 512 MB 上传体整个读进内存。
-async fn save_body(body: Body, target: &Path) -> AppResult<u64> {
+/// 流式落盘，边写边计数，避免把整个上传体（最大 2 GiB）读进内存。
+async fn save_body(body: Body, target: &Path, max_bytes: u64) -> AppResult<u64> {
     let mut options = tokio::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -841,11 +854,10 @@ async fn save_body(body: Body, target: &Path) -> AppResult<u64> {
         let chunk = chunk
             .map_err(|_| AppError::coded("backup.restore_read_failed", None, "读取上传内容失败"))?;
         total = total.saturating_add(chunk.len() as u64);
-        if total > MAX_BACKUP_BYTES {
-            return Err(AppError::coded(
-                "backup.restore_too_large",
-                Some(json!({ "max_mb": 512 })),
-                "备份文件超过 512 MB 上限",
+        if total > max_bytes {
+            return Err(restore_too_large_error(
+                max_bytes,
+                format!("备份文件超过 {} 上限", max_bytes_text(max_bytes)),
             ));
         }
         file.write_all(&chunk)
@@ -1086,7 +1098,9 @@ mod tests {
 
         let dir = TestDir::new("temp-perm");
         let upload = dir.file("upload.tmp");
-        save_body(Body::from("payload"), &upload).await.unwrap();
+        save_body(Body::from("payload"), &upload, u64::MAX)
+            .await
+            .unwrap();
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&upload), 0o600, "上传临时文件必须是 0600");
 
@@ -1347,7 +1361,7 @@ mod tests {
             encoder.finish().unwrap();
         }
 
-        let error = gunzip_file_with_limit(&source, &target, 8).unwrap_err();
+        let error = gunzip_file(&source, &target, 8).unwrap_err();
         assert!(error.contains("超过"), "{error}");
         assert!(!target.exists(), "超限时不能留下解压到一半的临时库");
     }
@@ -2142,6 +2156,75 @@ mod tests {
             info["db_bytes"].as_u64().unwrap() < limit,
             "测试库必须小于上限：{info}"
         );
+    }
+
+    /// 恢复与导出 / `/backup/info` 共用 `state.max_backup_bytes`：512 与 2048
+    /// 两个上限都按同一个值判定，超限错误里的 `max_bytes` / `max_mb` 必须与
+    /// info 返回的一致，不再写死 512 MB。
+    #[tokio::test]
+    async fn restore_shares_the_export_and_info_size_limit() {
+        // 512 字节上限：513 字节上传必须在流式落盘阶段被拦下。
+        let (_dir, app, _state, cookie) = setup_with_limit("restore-limit-512", 512).await;
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json(&body)["max_bytes"], 512);
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            vec![0u8; 513],
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+        let payload = json(&body);
+        assert_eq!(payload["code"], "backup.restore_too_large", "{payload}");
+        assert_eq!(payload["params"]["max_bytes"], 512, "{payload}");
+        assert_eq!(payload["params"]["max_mb"], 0, "{payload}");
+        assert!(
+            payload["error"].as_str().unwrap().contains("512 字节"),
+            "{payload}"
+        );
+
+        // 2048 字节上限：同样的 1 KiB 上传通过大小检查（报文件头错误，不报超限），
+        // 2049 字节才超限。证明恢复确实用了 state 配置，而不是 512。
+        let (_dir, app, _state, cookie) = setup_with_limit("restore-limit-2048", 2048).await;
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            vec![0u8; 1024],
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+        assert_eq!(
+            json(&body)["code"],
+            "backup.restore_bad_header",
+            "1 KiB < 2048 上限，不能报超限：{body:?}"
+        );
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            vec![0u8; 2049],
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+        let payload = json(&body);
+        assert_eq!(payload["code"], "backup.restore_too_large", "{payload}");
+        assert_eq!(payload["params"]["max_bytes"], 2048, "{payload}");
     }
 
     /// 真正的网络 / 认证 / 磁盘错误仍是 502 `backup.remote_upload_failed`，

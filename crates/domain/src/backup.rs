@@ -19,18 +19,36 @@ use sqlx::SqlitePool;
 use crate::error::DomainError;
 use crate::repo;
 
-/// 备份文件大小上限（上传的压缩体与解压后的数据库分别适用）。
+/// 备份文件大小上限的**兼容默认值**（512 MiB）。
+///
+/// 主控的导入 / 导出统一使用 `AppState.max_backup_bytes`（默认 2 GiB，
+/// `PIERWAVE_BACKUP_MAX_BYTES` / `PIERWAVE_MAX_BACKUP_MB` 可覆盖）。这个常量
+/// 只保留给直接调用领域层、没有传上限的旧入口，避免它们在升级后失去保护；
+/// HTTP 恢复路径必须显式传入与 `/backup/info` / 导出一致的值。
 pub const MAX_BACKUP_BYTES: u64 = 512 * 1024 * 1024;
 
-/// 大小超限的稳定错误；`max_mb` 供前端插值，避免文案里写死单位换算。
-fn too_large_error(len: u64) -> DomainError {
-    let max_mb = MAX_BACKUP_BYTES / (1024 * 1024);
+/// 上限的人类可读形式：>= 1 MiB 用 MB，小上限用字节（测试会注入小值）。
+fn max_bytes_text(max_bytes: u64) -> String {
+    if max_bytes >= 1024 * 1024 {
+        format!("{} MB", max_bytes / (1024 * 1024))
+    } else {
+        format!("{max_bytes} 字节")
+    }
+}
+
+/// 大小超限的稳定错误；`max_bytes` / `max_mb` 供前端插值，避免文案里写死
+/// 512 MB。恢复与导出共用同一个 `max_bytes`（来自 state 配置）。
+fn too_large_error(len: u64, max_bytes: u64) -> DomainError {
     DomainError::with_params(
         "backup.restore_too_large",
-        json!({ "max_mb": max_mb }),
+        json!({
+            "max_bytes": max_bytes,
+            "max_mb": max_bytes / (1024 * 1024),
+        }),
         format!(
-            "备份文件大小 {} MB 超过 {max_mb} MB 上限",
-            len / (1024 * 1024)
+            "备份文件大小 {} 超过 {} 上限",
+            max_bytes_text(len),
+            max_bytes_text(max_bytes)
         ),
     )
 }
@@ -121,6 +139,11 @@ pub async fn create_snapshot(pool: &SqlitePool, target: &Path) -> anyhow::Result
 /// 失败信息是面向用户的中文，直接展示在 400 响应里。校验顺序：
 /// 大小 -> 文件头魔数 -> `PRAGMA quick_check` -> 必需表 -> 迁移版本不高于当前二进制。
 pub async fn validate_backup_file(path: &Path) -> anyhow::Result<u64> {
+    validate_backup_file_with_limit(path, MAX_BACKUP_BYTES).await
+}
+
+/// 同 [`validate_backup_file`]，但大小上限由调用方指定（与导出共用 state 配置）。
+pub async fn validate_backup_file_with_limit(path: &Path, max_bytes: u64) -> anyhow::Result<u64> {
     let meta =
         fs::metadata(path).with_context(|| format!("读取备份文件失败：{}", path.display()))?;
     if !meta.is_file() {
@@ -129,8 +152,8 @@ pub async fn validate_backup_file(path: &Path) -> anyhow::Result<u64> {
     if meta.len() == 0 {
         return Err(DomainError::new("backup.restore_invalid", "备份文件为空").into());
     }
-    if meta.len() > MAX_BACKUP_BYTES {
-        return Err(too_large_error(meta.len()).into());
+    if meta.len() > max_bytes {
+        return Err(too_large_error(meta.len(), max_bytes).into());
     }
 
     let mut header = [0u8; 16];
@@ -553,6 +576,26 @@ pub async fn apply_pending_restore_with_key(
     apply_pending_restore_with_sync(db_path, key, &crate::fs_security::sync_dir).await
 }
 
+/// 同 [`apply_pending_restore_with_key`]，但使用与导出 / `/backup/info` 相同的
+/// 大小上限（主控传入 `AppState.max_backup_bytes`）。
+///
+/// 上传阶段允许 2 GiB 的备份，如果启动复核仍用旧的 512 MiB 常量，会在换库前
+/// 把一份合法 pending 判成超限，恢复「成功上传、重启被拒」。因此这两个入口
+/// 必须使用同一个上限。
+pub async fn apply_pending_restore_with_key_and_limit(
+    db_path: &Path,
+    key: &crate::secret_box::SecretKey,
+    max_bytes: u64,
+) -> anyhow::Result<RestoreOutcome> {
+    apply_pending_restore_with_sync_and_limit(
+        db_path,
+        key,
+        &crate::fs_security::sync_dir,
+        max_bytes,
+    )
+    .await
+}
+
 /// 同 [`apply_pending_restore_with_key`]，但由调用方提供目录 `fsync` 实现。
 ///
 /// 换库是**两次**关键 `rename` 之一（另一次是上传落位）；`rename` 只保证
@@ -563,6 +606,17 @@ pub async fn apply_pending_restore_with_sync(
     db_path: &Path,
     key: &crate::secret_box::SecretKey,
     sync_dir: SyncDirFn<'_>,
+) -> anyhow::Result<RestoreOutcome> {
+    apply_pending_restore_with_sync_and_limit(db_path, key, sync_dir, MAX_BACKUP_BYTES).await
+}
+
+/// [`apply_pending_restore_with_sync`] 的可注入上限版本；主控启动时用
+/// `PIERWAVE_BACKUP_MAX_BYTES` / `PIERWAVE_MAX_BACKUP_MB` 推导出的值调用。
+pub async fn apply_pending_restore_with_sync_and_limit(
+    db_path: &Path,
+    key: &crate::secret_box::SecretKey,
+    sync_dir: SyncDirFn<'_>,
+    max_bytes: u64,
 ) -> anyhow::Result<RestoreOutcome> {
     let pending = pending_path(db_path);
     if !pending.exists() {
@@ -578,7 +632,7 @@ pub async fn apply_pending_restore_with_sync(
         );
     }
 
-    if let Err(error) = validate_backup_file(&pending).await {
+    if let Err(error) = validate_backup_file_with_limit(&pending, max_bytes).await {
         return Ok(RestoreOutcome::Rejected {
             reason: format!("{error:#}"),
         });
@@ -1180,8 +1234,97 @@ mod tests {
         let error = validate_backup_file(&oversized).await.unwrap_err();
         let domain = domain_error(&error);
         assert_eq!(domain.code, "backup.restore_too_large");
-        assert_eq!(domain.params, json!({ "max_mb": 512 }));
+        assert_eq!(
+            domain.params,
+            json!({ "max_bytes": MAX_BACKUP_BYTES, "max_mb": 512 })
+        );
         assert!(domain.message.contains("超过 512 MB"), "{domain}");
+    }
+
+    /// 恢复的大小上限由调用方传入：512 / 2048 两个量级都按同一份参数报错，
+    /// 不再写死 512 MB。小上限用字节（测试无需造大文件）。
+    #[tokio::test]
+    async fn restore_size_limit_is_injectable_and_reported_in_params() {
+        let dir = TestDir::new("custom-size");
+
+        let over_512 = dir.file("over-512.db");
+        let file = File::create(&over_512).unwrap();
+        file.set_len(513).unwrap();
+        drop(file);
+        let error = validate_backup_file_with_limit(&over_512, 512)
+            .await
+            .unwrap_err();
+        let domain = domain_error(&error);
+        assert_eq!(domain.code, "backup.restore_too_large");
+        assert_eq!(
+            domain.params,
+            json!({ "max_bytes": 512, "max_mb": 0 }),
+            "报错必须带实际生效的 512 字节上限"
+        );
+        assert!(domain.message.contains("512 字节"), "{domain}");
+
+        // 2048 上限下 1 KiB 文件通过大小检查，继续走到文件头校验。
+        let under_2048 = dir.file("under-2048.db");
+        let file = File::create(&under_2048).unwrap();
+        file.set_len(1024).unwrap();
+        drop(file);
+        let error = validate_backup_file_with_limit(&under_2048, 2048)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            domain_error(&error).code,
+            "backup.restore_bad_header",
+            "1 KiB < 2048 上限，不能报超限"
+        );
+
+        let over_2048 = dir.file("over-2048.db");
+        let file = File::create(&over_2048).unwrap();
+        file.set_len(2049).unwrap();
+        drop(file);
+        let error = validate_backup_file_with_limit(&over_2048, 2048)
+            .await
+            .unwrap_err();
+        let domain = domain_error(&error);
+        assert_eq!(domain.code, "backup.restore_too_large");
+        assert_eq!(domain.params, json!({ "max_bytes": 2048, "max_mb": 0 }));
+        assert!(domain.message.contains("2048 字节"), "{domain}");
+
+        // 生产量级：512 MiB 与 2048 MiB 的上限也必须按传入值报错。
+        let mib = 1024 * 1024;
+        let at_512 = dir.file("over-512mib.db");
+        let file = File::create(&at_512).unwrap();
+        file.set_len(512 * mib + 1).unwrap();
+        drop(file);
+        let error = validate_backup_file_with_limit(&at_512, 512 * mib)
+            .await
+            .unwrap_err();
+        let domain = domain_error(&error);
+        assert_eq!(domain.code, "backup.restore_too_large");
+        assert_eq!(
+            domain.params,
+            json!({ "max_bytes": 512 * mib, "max_mb": 512 })
+        );
+
+        // 同一个 512 MiB + 1 文件在 2048 MiB 上限下通过大小检查，继续走到
+        // 文件头校验（稀疏文件只有元数据，不会真的读 512 MiB）。
+        let error = validate_backup_file_with_limit(&at_512, 2048 * mib)
+            .await
+            .unwrap_err();
+        assert_eq!(domain_error(&error).code, "backup.restore_bad_header");
+
+        let at_2048 = dir.file("over-2048mib.db");
+        let file = File::create(&at_2048).unwrap();
+        file.set_len(2048 * mib + 1).unwrap();
+        drop(file);
+        let error = validate_backup_file_with_limit(&at_2048, 2048 * mib)
+            .await
+            .unwrap_err();
+        let domain = domain_error(&error);
+        assert_eq!(domain.code, "backup.restore_too_large");
+        assert_eq!(
+            domain.params,
+            json!({ "max_bytes": 2048 * mib, "max_mb": 2048 })
+        );
     }
 
     #[tokio::test]

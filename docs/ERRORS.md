@@ -185,7 +185,7 @@ makes startup fail before the admin is created.
 | `backup.restore_corrupt` | 备份数据库完整性校验未通过（文件可能被截断或损坏） | detail |
 | `backup.restore_missing_tables` | 备份缺少必需的表（settings / servers / users / _sqlx_migrations） | — |
 | `backup.restore_migration_too_new` | 备份的迁移版本 {version} 高于当前程序支持的 {supported} | supported, version |
-| `backup.restore_too_large` | 备份文件超过 {max_mb} MB 上限 | max_mb |
+| `backup.restore_too_large` | 备份文件超过上限（与导出 / `/backup/info` 共用 `max_bytes`） | max_bytes, max_mb |
 | `backup.export_too_large` | 当前数据库超过导出/异地备份上限（400）；请清理数据或调大 PIERWAVE_MAX_BACKUP_MB | db_bytes, max_bytes, max_mb |
 | `backup.restore_invalid` | 备份文件校验失败 | — |
 | `backup.restore_bad_gzip` | gzip 解压失败 | — |

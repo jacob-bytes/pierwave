@@ -200,6 +200,25 @@ export function dateInputToUnixEndOfDay(value: string): number | null {
   return Math.floor(date.getTime() / 1_000) - UTC8_OFFSET_SECONDS;
 }
 
+/**
+ * 编辑套餐实例时只回写用户**真正改过**的到期日期。
+ *
+ * 编辑表单只有 `input[type=date]`，无法表达原始时刻；如果保存时无条件
+ * 走 `dateInputToUnixEndOfDay`，一次「打开就保存」也会把到期时间改写成
+ * 当天 23:59:59（还可能是另一个 UTC+8 日期）。这里以用户看到的日期串为
+ * 准：日期没变 → 原 Unix 秒原样保留；日期变了 / 清空 → 才按当天末尾换算。
+ */
+export function expiryAfterDateEdit(
+  originalUnix: number | null | undefined,
+  originalDateInput: string,
+  nextDateInput: string,
+): number | null {
+  if (nextDateInput === originalDateInput) {
+    return originalUnix ?? null;
+  }
+  return dateInputToUnixEndOfDay(nextDateInput);
+}
+
 /** 今天（UTC+8）+ N 天的 YYYY-MM-DD。 */
 export function dateInputAfterDays(days: number, now = Date.now()): string {
   const date = toUtc8WallClock(now);

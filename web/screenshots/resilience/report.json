@@ -1,6 +1,6 @@
 {
-  "base": "http://127.0.0.1:53303",
-  "generatedAt": "2026-12-12T13:52:44.596Z",
+  "base": "http://127.0.0.1:56096",
+  "generatedAt": "2026-12-13T14:57:43.773Z",
   "shots": [
     {
       "name": "card-error",
@@ -41,6 +41,10 @@
     {
       "name": "range-refetch",
       "file": "range-refetch.png"
+    },
+    {
+      "name": "range-7d-refresh",
+      "file": "range-7d-refresh.png"
     }
   ],
   "checks": [
@@ -132,7 +136,7 @@
     {
       "name": "poll failure: non-blocking banner explains the stale snapshot",
       "ok": true,
-      "detail": "刷新失败，显示的是上次成功的数据 · 上次成功 21:52:58 · UTC+8 重试"
+      "detail": "刷新失败，显示的是上次成功的数据 · 上次成功 22:57:58 · UTC+8 重试"
     },
     {
       "name": "poll failure: search text is preserved",
@@ -167,7 +171,7 @@
     {
       "name": "timezone: public header labels UTC+8",
       "ok": true,
-      "detail": "PierWave Status 现在有一把钥匙，就在你面前 更新于 21:52:44 · UTC+8 进入后台"
+      "detail": "PierWave Status 现在有一把钥匙，就在你面前 更新于 22:57:43 · UTC+8 进入后台"
     },
     {
       "name": "timezone: availability / latency / resource headers all label UTC+8",
@@ -177,7 +181,7 @@
     {
       "name": "range expiry: right edge shows the last bucket, not 'now'",
       "ok": true,
-      "detail": "{\"text\":\"21:32\",\"now\":null,\"edgeTime\":\"1797082364\"}"
+      "detail": "{\"text\":\"22:37\",\"now\":null,\"edgeTime\":\"1797172663\"}"
     },
     {
       "name": "range expiry: the stale window is visible in the chart",
@@ -188,14 +192,20 @@
       "name": "range expiry: a stale range cache is refetched after the TTL",
       "ok": true,
       "detail": "before=1 after=2"
+    },
+    {
+      "name": "range refresh: an active 7d range refetches after the TTL",
+      "ok": true,
+      "detail": "before=0 after=2"
     }
   ],
   "errors": [],
   "cardConsoleErrors": [
-    "Error: injected card render failure\n    at Math.log (<anonymous>:7:13)\n    at se (http://127.0.0.1:53303/assets/bytes-CC_ZWe48.js:1:6694)\n    at r (http://127.0.0.1:53303/assets/format-DN6FLFxX.js:1:222)\n    at a (http://127.0.0.1:53303/assets/format-DN6FLFxX.js:1:366)\n    at Ye (http://127.0.0.1:53303/assets/ServerCard-jJnXxmm7.js:1:42676)\n    at $o (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:49200)\n    at Wc (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:71944)\n    at cl (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:82843)\n    at Yd (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:128115)\n    at Kd (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:127180)",
-    "[ErrorBoundary] Error: injected card render failure\n    at Math.log (<anonymous>:7:13)\n    at se (http://127.0.0.1:53303/assets/bytes-CC_ZWe48.js:1:6694)\n    at r (http://127.0.0.1:53303/assets/format-DN6FLFxX.js:1:222)\n    at a (http://127.0.0.1:53303/assets/format-DN6FLFxX.js:1:366)\n    at Ye (http://127.0.0.1:53303/assets/ServerCard-jJnXxmm7.js:1:42676)\n    at $o (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:49200)\n    at Wc (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:71944)\n    at cl (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:82843)\n    at Yd (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:128115)\n    at Kd (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:9:127180) \n    at Ye (http://127.0.0.1:53303/assets/ServerCard-jJnXxmm7.js:1:42255)\n    at Oc (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:10:120240)\n    at div (<anonymous>)\n    at div (<anonymous>)\n    at Ie (http://127.0.0.1:53303/assets/ServerCard-jJnXxmm7.js:1:36931)\n    at Xr (http://127.0.0.1:53303/assets/Status-CicahfVS.js:1:82865)\n    at main (<anonymous>)\n    at div (<anonymous>)\n    at Zr (http://127.0.0.1:53303/assets/Status-CicahfVS.js:1:84491)\n    at $e (http://127.0.0.1:53303/assets/chunk-6KYCQHYJ-qnBGYDeY.js:3:4279)\n    at gt (http://127.0.0.1:53303/assets/chunk-6KYCQHYJ-qnBGYDeY.js:3:8992)\n    at Suspense (<anonymous>)\n    at Oc (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:10:120240)\n    at T_ (http://127.0.0.1:53303/assets/index-DDtHJf8M.js:11:63944)\n    at ht (http://127.0.0.1:53303/assets/chunk-6KYCQHYJ-qnBGYDeY.js:3:8110)\n    at Xt (http://127.0.0.1:53303/assets/chunk-6KYCQHYJ-qnBGYDeY.js:3:18337)\n    at te (http://127.0.0.1:53303/assets/queries-BCVD0h4W.js:1:548)"
+    "Error: injected card render failure\n    at Math.log (<anonymous>:7:13)\n    at a (http://127.0.0.1:56096/assets/bytes-C9YOSWoS.js:1:675)\n    at n (http://127.0.0.1:56096/assets/format-CiVot14e.js:1:208)\n    at r (http://127.0.0.1:56096/assets/format-CiVot14e.js:1:315)\n    at $e (http://127.0.0.1:56096/assets/ServerCard-D00fYJC-.js:1:44019)\n    at ns (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:49188)\n    at Jc (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:71861)\n    at hl (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:82769)\n    at Zd (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:127912)\n    at Jd (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:126995)",
+    "[ErrorBoundary] Error: injected card render failure\n    at Math.log (<anonymous>:7:13)\n    at a (http://127.0.0.1:56096/assets/bytes-C9YOSWoS.js:1:675)\n    at n (http://127.0.0.1:56096/assets/format-CiVot14e.js:1:208)\n    at r (http://127.0.0.1:56096/assets/format-CiVot14e.js:1:315)\n    at $e (http://127.0.0.1:56096/assets/ServerCard-D00fYJC-.js:1:44019)\n    at ns (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:49188)\n    at Jc (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:71861)\n    at hl (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:82769)\n    at Zd (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:127912)\n    at Jd (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:9:126995) \n    at $e (http://127.0.0.1:56096/assets/ServerCard-D00fYJC-.js:1:43595)\n    at $r (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:27522)\n    at div (<anonymous>)\n    at div (<anonymous>)\n    at Re (http://127.0.0.1:56096/assets/ServerCard-D00fYJC-.js:1:38123)\n    at ni (http://127.0.0.1:56096/assets/Status-DboI9-YK.js:1:84064)\n    at main (<anonymous>)\n    at div (<anonymous>)\n    at ri (http://127.0.0.1:56096/assets/Status-DboI9-YK.js:1:85892)\n    at hn (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:4296)\n    at An (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:9031)\n    at Suspense (<anonymous>)\n    at $r (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:27522)\n    at ea (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:48299)\n    at kn (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:8143)\n    at gr (http://127.0.0.1:56096/assets/index-2QaNvKPL.js:12:18416)\n    at S (http://127.0.0.1:56096/assets/queries-CDoc-ZZ4.js:1:508)"
   ],
   "metricsRequests": {
-    "1h": 2
+    "1h": 2,
+    "7d": 2
   }
 }

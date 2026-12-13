@@ -192,6 +192,7 @@ export function AvailabilityStrip({
               <span
                 key={key}
                 data-slot="availability-cell"
+                role="img"
                 data-day={cell.day ?? undefined}
                 data-range={cell.range ?? undefined}
                 data-availability-tone={tone}

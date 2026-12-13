@@ -2841,6 +2841,9 @@ export function useUsers(q: string) {
  * `offset` 且没有 `total`，此时按旧上限 200 重取一次，由 `resolveUsersPage`
  * 在客户端切页（降级，不白屏）。删除 / 停用后的刷新由 `["users"]` 前缀失效
  * 命中这里，越界页由页面夹回上一页。
+ *
+ * 保留 `keepPreviousData` 只为翻页时页脚 / 页码不闪断；页面必须在
+ * `isPlaceholderData` 时渲染骨架而不是旧页行，否则新页码下面会挂上一页数据。
  */
 export function useUsersPage(q: string, page: number) {
   return useQuery<UsersListResponse<UserView>>({

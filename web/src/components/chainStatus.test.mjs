@@ -83,3 +83,13 @@ test("list suppresses the slow badge while blocked / degraded", () => {
   assert.match(list, /data-chain-status-reason/);
   assert.match(list, /statusTitle/);
 });
+
+test("segment slow highlight uses the whole-chain helper, not a per-segment threshold", () => {
+  assert.match(detail, /chainSegmentSlowed/);
+  assert.match(detail, /data-segment-slow=\{slowed \? "true" : undefined\}/);
+  assert.match(detail, /segmentSlowHint/);
+  assert.doesNotMatch(
+    detail,
+    /segment\.deltaMs >= SLOW_CHAIN_DELTA_MS/,
+  );
+});

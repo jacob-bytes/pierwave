@@ -94,3 +94,15 @@ export function parseErrorEnvelope(body: unknown): ErrorEnvelope {
     ...(params ? { params } : {}),
   };
 }
+
+/**
+ * `AbortSignal.timeout()` 在浏览器 / Node 都以 `TimeoutError` 拒绝；个别
+ * 老实现用 `AbortError`。上传没有调用方 signal，所以这两个名字都可以安全
+ * 当作超时处理（用户主动取消不会走到这里）。
+ */
+export function isAbortTimeoutError(error: unknown): boolean {
+  if (typeof DOMException === "undefined" || !(error instanceof DOMException)) {
+    return false;
+  }
+  return error.name === "TimeoutError" || error.name === "AbortError";
+}

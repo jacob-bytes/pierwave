@@ -722,7 +722,7 @@ fn max_backup_bytes_from_values(bytes: Option<&str>, mb: Option<&str>) -> u64 {
     DEFAULT_MAX_BACKUP_BYTES
 }
 
-fn max_backup_bytes_from_env() -> u64 {
+pub(crate) fn max_backup_bytes_from_env() -> u64 {
     let bytes = std::env::var("PIERWAVE_BACKUP_MAX_BYTES").ok();
     let mb = std::env::var("PIERWAVE_MAX_BACKUP_MB").ok();
     if let Some(raw) = bytes.as_deref() {

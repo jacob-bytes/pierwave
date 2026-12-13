@@ -98,3 +98,17 @@ test("legacy note names the 1-day window shown by the active option", () => {
   assert.match(zh.publicStatus.detail.resourceRangeLegacy, /1 天/);
   assert.match(en.publicStatus.detail.resourceRangeLegacy, /1-day/);
 });
+
+test("active non-24h ranges refresh on the TTL, not only when switching back", () => {
+  // 停留 7d / 30d 时也要按 TTL 轮询；否则曲线会永远停在第一次拉取的时间。
+  assert.match(TREND, /refreshWhenStale/);
+  assert.match(TREND, /setInterval\(/);
+  assert.match(TREND, /PUBLIC_METRIC_RANGE_CACHE_TTL_MS/);
+  assert.match(TREND, /isMetricRangeCacheFresh\(entry, Date\.now\(\)\)/);
+  assert.match(TREND, /load\(range, \{ silent: entry\?\.status === "ready" \}\)/);
+  // 后台刷新不闪骨架：已有数据时保持 ready，成功后再替换。
+  assert.match(TREND, /if \(!silent \|\| previous\?\.data === undefined\)/);
+  // 右端时间仍取数据最后桶，不用「现在」冒充。
+  assert.match(TREND, /metricAxisRightEdge\(data\?\.t \?\? \[\], nowSeconds\)/);
+  assert.match(TREND, /data-edge-time=/);
+});

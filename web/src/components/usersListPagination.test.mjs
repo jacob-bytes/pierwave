@@ -24,6 +24,7 @@ const users = read("pages/Users.tsx");
 const api = read("lib/api.ts");
 const queries = read("lib/queries.ts");
 const pagination = read("components/common/ListPagination.tsx");
+const servers = read("pages/Servers.tsx");
 
 test("用户页每页 50，请求参数集中走 usersPageQuery", () => {
   assert.equal(USERS_PAGE_SIZE, 50);
@@ -110,4 +111,31 @@ test("分页文案中英成对，旧的截断提示已删除", () => {
   }
   assert.match(zh.users.pagination.range, /共 \{total\} 个/);
   assert.match(en.users.pagination.range, /of \{total\} users/);
+});
+
+test("翻页不显示上一页旧行，并滚回列表顶部", () => {
+  // useUsersPage 保留 keepPreviousData 只为页脚不闪断；页面必须在
+  // isPlaceholderData 时渲染骨架，旧页行不会短暂挂在新页码下面。
+  const start = queries.indexOf("export function useUsersPage(");
+  const end = queries.indexOf("\nexport function ", start + 1);
+  const body = queries.slice(start, end === -1 ? queries.length : end);
+  assert.match(body, /placeholderData: keepPreviousData/);
+  assert.match(users, /const loadingPage = users\.isPending \|\| users\.isPlaceholderData/);
+  assert.match(users, /aria-busy=\{loadingPage\}/);
+  assert.match(users, /isDesktop && !loadingPage/);
+  assert.match(users, /!loadingPage && !isDesktop/);
+  assert.doesNotMatch(users, /users\.isPending && "hidden"/);
+
+  // 用户页与服务器页的翻页都通过 changePage 设置 page，并在 effect 里
+  // scrollIntoView 到列表顶部（不是停在上一页底部）。
+  for (const [name, source] of [
+    ["users", users],
+    ["servers", servers],
+  ]) {
+    assert.match(source, /pendingPageScroll = useRef\(false\)/, `${name}: pending ref`);
+    assert.match(source, /function changePage\(next: number\)/, `${name}: changePage`);
+    assert.match(source, /pendingPageScroll\.current = true/, `${name}: mark pending`);
+    assert.match(source, /listTopRef\.current\?\.scrollIntoView\(\{ block: "start" \}\)/, `${name}: scroll top`);
+    assert.match(source, /onPageChange=\{changePage\}/, `${name}: wiring`);
+  }
 });

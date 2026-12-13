@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ApiError, parseErrorEnvelope, parseJsonBody } from "./apiError.ts";
+import {
+  ApiError,
+  isAbortTimeoutError,
+  parseErrorEnvelope,
+  parseJsonBody,
+} from "./apiError.ts";
 import { isChainHealthUnsupported } from "./chainHealth.ts";
 import { isServerHealthUnsupported } from "./serverHealth.ts";
 
@@ -83,4 +88,28 @@ test("error envelopes support both top-level and nested shapes", () => {
   assert.deepEqual(parseErrorEnvelope(null), {});
   assert.deepEqual(parseErrorEnvelope("<html>"), {});
   assert.deepEqual(parseErrorEnvelope({ error: { code: 42 } }), {});
+});
+
+test("uploadBinary has its own timeout and reports it as an upload error", () => {
+  const api = read("lib/api.ts");
+  const start = api.indexOf("async function uploadBinary<T>");
+  assert.ok(start >= 0);
+  const end = api.indexOf("\nasync function ", start + 1);
+  const body = api.slice(start, end === -1 ? api.length : end);
+  // 上传是 raw bytes，不能复用 request 的 15s 超时；单独 5 分钟。
+  assert.match(body, /AbortSignal\.timeout\(UPLOAD_TIMEOUT_MS\)/);
+  assert.match(api, /export const UPLOAD_TIMEOUT_MS = 5 \* 60_000/);
+  assert.match(body, /isAbortTimeoutError\(error\)/);
+  assert.match(body, /settings\.backup\.uploadTimeout/);
+  assert.match(body, /408/);
+});
+
+test("isAbortTimeoutError only recognises timeout abort names", () => {
+  assert.equal(
+    isAbortTimeoutError(new DOMException("timed out", "TimeoutError")),
+    true,
+  );
+  assert.equal(isAbortTimeoutError(new AbortController().signal.reason), false);
+  assert.equal(isAbortTimeoutError(new Error("network")), false);
+  assert.equal(isAbortTimeoutError(null), false);
 });

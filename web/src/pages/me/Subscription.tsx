@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMeShellSummary } from "@/lib/meShell";
+import { useLoadMoreFocus } from "@/lib/useLoadMoreFocus";
 import { EmptyState } from "@/components/common";
 import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrDialog";
 import { ResetSubscriptionDialog } from "@/components/me/ResetSubscriptionDialog";
@@ -371,6 +372,8 @@ function NodesCard({ summary }: { summary: MeSummary }) {
       : nodes.length;
   const hasNextNodesPage = paginated && nodesQuery.hasNextPage === true;
   const nodesPaged = paginated && nodesTotal > ME_NODES_PAGE_SIZE;
+  // 加载到最后一页时按钮消失；焦点移到「已全部加载」，不让键盘用户丢失位置。
+  const allNodesLoadedRef = useLoadMoreFocus<HTMLSpanElement>(hasNextNodesPage);
 
   const facets = nodeProtocolFacets(nodes);
   const filteredNodes = filterMeNodes(nodes, filter);
@@ -626,8 +629,11 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                   </Button>
                 ) : (
                   <span
+                    ref={allNodesLoadedRef}
                     data-slot="me-nodes-all-loaded"
-                    className="text-muted-foreground"
+                    role="status"
+                    tabIndex={-1}
+                    className="rounded text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     {t("me.nodes.pagination.allLoaded")}
                   </span>

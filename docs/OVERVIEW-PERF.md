@@ -373,3 +373,80 @@ raw samples. `server_ids` filtering works on both paths. In the 200-server ×
 buckets from 312.8 to 117.4 ms with field-for-field equality. See
 [RETENTION.md](RETENTION.md) for the retention, index and batch-settings
 details.
+
+## 概览 24h 可用率改读 5m rollup（第三轮审计） / Overview 24h uptime reads 5m rollups
+
+`/api/v1/overview` 的 `repo::overview::server_counts` 原来把 24h 可用率和三个
+标量放在一条 SQL 里：`WHERE ts >= now - 7d` 让索引先扫完 7 天原始采样，再靠
+`AVG(CASE WHEN ts >= now - 24h THEN online END)` 只算 24h。200 台服务器就是
+约 200 万行，单请求 2.2–3.3 s。
+
+现在拆成两条查询：
+
+1. 标量（服务器总数 / 在线数 / 节点数）仍是一条 `COUNT(*)`；
+2. `repo::server_samples::uptime_24h_average` 优先聚合 5m
+   `server_metric_rollups`（`step_secs = 300 AND samples > 0`），可用率 =
+   `SUM(online_samples) / SUM(samples)`，每台服务器最多 288 行；窗口内没有
+   完整 counts 的服务器（升级首轮、旧行 `samples = 0`、或 rollup 只覆盖部分
+   窗口）**逐台**回退
+   `server_samples`，且回退窗口同样是 24h，不会重新扫 7 天。筛选
+   （`server_ids` / 空集）在两条路径同语义；空库 / 空筛选 / 无采样仍返回
+   `0.0`，与旧口径一致。窗口起点对齐到 5 分钟桶，边界误差 ≤ 5 分钟，与
+   `/me/node-status` 的 24h 窗口一致。
+
+### 基准 / Benchmark
+
+`PIERWAVE_BENCH_SERVERS=200 cargo test -p pierwave-domain --lib \
+  overview_server_counts_rollup_benchmark_200_servers -- --ignored --nocapture`
+
+debug、200 台 × 7 天（2,016,000 条 1 分钟采样）：
+
+| 路径 | 耗时 |
+|---|---:|
+| 旧 SQL（7 天索引扫描 + CASE 只算 24h） | 1.399 s |
+| 无 rollup（逐台回退 24h 原始表） | 216.5 ms |
+| 5m rollup（稳态） | **63.2 ms** |
+
+rollup 回填一轮 7.43 s（仅升级后首轮 / 5 分钟调度，不在请求路径）。rollup
+路径与旧 SQL 的可用率在测试中断言逐值相等。基准断言 200 台 debug 下
+`server_counts` < 100 ms，因此本 lane 的验收目标是单次查询本身，而不是把
+概览页的多个请求塞进一个 handler。
+
+### 页面请求合并（未在本 lane 做） / Page request merging (not in this lane)
+
+概览页当前会发 2–3 个只读请求：`GET /api/v1/overview`（KPI / 趋势 / Top）、
+`GET /api/v1/overview/server-health`（资源态势）和
+`GET /api/v1/overview/chain-health`（链路时延）。它们各自有独立的筛选参数与
+缓存 key，合并成一个响应会放大每次请求的负载并耦合三块刷新节奏。本轮先把
+最慢的 `server_counts` 降到 < 100 ms；后续若要合并，建议在 `/overview` 上加
+可选 `include=health,chains`（或新增批量端点），并保留旧端点兼容现有前端。
+
+English: `server_counts` used to scan seven days of raw samples because its
+`WHERE` clause started at `now - 7d` while only the `CASE` expression limited
+the average to 24 h (about 2M rows at 200 servers, 2.2–3.3 s per request). It
+now issues two queries: one scalar `COUNT(*)` query and
+`server_samples::uptime_24h_average`, which aggregates the 5-minute
+`server_metric_rollups` counts (`SUM(online_samples) / SUM(samples)`, at most
+288 rows per server) and falls back **per server** to the raw table for servers
+without full-window counts (no rollup yet, legacy `samples = 0` rows, or rollup
+that starts after the window start). The fallback window is also 24 h, so a
+legacy row can no longer trigger a seven-day scan. Filtering, empty databases,
+empty filters and servers without samples keep the previous semantics; the
+window start is aligned to a 5-minute bucket, matching the `/me/node-status`
+24 h window.
+
+Debug benchmark (200 servers × 7 days = 2,016,000 one-minute samples):
+
+| Path | Time |
+|---|---:|
+| Old SQL (7-day index scan + 24 h `CASE`) | 1.399 s |
+| No rollup (per-server 24 h raw fallback) | 216.5 ms |
+| 5-minute rollup (steady state) | **63.2 ms** |
+
+The benchmark asserts field-for-field equality with the old SQL and
+`server_counts < 100 ms` at 200 servers in debug. The overview page still makes
+two or three read requests (`/overview`, `/overview/server-health`,
+`/overview/chain-health`); merging them into one handler is left for a later
+lane because each has independent filters and cache keys. If needed, add an
+optional `include=health,chains` to `/overview` (or a batch endpoint) while
+keeping the old endpoints.

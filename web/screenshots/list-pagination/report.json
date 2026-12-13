@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:61751",
+  "base": "http://127.0.0.1:56936",
   "checks": [
     {
       "name": "public/1440: first screen renders exactly 40 cards",
@@ -22,14 +22,19 @@
       "detail": "已加载 80 / 260 台"
     },
     {
+      "name": "public/1440: focus moves to the all-loaded state on the last page",
+      "ok": true,
+      "detail": "{\"slot\":\"status-all-loaded\",\"tabIndex\":-1}"
+    },
+    {
       "name": "public/1440: first-screen DOM is about one sixth of all 260 nodes",
       "ok": true,
-      "detail": "first=4588, all=28100, ratio=0.163"
+      "detail": "first=4589, all=28101, ratio=0.163"
     },
     {
       "name": "public/1440: first-screen DOM is below the 36k / 6 target",
       "ok": true,
-      "detail": "4588"
+      "detail": "4589"
     },
     {
       "name": "public/1440: no runtime errors",
@@ -135,6 +140,11 @@
       "name": "servers/1440: first-page DOM is well below the old 19k baseline",
       "ok": true,
       "detail": "4001"
+    },
+    {
+      "name": "servers/1440: page change scrolls back to the list top",
+      "ok": true,
+      "detail": "before=2631, after=80"
     },
     {
       "name": "servers/1440: next page shows 51–100",
@@ -252,6 +262,16 @@
       "detail": ""
     },
     {
+      "name": "users/1440: pending page shows a skeleton, never the previous rows",
+      "ok": true,
+      "detail": "oldRow=0, busy=1"
+    },
+    {
+      "name": "users/1440: page change scrolls back to the list top",
+      "ok": true,
+      "detail": "before=1499, after=0"
+    },
+    {
       "name": "users/1440: last page has 50 rows (151–200)",
       "ok": true,
       "detail": "第 151–200 个，共 200 个"
@@ -349,9 +369,9 @@
   ],
   "metrics": {
     "public": {
-      "firstNodes": 4588,
-      "allNodes": 28100,
-      "ratio": 0.16327402135231317
+      "firstNodes": 4589,
+      "allNodes": 28101,
+      "ratio": 0.1633037970178997
     },
     "servers": {
       "firstPageNodes": 4001

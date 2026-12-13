@@ -333,6 +333,9 @@ function json(route, body, status = 200) {
 /* API mock                                                            */
 /* ------------------------------------------------------------------ */
 
+/** 只给用户列表加延迟，用于验证翻页请求期间不显示上一页行。 */
+let usersDelayMs = 0;
+
 async function mockApi(page) {
   const requests = [];
   await page.route("**/api/v1/**", async (route) => {
@@ -374,6 +377,9 @@ async function mockApi(page) {
       return json(route, { items: ADMIN_SERVERS });
     }
     if (pathname === "/api/v1/users" && method === "GET") {
+      if (usersDelayMs > 0) {
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, usersDelayMs));
+      }
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
       const matched = q
         ? ADMIN_USERS.filter(
@@ -607,6 +613,20 @@ async function checkPublicDesktop() {
   await waitCards(page, 260);
   const allNodes = await countDom(page);
   await page.locator('[data-slot="status-all-loaded"]').waitFor();
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("data-slot") === "status-all-loaded",
+  );
+  const allLoadedFocus = await page.evaluate(() => ({
+    slot: document.activeElement?.getAttribute("data-slot") ?? null,
+    tabIndex: (document.activeElement instanceof HTMLElement)
+      ? document.activeElement.tabIndex
+      : null,
+  }));
+  check(
+    "public/1440: focus moves to the all-loaded state on the last page",
+    allLoadedFocus.slot === "status-all-loaded" && allLoadedFocus.tabIndex === -1,
+    JSON.stringify(allLoadedFocus),
+  );
   check(
     "public/1440: first-screen DOM is about one sixth of all 260 nodes",
     firstNodes * 5.5 <= allNodes,
@@ -801,9 +821,25 @@ async function checkServersDesktop() {
   await page.locator('[data-slot="server-list-pagination"]').scrollIntoViewIfNeeded();
   await shot(page, "servers-260-first-footer-1440-dark");
 
-  // 下一页 → 51–100，首行换成 srv-051。
+  // 下一页 → 51–100，首行换成 srv-051；页面滚回列表顶部。
+  const serverScrollBefore = await page
+    .locator("#main-content")
+    .evaluate((element) => element.scrollTop);
   await page.locator('[data-slot="list-page-next"]').click();
   await waitServerRows(page, 50);
+  await page.waitForFunction(
+    (previous) =>
+      document.querySelector("#main-content")?.scrollTop < previous,
+    serverScrollBefore,
+  );
+  const serverScrollAfter = await page
+    .locator("#main-content")
+    .evaluate((element) => element.scrollTop);
+  check(
+    "servers/1440: page change scrolls back to the list top",
+    serverScrollAfter < serverScrollBefore,
+    `before=${serverScrollBefore}, after=${serverScrollAfter}`,
+  );
   check(
     "servers/1440: next page shows 51–100",
     /第\s*51[–-]100\s*台，共\s*260\s*台/.test((await paginationSummary(page)) ?? ""),
@@ -988,13 +1024,44 @@ async function checkUsersDesktop() {
   await page.locator('[data-slot="users-list-pagination"]').scrollIntoViewIfNeeded();
   await shot(page, "users-200-first-footer-1440-dark");
 
+  const scrollBeforeLastPage = await page
+    .locator("#main-content")
+    .evaluate((element) => element.scrollTop);
+  usersDelayMs = 700;
   const lastPageRequest = page.waitForRequest((request) => {
     if (!request.url().includes("/api/v1/users")) return false;
     return new URL(request.url()).searchParams.get("offset") === "150";
   });
   await page.locator('[data-slot="list-page-number"]').last().click();
   const lastPage = await lastPageRequest;
+  // 请求还没回来：旧页行必须已被骨架替换，页脚页码已经指向第 4 页。
+  await page.waitForTimeout(120);
+  const pendingOldRow = await page
+    .getByText("member-001", { exact: true })
+    .count();
+  const pendingBusy = await page
+    .locator('[data-slot="card-content"][aria-busy="true"]')
+    .count();
+  check(
+    "users/1440: pending page shows a skeleton, never the previous rows",
+    pendingOldRow === 0 && pendingBusy > 0,
+    `oldRow=${pendingOldRow}, busy=${pendingBusy}`,
+  );
   await page.getByText("member-151", { exact: true }).waitFor();
+  usersDelayMs = 0;
+  await page.waitForFunction(
+    (previous) =>
+      document.querySelector("#main-content")?.scrollTop < previous,
+    scrollBeforeLastPage,
+  );
+  const scrollAfterLastPage = await page
+    .locator("#main-content")
+    .evaluate((element) => element.scrollTop);
+  check(
+    "users/1440: page change scrolls back to the list top",
+    scrollAfterLastPage < scrollBeforeLastPage,
+    `before=${scrollBeforeLastPage}, after=${scrollAfterLastPage}`,
+  );
   check(
     "users/1440: last page has 50 rows (151–200)",
     /第\s*151[–-]200\s*个，共\s*200\s*个/.test((await paginationSummary(page)) ?? ""),

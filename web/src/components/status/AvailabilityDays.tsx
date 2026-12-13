@@ -172,6 +172,7 @@ export function AvailabilityDays({
                 <span
                   key={key}
                   data-slot="detail-days-cell"
+                role="img"
                   data-day={cell.day ?? undefined}
                   data-range={cell.range ?? undefined}
                   data-availability-tone={tone}

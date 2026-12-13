@@ -839,7 +839,7 @@ const zhCN = {
       nodeUnhealthy: "节点 {name} 异常",
       nodeUnhealthyShort: "{name} 异常",
       nodeUnhealthyTitle: "链路上有节点状态异常，整链按降级展示",
-      slowTitle: "整体较 24 小时基线变慢 ≥ 8ms",
+      slowTitle: "整链较 24 小时基线变慢 ≥ 8ms",
       statusWithReason: "{status} · {reason}",
       deltaVsBaseline: "较基线",
       openChainAria:
@@ -883,12 +883,12 @@ const zhCN = {
       range24: "24 小时",
       range7d: "7 天",
       rangeAria: "切换时延时间窗",
-      hopP50: "跳间 P50",
-      hopP50Hint: "退化最严重链的当前整体 P50",
+      hopP50: "端到端 P50",
+      hopP50Hint: "退化最严重链的当前端到端 P50（各段中位数之和）",
       delta: "较上一周期",
       deltaHint: "对比此前 24 小时基线",
       slowChains: "变慢的链",
-      slowChainsHint: "较上一周期变慢",
+      slowChainsHint: "整链较上一周期变慢 ≥ 8ms",
       worstHop: "最慢段",
       noSamplesShort: "暂无时延样本",
       noSamplesGroup: "{n} 条暂无样本",
@@ -966,6 +966,8 @@ const zhCN = {
       segmentAria:
         "第 {seq} 段 {route}，P50 {p50}，变化 {delta}，贡献 {pct}%，丢包 {loss}，探测 {probes}",
       segmentTrendLoading: "正在加载逐段趋势…",
+      segmentSlowHint:
+        "整链 {chain}，该段 {segment}；只有整链变化 ≥ 8ms 才标记变慢",
       missingHop: "无历史数据",
       diagnosisSingle: "整体 {delta}，其中第 {seq} 段 {segmentDelta}，贡献 {pct}%",
       diagnosisOverallUp: "各段同步上升",
@@ -1866,7 +1868,7 @@ const zhCN = {
       roleSelfHint: "不能把自己的角色降级，避免锁死后台。",
       rolePlaceholder: "选择角色",
       quota: "总额度（GB）",
-      quotaHint: "留空表示不限；按 1024³ 换算。",
+      quotaHint: "留空表示不限；0 不是不限，请输入大于 0 的数值；按 1024³ 换算。",
       quotaPlaceholder: "例如 100",
       package: "套餐（可选）",
       packageLoading: "套餐加载中…",
@@ -2076,7 +2078,7 @@ const zhCN = {
       name: "名称",
       namePlaceholder: "例如 100G 月卡",
       quota: "额度（GB）",
-      quotaHint: "留空表示不限。",
+      quotaHint: "留空表示不限；0 不是不限，请输入大于 0 的数值。",
       quotaPlaceholder: "例如 100",
       speedLimit: "限速档位（Mbps）",
       speedLimitPlaceholder: "例如 50（留空或 0 = 不限）",
@@ -3220,6 +3222,8 @@ const zhCN = {
       cancelRestoreSuccess: "已取消待恢复",
       cancelRestoreError: "取消待恢复失败，请稍后重试",
       uploadError: "上传备份失败，请稍后重试",
+      uploadTimeout:
+        "上传超过 {seconds} 秒仍未完成，已取消；请检查网络后重试，或换一个更小的备份文件。",
       forceTitle: "备份来自另一把主密钥",
       forceDesc:
         "继续会丢弃备份中这些无法解密的秘密，并仍以备份覆盖当前全部数据。",
@@ -5344,6 +5348,7 @@ const zhCN = {
   },
   validation: {
     gb: "请输入不小于 0 的数字",
+    gbPositive: "留空表示不限；填 0 不是不限，请输入大于 0 的数值",
     usernameMin: "用户名至少 3 个字符",
     usernameMax: "用户名最多 32 个字符",
     passwordMin: "密码至少 8 位",

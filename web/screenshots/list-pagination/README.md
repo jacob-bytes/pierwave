@@ -19,6 +19,11 @@ injects a fake WebSocket rate frame); no controller or database is needed.
 
 筛选 / 搜索 / 分组任一变化都回到第一页；公开页用显式 `resetPaging()`，
 后台列表用 render 期间的派生状态同步页码（含浏览器前进后退改 URL）。
+
+翻页时用户页保留上一页的 `total` 以维持页脚，但用骨架遮住上一页行；服务端
+返回后一次性替换。用户页与服务器页都会把 `#main-content` 滚回列表顶部。
+公开页 / 个人订阅 / 审计日志的「加载更多」在最后一页把焦点交给
+`role=status` 的「已全部加载」，不会掉回 `<body>`。
 用户页的总页数来自服务端 `total`；旧主控不返回 `total` 时退回
 「一次取 200、客户端切 50」，页码行为不变且不白屏。
 
@@ -96,9 +101,9 @@ drops selections from other pages.
 | `users-search-reset-1440-dark.png` | 搜索重置到第 1 页（`q=member-01`，10 个匹配） |
 | `users-footer-1440-light.png` | 亮色页脚 |
 
-`report.json` 记录 69 条断言与 DOM 指标；全部通过后脚本以 0 退出。
+`report.json` 记录 73 条断言与 DOM 指标；全部通过后脚本以 0 退出。
 
-`report.json` records all 69 checks and the DOM metrics; the script exits 0 only
+`report.json` records all 73 checks and the DOM metrics; the script exits 0 only
 when every check passes.
 
 ## 250 台服务器筛选 / 250-server filter

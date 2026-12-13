@@ -43,6 +43,42 @@ use pierwave_domain::Db;
 
 use crate::state::AppState;
 
+/// 开发构建（debug）的默认日志级别：主控与 `tower_http` 保留 debug，
+/// 其余依赖只打 info，避免后台轮询把终端刷满。
+const DEBUG_LOG_FILTER: &str = "info,pierwave_master=debug,tower_http=debug";
+
+/// 生产构建（release）的默认日志级别：只打 info。
+///
+/// 概览 / 心跳 / 订阅等路径在 debug 下会按请求打日志，生产里既慢又吵；
+/// 排障时用 `PIERWAVE_LOG` 或 `RUST_LOG` 显式覆盖，不需要重新编译。
+const RELEASE_LOG_FILTER: &str = "info";
+
+/// 未设置环境变量时的默认过滤器。`debug_build` 显式传入，
+/// 测试才能同时锁定 debug 与 release 两个默认值。
+fn default_log_filter(debug_build: bool) -> &'static str {
+    if debug_build {
+        DEBUG_LOG_FILTER
+    } else {
+        RELEASE_LOG_FILTER
+    }
+}
+
+/// 日志过滤器优先级：`PIERWAVE_LOG` → `RUST_LOG` → 构建类型默认值。
+///
+/// 空串 / 纯空白视为未设置。`lookup` 由调用方注入（生产里是 `std::env::var`），
+/// 单测不污染进程环境。
+fn log_filter_from<F>(debug_build: bool, lookup: F) -> String
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for key in ["PIERWAVE_LOG", "RUST_LOG"] {
+        if let Some(value) = lookup(key).filter(|value| !value.trim().is_empty()) {
+            return value;
+        }
+    }
+    default_log_filter(debug_build).to_string()
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -98,18 +134,27 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,pierwave_master=debug,tower_http=debug".into()),
-        )
-        .init();
+    let debug_build = cfg!(debug_assertions);
+    let log_filter = log_filter_from(debug_build, |key| std::env::var(key).ok());
+    let env_filter = tracing_subscriber::EnvFilter::try_new(&log_filter).unwrap_or_else(|error| {
+        eprintln!(
+            "日志过滤器 `{log_filter}` 无效（{error}），改用默认值 {} / invalid log filter, \
+             falling back to the default",
+            default_log_filter(debug_build)
+        );
+        tracing_subscriber::EnvFilter::new(default_log_filter(debug_build))
+    });
+    tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
     // 启动时打印生效的 XFF 信任策略；配置写错会在日志里明确回落为「只信回环」。
     routes::auth::init_trusted_proxies();
 
     let db_url = std::env::var("PIERWAVE_DB")
         .unwrap_or_else(|_| "sqlite://data/pierwave.db?mode=rwc".into());
+    // 恢复 / 导出 / `backup/info` 必须共用一个上限。启动复核 pending 时连接池
+    // 还没建、AppState 还不存在，只能从同一组环境变量推导；稍后 AppState 也用
+    // 这个函数，所以重启前后不会出现「上传 2 GiB 可以、启动复核按 512 MiB 拒」。
+    let max_backup_bytes = state::max_backup_bytes_from_env();
     let addr: SocketAddr = std::env::var("PIERWAVE_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:8787".into())
         .parse()
@@ -146,7 +191,8 @@ async fn main() -> anyhow::Result<()> {
             // 上传后换 key / 手工放 pending 都会在这里被拦下。
             let outcome = if backup::pending_path(path).exists() {
                 let key = pierwave_domain::secret_box::SecretKey::for_database(Some(path))?;
-                backup::apply_pending_restore_with_key(path, &key).await?
+                backup::apply_pending_restore_with_key_and_limit(path, &key, max_backup_bytes)
+                    .await?
             } else {
                 RestoreOutcome::NoPending
             };
@@ -293,4 +339,42 @@ async fn main() -> anyhow::Result<()> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_defaults_to_info_and_debug_keeps_http_debug() {
+        assert_eq!(default_log_filter(false), "info");
+        assert_eq!(default_log_filter(true), DEBUG_LOG_FILTER);
+        assert!(DEBUG_LOG_FILTER.contains("pierwave_master=debug"));
+        assert!(DEBUG_LOG_FILTER.contains("tower_http=debug"));
+    }
+
+    #[test]
+    fn explicit_log_env_overrides_the_build_default() {
+        let filter = log_filter_from(false, |key| match key {
+            "PIERWAVE_LOG" => Some("warn".into()),
+            "RUST_LOG" => Some("debug".into()),
+            _ => None,
+        });
+        assert_eq!(filter, "warn", "PIERWAVE_LOG 必须优先于 RUST_LOG");
+    }
+
+    #[test]
+    fn rust_log_still_overrides_and_blank_values_fall_back() {
+        assert_eq!(
+            log_filter_from(false, |key| (key == "RUST_LOG")
+                .then(|| "info,pierwave=debug".into())),
+            "info,pierwave=debug"
+        );
+        assert_eq!(
+            log_filter_from(false, |key| (key == "PIERWAVE_LOG")
+                .then(|| "   ".to_string())),
+            "info"
+        );
+        assert_eq!(log_filter_from(true, |_| None), DEBUG_LOG_FILTER);
+    }
 }

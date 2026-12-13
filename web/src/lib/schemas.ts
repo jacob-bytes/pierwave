@@ -37,6 +37,10 @@ import {
   isValidTelegramInput,
 } from "@/lib/publicSite";
 import {
+  isValidQuotaGbInput,
+  isValidQuotaOverrideGbInput,
+} from "@/lib/quota";
+import {
   isValidMasterCountryInput,
   isValidMasterGeoUrlInput,
 } from "@/lib/masterLocation";
@@ -70,13 +74,25 @@ import { parseUpdateInterval } from "@/lib/updates";
  * 就会显示对应语言的错误；消息本身不缓存，避免出现「中英混排」。
  */
 
+/**
+ * 实例覆写：空串 = 继承，0 = 显式不限。正数必须能换成至少 1 字节，
+ * 避免 1e-12 这类输入被四舍五入成 0 后静默变成「不限」。
+ */
 function gbField(t: TFunction) {
-  return z.string().refine((value) => {
-    const trimmed = value.trim();
-    if (!trimmed) return true;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) && parsed >= 0;
-  }, t("validation.gb"));
+  return z
+    .string()
+    .refine((value) => isValidQuotaOverrideGbInput(value), t("validation.gb"));
+}
+
+/**
+ * 账户 / 套餐模板额度：按现有 UI 文案「留空表示不限」统一，0 不再被
+ * 接受（后端 domain 对 quotas 的语义裁决也是 0 非法，见 docs/PLAN.md）。
+ * 只改 web 时先把输入层挡掉；旧数据里的 0 仍按原值展示，不伪装成不限。
+ */
+function quotaGbField(t: TFunction) {
+  return z
+    .string()
+    .refine((value) => isValidQuotaGbInput(value), t("validation.gbPositive"));
 }
 
 function optionalIntField(
@@ -125,7 +141,7 @@ export function userFormSchema(t: TFunction, mode: "create" | "edit") {
         .max(32, t("validation.usernameMax")),
       password: z.string(),
       role: z.enum(["admin", "user"]),
-      quota_gb: gbField(t),
+      quota_gb: quotaGbField(t),
       /** 创建时可选绑定套餐；空串 = 不绑定，提交顺序由表单控制。 */
       package_id: z.string(),
       /**
@@ -314,7 +330,7 @@ export function packageFormSchema(t: TFunction) {
         .trim()
         .min(1, t("validation.packageNameRequired"))
         .max(64, t("validation.packageNameMax")),
-      quota_gb: gbField(t),
+      quota_gb: quotaGbField(t),
       /** 限速档位（Mbps 文本）；空串 / 0 = 不限。提交时由 `mbpsInputToKbps` 转 kbps。 */
       speed_limit_mbps: z
         .string()

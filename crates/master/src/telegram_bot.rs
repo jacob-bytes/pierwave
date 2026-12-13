@@ -106,7 +106,10 @@ pub trait TelegramTransport: Send + Sync {
 pub const CURL_ARGS: &[&str] = &[
     "--silent",
     "--show-error",
-    "--fail",
+    // `--fail-with-body` 保留 HTTP 4xx/5xx 的响应体（退出码仍是 22）：
+    // 用户 Bot 需要解析 Telegram JSON 里的 `error_code`，不能靠 stderr 子串
+    // 猜「400 = chat 已失效」。
+    "--fail-with-body",
     "--proto",
     "=http,https",
     "--connect-timeout",

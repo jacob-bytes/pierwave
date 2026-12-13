@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setCurrentLocale } from "../i18n/locale.ts";
 import {
+  dateInputToUnixEndOfDay,
+  expiryAfterDateEdit,
   formatClockTime,
   formatHourMinute,
   formatHourRange,
   formatMonthDay,
   formatMonthDayClock,
   formatRelativeTime,
+  toDateInputValue,
 } from "./time.ts";
 
 setCurrentLocale("zh-CN");
@@ -108,4 +111,23 @@ test("chart tooltip / axis time helpers print UTC+8 month-day and clock", () => 
     assert.equal(formatMonthDay(missing), "—");
     assert.equal(formatMonthDayClock(missing), "—");
   }
+});
+
+test("expiryAfterDateEdit keeps the original instant unless the date changes", () => {
+  // 原到期时刻不是 23:59:59（例如绑定时手写过 12:30:00）。
+  const original = Date.UTC(2026, 11, 13, 4, 30, 0) / 1_000;
+  const originalDate = toDateInputValue(original);
+  assert.equal(originalDate, "2026-12-13");
+
+  // 打开编辑、不动日期直接保存：原 Unix 秒必须原样保留。
+  assert.equal(expiryAfterDateEdit(original, originalDate, originalDate), original);
+  // 清空日期 = 明确改为长期有效。
+  assert.equal(expiryAfterDateEdit(original, originalDate, ""), null);
+  // 用户显式改日期才换算到当天 23:59:59（UTC+8）。
+  assert.equal(
+    expiryAfterDateEdit(original, originalDate, "2026-12-20"),
+    dateInputToUnixEndOfDay("2026-12-20"),
+  );
+  // 原来就没有到期：空白保存仍然是 null，不会被补成今天。
+  assert.equal(expiryAfterDateEdit(null, "", ""), null);
 });

@@ -1068,10 +1068,25 @@ export default function ServersPage() {
   const filterKey = `${activeGroupFilter}\u0000${countryFilter ?? ""}\u0000${onlyAbnormal ? "1" : "0"}`;
   const [trackedFilterKey, setTrackedFilterKey] = useState(filterKey);
   const [page, setPage] = useState(1);
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const pendingPageScroll = useRef(false);
   if (filterKey !== trackedFilterKey) {
     setTrackedFilterKey(filterKey);
     setPage(1);
   }
+
+  /** 客户端翻页后滚回列表顶部，避免停在上一页底部。 */
+  function changePage(next: number) {
+    if (next === page) return;
+    pendingPageScroll.current = true;
+    setPage(next);
+  }
+
+  useEffect(() => {
+    if (!pendingPageScroll.current) return;
+    pendingPageScroll.current = false;
+    listTopRef.current?.scrollIntoView({ block: "start" });
+  }, [page]);
 
   // 分组 → 地区 → 只看服务异常，三个条件叠加；顺序与 URL 中的参数无关。
   // 异常数按「当前分组 + 地区」算：筛选按钮只在点了确实有结果时出现。
@@ -1865,7 +1880,7 @@ export default function ServersPage() {
         }
       />
 
-      <Card className="gap-0 overflow-hidden">
+      <Card ref={listTopRef} className="gap-0 overflow-hidden">
         <CardHeader className="border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -2202,7 +2217,7 @@ export default function ServersPage() {
                   total: pageInfo.total,
                 })}
                 ariaLabel={t("servers.pagination.aria")}
-                onPageChange={setPage}
+                onPageChange={changePage}
               />
             </div>
           ) : null}

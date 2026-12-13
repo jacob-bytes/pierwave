@@ -775,13 +775,13 @@ GET    /api/v1/backup/info       -> { db_bytes, too_large, max_bytes, pending: n
 DELETE /api/v1/backup/restore    -> 取消待恢复
 ```
 
-导出与异地备份共用 512 MB 默认上限（`PIERWAVE_MAX_BACKUP_MB` 可调）；超过上限时
+导出、恢复与异地备份共用 2 GiB 默认上限（`PIERWAVE_BACKUP_MAX_BYTES` / `PIERWAVE_MAX_BACKUP_MB` 可调）；超过上限时
 导出与 `POST /backup/remote/run` 都返回 400 `backup.export_too_large`，
 `too_large=true` 让前端提前提示；传输/认证/磁盘失败仍是 502
 `backup.remote_upload_failed`。
 
-Export and off-site backup share the 512 MB default limit (configurable with
-`PIERWAVE_MAX_BACKUP_MB`). Above the limit both export and
+Export, restore and off-site backup share the 2 GiB default limit (configurable
+with `PIERWAVE_BACKUP_MAX_BYTES` / `PIERWAVE_MAX_BACKUP_MB`). Above the limit both export and
 `POST /backup/remote/run` return 400 `backup.export_too_large`; `too_large=true`
 lets the UI warn in advance. Transport, authentication and disk failures stay
 502 `backup.remote_upload_failed`.
@@ -807,7 +807,7 @@ lets the UI warn in advance. Transport, authentication and disk failures stay
 - `PRAGMA quick_check` 必须返回单行 `ok`：逐页检查能发现截断/页损坏，又比
   `integrity_check` 省掉索引与表内容的交叉校验；耗时口径是 `validate_backup_file`
   在 ~20 MB 合成库上的墙钟时间（单测阈值 10 秒，只防爆炸式回归）；
-- 大小上限 512 MB；
+- 大小上限与导出 / `/backup/info` 相同（默认 2 GiB，可配置）；
 - `settings` 里所有 `enc:v1:` 值必须能用**当前主密钥**解开（否则 400
   `backup.key_mismatch`，详见 [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md)）；
   管理员确认丢弃旧秘密时用 `?force=true` 覆盖，候选库里解不开的 `enc:v1:`

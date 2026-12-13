@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -391,6 +391,8 @@ export default function UsersPage() {
   const [trackedQ, setTrackedQ] = useState(q);
   /** 服务端页码（1-based）；每页 50 条，offset = (page - 1) * 50。 */
   const [page, setPage] = useState(1);
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const pendingPageScroll = useRef(false);
   const users = useUsersPage(q, page);
   const me = useMe();
   const updateUser = useUpdateUser();
@@ -426,6 +428,22 @@ export default function UsersPage() {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput, q, searchParams, setSearchParams]);
+
+  /**
+   * 翻页：新页请求期间用骨架遮住上一页数据（`keepPreviousData` 只保留
+   * 页脚 / total），并把页面滚回列表顶部；否则新页从上一页底部开始，像错位。
+   */
+  function changePage(next: number) {
+    if (next === page) return;
+    pendingPageScroll.current = true;
+    setPage(next);
+  }
+
+  useEffect(() => {
+    if (!pendingPageScroll.current) return;
+    pendingPageScroll.current = false;
+    listTopRef.current?.scrollIntoView({ block: "start" });
+  }, [page]);
 
   function commitSearch() {
     const trimmed = searchInput.trim();
@@ -479,6 +497,9 @@ export default function UsersPage() {
   // 在 render 期间夹回最后一页，不额外跑一轮 effect。
   if (page !== pageInfo.page) setPage(pageInfo.page);
   const showError = users.isError;
+  // keepPreviousData 保留了上一页的 total/pages，让页码不闪断；但行数据是
+  // 上一页的，必须用骨架遮住，等新页到达后再一次性替换。
+  const loadingPage = users.isPending || users.isPlaceholderData;
   const errorMessage = errorText(
     users.error,
     t("users.loadError"),
@@ -718,7 +739,7 @@ export default function UsersPage() {
         }
       />
 
-      <Card className="gap-0 overflow-hidden">
+      <Card ref={listTopRef} className="gap-0 overflow-hidden">
         <CardHeader className="border-b border-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2 text-sm font-medium">
@@ -775,19 +796,19 @@ export default function UsersPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="p-0" aria-busy={users.isPending}>
-          {users.isPending && isDesktop ? (
+        <CardContent className="p-0" aria-busy={loadingPage}>
+          {loadingPage && isDesktop ? (
             <SkeletonTable rows={6} columns={COLUMN_COUNT} />
           ) : null}
-          {users.isPending && !isDesktop ? (
+          {loadingPage && !isDesktop ? (
             <div className="space-y-3 p-3">
               {Array.from({ length: 3 }).map((_, index) => (
                 <SkeletonCard key={index} lines={5} />
               ))}
             </div>
           ) : null}
-          {isDesktop ? (
-          <div className={cn(users.isPending && "hidden")}>
+          {isDesktop && !loadingPage ? (
+          <div>
           <Table className="min-w-[1040px]">
             <TableCaption className="sr-only">{t("users.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
@@ -847,7 +868,7 @@ export default function UsersPage() {
           </div>
           ) : null}
 
-          {!users.isPending && !isDesktop ? (
+          {!loadingPage && !isDesktop ? (
             <div className="space-y-3 p-3" aria-busy={false}>
               {showError ? (
                 <Card size="sm" className="py-0">
@@ -910,7 +931,7 @@ export default function UsersPage() {
                   total: pageInfo.total,
                 })}
                 ariaLabel={t("users.pagination.aria")}
-                onPageChange={setPage}
+                onPageChange={changePage}
               />
             </div>
           ) : null}

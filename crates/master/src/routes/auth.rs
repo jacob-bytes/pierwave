@@ -129,13 +129,25 @@ impl TrustedProxies {
 
     fn from_env_value(raw: Option<&str>) -> Self {
         match raw {
-            // 未设置或空串：默认策略，不当作配置错误刷 warn。
             None => {
-                tracing::info!("未配置 PIERWAVE_TRUSTED_PROXIES：只信任回环反代");
+                // 启动时固定提示（此时还没有请求，无法检测 XFF）：Docker 默认
+                // 拓扑下访客共享网桥 IP，不设置这个变量就会全站共用一个限流桶。
+                tracing::warn!(
+                    "未配置 PIERWAVE_TRUSTED_PROXIES：只信任回环反代。Docker 默认拓扑下所有\
+                     访客共享网桥 IP，登录限流 / 审计会按同一个 IP 计数；反代在网桥或内网时\
+                     请把它的网段写入 PIERWAVE_TRUSTED_PROXIES / PIERWAVE_TRUSTED_PROXIES is \
+                     unset: only loopback proxies are trusted. In the default Docker topology \
+                     every visitor shares the bridge IP, so rate limits and audit logs collapse \
+                     into one bucket; set it to the reverse proxy CIDR."
+                );
                 Self::loopback_only()
             }
             Some(raw) if raw.trim().is_empty() => {
-                tracing::info!("PIERWAVE_TRUSTED_PROXIES 为空：只信任回环反代");
+                tracing::warn!(
+                    "PIERWAVE_TRUSTED_PROXIES 为空：只信任回环反代；Docker 网桥 / 内网反代需要\
+                     显式配置网段 / PIERWAVE_TRUSTED_PROXIES is empty: only loopback proxies \
+                     are trusted; configure the Docker bridge or LAN proxy CIDR explicitly."
+                );
                 Self::loopback_only()
             }
             Some(raw) => match Self::parse(raw) {

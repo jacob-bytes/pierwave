@@ -24,6 +24,7 @@ import { Card } from "@/components/ui/card";
 import { useDocumentTitle, useI18n } from "@/i18n";
 import type { PublicStatus } from "@/lib/api";
 import { isNotFound } from "@/lib/errors";
+import { useLoadMoreFocus } from "@/lib/useLoadMoreFocus";
 import {
   DEFAULT_STATUS_VIEW,
   filterPublicServers,
@@ -90,6 +91,8 @@ function StatusLoadMore({
 }) {
   const { t } = useI18n();
   const remaining = Math.max(0, total - shown);
+  // 最后一页按钮会被「已全部加载」替换；把焦点接过去，别掉回 body。
+  const allLoadedRef = useLoadMoreFocus<HTMLSpanElement>(remaining > 0);
 
   return (
     <nav
@@ -119,8 +122,11 @@ function StatusLoadMore({
         </Button>
       ) : (
         <span
+          ref={allLoadedRef}
           data-slot="status-all-loaded"
-          className="text-xs text-muted-foreground"
+          role="status"
+          tabIndex={-1}
+          className="rounded text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {t("publicStatus.pagination.allLoaded")}
         </span>

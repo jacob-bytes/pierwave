@@ -1213,6 +1213,20 @@ export function chainLastHopUnmeasurable(
   return chain.lastHop !== null && chain.lastHop.measurable === false;
 }
 
+/**
+ * 段级「变慢」高亮必须与 KPI「变慢的链」同口径：只有**整链** delta ≥ 8ms
+ * 才标记，且只给贡献正增量的段。单段自己越过 8ms 但整链没变慢时不再单独
+ * 高亮，避免 KPI 说 0 条慢链、详情图却有一段是 warning。
+ */
+export function chainSegmentSlowed(
+  chain: Pick<ChainHealthChain, "slow">,
+  segment: Pick<ChainHealthSegment, "deltaMs">,
+): boolean {
+  return (
+    chain.slow && segment.deltaMs !== null && segment.deltaMs > 0
+  );
+}
+
 /** 数值变化的语义色：只有后端标记 slow（≥8ms）才 warning。 */
 export type ChainDeltaTone = "warning" | "primary" | "muted";
 

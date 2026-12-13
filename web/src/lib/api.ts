@@ -6,7 +6,12 @@ import type {
   AgentUpgradeBatchItemStatus,
   AgentUpgradeBatchStatus,
 } from "@/lib/agentUpgradeBatch";
-import { ApiError, parseErrorEnvelope, parseJsonBody } from "@/lib/apiError";
+import {
+  ApiError,
+  isAbortTimeoutError,
+  parseErrorEnvelope,
+  parseJsonBody,
+} from "@/lib/apiError";
 import { restorePath } from "@/lib/backup";
 import type { ChainStrategy } from "@/lib/chains";
 import {
@@ -64,6 +69,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+/** 上传备份最多 5 分钟：大文件慢速网络可能超过 15 秒的普通请求超时。 */
+export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
 /**
  * P7：上传备份文件。
  *
@@ -72,12 +80,27 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
  * 后端返回非 JSON（例如网关的 413 HTML）时回落到通用错误文案。
  */
 async function uploadBinary<T>(path: string, file: Blob): Promise<T> {
-  const res = await fetch(path, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: file,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+  } catch (error) {
+    // 超时和网络错误分开说：用户需要知道「文件没传完，不是后端拒绝」。
+    if (isAbortTimeoutError(error)) {
+      throw new ApiError(
+        t("settings.backup.uploadTimeout", {
+          seconds: Math.round(UPLOAD_TIMEOUT_MS / 1_000),
+        }),
+        408,
+      );
+    }
+    throw error;
+  }
   const text = await res.text();
   let body: ErrorBody | null = null;
   if (text) {

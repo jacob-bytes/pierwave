@@ -987,6 +987,30 @@ async function rangeExpiryScenario() {
     );
     await shot(page, "range-refetch");
 
+    // 停留在 7d（不切走）也要按 TTL 主动刷新，而不是只拉一次。
+    const sevenBefore = metricsRequests["7d"] ?? 0;
+    const sevenRequest = page.waitForRequest((request) =>
+      request.url().includes("/api/v1/public/status/hk-1/metrics") &&
+      new URL(request.url()).searchParams.get("range") === "7d",
+    );
+    await page.locator('[data-slot="resource-range-chip"][data-range="7d"]').click();
+    await sevenRequest;
+    await page
+      .locator('[data-slot="resource-panels"]')
+      .waitFor({ state: "visible", timeout: 10_000 });
+    // 把浏览器时钟推过 60s TTL；组件每 15s 检查一次是否过期。
+    await page.evaluate(() => {
+      window.__clockOffset = (window.__clockOffset ?? 0) + 61_000;
+    });
+    await page.waitForTimeout(16_000);
+    const sevenAfter = metricsRequests["7d"] ?? 0;
+    check(
+      "range refresh: an active 7d range refetches after the TTL",
+      sevenAfter >= sevenBefore + 2,
+      `before=${sevenBefore} after=${sevenAfter}`,
+    );
+    await shot(page, "range-7d-refresh");
+
     report.metricsRequests = { ...metricsRequests };
   } finally {
     await opened?.context.close();

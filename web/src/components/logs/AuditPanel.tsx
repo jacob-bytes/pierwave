@@ -65,6 +65,7 @@ import {
   auditCategoryAction,
   type AuditCategory,
 } from "@/lib/auditCategories";
+import { useLoadMoreFocus } from "@/lib/useLoadMoreFocus";
 import type {
   AuditNameResolver,
   AuditTargetKind,
@@ -568,6 +569,8 @@ export function AuditPanel() {
   const resolveName = useAuditNameResolver(maps);
 
   const items = audit.data?.pages.flatMap((page) => page.items) ?? [];
+  // 最后一页「加载更多」会被替换成静态文案；把焦点接到状态节点上。
+  const allLoadedRef = useLoadMoreFocus<HTMLParagraphElement>(audit.hasNextPage);
   const filtersActive =
     category !== "all" || actorQuery !== "" || targetQuery !== "";
   const showError = audit.isError && !audit.data;
@@ -920,7 +923,13 @@ export function AuditPanel() {
                     : t("audit.loadMore")}
                 </Button>
               ) : (
-                <p className="text-xs text-muted-foreground">
+                <p
+                  ref={allLoadedRef}
+                  data-slot="audit-all-loaded"
+                  role="status"
+                  tabIndex={-1}
+                  className="rounded text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
                   {t("audit.allLoaded")}
                 </p>
               )}

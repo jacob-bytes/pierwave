@@ -26,6 +26,7 @@ import {
   buildChainTrendData,
   chainDeltaTone,
   chainHasTrend,
+  chainSegmentSlowed,
   chainHealthState,
   chainLastHopUnmeasurable,
   chainNodeIssue,
@@ -763,6 +764,16 @@ test("kind=ok keeps slow and sample fallback; config only fills a missing status
     "disabled",
     "a disabled chain stays disabled",
   );
+});
+
+test("segment slow highlight shares the whole-chain verdict", () => {
+  // 整链慢：只有贡献正增量的段才高亮，下降段不跟着亮。
+  assert.equal(chainSegmentSlowed({ slow: true }, { deltaMs: 8 }), true);
+  assert.equal(chainSegmentSlowed({ slow: true }, { deltaMs: 0.5 }), true);
+  assert.equal(chainSegmentSlowed({ slow: true }, { deltaMs: -2 }), false);
+  assert.equal(chainSegmentSlowed({ slow: true }, { deltaMs: null }), false);
+  // 单段 +10ms 但整链未慢（其他段回落）：段不单独高亮，和 KPI 0 条慢链一致。
+  assert.equal(chainSegmentSlowed({ slow: false }, { deltaMs: 10 }), false);
 });
 
 test("delta tone warns only for chains marked slow, not for any positive delta", () => {

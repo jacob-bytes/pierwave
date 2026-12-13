@@ -15321,6 +15321,111 @@ pub mod server_samples {
         Ok(builder.build_query_as().fetch_all(pool).await?)
     }
 
+    /// 概览 KPI 的 24h 可用率：每台**有采样**的服务器先算自己的
+    /// `online_samples / samples`，再对服务器取平均（不是把所有采样混在一起
+    /// 加权，采样多的服务器不会把采样少的服务器淹没）。空集合回落 `0.0`。
+    ///
+    /// 快路径：24h 窗口读 5m rollup counts，每台最多 288 行；窗口起点对齐到
+    /// 5 分钟桶（[`uptime_window_start`]），与 [`uptime_metrics`] 同口径。
+    ///
+    /// 回退：窗口内完全没有可用 rollup counts 的服务器（升级首轮 / 旧行
+    /// `samples = 0`）逐台回退 `server_samples`，且只读这些服务器。全站
+    /// （`server_ids = None`）时用 `servers` 表找出缺口；筛选时直接用筛选
+    /// 列表减去已覆盖集合。`Some([])` 表示筛选到空集，直接返回 `0.0`。
+    ///
+    /// 这条查询是概览 P1（每次请求扫 7 天原始采样）的替代：旧 SQL 的
+    /// `WHERE ts >= now - 7d` 会让索引扫完 7 天行，再在 `CASE` 里只算 24h。
+    pub(super) async fn uptime_24h_average(
+        pool: &SqlitePool,
+        now: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<f64> {
+        use std::collections::{BTreeMap, HashSet};
+
+        if server_ids.is_some_and(|ids| ids.is_empty()) {
+            return Ok(0.0);
+        }
+        let since = uptime_window_start(now);
+
+        // 先读 5m rollup；同窗口的原始表回退只针对没有完整 counts 的服务器。
+        // `first_ts > since` 表示 rollup 从窗口中途才开始（刚回填 / 新库），
+        // 继续用它会把半窗可用率冒充 24h；这类服务器同样走原始表回退。
+        let mut counts: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        for row in rollup_counts_for_overview(pool, since, now, server_ids).await? {
+            if row.first_ts <= since {
+                counts.insert(row.server_id, (row.samples, row.online_samples));
+            }
+        }
+
+        let covered: HashSet<String> = counts.keys().cloned().collect();
+        let missing: Vec<String> = match server_ids {
+            Some(ids) => ids
+                .iter()
+                .filter(|id| !covered.contains(id.as_str()))
+                .cloned()
+                .collect(),
+            None => sqlx::query_scalar::<_, String>("SELECT id FROM servers")
+                .fetch_all(pool)
+                .await?
+                .into_iter()
+                .filter(|id| !covered.contains(id))
+                .collect(),
+        };
+        if !missing.is_empty() {
+            for row in raw_counts_by_server(pool, since, now, &missing).await? {
+                counts.insert(row.server_id, (row.samples, row.online_samples));
+            }
+        }
+
+        let mut total = 0.0;
+        let mut servers = 0_i64;
+        for (samples, online_samples) in counts.values() {
+            if *samples > 0 {
+                total += *online_samples as f64 / *samples as f64;
+                servers += 1;
+            }
+        }
+        Ok(if servers == 0 {
+            0.0
+        } else {
+            total / servers as f64
+        })
+    }
+
+    /// 概览用的 5m rollup counts（不限制 `public_visible`，与 KPI 的
+    /// `servers_total` / `servers_online` 同口径）。
+    async fn rollup_counts_for_overview(
+        pool: &SqlitePool,
+        since: i64,
+        now: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<OverviewUptimeCounts>> {
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT server_id, SUM(samples) AS samples,
+                    SUM(online_samples) AS online_samples,
+                    MIN(ts) AS first_ts
+               FROM server_metric_rollups
+              WHERE step_secs = 300 AND samples > 0 AND ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts <= ");
+        builder.push_bind(now);
+        if let Some(ids) = server_ids {
+            push_server_ids(&mut builder, ids);
+        }
+        builder.push(" GROUP BY server_id");
+        Ok(builder.build_query_as().fetch_all(pool).await?)
+    }
+
+    /// 概览 24h 的 rollup 计数；`first_ts` 用来判断 rollup 是否覆盖完整窗口。
+    #[derive(Debug, sqlx::FromRow)]
+    struct OverviewUptimeCounts {
+        server_id: String,
+        samples: i64,
+        online_samples: i64,
+        first_ts: i64,
+    }
+
     /// 给回退到 `server_samples` 的查询追加 `server_id IN (...)`。
     ///
     /// 只对确实缺少 rollup counts 的服务器回退，所以升级后的第一次查询（全部
@@ -22950,68 +23055,55 @@ pub mod overview {
 
     /// 服务器数 / 在线数 / 节点数 / 24h 可用率。
     ///
-    /// `filter = None` 是全站口径；`Some` 时三条标量都限定在选中的服务器上。
-    /// 24h 可用率 = 「每台有采样的服务器 24h 均值」再求平均，空集合回落 0；
-    /// 筛选到空集时 `IN (NULL)` 让四个值全部归零，不会回落到全站数字。
+    /// `filter = None` 是全站口径；`Some` 时三个标量与可用率都限定在选中的
+    /// 服务器上。24h 可用率优先读 5m rollup，缺失的服务器逐台回退原始表
+    /// （见 [`super::server_samples::uptime_24h_average`]）；筛选到空集时
+    /// `IN (NULL)` 让三个标量归零，可用率也直接返回 0，不会回落到全站数字。
+    ///
+    /// 标量与可用率分成两条查询：可用率在 rollup 可用时最多读「服务器数 ×
+    /// 288」行，旧实现把 WHERE 写成 7 天再在 CASE 里只算 24h，导致每次概览
+    /// 都扫 7 天原始采样（200 台约 200 万行）。
     async fn server_counts(
         pool: &SqlitePool,
         now: i64,
         filter: Option<&ServerFilter>,
     ) -> anyhow::Result<(i64, i64, i64, f64)> {
-        let Some(filter) = filter else {
-            // 一条 SQL 拿齐三张表的标量，顺带把 24h 可用率算出来。
-            return Ok(sqlx::query_as(
-                "SELECT
+        let counts: (i64, i64, i64) = match filter {
+            None => {
+                sqlx::query_as(
+                    "SELECT
                     (SELECT COUNT(*) FROM servers),
                     (SELECT COUNT(*) FROM servers WHERE status = 'online'),
-                    (SELECT COUNT(*) FROM nodes),
-                    (SELECT COALESCE(AVG(u), 0.0) FROM (
-                        SELECT AVG(CASE WHEN ts >= ? THEN online END) AS u
-                        FROM server_samples
-                        WHERE ts >= ? AND ts <= ?
-                        GROUP BY server_id
-                    ))",
-            )
-            .bind(now - 86_400)
-            .bind(now - super::server_samples::RETENTION_SECS)
-            .bind(now)
-            .fetch_one(pool)
-            .await?);
+                    (SELECT COUNT(*) FROM nodes)",
+                )
+                .fetch_one(pool)
+                .await?
+            }
+            Some(filter) => {
+                let mut qb = QueryBuilder::<sqlx::Sqlite>::new(
+                    "SELECT
+                        (SELECT COUNT(*) FROM servers WHERE id IN ",
+                );
+                push_in_list(&mut qb, filter.ids());
+                qb.push(
+                    "),
+                        (SELECT COUNT(*) FROM servers WHERE status = 'online' AND id IN ",
+                );
+                push_in_list(&mut qb, filter.ids());
+                qb.push(
+                    "),
+                        (SELECT COUNT(*) FROM nodes WHERE server_id IN ",
+                );
+                push_in_list(&mut qb, filter.ids());
+                qb.push(")");
+                qb.build_query_as().fetch_one(pool).await?
+            }
         };
 
-        let mut qb = QueryBuilder::<sqlx::Sqlite>::new(
-            "SELECT
-                (SELECT COUNT(*) FROM servers WHERE id IN ",
-        );
-        push_in_list(&mut qb, filter.ids());
-        qb.push(
-            "),
-                (SELECT COUNT(*) FROM servers WHERE status = 'online' AND id IN ",
-        );
-        push_in_list(&mut qb, filter.ids());
-        qb.push(
-            "),
-                (SELECT COUNT(*) FROM nodes WHERE server_id IN ",
-        );
-        push_in_list(&mut qb, filter.ids());
-        qb.push(
-            "),
-                (SELECT COALESCE(AVG(u), 0.0) FROM (
-                    SELECT AVG(CASE WHEN ts >= ",
-        );
-        qb.push_bind(now - 86_400);
-        qb.push(
-            " THEN online END) AS u
-                    FROM server_samples
-                    WHERE ts >= ",
-        );
-        qb.push_bind(now - super::server_samples::RETENTION_SECS);
-        qb.push(" AND ts <= ");
-        qb.push_bind(now);
-        qb.push(" AND server_id IN ");
-        push_in_list(&mut qb, filter.ids());
-        qb.push(" GROUP BY server_id ))");
-        Ok(qb.build_query_as().fetch_one(pool).await?)
+        let uptime_24h =
+            super::server_samples::uptime_24h_average(pool, now, filter.map(ServerFilter::ids))
+                .await?;
+        Ok((counts.0, counts.1, counts.2, uptime_24h))
     }
 
     /// 窗口内「按天 × 协议」的原始流量，供协议分布与协议趋势共用。
@@ -24433,6 +24525,269 @@ pub mod overview {
             assert!((snapshot.kpi.uptime_24h - 0.5).abs() < 1e-9);
             assert_eq!(snapshot.kpi.servers_total, 3);
             assert_eq!(snapshot.kpi.servers_online, 1);
+        }
+
+        /// 概览 24h 可用率优先读 5m rollup，且按服务器逐台回退原始表：
+        /// * 有 rollup 的服务器即使原始采样被清掉，数字仍来自 rollup；
+        /// * 缺 rollup 的服务器只回退它自己的原始行，不会拖累/重扫其它服务器；
+        /// * 筛选（单台 / 两台 / 空集）与全站口径一致。
+        #[tokio::test]
+        async fn overview_uptime_reads_rollup_and_falls_back_per_server() {
+            let pool = setup().await;
+            let now = 1_700_000_400_i64;
+            assert_eq!(now % 300, 0, "now 必须与 5 分钟桶对齐");
+            let (a, _) = super::super::servers::create(&pool, "a", "10.0.0.1", "external")
+                .await
+                .unwrap();
+            let (b, _) = super::super::servers::create(&pool, "b", "10.0.0.2", "external")
+                .await
+                .unwrap();
+            for (server_id, offset, online) in [
+                // 窗口起点各一条 + 窗口尾部各一条：rollup 的 MIN(ts) 必须等于
+                // since，否则会被判成「只覆盖部分窗口」而回退原始表。
+                (a.id.as_str(), 86_400_i64, true),
+                (a.id.as_str(), 86_340, false),
+                (a.id.as_str(), 300, true),
+                (a.id.as_str(), 60, false),
+                (b.id.as_str(), 86_400, true),
+                (b.id.as_str(), 86_340, true),
+                (b.id.as_str(), 300, true),
+                (b.id.as_str(), 60, true),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples (server_id, ts, sample_secs, online)
+                     VALUES (?, ?, 60, ?)",
+                )
+                .bind(server_id)
+                .bind(now - offset)
+                .bind(online)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            // rollup 为空：两台都走原始表 → a = 1/2、b = 2/2，平均 0.75。
+            let (_, _, _, raw_uptime) = super::server_counts(&pool, now, None).await.unwrap();
+            assert!((raw_uptime - 0.75).abs() < 1e-9, "{raw_uptime}");
+
+            super::super::server_metrics::rollup_round(&pool, now)
+                .await
+                .unwrap();
+
+            // 删掉 a 的原始行（证明 a 走 rollup），删掉 b 的 5m rollup
+            // （证明 b 逐台回退原始表）。混合路径必须仍是 0.75。
+            sqlx::query("DELETE FROM server_samples WHERE server_id = ?")
+                .bind(&a.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "DELETE FROM server_metric_rollups WHERE server_id = ? AND step_secs = 300",
+            )
+            .bind(&b.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let (total, online, nodes, mixed) =
+                super::server_counts(&pool, now, None).await.unwrap();
+            assert_eq!((total, online, nodes), (2, 0, 0));
+            assert!((mixed - 0.75).abs() < 1e-9, "{mixed}");
+
+            let only_a = ServerFilter::new(vec![a.id.clone()]);
+            let (_, _, _, uptime_a) = super::server_counts(&pool, now, Some(&only_a))
+                .await
+                .unwrap();
+            assert!((uptime_a - 0.5).abs() < 1e-9, "{uptime_a}");
+
+            let only_b = ServerFilter::new(vec![b.id.clone()]);
+            let (_, _, _, uptime_b) = super::server_counts(&pool, now, Some(&only_b))
+                .await
+                .unwrap();
+            assert!((uptime_b - 1.0).abs() < 1e-9, "{uptime_b}");
+
+            let both = ServerFilter::new(vec![a.id.clone(), b.id.clone()]);
+            let (_, _, _, uptime_both) =
+                super::server_counts(&pool, now, Some(&both)).await.unwrap();
+            assert!((uptime_both - 0.75).abs() < 1e-9, "{uptime_both}");
+
+            let (_, _, _, uptime_empty) =
+                super::server_counts(&pool, now, Some(&ServerFilter::default()))
+                    .await
+                    .unwrap();
+            assert_eq!(uptime_empty, 0.0, "筛选到空集不能回落到全站");
+
+            // rollup 只覆盖窗口尾部（MIN(ts) > since）时不能把半窗当 24h：
+            // c 只有当前 5m 桶的在线采样。删掉原始行后，c 必须因回退无数据
+            // 而退出均值；若误用半窗 rollup，均值会从 0.75 变成 0.833。
+            let (c, _) = super::super::servers::create(&pool, "c", "10.0.0.3", "external")
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO server_samples (server_id, ts, sample_secs, online)
+                 VALUES (?, ?, 60, 1)",
+            )
+            .bind(&c.id)
+            .bind(now - 60)
+            .execute(&pool)
+            .await
+            .unwrap();
+            super::super::server_metrics::rollup_round(&pool, now)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM server_samples WHERE server_id = ?")
+                .bind(&c.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let (_, _, _, partial_rollup) = super::server_counts(&pool, now, None).await.unwrap();
+            assert!(
+                (partial_rollup - 0.75).abs() < 1e-9,
+                "部分覆盖的 rollup 必须回退，不能改变均值：{partial_rollup}"
+            );
+        }
+
+        /// 200 台 × 7 天（每台 10080 条 1 分钟采样）的概览 `server_counts`
+        /// 基准：对比旧 SQL（WHERE 7 天、CASE 只算 24h）与新快路径。
+        ///
+        /// 默认 `#[ignore]`，手动运行：
+        ///
+        /// ```text
+        /// PIERWAVE_BENCH_SERVERS=200 cargo test -p pierwave-domain \
+        ///   overview_server_counts_rollup_benchmark_200_servers -- --ignored --nocapture
+        /// ```
+        #[ignore = "manual benchmark; run with --ignored --nocapture"]
+        #[tokio::test]
+        async fn overview_server_counts_rollup_benchmark_200_servers() {
+            use std::time::{Duration, Instant};
+
+            let servers_count: i64 = std::env::var("PIERWAVE_BENCH_SERVERS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(200);
+            let path = std::env::temp_dir().join(format!(
+                "pierwave-overview-counts-bench-{}-{servers_count}.db",
+                std::process::id()
+            ));
+            let url = format!("sqlite://{}?mode=rwc", path.display());
+            let db = Db::connect(&url).await.unwrap();
+            db.migrate().await.unwrap();
+            for index in 0..servers_count {
+                super::super::servers::create(
+                    &db.pool,
+                    &format!("overview-bench-{index:04}"),
+                    &format!(
+                        "10.{}.{}.{}",
+                        index / 65_536,
+                        (index / 256) % 256,
+                        index % 256
+                    ),
+                    "external",
+                )
+                .await
+                .unwrap();
+            }
+
+            // 7 天 × 1440 = 10080 条 / 台；每 13 条离线 1 条，避免 100% / 0%。
+            let now = 1_700_000_400_i64;
+            assert_eq!(now % 300, 0);
+            let since_7d = now - 7 * 86_400;
+            let seed = Instant::now();
+            sqlx::query(
+                "WITH digits(d) AS (
+                     VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)
+                 ),
+                 nums(n) AS (
+                     SELECT d1.d + 10*d2.d + 100*d3.d + 1000*d4.d
+                       FROM digits d1, digits d2, digits d3, digits d4
+                     UNION ALL
+                     SELECT 10000 + d1.d + 10*d2.d + 100*d3.d
+                       FROM digits d1, digits d2, digits d3
+                      WHERE d1.d + 10*d2.d + 100*d3.d < 80
+                 )
+                 INSERT INTO server_samples
+                     (server_id, ts, sample_secs, online)
+                 SELECT s.id, ? + n * 60, 60,
+                        CASE WHEN (n + s.rowid) % 13 = 0 THEN 0 ELSE 1 END
+                   FROM servers s CROSS JOIN nums
+                  WHERE n < 10080",
+            )
+            .bind(since_7d)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+            let seed_dur = seed.elapsed();
+
+            async fn timed<F, T>(future: F) -> (T, Duration)
+            where
+                F: std::future::Future<Output = T>,
+            {
+                let start = Instant::now();
+                let value = future.await;
+                (value, start.elapsed())
+            }
+
+            // 旧 SQL：索引从 7 天前开始扫，24h 只是 CASE 过滤。
+            let old_start = Instant::now();
+            let (old_avg,): (f64,) = sqlx::query_as(
+                "SELECT COALESCE(AVG(u), 0.0) FROM (
+                     SELECT AVG(CASE WHEN ts >= ? THEN online END) AS u
+                       FROM server_samples
+                      WHERE ts >= ? AND ts <= ?
+                      GROUP BY server_id
+                 )",
+            )
+            .bind(now - 86_400)
+            .bind(since_7d)
+            .bind(now)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+            let old_dur = old_start.elapsed();
+
+            // rollup 为空：逐台回退原始表，但窗口已收窄到 24h。
+            let ((_, _, _, raw_avg), raw_dur) =
+                timed(async { super::server_counts(&db.pool, now, None).await.unwrap() }).await;
+
+            let rollup_start = Instant::now();
+            super::super::server_metrics::rollup_round(&db.pool, now)
+                .await
+                .unwrap();
+            let rollup_dur = rollup_start.elapsed();
+
+            let ((_, _, _, rolled_avg), rolled_dur) =
+                timed(async { super::server_counts(&db.pool, now, None).await.unwrap() }).await;
+
+            let samples = servers_count * 10_080;
+            println!(
+                "[overview-counts-bench] servers={servers_count} samples={samples} \
+                 seed={seed_dur:?} rollup_round={rollup_dur:?}"
+            );
+            println!(
+                "[overview-counts-bench] old_sql(7d scan)={old_dur:?} \
+                 raw_fallback(24h)={raw_dur:?} rollup={rolled_dur:?}"
+            );
+            assert!(
+                (old_avg - raw_avg).abs() < 1e-9,
+                "回退路径必须与旧 SQL 一致：{old_avg} vs {raw_avg}"
+            );
+            assert!(
+                (old_avg - rolled_avg).abs() < 1e-9,
+                "rollup 路径必须与旧 SQL 一致：{old_avg} vs {rolled_avg}"
+            );
+            assert!(
+                rolled_dur < Duration::from_millis(100),
+                "200 台 debug 下概览 server_counts 必须 < 100ms：{rolled_dur:?}"
+            );
+            assert!(
+                rolled_dur < old_dur,
+                "rollup 必须快于旧 SQL：old={old_dur:?} rollup={rolled_dur:?}"
+            );
+
+            drop(db);
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+            }
         }
 
         #[tokio::test]

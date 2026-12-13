@@ -72,7 +72,7 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 * 失败 → `attempts + 1`，`next_attempt_at = now + 30s × 2^(attempts-1)`（上限 6 小时），
   **最多 12 次**后 `failed`；按 `backoff_secs` 累加，总重试窗口约 **14.5 小时**
   （30s→60s→…→6h，累计 52 290 秒）。旧的 5 次 / ~7.5 分钟策略已废弃；
-* Telegram 明确 400/403（chat 不存在 / 被拉黑）→ 解绑该用户并 `failed`；
+* Telegram **JSON 响应**明确 `error_code = 400/403`（chat 不存在 / 被拉黑）→ 解绑该用户并 `failed`；curl 超时 / 网络错误 / 5xx 一律重试，不按 stderr 子串猜状态；
 * 未绑定、未知 kind、payload 损坏 → `failed`；
 * 用户关闭了该类偏好 → 不发送，按已处理置 `sent`（入队仍然发生，见下）。
 
@@ -160,7 +160,7 @@ The poll worker long-polls `getUpdates` when the feature is enabled, handles
 only `/start <code>` and `/stop`, and silently ignores everything else. The
 outbox worker runs every 15 seconds: success → `sent`; failure → attempts+1 with
 exponential backoff (30s, 60s, 120s, … capped at 6h, **maximum 12 attempts**,
-a total retry window of ~14.5 hours); Telegram 400/403 → unbind and mark failed.
+a total retry window of ~14.5 hours); only a JSON `error_code` of 400/403 (chat missing or blocked) unbinds and marks the row failed. Curl timeouts, network errors and 5xx responses are retried; status is never inferred from stderr substrings.
 Delivery is asynchronous: the worker only updates its own `notification_outbox`
 row, never the traffic/billing tables and never inside the traffic report's
 `BEGIN IMMEDIATE` transaction, so an enqueue/send/retry failure can never roll

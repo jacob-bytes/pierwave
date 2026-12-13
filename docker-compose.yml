@@ -47,10 +47,15 @@ services:
     environment:
       # 首次启动用它初始化管理员；不设则随机生成并打印在日志里
       PIERWAVE_ADMIN_PASSWORD: ${PIERWAVE_ADMIN_PASSWORD:?请在 .env 里设置 PIERWAVE_ADMIN_PASSWORD}
-      # 反代跑在宿主机上时，容器看到的客户端来源是 Docker 网桥网关，不是 127.0.0.1。
-      # 需要按真实 IP 做登录限流/审计时，在 .env 里设置并取消下一行注释：
+      # 日志级别：release 镜像默认 info；排障时在 .env 里改成 debug。
+      PIERWAVE_LOG: ${PIERWAVE_LOG:-info}
+      # ⚠️ Docker 默认拓扑：所有访客经网桥访问，容器看到的来源都是网桥网关
+      # （通常 172.17.0.1），未设置本变量时登录限流 / 审计 / 公开页限流会按
+      # 同一个 IP 计数。反代跑在宿主机或另一个容器时，把它所在的网段显式填入
+      # .env（下面注释行的 172.16.0.0/12 是 Docker 默认网桥网段的示例）：
       #   PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
-      # PIERWAVE_TRUSTED_PROXIES: ${PIERWAVE_TRUSTED_PROXIES}
+      # 只填真正运行反代的网段；不要填 0.0.0.0/0（等于信任任何 X-Forwarded-For）。
+      # PIERWAVE_TRUSTED_PROXIES: ${PIERWAVE_TRUSTED_PROXIES:-172.16.0.0/12}
     # 主控只用非特权端口 8787，不需要任何 capability。
     cap_drop:
       - ALL

@@ -1,7 +1,15 @@
 import { t } from "@/i18n";
 import { formatByteValue } from "./bytes.ts";
 
-export const BYTES_PER_GB = 1024 ** 3;
+export {
+  BYTES_PER_GB,
+  bytesToGb,
+  bytesToGbInput,
+  gbToBytes,
+  isValidQuotaGbInput,
+  isValidQuotaOverrideGbInput,
+  parseGbInput,
+} from "./quota.ts";
 
 interface FormatBytesOptions {
   /** 空值时的文案，默认「不限」。 */
@@ -24,10 +32,6 @@ export function formatBytes(
   return formatByteValue(value);
 }
 
-export function gbToBytes(gb: number): number {
-  return Math.round(gb * BYTES_PER_GB);
-}
-
 /**
  * 已用 / 总量的一行文字；总量非正数或任一侧缺失时返回 `null`，
  * 页面据此显示「未上报」，而不是把 0 容量算成 0%。
@@ -46,25 +50,6 @@ export function formatBytePair(
     return null;
   }
   return `${formatBytes(used)} / ${formatBytes(total)}`;
-}
-
-export function bytesToGb(bytes: number | null | undefined): number | null {
-  if (bytes === null || bytes === undefined) return null;
-  return bytes / BYTES_PER_GB;
-}
-
-/** 表单里的 GB 初始值；null 渲染空串（=不限）。 */
-export function bytesToGbInput(bytes: number | null | undefined): string {
-  const gb = bytesToGb(bytes);
-  if (gb === null) return "";
-  return Number.isInteger(gb) ? String(gb) : String(Number(gb.toFixed(2)));
-}
-
-/** 空串 → null（不限/沿用），其余转 bytes。调用前应由 zod 校验非负数字。 */
-export function parseGbInput(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return gbToBytes(Number(trimmed));
 }
 
 export function usagePercent(

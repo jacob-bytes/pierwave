@@ -164,18 +164,17 @@ pub fn build_get_me_config(token: &str) -> String {
     format!("url = \"{}\"\n", escape_curl_config(&get_me_url(token)))
 }
 
-/// curl 失败里是否带 400/403。token 已先打码，避免误判。
-pub fn http_status_is_gone(detail: &str) -> bool {
-    [
-        " 400",
-        " 403",
-        "error: 400",
-        "error: 403",
-        "\"error_code\":400",
-        "\"error_code\":403",
-    ]
-    .iter()
-    .any(|needle| detail.contains(needle))
+/// Telegram 响应体是否明确表示 chat 不存在 / 被拉黑。
+///
+/// 只解析 JSON 的 `error_code`（400 / 403），**不再**用 stderr 子串匹配：
+/// `curl: (28) Operation timed out after 40001 milliseconds` 里也含 `" 400"`，
+/// 旧实现会把一次超时误判成 chat 失效并解绑。响应体不是合法 JSON（网络错误、
+/// 空 body）时一律返回 `false`，交给指数退避重试。
+pub fn http_status_is_gone(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("error_code").and_then(Value::as_i64))
+        .is_some_and(|code| matches!(code, 400 | 403))
 }
 
 async fn run_curl(program: &str, token: &str, config: String) -> Result<Vec<u8>, BotError> {
@@ -213,7 +212,7 @@ async fn run_curl(program: &str, token: &str, config: String) -> Result<Vec<u8>,
         return Ok(output.stdout);
     }
     let detail = String::from_utf8_lossy(&output.stderr);
-    // token 在 URL 里，curl 的 stderr 可能原样回显：先打码再进错误 / 日志。
+    // token 在 URL 里，curl 的 stderr / body 可能原样回显：先打码再进错误 / 日志。
     let detail = detail.trim().replace(token, "<redacted>");
     let detail: String = detail.chars().take(300).collect();
     let detail = if detail.is_empty() {
@@ -221,11 +220,23 @@ async fn run_curl(program: &str, token: &str, config: String) -> Result<Vec<u8>,
     } else {
         format!("curl 退出码 {:?}：{detail}", output.status.code())
     };
-    if http_status_is_gone(&detail) {
-        Err(BotError::gone(detail))
-    } else {
-        Err(BotError::retryable(detail))
+
+    // `--fail-with-body` 把 Telegram 的 JSON 错误留在 stdout。只有明确带
+    // `error_code: 400/403` 才解绑；超时 / 网络错误 / 5xx 都走重试。
+    if http_status_is_gone(&output.stdout) {
+        let description = serde_json::from_slice::<Value>(&output.stdout)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or(detail);
+        return Err(BotError::gone(description));
     }
+    Err(BotError::retryable(detail))
 }
 
 impl UserBotTransport for CurlTransport {
@@ -1564,6 +1575,29 @@ mod tests {
                 .any(|arg| arg.contains(TOKEN)),
             "token 不能出现在 argv"
         );
+    }
+
+    /// 400 / 403 必须来自 Telegram JSON 的 `error_code`；curl 超时文本虽然
+    /// 含 `" 400"`，也不能解绑 chat（旧实现的误判来源）。
+    #[test]
+    fn only_json_error_code_400_or_403_is_gone() {
+        assert!(http_status_is_gone(
+            br#"{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}"#
+        ));
+        assert!(http_status_is_gone(
+            br#"{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}"#
+        ));
+        assert!(
+            !http_status_is_gone(
+                b"curl: (28) Operation timed out after 40001 milliseconds with 0 bytes received"
+            ),
+            "超时文本不能当成 chat 失效"
+        );
+        assert!(!http_status_is_gone(
+            br#"{"ok":false,"error_code":401,"description":"Unauthorized"}"#
+        ));
+        assert!(!http_status_is_gone(b""), "空 body 必须重试");
+        assert!(!http_status_is_gone(b"not json"), "非 JSON 必须重试");
     }
 
     #[test]

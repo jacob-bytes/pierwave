@@ -98,6 +98,19 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 该列表会**替换**默认的回环信任；反代在其它内网机器上时改成对应 CIDR。
 反代与主控同机、直接用 systemd 部署（非 Docker）时默认只信回环，无需设置。
 
+> **⚠️ 不设置会怎样**：Docker 默认拓扑下所有访客共享网桥 IP，登录限流、
+> 审计与公开页限流都会落在同一个桶里（不是安全漏洞，但会让限流误伤、日志
+> 无法区分访客）。因此配置为空时，主控启动会打一条 `warn` 提醒设置
+> `PIERWAVE_TRUSTED_PROXIES`；**不会**为了“能用”而默认信任任意网段。
+> 只把真正运行反代的网段写进列表，不要用 `0.0.0.0/0`。
+>
+> **⚠️ What happens if unset**: in the default Docker topology every visitor
+> shares the bridge IP, so login rate limiting, audit and public-status limits
+> all land in one bucket (not a security hole, but limits misfire and logs cannot
+> distinguish visitors). The master logs a warning at startup when the list is
+> empty. It never trusts arbitrary networks by default; add only the reverse
+> proxy CIDR, never `0.0.0.0/0`.
+
 > **English.** `docker compose up -d` publishes port 8787 on **loopback only**
 > (`127.0.0.1`); put nginx or Caddy in front for public access and TLS. The image
 > builds the SPA during `docker build` (Node is not needed at runtime) and runs as
@@ -181,7 +194,8 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `PIERWAVE_ADDR` | `127.0.0.1:8787` | 监听地址；建议只监听回环，由 nginx/caddy 反代 |
-| `PIERWAVE_TRUSTED_PROXIES` | 回环 | 逗号分隔的 IP/CIDR（IPv4/IPv6），只有这些反代地址转发的 `X-Forwarded-For` 会被采信；未设置或解析失败时只信回环。**设置后替换默认值**，本机反代要显式写 `127.0.0.1` / `::1` / Comma-separated IPs/CIDRs (IPv4/IPv6) whose forwarded `X-Forwarded-For` is trusted; defaults to loopback only, and invalid/unset values fall back to loopback. The explicit list **replaces** the default, so include `127.0.0.1` / `::1` if a local proxy is used |
+| `PIERWAVE_LOG` | release `info`；debug `info,pierwave_master=debug,tower_http=debug` | 日志过滤器（`tracing::EnvFilter` 语法）。覆盖 `RUST_LOG`；空值按未设置处理 / Log filter (`tracing::EnvFilter` syntax). Takes precedence over `RUST_LOG`; blank values are treated as unset |
+| `PIERWAVE_TRUSTED_PROXIES` | 回环 | 逗号分隔的 IP/CIDR（IPv4/IPv6），只有这些反代地址转发的 `X-Forwarded-For` 会被采信；未设置或解析失败时只信回环并打一条 warn（Docker 默认网桥下需显式设置，否则访客共享限流桶）。**设置后替换默认值**，本机反代要显式写 `127.0.0.1` / `::1` / Comma-separated IPs/CIDRs (IPv4/IPv6) whose forwarded `X-Forwarded-For` is trusted; defaults to loopback only, and invalid/unset values fall back to loopback with a warning. The explicit list **replaces** the default, so include `127.0.0.1` / `::1` if a local proxy is used. In the default Docker bridge topology every visitor shares the bridge IP, so set it explicitly |
 | `PIERWAVE_DB` | `sqlite://data/pierwave.db?mode=rwc` | 数据库 |
 | `PIERWAVE_WEB_DIR` | `web/dist` | 前端产物（`make web-build` 生成） |
 | `PIERWAVE_SECRET_KEY` | 未设置 | 备份/设置加密的主密钥，base64 的 32 字节；未设置时自动生成 `data/secret.key`（0600）。**必须备份**，丢失后已加密的备份与设置无法解密 / master key for backup and secret encryption; auto-generated as `data/secret.key` when unset. Back it up: losing it makes encrypted data unrecoverable |
@@ -195,8 +209,8 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_HEARTBEAT_TIMEOUT_SECS` | `90` | 心跳超时判定阈值（秒，正整数）：超过该时长没有心跳就把服务器标为离线并发 `server_offline` 告警 / Heartbeat timeout in seconds (positive integer); a server with no heartbeat for longer is marked offline and a `server_offline` alert is sent |
 | `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` | `60` | 公开状态页每 IP 每分钟读取上限（正整数；空串 / `0` / 负数 / 非数字等非法值回落 60 并打一条 warn）/ Per-IP reads per minute for the public status page (positive integer; invalid values such as empty, `0`, negative or non-numeric fall back to 60 with a warning) |
 | `PIERWAVE_SUB_RATE_LIMIT_PER_MIN` | `60` | 订阅入口 `GET /api/v1/sub/{short_code}` 每 IP 每分钟读取上限，用于挡短码枚举；与公开状态页独立计数（正整数，非法值回落 60）/ Per-IP reads per minute for the subscription endpoint, used to slow down short-code enumeration; independent from the public-status bucket (positive integer, invalid values fall back to 60) |
-| `PIERWAVE_BACKUP_MAX_BYTES` | `2147483648`（2 GiB） | 导出 / 异地备份的数据库大小上限，单位字节（正整数）。字节变量优先于历史变量 `PIERWAVE_MAX_BACKUP_MB`；非法值打 warn 并回落默认值。`GET /api/v1/backup/info` 返回实际生效值 / Maximum database size for export and off-site backup, in bytes (positive integer). Takes precedence over the legacy `PIERWAVE_MAX_BACKUP_MB`; invalid values warn and fall back to the default. `GET /api/v1/backup/info` reports the effective value |
-| `PIERWAVE_MAX_BACKUP_MB` | 跟随默认 2 GiB | 兼容旧配置：导出 / 异地备份上限，单位 MB（正整数）；设置了 `PIERWAVE_BACKUP_MAX_BYTES` 时以字节变量为准 / Legacy compatibility: export / off-site backup limit in megabytes (positive integer); ignored when `PIERWAVE_BACKUP_MAX_BYTES` is set |
+| `PIERWAVE_BACKUP_MAX_BYTES` | `2147483648`（2 GiB） | **导出 / 恢复 / 异地备份共用**的数据库大小上限，单位字节（正整数）。字节变量优先于历史变量 `PIERWAVE_MAX_BACKUP_MB`；非法值打 warn 并回落默认值。`GET /api/v1/backup/info` 与恢复超限错误返回同一个实际生效值 / Database size limit shared by **export, restore and off-site backup**, in bytes (positive integer). Takes precedence over the legacy `PIERWAVE_MAX_BACKUP_MB`; invalid values warn and fall back to the default. `GET /api/v1/backup/info` and restore errors report the same effective value |
+| `PIERWAVE_MAX_BACKUP_MB` | 跟随默认 2 GiB | 兼容旧配置：导出 / 恢复 / 异地备份上限，单位 MB（正整数）；设置了 `PIERWAVE_BACKUP_MAX_BYTES` 时以字节变量为准 / Legacy compatibility: export / restore / off-site backup limit in megabytes (positive integer); ignored when `PIERWAVE_BACKUP_MAX_BYTES` is set |
 
 登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。最后一名 active 管理员不参与跨 IP 的账号级锁定（单来源限流不变），细节见 [SESSIONS.md](SESSIONS.md) §9。/ Login thresholds and lock duration are live settings; the last active admin is exempt from the cross-IP account bucket only (per-source limits still apply), see [SESSIONS.md](SESSIONS.md) §9.
 
@@ -581,6 +595,17 @@ sudo systemctl daemon-reload && sudo systemctl restart pierwave-agent
 ## 日志与备份
 
 - 日志走 stdout，交给 systemd/journald 或容器日志驱动；
+- 默认级别：**release 构建为 `info`**，debug 构建为
+  `info,pierwave_master=debug,tower_http=debug`。用 `PIERWAVE_LOG` 或
+  `RUST_LOG` 覆盖，`PIERWAVE_LOG` 优先（例如 `PIERWAVE_LOG=debug` 临时排障）；
+  空值按未设置处理。Dockerfile 与 compose 会显式传入 `PIERWAVE_LOG=info`，
+  不会因为镜像启动把 debug 日志带进生产。
+  / Log level: **`info` in release builds**, and
+  `info,pierwave_master=debug,tower_http=debug` in debug builds. Override it
+  with `PIERWAVE_LOG` or `RUST_LOG` (`PIERWAVE_LOG` wins); blank values are
+  treated as unset. The Dockerfile and compose pass `PIERWAVE_LOG=info`
+  explicitly, so a production container does not start with request-level debug
+  logging.
 - 备份数据库与证书：SQLite 用 WAL，拷之前先 `sqlite3 pierwave.db ".backup"`，不要直接 cp 主库；
 - 证书私钥在库里，备份即包含私钥，注意存放权限；
 - **不要把 `data/secret.key` 打进数据库备份包**：主密钥必须与数据分开保管，否则一份泄漏的
