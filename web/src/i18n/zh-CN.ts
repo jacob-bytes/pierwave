@@ -1117,11 +1117,17 @@ const zhCN = {
       uptime24: "24h 在线率",
       uptimeHint: "7 天 {seven} · {n} 台有采样",
       uptimeHintOne: "7 天 {seven} · {n} 台有采样",
+      /** summary_only 的 24h 汇总没有 7 天可用率，只报采样台数。 */
+      uptimeHintNoWeek: "{n} 台有采样",
       anomalyServers: "异常服务器",
       anomalyHint: "{offline} 台离线过 · {resource} 台资源告警",
       anomalyHintNone: "最近 7 天没有异常",
+      /** 24h 汇总只有异常台数，没有「离线 / 资源」拆分。 */
+      anomalyHintSummary: "24 小时内 {n} 台异常",
+      anomalyHintSummaryNone: "24 小时内没有异常",
       diskMax: "磁盘最高",
       diskHint: "{name} · 当前最高",
+      diskHintNoName: "当前最高",
       diskHintNoData: "还没有磁盘数据",
       mapTitle: "节点分布",
       mapAria: "世界地图：按国家或地区显示节点分布",
@@ -1219,6 +1225,9 @@ const zhCN = {
       anomalyCount: "{n} 条窗口",
       /** 异常窗口只挂前 50 条；完整条数在卡头徽章。 */
       anomalyTruncated: "仅显示前 {shown} 条（共 {total} 条）",
+      /** 服务端分页下异常列表只覆盖已加载的服务器。 */
+      anomalyLoadedOnly:
+        "异常窗口仅统计已加载的 {loaded}/{total} 台，加载更多可补齐",
       resourceAlert: "告警",
       noData: "—",
     },
@@ -5098,6 +5107,8 @@ const zhCN = {
       "hours 必须是 {min}-{max} 的整数（默认 {default}）",
     "query.server_health_bucket_invalid":
       "bucket 必须是 {min}-{max} 之间 {step} 的倍数，且能整除 hours*3600（默认 {default}）",
+    "query.server_health_summary_only_invalid":
+      "summary_only 只接受 true / false / 1 / 0：{value}",
     "event.cleanup_days_invalid": "清理天数必须在 {min}-{max} 天之间，或选择全部",
     "request.no_update_fields": "至少需要提供一个可更新字段",
     "user.not_found": "用户不存在",

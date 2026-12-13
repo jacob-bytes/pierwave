@@ -1148,11 +1148,17 @@ const en = {
       uptime24: "24h uptime",
       uptimeHint: "7d {seven} · {n} sampled",
       uptimeHintOne: "7d {seven} · {n} sampled",
+      /** The 24h summary has no 7-day ratio; report the sampled count only. */
+      uptimeHintNoWeek: "{n} servers sampled",
       anomalyServers: "Servers with anomalies",
       anomalyHint: "{offline} offline · {resource} resource alerts",
       anomalyHintNone: "No anomalies in the last 7 days",
+      /** The 24h summary only carries the abnormal count, not the split. */
+      anomalyHintSummary: "{n} abnormal servers in 24h",
+      anomalyHintSummaryNone: "No abnormal servers in 24h",
       diskMax: "Highest disk usage",
       diskHint: "{name} · highest now",
+      diskHintNoName: "Highest now",
       diskHintNoData: "No disk data yet",
       mapTitle: "Node distribution",
       mapAria: "World map of nodes by country or region",
@@ -1251,6 +1257,9 @@ const en = {
       anomalyCount: "{n} windows",
       /** Anomaly windows render the first 50; the header badge keeps the total. */
       anomalyTruncated: "Showing the first {shown} of {total} windows",
+      /** With server-side paging the anomaly list covers loaded servers only. */
+      anomalyLoadedOnly:
+        "Anomaly windows cover only the {loaded} of {total} loaded servers; load more to complete",
       resourceAlert: "Alert",
       noData: "—",
     },
@@ -5351,6 +5360,8 @@ const en = {
       "hours must be an integer between {min} and {max} (default {default})",
     "query.server_health_bucket_invalid":
       "bucket must be a multiple of {step} between {min} and {max} that divides hours*3600 (default {default})",
+    "query.server_health_summary_only_invalid":
+      "summary_only accepts only true / false / 1 / 0: {value}",
     "event.cleanup_days_invalid": "Cleanup days must be between {min} and {max}, or choose all",
     "request.no_update_fields": "Provide at least one field to update",
     "user.not_found": "User not found",

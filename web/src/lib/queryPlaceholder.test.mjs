@@ -90,7 +90,7 @@ test("skeletons only show before the first payload, not on refetch", () => {
   ]) {
     assert.match(
       source,
-      /query\.isPending\s*&&\s*query\.data\s*===\s*undefined/,
+      /(?:summaryQuery|query)\.isPending\s*&&\s*(?:summaryQuery|query)\.data\s*===\s*undefined/,
       `${name} skeleton must require data === undefined`,
     );
     assert.doesNotMatch(

@@ -2566,7 +2566,11 @@ export interface OverviewData {
 
 /*
  * 服务器状态视图契约：
- * `GET /api/v1/overview/server-health?hours=168&bucket=3600`。
+ * `GET /api/v1/overview/server-health?hours=168&bucket=3600[&summary_only=1]`。
+ *
+ * `summary_only=1` 时 `servers` 恒为 `[]`（不跑 buckets），`summary` /
+ * `scope` 仍按全部筛选 id 计算；前端用它的 `summary` 当全量 KPI，桶按页用
+ * 普通请求取。旧主控忽略该参数时返回非空 `servers`，视为降级信号。
  *
  * 字段全部按可选处理：旧主控 / 半成品接口可能缺 summary、current 或
  * 某台服务器的 buckets；页面在 `lib/serverHealth.ts` 里统一归一化，
@@ -3566,12 +3570,17 @@ export const api = {
      * `summary` 里给出筛选后的 KPI；旧主控会忽略该参数（前端容忍）。
      * 全选时调用方必须传空数组，避免 200+ 台的超长 URL 与 400。
      *
+     * `summaryOnly = true` 时附加 `summary_only=1`：后端只跑 24h 汇总并返回
+     * `servers: []`（没有 buckets），`summary` / `scope` 仍按全部筛选 id 计算。
+     * 旧主控忽略该参数、照常返回全量桶；调用方必须能识别并回退。
+     *
      * 旧主控没有该接口（404），查询层会把它转成「需要新版本主控」。
      */
     serverHealth: (
       hours: number,
       bucket: number,
       serverIds: readonly string[] = [],
+      summaryOnly = false,
     ) => {
       const params = new URLSearchParams({
         hours: String(hours),
@@ -3579,6 +3588,9 @@ export const api = {
       });
       const ids = serverIds.map((id) => id.trim()).filter(Boolean);
       if (ids.length > 0) params.set("server_ids", ids.join(","));
+      // `summary_only=1`：只要 24h 汇总（servers 恒为 []），KPI 用；
+      // 旧主控忽略该参数并返回全量桶，调用方据此降级（见 ServerHealthView）。
+      if (summaryOnly) params.set("summary_only", "1");
       return request<OverviewServerHealthResponse>(
         `/api/v1/overview/server-health?${params.toString()}`,
       );

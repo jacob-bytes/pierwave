@@ -1909,9 +1909,9 @@ mod tests {
         state.overview_traffic.put(7, None, Default::default());
         state
             .server_health
-            .put(24, 3600, None, json!({ "generated_at": 1 }));
+            .put(24, 3600, false, None, json!({ "generated_at": 1 }));
         assert!(state.overview_traffic.get(7, None).is_some());
-        assert!(state.server_health.get(24, 3600, None).is_some());
+        assert!(state.server_health.get(24, 3600, false, None).is_some());
 
         let (status, _, response) = request(
             &app,
@@ -1933,7 +1933,7 @@ mod tests {
             "恢复后概览缓存必须清空"
         );
         assert!(
-            state.server_health.get(24, 3600, None).is_none(),
+            state.server_health.get(24, 3600, false, None).is_none(),
             "恢复后服务器态势缓存必须清空"
         );
     }

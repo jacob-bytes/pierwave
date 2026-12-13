@@ -1044,6 +1044,96 @@ export function normalizeServerHealth(
     : { status: "ok", snapshot };
 }
 
+/**
+ * 全量 KPI：来自 `summary_only=1` 的 24h 汇总（没有 buckets）。
+ *
+ * 三个核心数字（24h 在线率 / 异常台数 / 最坏磁盘）一定是全量筛选口径；
+ * `uptime7d` / `serversWithoutSamples` / `offlineServers` / `resourceServers` /
+ * `maxDiskServer` 是旧版前端从 buckets 派生的字段，24h 汇总契约里没有：
+ * - 旧主控（返回非空 `servers`）走旧路径，这些字段仍然完整；
+ * - 新主控的 summary-only 响应里它们是 `null`，UI 必须换成不依赖明细的
+ *   文案，不能把 `null` 当成 0 / “没有异常”。
+ */
+export interface ServerHealthKpi {
+  window: ServerHealthWindow;
+  uptime24h: number | null;
+  uptime7d: number | null;
+  anomalyServers: number;
+  diskMax: number | null;
+  maxDiskServer: string | null;
+  /** 筛选范围内没有采样的台数；汇总未提供时为 null（未知）。 */
+  serversWithoutSamples: number | null;
+  /** 24h 汇总里的离线 / 资源异常拆分；汇总未提供时为 null（未知）。 */
+  offlineServers: number | null;
+  resourceServers: number | null;
+}
+
+/**
+ * 是否为「只要汇总」的响应：`servers` 为空（或按契约省略）且有 `summary`。
+ *
+ * 旧主控忽略 `summary_only` 时会返回非空 `servers`，据此降级；
+ * 空库的普通响应也满足这个判断，但此时两张表都没有数据，走空态即可。
+ */
+export function isSummaryOnlyServerHealth(raw: unknown): boolean {
+  if (!isRecord(raw) || !isRecord(raw.summary)) return false;
+  const servers = raw.servers;
+  return servers === undefined || (Array.isArray(servers) && servers.length === 0);
+}
+
+/**
+ * 归一化 `summary_only=1` 的响应为全量 KPI。
+ *
+ * 顶层 / `summary` 缺失（旧主控或半成品接口）返回 null，由页面显示
+ * 「需要新版本主控」；字段缺失按 `null` 处理，不伪造成 0。
+ */
+export function normalizeServerHealthKpi(
+  raw: unknown,
+): ServerHealthKpi | null {
+  if (!isRecord(raw) || !isRecord(raw.summary)) return null;
+  const rawWindow = isRecord(raw.window) ? raw.window : {};
+  const hours =
+    finiteInt(firstField(raw, ["hours"])) ??
+    finiteInt(firstField(rawWindow, ["hours"])) ??
+    168;
+  const bucketSecs =
+    finiteInt(firstField(raw, ["bucket", "bucket_secs", "bucketSecs"])) ??
+    finiteInt(firstField(rawWindow, ["bucket", "bucket_secs", "bucketSecs"])) ??
+    3600;
+  const generatedAt =
+    unixSeconds(firstField(raw, ["generated_at", "generatedAt"])) ??
+    unixSeconds(firstField(rawWindow, ["generated_at", "generatedAt"]));
+  const rawSummary = raw.summary;
+  const name = firstField(rawSummary, ["max_disk_server", "maxDiskServer"]);
+
+  return {
+    window: { hours, bucketSecs, generatedAt },
+    uptime24h: ratio(
+      firstField(rawSummary, ["online_ratio_24h", "uptime_24h", "uptime24h"]),
+    ),
+    uptime7d: ratio(firstField(rawSummary, ["uptime_7d", "uptime7d"])),
+    anomalyServers:
+      summaryInt(rawSummary, [
+        "abnormal_servers",
+        "anomaly_servers",
+        "anomalyServers",
+      ]) ?? 0,
+    diskMax: ratio(
+      firstField(rawSummary, ["worst_disk_ratio", "disk_max", "diskMax"]),
+    ),
+    maxDiskServer:
+      typeof name === "string" && name.trim() !== "" ? name.trim() : null,
+    serversWithoutSamples: summaryInt(rawSummary, [
+      "servers_without_samples",
+      "serversWithoutSamples",
+    ]),
+    offlineServers: summaryInt(rawSummary, ["offline_servers", "offlineServers"]),
+    resourceServers: summaryInt(rawSummary, [
+      "resource_servers",
+      "resourceServers",
+    ]),
+  };
+}
+
 /** 单台服务器某个资源指标的当前值：优先 current，缺失时回落到最后一个桶。 */
 export function currentResourceValue(
   server: ServerHealthServer,

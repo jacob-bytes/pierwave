@@ -243,17 +243,24 @@ export const queryKeys = {
    */
   overview: (days: number, serverIds: readonly string[] = []) =>
     ["overview", days, [...serverIds].sort().join(",")] as const,
-  /** 服务器状态视图：窗口小时数、桶宽与筛选集合进 key。 */
+  /**
+   * 服务器状态视图：窗口小时数、桶宽、筛选集合与 `summary_only` 进 key。
+   *
+   * `summary_only` 必须进 key：同一个筛选集合的「全量桶」与「只要汇总」是
+   * 两份响应，共用一个 key 会互相覆盖（KPI 拿到 buckets，或热力图拿到空 servers）。
+   */
   serverHealth: (
     hours: number,
     bucket: number,
     serverIds: readonly string[] = [],
+    summaryOnly = false,
   ) =>
     [
       "overview",
       "server-health",
       hours,
       bucket,
+      summaryOnly ? "summary" : "full",
       [...serverIds].sort().join(","),
     ] as const,
   /** 链路时延视图：窗口小时数、桶宽与筛选集合进 key。 */
@@ -592,6 +599,36 @@ export function useServerHealth(
     retry: false,
     staleTime: 60_000,
     // 切换筛选 / 时窗时保留上一份快照，避免整块视图退回骨架态。
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * 服务器状态视图的 **24h 汇总**：`summary_only=1`，不带 buckets。
+ *
+ * `serverIds` 是**全部**筛选 id（不能用当前页）：KPI 要的是全量口径。
+ * 响应里 `servers` 恒为 `[]`；旧主控忽略该参数、返回非空 `servers`，
+ * 调用方据此降级为旧的「一次取全量、前端切片」路径。
+ */
+export function useServerHealthSummary(
+  hours = 168,
+  bucket = 3600,
+  serverIds: readonly string[] = [],
+  enabled = true,
+) {
+  return useQuery<OverviewServerHealthResponse | null>({
+    queryKey: queryKeys.serverHealth(hours, bucket, serverIds, true),
+    queryFn: async () => {
+      try {
+        return await api.overview.serverHealth(hours, bucket, serverIds, true);
+      } catch (error) {
+        if (isServerHealthUnsupported(error)) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && hours > 0,
+    retry: false,
+    staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
 }

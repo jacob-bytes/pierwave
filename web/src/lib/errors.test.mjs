@@ -402,6 +402,7 @@ test("新汇率 / server-health 错误码在中英词典里都有", () => {
     "settings.fx_rates_invalid",
     "query.server_health_hours_invalid",
     "query.server_health_bucket_invalid",
+    "query.server_health_summary_only_invalid",
   ];
   for (const locale of ["zh-CN", "en"]) {
     withLocale(locale, () => {

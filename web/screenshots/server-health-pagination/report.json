@@ -1,15 +1,18 @@
 {
-  "base": "http://127.0.0.1:49764",
-  "dist": "../../../../var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/pierwave-server-health-page-dFGLqF",
-  "generatedAt": "2026-12-13T06:29:04.953Z",
+  "base": "http://127.0.0.1:53828",
+  "dist": "../../../../var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/pierwave-server-health-page-DvtoEb",
+  "generatedAt": "2026-12-13T07:14:06.457Z",
   "screenshots": [
     "server-health-260-first-1440-dark.png",
+    "server-health-summary-1440-dark.png",
     "server-health-260-first-1440-dark-card.png",
     "server-health-260-first-1440-dark-resource.png",
     "server-health-260-load-more-1440-dark.png",
     "server-health-mode-reset-1440-dark.png",
     "server-health-filter-reset-1440-dark.png",
+    "server-health-summary-filtered-1440-dark.png",
     "server-health-filter-reset-1440-dark-card.png",
+    "server-health-old-backend-1440-dark.png",
     "server-health-260-first-1440-light.png",
     "server-health-260-first-1440-light-card.png",
     "server-health-260-first-390-dark.png",
@@ -33,7 +36,7 @@
     {
       "name": "首屏分页文案是「已加载 25 / 260 台」",
       "ok": true,
-      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+      "detail": "{\"shown\":25,\"total\":260,\"loading\":\"false\",\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
     },
     {
       "name": "首屏有加载更多按钮",
@@ -51,6 +54,36 @@
       "detail": "first=4200 full=43680"
     },
     {
+      "name": "KPI 请求带 summary_only=1 且不带 server_ids（未筛选 = 全量）",
+      "ok": true,
+      "detail": "{\"hours\":\"168\",\"bucket\":\"3600\",\"summary_only\":\"1\"}"
+    },
+    {
+      "name": "首屏桶请求只带当前页 25 个 server_ids",
+      "ok": true,
+      "detail": "ids=25"
+    },
+    {
+      "name": "summary_only 响应没有 buckets（servers 为空）",
+      "ok": true,
+      "detail": "summary=240B page=432740B"
+    },
+    {
+      "name": "首屏 payload（summary + 首页）约为全量的 1/10",
+      "ok": true,
+      "detail": "first=432980B full=4507830B ratio=1/10.41"
+    },
+    {
+      "name": "KPI 显示全量 260 台有采样",
+      "ok": true,
+      "detail": "24h 在线率\n\n99.9%\n\n260 台有采样\n\n异常服务器\n\n3\n\n24 小时内 3 台异常\n\n磁盘最高\n\n50.0%\n\n当前最高"
+    },
+    {
+      "name": "异常窗口注明只统计已加载的 25/260 台",
+      "ok": true,
+      "detail": "异常窗口仅统计已加载的 25/260 台，加载更多可补齐"
+    },
+    {
       "name": "加载更多后 50 行",
       "ok": true,
       "detail": "rows=50"
@@ -63,7 +96,17 @@
     {
       "name": "加载更多后文案更新为 50 / 260",
       "ok": true,
-      "detail": "{\"shown\":50,\"total\":260,\"countText\":\"已加载 50 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+      "detail": "{\"shown\":50,\"total\":260,\"loading\":\"false\",\"countText\":\"已加载 50 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "加载更多请求累计 50 个 server_ids",
+      "ok": true,
+      "detail": "ids=50"
+    },
+    {
+      "name": "加载更多响应比首页大（多了 25 台的桶）",
+      "ok": true,
+      "detail": "first=432740B second=865849B"
     },
     {
       "name": "切换模式后回到 25 行",
@@ -78,7 +121,7 @@
     {
       "name": "全量 DOM 明显高于首屏（首屏 < 1/4）",
       "ok": true,
-      "detail": "first=5269 full=45689"
+      "detail": "first=5270 full=47024"
     },
     {
       "name": "筛选变化后回到 25 行",
@@ -88,7 +131,7 @@
     {
       "name": "筛选后的总数是 250 台",
       "ok": true,
-      "detail": "{\"shown\":25,\"total\":250,\"countText\":\"已加载 25 / 250 台\",\"loadMore\":true,\"allLoaded\":false}"
+      "detail": "{\"shown\":25,\"total\":250,\"loading\":\"false\",\"countText\":\"已加载 25 / 250 台\",\"loadMore\":true,\"allLoaded\":false}"
     },
     {
       "name": "KPI 仍显示筛选后的全量采样台数（250 台）",
@@ -96,7 +139,52 @@
       "detail": "KPI 没有显示筛选后的全量 250 台"
     },
     {
+      "name": "筛选后 summary_only 请求带全部 250 个 id",
+      "ok": true,
+      "detail": "ids=250"
+    },
+    {
+      "name": "筛选后桶请求仍只带 25 个 id",
+      "ok": true,
+      "detail": "ids=25"
+    },
+    {
       "name": "分页后无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "旧主控：summary 请求仍被发出，但响应是全量桶（降级信号）",
+      "ok": true,
+      "detail": "summary=4507830B full=4507830B"
+    },
+    {
+      "name": "旧主控降级：仍只挂首屏 25 行（本地切片，不白屏）",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "旧主控降级：KPI 仍是全量 260 台",
+      "ok": true,
+      "detail": "旧后端降级后 KPI 丢了口径"
+    },
+    {
+      "name": "旧主控降级：分页总数仍是 260",
+      "ok": true,
+      "detail": "{\"shown\":25,\"total\":260,\"loading\":\"false\",\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "旧主控降级：加载更多本地追加到 50 行",
+      "ok": true,
+      "detail": "rows=50"
+    },
+    {
+      "name": "旧主控降级：异常列表覆盖全量，不显示已加载范围提示",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "旧主控降级：无控制台错误",
       "ok": true,
       "detail": ""
     },
@@ -123,7 +211,7 @@
     {
       "name": "390 dark 分页文案可见",
       "ok": true,
-      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+      "detail": "{\"shown\":25,\"total\":260,\"loading\":\"false\",\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
     },
     {
       "name": "390 dark 加载更多后 50 行",
@@ -133,7 +221,7 @@
     {
       "name": "390 dark 加载更多后仍无横向溢出",
       "ok": true,
-      "detail": "scrollWidth=390"
+      "detail": "scrollWidth=390 viewport=390"
     },
     {
       "name": "390 dark 无控制台错误",
@@ -153,7 +241,7 @@
     {
       "name": "390 light 分页文案可见",
       "ok": true,
-      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+      "detail": "{\"shown\":25,\"total\":260,\"loading\":\"false\",\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
     },
     {
       "name": "390 light 加载更多后 50 行",
@@ -163,7 +251,7 @@
     {
       "name": "390 light 加载更多后仍无横向溢出",
       "ok": true,
-      "detail": "scrollWidth=390"
+      "detail": "scrollWidth=390 viewport=390"
     },
     {
       "name": "390 light 无控制台错误",
@@ -172,42 +260,56 @@
     }
   ],
   "metrics": {
+    "fixtures": {
+      "servers": 260,
+      "hours": 168,
+      "pageSize": 25,
+      "fullBytes": 4507830
+    },
     "first-1440-dark": {
       "rows": 25,
       "cells": 4200,
-      "domNodes": 5269,
+      "domNodes": 5270,
       "shown": 25,
       "total": 260,
       "countText": "已加载 25 / 260 台",
       "resourceLegend": 25
     },
+    "payload": {
+      "fullBytes": 4507830,
+      "summaryBytes": 240,
+      "firstPageBytes": 432740,
+      "firstScreenBytes": 432980,
+      "ratio": 10.41,
+      "loadMoreBytes": 865849
+    },
     "load-more-1440-dark": {
       "rows": 50,
       "cells": 8400,
-      "domNodes": 9569,
+      "domNodes": 9645,
       "shown": 50,
       "total": 260,
       "countText": "已加载 50 / 260 台",
-      "resourceLegend": 25
+      "resourceLegend": 50
     },
     "all-loaded-1440-dark": {
       "rows": 260,
       "cells": 43680,
-      "domNodes": 45689,
+      "domNodes": 47024,
       "shown": 260,
       "total": 260,
       "countText": "已加载 260 / 260 台",
-      "resourceLegend": 25
+      "resourceLegend": 260
     },
     "domReduction": {
-      "firstDomNodes": 5269,
-      "fullDomNodes": 45689,
-      "ratio": 8.67
+      "firstDomNodes": 5270,
+      "fullDomNodes": 47024,
+      "ratio": 8.92
     },
     "filter-reset-1440-dark": {
       "rows": 25,
       "cells": 4200,
-      "domNodes": 5269,
+      "domNodes": 5270,
       "shown": 25,
       "total": 250,
       "countText": "已加载 25 / 250 台",
@@ -216,7 +318,7 @@
     "first-390-dark": {
       "rows": 25,
       "cells": 4200,
-      "domNodes": 5269,
+      "domNodes": 5270,
       "shown": 25,
       "total": 260,
       "countText": "已加载 25 / 260 台",
@@ -225,7 +327,7 @@
     "first-390-light": {
       "rows": 25,
       "cells": 4200,
-      "domNodes": 5269,
+      "domNodes": 5270,
       "shown": 25,
       "total": 260,
       "countText": "已加载 25 / 260 台",

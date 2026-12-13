@@ -684,10 +684,16 @@ test("F2：server-health 走后端筛选与后端 summary", () => {
     ["queryKeys.serverHealth(hours, bucket, serverIds)"],
     "queries.ts",
   );
+  // F2（服务端分页）：KPI 用 summary_only + 全量筛选 id，桶用当前页 id；
+  // 旧主控忽略 summary_only 时回落到旧的全量快照路径。
   assertIncludes(
     server,
     [
-      "scoped ? selectedIds : []",
+      "filtered ? scopeIds : []",
+      "useServerHealthSummary",
+      "pageIds",
+      "isSummaryOnlyServerHealth",
+      "normalizeServerHealthKpi",
       "snapshot.approximateUptime",
       "overview.serverHealth.legendApproximate",
       "overview.serverHealth.legendApproximateHint",

@@ -132,7 +132,8 @@ successful fetch, so there is only one rule to reason about.
 ### 接口 / Endpoint
 
 `GET /api/v1/overview/server-health?hours=168&bucket=3600&server_ids=<uuid>,<uuid>`
-（`require_admin`）：
+（`require_admin`）。追加 `summary_only=1` 时只返回 24h 汇总（`servers: []`），
+用于概览首屏的全量 KPI：
 
 ```json
 {
@@ -172,6 +173,7 @@ successful fetch, so there is only one rule to reason about.
 | `hours` | `24` | 1..=168（采样只保留 7 天） |
 | `bucket` | `3600` | `300..=86400`，且必须是 300 的倍数、能整除 `hours*3600` |
 | `server_ids` | 全部 | 逗号分隔或重复参数；UUID；去重后最多 200 个 |
+| `summary_only` | `0` | `1` / `true`：只跑 24h 汇总、不跑 buckets；`0` / `false`：默认全量桶 |
 
 `server_ids` 与 `/api/v1/overview` **完全同语义**：
 
@@ -185,7 +187,59 @@ successful fetch, so there is only one rule to reason about.
   `scope.filtered` 表示请求是否带了参数（空数组也算 `true`）。
 
 非法参数统一 400：`query.server_health_hours_invalid` /
-`query.server_health_bucket_invalid`。非管理员 403，未登录 401。
+`query.server_health_bucket_invalid` / `query.server_health_summary_only_invalid`。
+非管理员 403，未登录 401。
+
+### `summary_only=1`：全量 KPI 与按页取桶 / summary KPI and paged buckets
+
+概览的「资源状态」首屏改成两个请求：
+
+1. `summary_only=1` + **全部**筛选 id → 只要 24h 汇总。响应形状不变，但
+   `servers` 恒为 `[]`（不是省略：调用方据此识别汇总响应），
+   `summary` / `scope` / `warnings` 仍按**全部**筛选 id 计算；
+2. 普通请求 + **当前页** id（25 台/页，「加载更多」累计）→ 热力图 / 当前资源。
+
+```json
+// GET /api/v1/overview/server-health?hours=168&bucket=3600&summary_only=1
+{
+  "generated_at": 1763700000,
+  "hours": 168,
+  "bucket": 3600,
+  "summary": { "online_ratio_24h": 0.964, "abnormal_servers": 3, "worst_disk_ratio": 0.91 },
+  "servers": [],
+  "scope": { "server_ids": [], "servers_matched": 0, "filtered": false },
+  "warnings": { "unknown_ids": [] }
+}
+```
+
+- 只跑 `health_summary_filtered`（24h 汇总）这一条查询：不跑桶查询、不读
+  `servers` 表；`servers` 是空数组而不是省略，保证响应结构稳定；
+- 默认（不带参数）行为逐字节不变；`summary_only=0` / `false` 与默认等价；
+  显式空串或其它值 400；
+- 缓存 key 增加 `summary_only`（见下），否则「只要汇总」会命中带全量桶的
+  旧响应；
+- **前端降级**：旧主控忽略该参数、照常返回非空 `servers`；前端把这份响应
+  当作旧版全量快照，回退到「一次取全量、本地切片」的旧路径，KPI / 热力图 /
+  异常列表行为不变（payload 仍是全量，这是旧主控的固有代价）。
+
+> 24h 汇总契约只有 `online_ratio_24h` / `abnormal_servers` / `worst_disk_ratio`。
+> 旧版前端从 buckets 派生的 7 天可用率、异常拆分、最大磁盘服务器名在
+> summary-only 响应里没有来源，UI 改用不依赖明细的文案；KPI 提示里的采样台数
+> 按筛选范围内的服务器数计（汇总没有「无采样台数」字段）。旧主控降级路径仍按
+> buckets 精确计算并显示原来的完整提示。这是「只跑 24h 汇总」的边界，不是
+> 数据缺失。
+
+English: the overview “server status” first screen issues two requests — a
+`summary_only=1` call with **all** filtered ids for the full-scope 24 h summary
+(`servers` is always `[]`, never omitted), and a normal call with the **current
+page** of ids (25 per page, cumulative on “load more”) for the heatmap and
+current-resources chart. The default response is unchanged byte for byte;
+`summary_only=0` / `false` equals the default, other values are 400. The cache
+key includes the flag. When an old master ignores the parameter and returns a
+non-empty `servers` array, the client treats it as the legacy full snapshot and
+falls back to client-side slicing (full payload, as before). The 24 h summary
+contract has no 7-day ratio / anomaly split / max-disk server name (those were
+derived from buckets), so the new UI uses breakdown-free copy for those hints.
 
 ### 聚合口径 / Semantics
 
@@ -275,11 +329,14 @@ GROUP BY server_id, (ts / ?) * ?;
 
 ### 缓存 / Cache
 
-结果缓存 **30 秒**，key = `(hours, bucket, 规范化后的请求 server_ids)`：
+结果缓存 **30 秒**，key = `(hours, bucket, summary_only, 规范化后的请求 server_ids)`：
 `None`（不筛选）与 `Some(vec![])`（筛选到空集）是不同 key；id 已排序去重，
 参数顺序/重复写法命中同一条。未知 id 也进 key —— `scope` 与
 `warnings.unknown_ids` 跟 body 一起缓存，只按命中 id 做 key 会让
 「已知 A + 未知 B」复用「只有 A」的响应、吞掉 B 的警告。
+
+`summary_only` 进 key：「只要汇总」与「全量桶」是两份完全不同的 body，
+共用一个 key 会让 KPI 拿到 buckets、或热力图拿到空 `servers`。
 
 理由：采样本身 1 分钟才写一行，30 秒不会让页面明显滞后，却能把多个管理员
 同时刷新时的 7 天窗口聚合压成一次。缓存是 TTL 语义、不做写穿透；
@@ -302,9 +359,12 @@ collapsing concurrent admin refreshes into one window aggregation.
 - 不做跨服务器的同小时总负载曲线（本接口只给每台服务器的桶）；
 - 不新增采样表或迁移；7 天保留期由现有采样任务维护；
 - 只能按具体服务器 id 筛（与概览一致），不支持按分组 / 国家 / 在线状态筛；
-- 不改 `web/`（筛选控件与按桶加权的展示由另一条 lane 负责），不改
-  `crates/proto`、`crates/agent`，没有新增迁移。
+- `summary_only` 只返回 24h 汇总，不额外跑 7 天窗口查询；7 天可用率 / 异常拆分
+  / 最大磁盘服务器名因此不在 summary-only 响应里；
+- 不改 `crates/proto`、`crates/agent`，没有新增迁移。
 
 English: no multi-path/multi-chain merge, no cross-server aggregate load curve,
-no new sampling table or migration, filtering only by concrete server ids (same
-as the overview), and no `web/`, `proto` or `agent` changes.
+no new sampling table or migration, and no `proto` / `agent` changes.
+`summary_only` runs the 24 h summary only (no 7-day window query), so the 7-day
+ratio, anomaly breakdown and max-disk server name are absent from that
+response.

@@ -271,6 +271,7 @@ messages; clients do not need to parse the text.
 | `query.chain_health_hours_invalid` | hours 必须是 1-168 的整数（默认 24） | hours must be an integer between 1 and 168 (default 24) | min, max, default |
 | `query.chain_health_bucket_invalid` | bucket 必须是 300-86400 之间 300 的倍数，且能整除 hours*3600（默认 900） | bucket must be a multiple of 300 between 300 and 86400 that divides hours*3600 (default 900) | min, max, step, default |
 | `query.chain_templates_hours_invalid` | hours 只能是 24 或 168（默认 24） | hours must be 24 or 168 (default 24) | allowed, default |
+| `query.server_health_summary_only_invalid` | summary_only 只接受 true / false / 1 / 0 | summary_only accepts only true / false / 1 / 0 | value, allowed |
 
 `query.chain_health_*` 来自 `/api/v1/overview/chain-health`（口径见
 [CHAIN-HEALTH.md](CHAIN-HEALTH.md)）；`query.chain_templates_hours_invalid` 来自

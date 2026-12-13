@@ -379,8 +379,9 @@ fn overview_cache_ttl_from_env() -> Duration {
 ///
 /// 采样本身 1 分钟才写一行，30 秒缓存不会让页面明显滞后，却能把「多个管理员
 /// 同时刷新」从 N 次 7 天窗口聚合压成 1 次。key 是
-/// `(hours, bucket, (命中的 id, 未知的 id))`：不同窗口 / 桶宽 / 筛选集合的
-/// 结果不能互相复用。
+/// `(hours, bucket, summary_only, (命中的 id, 未知的 id))`：不同窗口 / 桶宽 /
+/// 是否只要汇总 / 筛选集合的结果不能互相复用。`summary_only` 必须进 key：
+/// 同一个筛选集合的「全量桶」与「只要 24h 汇总」是两份完全不同的 body。
 ///
 /// 命中的与未知的分开存（见 [`ScopeCacheKey`]）：`warnings.unknown_ids` 与
 /// `scope` 一起缓存在 body 里，合并成一个集合会让「X 未知」与「X 存在」共用
@@ -402,7 +403,7 @@ const SERVER_HEALTH_CACHE_MAX_ENTRIES: usize = 64;
 /// 也是不同 key。
 pub type ScopeCacheKey = (Vec<String>, Vec<String>);
 
-type ServerHealthKey = (i64, i64, Option<ScopeCacheKey>);
+type ServerHealthKey = (i64, i64, bool, Option<ScopeCacheKey>);
 type ServerHealthEntry = (Instant, Value);
 
 #[derive(Debug, Default)]
@@ -436,10 +437,16 @@ impl ServerHealthCache {
         }
     }
 
-    /// 命中返回整份响应；`hours` / `bucket` / 筛选 key 任一不同都是不同的
-    /// key。`None` = 不筛选，`Some(([], []))` = 筛选到空集。
-    pub fn get(&self, hours: i64, bucket: i64, scope: Option<&ScopeCacheKey>) -> Option<Value> {
-        let key = (hours, bucket, scope.cloned());
+    /// 命中返回整份响应；`hours` / `bucket` / `summary_only` / 筛选 key 任一
+    /// 不同都是不同的 key。`None` = 不筛选，`Some(([], []))` = 筛选到空集。
+    pub fn get(
+        &self,
+        hours: i64,
+        bucket: i64,
+        summary_only: bool,
+        scope: Option<&ScopeCacheKey>,
+    ) -> Option<Value> {
+        let key = (hours, bucket, summary_only, scope.cloned());
         let guard = self
             .inner
             .lock()
@@ -460,11 +467,18 @@ impl ServerHealthCache {
     ///
     /// 筛选组合可能很多（每台服务器一种），超过上限时先清过期条目，仍超就
     /// 淘汰最早写入的一条：30 秒 TTL 下不值得引入 LRU。
-    pub fn put(&self, hours: i64, bucket: i64, scope: Option<&ScopeCacheKey>, value: Value) {
+    pub fn put(
+        &self,
+        hours: i64,
+        bucket: i64,
+        summary_only: bool,
+        scope: Option<&ScopeCacheKey>,
+        value: Value,
+    ) {
         if self.ttl.is_zero() {
             return;
         }
-        let key = (hours, bucket, scope.cloned());
+        let key = (hours, bucket, summary_only, scope.cloned());
         let mut guard = self
             .inner
             .lock()

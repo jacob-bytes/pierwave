@@ -381,8 +381,12 @@ struct ServerHealthResponse {
 /// * `server_ids` 与 `/api/v1/overview` 同语义：不传 = 全部；空数组 = 空结果；
 ///   未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400；上限 200（去重后）。
 ///   `summary` / `servers` 都按筛选后的集合重算。
-/// * 结果缓存 30 秒（key = `(hours, bucket, 规范化后的请求 server_ids)`），
-///   避免多管理员/多筛选组合刷新时重复扫 7 天采样。
+/// * `summary_only=1`（也接受 `true`）：只跑 24h 汇总查询，不跑 buckets；
+///   响应形状不变，但 `servers` 恒为 `[]`，`summary` / `scope` 仍按**全部**
+///   筛选 id 计算。KPI 首屏用它，桶按页用普通请求取。
+/// * 结果缓存 30 秒（key = `(hours, bucket, summary_only, 规范化后的请求
+///   server_ids)`），避免多管理员/多筛选组合刷新时重复扫 7 天采样；
+///   `summary_only` 必须进 key，否则「只要汇总」会命中带全量桶的旧响应。
 pub async fn server_health(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -391,30 +395,40 @@ pub async fn server_health(
     user.require_admin()?;
     let hours = parse_health_hours(last_query_value(&params, "hours"))?;
     let bucket = parse_health_bucket(last_query_value(&params, "bucket"), hours)?;
+    let summary_only = parse_summary_only(last_query_value(&params, "summary_only"))?;
     let requested = parse_server_ids(&query_values(&params, "server_ids"))?;
     let scope = resolve_scope(&state.db.pool, requested).await?;
     // 缓存 key 分开存「命中的」与「未知的」：warnings/scope 与 body 一起
     // 缓存，合并成一个集合会让「X 未知」与「X 存在」共用 key。
     let cache_key = scope.cache_key();
 
-    let (body, cache_hit) = match state.server_health.get(hours, bucket, cache_key.as_ref()) {
-        Some(value) => (value, true),
-        None => {
-            let value = build_server_health(
-                &state,
-                repo::now(),
-                hours,
-                bucket,
-                scope.filter.as_ref(),
-                scope.unknown_ids.clone(),
-            )
-            .await?;
-            state
-                .server_health
-                .put(hours, bucket, cache_key.as_ref(), value.clone());
-            (value, false)
-        }
-    };
+    let (body, cache_hit) =
+        match state
+            .server_health
+            .get(hours, bucket, summary_only, cache_key.as_ref())
+        {
+            Some(value) => (value, true),
+            None => {
+                let value = build_server_health(
+                    &state,
+                    repo::now(),
+                    hours,
+                    bucket,
+                    scope.filter.as_ref(),
+                    scope.unknown_ids.clone(),
+                    summary_only,
+                )
+                .await?;
+                state.server_health.put(
+                    hours,
+                    bucket,
+                    summary_only,
+                    cache_key.as_ref(),
+                    value.clone(),
+                );
+                (value, false)
+            }
+        };
 
     let mut headers = HeaderMap::new();
     headers.insert(header::VARY, HeaderValue::from_static("Cookie"));
@@ -425,6 +439,12 @@ pub async fn server_health(
     Ok((headers, Json(body)))
 }
 
+/// 构造服务器态势响应。
+///
+/// `summary_only = true` 时**只跑 24h 汇总查询**（`health_summary_filtered`），
+/// 不跑请求窗口的桶查询、也不读 `servers` 表；`servers` 返回空数组，
+/// `summary` / `scope` 仍按完整的筛选 id 集合计算。默认 `false` 的路径
+/// （全量桶）逐字节保持原行为。
 async fn build_server_health(
     state: &AppState,
     now: i64,
@@ -432,21 +452,17 @@ async fn build_server_health(
     bucket: i64,
     filter: Option<&repo::overview::ServerFilter>,
     unknown_ids: Vec<String>,
+    summary_only: bool,
 ) -> AppResult<Value> {
     let pool = &state.db.pool;
     let count = hours * 3600 / bucket;
-    let current = now - now.rem_euclid(bucket);
-    let end = current + bucket;
-    let start = end - count * bucket;
     let filter_ids = filter.map(|filter| filter.ids());
 
-    // 两条查询都是「跨服务器一次 GROUP BY」：一条 24h 汇总，一条请求窗口的桶。
-    // 不按服务器循环，服务器数增长时查询次数不变；筛选条件在 SQL 的
-    // `server_id IN (...)` 里，汇总天然只覆盖选中服务器。
+    // 汇总始终是「跨服务器一次 GROUP BY」的 24h 查询；不按服务器循环，
+    // 服务器数增长时查询次数不变；筛选条件在 SQL 的 `server_id IN (...)` 里，
+    // 汇总天然只覆盖选中服务器。
     let summary_rows =
         repo::server_samples::health_summary_filtered(pool, now - 86_400, now, filter_ids).await?;
-    let bucket_rows =
-        repo::server_samples::health_buckets_filtered(pool, start, end, bucket, filter_ids).await?;
 
     let mut total_samples = 0_i64;
     let mut total_online = 0_i64;
@@ -468,63 +484,75 @@ async fn build_server_health(
         }
     }
 
-    let mut buckets_by_server: HashMap<String, Vec<Option<ServerHealthBucketView>>> =
-        HashMap::new();
-    let mut samples_by_server: HashMap<String, (i64, i64)> = HashMap::new();
-    for row in bucket_rows {
-        let index = (row.ts - start) / bucket;
-        if !(0..count).contains(&index) {
-            // 窗口边界外的行（理论上不会出现）不补进数组，避免下标越界。
-            continue;
-        }
-        let sample_totals = samples_by_server
-            .entry(row.server_id.clone())
-            .or_insert((0, 0));
-        sample_totals.0 += row.samples;
-        sample_totals.1 += row.online_samples;
-        let bucket = ServerHealthBucketView {
-            ts: row.ts,
-            online: row.online_samples * 2 >= row.samples,
-            // 有桶就有采样（SQL 的 COUNT(*) >= 1）；这里仍用 max(1) 防 0 除，
-            // 避免未来换成 LEFT JOIN 时静默产生 NaN。
-            online_ratio: row.online_samples as f64 / row.samples.max(1) as f64,
-            samples: row.samples,
-            load1: row.load1,
-            mem_ratio: row.mem_ratio,
-            disk_ratio: row.disk_ratio,
-        };
-        buckets_by_server
-            .entry(row.server_id)
-            .or_insert_with(|| vec![None; count as usize])[index as usize] = Some(bucket);
-    }
-
     // 服务器列表保持原来的 `created_at DESC` 顺序，只按筛选集合过滤；
     // 一台服务器都没有采样时仍然返回（buckets 全 null），与未筛选时一致。
-    let scope_set: Option<HashSet<&str>> =
-        filter_ids.map(|ids| ids.iter().map(String::as_str).collect());
-    let servers = repo::servers::list(pool)
-        .await?
-        .into_iter()
-        .filter(|server| {
-            scope_set
-                .as_ref()
-                .is_none_or(|set| set.contains(server.id.as_str()))
-        })
-        .map(|server| {
-            let (samples, online_samples) =
-                samples_by_server.get(&server.id).copied().unwrap_or((0, 0));
-            ServerHealthServer {
-                id: server.id.clone(),
-                name: server.name,
-                online: server.status == "online",
-                status: server.status,
-                online_ratio: (samples > 0).then(|| online_samples as f64 / samples as f64),
-                buckets: buckets_by_server
-                    .remove(&server.id)
-                    .unwrap_or_else(|| vec![None; count as usize]),
+    let servers = if summary_only {
+        // 契约：只要汇总时 `servers` 恒为 `[]`（不是省略），前端据此判断
+        // 「这是汇总响应」而不是「库里没有服务器」。
+        Vec::new()
+    } else {
+        let current = now - now.rem_euclid(bucket);
+        let end = current + bucket;
+        let start = end - count * bucket;
+        let bucket_rows =
+            repo::server_samples::health_buckets_filtered(pool, start, end, bucket, filter_ids)
+                .await?;
+        let mut buckets_by_server: HashMap<String, Vec<Option<ServerHealthBucketView>>> =
+            HashMap::new();
+        let mut samples_by_server: HashMap<String, (i64, i64)> = HashMap::new();
+        for row in bucket_rows {
+            let index = (row.ts - start) / bucket;
+            if !(0..count).contains(&index) {
+                // 窗口边界外的行（理论上不会出现）不补进数组，避免下标越界。
+                continue;
             }
-        })
-        .collect();
+            let sample_totals = samples_by_server
+                .entry(row.server_id.clone())
+                .or_insert((0, 0));
+            sample_totals.0 += row.samples;
+            sample_totals.1 += row.online_samples;
+            let bucket_value = ServerHealthBucketView {
+                ts: row.ts,
+                online: row.online_samples * 2 >= row.samples,
+                // 有桶就有采样（SQL 的 COUNT(*) >= 1）；这里仍用 max(1) 防 0 除，
+                // 避免未来换成 LEFT JOIN 时静默产生 NaN。
+                online_ratio: row.online_samples as f64 / row.samples.max(1) as f64,
+                samples: row.samples,
+                load1: row.load1,
+                mem_ratio: row.mem_ratio,
+                disk_ratio: row.disk_ratio,
+            };
+            buckets_by_server
+                .entry(row.server_id)
+                .or_insert_with(|| vec![None; count as usize])[index as usize] = Some(bucket_value);
+        }
+
+        let scope_set: Option<HashSet<&str>> =
+            filter_ids.map(|ids| ids.iter().map(String::as_str).collect());
+        repo::servers::list(pool)
+            .await?
+            .into_iter()
+            .filter(|server| {
+                scope_set
+                    .as_ref()
+                    .is_none_or(|set| set.contains(server.id.as_str()))
+            })
+            .map(|server| {
+                let (samples, online_samples) =
+                    samples_by_server.get(&server.id).copied().unwrap_or((0, 0));
+                ServerHealthServer {
+                    id: server.id.clone(),
+                    name: server.name,
+                    online: server.status == "online",
+                    status: server.status,
+                    online_ratio: (samples > 0).then(|| online_samples as f64 / samples as f64),
+                    buckets: buckets_by_server
+                        .remove(&server.id)
+                        .unwrap_or_else(|| vec![None; count as usize]),
+                }
+            })
+            .collect()
+    };
 
     let response = ServerHealthResponse {
         generated_at: now,
@@ -581,6 +609,31 @@ fn parse_health_bucket(raw: Option<&str>, hours: i64) -> AppResult<i64> {
         return Err(bucket_invalid());
     }
     Ok(bucket)
+}
+
+/// `?summary_only=`：只接受 `1` / `0` / `true` / `false`；缺省 = `false`。
+///
+/// 显式传空串、拼错的值都 400：这个参数决定响应里有没有 `servers` 桶，
+/// 静默当成 `false` 会让调用方以为拿到了汇总、实际拿到 4MB 全量。
+fn parse_summary_only(raw: Option<&str>) -> AppResult<bool> {
+    let Some(raw) = raw.map(str::trim) else {
+        return Ok(false);
+    };
+    match raw.to_ascii_lowercase().as_str() {
+        "1" | "true" => Ok(true),
+        "0" | "false" => Ok(false),
+        _ => Err(summary_only_invalid(raw)),
+    }
+}
+
+fn summary_only_invalid(value: &str) -> AppError {
+    AppError::coded(
+        "query.server_health_summary_only_invalid",
+        Some(json!({ "value": value, "allowed": ["1", "0", "true", "false"] })),
+        format!(
+            "summary_only 只接受 true / false / 1 / 0：{value} /              summary_only accepts only true / false / 1 / 0: {value}"
+        ),
+    )
 }
 
 fn bucket_invalid() -> AppError {
@@ -2609,6 +2662,12 @@ mod tests {
             // 7200 不能整除 1 小时的窗口。
             ("hours=1&bucket=7200", "query.server_health_bucket_invalid"),
             ("hours=24&bucket=abc", "query.server_health_bucket_invalid"),
+            (
+                "summary_only=yes",
+                "query.server_health_summary_only_invalid",
+            ),
+            ("summary_only=2", "query.server_health_summary_only_invalid"),
+            ("summary_only=", "query.server_health_summary_only_invalid"),
         ] {
             let uri = format!("/api/v1/overview/server-health?{query}");
             let (status, _, body) = request_full(&app, Some(&admin), &uri).await;
@@ -3121,5 +3180,198 @@ mod tests {
         );
         assert_eq!(body["scope"]["server_ids"], json!([]));
         assert_eq!(body["warnings"]["unknown_ids"], json!([a.id]));
+    }
+
+    /// `summary_only=1`：不返回 buckets，但 `summary` / `scope` / `warnings` 与
+    /// 同一筛选集合的普通请求逐字段一致；筛选、空集、未知 id 全部同语义。
+    #[tokio::test]
+    async fn server_health_summary_only_matches_normal_summary_without_buckets() {
+        let (app, state, admin) = setup().await;
+        let pool = &state.db.pool;
+        let now = repo::now();
+        let (a, _) = servers::create(pool, "香港-01", "10.0.0.1", "external")
+            .await
+            .unwrap();
+        let hour_a = hour_before(now, 2);
+        for index in 0..10 {
+            seed_health_sample(
+                pool,
+                &a.id,
+                hour_a + index * 300,
+                true,
+                1.0,
+                (10, 100),
+                (10, 100),
+            )
+            .await;
+        }
+        let (b, _) = servers::create(pool, "日本-01", "10.0.0.2", "external")
+            .await
+            .unwrap();
+        let hour_b = hour_before(now, 1);
+        for index in 0..10 {
+            seed_health_sample(
+                pool,
+                &b.id,
+                hour_b + index * 300,
+                index < 5,
+                2.0,
+                (20, 100),
+                (95, 100),
+            )
+            .await;
+        }
+
+        let normal_uri = "/api/v1/overview/server-health?hours=24&bucket=3600";
+        let summary_uri = "/api/v1/overview/server-health?hours=24&bucket=3600&summary_only=1";
+        let (status, _, normal) = request_full(&app, Some(&admin), normal_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {normal}");
+        let (status, _, summary) = request_full(&app, Some(&admin), summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {summary}");
+
+        assert_eq!(summary["summary"], normal["summary"]);
+        assert_eq!(summary["scope"], normal["scope"]);
+        assert_eq!(summary["warnings"], normal["warnings"]);
+        assert_eq!(summary["hours"], 24);
+        assert_eq!(summary["bucket"], 3600);
+        assert_eq!(
+            summary["servers"].as_array().unwrap().len(),
+            0,
+            "summary_only 不能带 buckets：{summary}"
+        );
+        assert_eq!(normal["servers"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            normal["servers"][0]["buckets"].as_array().unwrap().len(),
+            24
+        );
+
+        // 显式 `summary_only=0` / `false` 必须与默认行为一致（仍返回桶）。
+        for off in ["0", "false"] {
+            let uri = format!("{normal_uri}&summary_only={off}");
+            let (status, _, body) = request_full(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::OK, "body: {body}");
+            assert_eq!(body["summary"], normal["summary"], "{uri}");
+            assert_eq!(body["servers"].as_array().unwrap().len(), 2, "{uri}");
+        }
+
+        // 单台筛选：summary 口径必须与普通请求一致。
+        let a_uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={}",
+            a.id
+        );
+        let a_summary_uri = format!("{a_uri}&summary_only=1");
+        let (status, _, normal_a) = request_full(&app, Some(&admin), &a_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {normal_a}");
+        let (status, _, summary_a) = request_full(&app, Some(&admin), &a_summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {summary_a}");
+        assert_eq!(summary_a["summary"], normal_a["summary"]);
+        assert_eq!(summary_a["scope"], normal_a["scope"]);
+        assert_eq!(summary_a["scope"]["servers_matched"], 1);
+        assert!(summary_a["servers"].as_array().unwrap().is_empty());
+        assert!(approx(
+            summary_a["summary"]["online_ratio_24h"].as_f64().unwrap(),
+            1.0
+        ));
+
+        // 空集：summary 是 null / 0，不是全站数字。
+        let empty_uri = "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids=";
+        let empty_summary_uri = format!("{empty_uri}&summary_only=1");
+        let (status, _, normal_empty) = request_full(&app, Some(&admin), empty_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {normal_empty}");
+        let (status, _, summary_empty) = request_full(&app, Some(&admin), &empty_summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {summary_empty}");
+        assert_eq!(summary_empty["summary"], normal_empty["summary"]);
+        assert_eq!(summary_empty["scope"], normal_empty["scope"]);
+        assert_eq!(summary_empty["scope"]["filtered"], true);
+        assert_eq!(summary_empty["scope"]["servers_matched"], 0);
+        assert!(summary_empty["servers"].as_array().unwrap().is_empty());
+        assert!(
+            summary_empty["summary"]["online_ratio_24h"].is_null(),
+            "{summary_empty}"
+        );
+        assert!(
+            summary_empty["summary"]["worst_disk_ratio"].is_null(),
+            "{summary_empty}"
+        );
+        assert_eq!(summary_empty["summary"]["abnormal_servers"], 0);
+
+        // 未知 id：忽略并进 warnings，与普通请求一致。
+        let unknown = uuid::Uuid::new_v4().to_string();
+        let unknown_uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={},{}",
+            a.id, unknown
+        );
+        let unknown_summary_uri = format!("{unknown_uri}&summary_only=1");
+        let (status, _, normal_unknown) = request_full(&app, Some(&admin), &unknown_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {normal_unknown}");
+        let (status, _, summary_unknown) =
+            request_full(&app, Some(&admin), &unknown_summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {summary_unknown}");
+        assert_eq!(summary_unknown["warnings"], normal_unknown["warnings"]);
+        assert_eq!(summary_unknown["warnings"]["unknown_ids"], json!([unknown]));
+        assert_eq!(
+            summary_unknown["scope"], normal_unknown["scope"],
+            "未知 id 的 scope 也必须一致"
+        );
+    }
+
+    /// 缓存 key 必须区分 `summary_only`：先全量后汇总、先汇总后全量都不能
+    /// 复用对方的 body（否则 KPI 会拿到带 buckets 的旧响应）。
+    #[tokio::test]
+    async fn server_health_cache_is_keyed_by_summary_only() {
+        let (app, state, admin) = setup().await;
+        let pool = &state.db.pool;
+        let now = repo::now();
+        let (a, _) = servers::create(pool, "香港-01", "10.0.0.1", "external")
+            .await
+            .unwrap();
+        seed_health_sample(
+            pool,
+            &a.id,
+            hour_before(now, 1) + 300,
+            true,
+            1.0,
+            (10, 100),
+            (10, 100),
+        )
+        .await;
+
+        let full_uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={}",
+            a.id
+        );
+        let summary_uri = format!("{full_uri}&summary_only=1");
+        let cache_header = |headers: &HeaderMap| {
+            headers
+                .get("x-server-health-cache")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        };
+
+        let (_, headers, body) = request_full(&app, Some(&admin), &full_uri).await;
+        assert_eq!(cache_header(&headers).as_deref(), Some("miss"));
+        assert_eq!(body["servers"].as_array().unwrap().len(), 1);
+
+        let (_, headers, body) = request_full(&app, Some(&admin), &summary_uri).await;
+        assert_eq!(
+            cache_header(&headers).as_deref(),
+            Some("miss"),
+            "summary_only 不能命中全量桶的缓存"
+        );
+        assert!(body["servers"].as_array().unwrap().is_empty());
+
+        let (_, headers, cached) = request_full(&app, Some(&admin), &summary_uri).await;
+        assert_eq!(cache_header(&headers).as_deref(), Some("hit"));
+        assert_eq!(cached["servers"], json!([]));
+
+        let (_, headers, cached) = request_full(&app, Some(&admin), &full_uri).await;
+        assert_eq!(
+            cache_header(&headers).as_deref(),
+            Some("hit"),
+            "全量桶的缓存不能被 summary_only 覆盖"
+        );
+        assert_eq!(cached["servers"].as_array().unwrap().len(), 1);
+
+        assert_eq!(state.server_health.stats(), (2, 2), "2 次命中、2 次未命中");
     }
 }

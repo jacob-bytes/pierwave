@@ -14,7 +14,9 @@ import {
   formatPercent,
   heatmapCell,
   isServerHealthUnsupported,
+  isSummaryOnlyServerHealth,
   normalizeServerHealth,
+  normalizeServerHealthKpi,
   offlineServerNamePreview,
   resourceServerRows,
   resourceYMax,
@@ -436,6 +438,101 @@ test("格式化：百分比不把空值写成 0，时间统一 UTC+8", () => {
   assert.equal(formatPercent(1), "100.0%");
   assert.equal(formatMonthDayHour(BASE), "11/22 08:00");
   assert.equal(formatHourTick(BASE), "08:00");
+});
+
+test("isSummaryOnlyServerHealth: 空的 servers 才算汇总响应", () => {
+  assert.equal(
+    isSummaryOnlyServerHealth({ servers: [], summary: { abnormal_servers: 0 } }),
+    true,
+  );
+  // 契约允许省略 servers；同样按 summary-only 处理。
+  assert.equal(
+    isSummaryOnlyServerHealth({ summary: { abnormal_servers: 0 } }),
+    true,
+  );
+  assert.equal(
+    isSummaryOnlyServerHealth({
+      servers: [{ id: "a", name: "a", buckets: [] }],
+      summary: {},
+    }),
+    false,
+  );
+  assert.equal(isSummaryOnlyServerHealth({ servers: [] }), false);
+  assert.equal(isSummaryOnlyServerHealth(null), false);
+  assert.equal(isSummaryOnlyServerHealth({ servers: [], summary: [] }), false);
+});
+
+test("normalizeServerHealth: summary-only 会被判成 empty，因此 KPI 单独解析", () => {
+  const raw = {
+    hours: 168,
+    bucket: 3600,
+    generated_at: BASE,
+    summary: { online_ratio_24h: 0.9, abnormal_servers: 2, worst_disk_ratio: 0.5 },
+    servers: [],
+  };
+  assert.equal(normalizeServerHealth(raw).status, "empty");
+});
+
+test("normalizeServerHealthKpi: 24h 汇总三字段 + 窗口，缺的派生字段为 null", () => {
+  const kpi = normalizeServerHealthKpi({
+    hours: 168,
+    bucket: 3600,
+    generated_at: BASE,
+    summary: {
+      online_ratio_24h: 0.964,
+      abnormal_servers: 3,
+      worst_disk_ratio: 0.91,
+    },
+    servers: [],
+  });
+  assert.ok(kpi);
+  assert.deepEqual(kpi.window, {
+    hours: 168,
+    bucketSecs: 3600,
+    generatedAt: BASE,
+  });
+  assert.equal(kpi.uptime24h, 0.964);
+  assert.equal(kpi.anomalyServers, 3);
+  assert.equal(kpi.diskMax, 0.91);
+  // 24h 汇总契约里没有这些字段：必须是 null（未知），不能伪造成 0。
+  assert.equal(kpi.uptime7d, null);
+  assert.equal(kpi.serversWithoutSamples, null);
+  assert.equal(kpi.offlineServers, null);
+  assert.equal(kpi.resourceServers, null);
+  assert.equal(kpi.maxDiskServer, null);
+});
+
+test("normalizeServerHealthKpi: 兼容旧字段名 / 百分比 / 缺 summary", () => {
+  const kpi = normalizeServerHealthKpi({
+    generated_at: BASE,
+    summary: {
+      uptime_24h: 96.4,
+      uptime_7d: "99.1",
+      anomaly_servers: 2,
+      disk_max: 0.8,
+      servers_without_samples: 4,
+      offline_servers: 1,
+      resource_servers: 2,
+      max_disk_server: " 香港-01 ",
+    },
+    servers: [],
+  });
+  assert.ok(kpi);
+  assert.equal(kpi.uptime24h?.toFixed(4), "0.9640");
+  assert.equal(kpi.uptime7d?.toFixed(4), "0.9910");
+  assert.equal(kpi.anomalyServers, 2);
+  assert.equal(kpi.diskMax, 0.8);
+  assert.equal(kpi.serversWithoutSamples, 4);
+  assert.equal(kpi.offlineServers, 1);
+  assert.equal(kpi.resourceServers, 2);
+  assert.equal(kpi.maxDiskServer, "香港-01");
+  // 缺 hours / bucket 时回落到视图默认值，不产生 NaN。
+  assert.equal(kpi.window.hours, 168);
+  assert.equal(kpi.window.bucketSecs, 3600);
+
+  assert.equal(normalizeServerHealthKpi(null), null);
+  assert.equal(normalizeServerHealthKpi({ servers: [] }), null);
+  assert.equal(normalizeServerHealthKpi({ summary: [], servers: [] }), null);
 });
 
 test("isServerHealthUnsupported: 404 / 403 是能力未上线，其它错误仍报错", () => {

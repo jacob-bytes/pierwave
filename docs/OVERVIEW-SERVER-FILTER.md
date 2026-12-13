@@ -171,8 +171,10 @@ enum OverviewTrafficKey {
 - `summary` 按筛选集合**重算**（24h 在线率按样本加权、异常台数、最坏磁盘），
   不需要前端再算一遍；
 - 空数组 = 空结果（`servers: []`，`summary` 三个字段 `null`/`0`），不是全站；
-- 缓存 key = `(hours, bucket, 规范化后的请求 server_ids)`，未知 id 也在 key 里，
-  因为 `scope` / `warnings` 与 body 一起缓存；
+- 缓存 key = `(hours, bucket, summary_only, 规范化后的请求 server_ids)`，未知
+  id 也在 key 里，因为 `scope` / `warnings` 与 body 一起缓存；`summary_only`
+  区分「全量桶」与「只要 24h 汇总」两份不同的 body（见
+  [FX-AND-SERVER-HEALTH.md](FX-AND-SERVER-HEALTH.md)）；
 - 每个桶额外下发 `online_ratio` / `samples`（以及每台服务器的当前
   `status` / `online`），前端可据此做加权展示。细节见
   [FX-AND-SERVER-HEALTH.md](FX-AND-SERVER-HEALTH.md)。
@@ -336,8 +338,9 @@ parsing, normalization, unknown/invalid/200-cap semantics. It returns only the
 selected servers, and its `summary` is recomputed over the selected set
 (sample-weighted 24 h uptime, abnormal count, worst disk), so the frontend does
 not have to recompute it. An empty array means an empty result, not the global
-numbers. Its cache key is `(hours, bucket, normalized request server_ids)`, with
-unknown ids included because `scope` / `warnings` are cached with the body. Each
+numbers. Its cache key is `(hours, bucket, summary_only, normalized request server_ids)`,
+with unknown ids included because `scope` / `warnings` are cached with the body;
+`summary_only` separates the full-bucket body from the 24 h summary-only one. Each
 bucket also exposes `online_ratio` / `samples` (and each server its current
 `status` / `online`) for weighted rendering. See
 [FX-AND-SERVER-HEALTH.md](FX-AND-SERVER-HEALTH.md) for the full contract.

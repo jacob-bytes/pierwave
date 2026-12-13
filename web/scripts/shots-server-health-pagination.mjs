@@ -1,4 +1,4 @@
-// 服务器健康视图分页的浏览器验收：截图 + 运行时断言。
+// 服务器健康视图的**服务端分页**浏览器验收：截图 + 运行时断言。
 //
 // 前置：`cd web && npm run build`（脚本自己复制 dist 快照并起静态服务器，
 // 不需要主控 / 数据库 / 真实 Agent；API 全部由 Playwright 拦截）。
@@ -7,16 +7,13 @@
 //   - `--check`：未指定 OUT_DIR 时落到系统临时目录。
 //
 // 覆盖：
-// - 260 台服务器 / 168 小时：热力图首屏只挂 25 台（25×168 = 4200 格），
-//   底部「已加载 25 / 260 台」+「加载更多」；
-// - 加载更多 → 50 台（8400 格），DOM 随页数线性增长；全部加载后与首屏
-//   的 DOM 对比，证明首屏确实下降；
+// - 260 台服务器 / 168 小时：两个请求——`summary_only=1` + 全量 id 取 KPI，
+//   普通请求 + 当前页 25 个 id 取热力图 / 当前资源；首屏 payload 不到全量 1/10；
+// - 加载更多：请求累计 50 个 id，热力图 50 行（50×168 格）；
 // - 切换模式（热力图 ↔ 趋势）回到第一页；
-// - 筛选变化（清空一个分组）回到第一页，且 KPI 仍显示筛选后的全量口径；
-// - 当前资源折线同样每页 25 台，图例只挂 25 个按钮；
+// - 筛选变化（清空一个分组）回到第一页，KPI 仍显示筛选后的全量口径；
+// - 旧主控忽略 `summary_only`、返回全量桶：识别为降级，仍只挂 25 行、KPI 全量；
 // - 1440 / 390、亮 / 暗无横向溢出、无控制台错误。
-//
-// 截图落在 `web/screenshots/server-health-pagination/`，断言在 report.json。
 import {
   cpSync,
   existsSync,
@@ -183,13 +180,17 @@ const SERVERS = Array.from({ length: SERVERS_TOTAL }, (_, index) => {
 
 const SERVER_BY_ID = new Map(SERVERS.map((item) => [item.id, item]));
 
-function serverHealth(serverIds) {
-  const selected =
-    serverIds.length > 0
-      ? serverIds
-          .map((id) => SERVER_BY_ID.get(id))
-          .filter((item) => item !== undefined)
-      : SERVERS;
+function selectedServers(serverIds) {
+  return serverIds.length > 0
+    ? serverIds
+        .map((id) => SERVER_BY_ID.get(id))
+        .filter((item) => item !== undefined)
+    : SERVERS;
+}
+
+/** 普通请求：每台服务器 168 个小时桶（首屏只该请求当前页）。 */
+function serverHealthBody(serverIds) {
+  const selected = selectedServers(serverIds);
   const start = END - 167 * HOUR;
   const servers = selected.map((item, index) => ({
     id: item.id,
@@ -218,16 +219,46 @@ function serverHealth(serverIds) {
     generated_at: END,
     hours: 168,
     bucket: HOUR,
-    summary: {
-      online_ratio_24h: 0.999,
-      uptime_7d: 0.998,
-      abnormal_servers: 3,
-      worst_disk_ratio: 0.5,
-      servers_without_samples: 0,
-    },
+    summary: summaryOf(selected),
     servers,
+    scope: scopeOf(selected, serverIds.length > 0),
+    warnings: { unknown_ids: [] },
   };
 }
+
+/** `summary_only=1`：servers 恒为 []，summary / scope 仍覆盖全部筛选 id。 */
+function serverHealthSummaryBody(serverIds) {
+  const selected = selectedServers(serverIds);
+  return {
+    generated_at: END,
+    hours: 168,
+    bucket: HOUR,
+    summary: summaryOf(selected),
+    servers: [],
+    scope: scopeOf(selected, serverIds.length > 0),
+    warnings: { unknown_ids: [] },
+  };
+}
+
+function summaryOf(selected) {
+  return {
+    online_ratio_24h: 0.999,
+    abnormal_servers: selected.filter(
+      (item) => Number(item.id.slice(4)) <= 3,
+    ).length,
+    worst_disk_ratio: 0.5,
+  };
+}
+
+function scopeOf(selected, filtered) {
+  return {
+    server_ids: filtered ? selected.map((item) => item.id) : [],
+    servers_matched: filtered ? selected.length : 0,
+    filtered,
+  };
+}
+
+const FULL_BYTES = Buffer.byteLength(JSON.stringify(serverHealthBody([])));
 
 function orders() {
   return { items: [] };
@@ -297,25 +328,41 @@ function overviewData(total) {
   };
 }
 
-function json(route, body, status = 200) {
-  return route.fulfill({
-    status,
-    contentType: "application/json",
-    body: JSON.stringify(body),
-  });
-}
+/* ------------------------------------------------------------------ */
+/* API mock + 请求日志                                                 */
+/* ------------------------------------------------------------------ */
 
-const requests = [];
-
-async function mockApi(page) {
+async function mockApi(page, log, { oldBackend = false } = {}) {
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const p = url.pathname;
-    requests.push({ method: request.method(), path: p, url: url.toString() });
+    const query = Object.fromEntries(url.searchParams);
+    const serverIds = query.server_ids
+      ? query.server_ids
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean)
+      : [];
+
+    const respond = (body, status = 200) => {
+      const payload = JSON.stringify(body);
+      log.push({
+        method: request.method(),
+        path: p,
+        query,
+        status,
+        bytes: Buffer.byteLength(payload),
+      });
+      return route.fulfill({
+        status,
+        contentType: "application/json",
+        body: payload,
+      });
+    };
 
     if (p === "/api/v1/auth/me") {
-      return json(route, {
+      return respond({
         user: {
           id: "u-admin",
           username: "admin",
@@ -325,40 +372,35 @@ async function mockApi(page) {
       });
     }
     if (p === "/api/v1/health") {
-      return json(route, {
-        status: "ok",
-        version: "0.19.6",
-        panel_name: "PierWave",
-      });
+      return respond({ status: "ok", version: "0.19.6", panel_name: "PierWave" });
     }
-    if (p === "/api/v1/servers") return json(route, { items: SERVERS });
+    if (p === "/api/v1/servers") return respond({ items: SERVERS });
     if (p === "/api/v1/stats/overview") {
-      return json(route, statsOverview(SERVERS_TOTAL));
+      return respond(statsOverview(SERVERS_TOTAL));
     }
-    if (p === "/api/v1/stats/traffic") return json(route, trafficStats());
+    if (p === "/api/v1/stats/traffic") return respond(trafficStats());
     if (p === "/api/v1/overview") {
-      return json(route, overviewData(SERVERS_TOTAL));
+      return respond(overviewData(SERVERS_TOTAL));
     }
     if (p.startsWith("/api/v1/overview/server-health")) {
-      const raw = url.searchParams.get("server_ids");
-      const serverIds = raw
-        ? raw
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean)
-        : [];
-      return json(route, serverHealth(serverIds));
+      // 旧主控不认识 summary_only：照常返回全量桶（降级信号 = servers 非空）。
+      const summaryOnly = !oldBackend && query.summary_only === "1";
+      return respond(
+        summaryOnly
+          ? serverHealthSummaryBody(serverIds)
+          : serverHealthBody(serverIds),
+      );
     }
-    if (p === "/api/v1/orders") return json(route, orders());
-    if (p === "/api/v1/sessions") return json(route, { items: [] });
+    if (p === "/api/v1/orders") return respond(orders());
+    if (p === "/api/v1/sessions") return respond({ items: [] });
     if (p === "/api/v1/settings") {
-      return json(route, { items: {}, secret_errors: null });
+      return respond({ items: {}, secret_errors: null });
     }
     if (p === "/api/v1/public/site") {
-      return json(route, { contact: {}, announcement: null });
+      return respond({ contact: {}, announcement: null });
     }
     if (p === "/api/v1/updates") {
-      return json(route, {
+      return respond({
         master: {
           current: "0.19.6",
           latest: null,
@@ -371,7 +413,7 @@ async function mockApi(page) {
         agents: { current_protocol: 1, min_supported: 1, versions: [] },
       });
     }
-    return json(route, { items: [] });
+    return respond({ items: [] });
   });
 }
 
@@ -393,13 +435,24 @@ const report = {
   checks: [],
   metrics: {},
 };
+report.metrics.fixtures = {
+  servers: SERVERS_TOTAL,
+  hours: 168,
+  pageSize: PAGE_SIZE,
+  fullBytes: FULL_BYTES,
+};
 
 function check(name, ok, detail = "") {
   report.checks.push({ name, ok: Boolean(ok), detail });
   if (!ok) report.failures = [...(report.failures ?? []), { name, detail }];
 }
 
-async function newPage({ width = 1440, height = 1000, theme = "dark" } = {}) {
+async function newPage({
+  width = 1440,
+  height = 1000,
+  theme = "dark",
+  oldBackend = false,
+} = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -415,12 +468,13 @@ async function newPage({ width = 1440, height = 1000, theme = "dark" } = {}) {
   );
   const page = await context.newPage();
   const errors = [];
+  const log = [];
   page.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await mockApi(page);
-  return { context, page, errors };
+  await mockApi(page, log, { oldBackend });
+  return { context, page, errors, log };
 }
 
 async function shot(page, file, { fullPage = false } = {}) {
@@ -428,16 +482,48 @@ async function shot(page, file, { fullPage = false } = {}) {
   report.screenshots.push(file);
 }
 
-async function shotHeatmap(page, file) {
-  const card = page.locator("[data-heatmap-card]");
-  await card.scrollIntoViewIfNeeded();
-  await card.screenshot({ path: resolve(OUT, file) });
+async function shotLocator(page, selector, file) {
+  const locator = page.locator(selector);
+  await locator.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  await locator.screenshot({ path: resolve(OUT, file) });
   report.screenshots.push(file);
+}
+
+async function shotHeatmap(page, file) {
+  await shotLocator(page, "[data-heatmap-card]", file);
 }
 
 async function settle(page) {
   await page.waitForSelector("[data-heatmap]", { timeout: 30_000 });
   await page.waitForTimeout(400);
+}
+
+function healthRequests(log) {
+  return log.filter(
+    (entry) => entry.path === "/api/v1/overview/server-health",
+  );
+}
+
+function requestIds(entry) {
+  return entry.query.server_ids
+    ? entry.query.server_ids
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function summaryRequest(log) {
+  return healthRequests(log)
+    .filter((entry) => entry.query.summary_only === "1")
+    .at(-1);
+}
+
+function pageRequest(log) {
+  return healthRequests(log)
+    .filter((entry) => entry.query.summary_only === undefined)
+    .at(-1);
 }
 
 async function readHeatmap(page) {
@@ -463,6 +549,7 @@ async function readHeatmap(page) {
         ? {
             shown: Number(pager.getAttribute("data-shown")),
             total: Number(pager.getAttribute("data-total")),
+            loading: pager.getAttribute("data-loading"),
             countText: count?.textContent?.trim() ?? "",
             loadMore: Boolean(loadMore),
             allLoaded: Boolean(allLoaded),
@@ -540,7 +627,7 @@ function recordMetrics(label, view) {
 /* ------------------------------------------------------------------ */
 
 {
-  const { context, page, errors } = await newPage();
+  const { context, page, errors, log } = await newPage();
   await page.goto(`${BASE}/?mode=heatmap`, { waitUntil: "networkidle" });
   await settle(page);
 
@@ -572,20 +659,73 @@ function recordMetrics(label, view) {
     first.cells * 10 <= SERVERS_TOTAL * 168,
     `first=${first.cells} full=${SERVERS_TOTAL * 168}`,
   );
+
+  // ---- 服务端分页契约：两个请求 ----
+  const summary = summaryRequest(log);
+  const page1 = pageRequest(log);
+  check(
+    "KPI 请求带 summary_only=1 且不带 server_ids（未筛选 = 全量）",
+    summary !== undefined &&
+      summary.query.summary_only === "1" &&
+      summary.query.server_ids === undefined,
+    JSON.stringify(summary?.query ?? null),
+  );
+  check(
+    "首屏桶请求只带当前页 25 个 server_ids",
+    page1 !== undefined && requestIds(page1).length === PAGE_SIZE,
+    `ids=${requestIds(page1 ?? { query: {} }).length}`,
+  );
+  check(
+    "summary_only 响应没有 buckets（servers 为空）",
+    summary !== undefined &&
+      summary.bytes < 2_000 &&
+      summary.bytes * 10 < page1.bytes,
+    `summary=${summary?.bytes}B page=${page1?.bytes}B`,
+  );
+  const firstBytes = (summary?.bytes ?? 0) + (page1?.bytes ?? 0);
+  const ratio = firstBytes > 0 ? FULL_BYTES / firstBytes : 0;
+  report.metrics.payload = {
+    fullBytes: FULL_BYTES,
+    summaryBytes: summary?.bytes ?? null,
+    firstPageBytes: page1?.bytes ?? null,
+    firstScreenBytes: firstBytes,
+    ratio: Number(ratio.toFixed(2)),
+  };
+  check(
+    "首屏 payload（summary + 首页）约为全量的 1/10",
+    firstBytes * 10 <= FULL_BYTES,
+    `first=${firstBytes}B full=${FULL_BYTES}B ratio=1/${ratio.toFixed(2)}`,
+  );
+
+  // KPI 仍是全量口径（260 台），不随分页变化。
+  const kpiText = await page.locator("[data-server-kpis]").innerText();
+  check(
+    "KPI 显示全量 260 台有采样",
+    kpiText.includes("260 台有采样"),
+    kpiText,
+  );
+  // 异常列表的数据源只有已加载页的桶：卡底必须写清范围。
+  const anomalyNote = await page
+    .locator('[data-slot="server-health-anomaly-loaded"]')
+    .innerText()
+    .catch(() => "");
+  check(
+    "异常窗口注明只统计已加载的 25/260 台",
+    anomalyNote.includes("25/260"),
+    anomalyNote,
+  );
   await shot(page, "server-health-260-first-1440-dark.png");
+  await shotLocator(page, "[data-server-kpis]", "server-health-summary-1440-dark.png");
   await shotHeatmap(page, "server-health-260-first-1440-dark-card.png");
-  const resourceCard = page.locator("[data-resource-card]");
-  await resourceCard.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
-  await resourceCard.screenshot({
-    path: resolve(OUT, "server-health-260-first-1440-dark-resource.png"),
-  });
-  report.screenshots.push("server-health-260-first-1440-dark-resource.png");
+  await shotLocator(
+    page,
+    "[data-resource-card]",
+    "server-health-260-first-1440-dark-resource.png",
+  );
 
   await clickHeatmapLoadMore(page);
   await page.waitForFunction(
-    () =>
-      document.querySelectorAll("[data-heatmap-row]").length === 50,
+    () => document.querySelectorAll("[data-heatmap-row]").length === 50,
     undefined,
     { timeout: 10_000 },
   );
@@ -598,6 +738,18 @@ function recordMetrics(label, view) {
     second.pager?.shown === 50 && second.pager?.countText.includes("50"),
     JSON.stringify(second.pager),
   );
+  const page2 = pageRequest(log);
+  check(
+    "加载更多请求累计 50 个 server_ids",
+    page2 !== undefined && requestIds(page2).length === 50,
+    `ids=${requestIds(page2 ?? { query: {} }).length}`,
+  );
+  check(
+    "加载更多响应比首页大（多了 25 台的桶）",
+    page2 !== undefined && page1 !== undefined && page2.bytes > page1.bytes,
+    `first=${page1?.bytes}B second=${page2?.bytes}B`,
+  );
+  report.metrics.payload.loadMoreBytes = page2?.bytes ?? null;
   await shotHeatmap(page, "server-health-260-load-more-1440-dark.png");
 
   // 切到趋势再切回热力图：分页状态必须回到第一页。
@@ -647,6 +799,11 @@ function recordMetrics(label, view) {
     undefined,
     { timeout: 30_000 },
   );
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-heatmap-row]").length === 25,
+    undefined,
+    { timeout: 30_000 },
+  );
   await page.waitForTimeout(300);
   const filtered = await readHeatmap(page);
   recordMetrics("filter-reset-1440-dark", filtered);
@@ -667,10 +824,88 @@ function recordMetrics(label, view) {
     ),
     "KPI 没有显示筛选后的全量 250 台",
   );
+  // 筛选后的 summary 请求带全部 250 个 id；桶请求只带当前页 25 个。
+  const filteredSummary = summaryRequest(log);
+  const filteredPage = pageRequest(log);
+  check(
+    "筛选后 summary_only 请求带全部 250 个 id",
+    filteredSummary !== undefined &&
+      requestIds(filteredSummary).length === 250,
+    `ids=${requestIds(filteredSummary ?? { query: {} }).length}`,
+  );
+  check(
+    "筛选后桶请求仍只带 25 个 id",
+    filteredPage !== undefined && requestIds(filteredPage).length === 25,
+    `ids=${requestIds(filteredPage ?? { query: {} }).length}`,
+  );
   await shot(page, "server-health-filter-reset-1440-dark.png");
+  await shotLocator(
+    page,
+    "[data-server-kpis]",
+    "server-health-summary-filtered-1440-dark.png",
+  );
   await shotHeatmap(page, "server-health-filter-reset-1440-dark-card.png");
 
   check("分页后无控制台错误", errors.length === 0, errors.join("\n").slice(0, 600));
+  await context.close();
+}
+
+/* ------------------------------------------------------------------ */
+/* 旧主控降级：忽略 summary_only，返回全量桶                            */
+/* ------------------------------------------------------------------ */
+
+{
+  const { context, page, errors, log } = await newPage({ oldBackend: true });
+  await page.goto(`${BASE}/?mode=heatmap`, { waitUntil: "networkidle" });
+  await settle(page);
+  const view = await readHeatmap(page);
+  const summary = summaryRequest(log);
+  check(
+    "旧主控：summary 请求仍被发出，但响应是全量桶（降级信号）",
+    summary !== undefined && summary.bytes > FULL_BYTES * 0.9,
+    `summary=${summary?.bytes}B full=${FULL_BYTES}B`,
+  );
+  check(
+    "旧主控降级：仍只挂首屏 25 行（本地切片，不白屏）",
+    view.rows === PAGE_SIZE,
+    `rows=${view.rows}`,
+  );
+  check(
+    "旧主控降级：KPI 仍是全量 260 台",
+    (await page.locator("[data-server-kpis]").innerText()).includes(
+      "260 台有采样",
+    ),
+    "旧后端降级后 KPI 丢了口径",
+  );
+  check(
+    "旧主控降级：分页总数仍是 260",
+    view.pager?.total === 260,
+    JSON.stringify(view.pager),
+  );
+  await clickHeatmapLoadMore(page);
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-heatmap-row]").length === 50,
+    undefined,
+    { timeout: 10_000 },
+  );
+  const after = await readHeatmap(page);
+  check(
+    "旧主控降级：加载更多本地追加到 50 行",
+    after.rows === 50,
+    `rows=${after.rows}`,
+  );
+  check(
+    "旧主控降级：异常列表覆盖全量，不显示已加载范围提示",
+    (await page
+      .locator('[data-slot="server-health-anomaly-loaded"]')
+      .count()) === 0,
+  );
+  check(
+    "旧主控降级：无控制台错误",
+    errors.length === 0,
+    errors.join("\n").slice(0, 600),
+  );
+  await shot(page, "server-health-old-backend-1440-dark.png");
   await context.close();
 }
 
@@ -741,7 +976,7 @@ for (const theme of ["dark", "light"]) {
   check(
     `390 ${theme} 加载更多后仍无横向溢出`,
     after.documentScrollWidth <= after.viewport + 1,
-    `scrollWidth=${after.documentScrollWidth}`,
+    `scrollWidth=${after.documentScrollWidth} viewport=${after.viewport}`,
   );
   await shotHeatmap(page, `server-health-260-load-more-390-${theme}.png`);
   check(
@@ -768,7 +1003,7 @@ console.log(
   `server-health-pagination: ${report.checks.length - failed.length}/${report.checks.length} checks passed`,
 );
 console.log(
-  `screenshots: ${report.screenshots.length} · dom ${report.metrics.domReduction?.firstDomNodes} → ${report.metrics.domReduction?.fullDomNodes} (${report.metrics.domReduction?.ratio}×)`,
+  `screenshots: ${report.screenshots.length} · payload ${report.metrics.payload?.firstScreenBytes}B → ${report.metrics.payload?.fullBytes}B (1/${report.metrics.payload?.ratio})`,
 );
 if (failed.length > 0) {
   console.error(failed.map((item) => `- ${item.name}: ${item.detail}`).join("\n"));

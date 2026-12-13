@@ -19,7 +19,7 @@ import { ResourceLineChart } from "./ResourceLineChart";
 import { ServerUptimeTrendChart } from "./ServerUptimeTrendChart";
 import WorldNodeMap from "./WorldNodeMap";
 import { errorText } from "@/lib/errors";
-import { useServerHealth } from "@/lib/queries";
+import { useServerHealth, useServerHealthSummary } from "@/lib/queries";
 import {
   RESOURCE_METRICS,
   anomalyWindowHours,
@@ -33,12 +33,14 @@ import {
   formatPercent,
   groupHeatmapColumnsByDay,
   heatmapCell,
+  isSummaryOnlyServerHealth,
   normalizeServerHealth,
+  normalizeServerHealthKpi,
   resolveResourceMetric,
   resourceServerRows,
   type AnomalyWindow,
   type ResourceMetric,
-  type ServerHealthParseResult,
+  type ServerHealthKpi,
   type ServerHealthServer,
   type ServerHealthSnapshot,
 } from "@/lib/serverHealth";
@@ -104,72 +106,16 @@ const ANOMALY_META: Record<
 export default function ServerHealthView({
   selectedIds,
   filtered,
+  allServerIds,
 }: {
   /** 概览级筛选的选中集合；四个 tab 共用。 */
   selectedIds: readonly string[];
   /** 选中集合是否真的缩小了范围；全选时不传 `server_ids`。 */
   filtered: boolean;
+  /** 全量服务器 id（`created_at DESC`，与后端返回顺序一致），用于切页。 */
+  allServerIds: readonly string[];
 }) {
   useI18n();
-  // 全选（filtered=false）不传 server_ids：与「不筛选」等价，也避免 URL 过长。
-  const scoped = filtered && selectedIds.length > 0;
-  const query = useServerHealth(
-    168,
-    3600,
-    scoped ? selectedIds : [],
-    scoped || !filtered,
-  );
-
-  if (filtered && selectedIds.length === 0) return <EmptyServerHealthScope />;
-  // 只有第一次请求才铺骨架；切换筛选时继续渲染上一份快照。
-  if (query.isPending && query.data === undefined) {
-    return <ServerHealthSkeleton />;
-  }
-
-  if (query.isError) {
-    return (
-      <Card>
-        <CardContent>
-          <ListError
-            title={t("overview.serverHealth.loadFailed")}
-            message={errorText(
-              query.error,
-              t("overview.serverHealth.loadFailed"),
-            )}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const parsed: ServerHealthParseResult =
-    query.data === null
-      ? { status: "unsupported" }
-      : normalizeServerHealth(query.data);
-
-  if (parsed.status === "unsupported") return <UnsupportedServerHealth />;
-  if (parsed.status === "empty") return <EmptyServerHealth />;
-  return (
-    <ServerHealthBody
-      snapshot={parsed.snapshot}
-      selectedIds={selectedIds}
-      filtered={filtered}
-    />
-  );
-}
-
-function ServerHealthBody({
-  snapshot,
-  selectedIds,
-  filtered,
-}: {
-  snapshot: ServerHealthSnapshot;
-  selectedIds: readonly string[];
-  filtered: boolean;
-}) {
-  const desktop = useIsDesktop();
   // 呈现方式的唯一来源是 URL：默认趋势不写参数，热力图写 `?mode=heatmap`。
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = resolveServerHealthMode(searchParams.get("mode"));
@@ -180,50 +126,258 @@ function ServerHealthBody({
       { replace: true },
     );
   };
-  // KPI 直接用后端 summary：筛选已由 `server_ids` 交给后端，前端不再重算。
-  // 旧主控忽略筛选时，行数据仍按选中集合过滤，避免热力图混入范围外服务器。
-  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const scopedSnapshot = useMemo(
-    () =>
-      filtered
-        ? {
-            ...snapshot,
-            servers: snapshot.servers.filter((server) =>
-              selected.has(server.id),
-            ),
-          }
-        : snapshot,
-    [snapshot, selected, filtered],
+
+  /*
+   * 全量范围内的 id：未筛选 = 全部服务器；筛选 = 选中集合。
+   *
+   * 顺序沿用 `/api/v1/servers` 的 `created_at DESC`（与后端
+   * `repo::servers::list` 一致），这样「第 N 页」的 id 切片与接口返回的
+   * 行序不会错位；选中集合本身的顺序（URL 里的点选顺序）不参与分页。
+   */
+  const scopeIds = useMemo(() => {
+    if (!filtered) return allServerIds;
+    const selected = new Set(selectedIds);
+    return allServerIds.filter((id) => selected.has(id));
+  }, [allServerIds, filtered, selectedIds]);
+  const scopeKey = scopeIds.join(",");
+  const emptyScope = filtered && selectedIds.length === 0;
+
+  /*
+   * 两个请求，各司其职：
+   * 1. `summary_only=1` + **全量**筛选 id → 24h 汇总（KPI），没有 buckets；
+   * 2. 普通请求 + **当前页** id（25 台/页，加载更多累计）→ 热力图 / 当前资源。
+   *
+   * 首屏 payload 因此只含一页的桶；KPI 仍是全量口径。旧主控忽略
+   * `summary_only`、返回全量 `servers` 时，第 1 个请求被识别为降级快照，
+   * 第 2 个请求的数据不再使用，按旧行为在本地切页。
+   */
+  const summaryQuery = useServerHealthSummary(
+    168,
+    3600,
+    filtered ? scopeIds : [],
+    !emptyScope,
   );
-  const selectedServers = scopedSnapshot.servers;
-  const effectiveSelectedIds = useMemo(
-    () => selectedServers.map((server) => server.id),
-    [selectedServers],
+  const [visibleCount, setVisibleCount] = useState(SERVER_HEALTH_PAGE_SIZE);
+  const pageKey = `${mode}|${scopeKey}`;
+  const [trackedPageKey, setTrackedPageKey] = useState(pageKey);
+  if (pageKey !== trackedPageKey) {
+    // 筛选 / 模式变化回到第一页；render 期间重置，避免先画旧页数再被 effect 纠正。
+    setTrackedPageKey(pageKey);
+    setVisibleCount(SERVER_HEALTH_PAGE_SIZE);
+  }
+  const pageIds = useMemo(
+    () => scopeIds.slice(0, visibleCount),
+    [scopeIds, visibleCount],
+  );
+  const pageQuery = useServerHealth(
+    168,
+    3600,
+    pageIds,
+    !emptyScope && pageIds.length > 0,
   );
 
-  const uptime24 = scopedSnapshot.summary.uptime24h;
-  const uptime7d = scopedSnapshot.summary.uptime7d;
+  if (emptyScope) return <EmptyServerHealthScope />;
+
+  if (summaryQuery.isError) {
+    return (
+      <ServerHealthLoadError
+        error={summaryQuery.error}
+        retrying={summaryQuery.isFetching}
+        onRetry={() => {
+          void summaryQuery.refetch();
+          void pageQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  // 只有首次加载才铺骨架；切筛选时继续渲染上一份快照。
+  const summaryLoading =
+    summaryQuery.isPending && summaryQuery.data === undefined;
+  if (summaryLoading) return <ServerHealthSkeleton />;
+
+  const summaryRaw = summaryQuery.data;
+  if (summaryRaw === null || summaryRaw === undefined) {
+    return <UnsupportedServerHealth />;
+  }
+  const summaryOnly = isSummaryOnlyServerHealth(summaryRaw);
+  const kpi = normalizeServerHealthKpi(summaryRaw);
+  if (kpi === null) return <UnsupportedServerHealth />;
+  // 空库：没有服务器可展示（筛选到空集合已在上面处理）。
+  if (scopeIds.length === 0) return <EmptyServerHealth />;
+
+  let snapshot: ServerHealthSnapshot;
+  let anomalySnapshot: ServerHealthSnapshot;
+  let legacy = false;
+  if (summaryOnly) {
+    // 只有「要桶」的路径才依赖第 2 个请求；旧主控降级时它只是多余的一次请求，
+    // 即使失败也不该把整块视图打成错误态。
+    if (pageQuery.isError) {
+      return (
+        <ServerHealthLoadError
+          error={pageQuery.error}
+          retrying={pageQuery.isFetching}
+          onRetry={() => {
+            void pageQuery.refetch();
+          }}
+        />
+      );
+    }
+    const pageLoading =
+      pageIds.length > 0 &&
+      pageQuery.isPending &&
+      pageQuery.data === undefined;
+    if (pageLoading) return <ServerHealthSkeleton />;
+    const pageRaw = pageQuery.data;
+    if (pageRaw === null || pageRaw === undefined) {
+      return <UnsupportedServerHealth />;
+    }
+    const parsed = normalizeServerHealth(pageRaw);
+    if (parsed.status === "unsupported") return <UnsupportedServerHealth />;
+    // 防御：只保留本页请求的 id；后端按 id 筛过，正常是等价的。
+    // 加载更多 / 切筛选时 `keepPreviousData` 会先给上一页的快照，这时不能按
+    // **新**页 id 过滤，否则会闪出一帧空态；等新数据到了再过滤。
+    const pageIdSet = new Set(pageIds);
+    snapshot = {
+      ...parsed.snapshot,
+      servers:
+        parsed.status === "empty" || !pageQuery.isPlaceholderData
+          ? parsed.snapshot.servers.filter((server) =>
+              pageIdSet.has(server.id),
+            )
+          : parsed.snapshot.servers,
+    };
+    anomalySnapshot = snapshot;
+  } else {
+    // 旧主控忽略了 summary_only：这就是旧版的一次全量快照，本地切页。
+    legacy = true;
+    const parsed = normalizeServerHealth(summaryRaw);
+    if (parsed.status === "unsupported") return <UnsupportedServerHealth />;
+    if (parsed.status === "empty") return <EmptyServerHealth />;
+    const selected = new Set(selectedIds);
+    const legacyServers = filtered
+      ? parsed.snapshot.servers.filter((server) =>
+          selected.has(server.id),
+        )
+      : parsed.snapshot.servers;
+    anomalySnapshot = { ...parsed.snapshot, servers: legacyServers };
+    snapshot = {
+      ...parsed.snapshot,
+      servers: legacyServers.slice(0, visibleCount),
+    };
+  }
+
+  // 全量台数：新主控来自全量筛选 id；旧主控来自全量快照（两者都是筛选后口径）。
+  const total = legacy ? anomalySnapshot.servers.length : scopeIds.length;
+  const kpiView: ServerHealthKpi = legacy
+    ? {
+        ...kpi,
+        uptime24h: anomalySnapshot.summary.uptime24h,
+        uptime7d: anomalySnapshot.summary.uptime7d,
+        anomalyServers: anomalySnapshot.summary.anomalyServers,
+        diskMax: anomalySnapshot.summary.diskMax,
+        maxDiskServer: anomalySnapshot.summary.maxDiskServer,
+        serversWithoutSamples: anomalySnapshot.summary.serversWithoutSamples,
+        offlineServers: anomalySnapshot.summary.offlineServers,
+        resourceServers: anomalySnapshot.summary.resourceServers,
+      }
+    : kpi;
+
+  return (
+    <ServerHealthBody
+      snapshot={snapshot}
+      anomalySnapshot={anomalySnapshot}
+      kpi={kpiView}
+      total={total}
+      loadedOnly={!legacy}
+      selectedIds={scopeIds}
+      filtered={filtered}
+      mode={mode}
+      onModeChange={onModeChange}
+      loading={pageQuery.isFetching}
+      onLoadMore={() => {
+        // 基于**已加载**的台数追加下一页；请求还没回来时重复点击不会跳页。
+        setVisibleCount((current) =>
+          nextServerHealthVisible(
+            Math.min(current, snapshot.servers.length || current),
+            total,
+          ),
+        );
+      }}
+    />
+  );
+}
+
+function ServerHealthBody({
+  snapshot,
+  anomalySnapshot,
+  kpi,
+  total,
+  loadedOnly,
+  selectedIds,
+  filtered,
+  mode,
+  onModeChange,
+  onLoadMore,
+  loading,
+}: {
+  /** 当前页（新主控）或切片后的旧快照（旧主控），供热力图 / 当前资源。 */
+  snapshot: ServerHealthSnapshot;
+  /** 异常窗口的数据源：旧主控是全量；新主控是已加载页。 */
+  anomalySnapshot: ServerHealthSnapshot;
+  kpi: ServerHealthKpi;
+  /** 全量筛选口径的台数。 */
+  total: number;
+  /** 异常列表是否只覆盖已加载页（新主控为 true）。 */
+  loadedOnly: boolean;
+  selectedIds: readonly string[];
+  filtered: boolean;
+  mode: ServerHealthMode;
+  onModeChange: (value: string) => void;
+  onLoadMore: () => void;
+  loading: boolean;
+}) {
+  const desktop = useIsDesktop();
+  const selectedServers = snapshot.servers;
+  const scopeCount = total;
   const sampleServers = Math.max(
     0,
-    selectedServers.length - scopedSnapshot.summary.serversWithoutSamples,
+    scopeCount - (kpi.serversWithoutSamples ?? 0),
   );
-  const anomalyHint =
-    scopedSnapshot.summary.offlineServers +
-      scopedSnapshot.summary.resourceServers >
-    0
+  const uptimeHint =
+    kpi.uptime7d === null
+      ? t("overview.serverHealth.uptimeHintNoWeek", { n: sampleServers })
+      : t(
+          sampleServers === 1
+            ? "overview.serverHealth.uptimeHintOne"
+            : "overview.serverHealth.uptimeHint",
+          {
+            seven: formatPercent(kpi.uptime7d),
+            n: sampleServers,
+          },
+        );
+  const hasBreakdown =
+    kpi.offlineServers !== null && kpi.resourceServers !== null;
+  const anomalyHint = hasBreakdown
+    ? kpi.offlineServers! + kpi.resourceServers! > 0
       ? t("overview.serverHealth.anomalyHint", {
-          offline: scopedSnapshot.summary.offlineServers,
-          resource: scopedSnapshot.summary.resourceServers,
+          offline: kpi.offlineServers!,
+          resource: kpi.resourceServers!,
         })
-      : t("overview.serverHealth.anomalyHintNone");
+      : t("overview.serverHealth.anomalyHintNone")
+    : kpi.anomalyServers > 0
+      ? t("overview.serverHealth.anomalyHintSummary", {
+          n: kpi.anomalyServers,
+        })
+      : t("overview.serverHealth.anomalyHintSummaryNone");
   const diskHint =
-    scopedSnapshot.summary.diskMax === null
+    kpi.diskMax === null
       ? t("overview.serverHealth.diskHintNoData")
-      : scopedSnapshot.summary.maxDiskServer
+      : kpi.maxDiskServer
         ? t("overview.serverHealth.diskHint", {
-            name: scopedSnapshot.summary.maxDiskServer,
+            name: kpi.maxDiskServer,
           })
-        : t("overview.serverHealth.noData");
+        : t("overview.serverHealth.diskHintNoName");
 
   if (selectedServers.length === 0) {
     return (
@@ -255,48 +409,48 @@ function ServerHealthBody({
         <ChainKpiCell
           className="col-span-2"
           label={t("overview.serverHealth.uptime24")}
-          value={formatPercent(uptime24)}
-          hint={t(
-            sampleServers === 1
-              ? "overview.serverHealth.uptimeHintOne"
-              : "overview.serverHealth.uptimeHint",
-            {
-              seven: formatPercent(uptime7d),
-              n: sampleServers,
-            },
-          )}
+          value={formatPercent(kpi.uptime24h)}
+          hint={uptimeHint}
         />
         <ChainKpiCell
           label={t("overview.serverHealth.anomalyServers")}
-          value={String(scopedSnapshot.summary.anomalyServers)}
+          value={String(kpi.anomalyServers)}
           hint={anomalyHint}
         />
         <ChainKpiCell
           label={t("overview.serverHealth.diskMax")}
-          value={formatPercent(scopedSnapshot.summary.diskMax)}
+          value={formatPercent(kpi.diskMax)}
           hint={diskHint}
         />
       </ChainKpiGrid>
 
-      <WorldNodeMap selectedIds={effectiveSelectedIds} filtered={filtered} />
+      <WorldNodeMap selectedIds={selectedIds} filtered={filtered} />
 
       <HeatmapCard
-        snapshot={scopedSnapshot}
+        snapshot={snapshot}
         servers={selectedServers}
+        total={scopeCount}
+        loading={loading}
+        onLoadMore={onLoadMore}
         desktop={desktop}
         mode={mode}
-        scopeKey={effectiveSelectedIds.join(",")}
         onModeChange={onModeChange}
       />
 
       <section className="grid gap-4 xl:grid-cols-3">
         <CurrentResourcesCard
-          snapshot={scopedSnapshot}
-          selectedIds={effectiveSelectedIds}
-          scopeKey={effectiveSelectedIds.join(",")}
+          snapshot={snapshot}
+          total={scopeCount}
+          loading={loading}
+          onLoadMore={onLoadMore}
           className="xl:col-span-2"
         />
-        <AnomalyWindowsCard snapshot={scopedSnapshot} />
+        <AnomalyWindowsCard
+          snapshot={anomalySnapshot}
+          loadedOnly={loadedOnly}
+          loaded={selectedServers.length}
+          total={scopeCount}
+        />
       </section>
     </div>
   );
@@ -408,10 +562,13 @@ function cellLabel(
 function ServerHealthPager({
   shown,
   total,
+  loading,
   onLoadMore,
 }: {
   shown: number;
   total: number;
+  /** 下一页请求中：按钮禁用，避免连点把页数跳过头。 */
+  loading: boolean;
   onLoadMore: () => void;
 }) {
   if (total <= SERVER_HEALTH_PAGE_SIZE) return null;
@@ -421,6 +578,7 @@ function ServerHealthPager({
       data-slot="server-health-pagination"
       data-shown={shown}
       data-total={total}
+      data-loading={loading ? "true" : "false"}
       aria-label={t("overview.serverHealth.paginationAria")}
       className="mt-2 flex flex-col items-start gap-2 border-t border-border pt-2 text-[11px] sm:flex-row sm:items-center sm:justify-between"
     >
@@ -435,6 +593,7 @@ function ServerHealthPager({
           data-slot="server-health-load-more"
           variant="outline"
           size="sm"
+          disabled={loading}
           onClick={onLoadMore}
           aria-label={t("overview.serverHealth.paginationLoadMoreAria", {
             remaining,
@@ -457,18 +616,24 @@ function ServerHealthPager({
 function HeatmapCard({
   snapshot,
   servers,
+  total,
+  loading,
+  onLoadMore,
   desktop,
   mode,
-  scopeKey,
   onModeChange,
 }: {
   snapshot: ServerHealthSnapshot;
+  /** 已加载的服务器（新主控 = 当前页；旧主控 = 本地切片）。 */
   servers: ServerHealthServer[];
+  /** 全量筛选口径的台数（分页页脚的 total）。 */
+  total: number;
+  /** 下一页请求中。 */
+  loading: boolean;
+  onLoadMore: () => void;
   desktop: boolean;
   /** 热力图 / 趋势；由 `?mode=` 决定。 */
   mode: ServerHealthMode;
-  /** 当前筛选集合；变化时回到第一页。 */
-  scopeKey: string;
   onModeChange: (value: string) => void;
 }) {
   const stepSecs = Math.max(1, snapshot.window.bucketSecs || 3600);
@@ -477,33 +642,18 @@ function HeatmapCard({
     [snapshot],
   );
   /*
-   * 每页 25 台：260 台 × 168 小时 = 43680 个格子，一次挂全会让首屏
-   * DOM 和布局时间都失控。切片之后再交给 buildHeatmapRows，离线聚合行
-   * 也只汇总当前已加载的服务器。切筛选 / 切换模式时回到第一页。
-   *
-   * 注意：接口仍返回全量服务器的 buckets，payload 本轮不变；首屏收益
-   * 来自 DOM / 布局。服务端支持按页返回 buckets 后再把 payload 降下来。
+   * 服务端按页返回桶：这里拿到的 `servers` 已经是当前页（25 台/页，
+   * 「加载更多」累计），不再在前端二次切片。260 台 × 168 小时的 DOM /
+   * payload 都从源头降下来了；离线聚合行只汇总已加载的服务器。
    */
-  const [visibleCount, setVisibleCount] = useState(SERVER_HEALTH_PAGE_SIZE);
-  const pageKey = `${mode}|${scopeKey}`;
-  const [trackedPageKey, setTrackedPageKey] = useState(pageKey);
-  if (pageKey !== trackedPageKey) {
-    // render 期间重置，避免先画旧页数再被 effect 纠正的一帧闪烁。
-    setTrackedPageKey(pageKey);
-    setVisibleCount(SERVER_HEALTH_PAGE_SIZE);
-  }
-  const visibleServers = useMemo(
-    () => servers.slice(0, visibleCount),
-    [servers, visibleCount],
-  );
   // 全程没有在线样本的行默认折叠成一行；展开状态只影响这张卡。
   const [offlineExpanded, setOfflineExpanded] = useState(false);
   const heatmapRows = useMemo(
     () =>
-      buildHeatmapRows(visibleServers, columns, stepSecs, {
+      buildHeatmapRows(servers, columns, stepSecs, {
         offlineExpanded,
       }),
-    [visibleServers, columns, stepSecs, offlineExpanded],
+    [servers, columns, stepSecs, offlineExpanded],
   );
   const serverRowCount = useMemo(
     () =>
@@ -716,7 +866,7 @@ function HeatmapCard({
             ref={tipWrapRef}
             role="group"
             aria-label={t("overview.serverHealth.heatmapAria", {
-              n: visibleServers.length,
+              n: servers.length,
             })}
             data-heatmap
             style={heatmapVars}
@@ -851,7 +1001,7 @@ function HeatmapCard({
                     <div
                       role="grid"
                       aria-label={t("overview.serverHealth.heatmapAria", {
-                        n: visibleServers.length,
+                        n: servers.length,
                       })}
                       aria-rowcount={heatmapRows.length}
                       aria-colcount={columns.length}
@@ -982,13 +1132,10 @@ function HeatmapCard({
               </span>
             </div>
             <ServerHealthPager
-              shown={visibleServers.length}
-              total={servers.length}
-              onLoadMore={() =>
-                setVisibleCount((current) =>
-                  nextServerHealthVisible(current, servers.length),
-                )
-              }
+              shown={servers.length}
+              total={total}
+              loading={loading}
+              onLoadMore={onLoadMore}
             />
             {snapshot.hasSamples ? null : (
               <p className="mt-1 text-[11px] text-muted-foreground">
@@ -1011,46 +1158,33 @@ function HeatmapCard({
 
 function CurrentResourcesCard({
   snapshot,
-  selectedIds,
-  scopeKey,
+  total,
+  loading,
+  onLoadMore,
   className,
 }: {
+  /** 已加载页的快照：服务端只回这一页的桶；折线只能画这些服务器。 */
   snapshot: ServerHealthSnapshot;
-  selectedIds: readonly string[];
-  /** 当前筛选集合；变化时回到第一页。 */
-  scopeKey: string;
+  /** 全量筛选口径的台数（分页页脚的 total）。 */
+  total: number;
+  loading: boolean;
+  onLoadMore: () => void;
   className?: string;
 }) {
   const [metric, setMetric] = useState<ResourceMetric>("load");
   const latest = snapshot.latestTs;
-  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const allRows = useMemo(
+  /*
+   * 多序列折线：数据页与热力图共用（服务端按页下发桶），这里只对
+   * **已加载**的服务器按当前指标排序；切换指标不会改变已加载页，只是
+   * 换一个排序维度。图例默认选前 5 台，其余逐台切换。
+   */
+  const rows = useMemo(
     () => resourceServerRows(snapshot, metric, Number.POSITIVE_INFINITY),
     [snapshot, metric],
   );
-  const selectedRows = useMemo(
-    () => allRows.filter((row) => selected.has(row.serverId)),
-    [allRows, selected],
-  );
-  /*
-   * 多序列折线同样按 25 台一页：图例是逐台按钮，260 台一次挂满会有
-   * 260 个按钮 + 260 条序列的 168 点数组。默认按当前值最高的 25 台，
-   * 「加载更多」再追加下一页；切换指标 / 筛选回到第一页。
-   */
-  const [visibleCount, setVisibleCount] = useState(SERVER_HEALTH_PAGE_SIZE);
-  const pageKey = `${metric}|${scopeKey}`;
-  const [trackedPageKey, setTrackedPageKey] = useState(pageKey);
-  if (pageKey !== trackedPageKey) {
-    setTrackedPageKey(pageKey);
-    setVisibleCount(SERVER_HEALTH_PAGE_SIZE);
-  }
-  const visibleRows = useMemo(
-    () => selectedRows.slice(0, visibleCount),
-    [selectedRows, visibleCount],
-  );
   const seriesIds = useMemo(
-    () => visibleRows.map((row) => row.serverId),
-    [visibleRows],
+    () => rows.map((row) => row.serverId),
+    [rows],
   );
   const defaultVisibleIds = useMemo(
     () => seriesIds.slice(0, 5),
@@ -1114,19 +1248,16 @@ function CurrentResourcesCard({
 
       <CardContent className="min-w-0 p-2 sm:p-4">
         <ResourceLineChart
-          key={`${metric}-${scopeKey}-${defaultVisibleIds.join(",")}`}
+          key={`${metric}-${defaultVisibleIds.join(",")}`}
           data={chartData}
           metric={metric}
           defaultVisibleIds={defaultVisibleIds}
         />
         <ServerHealthPager
-          shown={visibleRows.length}
-          total={selectedRows.length}
-          onLoadMore={() =>
-            setVisibleCount((current) =>
-              nextServerHealthVisible(current, selectedRows.length),
-            )
-          }
+          shown={snapshot.servers.length}
+          total={total}
+          loading={loading}
+          onLoadMore={onLoadMore}
         />
       </CardContent>
       <p className="px-4 pt-1 pb-4 text-[11px] leading-normal text-muted-foreground">
@@ -1174,9 +1305,17 @@ function AnomalyRow({
 
 function AnomalyWindowsCard({
   snapshot,
+  loadedOnly,
+  loaded,
+  total,
   className,
 }: {
+  /** 旧主控 = 全量服务器；新主控 = 已加载页（服务端只下发了这些桶）。 */
   snapshot: ServerHealthSnapshot;
+  /** 列表是否只覆盖已加载服务器；是则在页脚说明范围。 */
+  loadedOnly: boolean;
+  loaded: number;
+  total: number;
   className?: string;
 }) {
   const windows = useMemo(
@@ -1189,7 +1328,7 @@ function AnomalyWindowsCard({
     [snapshot],
   );
   // 异常窗口是逐台派生的摘要列表，不是分页主体；首屏只挂前 50 条，
-  // 卡头徽章仍显示全量条数，超出部分明确写出「显示前 N 条」。
+  // 卡头徽章仍显示当前数据源的条数，超出部分明确写出「显示前 N 条」。
   const visibleWindows = windows.slice(0, ANOMALY_VISIBLE_LIMIT);
 
   return (
@@ -1243,8 +1382,45 @@ function AnomalyWindowsCard({
               })}
             </p>
           ) : null}
+          {loadedOnly && loaded < total ? (
+            <p
+              data-slot="server-health-anomaly-loaded"
+              className="px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground"
+            >
+              {t("overview.serverHealth.anomalyLoadedOnly", {
+                loaded,
+                total,
+              })}
+            </p>
+          ) : null}
         </CardContent>
       )}
+    </Card>
+  );
+}
+
+function ServerHealthLoadError({
+  error,
+  retrying,
+  onRetry,
+}: {
+  error: unknown;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <Card>
+      <CardContent>
+        <ListError
+          title={t("overview.serverHealth.loadFailed")}
+          message={errorText(
+            error,
+            t("overview.serverHealth.loadFailed"),
+          )}
+          retrying={retrying}
+          onRetry={onRetry}
+        />
+      </CardContent>
     </Card>
   );
 }
