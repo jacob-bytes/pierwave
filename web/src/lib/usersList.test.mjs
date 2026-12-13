@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isUserListTruncated, USERS_PAGE_LIMIT } from "./usersList.ts";
+import {
+  isUserListTruncated,
+  USERS_PAGE_LIMIT,
+  USERS_PAGE_SIZE,
+} from "./usersList.ts";
 
 /**
  * 用户列表 200 截断的显式判定。
@@ -21,4 +25,10 @@ test("a custom limit and invalid limits keep the helper predictable", () => {
   assert.equal(isUserListTruncated(Array.from({ length: 49 }), 50), false);
   assert.equal(isUserListTruncated(Array.from({ length: 10 }), 0), false);
   assert.equal(isUserListTruncated(Array.from({ length: 10 }), Number.NaN), false);
+});
+
+test("USERS_PAGE_SIZE is 50 and keeps the 200-row fetch limit", () => {
+  assert.equal(USERS_PAGE_SIZE, 50);
+  assert.equal(USERS_PAGE_LIMIT, 200);
+  assert.equal(USERS_PAGE_LIMIT / USERS_PAGE_SIZE, 4);
 });

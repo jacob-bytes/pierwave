@@ -844,9 +844,13 @@ pub const PUBLIC_STATUS_CACHE_TTL: Duration = Duration::from_secs(30);
 /// 会让详情看到比列表更旧/更新的数据，所以放在一个快照里一起写、一起失效。
 #[derive(Clone, Default)]
 pub struct PublicStatusSnapshot {
-    /// `GET /api/v1/public/status` 的完整响应（不含 `series_24h`）。
+    /// `GET /api/v1/public/status` 的完整响应（不含 `series_24h`），仅供详情
+    /// 接口按 id 查单台服务器；列表热请求不再读它、更不会重新序列化。
     pub list: Value,
-    /// 列表响应的强 ETag：在聚合时对序列化字节算一次，30 秒缓存期内复用。
+    /// 列表响应的**预序列化字节**：聚合时序列化一次，30 秒缓存期内所有热
+    /// 请求直接复用；`Bytes` 克隆只增加引用计数，不复制 payload。
+    pub list_bytes: axum::body::Bytes,
+    /// 列表响应的强 ETag：对 `list_bytes` 算一次，30 秒缓存期内复用。
     pub etag: String,
     /// `server_id` → 序列化后的 `series_24h`；只含公开可见的服务器。
     pub series: HashMap<String, Value>,
@@ -916,6 +920,12 @@ impl PublicStatusCache {
             .as_ref()
             .filter(|(at, _)| at.elapsed() < PUBLIC_STATUS_CACHE_TTL)
             .map(|(_, snapshot)| snapshot.clone())
+    }
+
+    /// 测试用：看一眼当前缓存里的快照，验证热请求复用的是预序列化字节。
+    #[cfg(test)]
+    pub(crate) fn peek(&self) -> Option<PublicStatusSnapshot> {
+        self.get()
     }
 
     /// 只有代际未变时才写缓存；返回是否写入。
@@ -1427,6 +1437,7 @@ mod tests {
     fn snapshot(generated_at: i64) -> PublicStatusSnapshot {
         PublicStatusSnapshot {
             list: serde_json::json!({ "generated_at": generated_at }),
+            list_bytes: axum::body::Bytes::new(),
             etag: crate::etag::strong_etag(format!("{generated_at}").as_bytes()),
             series: HashMap::new(),
         }

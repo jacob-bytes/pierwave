@@ -710,10 +710,17 @@ pub async fn status(State(state): State<AppState>, headers: HeaderMap) -> AppRes
         .public_status
         .get_or_build(|| build_snapshot(&state, &settings))
         .await?;
-    // ETag 在聚合时算好并随快照缓存；这里只序列化一次响应体。
-    let bytes = serde_json::to_vec(&snapshot.list)
-        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
-    // 默认构造的快照（测试 / 防御性路径）没有预计算 ETag，这里按实际字节补。
+    // 快照已保存预序列化字节与 ETag：热请求只克隆 `Bytes`（引用计数），
+    // 不重新 serialize，也不重新算哈希。
+    let bytes = if snapshot.list_bytes.is_empty() {
+        // 默认构造的快照（测试 / 防御性路径）没有预序列化字节，按实际 list
+        // 补一次；生产路径的 `build_snapshot` 永远填好它。
+        serde_json::to_vec(&snapshot.list)
+            .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?
+            .into()
+    } else {
+        snapshot.list_bytes.clone()
+    };
     let etag = if snapshot.etag.is_empty() {
         crate::etag::strong_etag(&bytes)
     } else {
@@ -1154,11 +1161,13 @@ async fn build_snapshot(
         groups,
         series,
     };
-    let list = serde_json::to_value(response)
-        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
-    let list_bytes = serde_json::to_vec(&list)
+    // **只序列化一次**：先得到最终响应字节与 ETag；详情接口需要的 `Value`
+    // 从同一份字节解析出来，避免为了构造 `Value` 再走一次序列化。
+    let list_bytes = serde_json::to_vec(&response)
         .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
     let etag = crate::etag::strong_etag(&list_bytes);
+    let list: Value = serde_json::from_slice(&list_bytes)
+        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
     let mut series_by_server = HashMap::with_capacity(series_24h_rows.len());
     for (server_id, value) in series_24h_rows {
         let value = serde_json::to_value(value)
@@ -1167,6 +1176,7 @@ async fn build_snapshot(
     }
     Ok(PublicStatusSnapshot {
         list,
+        list_bytes: list_bytes.into(),
         etag,
         series: series_by_server,
     })
@@ -5837,6 +5847,38 @@ mod tests {
                 .and_then(|value| value.to_str().ok()),
             Some("no-store"),
             "304 仍然走 API 的 no-store 安全头"
+        );
+    }
+
+    /// 列表快照只序列化一次：缓存里保存的字节、ETag 与响应体完全一致，
+    /// 热请求复用同一份 `Bytes`（指针不变），不会重新 serialize。
+    #[tokio::test]
+    async fn public_status_snapshot_reuses_pre_serialized_bytes_and_etag() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        let (status, headers, body) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        let cached = state.public_status.peek().expect("第一次请求必须写入快照");
+        assert_eq!(
+            body,
+            cached.list_bytes.to_vec(),
+            "响应体必须就是快照里预序列化的字节"
+        );
+        assert_eq!(etag(&headers), cached.etag, "ETag 必须复用快照值");
+        let parsed: Value = serde_json::from_slice(&cached.list_bytes).unwrap();
+        assert_eq!(parsed, cached.list, "详情用的 Value 必须来自同一份字节");
+        let pointer = cached.list_bytes.as_ptr();
+
+        let (status, headers2, body2) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body2, body, "热请求必须返回同一份 payload");
+        assert_eq!(etag(&headers2), cached.etag);
+        let cached2 = state.public_status.peek().expect("热请求仍应命中快照");
+        assert_eq!(
+            cached2.list_bytes.as_ptr(),
+            pointer,
+            "热请求不能重建 / 重新序列化快照"
         );
     }
 

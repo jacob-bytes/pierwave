@@ -15175,7 +15175,8 @@ pub mod server_samples {
     }
 
     /// 在 `[since, until]`（`inclusive_until = true`）或 `[since, until)` 内
-    /// 没有任何**可用 5m counts** 的公开服务器 id。
+    /// 没有任何**可用 counts** 的公开服务器 id；`step_secs` 选择 5m（300）或
+    /// 60m（3600）rollup。
     ///
     /// 迁移 0082 之前的 rollup 旧行 `samples = 0`，表示「有指标均值、但没有
     /// 可用率数据」；这些服务器必须回退到 1 分钟原始表，公开页升级后才不会
@@ -15183,6 +15184,7 @@ pub mod server_samples {
     /// 不扫 rollup 全表；返回空数组时调用方连原始表查询都省掉。
     async fn servers_missing_rollup_samples(
         pool: &SqlitePool,
+        step_secs: i64,
         since: i64,
         until: i64,
         inclusive_until: bool,
@@ -15192,7 +15194,7 @@ pub mod server_samples {
               WHERE s.public_visible = 1
                 AND NOT EXISTS (
                     SELECT 1 FROM server_metric_rollups r
-                     WHERE r.server_id = s.id AND r.step_secs = 300
+                     WHERE r.server_id = s.id AND r.step_secs = ?
                        AND r.samples > 0 AND r.ts >= ? AND r.ts <= ?
                 )
               ORDER BY s.id"
@@ -15201,16 +15203,77 @@ pub mod server_samples {
               WHERE s.public_visible = 1
                 AND NOT EXISTS (
                     SELECT 1 FROM server_metric_rollups r
-                     WHERE r.server_id = s.id AND r.step_secs = 300
+                     WHERE r.server_id = s.id AND r.step_secs = ?
                        AND r.samples > 0 AND r.ts >= ? AND r.ts < ?
                 )
               ORDER BY s.id"
         };
         Ok(sqlx::query_scalar(sql)
+            .bind(step_secs)
             .bind(since)
             .bind(until)
             .fetch_all(pool)
             .await?)
+    }
+
+    /// 一台服务器在一个窗口内的原始采样计数（`online_samples / samples`）。
+    #[derive(Debug, sqlx::FromRow)]
+    struct ServerSampleCounts {
+        server_id: String,
+        samples: i64,
+        online_samples: i64,
+    }
+
+    /// `server_metric_rollups` 按服务器的 counts 汇总；`step_secs` = 300 / 3600。
+    async fn rollup_counts_by_server(
+        pool: &SqlitePool,
+        step_secs: i64,
+        since: i64,
+        until: i64,
+        inclusive_until: bool,
+    ) -> anyhow::Result<Vec<ServerSampleCounts>> {
+        let sql = if inclusive_until {
+            "SELECT server_id, SUM(samples) AS samples, SUM(online_samples) AS online_samples
+               FROM server_metric_rollups
+              WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts <= ?
+                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+              GROUP BY server_id"
+        } else {
+            "SELECT server_id, SUM(samples) AS samples, SUM(online_samples) AS online_samples
+               FROM server_metric_rollups
+              WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts < ?
+                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+              GROUP BY server_id"
+        };
+        Ok(sqlx::query_as(sql)
+            .bind(step_secs)
+            .bind(since)
+            .bind(until)
+            .fetch_all(pool)
+            .await?)
+    }
+
+    /// 指定服务器在 `[since, until]` 内的原始采样计数；rollup 缺口回退用。
+    async fn raw_counts_by_server(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+        server_ids: &[String],
+    ) -> anyhow::Result<Vec<ServerSampleCounts>> {
+        if server_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT server_id, COUNT(*) AS samples, SUM(online) AS online_samples
+               FROM server_samples
+              WHERE ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts <= ");
+        builder.push_bind(until);
+        push_server_ids(&mut builder, server_ids);
+        builder.push(" GROUP BY server_id");
+        Ok(builder.build_query_as().fetch_all(pool).await?)
     }
 
     /// 给回退到 `server_samples` 的查询追加 `server_id IN (...)`。
@@ -15233,57 +15296,172 @@ pub mod server_samples {
     /// 所有**公开可见**服务器在 24h / 7d 窗口内的可用率（0..1）；没有采样的
     /// 服务器不会出现在结果里。
     ///
-    /// 优先读 5 分钟 rollup：`SUM(online_samples) / NULLIF(SUM(samples), 0)` 按
-    /// 原始 1 分钟采样计数加权，与 `AVG(online)` 同口径；某台服务器整窗都没有
-    /// 可用 counts（升级前旧行 / 首次部署尚未回填）时，只有它回退到原始表。
-    /// 时间边界按 5 分钟桶起点，精度为 5 分钟；窗口内部没有误差。
+    /// **24h 读 5 分钟 rollup，7d 主体读 60 分钟 rollup**：counts 的
+    /// `SUM(online_samples) / NULLIF(SUM(samples), 0)` 按原始 1 分钟采样计数
+    /// 加权，与 `AVG(online)` 同口径；7d 窗口首尾不足一小时的零头仍用 5m，
+    /// 避免 60m 桶把窗口前的采样算进来。整点主体没有可用 60m counts 的
+    /// 服务器整窗回退原始表，只有零头缺 5m 的服务器只回退零头。
+    /// 时间边界精度仍为 5 分钟；窗口内部没有误差。
     pub async fn uptime_all(pool: &SqlitePool, now: i64) -> anyhow::Result<Vec<ServerUptime>> {
+        use std::collections::{BTreeMap, BTreeSet};
+
         let since_7d = now - RETENTION_SECS;
         let cutoff_24h = now - 86_400;
-        let mut rows = sqlx::query_as::<_, ServerUptime>(
-            "SELECT server_id,
-                    SUM(CASE WHEN ts >= ? THEN online_samples END) * 1.0
-                        / NULLIF(SUM(CASE WHEN ts >= ? THEN samples END), 0)
-                        AS uptime_24h,
-                    SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0) AS uptime_7d
-               FROM server_metric_rollups
-              WHERE step_secs = 300 AND samples > 0 AND ts >= ? AND ts <= ?
-                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-              GROUP BY server_id",
-        )
-        .bind(cutoff_24h)
-        .bind(cutoff_24h)
-        .bind(since_7d)
-        .bind(now)
-        .fetch_all(pool)
-        .await?;
 
-        let missing = servers_missing_rollup_samples(pool, since_7d, now, true).await?;
-        if !missing.is_empty() {
-            let mut builder = sqlx::QueryBuilder::new(
-                "SELECT server_id,
-                        AVG(CASE WHEN ts >= ",
-            );
-            builder.push_bind(cutoff_24h);
-            builder.push(
-                " THEN online END) AS uptime_24h,
-                        AVG(online) AS uptime_7d
-                   FROM server_samples
-                  WHERE ts >= ",
-            );
-            builder.push_bind(since_7d);
-            builder.push(" AND ts <= ");
-            builder.push_bind(now);
-            push_server_ids(&mut builder, &missing);
-            builder.push(" GROUP BY server_id");
-            rows.extend(
-                builder
-                    .build_query_as::<ServerUptime>()
-                    .fetch_all(pool)
-                    .await?,
+        /// 一个窗口的 `(samples, online_samples)` 计数。
+        fn add(
+            map: &mut BTreeMap<String, (i64, i64)>,
+            server_id: String,
+            samples: i64,
+            online_samples: i64,
+        ) {
+            let entry = map.entry(server_id).or_insert((0, 0));
+            entry.0 += samples;
+            entry.1 += online_samples;
+        }
+
+        // 24h 仍读 5 分钟 rollup：窗口起点不需要对齐到整小时，精度与既有
+        // `uptime_24h` 完全一致（桶起点口径，误差 ≤ 5 分钟）。
+        let mut counts_24h: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        for row in rollup_counts_by_server(pool, 300, cutoff_24h, now, true).await? {
+            add(
+                &mut counts_24h,
+                row.server_id,
+                row.samples,
+                row.online_samples,
             );
         }
-        Ok(rows)
+        let missing_24h = servers_missing_rollup_samples(pool, 300, cutoff_24h, now, true).await?;
+        if !missing_24h.is_empty() {
+            for id in &missing_24h {
+                counts_24h.remove(id);
+            }
+            for row in raw_counts_by_server(pool, cutoff_24h, now, &missing_24h).await? {
+                add(
+                    &mut counts_24h,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+
+        // 7d 读 60 分钟 rollup（每台 168 行），窗口首尾不足一小时的片段仍用
+        // 5 分钟 rollup 补齐：60m 桶会把 `since_7d` 之前的采样算进来，直接
+        // 用它会让 uptime_7d 与原始表 / 5m 路径出现最多 1 小时的口径差。
+        let body_start = ceil_to(now - RETENTION_SECS, 3_600);
+        let body_end = now - now.rem_euclid(3_600);
+        let has_body = body_start < body_end;
+        let mut counts_7d: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        if has_body {
+            for row in rollup_counts_by_server(pool, 3_600, body_start, body_end, false).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+        // 窗口首尾（不足一小时的片段）用 5m 补齐；窗口短于 1 小时时只有
+        // 一段零头，绝不能同时算 head 和 tail 造成重复计数。
+        let (head_range, tail_range) = if has_body {
+            (
+                (since_7d < body_start).then_some((since_7d, body_start, false)),
+                Some((body_end, now, true)),
+            )
+        } else {
+            ((since_7d < now).then_some((since_7d, now, true)), None)
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            for row in rollup_counts_by_server(pool, 300, from, to, inclusive).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            for row in rollup_counts_by_server(pool, 300, from, to, inclusive).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+
+        // 整点主体没有 60m counts 的服务器整窗回退原始表；首尾零头则只回退
+        // 该零头（≤1 小时），不把已经命中 60m 的服务器重扫 7 天。
+        let mut body_missing: BTreeSet<String> = BTreeSet::new();
+        if has_body {
+            body_missing.extend(
+                servers_missing_rollup_samples(pool, 3_600, body_start, body_end, false).await?,
+            );
+        }
+        if !body_missing.is_empty() {
+            let missing: Vec<String> = body_missing.iter().cloned().collect();
+            for id in &missing {
+                counts_7d.remove(id);
+            }
+            for row in raw_counts_by_server(pool, since_7d, now, &missing).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+        let edge_missing = |ids: Vec<String>| -> Vec<String> {
+            ids.into_iter()
+                .filter(|id| !body_missing.contains(id))
+                .collect()
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_counts_by_server(pool, from, to, &missing).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_counts_by_server(pool, from, to, &missing).await? {
+                add(
+                    &mut counts_7d,
+                    row.server_id,
+                    row.samples,
+                    row.online_samples,
+                );
+            }
+        }
+
+        let ratio = |counts: Option<&(i64, i64)>| {
+            counts.and_then(|(samples, online_samples)| {
+                (*samples > 0).then(|| *online_samples as f64 / *samples as f64)
+            })
+        };
+        let mut server_ids: BTreeSet<&str> = BTreeSet::new();
+        server_ids.extend(counts_7d.keys().map(String::as_str));
+        server_ids.extend(counts_24h.keys().map(String::as_str));
+        Ok(server_ids
+            .into_iter()
+            .map(|server_id| ServerUptime {
+                server_id: server_id.to_string(),
+                uptime_24h: ratio(counts_24h.get(server_id)),
+                uptime_7d: ratio(counts_7d.get(server_id)),
+            })
+            .collect())
     }
 
     /// 24h 窗口内每台服务器的采样数与在线采样延迟，供「我的节点状态」用。
@@ -15380,6 +15558,12 @@ pub mod server_samples {
         }
         rows.sort_by(|left, right| left.server_id.cmp(&right.server_id));
         Ok(rows)
+    }
+
+    /// 把时间戳向上对齐到 `step` 秒；`body_start` 用它跳过第一个不完整的
+    /// 60 分钟桶，窗口首尾的零头留给 5 分钟 rollup。
+    fn ceil_to(ts: i64, step: i64) -> i64 {
+        ts + (step - ts.rem_euclid(step)).rem_euclid(step)
     }
 
     /// 「我的节点状态」24h 窗口起点：`now - 86400` 向下对齐到 5 分钟。
@@ -15495,7 +15679,7 @@ pub mod server_samples {
         .fetch_all(pool)
         .await?;
 
-        let missing = servers_missing_rollup_samples(pool, since, until, false).await?;
+        let missing = servers_missing_rollup_samples(pool, 300, since, until, false).await?;
         if !missing.is_empty() {
             let mut builder = sqlx::QueryBuilder::new(
                 "SELECT server_id,
@@ -15964,53 +16148,167 @@ pub mod server_samples {
     /// `date(ts + 28800, 'unixepoch')` 换算成 UTC+8，与 `traffic_daily.day`
     /// 同口径（固定偏移，不引入 `chrono-tz`）。
     ///
-    /// 优先读 5 分钟 rollup：`SUM(online_samples) / NULLIF(SUM(samples), 0)`
-    /// 按原始采样计数加权；`samples` 仍是 `SUM(samples)`（1 分钟采样条数），
-    /// 与原始表 `COUNT(*)` 同口径。只统计 `public_visible = 1`；缺少可用
-    /// counts 的服务器回退原始表。
+    /// 完整的整点小时优先读 **60 分钟 rollup**（每台 168 行），窗口首尾不足
+    /// 一小时的零头用 5 分钟 rollup；counts 按原始采样计数加权
+    /// （`SUM(online_samples) / NULLIF(SUM(samples), 0)`），`samples` 仍是
+    /// `SUM(samples)`（1 分钟采样条数），与原始表 `COUNT(*)` 同口径。只统计
+    /// `public_visible = 1`；主体缺 60m counts 的服务器整窗回退原始表，零头
+    /// 缺 5m 的只回退零头。
     pub async fn daily_buckets_all(
         pool: &SqlitePool,
         since: i64,
         until: i64,
     ) -> anyhow::Result<Vec<ServerDailyBucket>> {
-        let mut rows = sqlx::query_as::<_, ServerDailyBucket>(
-            "SELECT server_id,
-                    date(ts + 28800, 'unixepoch') AS day,
-                    SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0) AS online_ratio,
-                    SUM(samples) AS samples
-               FROM server_metric_rollups
-              WHERE step_secs = 300 AND samples > 0 AND ts >= ? AND ts <= ?
-                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-              GROUP BY server_id, date(ts + 28800, 'unixepoch')",
-        )
-        .bind(since)
-        .bind(until)
-        .fetch_all(pool)
-        .await?;
+        use std::collections::{BTreeMap, BTreeSet};
 
-        let missing = servers_missing_rollup_samples(pool, since, until, true).await?;
-        if !missing.is_empty() {
+        #[derive(sqlx::FromRow)]
+        struct DailyCounts {
+            server_id: String,
+            day: String,
+            samples: i64,
+            online_samples: i64,
+        }
+
+        /// 60 分钟 / 5 分钟 rollup 按自然日汇总 counts。
+        async fn rollup_days(
+            pool: &SqlitePool,
+            step_secs: i64,
+            since: i64,
+            until: i64,
+            inclusive_until: bool,
+        ) -> anyhow::Result<Vec<DailyCounts>> {
+            let sql = if inclusive_until {
+                "SELECT server_id, date(ts + 28800, 'unixepoch') AS day,
+                        SUM(samples) AS samples, SUM(online_samples) AS online_samples
+                   FROM server_metric_rollups
+                  WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts <= ?
+                    AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                  GROUP BY server_id, date(ts + 28800, 'unixepoch')"
+            } else {
+                "SELECT server_id, date(ts + 28800, 'unixepoch') AS day,
+                        SUM(samples) AS samples, SUM(online_samples) AS online_samples
+                   FROM server_metric_rollups
+                  WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts < ?
+                    AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                  GROUP BY server_id, date(ts + 28800, 'unixepoch')"
+            };
+            Ok(sqlx::query_as(sql)
+                .bind(step_secs)
+                .bind(since)
+                .bind(until)
+                .fetch_all(pool)
+                .await?)
+        }
+
+        /// 原始 1 分钟表按自然日汇总 counts（缺口服务器回退用）。
+        async fn raw_days(
+            pool: &SqlitePool,
+            since: i64,
+            until: i64,
+            server_ids: &[String],
+        ) -> anyhow::Result<Vec<DailyCounts>> {
+            if server_ids.is_empty() {
+                return Ok(Vec::new());
+            }
             let mut builder = sqlx::QueryBuilder::new(
-                "SELECT server_id,
-                        date(ts + 28800, 'unixepoch') AS day,
-                        AVG(online) AS online_ratio,
-                        COUNT(*) AS samples
+                "SELECT server_id, date(ts + 28800, 'unixepoch') AS day,
+                        COUNT(*) AS samples, SUM(online) AS online_samples
                    FROM server_samples
                   WHERE ts >= ",
             );
             builder.push_bind(since);
             builder.push(" AND ts <= ");
             builder.push_bind(until);
-            push_server_ids(&mut builder, &missing);
+            push_server_ids(&mut builder, server_ids);
             builder.push(" GROUP BY server_id, date(ts + 28800, 'unixepoch')");
-            rows.extend(
-                builder
-                    .build_query_as::<ServerDailyBucket>()
-                    .fetch_all(pool)
-                    .await?,
+            Ok(builder.build_query_as().fetch_all(pool).await?)
+        }
+
+        let body_start = ceil_to(since, 3_600);
+        let body_end = until - until.rem_euclid(3_600);
+        let has_body = body_start < body_end;
+        fn add(counts: &mut BTreeMap<(String, String), (i64, i64)>, row: DailyCounts) {
+            let entry = counts.entry((row.server_id, row.day)).or_insert((0, 0));
+            entry.0 += row.samples;
+            entry.1 += row.online_samples;
+        }
+
+        let mut counts: BTreeMap<(String, String), (i64, i64)> = BTreeMap::new();
+
+        // 7d 窗口内完整的整点小时读 60m rollup（168 行/台）；窗口首尾不足
+        // 一小时的零头仍读 5m rollup，保证与原始表 / 旧 5m 路径逐日相等。
+        if has_body {
+            for row in rollup_days(pool, 3_600, body_start, body_end, false).await? {
+                add(&mut counts, row);
+            }
+        }
+        // 窗口短于 1 小时时只有一段零头；head / tail 不能重叠，否则同一批
+        // 采样会被计两次。
+        let (head_range, tail_range) = if has_body {
+            (
+                (since < body_start).then_some((since, body_start, false)),
+                Some((body_end, until, true)),
+            )
+        } else {
+            ((since < until).then_some((since, until, true)), None)
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            for row in rollup_days(pool, 300, from, to, inclusive).await? {
+                add(&mut counts, row);
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            for row in rollup_days(pool, 300, from, to, inclusive).await? {
+                add(&mut counts, row);
+            }
+        }
+
+        // 整点主体没有 60m counts 的服务器整窗回退原始表；窗口首尾零头只让
+        // 缺 5m 的那几台回退该零头，不把已命中 60m 的服务器重扫 7 天。
+        let mut body_missing: BTreeSet<String> = BTreeSet::new();
+        if has_body {
+            body_missing.extend(
+                servers_missing_rollup_samples(pool, 3_600, body_start, body_end, false).await?,
             );
         }
-        Ok(rows)
+        if !body_missing.is_empty() {
+            let missing: Vec<String> = body_missing.iter().cloned().collect();
+            counts.retain(|(server_id, _), _| !missing.contains(server_id));
+            for row in raw_days(pool, since, until, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+        let edge_missing = |ids: Vec<String>| -> Vec<String> {
+            ids.into_iter()
+                .filter(|id| !body_missing.contains(id))
+                .collect()
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_days(pool, from, to, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_days(pool, from, to, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+
+        Ok(counts
+            .into_iter()
+            .map(
+                |((server_id, day), (samples, online_samples))| ServerDailyBucket {
+                    server_id,
+                    day,
+                    online_ratio: (samples > 0).then(|| online_samples as f64 / samples as f64),
+                    samples,
+                },
+            )
+            .collect())
     }
 
     /// `[since, until]` 内每台服务器按 UTC+8 自然日的 **6 小时段**聚合的公开可用率。
@@ -16027,52 +16325,164 @@ pub mod server_samples {
     /// * 与 `daily_buckets_all` 同窗口 `[since, until]`，因此 7 个自然日的
     ///   4 段之和正好等于对应日桶的样本数。
     ///
-    /// 优先读 5 分钟 rollup（按 counts 加权），缺少可用 counts 的服务器回退
-    /// 原始表；只统计 `public_visible = 1`。6 小时段整除 5 分钟桶，段起点与
-    /// 原始表完全一致。
+    /// 完整整点小时优先读 **60 分钟 rollup**（按 counts 加权），窗口首尾
+    /// 零头用 5 分钟 rollup；主体缺 60m counts 的服务器整窗回退原始表，零头
+    /// 缺 5m 的只回退零头。只统计 `public_visible = 1`。6 小时段与 60m 桶
+    /// 边界对齐，段起点与原始表完全一致。
     pub async fn six_hour_buckets_all(
         pool: &SqlitePool,
         since: i64,
         until: i64,
     ) -> anyhow::Result<Vec<ServerSixHourBucket>> {
-        let mut rows = sqlx::query_as::<_, ServerSixHourBucket>(
-            "SELECT server_id,
-                    (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
-                    SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0) AS online_ratio,
-                    SUM(samples) AS samples
-               FROM server_metric_rollups
-              WHERE step_secs = 300 AND samples > 0 AND ts >= ? AND ts <= ?
-                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-              GROUP BY server_id, (ts + 28800) / 21600",
-        )
-        .bind(since)
-        .bind(until)
-        .fetch_all(pool)
-        .await?;
+        use std::collections::{BTreeMap, BTreeSet};
 
-        let missing = servers_missing_rollup_samples(pool, since, until, true).await?;
-        if !missing.is_empty() {
+        #[derive(sqlx::FromRow)]
+        struct SixHourCounts {
+            server_id: String,
+            start_ts: i64,
+            samples: i64,
+            online_samples: i64,
+        }
+
+        /// 60 分钟 / 5 分钟 rollup 按 UTC+8 6 小时段汇总 counts。
+        async fn rollup_segments(
+            pool: &SqlitePool,
+            step_secs: i64,
+            since: i64,
+            until: i64,
+            inclusive_until: bool,
+        ) -> anyhow::Result<Vec<SixHourCounts>> {
+            let sql = if inclusive_until {
+                "SELECT server_id,
+                        (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
+                        SUM(samples) AS samples, SUM(online_samples) AS online_samples
+                   FROM server_metric_rollups
+                  WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts <= ?
+                    AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                  GROUP BY server_id, (ts + 28800) / 21600"
+            } else {
+                "SELECT server_id,
+                        (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
+                        SUM(samples) AS samples, SUM(online_samples) AS online_samples
+                   FROM server_metric_rollups
+                  WHERE step_secs = ? AND samples > 0 AND ts >= ? AND ts < ?
+                    AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                  GROUP BY server_id, (ts + 28800) / 21600"
+            };
+            Ok(sqlx::query_as(sql)
+                .bind(step_secs)
+                .bind(since)
+                .bind(until)
+                .fetch_all(pool)
+                .await?)
+        }
+
+        /// 原始 1 分钟表按 6 小时段汇总 counts（缺口服务器回退用）。
+        async fn raw_segments(
+            pool: &SqlitePool,
+            since: i64,
+            until: i64,
+            server_ids: &[String],
+        ) -> anyhow::Result<Vec<SixHourCounts>> {
+            if server_ids.is_empty() {
+                return Ok(Vec::new());
+            }
             let mut builder = sqlx::QueryBuilder::new(
                 "SELECT server_id,
                         (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
-                        AVG(online) AS online_ratio,
-                        COUNT(*) AS samples
+                        COUNT(*) AS samples, SUM(online) AS online_samples
                    FROM server_samples
                   WHERE ts >= ",
             );
             builder.push_bind(since);
             builder.push(" AND ts <= ");
             builder.push_bind(until);
-            push_server_ids(&mut builder, &missing);
+            push_server_ids(&mut builder, server_ids);
             builder.push(" GROUP BY server_id, (ts + 28800) / 21600");
-            rows.extend(
-                builder
-                    .build_query_as::<ServerSixHourBucket>()
-                    .fetch_all(pool)
-                    .await?,
+            Ok(builder.build_query_as().fetch_all(pool).await?)
+        }
+
+        let body_start = ceil_to(since, 3_600);
+        let body_end = until - until.rem_euclid(3_600);
+        let has_body = body_start < body_end;
+        fn add(counts: &mut BTreeMap<(String, i64), (i64, i64)>, row: SixHourCounts) {
+            let entry = counts
+                .entry((row.server_id, row.start_ts))
+                .or_insert((0, 0));
+            entry.0 += row.samples;
+            entry.1 += row.online_samples;
+        }
+
+        let mut counts: BTreeMap<(String, i64), (i64, i64)> = BTreeMap::new();
+
+        if has_body {
+            for row in rollup_segments(pool, 3_600, body_start, body_end, false).await? {
+                add(&mut counts, row);
+            }
+        }
+        let (head_range, tail_range) = if has_body {
+            (
+                (since < body_start).then_some((since, body_start, false)),
+                Some((body_end, until, true)),
+            )
+        } else {
+            ((since < until).then_some((since, until, true)), None)
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            for row in rollup_segments(pool, 300, from, to, inclusive).await? {
+                add(&mut counts, row);
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            for row in rollup_segments(pool, 300, from, to, inclusive).await? {
+                add(&mut counts, row);
+            }
+        }
+
+        let mut body_missing: BTreeSet<String> = BTreeSet::new();
+        if has_body {
+            body_missing.extend(
+                servers_missing_rollup_samples(pool, 3_600, body_start, body_end, false).await?,
             );
         }
-        Ok(rows)
+        if !body_missing.is_empty() {
+            let missing: Vec<String> = body_missing.iter().cloned().collect();
+            counts.retain(|(server_id, _), _| !missing.contains(server_id));
+            for row in raw_segments(pool, since, until, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+        let edge_missing = |ids: Vec<String>| -> Vec<String> {
+            ids.into_iter()
+                .filter(|id| !body_missing.contains(id))
+                .collect()
+        };
+        if let Some((from, to, inclusive)) = head_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_segments(pool, from, to, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+        if let Some((from, to, inclusive)) = tail_range {
+            let missing =
+                edge_missing(servers_missing_rollup_samples(pool, 300, from, to, inclusive).await?);
+            for row in raw_segments(pool, from, to, &missing).await? {
+                add(&mut counts, row);
+            }
+        }
+
+        Ok(counts
+            .into_iter()
+            .map(
+                |((server_id, start_ts), (samples, online_samples))| ServerSixHourBucket {
+                    server_id,
+                    start_ts,
+                    online_ratio: (samples > 0).then(|| online_samples as f64 / samples as f64),
+                    samples,
+                },
+            )
+            .collect())
     }
 
     /// `[since, until]` 内每台服务器按整点小时聚合的公开趋势 + 中断采样数。
@@ -17529,6 +17939,130 @@ pub mod server_samples {
                 "中断秒数来自 rollup 的 offline_secs，仍与原始表一致：{rolled_series:?}"
             );
             assert!(rolled_series.iter().all(|row| row.server_id == visible));
+        }
+
+        /// 7d 日桶 / 6h 桶 / uptime_7d 优先读 60m rollup：删掉 5m 行和原始
+        /// 表后仍能出同样的数字，证明快路径确实来自 168 行/台的 60m 行。
+        #[tokio::test]
+        async fn daily_six_hour_and_uptime_7d_read_60m_rollup() {
+            let (pool, server_id) = setup().await;
+            // 整点 now：窗口主体恰好覆盖所有完整小时，尾部没有当前小时的零头。
+            let now = 1_800_000_000_i64;
+            assert_eq!(now % 3_600, 0);
+            let week_start = crate::time::business_day_start(crate::time::business_day(now) - 6);
+            for (ts, online) in [
+                (week_start, true),
+                (week_start + 60, false),
+                (week_start + 24 * 3_600 + 300, false),
+                (week_start + 24 * 3_600 + 360, true),
+                (now - 7_200, true),
+                (now - 7_140, true),
+                (now - 3_600, false),
+            ] {
+                insert_sample(&pool, &server_id, ts, online).await;
+            }
+
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let expected_daily = daily_buckets_all(&pool, week_start, now).await.unwrap();
+            let expected_six = six_hour_buckets_all(&pool, week_start, now).await.unwrap();
+            let expected_uptime = uptime_all(&pool, now).await.unwrap();
+            assert!(!expected_daily.is_empty() && !expected_six.is_empty());
+            assert_eq!(expected_uptime.len(), 1);
+            let expected_7d = expected_uptime[0].uptime_7d;
+            assert!(expected_7d.is_some(), "{expected_uptime:?}");
+
+            // 只留 60m 行：日 / 6h / 7d 必须完全一致；24h 仍读 5m，缺 5m
+            // 且原始表也被删除时只能是 null（不伪造 0）。
+            sqlx::query("DELETE FROM server_metric_rollups WHERE step_secs = 300")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM server_samples")
+                .execute(&pool)
+                .await
+                .unwrap();
+
+            let daily = daily_buckets_all(&pool, week_start, now).await.unwrap();
+            let six = six_hour_buckets_all(&pool, week_start, now).await.unwrap();
+            assert_eq!(daily, expected_daily, "7d 日桶必须读 60m rollup");
+            assert_eq!(six, expected_six, "7d 6h 桶必须读 60m rollup");
+
+            let uptime = uptime_all(&pool, now).await.unwrap();
+            assert_eq!(uptime.len(), 1, "{uptime:?}");
+            assert_ratio(uptime[0].uptime_7d, expected_7d);
+            assert_eq!(
+                uptime[0].uptime_24h, None,
+                "24h 仍读 5m：5m 与原始表都没了就不能编造可用率"
+            );
+        }
+
+        /// 60m 缺失 / 只有旧 `samples = 0` 行时，日桶 / 6h 桶 / uptime_7d
+        /// 回退原始表，结果与 rollup 快路径逐项一致。
+        #[tokio::test]
+        async fn daily_six_hour_and_uptime_7d_fall_back_when_60m_is_missing() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_000_i64;
+            let week_start = crate::time::business_day_start(crate::time::business_day(now) - 6);
+            for (ts, online) in [
+                (week_start + 120, true),
+                (week_start + 180, false),
+                (week_start + 24 * 3_600 + 60, false),
+                (now - 7_200, true),
+                (now - 60, true),
+            ] {
+                insert_sample(&pool, &server_id, ts, online).await;
+            }
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let expected_daily = daily_buckets_all(&pool, week_start, now).await.unwrap();
+            let expected_six = six_hour_buckets_all(&pool, week_start, now).await.unwrap();
+            let expected_uptime = uptime_all(&pool, now).await.unwrap();
+            assert_eq!(expected_uptime.len(), 1);
+
+            // 只留旧 60m 行（counts = 0，迁移 0082 之前的形状）：必须整窗回退。
+            sqlx::query(
+                "UPDATE server_metric_rollups SET samples = 0, online_samples = 0
+                  WHERE step_secs = 3600",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let daily = daily_buckets_all(&pool, week_start, now).await.unwrap();
+            let six = six_hour_buckets_all(&pool, week_start, now).await.unwrap();
+            assert_eq!(daily, expected_daily, "旧 60m 行必须回退原始表");
+            assert_eq!(six, expected_six, "旧 60m 行必须回退原始表");
+            let uptime = uptime_all(&pool, now).await.unwrap();
+            assert_ratio(uptime[0].uptime_7d, expected_uptime[0].uptime_7d);
+
+            // 删掉 60m 行：仍然回退原始表，结果不变。
+            sqlx::query("DELETE FROM server_metric_rollups WHERE step_secs = 3600")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let daily = daily_buckets_all(&pool, week_start, now).await.unwrap();
+            let six = six_hour_buckets_all(&pool, week_start, now).await.unwrap();
+            assert_eq!(daily, expected_daily, "没有 60m 行必须回退原始表");
+            assert_eq!(six, expected_six, "没有 60m 行必须回退原始表");
+        }
+
+        /// 窗口短于 1 小时且两端都不在整点时，head / tail 不能同时覆盖同一段，
+        /// 否则同一条采样会被日桶 / 6h 桶计两次。
+        #[tokio::test]
+        async fn short_windows_do_not_double_count_edges() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_300_i64;
+            let since = now - 200;
+            for ts in [now - 150, now - 90, now] {
+                insert_sample(&pool, &server_id, ts, true).await;
+            }
+
+            let daily = daily_buckets_all(&pool, since, now).await.unwrap();
+            assert_eq!(daily.len(), 1, "{daily:?}");
+            assert_eq!(daily[0].samples, 3, "短窗口不能重复计数：{daily:?}");
+            assert_eq!(daily[0].online_ratio, Some(1.0));
+
+            let six = six_hour_buckets_all(&pool, since, now).await.unwrap();
+            assert_eq!(six.len(), 1, "{six:?}");
+            assert_eq!(six[0].samples, 3, "短窗口不能重复计数：{six:?}");
         }
 
         /// 窗口首小时只覆盖一部分时，不能用 60m 整小时行：`since` 之前的采样

@@ -43,6 +43,37 @@ export const STATUS_VIEW_STORAGE_KEY = "pierwave.status.view";
 export const DEFAULT_STATUS_VIEW: StatusView = "grid";
 
 /**
+ * 公开状态页每次渲染多少台节点。
+ *
+ * 260 台一次全挂到 DOM 上约 3.6 万个节点；默认先画 40 台，底部的
+ * 「加载更多」每次再追加一页。卡片与列表两种版式共用这个页大小。
+ */
+export const PUBLIC_STATUS_PAGE_SIZE = 40;
+
+/**
+ * 增量加载的下一个可见条数：加一页并夹到总数。
+ *
+ * `shown` 非法 / 为 0 时按第一页处理；`total` 为 0 时返回 0，避免
+ * 空列表也画出一个「加载更多」。默认页大小非法时回落到 40。
+ */
+export function nextPublicStatusVisible(
+  shown: number,
+  total: number,
+  pageSize: number = PUBLIC_STATUS_PAGE_SIZE,
+): number {
+  const size =
+    Number.isFinite(pageSize) && pageSize > 0
+      ? Math.floor(pageSize)
+      : PUBLIC_STATUS_PAGE_SIZE;
+  const safeTotal =
+    Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  if (safeTotal === 0) return 0;
+  const current =
+    Number.isFinite(shown) && shown > 0 ? Math.floor(shown) : 0;
+  return Math.min(safeTotal, Math.max(size, current + size));
+}
+
+/**
  * 节点卡片与页头共用的栅格。
  *
  * 服务器列表和 Hero 必须是同一套轨道：页头的 KPI 卡片占 3 列（xl）/ 2 列（lg、

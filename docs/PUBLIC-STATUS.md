@@ -805,33 +805,47 @@ segments sum to that day's `samples`. Segments split at UTC+8 boundaries (05:55
 belongs to 00–06, 06:00 to 06–12), never at UTC midnight. The field appears in
 both the list and the detail row, and changes nothing else.
 
-### 可用率数据源与 5 分钟 rollup / Uptime source and the 5-minute rollup
+### 可用率数据源与 rollup / Uptime source and rollups
 
-公开页的 7 天 / 24h 可用率（`uptime_24h` / `uptime_7d`）、`buckets_7d`、
-`buckets_7d_6h`、`buckets_24h` 优先读 **5 分钟 rollup**
-`server_metric_rollups`（迁移 `0080` / `0082` / `0083` / `0084`），而不是每次
-请求扫 `server_samples` 的 1 分钟原始表：
+公开页的 7 天 / 24h 可用率与桶按窗口选择 rollup，**不再每次重建都扫
+`server_samples` 的 1 分钟原始表**：
+
+| 字段 | 窗口主体 | 窗口首尾零头 / 当前小时 |
+|---|---|---|
+| `buckets_7d` / `buckets_7d_6h` / `uptime_7d` | **60 分钟 rollup**（每台 168 行） | 5 分钟 rollup |
+| `uptime_24h` / `buckets_24h` | **5 分钟 rollup**（每台 288 行） | — |
+| `series`（全站 60 分钟迷你图） | 1 分钟原始表按 5 分钟桶平均（不变） | — |
+| `series_24h`（详情） | 60 分钟 rollup（迁移 `0083`） | 该小时缺失时回退原始表 |
 
 - rollup 的 `samples` 是桶内 1 分钟原始采样条数，`online_samples` 是其中
   `online = 1` 的条数；可用率统一为
   `SUM(online_samples) / NULLIF(SUM(samples), 0)`，与原始表的 `AVG(online)`
-  同口径。没有样本的桶不写 rollup 行，聚合时不会把「未知」算成 0。
+  同口径。60m 行的 counts 是 5m 行 counts 之和，所以同一完整小时的 60m / 5m
+  路径逐项相等。没有样本的桶不写 rollup 行，聚合时不会把「未知」算成 0。
 - **可用率比例仍按条数加权，不按秒数加权**：`sample_secs` / `offline_secs`
   只服务中断分钟数。`uptime_24h` / `uptime_7d` / 日桶 / 6h 桶 / 小时桶的
   `online_ratio` 语义不变——「6 小时里离线 1 小时」仍是 `1/6`，与旧行是
   300 秒还是 60 秒无关。
-- 日 / 6 小时桶仍按 **UTC+8** 切分；6 小时（21 600 秒）是 5 分钟（300 秒）的
-  整数倍，段边界与原始表完全一致。桶的时间与数量（7 个日桶 / 28 个 6h 桶 /
-  24 个小时桶 / 12 个迷你图桶）不变。
-- **精度是 5 分钟桶起点**：窗口起点可能少算/多算一个不完整的 5 分钟桶，窗口
-  内部没有误差；`samples` 仍是采样行数（当前粒度完整一天 1440、完整 6 小时
-  360；升级前的 5 分钟粒度是 288 / 72），不是 5 分钟桶数，也不按时长放大。
-- **回退**：如果某台公开服务器在窗口内没有任何可用 counts（升级前的旧 rollup
-  行 `samples = 0`、首次部署尚未回填、或者该服务器刚建立），只有这台服务器
-  回退到 1 分钟原始表；不会因为一台机器缺数据就让整页空白。升级后的第一轮
-  rollup 会从原始表 7 天保留期起点补算 counts，按 **1 小时一块** 分块提交
-  （回填期间心跳 / 流量写入不被长事务阻塞，部分完成后重启可从水位继续）；
-  更早的 30 天 / 90 天 rollup 行已经失去 1 分钟源，counts 保持 0，公开页不读。
+- 日 / 6 小时桶仍按 **UTC+8** 切分；6 小时（21 600 秒）与整点小时都是 60 分钟
+  的整数倍，60m 桶边界与日 / 6h 段边界完全对齐，窗口内部没有取整误差。
+  桶的时间与数量（7 个日桶 / 28 个 6h 桶 / 24 个小时桶 / 12 个迷你图桶）不变。
+- **精度**：`uptime_7d` 的窗口首尾不足一小时的片段与当前小时仍读 5 分钟
+  rollup，因此边界精度仍是 5 分钟；`buckets_7d` / `buckets_7d_6h` 的窗口起点
+  是 UTC+8 自然日 / 6 小时段，主体全部走 60m，边界不引入误差。`samples` 仍是
+  采样行数（当前粒度完整一天 1440、完整 6 小时 360；升级前的 5 分钟粒度是
+  288 / 72），不是桶数，也不按时长放大。
+- **60m 与 5m 的误差**：60m 行由 5m 行聚合而来，同一轮 rollup 在同一小时块里
+  先写 5m、再写 60m。只有**迟到写入了 rollup 尾部重算窗口之外的旧采样**时，
+  对应的 60m 行可能落后于 5m；当前小时与首尾零头始终读 5m，不受影响。公开页
+  展示的是可用率比例，读 60m 与读全量 5m 在正常稳态下逐项相同；回归测试直接
+  断言删掉 5m 行后 60m 结果与原始表路径一致。
+- **回退**：整点主体内没有任何可用 60m counts（升级前的旧 rollup 行
+  `samples = 0`、首次部署尚未回填、或该服务器刚建立）的服务器，整窗回退
+  1 分钟原始表；只有窗口首尾零头缺 5m counts 的服务器只回退那一小段，不会因为
+  一台机器缺数据就让整页空白，也不会把已命中 60m 的服务器重扫 7 天。
+  升级后的第一轮 rollup 会从原始表 7 天保留期起点补算 counts，按 **1 小时一块**
+  分块提交；更早的 30 天 / 90 天 rollup 行已经失去 1 分钟源，counts 保持 0，
+  公开页不读。
 - 白名单在 SQL 内统一过滤：只统计 `servers.public_visible = 1`，隐藏服务器的
   样本不进入 `GROUP BY`，也不参与速率 / 延迟汇总。
 - **24h 趋势也读 60 分钟 rollup**（迁移 `0083`）：5m / 60m 行新增
@@ -849,54 +863,64 @@ both the list and the detail row, and changes nothing else.
 - 窗口首小时只覆盖一部分时，用 5 分钟 rollup 按 `[since, 小时末]` 统计，
   避免 60m 整小时行把 `since` 之前的采样算进 `outage_minutes_24h`。
 
-English: the public 7-day / 24h uptime (`uptime_24h` / `uptime_7d`),
-`buckets_7d`, `buckets_7d_6h` and `buckets_24h` read the **5-minute rollup**
-`server_metric_rollups` (migrations `0080` / `0082` / `0083` / `0084`) first
-instead of scanning the raw one-minute `server_samples` table on every request.
-`samples` is the number of raw one-minute samples in the bucket and
-`online_samples` is the number with `online = 1`; uptime is
-`SUM(online_samples) / NULLIF(SUM(samples), 0)`, exactly the raw `AVG(online)`
-semantics. Buckets with no samples have no rollup row, so "unknown" never becomes
-0. Availability ratios stay **row-count weighted, not duration weighted**:
-`sample_secs` / `offline_secs` only feed outage minutes; `uptime_24h`,
-`uptime_7d`, daily, six-hour and hourly `online_ratio` keep their existing
-meaning (one offline hour out of six is still `1/6`, regardless of 300- or
-60-second rows). Daily and six-hour buckets still split at **UTC+8** boundaries; six hours
-(21 600 s) is a multiple of five minutes (300 s), so segment boundaries match the
-raw table. Bucket timestamps and counts are unchanged (7 daily / 28 six-hour /
-24 hourly / 12 mini-chart buckets). Precision is the 5-minute bucket start: a
-partial bucket at the window edge can be included or excluded, with no error
-inside the window; `samples` still counts rows (1440 per full day and 360 per
-full six-hour segment at the current cadence; 288 / 72 for legacy five-minute
-days), not 5-minute buckets, and it is never scaled by duration. If a public server has no
-usable counts in the window (legacy rollup rows with `samples = 0`, a fresh
-install before the first backfill, or a just-created server), only that server
-falls back to the raw one-minute table, so one missing machine never blanks the
-page. The first rollup round after the upgrade backfills counts from the 7-day
-raw retention in **one-hour chunks** (heartbeats and traffic writes keep running
-between chunks, and a partial backfill resumes from its watermark); older
-30-day / 90-day rollup rows have lost their raw source and stay at 0, and the
-public page never reads them. The whitelist is applied inside
-SQL (`servers.public_visible = 1`), so hidden samples never enter the `GROUP BY`
-or the rate/latency sums. **The 24-hour trend also reads the 60-minute rollup** (migration `0083`):
-5m / 60m rows gain `rx_bps_online` / `tx_bps_online` / `latency_ms`, averaged
-over `online = 1` samples only. The 60m row weights the 5m rows by their
-`online_samples`, which matches averaging the raw online samples for a full
-hour. `hourly_series_all` reads the 60m rates, latency and `offline_secs`
-(migration `0084`); offline residuals never enter the trend, and the 24 hourly
-buckets and response fields are unchanged. **Per-hour fallback**: an hour
-without a 60m row, with a pre-0083 row (`metrics_version = 0`), or with a
-pre-0084 rollup row (`offline_secs = 0` while `samples > online_samples`) alone
-falls back to `server_samples` and sums `sample_secs`. A `metrics_version = 1` row whose three values
-are all NULL (old agent) means "this hour really has no rates/latency": it is
-returned as NULL, not recomputed from raw. The migration marks legacy rows
-inside the 7-day raw retention as `metrics_version = 2`; the next rollup round
-backfills them in one-hour chunks and the fast path resumes. Older rows have
-lost their raw source and stay at `metrics_version = 0`; the public page only
-reads the last 24 hours, so this is harmless. When the leading hour is only
-partially inside the window, the 5-minute rollup is used over `[since, hour end]`
-so a full-hour 60-minute row never adds out-of-window samples to
-`outage_minutes_24h`.
+English: the public 7-day / 24h uptime and buckets choose a rollup per window
+instead of scanning the raw one-minute `server_samples` table on every rebuild.
+`buckets_7d` / `buckets_7d_6h` / `uptime_7d` read **60-minute rollups** (168
+rows per server) for the complete-hour body, and 5-minute rollups for the
+partial edges / current hour; `uptime_24h` / `buckets_24h` keep reading
+**5-minute rollups** (288 rows per server). `samples` is the number of raw
+one-minute samples in the bucket and `online_samples` is the number with
+`online = 1`; uptime is `SUM(online_samples) / NULLIF(SUM(samples), 0)`, exactly
+the raw `AVG(online)` semantics. A 60-minute row sums the 5-minute counts, so
+the 60m and 5m paths are row-for-row identical over a complete hour. Buckets
+with no samples have no rollup row, so "unknown" never becomes 0. Availability
+ratios stay **row-count weighted, not duration weighted**: `sample_secs` /
+`offline_secs` only feed outage minutes. Daily and six-hour buckets still split
+at **UTC+8** boundaries; six hours (21 600 s) and whole hours are multiples of
+60 minutes, so 60m buckets align exactly with day / six-hour segment boundaries
+and the window interior has no rounding error. Timestamps and counts are
+unchanged (7 daily / 28 six-hour / 24 hourly / 12 mini-chart buckets).
+Precision: the partial edges and current hour of `uptime_7d` still use 5-minute
+rollups, so the boundary precision stays five minutes; `buckets_7d` /
+`buckets_7d_6h` start at UTC+8 day / six-hour boundaries and use 60m for the
+whole body, so their boundaries introduce no error. `samples` still counts rows
+(1440 per full day and 360 per full six-hour segment at the current cadence;
+288 / 72 for legacy five-minute days), not buckets, and is never scaled by
+duration. Error budget: a 60m row is derived from 5m rows written in the same
+hourly chunk; only a late insert older than the rollup tail's recompute window
+can leave a 60m row slightly behind 5m. The current hour and the window edges
+always read 5m, so they are unaffected; in steady state the 60m and full 5m
+paths are row-for-row identical, and the regression test deletes the 5m rows to
+prove the 60m result still matches the raw path. If a public server has no
+usable 60m counts in the complete-hour body (legacy rollup rows with
+`samples = 0`, a fresh install before the first backfill, or a just-created
+server), that server falls back to raw for the whole window; a server only
+missing 5m counts at an edge falls back for that short edge only, so one missing
+machine never blanks the page and servers already covered by 60m are never
+re-scanned for seven days. The first rollup round after the upgrade backfills
+counts from the 7-day raw retention in **one-hour chunks**; older 30-day /
+90-day rollup rows have lost their raw source and stay at 0, and the public page
+never reads them. The whitelist is applied inside SQL
+(`servers.public_visible = 1`), so hidden samples never enter the `GROUP BY` or
+the rate/latency sums. **The 24-hour trend also reads the 60-minute rollup**
+(migration `0083`): 5m / 60m rows gain `rx_bps_online` / `tx_bps_online` /
+`latency_ms`, averaged over `online = 1` samples only. The 60m row weights the
+5m rows by their `online_samples`, which matches averaging the raw online
+samples for a full hour. `hourly_series_all` reads the 60m rates, latency and
+`offline_secs` (migration `0084`); offline residuals never enter the trend, and
+the 24 hourly buckets and response fields are unchanged. **Per-hour fallback**:
+an hour without a 60m row, with a pre-0083 row (`metrics_version = 0`), or with
+a pre-0084 rollup row (`offline_secs = 0` while `samples > online_samples`)
+alone falls back to `server_samples` and sums `sample_secs`. A
+`metrics_version = 1` row whose three values are all NULL (old agent) means
+"this hour really has no rates/latency": it is returned as NULL, not recomputed
+from raw. The migration marks legacy rows inside the 7-day raw retention as
+`metrics_version = 2`; the next rollup round backfills them in one-hour chunks
+and the fast path resumes. Older rows have lost their raw source and stay at
+`metrics_version = 0`; the public page only reads the last 24 hours, so this is
+harmless. When the leading hour is only partially inside the window, the
+5-minute rollup is used over `[since, hour end]` so a full-hour 60-minute row
+never adds out-of-window samples to `outage_minutes_24h`.
 
 ### `series_24h`（仅详情接口）/ Per-server 24h series (detail only)
 
@@ -1441,6 +1465,32 @@ log at `debug`, failures and wait timeouts at `warn`. Regression tests assert
 that 20 concurrent requests trigger exactly one rebuild, both at the cache layer
 and through HTTP.
 
+### 快照预序列化 / Pre-serialized snapshot
+
+列表快照在**聚合完成时只序列化一次**，把最终 JSON 字节、强 ETag 与详情接口
+需要的 `Value` 一起放进 `PublicStatusSnapshot`：
+
+- 热请求直接克隆缓存的 `Bytes`（只增加引用计数，不复制 payload），不再
+  `serde_json::to_vec`，也不再重算 ETag；`If-None-Match` 命中仍返回 304 空 body。
+- `Value` 从同一份字节解析出来，详情接口的 `server` 查找不会为了构造
+  `Value` 再序列化一遍。
+- 快照变化 / 白名单 / 开关失效时三者一起重建、一起失效，ETag 与响应体始终
+  覆盖同一份字节。
+- 回归测试断言：响应体等于缓存字节、ETag 等于缓存 ETag、第二次热请求的
+  `Bytes` 指针与第一次相同（没有重建快照）。
+
+English: the list snapshot is serialized **once** when aggregation finishes; the
+final JSON bytes, the strong ETag and the `Value` used by the detail endpoint are
+stored together in `PublicStatusSnapshot`. A warm request clones the cached
+`Bytes` (reference-count bump, no payload copy) and never calls
+`serde_json::to_vec` or recomputes the ETag; an `If-None-Match` hit still returns
+a body-less 304. The `Value` is parsed from those same bytes, so the detail
+endpoint's `server` lookup does not serialize a second time. Snapshot
+invalidation rebuilds / invalidates all three together, so the ETag and body
+always cover the same bytes. The regression test asserts the response body
+equals the cached bytes, the ETag equals the cached ETag, and the second warm
+request reuses the same `Bytes` pointer.
+
 ### gzip 压缩 / gzip compression
 
 全站 JSON 响应（含公开状态页、MCP、订阅、管理端接口）启用 gzip：
@@ -1548,6 +1598,46 @@ rollups. The detail request is a single lookup on the shared snapshot once
 warm (~19 ms). The regression budget is 4.7 KB per server (measured 4219 B + ~11%);
 the test lives in `crates/master/src/routes/public_status/payload.rs`. Reproduce
 with `scripts/bench-public-status.sh`.
+
+### 260 台 × 7 天实测 / 260-server full-week benchmark
+
+`crates/master/src/routes/public_status/payload.rs` 里的
+`public_status_260_servers_full_week_snapshot_bench` 是可手动复跑的 release
+基准：260 台服务器 × 7 天 × 1440 = **262 万条 1 分钟采样**，先跑一轮 rollup
+（169 个 1 小时块），再测冷 / 热请求。复跑：
+
+```bash
+CARGO_HOME=$PWD/.cargo-home cargo test --release -p pierwave-master \
+  public_status_260_servers_full_week -- --ignored --nocapture
+```
+
+| 场景（260 台） | 读数 |
+|---|---:|
+| 冷缓存（60m/5m rollup 快路径，release） | **≈162 ms** |
+| 热缓存 p50 / max（20 次） | **≈2.2 ms / <4 ms** |
+| 无 rollup 回退原始表（升级首轮 / 调度器停摆） | **7.02 s** |
+| 列表 payload / gzip 后 | **≈1.29 MiB / ≈25 KB（gzip）** |
+
+- 目标「260 台冷重建 < 1.5 s、热请求 < 20 ms」在 release 下达成（冷 ≈162 ms、
+  热 p50 ≈2.2 ms）。
+- 7.02 s 是没有 rollup 时的全量原始表回退读数，正是 60m / 5m 快路径要避免的
+  量级；稳态运行由 rollup 调度器维持，升级后的首轮回填在后台按小时块完成，
+  不阻塞心跳与流量写入。
+- payload 与 gzip 读数来自同一份 260 台、7 天全字段数据；gzip 是
+  `CompressionLayer` 同级别的压缩结果。
+
+English: the `public_status_260_servers_full_week_snapshot_bench` in
+`crates/master/src/routes/public_status/payload.rs` is a manual release
+benchmark: 260 servers × 7 days × 1440 = **2.62M one-minute samples**, one
+rollup round (169 one-hour chunks), then cold / warm requests. Cold rebuild with
+the 60m / 5m rollup fast path is **≈162 ms**, warm cache p50 / max over 20
+requests is **≈2.2 ms / <4 ms**, the no-rollup raw fallback (first upgrade
+round / stalled scheduler) is **7.02 s**, and the list payload is
+**≈1.29 MiB** raw / **≈25 KB** gzip. The < 1.5 s cold and < 20 ms
+warm targets are met in release. The 7.02 s figure is the full raw-table
+fallback that the 60m / 5m fast paths exist to avoid; steady state is maintained
+by the rollup scheduler, and the post-upgrade backfill runs in the background in
+one-hour chunks without blocking heartbeats or traffic writes.
 
 ### 隐私边界 / Privacy boundary
 

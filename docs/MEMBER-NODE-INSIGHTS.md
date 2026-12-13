@@ -132,6 +132,64 @@
   可用率。前端不要把这两组值读成「当前可用」，以 `online` 为准。
 - `last_seen_at` 为 Unix 秒；从未连接过是 `null`。
 
+### 4. `GET /api/v1/me/summary` 节点列表分页
+
+`nodes` 是 `/me/summary` 响应里最大的重复数组（每项 7 个字段）。1200 个节点时
+完整响应约 **168.7 KiB**，几乎全是 `nodes`。分页参数是**纯增量**：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `nodes_limit` | 缺省 = 不分页 | 单页大小，1..=500；缺省保持旧契约返回全部节点 |
+| `nodes_offset` | `0` | 起始下标，非负；必须与 `nodes_limit` 同时使用 |
+
+响应新增（旧客户端忽略即可）：
+
+- `nodes_total`：当前授权范围内可渲染节点总数，与当前页长度无关；
+- `nodes_offset` / `nodes_limit`：本次实际使用的分页参数；`nodes_limit = 0`
+  表示未分页；
+- `nodes_has_more`：是否还有下一页；
+- `nodes_next_offset`：下一页的 `nodes_offset`；没有下一页时为 `null`。
+
+不传参数时 `nodes` 仍是完整数组，`nodes_total = nodes.length`、
+`nodes_offset = 0`、`nodes_limit = 0`、`nodes_has_more = false`、
+`nodes_next_offset = null`，旧前端无需改动。传了 `nodes_limit` 后客户端按
+`nodes_next_offset` 逐页拉到 `nodes_has_more = false` 即可拼回完整列表；
+`nodes_total` 可用于分页器总数。非法值返回 400：
+`nodes_limit` → `me.summary_nodes_limit_invalid`，`nodes_offset` →
+`me.summary_nodes_offset_invalid`，只传 offset → `me.summary_nodes_pagination_invalid`。
+分页**不改变**任何字段的形状或含义，也不改变节点可见性过滤。
+
+实测（1200 个节点，release，`serde_json::to_vec` 字节数）：
+
+| 请求 | 字节 | 相对完整响应 |
+|---|---:|---:|
+| 不传分页参数（旧契约） | 172,755 B（168.7 KiB） | 100% |
+| `nodes_limit=100` | 15,434 B（15.1 KiB） | **8.9%** |
+| `nodes_limit=50` | 8,282 B（8.1 KiB） | **4.8%** |
+
+本仓库的 `web/` 按需求未改动；SPA 需要在下一次前端迭代里按页请求，才能拿到
+这 91% 的体积收益。后端默认路径仍为旧客户端保留完整数组。
+
+English: `nodes` is the largest repeated array in the `/me/summary` payload
+(seven fields per item); at 1200 nodes the full response is about **168.7 KiB**,
+almost all of it `nodes`. Pagination is **purely additive**:
+`nodes_limit` (1..=500, omitted = legacy full list) and `nodes_offset` (>=0,
+requires `nodes_limit`). The response adds `nodes_total`, `nodes_offset`,
+`nodes_limit` (`0` = unpaginated), `nodes_has_more` and `nodes_next_offset`
+(`null` on the last page). Without parameters `nodes` is still the complete
+array with `nodes_total = nodes.length`, offset 0, limit 0 and no next page, so
+old clients need no change. With `nodes_limit`, clients follow
+`nodes_next_offset` until `nodes_has_more` is false and concatenate the pages;
+`nodes_total` drives a pager. Invalid values return 400 with
+`me.summary_nodes_limit_invalid`, `me.summary_nodes_offset_invalid`, or
+`me.summary_nodes_pagination_invalid` when an offset is sent without a limit.
+Pagination changes neither field shapes nor node-visibility filtering. Measured
+at 1200 nodes (release, `serde_json::to_vec` bytes): full response 172,755 B
+(168.7 KiB), `nodes_limit=100` 15,434 B (15.1 KiB, **8.9%**), `nodes_limit=50`
+8,282 B (8.1 KiB, **4.8%**). `web/` is untouched by request; the SPA must opt in
+on its next frontend iteration to realize the 91% reduction, while the default
+path keeps the full array for old clients.
+
 ### 数据来源
 
 | 字段 | 来源 |
@@ -169,6 +227,21 @@ every available node is unlimited—either way there is no positive tier, so
 clients must not render it as 0. This is a worst-case account-level figure: when
 different nodes are covered by different cards, a particular node can be less
 restricted. The existing `package.speed_limit_kbps` semantics are unchanged.
+
+#### Node-list pagination in `GET /api/v1/me/summary`
+
+`nodes` is the largest repeated array in the summary payload (seven fields per
+item); at 1200 nodes the full response is about 168.7 KiB. `nodes_limit`
+(1..=500; omitted = legacy full list) and `nodes_offset` (>=0, requires the
+limit) page it. The response adds `nodes_total`, `nodes_offset`, `nodes_limit`
+(`0` = unpaginated), `nodes_has_more` and `nodes_next_offset` (`null` on the
+last page). Omitting both keeps the complete array and old-client contract;
+with a limit, follow `nodes_next_offset` until `nodes_has_more` is false. Invalid
+values return 400 `me.summary_nodes_limit_invalid`,
+`me.summary_nodes_offset_invalid`, or `me.summary_nodes_pagination_invalid`.
+Measured at 1200 nodes: 172,755 B full (168.7 KiB) → 15,434 B for
+`nodes_limit=100` (8.9%) → 8,282 B for `nodes_limit=50` (4.8%). The SPA in
+`web/` is untouched and must opt in on its next frontend iteration.
 
 #### `GET /api/v1/me/node-usage?days=7`
 

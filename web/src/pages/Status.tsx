@@ -30,10 +30,12 @@ import {
   loadStatusView,
   matchesGroupFilter,
   matchesServerQuery,
+  nextPublicStatusVisible,
   persistStatusView,
   publicServerCounts,
   publicStatusPhase,
   PUBLIC_STATUS_GRID,
+  PUBLIC_STATUS_PAGE_SIZE,
   statusGroupTabs,
   type StatusFilter,
   type StatusGroupFilter,
@@ -70,11 +72,69 @@ function StatePanel({ className, ...props }: ComponentProps<typeof Card>) {
   );
 }
 
+/**
+ * 节点列表底部的增量加载条。
+ *
+ * 公开页不做页码跳转：一是访客只想往下看，二是追加节点不会改变已有卡片的
+ * 位置，滚动位置与键盘焦点都能保留。条上始终写明「已加载 x / y 台」，
+ * 全部加载完后按钮换成「已全部加载」，不会留下一个点了没反应的控件。
+ */
+function StatusLoadMore({
+  shown,
+  total,
+  onLoadMore,
+}: {
+  shown: number;
+  total: number;
+  onLoadMore: () => void;
+}) {
+  const { t } = useI18n();
+  const remaining = Math.max(0, total - shown);
+
+  return (
+    <nav
+      data-slot="status-pagination"
+      data-shown={shown}
+      data-total={total}
+      aria-label={t("publicStatus.pagination.aria")}
+      className="flex flex-col items-center gap-2 pt-1 sm:flex-row sm:justify-between"
+    >
+      <span
+        data-slot="status-pagination-count"
+        className="tnum text-xs text-muted-foreground"
+      >
+        {t("publicStatus.pagination.loaded", { shown, total })}
+      </span>
+      {remaining > 0 ? (
+        <Button
+          data-slot="status-load-more"
+          variant="outline"
+          size="sm"
+          onClick={onLoadMore}
+          aria-label={t("publicStatus.pagination.loadMoreAria", {
+            remaining,
+          })}
+        >
+          {t("publicStatus.pagination.loadMore", { remaining })}
+        </Button>
+      ) : (
+        <span
+          data-slot="status-all-loaded"
+          className="text-xs text-muted-foreground"
+        >
+          {t("publicStatus.pagination.allLoaded")}
+        </span>
+      )}
+    </nav>
+  );
+}
+
 function StatusContent({ data }: { data: PublicStatus }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [group, setGroup] = useState<StatusGroupFilter>(null);
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(PUBLIC_STATUS_PAGE_SIZE);
   const [view, setView] = useState<StatusView>(() =>
     typeof window === "undefined"
       ? DEFAULT_STATUS_VIEW
@@ -88,10 +148,34 @@ function StatusContent({ data }: { data: PublicStatus }) {
     }
   };
 
+  /**
+   * 筛选 / 搜索 / 分组任一变化都回到第一页。
+   *
+   * 三个 setter 统一走这里，避免某个入口忘了重置：例如搜索后已经加载到
+   * 第 120 台，再点「在线」却仍显示 120 台，看起来像筛选没生效。
+   */
+  const resetPaging = () => setVisibleCount(PUBLIC_STATUS_PAGE_SIZE);
+
+  const changeFilter = (next: StatusFilter) => {
+    setFilter(next);
+    resetPaging();
+  };
+
+  const changeGroup = (next: StatusGroupFilter) => {
+    setGroup(next);
+    resetPaging();
+  };
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    resetPaging();
+  };
+
   const clear = () => {
     setFilter("all");
     setGroup(null);
     setQuery("");
+    resetPaging();
   };
 
   // 状态标签的计数跟着搜索与分组走，点下去才不会出现「写着 3、点开只剩 0」。
@@ -105,6 +189,9 @@ function StatusContent({ data }: { data: PublicStatus }) {
   // 激活中的分组也不会因为搜索命中 0 而消失。可见数量统一放在「清除筛选 x / y 台」。
   const groupTabs = statusGroupTabs(data.servers);
   const filtered = filterPublicServers(data.servers, filter, query, group);
+  // 首屏只挂一页；「加载更多」每次追加一页。切片放在视图分支之前，
+  // 卡片与表格天然共用同一份可见集合。
+  const visibleServers = filtered.slice(0, visibleCount);
   const narrowing =
     filter !== "all" || query.trim() !== "" || group !== null;
 
@@ -137,12 +224,12 @@ function StatusContent({ data }: { data: PublicStatus }) {
               counts={counts}
               total={data.servers.length}
               filter={filter}
-              onFilter={setFilter}
+              onFilter={changeFilter}
               groups={groupTabs}
               group={group}
-              onGroup={setGroup}
+              onGroup={changeGroup}
               query={query}
-              onQuery={setQuery}
+              onQuery={changeQuery}
               view={view}
               onView={changeView}
               narrowing={narrowing}
@@ -169,14 +256,14 @@ function StatusContent({ data }: { data: PublicStatus }) {
               /* 列表视图整张表作为一个卡片单元兜底：单行抛错时替换表格，
                  不至于把页头、Hero 与工具栏一起白屏。 */
               <ErrorBoundary variant="card">
-                <ServerTable servers={filtered} />
+                <ServerTable servers={visibleServers} />
               </ErrorBoundary>
             ) : (
               <div
                 data-slot="status-server-grid"
                 className={PUBLIC_STATUS_GRID}
               >
-                {filtered.map((server) => (
+                {visibleServers.map((server) => (
                   /*
                    * 单卡一个边界：某一台机器的数据形状异常时只替换这一张卡，
                    * 页面其它节点、筛选与 Hero 都继续工作。key 用 id，避免轮询
@@ -188,6 +275,18 @@ function StatusContent({ data }: { data: PublicStatus }) {
                 ))}
               </div>
             )}
+
+            {filtered.length > PUBLIC_STATUS_PAGE_SIZE ? (
+              <StatusLoadMore
+                shown={visibleServers.length}
+                total={filtered.length}
+                onLoadMore={() =>
+                  setVisibleCount((current) =>
+                    nextPublicStatusVisible(current, filtered.length),
+                  )
+                }
+              />
+            ) : null}
           </>
         )}
       </div>

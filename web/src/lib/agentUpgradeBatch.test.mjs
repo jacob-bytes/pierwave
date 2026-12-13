@@ -13,6 +13,7 @@ import {
   shouldPollAgentBatch,
   summarizeAgentBatchItems,
   toggleBatchSelection,
+  togglePageSelection,
 } from "./agentUpgradeBatch.ts";
 
 test("normalizeAgentBatchStatus keeps known values and falls back to unknown", () => {
@@ -186,4 +187,28 @@ test("normalizeBatchVersionInput trims and keeps an empty value as latest", () =
   assert.equal(normalizeBatchVersionInput("  v0.5.2 "), "v0.5.2");
   assert.equal(normalizeBatchVersionInput(""), "");
   assert.equal(normalizeBatchVersionInput("   "), "");
+});
+
+test("togglePageSelection only adds or removes the current page and keeps other pages", () => {
+  // 第一页已选 a、b；第二页全选 d、e，第一页选择必须保留。
+  assert.deepEqual(togglePageSelection(["a", "b"], ["d", "e"], true), [
+    "a",
+    "b",
+    "d",
+    "e",
+  ]);
+  // 重复全选不会产生重复 id。
+  assert.deepEqual(togglePageSelection(["a", "b"], ["b", "c"], true), [
+    "a",
+    "b",
+    "c",
+  ]);
+  // 取消当前页只移除本页 id，其它页保留。
+  assert.deepEqual(togglePageSelection(["a", "b", "c", "d"], ["c", "d"], false), [
+    "a",
+    "b",
+  ]);
+  // 空当前页是 no-op。
+  assert.deepEqual(togglePageSelection(["a"], [], true), ["a"]);
+  assert.deepEqual(togglePageSelection(["a"], [], false), ["a"]);
 });

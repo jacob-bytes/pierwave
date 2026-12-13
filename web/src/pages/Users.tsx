@@ -23,6 +23,7 @@ import {
   EmptyState,
   ListError,
   ListErrorRow,
+  ListPagination,
   MobileDataCard,
   PageHeader,
   SkeletonCard,
@@ -89,7 +90,12 @@ import { useDeleteUser, useMe, useUpdateUser, useUsers } from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { UserFormMode } from "@/lib/schemas";
-import { isUserListTruncated, USERS_PAGE_LIMIT } from "@/lib/usersList";
+import { pageSlice } from "@/lib/pagination";
+import {
+  isUserListTruncated,
+  USERS_PAGE_LIMIT,
+  USERS_PAGE_SIZE,
+} from "@/lib/usersList";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
@@ -379,6 +385,8 @@ export default function UsersPage() {
   const q = (searchParams.get("q") ?? "").trim();
   const [searchInput, setSearchInput] = useState(q);
   const [trackedQ, setTrackedQ] = useState(q);
+  /** 客户端页码（1-based）；后端仍只取前 200 条，这里只切页。 */
+  const [page, setPage] = useState(1);
   const users = useUsers(q);
   const me = useMe();
   const updateUser = useUpdateUser();
@@ -396,9 +404,11 @@ export default function UsersPage() {
   const [sessionsUser, setSessionsUser] = useState<UserView | null>(null);
 
   // 浏览器前进/后退改变 ?q 时同步输入框；用 render 期间的派生状态避免额外 effect 渲染。
+  // 搜索变化同时回到第一页：否则搜出 12 条却停在第 4 页会是一片空白。
   if (q !== trackedQ) {
     setTrackedQ(q);
     setSearchInput(q);
+    setPage(1);
   }
 
   useEffect(() => {
@@ -458,6 +468,12 @@ export default function UsersPage() {
   }
 
   const items = users.data ?? [];
+  // 客户端分页：只切 200 条里的第 N 页，不发新请求；截断提示仍然针对 200 上限。
+  const pageInfo = pageSlice(items, page, USERS_PAGE_SIZE);
+  const pageItems = pageInfo.items;
+  // 搜索已在上面把页码重置到 1；数据刷新让当前页越界时在 render 期间夹回
+  // 最后一页，不额外跑一轮 effect。
+  if (page !== pageInfo.page) setPage(pageInfo.page);
   const showError = users.isError;
   // 后端没有分页 / total，只能按「返回条数 == 请求上限」判断并明确提示，
   // 不再静默把第 201 个用户藏掉。
@@ -839,7 +855,7 @@ export default function UsersPage() {
                   onClearSearch={clearSearch}
                 />
               ) : (
-                items.map(renderRow)
+                pageItems.map(renderRow)
               )}
             </TableBody>
           </Table>
@@ -890,8 +906,27 @@ export default function UsersPage() {
                   }
                 />
               ) : (
-                items.map(renderCard)
+                pageItems.map(renderCard)
               )}
+            </div>
+          ) : null}
+
+          {!showError && items.length > 0 && pageInfo.pages > 1 ? (
+            <div
+              data-slot="users-list-pagination"
+              className="border-t border-border px-4 py-2.5"
+            >
+              <ListPagination
+                page={pageInfo.page}
+                pages={pageInfo.pages}
+                summary={t("users.pagination.range", {
+                  from: pageInfo.from,
+                  to: pageInfo.to,
+                  total: pageInfo.total,
+                })}
+                ariaLabel={t("users.pagination.aria")}
+                onPageChange={setPage}
+              />
             </div>
           ) : null}
         </CardContent>

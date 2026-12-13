@@ -1,0 +1,492 @@
+{
+  "base": "http://127.0.0.1:61678",
+  "checks": [
+    {
+      "name": "public/1440: first screen renders exactly 40 cards",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: footer reports loaded 40 / 260",
+      "ok": true,
+      "detail": "已加载 40 / 260 台"
+    },
+    {
+      "name": "public/1440: load more keeps the scroll position",
+      "ok": true,
+      "detail": "3003 -> 3003"
+    },
+    {
+      "name": "public/1440: load more appends one page to 80 / 260",
+      "ok": true,
+      "detail": "已加载 80 / 260 台"
+    },
+    {
+      "name": "public/1440: first-screen DOM is about one sixth of all 260 nodes",
+      "ok": true,
+      "detail": "first=4588, all=28100, ratio=0.163"
+    },
+    {
+      "name": "public/1440: first-screen DOM is below the 36k / 6 target",
+      "ok": true,
+      "detail": "4588"
+    },
+    {
+      "name": "public/1440: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: status filter resets to the first page (40)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: group filter resets to the first page (40)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: search resets to the first page (40)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: clearing filters stays on the first page (40)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"document\":1440}"
+    },
+    {
+      "name": "public-filters: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440: WebSocket rate frame still updates a mounted card",
+      "ok": true,
+      "detail": "336 KB/s -> 118 MB/s"
+    },
+    {
+      "name": "public-realtime: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440 list: first page renders 40 rows",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/1440 list: load more appends to 80 rows",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public-list/1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"document\":1440}"
+    },
+    {
+      "name": "public-list: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/390: first screen renders exactly 40 cards",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "public/390: load more appends to 80 cards",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public-390-load-more: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "public/390: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: first page renders exactly 50 rows",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: footer shows 1–50 of 260",
+      "ok": true,
+      "detail": "第 1–50 台，共 260 台"
+    },
+    {
+      "name": "servers/1440: first-page DOM is well below the old 19k baseline",
+      "ok": true,
+      "detail": "4001"
+    },
+    {
+      "name": "servers/1440: next page shows 51–100",
+      "ok": true,
+      "detail": "第 51–100 台，共 260 台"
+    },
+    {
+      "name": "servers/1440: page 2 starts at srv-051",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: last page has 10 rows (251–260)",
+      "ok": true,
+      "detail": "第 251–260 台，共 260 台"
+    },
+    {
+      "name": "servers/1440: group filter resets to page 1 (1–50 of 100)",
+      "ok": true,
+      "detail": "第 1–50 台，共 100 台"
+    },
+    {
+      "name": "servers/1440: group filter applies to the visible rows",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: batch bar explains cross-page selection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: selection survives a page change (4 selected)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: page 1 checkboxes remain checked after returning",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: select-all only adds the current page (51 total)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: pagination does not refetch the server list",
+      "ok": true,
+      "detail": "1 -> 1"
+    },
+    {
+      "name": "servers/1440: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: highlight deep link jumps to the target page (3)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/1440: highlighted row is rendered after the page jump",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers-highlight: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/390: first page renders exactly 50 cards",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "servers/390: page 2 still renders 50 cards",
+      "ok": true,
+      "detail": "第 51–100 台，共 260 台"
+    },
+    {
+      "name": "servers-390-page-2: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "servers/390: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: first page renders exactly 50 rows",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: footer shows 1–50 of 200",
+      "ok": true,
+      "detail": "第 1–50 个，共 200 个"
+    },
+    {
+      "name": "users/1440: still fetches at most 200 from the server",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: truncation notice is still shown at the 200 cap",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: last page has 50 rows (151–200)",
+      "ok": true,
+      "detail": "第 151–200 个，共 200 个"
+    },
+    {
+      "name": "users/1440: search resets to page 1 and shows 10 matches",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: search matches the expected 10 users",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/1440: clearing search returns to the first 50-row page",
+      "ok": true,
+      "detail": "第 1–50 个，共 200 个"
+    },
+    {
+      "name": "users/1440: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/390: first page renders exactly 50 cards",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "users/390: page 2 still renders 50 cards",
+      "ok": true,
+      "detail": "第 51–100 个，共 200 个"
+    },
+    {
+      "name": "users-390-page-2: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"document\":390}"
+    },
+    {
+      "name": "users/390: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public/light: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"document\":1440}"
+    },
+    {
+      "name": "public/light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers/light: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"document\":1440}"
+    },
+    {
+      "name": "servers/light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users/light: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"document\":1440}"
+    },
+    {
+      "name": "users/light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "public": {
+      "firstNodes": 4588,
+      "allNodes": 28100,
+      "ratio": 0.16327402135231317
+    },
+    "servers": {
+      "firstPageNodes": 4001
+    }
+  },
+  "screenshots": [
+    {
+      "name": "public-260-first-1440-dark",
+      "file": "creenshots/list-pagination/public-260-first-1440-dark.png"
+    },
+    {
+      "name": "public-260-first-footer-1440-dark",
+      "file": "creenshots/list-pagination/public-260-first-footer-1440-dark.png"
+    },
+    {
+      "name": "public-260-load-more-1440-dark",
+      "file": "creenshots/list-pagination/public-260-load-more-1440-dark.png"
+    },
+    {
+      "name": "public-260-load-more-footer-1440-dark",
+      "file": "creenshots/list-pagination/public-260-load-more-footer-1440-dark.png"
+    },
+    {
+      "name": "public-260-all-loaded-1440-dark",
+      "file": "creenshots/list-pagination/public-260-all-loaded-1440-dark.png"
+    },
+    {
+      "name": "public-filter-reset-1440-dark",
+      "file": "creenshots/list-pagination/public-filter-reset-1440-dark.png"
+    },
+    {
+      "name": "public-filter-reset-footer-1440-dark",
+      "file": "creenshots/list-pagination/public-filter-reset-footer-1440-dark.png"
+    },
+    {
+      "name": "public-realtime-1440-dark",
+      "file": "creenshots/list-pagination/public-realtime-1440-dark.png"
+    },
+    {
+      "name": "public-list-first-1440-dark",
+      "file": "creenshots/list-pagination/public-list-first-1440-dark.png"
+    },
+    {
+      "name": "public-list-load-more-1440-dark",
+      "file": "creenshots/list-pagination/public-list-load-more-1440-dark.png"
+    },
+    {
+      "name": "public-260-first-390-dark",
+      "file": "creenshots/list-pagination/public-260-first-390-dark.png"
+    },
+    {
+      "name": "public-260-first-footer-390-dark",
+      "file": "creenshots/list-pagination/public-260-first-footer-390-dark.png"
+    },
+    {
+      "name": "public-260-load-more-390-dark",
+      "file": "creenshots/list-pagination/public-260-load-more-390-dark.png"
+    },
+    {
+      "name": "public-260-load-more-footer-390-dark",
+      "file": "creenshots/list-pagination/public-260-load-more-footer-390-dark.png"
+    },
+    {
+      "name": "servers-260-first-1440-dark",
+      "file": "creenshots/list-pagination/servers-260-first-1440-dark.png"
+    },
+    {
+      "name": "servers-260-first-footer-1440-dark",
+      "file": "creenshots/list-pagination/servers-260-first-footer-1440-dark.png"
+    },
+    {
+      "name": "servers-260-page-2-1440-dark",
+      "file": "creenshots/list-pagination/servers-260-page-2-1440-dark.png"
+    },
+    {
+      "name": "servers-260-last-page-1440-dark",
+      "file": "creenshots/list-pagination/servers-260-last-page-1440-dark.png"
+    },
+    {
+      "name": "servers-filter-reset-1440-dark",
+      "file": "creenshots/list-pagination/servers-filter-reset-1440-dark.png"
+    },
+    {
+      "name": "servers-filter-reset-footer-1440-dark",
+      "file": "creenshots/list-pagination/servers-filter-reset-footer-1440-dark.png"
+    },
+    {
+      "name": "servers-selection-1440-dark",
+      "file": "creenshots/list-pagination/servers-selection-1440-dark.png"
+    },
+    {
+      "name": "servers-highlight-page-3-1440-dark",
+      "file": "creenshots/list-pagination/servers-highlight-page-3-1440-dark.png"
+    },
+    {
+      "name": "servers-260-first-390-dark",
+      "file": "creenshots/list-pagination/servers-260-first-390-dark.png"
+    },
+    {
+      "name": "servers-260-first-footer-390-dark",
+      "file": "creenshots/list-pagination/servers-260-first-footer-390-dark.png"
+    },
+    {
+      "name": "servers-260-page-2-390-dark",
+      "file": "creenshots/list-pagination/servers-260-page-2-390-dark.png"
+    },
+    {
+      "name": "servers-260-page-2-footer-390-dark",
+      "file": "creenshots/list-pagination/servers-260-page-2-footer-390-dark.png"
+    },
+    {
+      "name": "users-200-first-1440-dark",
+      "file": "creenshots/list-pagination/users-200-first-1440-dark.png"
+    },
+    {
+      "name": "users-200-first-footer-1440-dark",
+      "file": "creenshots/list-pagination/users-200-first-footer-1440-dark.png"
+    },
+    {
+      "name": "users-200-last-page-1440-dark",
+      "file": "creenshots/list-pagination/users-200-last-page-1440-dark.png"
+    },
+    {
+      "name": "users-search-reset-1440-dark",
+      "file": "creenshots/list-pagination/users-search-reset-1440-dark.png"
+    },
+    {
+      "name": "users-200-first-390-dark",
+      "file": "creenshots/list-pagination/users-200-first-390-dark.png"
+    },
+    {
+      "name": "users-200-first-footer-390-dark",
+      "file": "creenshots/list-pagination/users-200-first-footer-390-dark.png"
+    },
+    {
+      "name": "users-200-page-2-390-dark",
+      "file": "creenshots/list-pagination/users-200-page-2-390-dark.png"
+    },
+    {
+      "name": "public-footer-1440-light",
+      "file": "creenshots/list-pagination/public-footer-1440-light.png"
+    },
+    {
+      "name": "servers-footer-1440-light",
+      "file": "creenshots/list-pagination/servers-footer-1440-light.png"
+    },
+    {
+      "name": "users-footer-1440-light",
+      "file": "creenshots/list-pagination/users-footer-1440-light.png"
+    }
+  ],
+  "ok": true
+}

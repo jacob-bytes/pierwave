@@ -81,6 +81,12 @@ const zhCN = {
     entryPortNotAdopted: "端口 {requested} 未被采用，实际为 {actual}（保存后可在链路详情看到）",
     days: "{n} 天",
     requestFailed: "请求失败 ({status})",
+    pagination: {
+      prev: "上一页",
+      next: "下一页",
+      pageAria: "第 {page} 页",
+      currentPageAria: "第 {page} 页，当前页",
+    },
     engine: {
       native: {
         label: "PierWave 核心",
@@ -315,6 +321,13 @@ const zhCN = {
       gridView: "网格视图",
       listView: "列表视图",
       shown: "{shown} / {total} 台",
+    },
+    pagination: {
+      aria: "节点列表分页",
+      loaded: "已加载 {shown} / {total} 台",
+      loadMore: "加载更多（剩余 {remaining} 台）",
+      loadMoreAria: "加载更多节点，还剩 {remaining} 台",
+      allLoaded: "已全部加载",
     },
     filter: {
       all: "全部",
@@ -1288,6 +1301,10 @@ const zhCN = {
     add: "添加服务器",
     list: "服务器列表",
     onlineCount: "在线 {online} / {total}",
+    pagination: {
+      range: "第 {from}–{to} 台，共 {total} 台",
+      aria: "服务器列表分页",
+    },
     serviceAbnormal: "服务异常 {n}",
     descMore:
       "在线但 Xray 停止会标红。Agent 主动连入主控，无需开放入站端口；检测到待升级任务时列表每 15 秒自动刷新。窄屏可在「详情」查看负载与内存。",
@@ -1645,8 +1662,10 @@ const zhCN = {
     },
     batch: {
       selectAria: "选择 {name} 参与批量升级",
-      selectAllAria: "全选可批量升级的服务器",
-      selectAllHint: "只会全选已开启「允许下发升级」的服务器",
+      selectAllAria: "全选当前页可批量升级的服务器",
+      selectAllHint:
+        "只全选当前页；已选中的其它页服务器会保留，切换页码不会丢选择",
+      crossPageHint: "跨页保留，切换页码不会清空已选",
       disabledHint: "未开启允许下发升级",
       selected: "已选 {n} 台",
       versionLabel: "升级到",
@@ -1733,6 +1752,10 @@ const zhCN = {
     title: "用户",
     create: "新建用户",
     list: "用户列表",
+    pagination: {
+      range: "第 {from}–{to} 个，共 {total} 个",
+      aria: "用户列表分页",
+    },
     searchPlaceholder: "搜索用户名或短码",
     searchAria: "搜索用户",
     clearSearch: "清空搜索",
@@ -4897,6 +4920,11 @@ const zhCN = {
     "me.chain_template_not_allowed": "当前套餐不允许使用链模板「{template_name}」",
     "me.chain_not_found": "转发链不存在或已被删除",
     "me.chain_groups_missing": "链的拓扑信息已丢失，请删除后重新创建",
+    "me.summary_nodes_limit_invalid":
+      "每页节点数必须是 {min}-{max} 之间的整数",
+    "me.summary_nodes_offset_invalid": "节点分页的起始下标必须是非负整数",
+    "me.summary_nodes_pagination_invalid":
+      "使用节点分页偏移时必须同时指定每页数量",
     "chain_template.name_required": "链模板名称不能为空",
     "chain_template.name_too_long": "链模板名称最多 {max} 个字符",
     "chain_template.groups_invalid": "链模板的组配置无效",

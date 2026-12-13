@@ -30,6 +30,69 @@ const MAX_EVENTS_LIMIT: i64 = 200;
 const DEFAULT_FETCHES_LIMIT: i64 = 50;
 const MAX_FETCHES_LIMIT: i64 = 100;
 
+/// `/me/summary` 节点分页的上限：单页最多 500 个节点。
+///
+/// 不传 `nodes_limit` 时保持旧契约（返回全部节点）；显式分页后客户端可以
+/// 按 `nodes_offset` 逐页拉取，并用 `nodes_total` / `nodes_has_more` 判断
+/// 是否还有下一页。
+const MAX_NODES_LIMIT: usize = 500;
+
+/// `/me/summary` 的节点分页参数。
+///
+/// 用 `Option<String>` 而不是 `Option<i64>`：Axum 对 `i64` 解析失败会返回
+/// 框架默认的纯文本 400，客户端拿不到可翻译的 `code`。这里自己解析并返回
+/// `me.summary_nodes_limit_invalid` / `me.summary_nodes_offset_invalid`。
+#[derive(Debug, Default, Deserialize)]
+pub struct SummaryQuery {
+    /// 单页大小；缺省 = 旧契约（返回全部节点），显式值必须在 1..=500。
+    pub nodes_limit: Option<String>,
+    /// 起始下标；缺省 0，不能为负，且必须与 `nodes_limit` 一起使用。
+    pub nodes_offset: Option<String>,
+}
+
+/// 解析并校验节点分页参数，返回 `(offset, limit)`；`limit = None` = 不分页。
+fn parse_summary_node_page(query: &SummaryQuery) -> AppResult<(usize, Option<usize>)> {
+    let limit = match query.nodes_limit.as_deref() {
+        None => None,
+        Some(raw) => {
+            let raw = raw.trim();
+            let limit = raw.parse::<usize>().map_err(|_| {
+                AppError::coded(
+                    "me.summary_nodes_limit_invalid",
+                    Some(json!({ "min": 1, "max": MAX_NODES_LIMIT })),
+                    "nodes_limit 必须是 1-500 的整数 / nodes_limit must be an integer between 1 and 500",
+                )
+            })?;
+            if !(1..=MAX_NODES_LIMIT).contains(&limit) {
+                return Err(AppError::coded(
+                    "me.summary_nodes_limit_invalid",
+                    Some(json!({ "min": 1, "max": MAX_NODES_LIMIT })),
+                    "nodes_limit 必须是 1-500 的整数 / nodes_limit must be an integer between 1 and 500",
+                ));
+            }
+            Some(limit)
+        }
+    };
+    let offset = match query.nodes_offset.as_deref() {
+        None => 0,
+        Some(raw) => raw.trim().parse::<usize>().map_err(|_| {
+            AppError::coded(
+                "me.summary_nodes_offset_invalid",
+                None,
+                "nodes_offset 必须是非负整数 / nodes_offset must be a non-negative integer",
+            )
+        })?,
+    };
+    if offset > 0 && limit.is_none() {
+        return Err(AppError::coded(
+            "me.summary_nodes_pagination_invalid",
+            None,
+            "使用 nodes_offset 时必须同时传 nodes_limit / nodes_offset requires nodes_limit",
+        ));
+    }
+    Ok((offset, limit))
+}
+
 /// 主套餐：优先取仍可用（active）的最新一张；没有可用的就退到最新一张，
 /// 让「已过期 / 已用尽 / 已停用」仍然能在概览卡上如实显示，而不是变成空。
 fn primary_package(packages: &[UserPackageView], now: i64) -> Option<&UserPackageView> {
@@ -73,9 +136,11 @@ fn node_endpoint(node: &SubNode) -> (String, u16) {
 /// 是 P4 早期契约的字段，保留它们是为了旧前端在升级窗口内不白屏。
 pub async fn summary(
     State(state): State<AppState>,
+    Query(query): Query<SummaryQuery>,
     headers: HeaderMap,
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
+    let (nodes_offset, nodes_limit) = parse_summary_node_page(&query)?;
     let now = repo::now();
     let packages = repo::user_packages::list_views_by_user(&state.db.pool, &user.0.id).await?;
     let (today_bytes, month_bytes) =
@@ -153,6 +218,22 @@ pub async fn summary(
         })
         .collect();
 
+    // 节点是响应里最大的重复数组（每个节点 7 个字段）。显式传 `nodes_limit`
+    // 时只返回当前页；不传时保持旧契约返回全部，旧前端无需改动。`nodes_total`
+    // 始终是总分页数，与当前页长度无关。
+    let nodes_total = nodes.len();
+    let nodes = match nodes_limit {
+        Some(limit) => nodes
+            .into_iter()
+            .skip(nodes_offset)
+            .take(limit)
+            .collect::<Vec<_>>(),
+        None => nodes,
+    };
+    let nodes_returned = nodes.len();
+    let nodes_has_more = nodes_offset.saturating_add(nodes_returned) < nodes_total;
+    let nodes_next_offset = nodes_has_more.then_some(nodes_offset + nodes_returned);
+
     // 自助转发可选的服务器：与创建转发用**同一份**额度快照，避免出现
     // 「下拉里有服务器、但配额是 0」的矛盾状态。limit = 0 时一律返回空。
     // 每项带 `online`（只认 `servers.status = online`），供下拉标注健康状态。
@@ -195,6 +276,13 @@ pub async fn summary(
             "status": status,
         },
         "nodes": nodes,
+        // 分页元数据（纯增量；旧客户端忽略）。`nodes_limit = 0` 表示未分页，
+        // 此时 `nodes` 仍是全部节点，`nodes_has_more = false`。
+        "nodes_total": nodes_total,
+        "nodes_offset": nodes_offset,
+        "nodes_limit": nodes_limit.unwrap_or(0),
+        "nodes_has_more": nodes_has_more,
+        "nodes_next_offset": nodes_next_offset,
         // 在套餐/用户范围内、但无法生成订阅配置的节点数（缺 REALITY 公钥、
         // 缺 SS 密码、服务器地址未上报等）。`nodes.len() + nodes_unavailable`
         // 才是范围内 enabled 节点的总数。
@@ -4324,6 +4412,241 @@ mod tests {
                 .await
                 .unwrap(),
             "bob 的 leak 偏好默认关闭"
+        );
+    }
+
+    /// `/me/summary` 的 `nodes` 是响应里最大的重复数组；分页参数是纯增量：
+    /// 不传时旧客户端仍拿到完整数组与全部字段，传了才按页返回。
+    #[tokio::test]
+    async fn summary_nodes_pagination_is_additive_and_legacy_safe() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let app = crate::app::router(state.clone());
+
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (server_id, _) = make_server_node(&state, "hk-a", "node-0").await;
+        for index in 1..5 {
+            make_custom_node(
+                &state,
+                &server_id,
+                &format!("node-{index}"),
+                "vless",
+                443 + index as i64,
+                json!({"settings": {"clients": [], "decryption": "none"}}),
+            )
+            .await;
+        }
+        give_package(&state, &alice_id, "Alice 卡", None, None, None).await;
+
+        // 旧客户端：不传分页参数 → 完整数组，形状与字段不变。
+        let (status, full) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{full}");
+        let full_nodes = full["nodes"].as_array().unwrap();
+        assert_eq!(full_nodes.len(), 5, "{full}");
+        assert_eq!(full["nodes_total"], 5, "{full}");
+        assert_eq!(full["nodes_offset"], 0, "{full}");
+        assert_eq!(full["nodes_limit"], 0, "0 = 未分页：{full}");
+        assert_eq!(full["nodes_has_more"], false, "{full}");
+        assert!(full["nodes_next_offset"].is_null(), "{full}");
+        for key in [
+            "id",
+            "name",
+            "tag",
+            "protocol",
+            "server_name",
+            "address",
+            "port",
+        ] {
+            assert!(
+                full_nodes[0].get(key).is_some(),
+                "分页不能精简既有字段，缺 {key}：{full}"
+            );
+        }
+        let full_ids: Vec<&str> = full_nodes
+            .iter()
+            .map(|node| node["id"].as_str().unwrap())
+            .collect();
+
+        // 第一页：2 个节点，has_more + next_offset 指向下一页。
+        let (status, page) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/summary?nodes_limit=2",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let page_nodes = page["nodes"].as_array().unwrap();
+        assert_eq!(page_nodes.len(), 2, "{page}");
+        assert_eq!(page["nodes_total"], 5, "{page}");
+        assert_eq!(page["nodes_limit"], 2, "{page}");
+        assert_eq!(page["nodes_offset"], 0, "{page}");
+        assert_eq!(page["nodes_has_more"], true, "{page}");
+        assert_eq!(page["nodes_next_offset"], 2, "{page}");
+
+        // 第二页：offset 与上一页的 next_offset 对齐，拼起来正好是完整数组。
+        let (status, page2) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/summary?nodes_limit=2&nodes_offset=2",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page2}");
+        let page2_nodes = page2["nodes"].as_array().unwrap();
+        assert_eq!(page2_nodes.len(), 2, "{page2}");
+        assert_eq!(page2["nodes_offset"], 2, "{page2}");
+        assert_eq!(page2["nodes_has_more"], true, "{page2}");
+        assert_eq!(page2["nodes_next_offset"], 4, "{page2}");
+
+        // 最后一页：只返回剩余 1 个；超出范围返回空数组而不是 404。
+        let (status, last) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/summary?nodes_limit=2&nodes_offset=4",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{last}");
+        assert_eq!(last["nodes"].as_array().unwrap().len(), 1, "{last}");
+        assert_eq!(last["nodes_has_more"], false, "{last}");
+        assert!(last["nodes_next_offset"].is_null(), "{last}");
+
+        let mut paged_ids: Vec<&str> = page_nodes
+            .iter()
+            .chain(page2_nodes.iter())
+            .chain(last["nodes"].as_array().unwrap().iter())
+            .map(|node| node["id"].as_str().unwrap())
+            .collect();
+        paged_ids.sort_unstable();
+        let mut expected_ids = full_ids.clone();
+        expected_ids.sort_unstable();
+        assert_eq!(paged_ids, expected_ids, "分页不能重复或漏节点");
+
+        let (status, beyond) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/summary?nodes_limit=2&nodes_offset=99",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{beyond}");
+        assert!(beyond["nodes"].as_array().unwrap().is_empty(), "{beyond}");
+        assert_eq!(beyond["nodes_total"], 5, "{beyond}");
+        assert_eq!(beyond["nodes_has_more"], false, "{beyond}");
+
+        // 没有节点 / 没有套餐：total 0、空数组、不会因为分页报错。
+        let (_bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        let (status, empty) =
+            get(&app, Some(&bob_cookie), "/api/v1/me/summary?nodes_limit=2").await;
+        assert_eq!(status, StatusCode::OK, "{empty}");
+        assert!(empty["nodes"].as_array().unwrap().is_empty(), "{empty}");
+        assert_eq!(empty["nodes_total"], 0, "{empty}");
+        assert_eq!(empty["nodes_has_more"], false, "{empty}");
+        assert!(empty["nodes_next_offset"].is_null(), "{empty}");
+    }
+
+    /// 非法分页参数必须是可翻译的 400，而不是 Axum 框架的纯文本解析错误。
+    #[tokio::test]
+    async fn summary_nodes_pagination_rejects_invalid_parameters() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let app = crate::app::router(state.clone());
+        let (_alice_id, cookie) = make_user(&state, "alice", "user").await;
+
+        for (uri, code) in [
+            (
+                "/api/v1/me/summary?nodes_limit=0",
+                "me.summary_nodes_limit_invalid",
+            ),
+            (
+                "/api/v1/me/summary?nodes_limit=501",
+                "me.summary_nodes_limit_invalid",
+            ),
+            (
+                "/api/v1/me/summary?nodes_limit=abc",
+                "me.summary_nodes_limit_invalid",
+            ),
+            (
+                "/api/v1/me/summary?nodes_limit=2&nodes_offset=-1",
+                "me.summary_nodes_offset_invalid",
+            ),
+            (
+                "/api/v1/me/summary?nodes_offset=2",
+                "me.summary_nodes_pagination_invalid",
+            ),
+        ] {
+            let (status, body) = get(&app, Some(&cookie), uri).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+            assert_eq!(body["code"], code, "{uri}: {body}");
+        }
+    }
+
+    /// `/me/summary` 节点分页的体积基准：1200 个节点时，完整响应（旧契约）
+    /// 与 `nodes_limit` 分页后的响应字节数。
+    ///
+    /// 默认 `#[ignore]`，手动复跑：
+    ///
+    /// ```text
+    /// cargo test --release -p pierwave-master summary_nodes_payload_bench \
+    ///   -- --ignored --nocapture
+    /// ```
+    #[ignore = "manual /me/summary payload benchmark"]
+    #[tokio::test]
+    async fn summary_nodes_payload_bench() {
+        const FULL_NODES: i64 = 1200;
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let app = crate::app::router(state.clone());
+        let (user_id, cookie) = make_user(&state, "alice", "user").await;
+        let (server_id, _) = make_server_node(&state, "hk-a", "node-0000").await;
+        give_package(&state, &user_id, "Alice 卡", None, None, None).await;
+
+        sqlx::query(
+            "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i < ?)
+             INSERT INTO nodes
+                (id, server_id, tag, name, protocol, transport, security, port,
+                 config_json, enabled, created_at, tags)
+             SELECT printf('node-%05d', i), ?, printf('tag-%05d', i),
+                    printf('香港-节点-%05d', i), 'vless', 'tcp', 'none', 443,
+                    '{\"settings\":{\"clients\":[],\"decryption\":\"none\"}}',
+                    1, 1700000000, '[]'
+               FROM seq",
+        )
+        .bind(FULL_NODES - 1)
+        .bind(&server_id)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+
+        let (status, full) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK);
+        let full_nodes = full["nodes"].as_array().unwrap().len();
+        assert_eq!(full_nodes, FULL_NODES as usize, "基准前提：全部节点可见");
+        let full_bytes = serde_json::to_vec(&full).unwrap().len();
+
+        let (status, page) = get(&app, Some(&cookie), "/api/v1/me/summary?nodes_limit=100").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(page["nodes"].as_array().unwrap().len(), 100);
+        assert_eq!(page["nodes_total"], FULL_NODES);
+        let page_bytes = serde_json::to_vec(&page).unwrap().len();
+
+        let (status, small) = get(&app, Some(&cookie), "/api/v1/me/summary?nodes_limit=50").await;
+        assert_eq!(status, StatusCode::OK);
+        let small_bytes = serde_json::to_vec(&small).unwrap().len();
+
+        println!(
+            "[me-summary][nodes] full={full_nodes} full_bytes={full_bytes} ({:.1} KiB) \
+             page100_bytes={page_bytes} ({:.1} KiB, {:.1}%) \
+             page50_bytes={small_bytes} ({:.1} KiB, {:.1}%)",
+            full_bytes as f64 / 1024.0,
+            page_bytes as f64 / 1024.0,
+            page_bytes as f64 * 100.0 / full_bytes as f64,
+            small_bytes as f64 / 1024.0,
+            small_bytes as f64 * 100.0 / full_bytes as f64,
+        );
+        assert!(
+            page_bytes * 4 < full_bytes,
+            "单页 100 个节点必须显著小于完整响应：full={full_bytes} page={page_bytes}"
         );
     }
 }

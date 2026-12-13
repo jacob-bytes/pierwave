@@ -201,6 +201,29 @@ export function pruneBatchSelection(
   return selected.filter((id) => eligible.has(id));
 }
 
+/**
+ * 当前页「全选 / 取消全选」。
+ *
+ * 分页后的选择语义：表头复选框只增删**当前页**的可选行，其它页已选中的
+ * 条目原样保留。这样翻页不会静默丢选择，用户也能在批量条上看到跨页总数。
+ * 取消全选只移除本页 id，不会把其它页的选择一起清掉。
+ */
+export function togglePageSelection(
+  selected: readonly string[],
+  pageEligibleIds: readonly string[],
+  checked: boolean,
+): string[] {
+  if (checked) {
+    const next = [...selected];
+    for (const id of pageEligibleIds) {
+      if (!next.includes(id)) next.push(id);
+    }
+    return next;
+  }
+  const pageIds = new Set(pageEligibleIds);
+  return selected.filter((id) => !pageIds.has(id));
+}
+
 export type BatchSelectionState = "none" | "some" | "all";
 
 /** 表头复选框的三态：全选可选行 / 部分选中 / 未选。 */

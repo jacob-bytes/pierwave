@@ -53,6 +53,14 @@ export function AgentBatchUpgradeBar({
         <span className="text-xs font-medium text-foreground">
           {t("servers.batch.selected", { n: selectedCount })}
         </span>
+        {/* 分页后选择只增不减：表头全选只作用于当前页，已选跨页保留。
+            这句话是选择语义的一部分，避免用户以为翻页后选择被清空。 */}
+        <span
+          data-slot="batch-selection-scope"
+          className="text-xs text-muted-foreground"
+        >
+          {t("servers.batch.crossPageHint")}
+        </span>
         <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
         <div className="flex flex-wrap items-center gap-2">
           <Label

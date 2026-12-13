@@ -46,8 +46,10 @@ import {
   matchesGroupFilter,
   matchesServerQuery,
   matchesStatusFilter,
+  nextPublicStatusVisible,
   parseStatusView,
   persistStatusView,
+  PUBLIC_STATUS_PAGE_SIZE,
   PUBLIC_STATUS_POLL_MS,
   publicServerCounts,
   publicStatusPhase,
@@ -1998,3 +2000,17 @@ test("public list and login are wrapped in the route ErrorBoundary", () => {
 function statusSource() {
   return read("../pages/Status.tsx");
 }
+
+test("public status loads 40 nodes first and appends one page at a time", () => {
+  assert.equal(PUBLIC_STATUS_PAGE_SIZE, 40);
+  assert.equal(nextPublicStatusVisible(40, 260), 80);
+  assert.equal(nextPublicStatusVisible(240, 260), 260);
+  assert.equal(nextPublicStatusVisible(260, 260), 260);
+  // 不足一页 / 空列表不应凭空画出「加载更多」。
+  assert.equal(nextPublicStatusVisible(0, 12), 12);
+  assert.equal(nextPublicStatusVisible(0, 0), 0);
+  // 脏输入按第一页 / 默认页大小处理。
+  assert.equal(nextPublicStatusVisible(Number.NaN, 260), 40);
+  assert.equal(nextPublicStatusVisible(-5, 260), 40);
+  assert.equal(nextPublicStatusVisible(10, 260, 0), 50);
+});

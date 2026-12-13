@@ -30,6 +30,7 @@ import {
   EmptyState,
   ListError,
   ListErrorRow,
+  ListPagination,
   MobileDataCard,
   PageHeader,
   SkeletonCard,
@@ -120,6 +121,7 @@ import {
   pruneBatchSelection,
   selectableServerIds,
   toggleBatchSelection,
+  togglePageSelection,
   type BatchSelectionState,
 } from "@/lib/agentUpgradeBatch";
 import { copyText } from "@/lib/clipboard";
@@ -135,6 +137,7 @@ import { missingRequiredLabels } from "@/lib/formRequired";
 import { formatBytes } from "@/lib/format";
 import { formatRatePairText, rateParts } from "@/lib/netRate";
 import { nicLabel, nicState } from "@/lib/nic";
+import { pageSlice } from "@/lib/pagination";
 import {
   parsePortRangeInput,
   portPolicyLabel,
@@ -178,6 +181,13 @@ import { CountrySelect } from "@/components/common/CountrySelect";
 import { FormField } from "@/components/FormField";
 
 const COLUMN_COUNT = SERVER_TABLE_COLUMN_KEYS.length;
+/**
+ * 后台服务器列表每页 50 行。
+ *
+ * 260 台一次渲染约 1.9 万个节点，表格首屏过长；分页后首屏只挂 50 行，
+ * 批量选择跨页保留（见页内说明），筛选变化回到第一页。
+ */
+const SERVER_PAGE_SIZE = 50;
 /** 心跳超过这个时长没有更新就不该再当作实时数据。 */
 const HEARTBEAT_STALE_MS = 90_000;
 const HEAD_CLASS =
@@ -1048,6 +1058,21 @@ export default function ServersPage() {
       : GROUP_FILTER_ALL;
   }, [groupFilter, groupOptions]);
 
+  /**
+   * 服务器表格页码（1-based）。只影响渲染，不发请求：`useServers` 仍一次
+   * 取回全部服务器，筛选 / 选择 / 在线计数都在全量上算。
+   *
+   * 筛选键参与 state 对比：任一筛选变化（含浏览器前进后退改 URL）都在
+   * render 期间把页码调回 1，避免 effect 里再触发一轮渲染。
+   */
+  const filterKey = `${activeGroupFilter}\u0000${countryFilter ?? ""}\u0000${onlyAbnormal ? "1" : "0"}`;
+  const [trackedFilterKey, setTrackedFilterKey] = useState(filterKey);
+  const [page, setPage] = useState(1);
+  if (filterKey !== trackedFilterKey) {
+    setTrackedFilterKey(filterKey);
+    setPage(1);
+  }
+
   // 分组 → 地区 → 只看服务异常，三个条件叠加；顺序与 URL 中的参数无关。
   // 异常数按「当前分组 + 地区」算：筛选按钮只在点了确实有结果时出现。
   const filterResult = useMemo(
@@ -1060,6 +1085,14 @@ export default function ServersPage() {
     [items, activeGroupFilter, countryFilter, onlyAbnormal],
   );
   const visibleItems = filterResult.items;
+  // 客户端分页：只切页、不丢筛选后的全量（在线计数与批量选择都基于全量）。
+  const pageInfo = pageSlice(visibleItems, page, SERVER_PAGE_SIZE);
+  const pageItems = pageInfo.items;
+  // 删除服务器 / 收窄筛选导致当前页越界时夹到最后一页。筛选变化的那次
+  // render 由上面的 filterKey 复位，别让这里的夹取覆盖成旧页。
+  if (filterKey === trackedFilterKey && page !== pageInfo.page) {
+    setPage(pageInfo.page);
+  }
   const abnormalActive = filterResult.abnormalActive;
   const serviceDownCount = filterResult.abnormalCount;
   // 地区筛选保留空结果（与 only=abnormal 不同）：页面要显示「该地区没有服务器」。
@@ -1076,7 +1109,9 @@ export default function ServersPage() {
     () => pruneBatchSelection(selection, eligibleIds),
     [selection, eligibleIds],
   );
-  const selectAllState = batchSelectionState(selectedIds, eligibleIds);
+  // 表头「全选」只作用于当前页；已选中的其它页不会被清掉（页内明确说明）。
+  const pageEligibleIds = selectableServerIds(pageItems);
+  const selectAllState = batchSelectionState(selectedIds, pageEligibleIds);
 
   useEffect(() => {
     if (!highlightParam) {
@@ -1086,12 +1121,18 @@ export default function ServersPage() {
     if (highlightApplied.current === highlightParam) return;
     if (!items.some((server) => server.id === highlightParam)) return;
 
+    // 链路拓扑跳来的目标可能在别的页：先翻到它所在的页，滚动交给下面
+    // 的 effect（等新页渲染完再滚，否则目标行还不存在）。
+    const targetIndex = visibleItems.findIndex(
+      (server) => server.id === highlightParam,
+    );
+    if (targetIndex >= 0) {
+      setPage(Math.floor(targetIndex / SERVER_PAGE_SIZE) + 1);
+    }
+
     highlightApplied.current = highlightParam;
     setHighlightId(highlightParam);
     setHighlightFading(false);
-    document
-      .getElementById(`server-row-${highlightParam}`)
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
 
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     if (highlightFadeTimer.current) clearTimeout(highlightFadeTimer.current);
@@ -1105,10 +1146,17 @@ export default function ServersPage() {
         setHighlightFading(false);
       }, 500);
     }, 2_000);
-  }, [highlightParam, items]);
+  }, [highlightParam, items, visibleItems]);
+
+  useEffect(() => {
+    if (highlightId === null) return;
+    document
+      .getElementById(`server-row-${highlightId}`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [highlightId, pageInfo.page]);
 
   function handleSelectAll(checked: boolean) {
-    setSelection(checked ? [...eligibleIds] : []);
+    setSelection(togglePageSelection(selectedIds, pageEligibleIds, checked));
   }
 
   function handleToggleServer(id: string) {
@@ -2066,7 +2114,7 @@ export default function ServersPage() {
               ) : visibleItems.length === 0 ? (
                 <FilterEmptyRow onClear={clearAllFilters} />
               ) : (
-                visibleItems.map(renderRow)
+                pageItems.map(renderRow)
               )}
             </TableBody>
           </Table>
@@ -2132,8 +2180,30 @@ export default function ServersPage() {
                   }
                 />
               ) : (
-                visibleItems.map(renderCard)
+                pageItems.map(renderCard)
               )}
+            </div>
+          ) : null}
+
+          {(!showError &&
+            !countryEmpty &&
+            visibleItems.length > 0 &&
+            pageInfo.pages > 1) ? (
+            <div
+              data-slot="server-list-pagination"
+              className="border-t border-border px-4 py-2.5"
+            >
+              <ListPagination
+                page={pageInfo.page}
+                pages={pageInfo.pages}
+                summary={t("servers.pagination.range", {
+                  from: pageInfo.from,
+                  to: pageInfo.to,
+                  total: pageInfo.total,
+                })}
+                ariaLabel={t("servers.pagination.aria")}
+                onPageChange={setPage}
+              />
             </div>
           ) : null}
         </CardContent>

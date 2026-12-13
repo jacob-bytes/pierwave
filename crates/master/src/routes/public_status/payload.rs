@@ -336,3 +336,149 @@ async fn list_and_detail_payload_fit_the_budget_with_1000_servers() {
         durations[0]
     );
 }
+
+/// 260 台 × 7 天、每分钟一条原始采样的端到端冷/热基准。
+///
+/// 默认 `#[ignore]`：造 260 × 10080 ≈ 262 万行采样，并跑一轮 rollup，耗时
+/// 明显高于单元测试。手动复跑（建议 release，目标读数就是 release）：
+///
+/// ```text
+/// cargo test --release -p pierwave-master public_status_260_servers_full_week ///   -- --ignored --nocapture
+/// ```
+///
+/// 断言只保证形状与「热请求明显快于冷请求」；冷 / 热绝对耗时打印出来，
+/// 由 `docs/PUBLIC-STATUS.md` 记录验收读数。
+#[ignore = "manual 260-server full-week snapshot benchmark"]
+#[tokio::test]
+async fn public_status_260_servers_full_week_snapshot_bench() {
+    const FULL_WEEK_SERVERS: i64 = 260;
+
+    let (app, state) = setup().await;
+    let mut now = repo::now();
+    now -= now.rem_euclid(300);
+    let since = now - 7 * 86_400;
+
+    // 服务器：填满公开白名单字段，测量的是上界而不是空库。
+    sqlx::query(
+        "WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seq WHERE i < ?)
+         INSERT INTO servers
+            (id, name, address, token_hash, xray_mode, status, created_at,
+             country_code, group_name, os_name, os_version, virt, arch,
+             load1, mem_used, mem_total, disk_used, disk_total, uptime_secs,
+             last_seen_at, latency_ms, net_rx_bytes, net_tx_bytes,
+             net_rx_bps, net_tx_bps, paid_until, price_cents, currency, billing_cycle)
+         SELECT printf('%08x-0000-4000-8000-%012x',
+                       (i * 2654435761) % 4294967296, i * 7919 + 17),
+                printf('香港-节点-%04d', i),
+                printf('10.%d.%d.1', i / 250, i % 250),
+                printf('hash-%04d', i),
+                'external',
+                CASE WHEN i % 10 = 0 THEN 'offline' ELSE 'online' END,
+                ? - i * 86400,
+                CASE i % 3 WHEN 0 THEN 'HK' WHEN 1 THEN 'JP' ELSE NULL END,
+                CASE i % 4 WHEN 0 THEN 'premium' WHEN 1 THEN 'standard' ELSE NULL END,
+                'Debian GNU/Linux', '12', 'kvm', 'x86_64',
+                0.42, 1073741824, 4294967296, 10737418240, 107374182400,
+                1234567, ? - 30, 28, 123456789012, 98765432109,
+                1048576.5, 262144.25,
+                '2026-12-31', 4999, 'CNY', 'monthly'
+         FROM seq",
+    )
+    .bind(FULL_WEEK_SERVERS - 1)
+    .bind(now)
+    .bind(now)
+    .execute(&state.db.pool)
+    .await
+    .unwrap();
+
+    // 7 天 × 1440 条 / 台 = 10080 条 / 台，1 分钟一条；每 13 条里 1 条离线。
+    let seed_started = Instant::now();
+    sqlx::query(
+        "WITH digits(d) AS (
+             VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)
+         ),
+         nums(n) AS (
+             SELECT d1.d + 10*d2.d + 100*d3.d + 1000*d4.d
+               FROM digits d1, digits d2, digits d3, digits d4
+             UNION ALL
+             SELECT 10000 + d1.d + 10*d2.d + 100*d3.d
+               FROM digits d1, digits d2, digits d3
+              WHERE d1.d + 10*d2.d + 100*d3.d < 80
+         )
+         INSERT INTO server_samples
+             (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+              disk_used, disk_total, rx_bps, tx_bps, latency_ms)
+         SELECT s.id, ? + n * 60, 60,
+                CASE WHEN (n + s.rowid) % 13 = 0 THEN 0 ELSE 1 END,
+                1.0, 100, 200, 10, 100, 1000.0, 500.0,
+                CASE WHEN (n + s.rowid) % 13 = 0 THEN NULL
+                     ELSE (n + s.rowid) % 100 END
+           FROM servers s CROSS JOIN nums
+          WHERE n < 10080",
+    )
+    .bind(since)
+    .execute(&state.db.pool)
+    .await
+    .unwrap();
+    let seed_elapsed = seed_started.elapsed();
+
+    let rollup_started = Instant::now();
+    let report = repo::server_metrics::rollup_round(&state.db.pool, now)
+        .await
+        .unwrap();
+    let rollup_elapsed = rollup_started.elapsed();
+
+    // 冷缓存：完整聚合 + 序列化。
+    state.public_status.clear();
+    let cold_started = Instant::now();
+    let (status, raw) = get(&app, "/api/v1/public/status").await;
+    let cold = cold_started.elapsed();
+    assert_eq!(status, StatusCode::OK);
+
+    // 热缓存：30 秒内重复请求，复用预序列化字节与 ETag。
+    let mut warm = Vec::new();
+    for _ in 0..20 {
+        let started = Instant::now();
+        let (status, body) = get(&app, "/api/v1/public/status").await;
+        warm.push(started.elapsed());
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, raw, "热请求必须返回同一份预序列化 payload");
+    }
+    warm.sort_unstable();
+
+    // 升级首轮 / 调度器停摆时没有 rollup：全部回退 1 分钟原始表。这条读数
+    // 代表「优化前」的冷重建量级，用来说明 60m / 5m 快路径的收益。
+    sqlx::query("DELETE FROM server_metric_rollups")
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+    state.public_status.clear();
+    let fallback_started = Instant::now();
+    let (status, fallback_body) = get(&app, "/api/v1/public/status").await;
+    let fallback = fallback_started.elapsed();
+    assert_eq!(status, StatusCode::OK);
+    // 这里只测「无 rollup」的冷重建耗时；逐字节 / 逐字段一致性由
+    // `crates/domain/src/repo.rs` 的 60m 快路径测试保证（墙钟跨 5 分钟桶时
+    // 两次快照的尾部桶本来就会移动，不能在这里做整包对比）。
+    let fallback_value: Value = serde_json::from_slice(&fallback_body).unwrap();
+    assert_eq!(
+        fallback_value["servers"].as_array().unwrap().len(),
+        FULL_WEEK_SERVERS as usize
+    );
+
+    println!(
+        "[public-status][260w] servers={FULL_WEEK_SERVERS} seed={seed_elapsed:?} \
+         rollup={rollup_elapsed:?} chunks={} cold={cold:?} fallback_raw={fallback:?} \
+         warm_p50={:?} warm_max={:?} bytes={} gzip={}",
+        report.chunks,
+        warm[warm.len() / 2],
+        warm.last().unwrap(),
+        raw.len(),
+        gzip_len(&raw),
+    );
+    assert!(
+        warm[0] < Duration::from_millis(20),
+        "热请求必须 <20ms（release 目标）：{:?}",
+        warm[0]
+    );
+}

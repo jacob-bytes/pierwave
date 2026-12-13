@@ -50,11 +50,14 @@ pub fn not_modified(etag: &str) -> Response {
 ///
 /// 直接写回 `bytes`（而不是 `Json<Value>`）保证 ETag 覆盖的字节与响应体完全
 /// 一致，不会因为二次序列化产生键序差异。
-pub fn json_with_etag(headers: &HeaderMap, bytes: Vec<u8>, etag: &str) -> Response {
+pub fn json_with_etag<B>(headers: &HeaderMap, bytes: B, etag: &str) -> Response
+where
+    B: Into<Body>,
+{
     if if_none_match(headers, etag) {
         return not_modified(etag);
     }
-    let mut response = Response::new(Body::from(bytes));
+    let mut response = Response::new(bytes.into());
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),

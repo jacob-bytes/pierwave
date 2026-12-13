@@ -277,6 +277,12 @@ consistency and cache-invalidation tests. Details, SQL and English text:
 
 ## P6：公开状态页 7 天 / 24h 聚合改读 rollup（迁移 0082 / 0083）
 
+> 后续 **P9** 把 7 天日桶 / 6h 桶 / `uptime_7d` 的完整小时主体进一步改为
+> 60 分钟 rollup，首尾零头与 24h 仍用 5 分钟；本节表格保留为当次 5m 方案的
+> 历史读数。 / A later **P9** moved the complete-hour body of the 7-day daily /
+> six-hour / `uptime_7d` path to 60-minute rollups (edges and 24h still use 5m);
+> the table below is the historical 5m-scheme reading.
+
 **问题**：采样间隔从 5 分钟改成 1 分钟后，公开状态页的 7 天可用率 / 日桶 /
 6h 桶 / 24h 小时桶与 24h 趋势仍在每次快照重建时扫 `server_samples`。200 台
 服务器约 5.34 s、1000 台约 27 s，超过 30 秒缓存单飞的 5 秒等待；单飞超时后
@@ -489,3 +495,76 @@ most one scheduler round (five minutes by default). Debug benchmark (200 servers
 × 24h = 288k samples): 276.2 ms raw → 63.6 ms rollup (4.3×), with the test
 asserting row-for-row equality and a faster loop. `/me/summary` has no 24-hour
 full-table aggregation, so it needs no change.
+
+## P9：公开快照 60m 快路径、预序列化与 `/me/summary` 节点分页（2026-12）
+
+**问题**：260 台、每台 7 天 1 分钟采样时，公开状态页的 7 天日桶 / 6h 桶 /
+`uptime_7d` 仍读 5 分钟 rollup（每台 2016 行），冷重建 1.6–4.4 s；快照虽然
+缓存 30 秒，但每次热请求仍会 `serde_json::to_vec` 重新序列化整份列表。
+`/me/summary` 的 `nodes` 是响应里最大的重复数组，1200 个节点时整包约
+168.7 KiB。
+
+**改动**：
+
+- `daily_buckets_all` / `six_hour_buckets_all` / `uptime_7d` 的**完整整点主体**
+  改读 **60 分钟 rollup**（168 行/台）；窗口首尾不足一小时的片段、当前小时和
+  `uptime_24h` / `buckets_24h` 仍读 5 分钟 rollup。60m counts 是 5m counts
+  之和，完整小时的可用率与旧 5m / 原始表路径逐项相等。
+- 缺口回退：整点主体没有任何 60m counts 的服务器整窗回退原始表；只有首尾
+  零头缺 5m counts 的服务器只回退那一段，不重扫 7 天。旧 `samples = 0` 行
+  同样触发回退。
+- `PublicStatusSnapshot` 增加预序列化 `list_bytes: Bytes`：聚合时序列化一次，
+  热请求只克隆引用计数，ETag 与详情接口的 `Value` 都来自同一份字节。
+- `/me/summary` 增加纯增量分页参数 `nodes_limit`（1..=500，缺省不分页）/
+  `nodes_offset`，响应增加 `nodes_total` / `nodes_offset` / `nodes_limit` /
+  `nodes_has_more` / `nodes_next_offset`；不传参数时保持旧契约返回完整数组。
+
+**release 基准**（260 台 × 7 天 × 1440 = 262 万条 1 分钟采样，先跑一轮
+169 个 1 小时块的 rollup）：
+
+| 指标 | 优化前 / 回退 | 优化后 |
+|---|---:|---:|
+| 公开快照冷重建 | 7.02 s（无 rollup，全量原始表回退） | **≈162 ms** |
+| 公开快照热请求 p50 / max | 旧实现每次重新序列化 | **≈2.2 ms / <4 ms** |
+| 列表 payload / gzip | ≈1.29 MiB / ≈25 KB | 同左（预序列化不改变内容） |
+| `/me/summary` 1200 节点完整响应 | 172,755 B（168.7 KiB） | 同左（旧契约） |
+| `/me/summary?nodes_limit=100` | — | **15,434 B（8.9%）** |
+| `/me/summary?nodes_limit=50` | — | **8,282 B（4.8%）** |
+
+- 目标「260 台冷重建 < 1.5 s、热请求 < 20 ms」达成；`/me/summary` 单页
+  100 个节点时体积降到 8.9%，分页是纯增量，旧客户端不传参数时行为不变。
+- 复跑：
+  - `cargo test --release -p pierwave-master public_status_260_servers_full_week -- --ignored --nocapture`
+  - `cargo test --release -p pierwave-master summary_nodes_payload_bench -- --ignored --nocapture`
+- 一致性 / 回退 / 空数据 / ETag 回归在 `crates/domain/src/repo.rs` 与
+  `crates/master/src/routes/public_status.rs`；分页字段 / 空节点 / 旧客户端
+  兼容在 `crates/master/src/routes/me.rs`。
+
+English: at 260 servers with seven days of one-minute samples, the public
+status page's 7-day daily / six-hour / `uptime_7d` queries still read 5-minute
+rollups (2016 rows per server), giving a 1.6–4.4 s cold rebuild; and every warm
+request re-ran `serde_json::to_vec` over the whole list. `/me/summary`'s `nodes`
+is its largest repeated array (about 168.7 KiB at 1200 nodes). The complete-hour
+body of `daily_buckets_all` / `six_hour_buckets_all` / `uptime_7d` now reads
+**60-minute rollups** (168 rows per server); the partial window edges, the
+current hour, `uptime_24h` and `buckets_24h` keep reading 5-minute rollups.
+60m counts sum 5m counts, so a complete hour is row-for-row identical to the old
+5m / raw path. A server with no 60m counts in the body falls back to raw for the
+whole window; a server only missing 5m counts at an edge falls back for that
+edge only, never re-scanning seven days. `PublicStatusSnapshot` gains a
+pre-serialized `list_bytes: Bytes`: serialization happens once per rebuild, warm
+requests only bump the reference count, and the ETag and detail `Value` come
+from the same bytes. `/me/summary` gains additive `nodes_limit` (1..=500;
+omitted = no pagination) and `nodes_offset`, plus `nodes_total`, `nodes_offset`,
+`nodes_limit`, `nodes_has_more` and `nodes_next_offset`; without parameters the
+legacy full array is unchanged. Release benchmark (260 servers × 7 days × 1440 =
+2.62M samples, one 169-chunk rollup round): cold rebuild **7.02 s** with no
+rollups (full raw fallback) → **≈162 ms** with the fast path; warm requests
+**≈2.2 ms p50 / <4 ms max**; payload ≈1.29 MiB raw / ≈25 KB gzip. At 1200
+nodes `/me/summary` is 172,755 B (168.7 KiB) full, **15,434 B (8.9%)** with
+`nodes_limit=100`, and **8,282 B (4.8%)** with `nodes_limit=50`. The < 1.5 s cold
+and < 20 ms warm targets are met, and pagination is purely additive: old
+clients that omit the parameters keep the full response. Consistency, fallback,
+empty-data and ETag regressions live in `crates/domain/src/repo.rs` and
+`crates/master/src/routes/public_status.rs`; pagination fields, empty nodes and
+old-client compatibility are covered in `crates/master/src/routes/me.rs`.

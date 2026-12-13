@@ -86,6 +86,12 @@ const en = {
       "Port {requested} was not used; the actual port is {actual} (you can see it in the chain details after saving)",
     days: "{n} days",
     requestFailed: "Request failed ({status})",
+    pagination: {
+      prev: "Previous",
+      next: "Next",
+      pageAria: "Page {page}",
+      currentPageAria: "Page {page}, current",
+    },
     engine: {
       native: {
         label: "PierWave Core",
@@ -322,6 +328,13 @@ const en = {
       gridView: "Grid view",
       listView: "List view",
       shown: "{shown} / {total} nodes",
+    },
+    pagination: {
+      aria: "Node list pagination",
+      loaded: "Loaded {shown} of {total} nodes",
+      loadMore: "Load more ({remaining} left)",
+      loadMoreAria: "Load more nodes; {remaining} remaining",
+      allLoaded: "All nodes loaded",
     },
     filter: {
       all: "All",
@@ -1327,6 +1340,10 @@ const en = {
     add: "Add server",
     list: "Server list",
     onlineCount: "Online {online} / {total}",
+    pagination: {
+      range: "{from}–{to} of {total} servers",
+      aria: "Server list pagination",
+    },
     serviceAbnormal: "Service errors {n}",
     descMore:
       "A server that is online but has Xray stopped is marked red. Agents connect out to the controller, so no inbound port is needed. The list refreshes every 15 seconds while an upgrade is pending. On narrow screens, open Details for load and memory.",
@@ -1703,9 +1720,11 @@ const en = {
     },
     batch: {
       selectAria: "Select {name} for batch upgrade",
-      selectAllAria: "Select all servers eligible for batch upgrade",
+      selectAllAria: "Select all eligible servers on this page",
       selectAllHint:
-        "Only servers with “Allow upgrades” turned on are selected",
+        "Selects only the current page; servers already selected on other pages stay selected when you change pages",
+      crossPageHint:
+        "Kept across pages; changing pages does not clear the selection",
       disabledHint: "“Allow upgrades” is off",
       selected: "{n} selected",
       versionLabel: "Upgrade to",
@@ -1799,6 +1818,10 @@ const en = {
     title: "Users",
     create: "New user",
     list: "User list",
+    pagination: {
+      range: "{from}–{to} of {total} users",
+      aria: "User list pagination",
+    },
     searchPlaceholder: "Search username or short code",
     searchAria: "Search users",
     clearSearch: "Clear search",
@@ -5144,6 +5167,12 @@ const en = {
     "me.chain_not_found": "The forward chain does not exist or has already been deleted",
     "me.chain_groups_missing":
       "The forward chain topology was lost; delete it and create a new one",
+    "me.summary_nodes_limit_invalid":
+      "Page size must be an integer between {min} and {max}",
+    "me.summary_nodes_offset_invalid":
+      "The node pagination offset must be a non-negative integer",
+    "me.summary_nodes_pagination_invalid":
+      "nodes_offset requires nodes_limit to be set",
     "chain_template.name_required": "Chain template name is required",
     "chain_template.name_too_long": "Chain template name must be at most {max} characters",
     "chain_template.groups_invalid": "The chain template groups are invalid",
