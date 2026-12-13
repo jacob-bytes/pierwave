@@ -2136,12 +2136,33 @@ kaminari 0.14 sources are the basis for the design; re-check them whenever realm
 
 ### 3. 协议
 
-握手（两步）：
+握手（两步，当前 v2）：
 ```
-ClientHello: { version: 1, hop_id, proof }
-ServerHello: { version: 1, ok, reason? }
-proof = HMAC(hop_secret, hop_id || timestamp)   // ±5 分钟窗口 + 服务端最近 proof 缓存
+ClientHello v2: { version: 2, hop_id, timestamp, nonce[16], proof }
+proof = HMAC(hop_secret, hop_id || timestamp || nonce)   // ±5 分钟窗口 + 服务端最近 proof 缓存
+ClientHello v1: { version: 1, hop_id, timestamp, proof }
+proof = HMAC(hop_secret, hop_id || timestamp)
+ServerHello:    { version: 协商版本, ok, reason? }
 ```
+
+- `nonce` 16 字节随机（UUID v4 bytes）。重放缓存键就是 proof：v2 因 nonce
+  每次不同，同一秒的多条连接都能通过；v1 仍是「一秒一个 proof」，服务端
+  沿用旧语义，客户端跨秒重试兜底。
+- **升级期兼容矩阵**：
+
+  | 客户端 | 服务端 | 结果 |
+  |---|---|---|
+  | v2（新） | v2（新） | 正常，`ServerHello.version = 2` |
+  | v1（旧） | v2（新） | 正常，`ServerHello.version = 1`（旧客户端只认 v1） |
+  | v2（新） | v1（旧） | 服务端回 v1 版本拒绝，客户端**回退一次** v1 后成功 |
+  | v1（旧） | v1（旧） | 正常，行为与升级前完全一致 |
+
+- `PROTOCOL_VERSION` 33 → **34**（纯增量：只新增 nonce/版本协商，旧 Agent
+  仍能连新旧主控）。握手版本与主控 `PROTOCOL_VERSION` 是两套编号：前者在
+  `crates/agent/src/tunnel/handshake.rs`，后者在 `crates/proto`。
+- 未知握手版本 fail-closed；v2 缺 nonce、proof 与版本公式不匹配都拒绝。
+- UDP/QUIC 认证复用同一套 ClientHello：服务端接受 v1/v2，新客户端同样
+  默认 v2 并在收到 v1 拒绝时回退一次（QUIC 不做时间戳重放缓存）。
 
 数据帧：
 ```
@@ -2197,7 +2218,8 @@ max_connections 默认 8192，超限拒绝新连接并按 30s 节流记一次 wa
 - 代码里**不提供 `insecure` 开关**；
 - 隧道绑定 `hop_id`，服务端只允许转发到该跳预配置的下一跳（防开放中继）；
 - 私钥落盘 0600（复用 `ManagedFile.mode`）；
-- 握手 `version` 精确匹配，**不向下兼容**；
+- 握手支持 v1/v2 并回显协商版本；v1 只为升级期兼容，新客户端遇到 v1
+  服务端只回退一次；未知版本直接拒绝；
 - 失败一律 fail-closed：证书/密钥/握手失败 → 整链不下发，绝不回退明文。
 
 ### 7. 接入现有架构

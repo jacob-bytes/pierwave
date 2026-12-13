@@ -87,18 +87,45 @@ native / realm / tunnel / nftables forwards and node limits **before** connectin
 the master. It then converges to the new desired state as usual. Ports therefore
 survive an Agent restart while the master is unreachable.
 
-## 隧道拨号重试 / Tunnel dial retries
+## 隧道握手与拨号重试 / Tunnel handshake and dial retries
 
-TLS 隧道的 proof 是 `HMAC(hop_secret, hop_id || 秒级时间戳)`，同一秒的第二次
-拨号会被服务端 replay cache 拒绝。客户端把「重放」识别为可重试错误：先等到
-下一个整秒，再叠加 0–1 秒随机抖动后重拨，最多 3 次；其它握手错误不重试。
-协议不变（加 nonce 需要另开协议版本）。
+TLS 隧道握手默认 v2：
 
-The TLS tunnel proof is `HMAC(hop_secret, hop_id || second timestamp)`, so a
-second dial within the same second is rejected by the replay cache. The client
-treats "replay" as retryable: it waits for the next whole second, adds 0–1s of
-jitter, and dials again, up to 3 times. Other handshake errors are not retried.
-The wire protocol is unchanged (a nonce needs a separate protocol version).
+```
+ClientHello v2: hop_id || timestamp || nonce[16] || proof
+proof = HMAC-SHA256(hop_secret, hop_id || timestamp || nonce)
+```
+
+`nonce` 每次拨号随机生成（UUID v4 的 16 字节），proof 因 nonce 而唯一，
+同一秒的多条连接都能通过服务端重放缓存。服务端同时接受 v1 旧布局
+（`proof = HMAC(hop_secret, hop_id || timestamp)`，没有 nonce），并在
+`ServerHello.version` 回显协商版本。
+
+升级期兼容：旧客户端（v1）连新服务端照常工作；新客户端（v2）遇到只认 v1
+的旧服务端时，收到版本拒绝后**回退一次** v1 重拨。v1 的 proof 仍一秒只能
+产生一个，所以客户端保留「重放 → 等过秒界 + 0–1 秒抖动 → 重拨，最多 3
+次」的兜底；v2 正常路径不再触发这段等待。QUIC 认证复用同一套消息：服务端
+接受 v1/v2，新客户端遇到 v1 服务端同样回退一次（QUIC 不做时间戳重放缓存）。
+主控 `PROTOCOL_VERSION` 同步 33 → 34；这是 Agent 侧握手的增量升级，跨端 JSON
+没有新字段，旧 Agent 仍可用，不参与下发门禁。
+
+The TLS tunnel handshake defaults to v2: `proof = HMAC-SHA256(hop_secret,
+hop_id || timestamp || nonce)`, where the 16-byte `nonce` is random per dial
+(UUID v4 bytes). The proof is therefore unique and multiple connections within
+one second all pass the server's replay cache. The server still accepts the v1
+layout (`proof = HMAC(hop_secret, hop_id || timestamp)`, no nonce) and echoes the
+negotiated version in `ServerHello.version`.
+
+During upgrades an old v1 client keeps working against a new server, and a new v2
+client that reaches a v1-only server falls back to v1 once after the version
+rejection. v1 still produces one proof per second, so the client keeps the
+"replay → wait past the second boundary + 0–1s jitter → redial, up to 3 times"
+fallback; the v2 path never triggers that wait. QUIC authentication reuses the
+same messages: the server accepts v1/v2 and a new client also falls back once
+when the peer only speaks v1 (QUIC does not use the timestamp replay cache).
+The master `PROTOCOL_VERSION` moves from 33 to 34 with this agent-side handshake
+increment; no cross-process JSON fields change, old agents keep working, and it is
+not a dispatch gate.
 
 ## 流量上报 / Traffic reports
 
@@ -119,7 +146,10 @@ process still only establishes the baseline.
 
 - `state`：指纹稳定性/敏感性、缓存往返、磁盘漂移检测、损坏缓存回退、0600/0700。
 - `traffic`：pending/ack、失败重试同 `seq`、失败查询不覆盖基线、首轮只建基线。
-- `tunnel::tests`：同秒重试成功、重试上限、重试等待跨秒、原有重放拒绝仍保留。
+- `tunnel::tests`：v2 同秒不同 nonce 两条连接都成功、同 nonce 重放被拒、
+  v1 旧客户端仍可握手、v2 客户端对 v1 服务端回退一次、v1 跨秒重试与重试上限。
+- `tunnel::handshake`：v1/v2 proof 向量、同秒 nonce 唯一性、v2 缺 nonce
+  fail-closed、ServerHello 版本回显、未知版本与截断帧拒绝。
 - `main::tests`：配置未变不重启、进程重启后仍不重启、配置/受管文件变化必重启、
   健康检查失败回滚并重启、离线缓存恢复监听、无缓存不建监听。
 
@@ -127,16 +157,24 @@ process still only establishes the baseline.
   corrupt-cache fallback, 0600/0700 permissions.
 - `traffic`: pending/ack, same-`seq` retry after failure, failed queries never move
   the baseline, first sample only establishes the baseline.
-- `tunnel::tests`: same-second retry succeeds, retry cap, cross-second delay, and
-  the original replay rejection still holds when retries are exhausted.
+- `tunnel::tests`: two same-second v2 connections with distinct nonces both
+  succeed, the same nonce is rejected as replay, v1 clients still handshake, a v2
+  client falls back once to a v1 server, and the v1 cross-second retry and retry
+  cap still hold.
+- `tunnel::handshake`: v1/v2 proof vectors, same-second nonce uniqueness, v2
+  without a nonce fails closed, ServerHello version echo, unknown versions and
+  truncated frames are rejected.
 - `main::tests`: unchanged config skips restart, process restart still skips it,
   config/managed-file changes restart, health-check failure rolls back and restarts,
   cached rules restore listeners offline, no cache means no listeners.
 
 ## 仍存风险 / Residual risks
 
-- TLS 隧道的 proof 仍然一秒只能产生一个；同一秒内的大量重连会按秒排队
-  （非零抖动不能改变同一秒的 proof），彻底解决需要 nonce + 协议升版。
+- v2 已解决同秒冲突；但升级期遇到只认 v1 的旧服务端时，回退后的 v1 proof
+  仍然一秒只能产生一个，同一秒内的大量重连会按秒排队。服务端对 v1 的接受
+  没有截止日期，旧 proof 的重放窗口仍由重放缓存 + ±300s 时间戳兜住。
+- 新客户端对旧服务端会先发一次 v2、被拒后再回退 v1：多一个 TLS/QUIC 握手
+  往返；只在升级期出现，失败不会降级成明文。
 - 健康检查依赖 `stats_query_command` 指向的 API；API 未启用且命令留空时无法
   验证 xray 是否可用，只能跳过并打日志。
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
@@ -148,9 +186,13 @@ process still only establishes the baseline.
 - tc 安全阀在断线 30 秒后仍会删除限速规则（原有设计），离线恢复只保证转发 /
   隧道 / DNAT 端口不断。
 
-- The TLS tunnel proof still yields one usable dial per second; a burst of reconnects
-  queues up by second (jitter cannot change the proof within a second). A real fix
-  needs a nonce and a protocol version bump.
+- v2 fixes the same-second collision; when the peer is a v1-only legacy server, the
+  fallback proof still yields one usable dial per second, so a burst of reconnects
+  queues up by second. The server accepts v1 with no planned cut-off; the replay
+  cache plus the ±300s timestamp window still bound the replay window.
+- A new client talking to an old server first offers v2 and falls back to v1 after
+  the rejection: one extra TLS/QUIC handshake round trip during the upgrade window
+  only. The failure path never downgrades to plaintext.
 - The health check depends on the API behind `stats_query_command`; when the API is
   disabled and the command is empty, the Agent can only skip it with a warning.
 - `desired-state.json` stores tunnel `hop_secret` values and forward targets at 0600;

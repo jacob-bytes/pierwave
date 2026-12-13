@@ -5451,7 +5451,7 @@ const en = {
     "settings.panel_name_invalid": "Panel name must be a string",
     "settings.panel_name_length_invalid": "Panel name must be {min}–{max} characters long",
     "settings.int_out_of_range": "{label} must be an integer between {min} and {max}",
-    "settings.bool_invalid": "This setting only accepts true or false",
+    "settings.bool_invalid": "{label} only accepts true or false",
     "settings.base_url_type_invalid": "Public address must be a string",
     "settings.fx_rates_invalid":
       "Invalid FX rates. Check the currencies and rates and try again.",
@@ -5462,6 +5462,126 @@ const en = {
     "settings.base_url_userinfo_invalid": "Public address must not include a username or password",
     "settings.base_url_port_invalid": "Port must be an integer from 1 to 65535",
     "settings.base_url_too_long": "Public address must be at most 512 characters",
+    "auth.username_too_long": "Username must be at most {max_bytes} bytes",
+    "auth.password_too_long": "Password must be at most {max_bytes} bytes",
+    "backup.restore_corrupt":
+      "The backup database failed its integrity check and may be truncated or corrupted; try another backup file",
+    "chain.availability_hours_invalid": "hours must be an integer between {min} and {max}",
+    "chain.transport_invalid":
+      "Unsupported chain encryption mode “{transport}” (allowed: {allowed})",
+    "forward.target_host_forbidden":
+      "Target {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target",
+    "forward.tunnel_requires_chain":
+      "The tunnel engine can only be used in forward chains, not standalone forwards",
+    "install.binary_missing":
+      "The controller is missing the agent installer ({file}), so installation is unavailable",
+    "install.binary_too_large":
+      "The agent installer exceeds the {max_mib} MB limit and was not served",
+    "install.checksum_mismatch":
+      "The agent installer checksum does not match ({asset}); it was not served",
+    "install.checksum_missing":
+      "The signed manifest does not list this installer ({asset}); it was not served",
+    "install.dist_unavailable":
+      "The controller has not configured an agent distribution directory, so installation is unavailable",
+    "install.https_required":
+      "The install script must be served over HTTPS (loopback excepted); current address: {base}",
+    "install.release_too_large":
+      "The agent release asset exceeds the {max_mib} MB limit and was not served",
+    "install.signature_invalid":
+      "Agent installer signature verification failed ({target}); it was not served",
+    "install.signature_missing":
+      "The controller is missing a signed checksum manifest ({file}); the installer was not served",
+    "install.target_not_found": "Unsupported install target: {target}",
+    "me.telegram_bot_unavailable":
+      "The user Telegram bot is temporarily unavailable; please try again later",
+    "me.telegram_enabled_invalid": "The notification switch must be true or false",
+    "me.telegram_kind_invalid": "Unknown notification type (allowed: {supported})",
+    "me.telegram_locale_invalid": "Notification language must be one of {supported}",
+    "metrics_hidden": "Public server metrics are hidden",
+    "node.bandwidth_kbps_invalid":
+      "Bandwidth limit must be between {min} and {max} kbps (0 means unlimited)",
+    "node.region_too_long": "Region “{region}” is longer than {max} characters",
+    "node.tags_too_many": "At most {max} tags are allowed",
+    "node_usage.days_invalid": "days must be between {min} and {max}",
+    "order.not_found": "Order not found",
+    "order.package_unavailable":
+      "The package referenced by this order no longer exists and cannot be provisioned",
+    "order.status_conflict":
+      "The order is {current_status}; this action requires {required_status}",
+    "order.status_invalid": "Unsupported order status: {status} (allowed: {allowed})",
+    "package.forward_servers_required":
+      "A forward limit of {forward_limit} requires at least {min_servers} authorized server",
+    "package.speed_limit_kbps_invalid":
+      "Speed limit must be between {min} and {max} kbps (0 means unlimited)",
+    "public_status.disabled": "The public status page is disabled",
+    "public_status.ids_invalid": "ids must be an array of strings",
+    "public_status.metrics_range_invalid": "range must be one of {allowed}",
+    "public_status.not_found": "No such server on the public status page",
+    "public_status.overloaded":
+      "The public status page is refreshing; try again in {retry_after_secs} seconds",
+    "public_status.rate_limited":
+      "Too many requests to the public status page; try again in {retry_after_secs} seconds",
+    "public_status.unknown_servers": "Unknown server ids: {ids}",
+    "public_ws.too_many_connections":
+      "Too many public realtime rate connections (limit {max}); please try again later",
+    "public_ws.too_many_connections_per_ip":
+      "Too many public realtime rate connections from this IP (limit {max}); please try again later",
+    "query.chain_health_bucket_invalid":
+      "bucket must be a multiple of {step} between {min} and {max} that divides hours×3600 (default {default})",
+    "query.chain_health_hours_invalid":
+      "hours must be an integer between {min} and {max} (default {default})",
+    "query.chain_templates_hours_invalid": "hours must be one of {allowed} (default {default})",
+    "query.days_invalid": "days must be between {min} and {max}",
+    "query.server_ids_invalid": "server_ids contains an invalid UUID: {value}",
+    "query.server_ids_too_many": "At most {max} server_ids per request (got {count})",
+    "redeem_code.count_invalid": "The number of codes must be between {min} and {max}",
+    "redeem_code.expires_at_invalid": "The redeem code expiry must be in the future",
+    "server.country_code_invalid":
+      "Invalid country code: use a two-letter ISO 3166-1 code (e.g. CN / US / JP), or leave it empty",
+    "server.metrics_range_invalid": "range must be one of {allowed}",
+    "session.not_found": "Session not found or already expired",
+    "session.others_required":
+      "This action requires confirming sign-out of other sessions (missing others=1)",
+    "settings.telegram_bot_token_invalid": "Telegram Bot Token is invalid",
+    "settings.webhook_url_invalid": "Webhook URL is invalid",
+    "store.currency_unsupported": "Only CNY is supported; {currency} is not supported",
+    "store.duplicate_pending":
+      "You already have a pending order for this package; pay or cancel it first",
+    "store.note_too_long": "Note must be at most {max} characters",
+    "store.package_unavailable": "This package is not available in the store",
+    "store.price_invalid": "A listed package must have a price greater than 0",
+    "store.redeem_invalid": "Invalid or unavailable redeem code",
+    "subscription_template.name_required": "Subscription template name is required",
+    "subscription_template.name_too_long":
+      "Subscription template name must be at most {max} characters",
+    "subscription_template.name_taken": "A subscription template with this name already exists",
+    "subscription_template.not_found": "Subscription template not found",
+    "subscription_template.reference_not_found":
+      "The referenced subscription template does not exist",
+    "subscription_template.preview_format_unsupported":
+      "This export format is not supported for previews (allowed: {supported})",
+    "subscription_template.preview_target_conflict":
+      "Provide either user_id or package_id, not both",
+    "subscription_template.preview_target_required": "Provide user_id or package_id",
+    "subscription_template.groups_empty": "At least one proxy group is required",
+    "subscription_template.too_many_groups": "At most {max} proxy groups are allowed",
+    "subscription_template.group_name_required": "Proxy group {index} must have a name",
+    "subscription_template.group_name_too_long":
+      "Proxy group {index} name must be at most {max} characters",
+    "subscription_template.group_name_taken": "Duplicate proxy group name “{name}”",
+    "subscription_template.filters_empty":
+      "Proxy group “{name}” needs at least one filter (an empty filter matches all nodes)",
+    "subscription_template.too_many_filters": "Proxy group “{name}” allows at most {max} filters",
+    "subscription_template.include_auto_select_only":
+      "Only select proxy groups can include auto-selection (“{name}” is not select)",
+    "subscription_template.interval_invalid":
+      "Proxy group “{name}” interval must be between {min} and {max} seconds",
+    "subscription_template.filter_protocol_invalid":
+      "Proxy group “{name}” does not support protocol {protocol} (allowed: {allowed})",
+    "subscription_template.filter_value_too_long":
+      "A filter value in proxy group “{name}” is longer than {max} characters",
+    "subscription_template.too_many_values":
+      "Proxy group “{name}” allows at most {max} filter values",
   },
   validation: {
     gb: "Enter a number greater than or equal to 0",

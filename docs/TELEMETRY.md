@@ -330,6 +330,12 @@ Insufficient samples never raise an alert.
   `"type": "net_sample"`），Agent 在原有 WS 上每秒发送一次。旧 Agent 不发该消息，
   主控用 15 秒心跳速率兜底；旧主控忽略不认识的 variant。**无迁移**：聚合只在
   内存里，心跳仍走既有落库路径。纯展示字段，不参与下发门禁，**不要求**升级。
+- `PROTOCOL_VERSION` 34（隧道握手 v2 nonce）：`DesiredState` / `Heartbeat` 等
+  跨端 JSON **没有新增字段**；变的是 Agent 自己的 TLS 隧道握手线协议（v2 增加
+  16 字节 nonce，ServerHello 回显协商版本）。握手版本与主控
+  `PROTOCOL_VERSION` 分开编号：v1/v2 兼容矩阵见 `docs/PLAN.md` 的 P16 §3。旧 Agent
+  仍能与新主控、新 Agent 互通（新服务端接受 v1，新客户端遇旧服务端回退一次）；
+  无迁移、无下发门禁。升到 34 只是让线上的 Agent 版本可被区分。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -369,7 +375,13 @@ per second by the agent over the existing WebSocket. Old agents never send it an
 master falls back to the 15-second heartbeat rate; an old master ignores the unknown
 variant. There is **no migration**: aggregation is in memory and the heartbeat keeps
 using its existing persistence path. It is display-only, so it is **not** behind a
-dispatch version gate.
+dispatch version gate. Protocol 34 changes the agent-side TLS tunnel handshake
+(v2 adds a 16-byte nonce and ServerHello echoes the negotiated version); no
+cross-process JSON fields change. Tunnel handshake versions are numbered separately
+from the master `PROTOCOL_VERSION`; see the v1/v2 compatibility matrix in
+`docs/PLAN.md` (P16 §3). Old agents still interoperate (the new server accepts v1 and a
+new client falls back once to a v1-only server), so there is no migration and no
+dispatch gate; the bump only makes deployed agent builds distinguishable.
 
 ## 5. 测试 / Tests
 

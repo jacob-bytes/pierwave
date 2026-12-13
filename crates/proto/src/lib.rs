@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 33;
+pub const PROTOCOL_VERSION: u32 = 34;
 
 /// 主控开始支持 **nftables 多目标选路**（`DesiredForward.targets` 里超过一个
 /// 成员 + `strategy = round_robin / weighted / ip_hashed`）的最低 Agent 协议版本。
@@ -999,8 +999,8 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 33,
-            "新增 AgentMessage::NetSample 是新增消息，必须升协议版本"
+            PROTOCOL_VERSION, 34,
+            "隧道握手 v2 nonce 是线协议增量，必须升协议版本"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,
