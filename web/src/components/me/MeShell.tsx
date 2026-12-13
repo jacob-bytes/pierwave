@@ -10,6 +10,7 @@ import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { StatusAlerts } from "@/components/me/MeStatus";
 import { meErrorText } from "@/lib/meError";
 import { ME_BOTTOM_NAV_PADDING_CLASS } from "@/lib/meBottomNav";
+import { ME_NODES_PAGE_SIZE } from "@/lib/meNodes";
 import { activeSection, meSections } from "@/lib/meSections";
 import { isSecretDecryptError } from "@/lib/settingsSecrets";
 import type { MeShellContext } from "@/lib/meShell";
@@ -152,8 +153,17 @@ function MeError({
 export default function MeShell() {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const summary = useMeSummary();
   const section = activeSection(pathname);
+  /*
+   * 订阅页把每个节点渲染成磁贴，节点多时是全站最重的列表：这一节只取
+   * 第一页（100 个），由页面底部的「加载更多」按 offset 追加。其它分页
+   * 仍走不传参数的旧契约（完整数组），选节点下拉 / 概览计数不受影响。
+   */
+  const summary = useMeSummary(
+    section?.id === "subscription"
+      ? { nodesLimit: ME_NODES_PAGE_SIZE }
+      : undefined,
+  );
   // `sr-only` 的 h1 用当前标签名：页头视觉上不再有标题，
   // 读屏用户仍能从每页唯一的顶级标题知道自己在哪一节。
   const heading = t(section?.labelKey ?? "me.tabs.overview");

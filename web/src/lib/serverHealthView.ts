@@ -10,6 +10,35 @@
 
 export const SERVER_HEALTH_MODES = ["heatmap", "trend"] as const;
 
+/**
+ * 热力图 / 当前资源折线的每页服务器数。
+ *
+ * 260 台 × 168 小时 = 43680 个格子；首屏只挂 25 台（4200 格），
+ * 其余由「加载更多」按页追加。KPI 与地图仍用后端 summary 的全量口径。
+ */
+export const SERVER_HEALTH_PAGE_SIZE = 25;
+
+/**
+ * 「加载更多」后的可见服务器数：加一页并夹到总数。
+ *
+ * `shown` 非法 / 为 0 时按第一页处理；`total` 为 0 时返回 0，
+ * 空列表不会画出一个加载按钮。页大小非法时回落到 25。
+ */
+export function nextServerHealthVisible(
+  shown: number,
+  total: number,
+  pageSize: number = SERVER_HEALTH_PAGE_SIZE,
+): number {
+  const size =
+    Number.isFinite(pageSize) && pageSize > 0
+      ? Math.floor(pageSize)
+      : SERVER_HEALTH_PAGE_SIZE;
+  const safeTotal = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  if (safeTotal === 0) return 0;
+  const current = Number.isFinite(shown) && shown > 0 ? Math.floor(shown) : 0;
+  return Math.min(safeTotal, Math.max(size, current + size));
+}
+
 export type ServerHealthMode = (typeof SERVER_HEALTH_MODES)[number];
 
 /** 默认趋势：第一眼先看在线率怎么走，热力图是逐台排查的第二视角。 */

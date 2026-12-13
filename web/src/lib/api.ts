@@ -3238,6 +3238,17 @@ export interface MeSummary {
   /** 实际可输出订阅配置的节点；`nodes_unavailable` 只计数、不在这里。 */
   nodes: MeNode[];
   /**
+   * 节点分页元数据（纯增量，旧后端不返回）。
+   *
+   * `nodes_limit = 0` / 缺失 = 未分页，此时 `nodes` 是完整数组；
+   * 显式传 `nodes_limit` 后只返回当前页，`nodes_total` 始终是总数。
+   */
+  nodes_total?: number | null;
+  nodes_offset?: number | null;
+  nodes_limit?: number | null;
+  nodes_has_more?: boolean | null;
+  nodes_next_offset?: number | null;
+  /**
    * 在套餐 / 用户范围内、但无法生成订阅配置的节点数（缺 REALITY 公钥 /
    * SS 密码 / 服务器地址等）。旧后端不返回时按 0 处理。
    */
@@ -3658,7 +3669,26 @@ export const api = {
   me: Object.assign(
     () => request<{ user: SessionUser }>("/api/v1/auth/me"),
     {
-      summary: () => request<MeSummary>("/api/v1/me/summary"),
+      /**
+       * 不传参数 = 旧契约（完整节点数组）；传 `nodesLimit` 时后端只返回
+       * `nodes_offset` 起的一页，并回显 `nodes_total` / `nodes_has_more`。
+       */
+      summary: (options?: {
+        nodesLimit?: number;
+        nodesOffset?: number;
+      }) => {
+        const params = new URLSearchParams();
+        if (options?.nodesLimit !== undefined) {
+          params.set("nodes_limit", String(options.nodesLimit));
+        }
+        if (options?.nodesOffset !== undefined) {
+          params.set("nodes_offset", String(options.nodesOffset));
+        }
+        const query = params.toString();
+        return request<MeSummary>(
+          `/api/v1/me/summary${query ? `?${query}` : ""}`,
+        );
+      },
       traffic: (days: number) =>
         request<MeTraffic>(
           `/api/v1/me/traffic?days=${encodeURIComponent(String(days))}`,

@@ -1219,6 +1219,12 @@ const en = {
       resourceAllHidden: "All series hidden",
       resourceFootnote:
         "Lines are percentages; load is approximated as load1/8 (no CPU core count). Hover for raw values.",
+      /** Server paging for the heatmap and current-resources lines (25 per page). */
+      paginationAria: "Server pagination",
+      paginationLoaded: "Loaded {shown} of {total} servers",
+      paginationLoadMore: "Load more ({remaining} left)",
+      paginationLoadMoreAria: "Load more servers; {remaining} remaining",
+      paginationAllLoaded: "All loaded",
       loadApproxTooltip: "Load approximated as load1/8",
       heatmapScrollAll: "Swipe sideways for all 168 hours",
       heatmapScrollMobile: "Swipe sideways for earlier hours",
@@ -1243,6 +1249,8 @@ const en = {
       anomalyDuration: "{n}h",
       anomalyCountOne: "{n} window",
       anomalyCount: "{n} windows",
+      /** Anomaly windows render the first 50; the header badge keeps the total. */
+      anomalyTruncated: "Showing the first {shown} of {total} windows",
       resourceAlert: "Alert",
       noData: "—",
     },
@@ -4765,6 +4773,14 @@ const en = {
       emptyActiveDesc: "Ask {contact} to check the package scope.",
       unavailableCount: "{n} more nodes cannot be configured right now",
       unavailableCountOne: "{n} more node cannot be configured right now",
+      /** Subscription node paging: 100 on first paint, offset append below. */
+      pagination: {
+        aria: "Node pagination",
+        loaded: "Loaded {shown} of {total} nodes",
+        loadMore: "Load more ({remaining} left)",
+        loadMoreAria: "Load more nodes; {remaining} remaining",
+        allLoaded: "All nodes loaded",
+      },
       unavailable: "Nodes unavailable",
       unavailableDesc:
         "Your package is expired, exhausted or disabled. Nodes reappear once it is restored; contact {contact}.",

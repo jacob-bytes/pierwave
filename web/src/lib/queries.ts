@@ -136,6 +136,11 @@ import {
   LOGIN_HISTORY_LIMIT,
   SUBSCRIPTION_FETCHES_LIMIT,
 } from "@/lib/meActivity";
+import {
+  ME_NODES_PAGE_SIZE,
+  isFirstMeNodesPage,
+  paginateMeSummary,
+} from "@/lib/meNodes";
 import { compareRoutingRules } from "@/lib/outbounds";
 import { hasPendingAgentUpgrade } from "@/lib/agentUpgrade";
 import { shouldPollAgentBatch } from "@/lib/agentUpgradeBatch";
@@ -173,7 +178,20 @@ const AGENT_BATCH_POLL_MS = 5_000;
 
 export const queryKeys = {
   me: ["me"] as const,
+  /**
+   * 未分页的完整 summary（旧契约）。
+   *
+   * 分页 key 都挂在它下面（`["me","summary",...]`），所以购买 / 重置后
+   * 现有的 `invalidateQueries({ queryKey: meSummary })` 会连带刷新分页缓存，
+   * 不需要每个调用点各写一次。
+   */
   meSummary: ["me", "summary"] as const,
+  /** `/me/summary` 的指定页（订阅页首页）。limit / offset 进 key，避免串页。 */
+  meSummaryPage: (limit: number, offset = 0) =>
+    ["me", "summary", "page", limit, offset] as const,
+  /** 订阅页的无限列表：按 limit 分缓存，页内 offset 由 useInfiniteQuery 管。 */
+  meSummaryNodes: (limit: number) =>
+    ["me", "summary", "nodes", limit] as const,
   meTraffic: (days: number) => ["me", "traffic", days] as const,
   /** 按节点用量（近 N 天）；窗口天数进 key。 */
   meNodeUsage: (days: number) => ["me", "node-usage", days] as const,
@@ -724,11 +742,68 @@ export function useNodeTrafficDetail(nodeId: string, days: number, top: number) 
   });
 }
 
-/** 用户自助摘要。后端接口可能尚未上线，页面自行处理 404 文案。 */
-export function useMeSummary() {
+/**
+ * 用户自助摘要。后端接口可能尚未上线，页面自行处理 404 文案。
+ *
+ * 不传 `options` = 旧行为：完整节点数组，缓存 key 仍是 `["me","summary"]`，
+ * 其它 `/me` 页面（选节点下拉、概览计数）不需要改。
+ *
+ * 传 `nodesLimit` 时只取一页，key 带 limit / offset；从概览切到订阅页时，
+ * 用已缓存的完整 summary 本地切一份首页占位，避免闪骨架或先渲染全量磁贴。
+ */
+export function useMeSummary(options?: {
+  nodesLimit?: number;
+  nodesOffset?: number;
+}) {
+  const queryClient = useQueryClient();
+  const paginated = options?.nodesLimit !== undefined;
+  const limit = options?.nodesLimit ?? ME_NODES_PAGE_SIZE;
+  const offset = options?.nodesOffset ?? 0;
   return useQuery<MeSummary>({
-    queryKey: queryKeys.meSummary,
-    queryFn: api.me.summary,
+    queryKey: paginated
+      ? queryKeys.meSummaryPage(limit, offset)
+      : queryKeys.meSummary,
+    queryFn: () =>
+      api.me.summary(
+        paginated ? { nodesLimit: limit, nodesOffset: offset } : undefined,
+      ),
+    placeholderData: paginated
+      ? () => {
+          const full = queryClient.getQueryData<MeSummary>(
+            queryKeys.meSummary,
+          );
+          return full ? paginateMeSummary(full, limit, offset) : undefined;
+        }
+      : undefined,
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * 订阅页的节点无限列表：首屏一页（100 个），底部「加载更多」按
+ * `nodes_next_offset` 追加。
+ *
+ * `pageZero` 是 MeShell 已经拿到的分页首页。把它作为 `initialData`
+ * 挂进来，首屏不会为了「第一页」再发一次同样的请求；旧后端回显
+ * `nodes_limit = 0`（忽略分页参数）时整个查询关闭，页面继续用完整数组。
+ */
+export function useMeSummaryNodes(pageZero?: MeSummary) {
+  const first = isFirstMeNodesPage(pageZero) ? pageZero : undefined;
+  return useInfiniteQuery({
+    queryKey: queryKeys.meSummaryNodes(ME_NODES_PAGE_SIZE),
+    queryFn: ({ pageParam }) =>
+      api.me.summary({
+        nodesLimit: ME_NODES_PAGE_SIZE,
+        nodesOffset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.nodes_has_more === true &&
+      typeof last.nodes_next_offset === "number"
+        ? last.nodes_next_offset
+        : undefined,
+    initialData: first ? { pages: [first], pageParams: [0] } : undefined,
+    enabled: first !== undefined,
     staleTime: 15_000,
   });
 }

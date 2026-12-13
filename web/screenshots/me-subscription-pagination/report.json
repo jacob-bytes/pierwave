@@ -1,0 +1,316 @@
+{
+  "base": "http://127.0.0.1:49670",
+  "dist": "../../../../var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/pierwave-me-subscription-page-hbL8LY",
+  "generatedAt": "2026-12-13T06:28:46.091Z",
+  "screenshots": [
+    "me-subscription-260-first-1440-dark.png",
+    "me-subscription-260-first-1440-dark-pager.png",
+    "me-subscription-260-load-more-1440-dark-pager.png",
+    "me-subscription-260-all-loaded-1440-dark-pager.png",
+    "me-overview-full-summary-1440-dark.png",
+    "me-subscription-from-overview-1440-dark.png",
+    "me-subscription-legacy-full-1440-dark.png",
+    "me-subscription-260-first-1440-light.png",
+    "me-subscription-260-first-1440-light-pager.png",
+    "me-subscription-260-load-more-1440-light-pager.png",
+    "me-subscription-260-first-390-dark.png",
+    "me-subscription-260-first-390-dark-pager.png",
+    "me-subscription-260-load-more-390-dark-pager.png",
+    "me-subscription-260-first-390-light.png",
+    "me-subscription-260-first-390-light-pager.png",
+    "me-subscription-260-load-more-390-light-pager.png"
+  ],
+  "checks": [
+    {
+      "name": "订阅页首次只发一次 summary 请求",
+      "ok": true,
+      "detail": "requests=1"
+    },
+    {
+      "name": "订阅页首次请求带 nodes_limit=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "订阅页没有拉完整节点数组",
+      "ok": true,
+      "detail": "all=1 paged=1"
+    },
+    {
+      "name": "首屏只挂 100 个节点磁贴",
+      "ok": true,
+      "detail": "tiles=100"
+    },
+    {
+      "name": "徽章显示节点总数 260",
+      "ok": true,
+      "detail": "badge=260"
+    },
+    {
+      "name": "首屏分页文案是「已加载 100 / 260 个节点」",
+      "ok": true,
+      "detail": "{\"shown\":100,\"total\":260,\"countText\":\"已加载 100 / 260 个节点\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "首屏有加载更多按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "非筛选计数显示总数 260",
+      "ok": true,
+      "detail": "共 260 个节点"
+    },
+    {
+      "name": "加载更多后 200 个磁贴",
+      "ok": true,
+      "detail": "tiles=200"
+    },
+    {
+      "name": "第二次分页请求 offset=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0\nhttp://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=100"
+    },
+    {
+      "name": "再次加载后 260 个磁贴",
+      "ok": true,
+      "detail": "tiles=260"
+    },
+    {
+      "name": "第三次分页请求 offset=200",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0\nhttp://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=100\nhttp://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=200"
+    },
+    {
+      "name": "全部加载后显示「已全部加载」",
+      "ok": true,
+      "detail": "{\"shown\":260,\"total\":260,\"countText\":\"已加载 260 / 260 个节点\",\"loadMore\":false,\"allLoaded\":true}"
+    },
+    {
+      "name": "1440 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 viewport=1440"
+    },
+    {
+      "name": "订阅页无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "概览页 summary 请求不带 nodes_limit",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary"
+    },
+    {
+      "name": "概览页资源卡仍显示完整 260 个节点",
+      "ok": true,
+      "detail": "260 台"
+    },
+    {
+      "name": "从概览切到订阅页首屏仍是 100 个磁贴（不闪全量）",
+      "ok": true,
+      "detail": "tiles=100"
+    },
+    {
+      "name": "切到订阅页后请求带 nodes_limit=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "概览页无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "旧后端返回完整数组时仍渲染 260 个磁贴",
+      "ok": true,
+      "detail": "tiles=260"
+    },
+    {
+      "name": "旧后端不显示分页页脚",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "旧后端不会为第二页再发请求",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "旧后端无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-light 首屏 100 个磁贴",
+      "ok": true,
+      "detail": "tiles=100"
+    },
+    {
+      "name": "1440-light summary 请求带 nodes_limit=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "1440-light 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 viewport=1440"
+    },
+    {
+      "name": "1440-light 加载更多后 200 个磁贴",
+      "ok": true,
+      "detail": "tiles=200"
+    },
+    {
+      "name": "1440-light 加载更多后无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 viewport=1440"
+    },
+    {
+      "name": "1440-light 无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark 首屏 100 个磁贴",
+      "ok": true,
+      "detail": "tiles=100"
+    },
+    {
+      "name": "390-dark summary 请求带 nodes_limit=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "390-dark 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390-dark 加载更多后 200 个磁贴",
+      "ok": true,
+      "detail": "tiles=200"
+    },
+    {
+      "name": "390-dark 加载更多后无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390-dark 无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light 首屏 100 个磁贴",
+      "ok": true,
+      "detail": "tiles=100"
+    },
+    {
+      "name": "390-light summary 请求带 nodes_limit=100",
+      "ok": true,
+      "detail": "http://127.0.0.1:49670/api/v1/me/summary?nodes_limit=100&nodes_offset=0"
+    },
+    {
+      "name": "390-light 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390-light 加载更多后 200 个磁贴",
+      "ok": true,
+      "detail": "tiles=200"
+    },
+    {
+      "name": "390-light 加载更多后无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390-light 无控制台错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "nodesTotal": 260,
+    "pageSize": 100,
+    "fullSummaryBytes": 38278,
+    "pageSummaryBytes": 15198,
+    "payloadReductionPct": 60.3,
+    "first1440Dark": {
+      "tiles": 100,
+      "badge": "260",
+      "pagination": {
+        "shown": 100,
+        "total": 260,
+        "countText": "已加载 100 / 260 个节点",
+        "loadMore": true,
+        "allLoaded": false
+      },
+      "filterCount": "共 260 个节点",
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    "paginationRequests": [
+      {
+        "nodes_limit": "100",
+        "nodes_offset": "0"
+      },
+      {
+        "nodes_limit": "100",
+        "nodes_offset": "100"
+      },
+      {
+        "nodes_limit": "100",
+        "nodes_offset": "200"
+      }
+    ],
+    "first-1440-light": {
+      "tiles": 100,
+      "badge": "260",
+      "pagination": {
+        "shown": 100,
+        "total": 260,
+        "countText": "已加载 100 / 260 个节点",
+        "loadMore": true,
+        "allLoaded": false
+      },
+      "filterCount": "共 260 个节点",
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    "first-390-dark": {
+      "tiles": 100,
+      "badge": "260",
+      "pagination": {
+        "shown": 100,
+        "total": 260,
+        "countText": "已加载 100 / 260 个节点",
+        "loadMore": true,
+        "allLoaded": false
+      },
+      "filterCount": "共 260 个节点",
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    "first-390-light": {
+      "tiles": 100,
+      "badge": "260",
+      "pagination": {
+        "shown": 100,
+        "total": 260,
+        "countText": "已加载 100 / 260 个节点",
+        "loadMore": true,
+        "allLoaded": false
+      },
+      "filterCount": "共 260 个节点",
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "bodyScrollWidth": 390
+    }
+  }
+}

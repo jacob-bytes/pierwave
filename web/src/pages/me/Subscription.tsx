@@ -55,7 +55,8 @@ import {
   type MeNodeSort,
 } from "@/lib/meNodeFilter";
 import { useFocusReturn } from "@/lib/focusReturn";
-import { useMeNodeStatus } from "@/lib/queries";
+import { ME_NODES_PAGE_SIZE, isFirstMeNodesPage } from "@/lib/meNodes";
+import { useMeNodeStatus, useMeSummaryNodes } from "@/lib/queries";
 import {
   SUBSCRIPTION_CLIENTS,
   buildSubscriptionDeepLink,
@@ -348,7 +349,29 @@ function NodesCard({ summary }: { summary: MeSummary }) {
       ? Math.floor(summary.nodes_unavailable)
       : 0;
 
-  const nodes = summary.nodes;
+  /*
+   * 节点分页：MeShell 在订阅页只请求第一页（100 个），这里把后续页按
+   * `nodes_next_offset` 追加。旧后端会忽略 nodes_limit 并回显 0，此时
+   * 查询关闭，页面继续使用完整数组（与分页前的行为一致）。
+   */
+  const paginated = isFirstMeNodesPage(summary);
+  const nodesQuery = useMeSummaryNodes(summary);
+  const nodePages = nodesQuery.data?.pages;
+  const nodes = nodePages
+    ? nodePages.flatMap((page) => page.nodes)
+    : summary.nodes;
+  const totalNodes = paginated
+    ? (nodePages?.[0]?.nodes_total ?? summary.nodes_total ?? nodes.length)
+    : nodes.length;
+  const nodesTotal =
+    typeof totalNodes === "number" &&
+    Number.isFinite(totalNodes) &&
+    totalNodes >= nodes.length
+      ? Math.floor(totalNodes)
+      : nodes.length;
+  const hasNextNodesPage = paginated && nodesQuery.hasNextPage === true;
+  const nodesPaged = paginated && nodesTotal > ME_NODES_PAGE_SIZE;
+
   const facets = nodeProtocolFacets(nodes);
   const filteredNodes = filterMeNodes(nodes, filter);
   const filtering = hasMeNodeFilters(filter);
@@ -381,7 +404,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
             variant="secondary"
             className="type-micro font-normal text-muted-foreground tabular-nums"
           >
-            {nodes.length}
+            {nodesTotal}
           </Badge>
         </CardAction>
       </CardHeader>
@@ -496,10 +519,10 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                       total: nodes.length,
                     })
                   : t(
-                      nodes.length === 1
+                      nodesTotal === 1
                         ? "me.nodes.countOne"
                         : "me.nodes.count",
-                      { total: nodes.length },
+                      { total: nodesTotal },
                     )}
               </span>
             </div>
@@ -568,6 +591,49 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                 ))}
               </ul>
             )}
+
+            {nodesPaged ? (
+              <nav
+                data-slot="me-nodes-pagination"
+                data-shown={nodes.length}
+                data-total={nodesTotal}
+                aria-label={t("me.nodes.pagination.aria")}
+                className="flex flex-col items-start gap-2 border-t border-border pt-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span
+                  data-slot="me-nodes-pagination-count"
+                  className="tnum text-muted-foreground"
+                >
+                  {t("me.nodes.pagination.loaded", {
+                    shown: nodes.length,
+                    total: nodesTotal,
+                  })}
+                </span>
+                {hasNextNodesPage ? (
+                  <Button
+                    data-slot="me-nodes-load-more"
+                    variant="outline"
+                    size="sm"
+                    disabled={nodesQuery.isFetchingNextPage}
+                    onClick={() => void nodesQuery.fetchNextPage()}
+                    aria-label={t("me.nodes.pagination.loadMoreAria", {
+                      remaining: nodesTotal - nodes.length,
+                    })}
+                  >
+                    {t("me.nodes.pagination.loadMore", {
+                      remaining: nodesTotal - nodes.length,
+                    })}
+                  </Button>
+                ) : (
+                  <span
+                    data-slot="me-nodes-all-loaded"
+                    className="text-muted-foreground"
+                  >
+                    {t("me.nodes.pagination.allLoaded")}
+                  </span>
+                )}
+              </nav>
+            ) : null}
           </div>
         )}
         {unavailableCount > 0 ? (

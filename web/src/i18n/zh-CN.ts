@@ -1188,6 +1188,12 @@ const zhCN = {
       resourceAllHidden: "已隐藏全部序列",
       resourceFootnote:
         "折线图为百分比；负载按 load1/8 近似（无 CPU 核数），悬停查看原值。",
+      /** 热力图 / 当前资源折线的服务器分页（每页 25 台）。 */
+      paginationAria: "服务器分页",
+      paginationLoaded: "已加载 {shown} / {total} 台",
+      paginationLoadMore: "加载更多（剩余 {remaining} 台）",
+      paginationLoadMoreAria: "加载更多服务器，还剩 {remaining} 台",
+      paginationAllLoaded: "已全部加载",
       loadApproxTooltip: "负载按 load1/8 近似",
       heatmapScrollAll: "左右滑动查看完整 168 小时",
       heatmapScrollMobile: "左右滑动查看更早的小时",
@@ -1211,6 +1217,8 @@ const zhCN = {
       anomalyDuration: "{n} 小时",
       anomalyCountOne: "{n} 条",
       anomalyCount: "{n} 条窗口",
+      /** 异常窗口只挂前 50 条；完整条数在卡头徽章。 */
+      anomalyTruncated: "仅显示前 {shown} 条（共 {total} 条）",
       resourceAlert: "告警",
       noData: "—",
     },
@@ -4534,6 +4542,14 @@ const zhCN = {
       emptyActiveDesc: "请联系{contact}检查套餐范围。",
       unavailableCount: "另有 {n} 个节点暂无法生成配置",
       unavailableCountOne: "另有 {n} 个节点暂无法生成配置",
+      /** 订阅页节点分页：首屏 100 个，底部按 offset 追加。 */
+      pagination: {
+        aria: "节点分页",
+        loaded: "已加载 {shown} / {total} 个节点",
+        loadMore: "加载更多（剩余 {remaining} 个）",
+        loadMoreAria: "加载更多节点，还剩 {remaining} 个",
+        allLoaded: "已全部加载",
+      },
       unavailable: "节点暂不可用",
       unavailableDesc: "当前套餐已过期、用尽或停用；恢复后节点会自动出现，请联系{contact}处理。",
       /** 磁贴状态行：状态点 + 在线/离线 + 24h 平均延迟 + 24h 可用率。 */

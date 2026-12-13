@@ -1,0 +1,235 @@
+{
+  "base": "http://127.0.0.1:49764",
+  "dist": "../../../../var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/pierwave-server-health-page-dFGLqF",
+  "generatedAt": "2026-12-13T06:29:04.953Z",
+  "screenshots": [
+    "server-health-260-first-1440-dark.png",
+    "server-health-260-first-1440-dark-card.png",
+    "server-health-260-first-1440-dark-resource.png",
+    "server-health-260-load-more-1440-dark.png",
+    "server-health-mode-reset-1440-dark.png",
+    "server-health-filter-reset-1440-dark.png",
+    "server-health-filter-reset-1440-dark-card.png",
+    "server-health-260-first-1440-light.png",
+    "server-health-260-first-1440-light-card.png",
+    "server-health-260-first-390-dark.png",
+    "server-health-260-first-390-dark-card.png",
+    "server-health-260-load-more-390-dark.png",
+    "server-health-260-first-390-light.png",
+    "server-health-260-first-390-light-card.png",
+    "server-health-260-load-more-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "首屏只挂 25 台服务器行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "首屏格子数 = 25 × 168",
+      "ok": true,
+      "detail": "cells=4200"
+    },
+    {
+      "name": "首屏分页文案是「已加载 25 / 260 台」",
+      "ok": true,
+      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "首屏有加载更多按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "当前资源图例也只挂 25 台",
+      "ok": true,
+      "detail": "legend=25"
+    },
+    {
+      "name": "首屏格子数不到全量的 1/10",
+      "ok": true,
+      "detail": "first=4200 full=43680"
+    },
+    {
+      "name": "加载更多后 50 行",
+      "ok": true,
+      "detail": "rows=50"
+    },
+    {
+      "name": "加载更多后 50 × 168 格",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "加载更多后文案更新为 50 / 260",
+      "ok": true,
+      "detail": "{\"shown\":50,\"total\":260,\"countText\":\"已加载 50 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "切换模式后回到 25 行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "全部加载后是 260 行",
+      "ok": true,
+      "detail": "rows=260"
+    },
+    {
+      "name": "全量 DOM 明显高于首屏（首屏 < 1/4）",
+      "ok": true,
+      "detail": "first=5269 full=45689"
+    },
+    {
+      "name": "筛选变化后回到 25 行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "筛选后的总数是 250 台",
+      "ok": true,
+      "detail": "{\"shown\":25,\"total\":250,\"countText\":\"已加载 25 / 250 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "KPI 仍显示筛选后的全量采样台数（250 台）",
+      "ok": true,
+      "detail": "KPI 没有显示筛选后的全量 250 台"
+    },
+    {
+      "name": "分页后无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "亮色首屏仍是 25 行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "亮色无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390 dark 首屏 25 行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "390 dark 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390 dark 分页文案可见",
+      "ok": true,
+      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "390 dark 加载更多后 50 行",
+      "ok": true,
+      "detail": "rows=50"
+    },
+    {
+      "name": "390 dark 加载更多后仍无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390"
+    },
+    {
+      "name": "390 dark 无控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390 light 首屏 25 行",
+      "ok": true,
+      "detail": "rows=25"
+    },
+    {
+      "name": "390 light 无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 viewport=390"
+    },
+    {
+      "name": "390 light 分页文案可见",
+      "ok": true,
+      "detail": "{\"shown\":25,\"total\":260,\"countText\":\"已加载 25 / 260 台\",\"loadMore\":true,\"allLoaded\":false}"
+    },
+    {
+      "name": "390 light 加载更多后 50 行",
+      "ok": true,
+      "detail": "rows=50"
+    },
+    {
+      "name": "390 light 加载更多后仍无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390"
+    },
+    {
+      "name": "390 light 无控制台错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "first-1440-dark": {
+      "rows": 25,
+      "cells": 4200,
+      "domNodes": 5269,
+      "shown": 25,
+      "total": 260,
+      "countText": "已加载 25 / 260 台",
+      "resourceLegend": 25
+    },
+    "load-more-1440-dark": {
+      "rows": 50,
+      "cells": 8400,
+      "domNodes": 9569,
+      "shown": 50,
+      "total": 260,
+      "countText": "已加载 50 / 260 台",
+      "resourceLegend": 25
+    },
+    "all-loaded-1440-dark": {
+      "rows": 260,
+      "cells": 43680,
+      "domNodes": 45689,
+      "shown": 260,
+      "total": 260,
+      "countText": "已加载 260 / 260 台",
+      "resourceLegend": 25
+    },
+    "domReduction": {
+      "firstDomNodes": 5269,
+      "fullDomNodes": 45689,
+      "ratio": 8.67
+    },
+    "filter-reset-1440-dark": {
+      "rows": 25,
+      "cells": 4200,
+      "domNodes": 5269,
+      "shown": 25,
+      "total": 250,
+      "countText": "已加载 25 / 250 台",
+      "resourceLegend": 25
+    },
+    "first-390-dark": {
+      "rows": 25,
+      "cells": 4200,
+      "domNodes": 5269,
+      "shown": 25,
+      "total": 260,
+      "countText": "已加载 25 / 260 台",
+      "resourceLegend": 25
+    },
+    "first-390-light": {
+      "rows": 25,
+      "cells": 4200,
+      "domNodes": 5269,
+      "shown": 25,
+      "total": 260,
+      "countText": "已加载 25 / 260 台",
+      "resourceLegend": 25
+    }
+  }
+}

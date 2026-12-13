@@ -44,7 +44,9 @@ import {
 } from "@/lib/serverHealth";
 import {
   applyServerHealthMode,
+  nextServerHealthVisible,
   resolveServerHealthMode,
+  SERVER_HEALTH_PAGE_SIZE,
   type ServerHealthMode,
 } from "@/lib/serverHealthView";
 import { useIsDesktop } from "@/lib/useIsDesktop";
@@ -56,6 +58,9 @@ const RESOURCE_METRIC_LABEL: Record<ResourceMetric, string> = {
   memory: "overview.serverHealth.metricMemory",
   disk: "overview.serverHealth.metricDisk",
 };
+
+/** 异常窗口首屏最多渲染的条数；完整条数仍显示在卡头徽章里。 */
+const ANOMALY_VISIBLE_LIMIT = 50;
 
 /** 0 = 在线率最低（最浅），4 = 在线率最高（最深）；不引入新色相。 */
 const STEP_CLASS = [
@@ -280,6 +285,7 @@ function ServerHealthBody({
         servers={selectedServers}
         desktop={desktop}
         mode={mode}
+        scopeKey={effectiveSelectedIds.join(",")}
         onModeChange={onModeChange}
       />
 
@@ -287,6 +293,7 @@ function ServerHealthBody({
         <CurrentResourcesCard
           snapshot={scopedSnapshot}
           selectedIds={effectiveSelectedIds}
+          scopeKey={effectiveSelectedIds.join(",")}
           className="xl:col-span-2"
         />
         <AnomalyWindowsCard snapshot={scopedSnapshot} />
@@ -398,11 +405,61 @@ function cellLabel(
   });
 }
 
+function ServerHealthPager({
+  shown,
+  total,
+  onLoadMore,
+}: {
+  shown: number;
+  total: number;
+  onLoadMore: () => void;
+}) {
+  if (total <= SERVER_HEALTH_PAGE_SIZE) return null;
+  const remaining = Math.max(0, total - shown);
+  return (
+    <nav
+      data-slot="server-health-pagination"
+      data-shown={shown}
+      data-total={total}
+      aria-label={t("overview.serverHealth.paginationAria")}
+      className="mt-2 flex flex-col items-start gap-2 border-t border-border pt-2 text-[11px] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span
+        data-slot="server-health-pagination-count"
+        className="tnum text-muted-foreground"
+      >
+        {t("overview.serverHealth.paginationLoaded", { shown, total })}
+      </span>
+      {remaining > 0 ? (
+        <Button
+          data-slot="server-health-load-more"
+          variant="outline"
+          size="sm"
+          onClick={onLoadMore}
+          aria-label={t("overview.serverHealth.paginationLoadMoreAria", {
+            remaining,
+          })}
+        >
+          {t("overview.serverHealth.paginationLoadMore", { remaining })}
+        </Button>
+      ) : (
+        <span
+          data-slot="server-health-all-loaded"
+          className="text-muted-foreground"
+        >
+          {t("overview.serverHealth.paginationAllLoaded")}
+        </span>
+      )}
+    </nav>
+  );
+}
+
 function HeatmapCard({
   snapshot,
   servers,
   desktop,
   mode,
+  scopeKey,
   onModeChange,
 }: {
   snapshot: ServerHealthSnapshot;
@@ -410,6 +467,8 @@ function HeatmapCard({
   desktop: boolean;
   /** 热力图 / 趋势；由 `?mode=` 决定。 */
   mode: ServerHealthMode;
+  /** 当前筛选集合；变化时回到第一页。 */
+  scopeKey: string;
   onModeChange: (value: string) => void;
 }) {
   const stepSecs = Math.max(1, snapshot.window.bucketSecs || 3600);
@@ -417,14 +476,34 @@ function HeatmapCard({
     () => buildHeatmapColumns(snapshot, 168),
     [snapshot],
   );
+  /*
+   * 每页 25 台：260 台 × 168 小时 = 43680 个格子，一次挂全会让首屏
+   * DOM 和布局时间都失控。切片之后再交给 buildHeatmapRows，离线聚合行
+   * 也只汇总当前已加载的服务器。切筛选 / 切换模式时回到第一页。
+   *
+   * 注意：接口仍返回全量服务器的 buckets，payload 本轮不变；首屏收益
+   * 来自 DOM / 布局。服务端支持按页返回 buckets 后再把 payload 降下来。
+   */
+  const [visibleCount, setVisibleCount] = useState(SERVER_HEALTH_PAGE_SIZE);
+  const pageKey = `${mode}|${scopeKey}`;
+  const [trackedPageKey, setTrackedPageKey] = useState(pageKey);
+  if (pageKey !== trackedPageKey) {
+    // render 期间重置，避免先画旧页数再被 effect 纠正的一帧闪烁。
+    setTrackedPageKey(pageKey);
+    setVisibleCount(SERVER_HEALTH_PAGE_SIZE);
+  }
+  const visibleServers = useMemo(
+    () => servers.slice(0, visibleCount),
+    [servers, visibleCount],
+  );
   // 全程没有在线样本的行默认折叠成一行；展开状态只影响这张卡。
   const [offlineExpanded, setOfflineExpanded] = useState(false);
   const heatmapRows = useMemo(
     () =>
-      buildHeatmapRows(servers, columns, stepSecs, {
+      buildHeatmapRows(visibleServers, columns, stepSecs, {
         offlineExpanded,
       }),
-    [servers, columns, stepSecs, offlineExpanded],
+    [visibleServers, columns, stepSecs, offlineExpanded],
   );
   const serverRowCount = useMemo(
     () =>
@@ -637,7 +716,7 @@ function HeatmapCard({
             ref={tipWrapRef}
             role="group"
             aria-label={t("overview.serverHealth.heatmapAria", {
-              n: servers.length,
+              n: visibleServers.length,
             })}
             data-heatmap
             style={heatmapVars}
@@ -772,7 +851,7 @@ function HeatmapCard({
                     <div
                       role="grid"
                       aria-label={t("overview.serverHealth.heatmapAria", {
-                        n: servers.length,
+                        n: visibleServers.length,
                       })}
                       aria-rowcount={heatmapRows.length}
                       aria-colcount={columns.length}
@@ -902,6 +981,15 @@ function HeatmapCard({
                   : t("overview.serverHealth.heatmapScrollMobile")}
               </span>
             </div>
+            <ServerHealthPager
+              shown={visibleServers.length}
+              total={servers.length}
+              onLoadMore={() =>
+                setVisibleCount((current) =>
+                  nextServerHealthVisible(current, servers.length),
+                )
+              }
+            />
             {snapshot.hasSamples ? null : (
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {t("overview.serverHealth.heatmapNoSamples")}
@@ -924,10 +1012,13 @@ function HeatmapCard({
 function CurrentResourcesCard({
   snapshot,
   selectedIds,
+  scopeKey,
   className,
 }: {
   snapshot: ServerHealthSnapshot;
   selectedIds: readonly string[];
+  /** 当前筛选集合；变化时回到第一页。 */
+  scopeKey: string;
   className?: string;
 }) {
   const [metric, setMetric] = useState<ResourceMetric>("load");
@@ -941,9 +1032,25 @@ function CurrentResourcesCard({
     () => allRows.filter((row) => selected.has(row.serverId)),
     [allRows, selected],
   );
+  /*
+   * 多序列折线同样按 25 台一页：图例是逐台按钮，260 台一次挂满会有
+   * 260 个按钮 + 260 条序列的 168 点数组。默认按当前值最高的 25 台，
+   * 「加载更多」再追加下一页；切换指标 / 筛选回到第一页。
+   */
+  const [visibleCount, setVisibleCount] = useState(SERVER_HEALTH_PAGE_SIZE);
+  const pageKey = `${metric}|${scopeKey}`;
+  const [trackedPageKey, setTrackedPageKey] = useState(pageKey);
+  if (pageKey !== trackedPageKey) {
+    setTrackedPageKey(pageKey);
+    setVisibleCount(SERVER_HEALTH_PAGE_SIZE);
+  }
+  const visibleRows = useMemo(
+    () => selectedRows.slice(0, visibleCount),
+    [selectedRows, visibleCount],
+  );
   const seriesIds = useMemo(
-    () => selectedRows.map((row) => row.serverId),
-    [selectedRows],
+    () => visibleRows.map((row) => row.serverId),
+    [visibleRows],
   );
   const defaultVisibleIds = useMemo(
     () => seriesIds.slice(0, 5),
@@ -1007,10 +1114,19 @@ function CurrentResourcesCard({
 
       <CardContent className="min-w-0 p-2 sm:p-4">
         <ResourceLineChart
-          key={`${metric}-${selectedIds.join(",")}-${defaultVisibleIds.join(",")}`}
+          key={`${metric}-${scopeKey}-${defaultVisibleIds.join(",")}`}
           data={chartData}
           metric={metric}
           defaultVisibleIds={defaultVisibleIds}
+        />
+        <ServerHealthPager
+          shown={visibleRows.length}
+          total={selectedRows.length}
+          onLoadMore={() =>
+            setVisibleCount((current) =>
+              nextServerHealthVisible(current, selectedRows.length),
+            )
+          }
         />
       </CardContent>
       <p className="px-4 pt-1 pb-4 text-[11px] leading-normal text-muted-foreground">
@@ -1072,6 +1188,9 @@ function AnomalyWindowsCard({
       ),
     [snapshot],
   );
+  // 异常窗口是逐台派生的摘要列表，不是分页主体；首屏只挂前 50 条，
+  // 卡头徽章仍显示全量条数，超出部分明确写出「显示前 N 条」。
+  const visibleWindows = windows.slice(0, ANOMALY_VISIBLE_LIMIT);
 
   return (
     <Card className={cn("flex flex-col gap-0", className)}>
@@ -1105,7 +1224,7 @@ function AnomalyWindowsCard({
       ) : (
         <CardContent className="max-h-[420px] overflow-y-auto p-2">
           <ul className="flex flex-col gap-0.5">
-            {windows.map((window) => (
+            {visibleWindows.map((window) => (
               <AnomalyRow
                 key={window.key}
                 window={window}
@@ -1113,6 +1232,17 @@ function AnomalyWindowsCard({
               />
             ))}
           </ul>
+          {windows.length > visibleWindows.length ? (
+            <p
+              data-slot="server-health-anomaly-truncated"
+              className="px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground"
+            >
+              {t("overview.serverHealth.anomalyTruncated", {
+                shown: visibleWindows.length,
+                total: windows.length,
+              })}
+            </p>
+          ) : null}
         </CardContent>
       )}
     </Card>
