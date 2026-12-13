@@ -240,6 +240,7 @@ test("纯逻辑：首选路径 / 载体边 / 每段一个药丸都由 lib 提供
 
 test("没有新增依赖：@xyflow/react 仍锁 exact，dependencies 原样", () => {
   assert.equal(packageJson.dependencies["@xyflow/react"], "12.12.1");
+  assert.equal(packageJson.devDependencies["shadcn"] !== undefined, true);
   assert.deepEqual(Object.keys(packageJson.dependencies).sort(), [
     "@fontsource-variable/geist",
     "@hookform/resolvers",
@@ -255,7 +256,6 @@ test("没有新增依赖：@xyflow/react 仍锁 exact，dependencies 原样", ()
     "react-hook-form",
     "react-router-dom",
     "recharts",
-    "shadcn",
     "sonner",
     "tw-animate-css",
     "zod",
