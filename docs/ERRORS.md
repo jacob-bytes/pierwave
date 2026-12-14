@@ -163,7 +163,8 @@ makes startup fail before the admin is created.
 | `certificate.in_use` | 该证书被 {nodes} 个节点、{chains} 条链引用，无法删除 | references, nodes, chains |
 | `package.not_found` | 套餐不存在 | — |
 | `package.name_required` | 套餐名称不能为空 | — |
-| `package.quota_negative` | 额度不能为负数 | — |
+| `package.quota_negative` | 额度不能为负数 / Quota cannot be negative | — |
+| `package.quota_zero_invalid` | 额度请留空表示不限，或填写大于 0 的数值 / Leave quota empty for unlimited, or enter a value greater than 0 | min |
 | `package.period_days_invalid` | 周期天数必须在 {min}-{max} 之间 | max, min |
 | `package.reset_day_invalid` | 重置日必须在 {min}-{max} 之间 | max, min |
 | `package.node_ratio_invalid` | 节点倍率必须大于 0 且不超过 {max} | max |
@@ -276,6 +277,20 @@ makes startup fail before the admin is created.
 | `chain.proxy_protocol_requires_single_hop` | PROXY protocol v2 只能在单跳链上开启 | hops |
 | `me.chain_groups_missing` | 链的拓扑信息已丢失，请删除后重新创建 | chain_id |
 
+`package.quota_zero_invalid` 是新错误码（本轮只改 `crates/` 与 `docs/`，未加
+`web/src/i18n` 词典条目），前端会按本文件开头的约定回落到响应里的双语文案
+`error`；`package.quota_negative` 仍用于负数。`users.quota_bytes` 与
+`packages.quota_bytes` 的创建 / 更新接口都拒绝 0 与负数，只有套餐实例的
+`quota_override = 0` 保留「显式不限」。
+
+`package.quota_zero_invalid` is a new code (this lane only changed `crates/` and
+`docs/`, so no `web/src/i18n` entry was added yet); the UI falls back to the
+bilingual `error` message as described at the top of this file.
+`package.quota_negative` still covers negative values. Create and update
+endpoints reject 0 and negative values for `users.quota_bytes` and
+`packages.quota_bytes`; only the package-instance `quota_override = 0` keeps the
+explicit-unlimited meaning.
+
 ## 概览查询参数（中英对照）/ Overview query parameters
 
 概览页的只读接口在参数非法时统一返回 400 与稳定错误码；`params` 里的
@@ -353,6 +368,17 @@ code in `error.data.code`; every other endpoint puts it in the response `code`.
 | `api_token.name_invalid` | 名称需在 1-{max} 个字符之间 | Name must be 1-{max} characters | max |
 | `api_token.expires_at_invalid` | 过期时间必须晚于当前时间 | Expires at must be in the future | now |
 | `api_token.not_found` | API Token 不存在 | API token not found | — |
+
+API Token 的 `owner_user_id` 为空表示迁移 0090 之前的无属主旧 token；新 token
+绑定创建者。属主被停用 / 删除 / 改密时其名下的 token 会被吊销，鉴权时还会校验
+属主存在且 `status = active`，失败返回 `401 api_token.invalid`。详见
+[API-TOKENS.md](./API-TOKENS.md#属主与自动吊销)。
+
+An empty `owner_user_id` marks a legacy ownerless token created before migration
+0090; new tokens are bound to their creator. Disabling / deleting / changing the
+password of an owner revokes their tokens, and authentication also verifies that
+the owner exists and is `active`, failing with `401 api_token.invalid`. See
+[API-TOKENS.md](./API-TOKENS.md#ownership-and-automatic-revocation).
 
 `api_token.mcp_requires_admin` 只出现在 `POST /mcp` 的 JSON-RPC error 里（HTTP 403，
 `error.code = -32003`，`error.data.code = "api_token.mcp_requires_admin"`）；客户端要按

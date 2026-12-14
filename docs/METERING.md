@@ -177,6 +177,23 @@ catch-up reuses the transactional conditional `UPDATE`: only the most recent
 missed reset is applied once (three missed months collapse into one), and a
 second startup finds the advanced watermark and does nothing.
 
+### 修改 `reset_day` / Changing `reset_day`
+
+管理员修改某个实例的 `reset_day` 时，写入新值与推进 `last_reset_at` 水位在同一个
+事务里完成。水位推进到修改时刻（若原水位更晚则保留原值），表示当前周期已经结算到
+该时刻：新 `reset_day` 下「最近一次已过去的重置日」不会被补跑，避免把重置日改小
+（例如 15 → 5）后立刻清空额度。下一次新的重置日到来时仍按常规扫描正常触发；
+只改额度 / 到期时间、或原值回传 `reset_day` 都不动水位，正常到期不受影响。
+
+English: when an admin changes an instance's `reset_day`, the new value and the
+advanced `last_reset_at` watermark are committed in the same transaction. The
+watermark advances to the edit time (it never moves backwards if the old value
+is later), marking the current cycle as settled up to that moment, so the most
+recent already-passed day under the new `reset_day` is not caught up. Lowering
+the reset day (for example 15 → 5) therefore cannot clear usage immediately.
+The next new reset day still fires through the regular scan; edits to quota or
+expiry, or echoing the same `reset_day` value, leave the watermark untouched.
+
 ## 5. 明确不做（本轮）
 
 - 实时速率（需要两次采样求导，先不做，探针页后面再说）；

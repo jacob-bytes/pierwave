@@ -5179,6 +5179,7 @@ const zhCN = {
     "package.not_found": "套餐不存在",
     "package.name_required": "套餐名称不能为空",
     "package.quota_negative": "额度不能为负数",
+    "package.quota_zero_invalid": "额度必须大于 0；留空表示不限",
     "package.period_days_invalid": "周期天数必须在 {min}-{max} 之间",
     "package.reset_day_invalid": "重置日必须在 {min}-{max} 之间",
     "package.node_ratio_invalid": "节点倍率必须大于 0 且不超过 {max}",

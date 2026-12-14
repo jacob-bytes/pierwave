@@ -53,6 +53,27 @@ level-only change keep the previous timestamp, while clearing the announcement
 does count as a content change. All fields are validated before any write, so one
 invalid value rejects the whole PATCH with `400`.
 
+### 保存事务与审计 / Save transaction & audit
+
+- 一次 `PATCH /api/v1/settings` 先算出实际变化的键：与库里已有值相同的键不重写，
+  重复保存同一份请求是幂等的；
+- 秘密项的校验与加密在事务前完成；
+- 本次所有变化的设置键与 `settings.update` 审计在**同一个事务**里写入；任一写入
+  （包括审计）失败都会整体回滚，不会留下半份设置，也不会出现「设置改了但没有审计」；
+- 事务提交成功后才清设置缓存与公开页缓存；失败回滚时缓存仍与旧库一致。
+- 审计 `detail` 只记录变化了的键名（`{"keys": [...]}`），不包含任何设置值。
+
+English: a `PATCH /api/v1/settings` first computes the actual diff; keys whose
+value already matches the database are not rewritten, so saving the same request
+twice is idempotent. Secret validation and encryption happen before the
+transaction. Every changed setting key and the `settings.update` audit entry are
+written in the same transaction; any failure (including the audit write) rolls
+the whole save back, leaving no half-written settings and no change without an
+audit record. The settings and public-page caches are invalidated only after the
+commit succeeds, so a failed save leaves them consistent with the old database.
+The audit `detail` contains only changed key names (`{"keys": [...]}`), never
+setting values.
+
 ### 错误码 / Error codes
 
 | code | 触发 / trigger |

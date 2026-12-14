@@ -46,10 +46,20 @@ pub async fn create(
     let scope = normalize_scope(body.scope.as_deref())?;
     let expires_at = validate_expires_at(body.expires_at)?;
 
-    let (row, plaintext) =
-        repo::api_tokens::create(&state.db.pool, &name, scope, expires_at).await?;
+    // 新 token 归属创建者：Cookie 会话取当前管理员，admin scope token 取原
+    // token 的属主（这样通过 token 创建的 token 仍随同一个账号的改密/停用
+    // 被吊销）。无属主旧 token 无法推导创建者，只能继续创建无属主 token。
+    let owner_user_id = user.creator_user_id().map(str::to_string);
+    let (row, plaintext) = repo::api_tokens::create_owned(
+        &state.db.pool,
+        &name,
+        scope,
+        expires_at,
+        owner_user_id.as_deref(),
+    )
+    .await?;
 
-    // 审计只记录 id / 名称 / scope / 过期时间；明文与哈希一律不落 detail。
+    // 审计只记录 id / 名称 / scope / 过期时间 / 属主；明文与哈希一律不落 detail。
     crate::audit::record(
         &state,
         &user.0,
@@ -59,6 +69,7 @@ pub async fn create(
             "name": row.name,
             "scope": row.scope,
             "expires_at": row.expires_at,
+            "owner_user_id": row.owner_user_id,
         }),
     )
     .await;
@@ -223,6 +234,30 @@ mod http_tests {
         (
             app,
             state,
+            format!("{}={session}", crate::auth::SESSION_COOKIE),
+        )
+    }
+
+    /// 建一个指定角色的用户并直接签发会话（测试里不经过登录限流）。
+    async fn user_with_cookie(state: &AppState, username: &str, role: &str) -> (String, String) {
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: role.into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (session, _) = repo::sessions::create(&state.db.pool, &user.id, 3600, None)
+            .await
+            .unwrap();
+        (
+            user.id,
             format!("{}={session}", crate::auth::SESSION_COOKIE),
         )
     }
@@ -830,5 +865,403 @@ mod http_tests {
                 "错误必须中英双语：{body}"
             );
         }
+    }
+
+    /// 新 token 绑定创建者；通过 admin token 创建的 token 继承同一个属主，
+    /// 而不是把 token id 当成用户 id。
+    #[tokio::test]
+    async fn new_tokens_bind_the_creator_and_admin_tokens_inherit_owner() {
+        let (app, state, cookie) = setup().await;
+        let admin_id = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+
+        let (_read_token, read_id) = create_token(&app, &cookie, "bound", "read", None).await;
+        let row = repo::api_tokens::get(&state.db.pool, &read_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            row.owner_user_id.as_deref(),
+            Some(admin_id.as_str()),
+            "Cookie 创建的 token 必须绑定当前管理员"
+        );
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&cookie),
+            Method::GET,
+            "/api/v1/api-tokens",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let item = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == read_id.as_str())
+            .unwrap();
+        assert_eq!(item["owner_user_id"], admin_id);
+
+        let (admin_token, admin_token_id) =
+            create_token(&app, &cookie, "admin-owner", "admin", None).await;
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::POST,
+            "/api/v1/api-tokens",
+            Some(json!({ "name": "from-admin-token", "scope": "read" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["item"]["owner_user_id"], admin_id);
+        let child_id = body["item"]["id"].as_str().unwrap().to_string();
+        let child = repo::api_tokens::get(&state.db.pool, &child_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(child.owner_user_id.as_deref(), Some(admin_id.as_str()));
+        assert_ne!(
+            child.owner_user_id.as_deref(),
+            Some(admin_token_id.as_str()),
+            "不能把 token id 误当成 owner_user_id"
+        );
+    }
+
+    /// 自己改密：只有该账号名下的 token（含 admin scope）被吊销；
+    /// 其他用户的 token 与无属主旧 token 不受影响。
+    #[tokio::test]
+    async fn changing_password_revokes_owned_tokens_but_keeps_others_and_legacy() {
+        let (app, state, cookie) = setup().await;
+        let (admin_token, admin_token_id) =
+            create_token(&app, &cookie, "admin-bound", "admin", None).await;
+
+        let (_bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (bob_token, bob_token_id) =
+            create_token(&app, &bob_cookie, "bob-token", "read", None).await;
+
+        let (legacy, legacy_token) =
+            repo::api_tokens::create(&state.db.pool, "legacy", "read", None)
+                .await
+                .unwrap();
+        assert!(
+            legacy.owner_user_id.is_none(),
+            "旧的无属主 token 保持 owner_user_id = NULL"
+        );
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&cookie),
+            Method::POST,
+            "/api/v1/me/password",
+            Some(json!({ "old_password": "devpass", "new_password": "newpassword123" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "api_token.invalid");
+        let revoked = repo::api_tokens::get(&state.db.pool, &admin_token_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            revoked.revoked_at.is_some(),
+            "改密必须把 owned token 落库吊销"
+        );
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "不能误伤其他用户的 token：{body}");
+        let bob_row = repo::api_tokens::get(&state.db.pool, &bob_token_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(bob_row.revoked_at.is_none());
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&legacy_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "无属主旧 token 必须继续兼容：{body}"
+        );
+        let legacy_row = repo::api_tokens::get(&state.db.pool, &legacy.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            legacy_row.revoked_at.is_none(),
+            "改密不能误吊销无属主旧 token"
+        );
+    }
+
+    /// 管理员重置他人密码 / 停用 / 删除目标用户时，目标用户 token 全部吊销，
+    /// 其他用户不受影响；重新启用也不会让旧 token 复活。
+    #[tokio::test]
+    async fn admin_reset_disable_and_delete_revoke_target_tokens_only() {
+        let (app, state, admin_cookie) = setup().await;
+        let (bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (_carol_id, carol_cookie) = user_with_cookie(&state, "carol", "admin").await;
+
+        let (bob_token, bob_token_id) =
+            create_token(&app, &bob_cookie, "bob-admin", "admin", None).await;
+        let (carol_token, _) = create_token(&app, &carol_cookie, "carol-read", "read", None).await;
+
+        // 重置 bob 的密码：bob 的 admin token 立即 401。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "password": "newpassword123" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "api_token.invalid");
+        let bob_row = repo::api_tokens::get(&state.db.pool, &bob_token_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(bob_row.revoked_at.is_some());
+
+        // carol 的 token 不受影响。
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&carol_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "不能误伤其他用户：{body}");
+
+        // 重新给 bob 签发会话并创建新 token，再停用账号。
+        let (bob_session, _) = repo::sessions::create(&state.db.pool, &bob_id, 3600, None)
+            .await
+            .unwrap();
+        let bob_cookie = format!("{}={bob_session}", crate::auth::SESSION_COOKIE);
+        let (bob_disabled_token, bob_disabled_id) =
+            create_token(&app, &bob_cookie, "bob-disabled", "read", None).await;
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_disabled_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        let row = repo::api_tokens::get(&state.db.pool, &bob_disabled_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some(), "停用必须吊销目标用户 token");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&carol_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "停用不能误伤其他用户：{body}");
+
+        // 重新启用并新建 token，再删除账号：token 仍被吊销且保留行。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "status": "active" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (bob_session, _) = repo::sessions::create(&state.db.pool, &bob_id, 3600, None)
+            .await
+            .unwrap();
+        let bob_cookie = format!("{}={bob_session}", crate::auth::SESSION_COOKIE);
+        let (bob_deleted_token, bob_deleted_id) =
+            create_token(&app, &bob_cookie, "bob-deleted", "read", None).await;
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{bob_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_deleted_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        let row = repo::api_tokens::get(&state.db.pool, &bob_deleted_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some(), "删除用户必须吊销其 token");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&carol_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "删除不能误伤其他用户：{body}");
+    }
+
+    /// 鉴权除了看 token 本身的吊销/过期，还要校验属主存在且 active；
+    /// 无属主旧 token 保持兼容。
+    #[tokio::test]
+    async fn authentication_checks_owner_exists_and_is_active() {
+        let (app, state, cookie) = setup().await;
+
+        let (legacy, legacy_token) =
+            repo::api_tokens::create(&state.db.pool, "legacy", "read", None)
+                .await
+                .unwrap();
+        assert!(legacy.owner_user_id.is_none());
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&legacy_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "无属主旧 token 必须可用：{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&cookie),
+            Method::GET,
+            "/api/v1/api-tokens",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let item = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == legacy.id.as_str())
+            .unwrap();
+        assert!(
+            item["owner_user_id"].is_null(),
+            "列表里 owner_user_id = null 标记无属主旧 token：{item}"
+        );
+
+        // 属主不存在。
+        let (_missing, missing_token) = repo::api_tokens::create_owned(
+            &state.db.pool,
+            "ghost",
+            "read",
+            None,
+            Some("no-such-user"),
+        )
+        .await
+        .unwrap();
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&missing_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "api_token.invalid");
+
+        // 属主已停用（token 在停用之后才创建，未经过吊销写入，专门验证鉴权校验）。
+        let dave = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "dave".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::users::update(
+            &state.db.pool,
+            &dave.id,
+            repo::users::UpdateUser {
+                status: Some("disabled".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (disabled_row, disabled_token) = repo::api_tokens::create_owned(
+            &state.db.pool,
+            "disabled-owner",
+            "admin",
+            None,
+            Some(&dave.id),
+        )
+        .await
+        .unwrap();
+        assert!(disabled_row.revoked_at.is_none());
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&disabled_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "api_token.invalid");
     }
 }

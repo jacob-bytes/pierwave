@@ -195,12 +195,36 @@ pub(crate) fn validate_direction(value: &str) -> AppResult<String> {
     normalize_enum("计费方向", value, DIRECTIONS)
 }
 
+/// 用户账户额度与套餐模板额度：`None` = 不限，数值必须 **> 0**。
+///
+/// `0` 不是「不限」：只有套餐实例的 `quota_override = 0` 才有「显式不限」
+/// 语义（区别于继承套餐额度）。创建 / 更新的 JSON API 直接写入也要经过这里，
+/// 不能依赖前端表单校验。
 pub(crate) fn validate_quota_bytes(quota: Option<i64>) -> AppResult<()> {
+    match quota {
+        None => Ok(()),
+        Some(quota) if quota > 0 => Ok(()),
+        Some(quota) if quota < 0 => Err(AppError::coded(
+            "package.quota_negative",
+            None,
+            "额度不能为负数 / Quota cannot be negative",
+        )),
+        Some(_) => Err(AppError::coded(
+            "package.quota_zero_invalid",
+            Some(json!({ "min": 1 })),
+            "额度请留空表示不限，或填写大于 0 的数值 / Leave quota empty for unlimited, or enter a value greater than 0",
+        )),
+    }
+}
+
+/// 套餐实例级覆写：`None` = 继承套餐额度，`0` = 显式不限，正数 = 覆写额度；
+/// 只有负数非法。
+pub(crate) fn validate_quota_override(quota: Option<i64>) -> AppResult<()> {
     if quota.is_some_and(|quota| quota < 0) {
         return Err(AppError::coded(
             "package.quota_negative",
             None,
-            "额度不能为负数",
+            "额度不能为负数 / Quota cannot be negative",
         ));
     }
     Ok(())

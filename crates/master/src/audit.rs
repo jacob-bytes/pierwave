@@ -7,7 +7,7 @@
 use pierwave_domain::models::User;
 use pierwave_domain::repo;
 use serde_json::{json, Value};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::state::AppState;
 
@@ -30,6 +30,22 @@ pub async fn record(
         &detail,
     )
     .await;
+}
+
+/// 在调用方的事务里写一条审计；失败**向上传播**，由调用方回滚主写入。
+///
+/// 只给「要求有变更就必须有审计」的写路径使用（目前是设置保存）。
+/// 其它旁路审计继续用 [`record`] / [`record_system`] / [`record_anonymous`]：
+/// 那些路径的约定是审计失败只记日志，不能影响主操作。
+pub async fn record_in(
+    conn: &mut SqliteConnection,
+    actor: &User,
+    action: &str,
+    target: impl Into<String>,
+    detail: &Value,
+) -> anyhow::Result<()> {
+    let target = target.into();
+    repo::audit::record_in(conn, Some(&actor.id), action, Some(&target), detail).await
 }
 
 /// 没有登录用户时的系统审计（例如启动时应用待恢复备份）。

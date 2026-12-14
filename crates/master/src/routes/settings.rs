@@ -1241,6 +1241,87 @@ pub async fn reset_subscription_secret(
     })))
 }
 
+/// 把设置键映射成与落库文本同形的当前快照值，用于计算 PATCH 的实际 diff。
+///
+/// 返回 `None` 表示这个键没有对应的快照字段（例如服务端派生的
+/// `announcement_updated_at`，或未知键），调用方按「有变化」处理。
+fn setting_snapshot_value(settings: &Settings, key: &str) -> Option<String> {
+    let bool_text = |value: bool| if value { "1" } else { "0" }.to_string();
+    Some(match key {
+        PANEL_NAME_KEY => settings.panel_name.clone(),
+        LOGIN_MAX_ATTEMPTS_KEY => settings.login_max_attempts.to_string(),
+        LOGIN_LOCK_SECS_KEY => settings.login_lock_secs.to_string(),
+        SESSION_TTL_HOURS_KEY => settings.session_ttl_hours.to_string(),
+        AGENT_UPGRADE_CONCURRENCY_KEY => settings.agent_upgrade_concurrency.to_string(),
+        PUBLIC_STATUS_ENABLED_KEY => settings.public_status_enabled.to_string(),
+        PUBLIC_BILLING_VISIBLE_KEY => settings.public_billing_visible.to_string(),
+        PUBLIC_SERVER_METRICS_KEY => bool_text(settings.public_server_metrics),
+        PUBLIC_SERVER_CONN_PROCESS_KEY => bool_text(settings.public_server_conn_process),
+        MASTER_COUNTRY_OVERRIDE_KEY => settings.master_country_override.clone(),
+        MASTER_GEO_AUTO_KEY => bool_text(settings.master_geo_auto),
+        MASTER_GEO_URL_KEY => settings.master_geo_url.clone(),
+        PUBLIC_MASTER_LOCATION_KEY => bool_text(settings.public_master_location),
+        AGENT_BASE_URL_KEY => settings.agent_base_url.clone(),
+        SUBSCRIPTION_BASE_URL_KEY => settings.subscription_base_url.clone(),
+        TELEGRAM_BOT_TOKEN_KEY => settings.telegram_bot_token.clone(),
+        TELEGRAM_CHAT_ID_KEY => settings.telegram_chat_id.clone(),
+        TELEGRAM_ADMIN_CHAT_IDS_KEY => settings.telegram_admin_chat_ids.clone(),
+        TELEGRAM_BOT_ENABLED_KEY => bool_text(settings.telegram_bot_enabled),
+        USER_BOT_TOKEN_KEY => settings.user_bot_token.clone(),
+        USER_BOT_USERNAME_KEY => settings.user_bot_username.clone(),
+        USER_BOT_ENABLED_KEY => bool_text(settings.user_bot_enabled),
+        WEBHOOK_URL_KEY => settings.webhook_url.clone(),
+        ALERT_EVENTS_KEY => settings.alert_events.clone(),
+        ALERT_COOLDOWN_SECS_KEY => settings.alert_cooldown_secs.to_string(),
+        UPDATE_CHECK_ENABLED_KEY => bool_text(settings.update_check_enabled),
+        UPDATE_CHECK_INTERVAL_HOURS_KEY => settings.update_check_interval_hours.to_string(),
+        UPDATE_CHECK_NOTIFY_KEY => bool_text(settings.update_check_notify),
+        BACKUP_WEBDAV_ENABLED_KEY => bool_text(settings.backup_webdav_enabled),
+        BACKUP_WEBDAV_URL_KEY => settings.backup_webdav_url.clone(),
+        BACKUP_WEBDAV_USERNAME_KEY => settings.backup_webdav_username.clone(),
+        BACKUP_WEBDAV_PASSWORD_KEY => settings.backup_webdav_password.clone(),
+        BACKUP_ENCRYPT_KEY => bool_text(settings.backup_encrypt),
+        BACKUP_WEBDAV_INTERVAL_HOURS_KEY => settings.backup_webdav_interval_hours.to_string(),
+        BACKUP_WEBDAV_KEEP_KEY => settings.backup_webdav_keep.to_string(),
+        FX_RATES_KEY => settings.fx_rates.clone(),
+        CONTACT_TELEGRAM_KEY => settings.contact_telegram.clone(),
+        CONTACT_EMAIL_KEY => settings.contact_email.clone(),
+        CONTACT_URL_KEY => settings.contact_url.clone(),
+        CONTACT_NOTE_KEY => settings.contact_note.clone(),
+        ANNOUNCEMENT_KEY => settings.announcement.clone(),
+        ANNOUNCEMENT_LEVEL_KEY => settings.announcement_level.clone(),
+        ANNOUNCEMENT_UPDATED_AT_KEY => settings.announcement_updated_at.to_string(),
+        _ => return None,
+    })
+}
+
+/// 判断一次 PATCH 对某个键是否实际改变了落库内容。
+///
+/// * 库里没有这个键：与当前生效值比较；相同说明默认值本来就是它，无需落库；
+/// * 普通键：直接比较原始落库文本，能发现手工改坏的旧值；
+/// * 秘密键：比较解密后的明文；当前主密钥解不开时一律视为变化，保证重填 /
+///   清空可以覆盖坏密文（否则损坏的秘密无法通过保存修复）。
+fn setting_update_is_unchanged(
+    existing: &Settings,
+    raw_settings: &std::collections::HashMap<String, String>,
+    key: &str,
+    next: &str,
+) -> bool {
+    match raw_settings.get(key) {
+        None => setting_snapshot_value(existing, key).as_deref() == Some(next),
+        Some(stored) => {
+            if secret_box::is_secret_setting(key) {
+                if existing.secret_broken_keys.contains(&key) {
+                    return false;
+                }
+                setting_snapshot_value(existing, key).as_deref() == Some(next)
+            } else {
+                stored == next
+            }
+        }
+    }
+}
+
 pub async fn update(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1614,7 +1695,7 @@ pub async fn update(
             BACKUP_WEBDAV_ENABLED_KEY | BACKUP_WEBDAV_URL_KEY | BACKUP_WEBDAV_PASSWORD_KEY
         )
     }) {
-        let mut effective = existing;
+        let mut effective = existing.clone();
         for (key, value) in &updates {
             match *key {
                 BACKUP_WEBDAV_ENABLED_KEY => effective.backup_webdav_enabled = value == "1",
@@ -1689,40 +1770,69 @@ pub async fn update(
         ));
     }
 
-    // 审计只记「改了哪些键」；值里可能有面板名等业务信息，一律不落 detail。
-    let changed_keys: Vec<&str> = updates.iter().map(|(key, _)| *key).collect();
-
-    // 手动覆盖与自动抓取共用一把锁：自动任务在持锁期间完成「读缓存 → 判断
-    // 过期 → 联网 → 写库」，这里在写库前拿锁，保证不会出现「刚保存的手动值
-    // 被一轮更早开始的抓取结果盖回去」。锁只覆盖 fx_rates，其它设置不受影响。
-    let _fx_guard = if changed_keys.contains(&FX_RATES_KEY) {
-        Some(state.fx.lock().await)
-    } else {
-        None
-    };
-
-    // 写入前先让公开状态页使用的设置快照失效：即使下面的某条写入失败，
-    // 下一请求也会从库里重读，而不是继续拿旧缓存。
-    state.settings.invalidate();
-
+    // 先算出真正的 diff：与库里已有的原始行逐键比较（秘密项比较解密后的明文，
+    // 解不开时一律视为变化，保证重填 / 清空能覆盖坏密文）。没变化的键不重写、
+    // 不进审计；重复保存同一份请求因此是幂等的。
+    let raw_settings: std::collections::HashMap<String, String> =
+        repo::settings::list(&state.db.pool)
+            .await?
+            .into_iter()
+            .collect();
+    let mut changes: Vec<(&'static str, String)> = Vec::new();
     for (key, value) in updates {
-        // 秘密项落库前加密；空串保持为空（用于清空 webhook_url 这类可清空项）。
-        let stored = if secret_box::is_secret_setting(key) && !value.is_empty() {
-            secret_box::encrypt_setting(state.db.secret_key(), &value)
-        } else {
-            value
-        };
-        repo::settings::set(&state.db.pool, key, &stored).await?;
+        if !setting_update_is_unchanged(&existing, &raw_settings, key, &value) {
+            changes.push((key, value));
+        }
     }
+    // 审计只记「改了哪些键」；值里可能有面板名等业务信息，一律不落 detail。
+    let changed_keys: Vec<&str> = changes.iter().map(|(key, _)| *key).collect();
 
-    crate::audit::record(
-        &state,
-        &user.0,
-        "settings.update",
-        "settings",
-        json!({ "keys": changed_keys }),
-    )
-    .await;
+    if !changes.is_empty() {
+        // 秘密项在开启事务前完成加密：校验与加密都不在事务里，失败时既不会
+        // 开启事务，也不可能留下任何半份写入。
+        let stored_updates: Vec<(&'static str, String)> = changes
+            .into_iter()
+            .map(|(key, value)| {
+                // 空串保持为空（用于清空 webhook_url 这类可清空项）。
+                let stored = if secret_box::is_secret_setting(key) && !value.is_empty() {
+                    secret_box::encrypt_setting(state.db.secret_key(), &value)
+                } else {
+                    value
+                };
+                (key, stored)
+            })
+            .collect();
+
+        {
+            // 手动覆盖与自动抓取共用一把锁：自动任务在持锁期间完成「读缓存 →
+            // 判断过期 → 联网 → 写库」，这里在写库前拿锁，保证不会出现「刚保存的
+            // 手动值被一轮更早开始的抓取结果盖回去」。锁只覆盖 fx_rates。
+            let _fx_guard = if changed_keys.contains(&FX_RATES_KEY) {
+                Some(state.fx.lock().await)
+            } else {
+                None
+            };
+
+            // 所有设置键与审计在同一个事务里：任一项写失败（包括审计）都会
+            // 整体回滚，不会出现半份设置，也不会出现「设置改了却没有审计」。
+            let mut tx = repo::WriteTx::begin(&state.db.pool).await?;
+            for (key, stored) in &stored_updates {
+                repo::settings::set_in(tx.conn(), key, stored).await?;
+            }
+            crate::audit::record_in(
+                tx.conn(),
+                &user.0,
+                "settings.update",
+                "settings",
+                &json!({ "keys": &changed_keys }),
+            )
+            .await?;
+            tx.commit().await?;
+        }
+
+        // 只有提交成功后才清缓存：失败回滚时旧缓存仍与旧库一致。
+        state.settings.invalidate();
+    }
 
     // 公开页缓存 30 秒：这些项直接改变公开响应，保存后立刻失效，
     // 避免管理员刚关掉费用展示、公开页还能看到旧值。主控位置相关键全清，
@@ -4703,6 +4813,196 @@ mod tests {
             !rendered.contains("enc:v1:"),
             "审计混入了可逆密文：{rendered}"
         );
+    }
+
+    /// 审计写失败必须回滚整次设置保存：设置保持旧值、没有半份写入、没有审计；
+    /// 去掉故障后重试成功，写入与审计都存在；重复保存同一请求是幂等的。
+    #[tokio::test]
+    async fn settings_update_rolls_back_settings_when_audit_write_fails() {
+        let (app, state, admin, _bob) = setup().await;
+        repo::settings::set(&state.db.pool, "panel_name", "Before")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "login_max_attempts", "4")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER test_fail_settings_audit
+             BEFORE INSERT ON audit_log
+             BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END",
+        )
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+
+        let payload = json!({"panel_name": "After", "login_max_attempts": 7});
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(payload.clone()),
+        )
+        .await;
+        assert!(
+            status.is_server_error(),
+            "审计失败应让保存失败：{status} {body}"
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "panel_name")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("Before"),
+            "审计失败时设置必须回滚"
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "login_max_attempts")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("4")
+        );
+        let audits: Vec<_> = repo::audit::list(&state.db.pool, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "settings.update")
+            .collect();
+        assert!(audits.is_empty(), "失败的保存不能留下审计：{audits:?}");
+
+        sqlx::query("DROP TRIGGER test_fail_settings_audit")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(payload.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["panel_name"], "After");
+        assert_eq!(body["items"]["login_max_attempts"], 7);
+        let audits: Vec<_> = repo::audit::list(&state.db.pool, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "settings.update")
+            .collect();
+        assert_eq!(audits.len(), 1, "成功保存必须恰好一条审计");
+        let keys = audits[0].detail.as_ref().unwrap()["keys"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        assert!(keys.contains(&json!("panel_name")), "{keys:?}");
+        assert!(keys.contains(&json!("login_max_attempts")), "{keys:?}");
+
+        // 同一份请求再存一次：没有变化的键不重写、不重复写审计。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["panel_name"], "After");
+        assert_eq!(
+            repo::audit::list(&state.db.pool, 50)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|entry| entry.action == "settings.update")
+                .count(),
+            1,
+            "幂等保存不能重复写审计"
+        );
+    }
+
+    /// 中途某一条设置写入失败：前面已经写过的键一起回滚，且没有孤立审计。
+    #[tokio::test]
+    async fn settings_update_rolls_back_half_written_settings() {
+        let (app, state, admin, _bob) = setup().await;
+        repo::settings::set(&state.db.pool, "panel_name", "Before")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "public_status_enabled", "1")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER test_fail_settings_write
+             BEFORE UPDATE ON settings
+             WHEN NEW.key = 'public_status_enabled'
+             BEGIN SELECT RAISE(ABORT, 'settings write failed'); END",
+        )
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+
+        let payload = json!({"panel_name": "After", "public_status_enabled": 0});
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(payload.clone()),
+        )
+        .await;
+        assert!(
+            status.is_server_error(),
+            "中间写入失败应让保存失败：{status} {body}"
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "panel_name")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("Before"),
+            "已经写过的键也必须回滚，不能留下半份设置"
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "public_status_enabled")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
+        assert!(
+            repo::audit::list(&state.db.pool, 50)
+                .await
+                .unwrap()
+                .into_iter()
+                .all(|entry| entry.action != "settings.update"),
+            "回滚后不能留下孤立审计"
+        );
+
+        sqlx::query("DROP TRIGGER test_fail_settings_write")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["panel_name"], "After");
+        assert_eq!(body["items"]["public_status_enabled"], 0);
+        let audits: Vec<_> = repo::audit::list(&state.db.pool, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "settings.update")
+            .collect();
+        assert_eq!(audits.len(), 1, "重试成功后恰好一条审计");
     }
 
     // ---- 自动汇率：GET/PATCH /api/v1/settings ----

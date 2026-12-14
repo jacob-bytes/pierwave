@@ -13,8 +13,8 @@ use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 
 use super::packages::{
-    validate_optional_rule_template_id, validate_quota_bytes, validate_reset_day,
-    validate_rule_template_id,
+    validate_optional_rule_template_id, validate_quota_bytes, validate_quota_override,
+    validate_reset_day, validate_rule_template_id,
 };
 
 const ROLES: &[&str] = &["admin", "user"];
@@ -519,7 +519,7 @@ pub async fn create_user_package(
         .await?
         .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
 
-    validate_quota_bytes(req.quota_override)?;
+    validate_quota_override(req.quota_override)?;
     if let Some(reset_day) = req.reset_day {
         validate_reset_day(reset_day)?;
     }
@@ -604,7 +604,7 @@ pub async fn update_user_package(
     }
 
     if req.quota_override.is_set() {
-        validate_quota_bytes(req.quota_override.value())?;
+        validate_quota_override(req.quota_override.value())?;
     }
     if let Some(reset_day) = req.reset_day.value() {
         validate_reset_day(reset_day)?;
@@ -2750,5 +2750,195 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(status_rows, 0, "forward_status 也要同事务清理");
+    }
+
+    /// `users.quota_bytes` / `packages.quota_bytes` 只能留空（不限）或 > 0；
+    /// 创建与更新 API 都直接拒绝 0 / 负数，且错误中英双语。
+    /// 只有套餐实例的 `quota_override = 0` 保留「显式不限」。
+    #[tokio::test]
+    async fn quotas_require_positive_values_except_instance_override_zero() {
+        let (app, _state, admin) = setup().await;
+
+        for (quota, code) in [
+            (0, "package.quota_zero_invalid"),
+            (-1, "package.quota_negative"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::POST,
+                "/api/v1/users",
+                Some(json!({
+                    "username": format!("quota{quota}"),
+                    "password": "password123",
+                    "quota_bytes": quota,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "quota={quota}: {body}");
+            assert_eq!(body["code"], code, "quota={quota}: {body}");
+            assert!(
+                body["error"].as_str().unwrap().contains(" / "),
+                "错误必须中英双语：{body}"
+            );
+        }
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({
+                "username": "positive",
+                "password": "password123",
+                "quota_bytes": 12345,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["user"]["quota_bytes"], 12345);
+        let user_id = body["user"]["id"].as_str().unwrap().to_string();
+
+        for (quota, code) in [
+            (0, "package.quota_zero_invalid"),
+            (-5, "package.quota_negative"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                &format!("/api/v1/users/{user_id}"),
+                Some(json!({ "quota_bytes": quota })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "quota={quota}: {body}");
+            assert_eq!(body["code"], code, "quota={quota}: {body}");
+            assert!(
+                body["error"].as_str().unwrap().contains(" / "),
+                "错误必须中英双语：{body}"
+            );
+        }
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{user_id}"),
+            Some(json!({ "quota_bytes": 54321 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["user"]["quota_bytes"], 54321);
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{user_id}"),
+            Some(json!({ "quota_bytes": null })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["user"]["quota_bytes"].is_null(), "null 表示不限");
+
+        // 套餐模板：创建与更新同样要求 0 / 负数 → 400，正数成功。
+        for (quota, code) in [
+            (0, "package.quota_zero_invalid"),
+            (-1, "package.quota_negative"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::POST,
+                "/api/v1/packages",
+                Some(json!({ "name": "quota", "quota_bytes": quota })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "quota={quota}: {body}");
+            assert_eq!(body["code"], code, "quota={quota}: {body}");
+            assert!(
+                body["error"].as_str().unwrap().contains(" / "),
+                "错误必须中英双语：{body}"
+            );
+        }
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({ "name": "正额度套餐", "quota_bytes": 1000 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package_id = body["package"]["id"].as_str().unwrap().to_string();
+        assert_eq!(body["package"]["quota_bytes"], 1000);
+
+        for (quota, code) in [
+            (0, "package.quota_zero_invalid"),
+            (-5, "package.quota_negative"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                &format!("/api/v1/packages/{package_id}"),
+                Some(json!({ "quota_bytes": quota })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "quota={quota}: {body}");
+            assert_eq!(body["code"], code, "quota={quota}: {body}");
+            assert!(
+                body["error"].as_str().unwrap().contains(" / "),
+                "错误必须中英双语：{body}"
+            );
+        }
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/packages/{package_id}"),
+            Some(json!({ "quota_bytes": 2000 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["quota_bytes"], 2000);
+
+        // 实例级 quota_override：0 仍然是合法的「显式不限」，负数才拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{user_id}/packages"),
+            Some(json!({ "package_id": &package_id, "quota_override": 0 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["item"]["quota_override"], 0);
+        assert_eq!(body["item"]["quota_bytes"], 0);
+        let item_id = body["item"]["id"].as_str().unwrap().to_string();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{item_id}"),
+            Some(json!({ "quota_override": 0 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["item"]["quota_override"], 0);
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{item_id}"),
+            Some(json!({ "quota_override": -1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.quota_negative");
+        assert!(
+            body["error"].as_str().unwrap().contains(" / "),
+            "错误必须中英双语：{body}"
+        );
     }
 }

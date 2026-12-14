@@ -15,12 +15,29 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
 - 明文格式：`pwt_` + 64 位十六进制（两个 UUIDv4），只在创建响应里出现一次；
 - 库里只存 `SHA-256(明文)` 的十六进制，和 Agent token / 会话 token 同一种方式；
 - 列表接口不会返回明文或哈希；忘记后只能吊销并重新创建。
+- 新 token 绑定创建者用户 id（响应与列表字段 `owner_user_id`）；通过 admin scope
+  token 创建的 token 继承该 token 的属主。
+
+### 属主与自动吊销
+
+- 属主用户被**停用、删除或修改密码**时，其名下所有未吊销 token（包括 admin scope）
+  立即吊销；用户自助改密与管理员重置他人密码/停用目标用户走同一套规则。
+  重新启用账号不会让旧 token 复活。
+- 其他用户的 token 不受影响。
+- 迁移 `0090_api_token_owner.sql` 之前的旧 token 没有创建者记录，`owner_user_id`
+  为 `null`：保留兼容，不会因为任何账号的改密 / 停用被误吊销，列表里以
+  `owner_user_id: null` 标记。通过这种无属主 admin token 新建的 token 也无法
+  推导创建者，同样保持 `owner_user_id: null`；建议改用管理员 Cookie 重新创建，
+  然后吊销旧 token。
+- 鉴权除检查 token 本身无效 / 过期 / 已吊销外，还校验属主存在且
+  `status = active`；属主被停用或删除后返回 `401 api_token.invalid`
+  （`/mcp` 为 JSON-RPC 401）。无属主旧 token 不经过这项校验。
 
 ### 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/v1/api-tokens` | 列表（名称、scope、创建/上次使用/过期/吊销时间）；仅管理员 |
+| `GET` | `/api/v1/api-tokens` | 列表（名称、scope、属主 `owner_user_id`、创建/上次使用/过期/吊销时间）；仅管理员 |
 | `POST` | `/api/v1/api-tokens` | `{ name, scope, expires_at? }` → `{ token, item }`，`token` 仅此一次；仅管理员 |
 | `DELETE` | `/api/v1/api-tokens/{id}` | 吊销（幂等）；仅管理员 |
 
@@ -64,11 +81,12 @@ allowlist 与敏感名单集中定义在 `crates/master/src/auth.rs`。
 - 无效、已过期、已吊销 → `401 api_token.invalid`；
 - 每个 token 每分钟 120 次（普通 API 与 `/mcp` 共用额度），超出 → `429 api_token.rate_limited`
   （带 `Retry-After`）；
+- 属主不存在或不是 `active` → `401 api_token.invalid`；
 - `last_used_at` 在内存里聚合，每 10 秒批量写回一次库，不在每个请求上写 SQLite。
 
 ### 审计
 
-`api_token.create` 与 `api_token.revoke` 只记录名称、scope、过期时间与目标 id；
+`api_token.create` 与 `api_token.revoke` 只记录名称、scope、过期时间、属主与目标 id；
 **不记录明文，也不记录哈希**。
 
 ### curl 示例
@@ -113,12 +131,34 @@ limited to health checks and public status (see below).
   session tokens;
 - list responses never contain the plaintext or the hash. If lost, revoke and
   create a new one.
+- New tokens are bound to the creator's user id (`owner_user_id` in the create
+  response and list); a token created through an admin-scoped token inherits that
+  token's owner.
+
+### Ownership and automatic revocation
+
+- Disabling, deleting or changing the password of the owner immediately revokes
+  every non-revoked token owned by that user, including admin-scoped tokens. Self
+  password changes and an administrator resetting another user's password or
+  disabling that user follow the same rule. Re-enabling the account does not
+  revive old tokens.
+- Other users' tokens are unaffected.
+- Tokens created before migration `0090_api_token_owner.sql` have no recorded
+  creator and keep `owner_user_id = null`: they stay compatible, are never
+  revoked by another account's password / status change, and are marked by
+  `owner_user_id: null` in the list. New tokens created through such an unowned
+  admin token also cannot derive a creator and keep `owner_user_id = null`; use
+  an administrator cookie to create a replacement and revoke the old token.
+- Authentication checks not only the token itself (invalid / expired / revoked)
+  but also that the owner exists and is `active`; an inactive or deleted owner
+  yields `401 api_token.invalid` (`/mcp` uses a JSON-RPC 401). Legacy ownerless
+  tokens skip this check.
 
 ### Endpoints
 
 | Method | Path | Behavior |
 |---|---|---|
-| `GET` | `/api/v1/api-tokens` | List (name, scope, created/last used/expires/revoked); administrators only |
+| `GET` | `/api/v1/api-tokens` | List (name, scope, owner `owner_user_id`, created/last used/expires/revoked); administrators only |
 | `POST` | `/api/v1/api-tokens` | `{ name, scope, expires_at? }` → `{ token, item }`; `token` is shown once; administrators only |
 | `DELETE` | `/api/v1/api-tokens/{id}` | Revoke (idempotent); administrators only |
 
@@ -165,6 +205,7 @@ The allowlist and sensitive lists live in `crates/master/src/auth.rs`.
 
 - Header: `Authorization: Bearer pwt_...`;
 - invalid, expired or revoked → `401 api_token.invalid`;
+- owner missing or not `active` → `401 api_token.invalid`;
 - 120 requests per minute per token (shared by the regular API and `/mcp`); over
   the limit → `429 api_token.rate_limited` with `Retry-After`;
 - `last_used_at` is aggregated in memory and flushed every 10 seconds, so the hot
@@ -172,8 +213,8 @@ The allowlist and sensitive lists live in `crates/master/src/auth.rs`.
 
 ### Audit
 
-`api_token.create` and `api_token.revoke` record the name, scope, expiry and
-target id only. **Neither the plaintext nor the hash is audited.**
+`api_token.create` and `api_token.revoke` record the name, scope, expiry, owner
+and target id only. **Neither the plaintext nor the hash is audited.**
 
 ### curl examples
 

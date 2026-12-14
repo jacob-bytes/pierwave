@@ -74,13 +74,24 @@ pub mod settings {
 
     /// 覆盖写入（设置页用）。
     pub async fn set(pool: &SqlitePool, key: &str, value: &str) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        set_in(&mut conn, key, value).await
+    }
+
+    /// [`set`] 的事务内版本：调用方可以在同一个写事务里连续写多个设置项，
+    /// 任一项失败时整体回滚，不会留下半份设置。
+    pub async fn set_in(
+        conn: &mut sqlx::SqliteConnection,
+        key: &str,
+        value: &str,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO settings (key, value) VALUES (?, ?)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         )
         .bind(key)
         .bind(value)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         Ok(())
     }
@@ -1160,6 +1171,12 @@ pub mod users {
         let rule = input.rule_template_id.value();
         let sub_set = input.subscription_template_id.is_set();
         let sub = input.subscription_template_id.value();
+        let disabled = input
+            .status
+            .as_deref()
+            .is_some_and(|status| status != "active");
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
         let res = sqlx::query(
             "UPDATE users SET
                 role = COALESCE(?, role),
@@ -1178,14 +1195,21 @@ pub mod users {
         .bind(rule)
         .bind(sub_set)
         .bind(sub)
-        .bind(now())
+        .bind(ts)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx.conn())
         .await?;
 
         if res.rows_affected() == 0 {
+            tx.commit().await?;
             return Ok(None);
         }
+        // 停用账号（status 变为非 active）时，同一事务里吊销它名下的 API Token：
+        // 之后即使重新启用，旧 token 也不会复活；无属主旧 token 不受影响。
+        if disabled {
+            super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
+        }
+        tx.commit().await?;
         find_by_id_opt(pool, id).await
     }
 
@@ -1250,6 +1274,16 @@ pub mod users {
             )
             .execute(&mut *tx)
             .await?;
+            // 停用账号名下的 API Token 同样吊销；只匹配有属主的行，
+            // 无属主旧 token 不会被误伤。
+            sqlx::query(
+                "UPDATE api_tokens SET revoked_at = ?
+                 WHERE revoked_at IS NULL
+                   AND owner_user_id IN (SELECT id FROM users WHERE status <> 'active')",
+            )
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(disabled)
@@ -1280,13 +1314,22 @@ pub mod users {
     /// 返回是否真的改到了行。
     pub async fn set_password(pool: &SqlitePool, id: &str, password: &str) -> anyhow::Result<bool> {
         let hash = crate::password::hash(password)?;
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
         let res = sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
             .bind(hash)
-            .bind(now())
+            .bind(ts)
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx.conn())
             .await?;
-        Ok(res.rows_affected() > 0)
+        let updated = res.rows_affected() > 0;
+        // 改密后该用户名下的全部 API Token 立即失效（包括 admin scope token）。
+        // 同一事务提交，避免「密码已换、token 还能用」的窗口。
+        if updated {
+            super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
+        }
+        tx.commit().await?;
+        Ok(updated)
     }
 
     /// 删除用户，并在**同一个 BEGIN IMMEDIATE 事务**里清理该用户名下的
@@ -1351,6 +1394,11 @@ pub mod users {
             .await?
             .rows_affected()
             > 0;
+        // 删除账号时把名下 token 标记为已吊销（保留行做审计/追溯，而不是级联删除）。
+        // 鉴权侧还会校验属主存在，形成双保险。
+        if removed {
+            super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, now()).await?;
+        }
         tx.commit().await?;
 
         Ok(UserDeleteOutcome {
@@ -3060,11 +3108,26 @@ pub mod api_tokens {
     }
 
     /// 创建 token；返回 `(行, 明文)`。明文只在这里出现，调用方必须只返回一次。
+    ///
+    /// 这个入口不绑定属主，仅供迁移前兼容场景与测试创建「无属主旧 token」；
+    /// 生产路径必须走 [`create_owned`]，否则改密/停用/删除时无法按属主吊销。
     pub async fn create(
         pool: &SqlitePool,
         name: &str,
         scope: &str,
         expires_at: Option<i64>,
+    ) -> anyhow::Result<(ApiToken, String)> {
+        create_owned(pool, name, scope, expires_at, None).await
+    }
+
+    /// 创建 token 并绑定创建者（`owner_user_id = None` 只会出现在兼容旧行为时）；
+    /// 返回 `(行, 明文)`。明文只在这里出现，调用方必须只返回一次。
+    pub async fn create_owned(
+        pool: &SqlitePool,
+        name: &str,
+        scope: &str,
+        expires_at: Option<i64>,
+        owner_user_id: Option<&str>,
     ) -> anyhow::Result<(ApiToken, String)> {
         let plaintext = generate_plaintext();
         let token_hash = hash_token(&plaintext);
@@ -3072,13 +3135,15 @@ pub mod api_tokens {
         let ts = now();
         sqlx::query(
             "INSERT INTO api_tokens
-                 (id, name, token_hash, scope, created_at, last_used_at, expires_at, revoked_at)
-             VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)",
+                 (id, name, token_hash, scope, owner_user_id,
+                  created_at, last_used_at, expires_at, revoked_at)
+             VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)",
         )
         .bind(&id)
         .bind(name)
         .bind(&token_hash)
         .bind(scope)
+        .bind(owner_user_id)
         .bind(ts)
         .bind(expires_at)
         .execute(pool)
@@ -3093,7 +3158,8 @@ pub mod api_tokens {
     /// 管理端列表：包含已吊销/已过期的行，按创建时间倒序（最新在前）。
     pub async fn list(pool: &SqlitePool) -> anyhow::Result<Vec<ApiToken>> {
         Ok(sqlx::query_as::<_, ApiToken>(
-            "SELECT id, name, token_hash, scope, created_at, last_used_at, expires_at, revoked_at
+            "SELECT id, name, token_hash, scope, owner_user_id,
+                    created_at, last_used_at, expires_at, revoked_at
              FROM api_tokens
              ORDER BY created_at DESC, rowid DESC",
         )
@@ -3103,7 +3169,8 @@ pub mod api_tokens {
 
     pub async fn get(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<ApiToken>> {
         Ok(sqlx::query_as::<_, ApiToken>(
-            "SELECT id, name, token_hash, scope, created_at, last_used_at, expires_at, revoked_at
+            "SELECT id, name, token_hash, scope, owner_user_id,
+                    created_at, last_used_at, expires_at, revoked_at
              FROM api_tokens WHERE id = ?",
         )
         .bind(id)
@@ -3111,8 +3178,13 @@ pub mod api_tokens {
         .await?)
     }
 
-    /// 鉴权：只返回「未吊销且未过期」的 token。`now` 由 SQLite 绑定为参数，
-    /// 方便测试用固定时间戳构造过期/未过期。
+    /// 鉴权：只返回「未吊销、未过期，且属主存在并处于 active」的 token。
+    ///
+    /// 无属主旧 token（`owner_user_id IS NULL`）保持兼容，不受属主状态影响；
+    /// 有属主的 token 一旦属主被删或停用就返回 `None`（路由层映射为 401），
+    /// 作为「吊销写库」之外的第二道校验。
+    ///
+    /// `now` 由 SQLite 绑定为参数，方便测试用固定时间戳构造过期/未过期。
     pub async fn find_active_by_token(
         pool: &SqlitePool,
         token: &str,
@@ -3120,11 +3192,14 @@ pub mod api_tokens {
     ) -> anyhow::Result<Option<ApiToken>> {
         let hash = hash_token(token);
         Ok(sqlx::query_as::<_, ApiToken>(
-            "SELECT id, name, token_hash, scope, created_at, last_used_at, expires_at, revoked_at
-             FROM api_tokens
-             WHERE token_hash = ?
-               AND revoked_at IS NULL
-               AND (expires_at IS NULL OR expires_at > ?)",
+            "SELECT t.id, t.name, t.token_hash, t.scope, t.owner_user_id,
+                    t.created_at, t.last_used_at, t.expires_at, t.revoked_at
+             FROM api_tokens t
+             LEFT JOIN users u ON u.id = t.owner_user_id
+             WHERE t.token_hash = ?
+               AND t.revoked_at IS NULL
+               AND (t.expires_at IS NULL OR t.expires_at > ?)
+               AND (t.owner_user_id IS NULL OR (u.id IS NOT NULL AND u.status = 'active'))",
         )
         .bind(hash)
         .bind(at)
@@ -3142,6 +3217,34 @@ pub mod api_tokens {
                 .execute(pool)
                 .await?;
         Ok(res.rows_affected() > 0)
+    }
+
+    /// 吊销某个用户名下的全部未吊销 token（改密 / 停用 / 删除账号时调用）。
+    ///
+    /// 只匹配 `owner_user_id = ?`，因此不会误伤其它用户或无属主旧 token。
+    pub async fn revoke_all_for_owner(
+        pool: &SqlitePool,
+        owner_user_id: &str,
+    ) -> anyhow::Result<u64> {
+        let mut conn = pool.acquire().await?;
+        revoke_all_for_owner_in(&mut conn, owner_user_id, now()).await
+    }
+
+    /// 事务内版本：供用户改密/停用/删除的同一事务调用。
+    pub(crate) async fn revoke_all_for_owner_in(
+        conn: &mut sqlx::SqliteConnection,
+        owner_user_id: &str,
+        at: i64,
+    ) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "UPDATE api_tokens SET revoked_at = ?
+             WHERE owner_user_id = ? AND revoked_at IS NULL",
+        )
+        .bind(at)
+        .bind(owner_user_id)
+        .execute(&mut *conn)
+        .await?;
+        Ok(res.rows_affected())
     }
 
     /// 批量写 `last_used_at`：鉴权热路径只在内存里聚合，调度器定期把
@@ -13513,17 +13616,53 @@ pub mod user_packages {
         id: &str,
         input: UpdateUserPackage,
     ) -> anyhow::Result<Option<UserPackageView>> {
+        update_at(pool, id, input, now()).await
+    }
+
+    /// [`update`] 的显式时刻版本：测试用它把「修改 `reset_day`」「到期扫描」
+    /// 放在同一时间轴上，生产路径统一走 [`update`]。
+    ///
+    /// 修改 `reset_day` 与同步 `last_reset_at` 水位在同一个 `BEGIN IMMEDIATE`
+    /// 事务里完成：补跑扫描看到的要么是旧重置日 + 旧水位，要么是新重置日 +
+    /// 新水位，不会出现「新重置日已经生效、水位还是旧的」而立即补清用量。
+    pub async fn update_at(
+        pool: &SqlitePool,
+        id: &str,
+        input: UpdateUserPackage,
+        now: i64,
+    ) -> anyhow::Result<Option<UserPackageView>> {
         let expires_set = input.expires_at.is_set();
         let expires = input.expires_at.value();
         let quota_set = input.quota_override.is_set();
         let quota = input.quota_override.value();
         let reset_set = input.reset_day.is_set();
         let reset = input.reset_day.value();
+        let mut tx = WriteTx::begin(pool).await?;
+
+        let watermark = if reset_set {
+            let current: Option<(Option<i64>, Option<i64>)> =
+                sqlx::query_as("SELECT reset_day, last_reset_at FROM user_packages WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(&mut *tx.conn())
+                    .await?;
+            current.and_then(|(previous_reset_day, last_reset_at)| {
+                crate::reset::reset_day_change_watermark(
+                    previous_reset_day,
+                    reset,
+                    last_reset_at,
+                    now,
+                )
+            })
+        } else {
+            None
+        };
+
         let res = sqlx::query(
             "UPDATE user_packages SET
                 expires_at = CASE WHEN ? THEN ? ELSE expires_at END,
                 quota_override = CASE WHEN ? THEN ? ELSE quota_override END,
                 reset_day = CASE WHEN ? THEN ? ELSE reset_day END,
+                last_reset_at = CASE WHEN ? THEN ? ELSE last_reset_at END,
                 status = COALESCE(?, status)
              WHERE id = ?",
         )
@@ -13533,14 +13672,18 @@ pub mod user_packages {
         .bind(quota)
         .bind(reset_set)
         .bind(reset)
+        .bind(watermark.is_some())
+        .bind(watermark.unwrap_or(0))
         .bind(input.status)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx.conn())
         .await?;
 
         if res.rows_affected() == 0 {
+            tx.commit().await?;
             return Ok(None);
         }
+        tx.commit().await?;
         find_view_by_id(pool, id).await
     }
 
@@ -25688,6 +25831,22 @@ pub mod audit {
         target: Option<&str>,
         detail: &Value,
     ) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        record_in(&mut conn, actor_id, action, target, detail).await
+    }
+
+    /// [`record`] 的事务内版本。
+    ///
+    /// 与 [`record`] 不同：错误**向上传播**。设置保存这类要求「有变更就有审计」
+    /// 的调用方把审计和主写入放进同一个事务，审计写失败时主写入一起回滚；
+    /// 旁路审计请继续使用会忽略失败的薄封装。
+    pub async fn record_in(
+        conn: &mut sqlx::SqliteConnection,
+        actor_id: Option<&str>,
+        action: &str,
+        target: Option<&str>,
+        detail: &Value,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO audit_log (id, actor_id, action, target, detail, created_at)
              VALUES (?, ?, ?, ?, ?, ?)",
@@ -25698,7 +25857,7 @@ pub mod audit {
         .bind(target)
         .bind(detail.to_string())
         .bind(now())
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         Ok(())
     }

@@ -18,15 +18,18 @@ pub const SESSION_COOKIE: &str = "pierwave_session";
 
 /// 通过 `Authorization: Bearer pwt_...` 认证出来的 token 身份。
 ///
-/// 它不关联 `users` 表（迁移 0054 的 `api_tokens` 没有 owner 列），
-/// 因此 `CurrentUser` 会用这里的信息构造一个「管理员身份」的合成用户：
-/// 审计的 `actor_id` 落 token id，读接口的 `require_admin` 可以正常通过。
-/// 写权限由 [`api_token_middleware`] 按 scope 在进入 handler 之前拦住。
+/// `owner_user_id` 是迁移 0090 起 token 的创建者用户（旧 token 为 `None`）；
+/// 鉴权时已校验属主存在且 `status = active`。`CurrentUser` 仍会用这里的信息
+/// 构造一个「管理员身份」的合成用户：审计的 `actor_id` 落 token id，
+/// 读接口的 `require_admin` 可以正常通过。写权限由 [`api_token_middleware`]
+/// 按 scope 在进入 handler 之前拦住。
 #[derive(Debug, Clone)]
 pub struct ApiTokenPrincipal {
     pub id: String,
     pub name: String,
     pub scope: String,
+    /// 创建者用户 id；`None` = 迁移前的无属主旧 token。
+    pub owner_user_id: Option<String>,
 }
 
 impl ApiTokenPrincipal {
@@ -89,6 +92,17 @@ impl FromRequestParts<AppState> for CurrentSession {
 }
 
 impl CurrentUser {
+    /// 当前请求的**真实用户 id**：Cookie 会话取会话用户，API Token 取 token 属主。
+    ///
+    /// 无属主旧 token（迁移前遗留）没有可归属的用户，返回 `None`；新 token
+    /// 在创建时绑定创建者，因此正常路径总有值。
+    pub fn creator_user_id(&self) -> Option<&str> {
+        match &self.1 {
+            Some(principal) => principal.owner_user_id.as_deref(),
+            None => Some(self.0.id.as_str()),
+        }
+    }
+
     /// 只要求「管理员权限」：Cookie 管理员、admin scope token，以及
     /// read scope token 的只读请求都通过（写请求已被中间件提前拦成 403）。
     pub fn require_admin(&self) -> Result<(), AppError> {
@@ -231,6 +245,7 @@ pub async fn authenticate_api_token(
         id: row.id,
         name: row.name,
         scope: row.scope,
+        owner_user_id: row.owner_user_id,
     })
 }
 

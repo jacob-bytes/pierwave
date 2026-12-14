@@ -76,6 +76,30 @@ pub fn latest_due_reset(now: i64, reset_day: i64) -> Option<ResetDue> {
     })
 }
 
+/// 修改 `reset_day` 时要同步的重置水位。
+///
+/// 返回 `Some(watermark)` 表示应把 `last_reset_at` 推进到该值；`None` 表示这次
+/// 更新没有改重置日（例如只改额度 / 到期时间，或 `reset_day` 原值回传），
+/// 水位必须保持不动。
+///
+/// 为什么同步水位：补跑按「新 `reset_day` 最近一次已过去的重置日」查
+/// `last_reset_at < due.start`。把重置日改小（例如 15 → 5）后，新的最近重置日
+/// 可能刚好落在旧水位之后，下一轮扫描就会把它当成「错过」而立即清空用量。
+/// 修改时把水位推进到 `now`，表示当前周期到此为止已经结算，下一次只会在新的
+/// 重置日真正到来时触发。若原水位已经晚于 `now`（保留已经发生的当前周期），
+/// 不回退水位。
+pub fn reset_day_change_watermark(
+    previous_reset_day: Option<i64>,
+    next_reset_day: Option<i64>,
+    last_reset_at: Option<i64>,
+    now: i64,
+) -> Option<i64> {
+    if next_reset_day.is_none() || next_reset_day == previous_reset_day {
+        return None;
+    }
+    Some(last_reset_at.map_or(now, |watermark| watermark.max(now)))
+}
+
 /// 今天（UTC+8）该触发的 `reset_day` 集合。
 ///
 /// `reset_day = 29/30/31` 在小月压到当月最后一天：所以「今天是月末最后一天」
@@ -268,6 +292,62 @@ mod tests {
             .unwrap()
             .unwrap()
             .used_bytes
+    }
+
+    async fn spend(db: &Db, user_id: &str, instance_id: &str, bytes: i64) {
+        user_packages::set_used_bytes(&db.pool, instance_id, bytes)
+            .await
+            .unwrap();
+        users::add_used_bytes(&db.pool, user_id, bytes)
+            .await
+            .unwrap();
+    }
+
+    async fn change_reset_day(db: &Db, instance_id: &str, reset_day: i64, now: i64) {
+        user_packages::update_at(
+            &db.pool,
+            instance_id,
+            user_packages::UpdateUserPackage {
+                reset_day: crate::models::Patch::Value(reset_day),
+                ..Default::default()
+            },
+            now,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+
+    #[test]
+    fn reset_day_change_watermark_only_moves_on_real_change() {
+        let now = 1_000;
+        assert_eq!(
+            reset_day_change_watermark(Some(15), Some(5), Some(500), now),
+            Some(now)
+        );
+        assert_eq!(
+            reset_day_change_watermark(Some(5), Some(15), None, now),
+            Some(now)
+        );
+        assert_eq!(
+            reset_day_change_watermark(None, Some(5), None, now),
+            Some(now)
+        );
+        assert_eq!(
+            reset_day_change_watermark(Some(15), Some(15), Some(500), now),
+            None,
+            "重置日没变时不能推进水位，否则正常的到期重置会被推迟"
+        );
+        assert_eq!(
+            reset_day_change_watermark(Some(15), None, Some(500), now),
+            None,
+            "清空重置日不需要水位"
+        );
+        assert_eq!(
+            reset_day_change_watermark(Some(15), Some(5), Some(2_000), now),
+            Some(2_000),
+            "已经发生的当前周期水位不能回退"
+        );
     }
 
     #[test]
@@ -659,5 +739,250 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(march_31.instances, 1);
+    }
+
+    /// 15 → 5：改小重置日后不能立刻把旧周期「补跑」掉；下一次 5 号仍正常重置。
+    #[tokio::test]
+    async fn changing_reset_day_smaller_does_not_reset_immediately() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "reset-down", 5000).await;
+        let instance = bind(&db, &user_id, &package, Some(15), 3000).await;
+
+        // 10 月 15 日正常重置，之后重新产生用量。
+        assert_eq!(
+            run_daily_reset(&db.pool, at("2026-10-15T12:00:00+08:00"))
+                .await
+                .unwrap()
+                .instances,
+            1
+        );
+        spend(&db, &user_id, &instance, 3000).await;
+
+        let changed_at = at("2026-11-10T12:00:00+08:00");
+        change_reset_day(&db, &instance, 5, changed_at).await;
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &instance)
+                .await
+                .unwrap(),
+            Some(changed_at),
+            "改重置日必须同步水位"
+        );
+        assert_eq!(instance_used(&db, &instance).await, 3000);
+        assert_eq!(user_used(&db, &user_id).await, 5000);
+
+        // 11 月 5 日已经过去，但那是修改前就按旧周期结算过的部分：不能补清。
+        assert_eq!(
+            run_reset_catch_up(&db.pool, at("2026-11-10T12:05:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(
+            run_daily_reset(&db.pool, at("2026-11-10T12:10:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(instance_used(&db, &instance).await, 3000);
+        assert_eq!(user_used(&db, &user_id).await, 5000);
+
+        // 下一个 5 号（跨月）正常触发。
+        let next = run_daily_reset(&db.pool, at("2026-12-05T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(
+            next,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 3000
+            }
+        );
+        assert_eq!(instance_used(&db, &instance).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 5 → 15：改大后不会误补跑，但下一个 15 号仍正常重置。
+    #[tokio::test]
+    async fn changing_reset_day_larger_still_resets_on_the_new_day() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "reset-up", 5000).await;
+        let instance = bind(&db, &user_id, &package, Some(5), 3000).await;
+
+        assert_eq!(
+            run_daily_reset(&db.pool, at("2026-11-05T12:00:00+08:00"))
+                .await
+                .unwrap()
+                .instances,
+            1
+        );
+        spend(&db, &user_id, &instance, 3000).await;
+
+        let changed_at = at("2026-11-10T12:00:00+08:00");
+        change_reset_day(&db, &instance, 15, changed_at).await;
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &instance)
+                .await
+                .unwrap(),
+            Some(changed_at)
+        );
+        assert_eq!(
+            run_reset_catch_up(&db.pool, at("2026-11-10T12:05:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(instance_used(&db, &instance).await, 3000);
+
+        let next = run_daily_reset(&db.pool, at("2026-11-15T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(
+            next,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 3000
+            }
+        );
+        assert_eq!(instance_used(&db, &instance).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 跨月修改重置日：新日期的「上一次」落在旧水位之后，也不能立刻补跑；
+    /// 当月新的重置日照常触发。
+    #[tokio::test]
+    async fn changing_reset_day_across_month_boundary_still_triggers_next_due() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "reset-cross", 5000).await;
+        let instance = bind(&db, &user_id, &package, Some(20), 3000).await;
+
+        assert_eq!(
+            run_daily_reset(&db.pool, at("2026-10-20T12:00:00+08:00"))
+                .await
+                .unwrap()
+                .instances,
+            1
+        );
+        spend(&db, &user_id, &instance, 3000).await;
+
+        // 11 月 1 日改成 28 号：新规则的最近一次是 10 月 28 日（晚于旧水位
+        // 10 月 20 日），没有同步水位的话这里会立刻补清。
+        let changed_at = at("2026-11-01T09:00:00+08:00");
+        change_reset_day(&db, &instance, 28, changed_at).await;
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &instance)
+                .await
+                .unwrap(),
+            Some(changed_at)
+        );
+        assert_eq!(
+            run_reset_catch_up(&db.pool, at("2026-11-01T09:05:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(
+            run_daily_reset(&db.pool, at("2026-11-01T09:10:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(instance_used(&db, &instance).await, 3000);
+
+        let next = run_daily_reset(&db.pool, at("2026-11-28T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(
+            next,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 3000
+            }
+        );
+        assert_eq!(instance_used(&db, &instance).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 只改其它字段（或原值回传 reset_day）不能推进水位；正常到期照常触发。
+    #[tokio::test]
+    async fn unrelated_updates_keep_watermark_and_normal_reset_still_fires() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "reset-keep", 5000).await;
+        let instance = bind(&db, &user_id, &package, Some(15), 3000).await;
+
+        let last_reset = at("2026-10-15T12:00:00+08:00");
+        assert_eq!(
+            run_daily_reset(&db.pool, last_reset)
+                .await
+                .unwrap()
+                .instances,
+            1
+        );
+        spend(&db, &user_id, &instance, 3000).await;
+
+        let edited_at = at("2026-11-10T12:00:00+08:00");
+        user_packages::update_at(
+            &db.pool,
+            &instance,
+            user_packages::UpdateUserPackage {
+                quota_override: crate::models::Patch::Value(10_000),
+                ..Default::default()
+            },
+            edited_at,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        change_reset_day(&db, &instance, 15, edited_at).await;
+
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &instance)
+                .await
+                .unwrap(),
+            Some(last_reset),
+            "没改重置日时水位必须保持原值"
+        );
+
+        let due = run_daily_reset(&db.pool, at("2026-11-15T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(
+            due,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 3000
+            }
+        );
+        assert_eq!(instance_used(&db, &instance).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 原本没有重置日的卡新建重置日：同样先推进水位，下一次新重置日才触发。
+    #[tokio::test]
+    async fn assigning_a_reset_day_does_not_retroactively_reset() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "reset-add", 5000).await;
+        let instance = bind(&db, &user_id, &package, None, 3000).await;
+
+        let changed_at = at("2026-11-10T12:00:00+08:00");
+        change_reset_day(&db, &instance, 5, changed_at).await;
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &instance)
+                .await
+                .unwrap(),
+            Some(changed_at)
+        );
+        assert_eq!(
+            run_reset_catch_up(&db.pool, at("2026-11-10T12:05:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(instance_used(&db, &instance).await, 3000);
+
+        let next = run_daily_reset(&db.pool, at("2026-12-05T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(next.instances, 1);
+        assert_eq!(instance_used(&db, &instance).await, 0);
     }
 }

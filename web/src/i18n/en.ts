@@ -5439,6 +5439,7 @@ const en = {
     "package.not_found": "Package not found",
     "package.name_required": "Package name is required",
     "package.quota_negative": "Quota cannot be negative",
+    "package.quota_zero_invalid": "Quota must be greater than 0; leave blank for unlimited",
     "package.period_days_invalid": "Period must be between {min} and {max} days",
     "package.reset_day_invalid": "Reset day must be between {min} and {max}",
     "package.node_ratio_invalid": "Node ratio must be greater than 0 and at most {max}",
