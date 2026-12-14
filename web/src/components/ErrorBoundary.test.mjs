@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   CHUNK_RELOAD_COOLDOWN_MS,
   CHUNK_RELOAD_STORAGE_KEY,
@@ -127,4 +129,47 @@ test("claimChunkReload degrades to manual reload when storage is unavailable", (
 test("claimChunkReload recovers from a corrupt marker", () => {
   const storage = memoryStorage({ [CHUNK_RELOAD_STORAGE_KEY]: "not-a-number" });
   assert.equal(claimChunkReload(storage, 1_000), true);
+});
+
+/* ------------------------------------------------------------------ */
+/* 外层边界：返回首页必须离开错误态                                     */
+/* ------------------------------------------------------------------ */
+
+function read(relative) {
+  return readFileSync(
+    fileURLToPath(new URL(relative, import.meta.url)),
+    "utf8",
+  );
+}
+
+test("every outer page boundary remounts when the route changes", () => {
+  const app = read("../App.tsx");
+  // 公开区、登录区、后台外层三个页面级边界都按 pathname 重新挂载。
+  // 缺任何一个，都会出现「点了返回首页、边界还停在上一页兜底 UI」。
+  const boundaries = [...app.matchAll(/<ErrorBoundary\b[\s\S]*?>/g)].map(
+    (match) => match[0],
+  );
+  const routeBoundaries = boundaries.filter(
+    (tag) => /variant="card"/.test(tag) === false && /homePath=/.test(tag),
+  );
+  assert.ok(routeBoundaries.length >= 3, `期望 3 个外层边界，实际 ${routeBoundaries.length}`);
+  for (const tag of routeBoundaries) {
+    assert.match(
+      tag,
+      /key=\{pathname\}/,
+      `外层边界缺少 key={pathname}：${tag.replace(/\s+/g, " ").slice(0, 120)}`,
+    );
+  }
+});
+
+test("back-home resets render errors and forces a fresh document for chunk errors", () => {
+  const source = read("./ErrorBoundary.tsx");
+  // 普通渲染异常：点击先清空边界状态，切路由后由 key 重新挂载。
+  assert.match(source, /private handleHome = \(\): void => \{/);
+  assert.match(source, /this\.setState\(\{ error: null, chunkError: false \}\)/);
+  // chunk 失败时 React.lazy 会缓存 rejected promise，重置边界拿不到新 chunk；
+  // 用户主动点「返回首页」必须整页导航重新拉资源清单（不是自动刷新循环）。
+  assert.match(source, /reloadDocument=\{chunkError\}/);
+  // 自动 reload 仍只有 claimChunkReload 一处，不能出现第二个自动刷新入口。
+  assert.equal((source.match(/reloadPage\(\);/g) ?? []).length, 2);
 });

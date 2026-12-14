@@ -28,7 +28,7 @@ function LiveStatus({
   isError,
   disabled,
 }: {
-  data: PublicStatus | undefined;
+  data: Pick<PublicStatus, "panel_name" | "generated_at"> | undefined;
   isError: boolean;
   /** 404：公开页被关闭。这是管理员的设置，不是故障，不能画成告警。 */
   disabled: boolean;
@@ -95,7 +95,7 @@ export function StatusHeader({
   isError,
   disabled,
 }: {
-  data: PublicStatus | undefined;
+  data: Pick<PublicStatus, "panel_name" | "generated_at"> | undefined;
   isError: boolean;
   disabled: boolean;
 }) {

@@ -48,7 +48,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useDocumentTitle, useI18n } from "@/i18n";
-import type { PublicMetrics24h, PublicStatusServer } from "@/lib/api";
+import {
+  ApiError,
+  type PublicMetrics24h,
+  type PublicStatusServer,
+} from "@/lib/api";
 import {
   countryCodeToFlag,
   countryDisplayName,
@@ -88,7 +92,15 @@ import {
   formatHourRange,
   formatRelativeTime,
 } from "@/lib/time";
-import { usePublicStatus, usePublicStatusDetail } from "@/lib/queries";
+import {
+  useHealth,
+  usePublicStatus,
+  usePublicStatusDetail,
+} from "@/lib/queries";
+import {
+  publicStatusFailureKind,
+  shouldLoadLegacyStatusList,
+} from "@/lib/statusDetailRequest";
 import { cn } from "@/lib/utils";
 
 /**
@@ -1348,37 +1360,103 @@ function StatePanel({
 
 export default function StatusDetailPage({ id }: { id: string }) {
   const { t } = useI18n();
-  const status = usePublicStatus();
-  // 详情接口与列表并行请求：列表负责页头 / 404 判定与兜底，详情负责
-  // `series_24h`（新后端已从列表里移除逐机序列）。旧后端没有该接口时
-  // 一直 404，页面照常用列表数据渲染，不进入错误态。
+  // 单机详情是主查询：服务器行、24h 序列与资源趋势都从这里取，不再为了
+  // 页头 / 顶部数字去拉整份 `/public/status` 列表快照。
   const detail = usePublicStatusDetail(id);
-  const disabled = status.isError && isNotFound(status.error);
+  const detailErrorCode =
+    detail.error instanceof ApiError ? detail.error.code : undefined;
+  const detailFailure = publicStatusFailureKind({
+    isError: detail.isError,
+    hasData: detail.data !== undefined,
+    code: detailErrorCode,
+  });
+  // 旧后端没有详情接口（404 没有新业务 code）时，才打开列表兜底。
+  const legacyFallback = shouldLoadLegacyStatusList({
+    isError: detail.isError,
+    hasData: detail.data !== undefined,
+    code: detailErrorCode,
+  });
+  const status = usePublicStatus({ enabled: legacyFallback });
+  const legacyData = legacyFallback ? status.data : undefined;
+  const disabled =
+    detailFailure === "disabled" ||
+    (legacyFallback && status.isError && isNotFound(status.error));
   const listServer =
-    status.data?.servers.find((item) => item.id === id) ?? null;
+    legacyData?.servers.find((item) => item.id === id) ?? null;
   const detailData = detail.data?.server?.id === id ? detail.data : undefined;
   const server = detailData
     ? {
         ...detailData.server,
+        // 详情里的顶层可见性字段（新后端可选）优先，其次沿用列表兜底。
+        billing_hidden:
+          detailData.server.billing_hidden ??
+          detailData.billing_hidden ??
+          listServer?.billing_hidden,
         // 详情接口的顶层序列优先；列表兜底时沿用旧后端仍可能带上的字段。
         series_24h:
           detailData.series_24h ?? detailData.server.series_24h ?? null,
       }
     : listServer;
+  const detailNotFound = detailFailure === "not_found";
+  const notFound =
+    detailNotFound ||
+    (legacyFallback && status.data !== undefined && listServer === null);
+  const showError =
+    !disabled &&
+    !notFound &&
+    server === null &&
+    (legacyFallback
+      ? status.isError && status.data === undefined
+      : detail.isError);
+  // 页头仍要面板名与「更新于」：详情可选的页头字段优先，旧后端用公开
+  // `/health`（极小响应）与本机最近一次成功响应时间兜底。
+  const health = useHealth();
   const panelName =
-    status.data?.panel_name?.trim() || t("publicStatus.headingFallback");
+    detail.data?.panel_name?.trim() ||
+    legacyData?.panel_name?.trim() ||
+    health.data?.panel_name?.trim() ||
+    t("publicStatus.headingFallback");
+  const generatedAt =
+    detail.data?.generated_at ??
+    legacyData?.generated_at ??
+    (detail.dataUpdatedAt > 0
+      ? Math.floor(detail.dataUpdatedAt / 1_000)
+      : undefined);
+  const headerData =
+    generatedAt === undefined
+      ? undefined
+      : { panel_name: panelName, generated_at: generatedAt };
+  // 当前展示的数据来自哪个查询，就用那个查询的错误 / 刷新状态。
+  const activeError = detailData !== undefined
+    ? detail.isError
+    : legacyFallback
+      ? status.isError
+      : detail.isError;
+  const activeFetching = detailData !== undefined
+    ? detail.isFetching
+    : legacyFallback
+      ? status.isFetching
+      : detail.isFetching;
+  const activeUpdatedAt = detailData !== undefined
+    ? detail.dataUpdatedAt
+    : legacyFallback
+      ? status.dataUpdatedAt
+      : detail.dataUpdatedAt;
 
   useDocumentTitle(
     `${server?.name ?? t("publicStatus.detail.titleFallback")} · ${panelName}`,
   );
 
-  // 列表轮询失败但手里还有旧快照：详情页继续展示，顶部加非阻塞提示条。
-  // 只有首屏就失败（status.data 还没有）才整页报错。
-  const staleError = status.isError && status.data !== undefined && !disabled;
+  // 轮询失败但手里还有旧数据：继续展示，顶部加非阻塞提示条。
+  const staleError = activeError && server !== null && !disabled;
   const lastSuccessAt =
-    status.isError && !disabled && status.dataUpdatedAt > 0
-      ? formatClockTime(status.dataUpdatedAt / 1_000)
+    activeError && !disabled && activeUpdatedAt > 0
+      ? formatClockTime(activeUpdatedAt / 1_000)
       : null;
+  const retryActive = () => {
+    void detail.refetch();
+    if (legacyFallback) void status.refetch();
+  };
   // 「最后上报」用相对时间，hover 给绝对时间；从未上报时只保留「从未上报」。
   const lastSeenRaw = server?.last_seen ?? null;
   const lastSeenAt =
@@ -1391,8 +1469,8 @@ export default function StatusDetailPage({ id }: { id: string }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <StatusHeader
-        data={status.data}
-        isError={status.isError}
+        data={headerData}
+        isError={activeError}
         disabled={disabled}
       />
 
@@ -1400,8 +1478,8 @@ export default function StatusDetailPage({ id }: { id: string }) {
         {staleError ? (
           <StaleBanner
             lastSuccessAt={lastSuccessAt}
-            retrying={status.isFetching}
-            onRetry={() => void status.refetch()}
+            retrying={activeFetching}
+            onRetry={retryActive}
           />
         ) : null}
         {disabled ? (
@@ -1414,7 +1492,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
               />
             </StatePanel>
           </div>
-        ) : status.isError && status.data === undefined ? (
+        ) : showError ? (
           <div className="flex flex-1 items-center justify-center">
             <StatePanel role="alert" aria-live="assertive">
               <EmptyState
@@ -1432,13 +1510,13 @@ export default function StatusDetailPage({ id }: { id: string }) {
                     <Button
                       variant="outline"
                       className="h-10"
-                      onClick={() => void status.refetch()}
-                      disabled={status.isFetching}
+                      onClick={retryActive}
+                      disabled={activeFetching}
                     >
                       <RefreshCwIcon
                         className={cn(
                           "icon-sm",
-                          status.isFetching && "animate-spin",
+                          activeFetching && "animate-spin",
                         )}
                         aria-hidden="true"
                       />
@@ -1452,9 +1530,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
               />
             </StatePanel>
           </div>
-        ) : status.data === undefined ? (
-          <StatusDetailSkeleton label={t("publicStatus.loading")} />
-        ) : server === null ? (
+        ) : notFound ? (
           <div className="flex flex-1 items-center justify-center">
             <StatePanel role="status" aria-live="polite">
               <EmptyState
@@ -1468,6 +1544,8 @@ export default function StatusDetailPage({ id }: { id: string }) {
               />
             </StatePanel>
           </div>
+        ) : server === null ? (
+          <StatusDetailSkeleton label={t("publicStatus.loading")} />
         ) : (
           <>
             {/* 顶部操作行：返回列表在左，最后上报与刷新节奏在右。
@@ -1518,7 +1596,9 @@ export default function StatusDetailPage({ id }: { id: string }) {
             <DetailContent
               key={server.id}
               server={server}
-              generatedAt={status.data.generated_at}
+              generatedAt={
+                generatedAt ?? Math.floor(activeUpdatedAt / 1_000)
+              }
               metrics={detailData?.metrics_24h ?? null}
             />
           </>

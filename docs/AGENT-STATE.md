@@ -242,6 +242,11 @@ not a dispatch gate.
   并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
 - 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
 - 新进程的第一次成功采样仍只建立基线、不报历史累计值。
+- 主控的 `traffic_reports` 回执只保留 24 小时；正常重连 / ack 丢失后的重发
+  在窗口内仍被去重，超过窗口才重放已提交的同一个 `seq` 时回执已被清理，可能
+  重复入账一次。未提交过的报告（包括主控长期停机后重连的首次发送）没有回执，
+  首次处理正常计费；Agent 重启不会重发旧 `seq`（pending 只在内存，新进程首轮
+  只建基线）。详见 [METERING.md](METERING.md) 与 [RETENTION.md](RETENTION.md)。
 
 Since protocol 35 a sampled delta is staged as an unacknowledged report with a
 `seq`. A successful `ws.send` only means the frame reached the socket, not that
@@ -266,6 +271,14 @@ after the transaction commits, and only a matching ack advances the baseline.
   the existing reconnect path.
 - The first successful sample of a new process still only establishes the
   baseline and never re-reports historical counters.
+- The master keeps `traffic_reports` receipts for only 24 hours. Resends after a
+  normal reconnect or lost ack inside that window are still deduplicated;
+  replaying a committed `seq` after the window finds the receipt pruned and may
+  bill the report once more. A report that never committed (including the first
+  send after a long master outage) has no receipt and is billed once normally.
+  An Agent restart never resends an old `seq` (pending is memory-only and the new
+  process's first sample only establishes the baseline). See
+  [METERING.md](METERING.md) and [RETENTION.md](RETENTION.md).
 
 ## 测试 / Tests
 

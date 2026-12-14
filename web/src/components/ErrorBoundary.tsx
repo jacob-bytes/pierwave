@@ -94,6 +94,19 @@ export class ErrorBoundary extends Component<
     this.setState({ error: null, chunkError: false });
   };
 
+  /**
+   * 「返回首页」：
+   * - 普通渲染异常：先清掉错误状态，切路由后边界的 `key` 会把错误态一起
+   *   卸掉；同一路径重试时如果异常仍在，边界会再次接住，而不是停在旧状态；
+   * - chunk / 动态 import 失败：React.lazy 会缓存失败的 promise，重置边界
+   *   也拿不到新 chunk。此时用 `reloadDocument` 做一次整页导航，让浏览器
+   *   重新拿 index 与资源清单（这是用户主动触发的一次，不是自动刷新循环）。
+   */
+  private handleHome = (): void => {
+    if (this.state.chunkError) return;
+    this.setState({ error: null, chunkError: false });
+  };
+
   render(): ReactNode {
     const { error, chunkError } = this.state;
     if (!error) return this.props.children;
@@ -180,7 +193,11 @@ export class ErrorBoundary extends Component<
             {t(chunkError ? "errorBoundary.reload" : "errorBoundary.retry")}
           </Button>
           <Button variant="outline" asChild>
-            <Link to={homePath}>
+            <Link
+              to={homePath}
+              reloadDocument={chunkError}
+              onClick={this.handleHome}
+            >
               <HomeIcon className="size-4" />
               {t(homeLabelKey)}
             </Link>

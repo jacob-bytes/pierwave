@@ -1,0 +1,201 @@
+{
+  "base": "http://127.0.0.1:49445",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-14T13:43:30.722Z",
+  "baseline": false,
+  "checks": [
+    {
+      "name": "chunk failure: auto reload happens exactly once",
+      "ok": true,
+      "detail": "navigations=2"
+    },
+    {
+      "name": "boundary: back-home link points at /login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "boundary: back-home forces one document navigation and recovers",
+      "ok": true,
+      "detail": "navigations=2→3, chunkAttempts=3"
+    },
+    {
+      "name": "boundary: login form is back after home click",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "boundary: no reload loop after recovery",
+      "ok": true,
+      "detail": "stable navigations=3"
+    },
+    {
+      "name": "users page initially shows no package",
+      "ok": true,
+      "detail": "A alice alice01 普通用户 正常 无套餐 未绑定 0 张 — 10 天前 "
+    },
+    {
+      "name": "fulfill refetches the active users query",
+      "ok": true,
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/users\",\"search\":\"?limit=200&offset=0\",\"at\":1797255816774}]"
+    },
+    {
+      "name": "fulfill invalidates the me query",
+      "ok": true,
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/auth/me\",\"search\":\"\",\"at\":1797255816775}]"
+    },
+    {
+      "name": "users page refetches after fulfill",
+      "ok": true,
+      "detail": "1 → 2 (after fulfill: 1)"
+    },
+    {
+      "name": "users page shows the new package and traffic",
+      "ok": true,
+      "detail": "A alice alice01 普通用户 正常 已开通 1 张 12 GB / 50 GB 10 天前 "
+    },
+    {
+      "name": "detail: never requests the full status list snapshot",
+      "ok": true,
+      "detail": "listRequests=0 bytes=0"
+    },
+    {
+      "name": "detail: uses the single-server detail endpoint",
+      "ok": true,
+      "detail": "detailRequests=1 bytes=4950"
+    },
+    {
+      "name": "detail: page still renders the server and panel name",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detail: total API response stays far below the old list snapshot",
+      "ok": true,
+      "detail": "5015B < 500940B (list fixture)"
+    }
+  ],
+  "screenshots": [
+    "login-boundary-chunk.png",
+    "login-recovered.png",
+    "users-after-fulfill.png",
+    "detail-single-request.png"
+  ],
+  "requests": {
+    "loginChunk": {
+      "navigationCount": 3,
+      "chunkAttempts": 3,
+      "navigations": [
+        "http://127.0.0.1:49445/login",
+        "http://127.0.0.1:49445/login",
+        "http://127.0.0.1:49445/login"
+      ]
+    },
+    "fulfillUsers": [
+      {
+        "method": "GET",
+        "path": "/api/v1/auth/me",
+        "search": "",
+        "at": 1797255814784
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/updates",
+        "search": "",
+        "at": 1797255815134
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users",
+        "search": "?limit=50&offset=0",
+        "at": 1797255815135
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/health",
+        "search": "",
+        "at": 1797255815135
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/orders",
+        "search": "?status=pending",
+        "at": 1797255815135
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/orders",
+        "search": "",
+        "at": 1797255815945
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users",
+        "search": "?limit=200&offset=0",
+        "at": 1797255815945
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/orders/ord-1/fulfill",
+        "search": "",
+        "at": 1797255816757
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/orders",
+        "search": "?status=pending",
+        "at": 1797255816773
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/orders",
+        "search": "",
+        "at": 1797255816774
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users",
+        "search": "?limit=200&offset=0",
+        "at": 1797255816774
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/auth/me",
+        "search": "",
+        "at": 1797255816775
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/users",
+        "search": "?limit=50&offset=0",
+        "at": 1797255817062
+      }
+    ]
+  },
+  "detail": {
+    "baseline": false,
+    "servers": 120,
+    "listRequests": 0,
+    "detailRequests": 1,
+    "healthRequests": 1,
+    "listBytes": 0,
+    "detailBytes": 4950,
+    "healthBytes": 65,
+    "totalResponseBytes": 5015,
+    "fixtureListBytes": 500940,
+    "fixtureDetailBytes": 4950,
+    "fixtureHealthBytes": 65,
+    "requests": [
+      {
+        "path": "/api/v1/public/status/srv-42",
+        "bytes": 4950,
+        "at": 1797255817560
+      },
+      {
+        "path": "/api/v1/health",
+        "bytes": 65,
+        "at": 1797255817560
+      }
+    ]
+  }
+}

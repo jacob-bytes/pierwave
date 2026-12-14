@@ -25,6 +25,13 @@ const ENFORCEMENT_RECONCILE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// 过期会话清理：每小时扫一次库即可，清理量与登录量成正比、单次很轻。
 const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// WAL 被动 checkpoint：每 5 分钟一次。
+///
+/// `wal_autocheckpoint` 只在写事务累计到阈值时触发；低写入或读者长期占用时，
+/// 已提交页可能长期留在 WAL。这里只跑 `PASSIVE`（不阻塞读写、不截断 WAL），
+/// 失败或遇到占用只 `warn`，下一轮再试。
+pub const WAL_CHECKPOINT_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
 /// 容量保留期清理：每天一轮，启动时先跑一次。
 ///
 /// 具体保留期与分块大小在 [`repo::retention`]；这里只负责触发。启动先跑一轮
@@ -1050,6 +1057,44 @@ pub fn spawn_session_purge(state: AppState) -> tokio::task::JoinHandle<()> {
             ticker.tick().await;
             if let Err(error) = run_session_purge(&state).await {
                 tracing::error!(error = %error, "过期会话清理失败");
+            }
+        }
+    })
+}
+
+/// 执行一轮 WAL 被动 checkpoint。
+///
+/// 返回 SQLite 的 `(busy, log, checkpointed)`：`busy != 0` 表示本轮没完整
+/// 完成（不是错误，下一轮重试）。内存库 / 非 WAL 模式下 `log` /
+/// `checkpointed` 为 `-1`，同样视为成功。
+pub async fn run_wal_checkpoint(
+    state: &AppState,
+) -> anyhow::Result<repo::maintenance::WalCheckpoint> {
+    repo::maintenance::wal_checkpoint_passive(&state.db.pool).await
+}
+
+/// 启动 WAL 被动 checkpoint 任务：启动后先跑一次，之后每 5 分钟一次。
+///
+/// 失败只记 `warn`，不重试到阻塞调度器，也不影响业务请求。
+pub fn spawn_wal_checkpoint(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(WAL_CHECKPOINT_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            match run_wal_checkpoint(&state).await {
+                Ok(report) if report.busy != 0 => tracing::warn!(
+                    busy = report.busy,
+                    log = report.log,
+                    checkpointed = report.checkpointed,
+                    "WAL checkpoint 未完整完成（有连接占用旧页），下一轮重试"
+                ),
+                Ok(report) => tracing::debug!(
+                    log = report.log,
+                    checkpointed = report.checkpointed,
+                    "WAL 被动 checkpoint 完成"
+                ),
+                Err(error) => tracing::warn!(error = %error, "WAL checkpoint 失败，下一轮重试"),
             }
         }
     })
@@ -2936,6 +2981,39 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(!handle.is_finished());
         ready_tx.send(true).unwrap();
+        handle.abort();
+        assert!(handle.await.unwrap_err().is_cancelled());
+    }
+
+    /// WAL checkpoint：空库 / 内存库也能安全执行；数据库关闭后只返回错误，
+    /// 由任务记 warn，不影响调度器继续运行。
+    #[tokio::test]
+    async fn wal_checkpoint_round_succeeds_and_reports_closed_pool_as_error() {
+        use pierwave_domain::Db;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let report = run_wal_checkpoint(&state).await.unwrap();
+        assert_eq!(report.busy, 0, "内存库也应能安全调用：{report:?}");
+
+        state.db.pool.close().await;
+        assert!(
+            run_wal_checkpoint(&state).await.is_err(),
+            "连接池关闭后应返回错误，由 spawner 记 warn"
+        );
+    }
+
+    /// 调度器入口可启动 / 可取消；周期常量保持 5 分钟。
+    #[tokio::test]
+    async fn wal_checkpoint_spawner_is_wired_and_cancellable() {
+        use pierwave_domain::Db;
+
+        assert_eq!(WAL_CHECKPOINT_INTERVAL, Duration::from_secs(5 * 60));
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let handle = spawn_wal_checkpoint(state);
         handle.abort();
         assert!(handle.await.unwrap_err().is_cancelled());
     }

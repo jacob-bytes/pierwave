@@ -1,0 +1,35 @@
+{
+  "base": "http://127.0.0.1:64629",
+  "dist": "web @ HEAD before this batch (baseline build)",
+  "generatedAt": "2026-12-14T13:37:44.417Z",
+  "baseline": true,
+  "checks": [],
+  "screenshots": [],
+  "requests": {},
+  "detail": {
+    "baseline": true,
+    "servers": 120,
+    "listRequests": 1,
+    "detailRequests": 1,
+    "healthRequests": 0,
+    "listBytes": 500940,
+    "detailBytes": 4950,
+    "healthBytes": 0,
+    "totalResponseBytes": 505890,
+    "fixtureListBytes": 500940,
+    "fixtureDetailBytes": 4950,
+    "fixtureHealthBytes": 65,
+    "requests": [
+      {
+        "path": "/api/v1/public/status",
+        "bytes": 500940,
+        "at": 1797255464951
+      },
+      {
+        "path": "/api/v1/public/status/srv-42",
+        "bytes": 4950,
+        "at": 1797255464956
+      }
+    ]
+  }
+}

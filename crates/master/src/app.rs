@@ -94,11 +94,46 @@ fn apply_security_headers(headers: &mut axum::http::HeaderMap, secure: bool, no_
 }
 
 /// 安全响应头中间件：API 不缓存，HTTPS 反代访问时补 HSTS。
+fn is_revalidatable_public_read(method: &axum::http::Method, path: &str) -> bool {
+    if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
+        return false;
+    }
+    if path == "/api/v1/public/status" {
+        return true;
+    }
+    let Some(rest) = path.strip_prefix("/api/v1/public/status/") else {
+        return false;
+    };
+    let mut parts = rest.split('/');
+    let Some(id) = parts.next() else {
+        return false;
+    };
+    if id.is_empty() {
+        return false;
+    }
+    matches!(
+        (parts.next(), parts.next()),
+        (None, None) | (Some("metrics"), None)
+    )
+}
+
 async fn security_headers(request: Request<Body>, next: Next) -> Response {
     let secure = crate::auth::request_is_https(request.headers());
-    let no_store = request.uri().path().starts_with("/api/");
+    let path = request.uri().path().to_owned();
+    let revalidatable_public_read = is_revalidatable_public_read(request.method(), &path);
     let mut response = next.run(request).await;
+    let status = response.status();
+    // 只有成功的公开只读响应对浏览器可重新验证；公开接口的错误响应
+    // （404 / 429 / 503）与其它带有认证 / 副作用的 `/api/` 仍保持 no-store。
+    let public_revalidatable = revalidatable_public_read
+        && (status == axum::http::StatusCode::OK || status == axum::http::StatusCode::NOT_MODIFIED);
+    let no_store = path.starts_with("/api/") && !public_revalidatable;
     apply_security_headers(response.headers_mut(), secure, no_store);
+    if public_revalidatable {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
 
     // SPA 入口必须每次回源校验：Vite 的资源文件名带哈希，但 `index.html`
     // 本身没有，浏览器一旦按启发式缓存，升级后仍会加载旧 bundle。
@@ -802,6 +837,80 @@ mod tests {
         assert!(headers.get(header::STRICT_TRANSPORT_SECURITY).is_none());
     }
 
+    /// 公开只读 GET 可以重新验证：no-cache + ETag，浏览器第二次请求带
+    /// `If-None-Match` 时拿 304；其它带认证的 /api/ 响应仍是 no-store。
+    #[tokio::test]
+    async fn public_status_reads_are_revalidatable_and_private_api_stays_no_store() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        pierwave_domain::repo::settings::set(&state.db.pool, "public_server_metrics", "1")
+            .await
+            .unwrap();
+        let (server, _token) = pierwave_domain::repo::servers::create(
+            &state.db.pool,
+            "edge-1",
+            "203.0.113.9",
+            "external",
+        )
+        .await
+        .unwrap();
+        let app = router(state);
+
+        let uris = [
+            "/api/v1/public/status".to_string(),
+            format!("/api/v1/public/status/{}", server.id),
+            format!("/api/v1/public/status/{}/metrics?range=1h", server.id),
+        ];
+        for uri in uris {
+            let (status, headers, _) = read_response(&app, get_request(&uri, None)).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert_eq!(
+                headers
+                    .get(header::CACHE_CONTROL)
+                    .and_then(|value| value.to_str().ok()),
+                Some("no-cache"),
+                "{uri} 必须允许浏览器重新验证，不能是 no-store"
+            );
+            assert!(headers.get(header::PRAGMA).is_none(), "{uri} 不应带 Pragma");
+            let etag = headers
+                .get(header::ETAG)
+                .unwrap_or_else(|| panic!("{uri} 必须带 ETag"))
+                .to_str()
+                .unwrap()
+                .to_owned();
+
+            let (status, headers, body) = read_response(&app, get_request(&uri, Some(&etag))).await;
+            assert_eq!(status, StatusCode::NOT_MODIFIED, "{uri} 应支持 304");
+            assert_eq!(
+                headers
+                    .get(header::CACHE_CONTROL)
+                    .and_then(|value| value.to_str().ok()),
+                Some("no-cache"),
+                "{uri} 的 304 仍要保留 no-cache"
+            );
+            assert_eq!(
+                headers
+                    .get(header::ETAG)
+                    .and_then(|value| value.to_str().ok()),
+                Some(etag.as_str()),
+                "{uri} 的 304 仍要保留同一个 ETag"
+            );
+            assert!(body.is_empty(), "{uri} 的 304 不能带 body");
+        }
+
+        // 受保护接口（即使未登录）仍不能被浏览器缓存。
+        let (status, headers, _) = read_response(&app, get_request("/api/v1/settings", None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store"),
+            "带认证的 /api/ 必须保持 no-store"
+        );
+    }
+
     #[tokio::test]
     async fn static_index_gets_security_headers_but_not_no_store() {
         let dir = TempDir::new();
@@ -1016,6 +1125,64 @@ mod tests {
         let (status, _, body) = read_response(&app, get_request("/dashboard", None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, b"<html>panel</html>");
+    }
+
+    /// 预压缩产物不能被直接下载；不存在的 `/assets/*` 必须 404，不能回落
+    /// index.html。正常 hashed asset 与普通 SPA 路由保持原行为。
+    #[tokio::test]
+    async fn direct_gz_and_missing_assets_are_404_but_spa_routes_still_fallback() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        write_static(
+            dir.path(),
+            "index.html.gz",
+            &gzip_bytes(b"<html>panel</html>"),
+        );
+        let asset = b"console.log('hashed asset')".to_vec();
+        write_static(dir.path(), "assets/index-DiwrgTda.js", &asset);
+        write_static(
+            dir.path(),
+            "assets/index-DiwrgTda.js.gz",
+            &gzip_bytes(&asset),
+        );
+        let app = test_app(dir.path()).await;
+
+        for uri in [
+            "/index.html.gz",
+            "/assets/index-DiwrgTda.js.gz",
+            "/assets/index-DiwrgTda.js%2Egz",
+        ] {
+            let (status, headers, body) =
+                read_response(&app, get_request_with_accept(uri, "gzip", None)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri} 不能直接暴露 .gz");
+            assert!(
+                headers.get(header::CONTENT_ENCODING).is_none(),
+                "{uri} 不能返回压缩文件"
+            );
+            assert!(body.is_empty(), "{uri} 的 404 不应带文件内容");
+        }
+
+        let (status, _, body) =
+            read_response(&app, get_request("/assets/missing-abcdefgh.js", None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "缺失资源不能回落成 200 首页");
+        assert!(
+            !body
+                .windows(b"<html>panel</html>".len())
+                .any(|window| window == b"<html>panel</html>"),
+            "缺失资源不能返回 index.html：{body:?}"
+        );
+
+        let (status, _, body) =
+            read_response(&app, get_request("/assets/index-DiwrgTda.js", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, asset, "正常 hashed asset 不受影响");
+
+        let (status, _, body) = read_response(&app, get_request("/servers", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body, b"<html>panel</html>",
+            "普通 SPA 路由仍回落 index.html"
+        );
     }
 
     /// 资产 ETag 命中返回 304，且保留 immutable 缓存头。

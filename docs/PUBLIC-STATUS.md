@@ -1309,28 +1309,42 @@ immediately.
 
 ### ETag / 304
 
-列表与详情都返回**强 ETag**，并支持 `If-None-Match`：
+列表、详情与资源趋势（metrics）这三个公开只读 GET 都返回
+`Cache-Control: no-cache` 与**强 ETag**，并支持 `If-None-Match`：
 
 - 列表的 ETag 在聚合时对**列表响应的序列化字节**算一次，跟着 30 秒快照一起
   缓存；快照不重建，ETag 就不变。
 - 详情的 ETag 对**最终响应字节**（含每次现算的 `metrics_24h`）计算；请求内容
   未变化时才会命中 304。
-- 命中返回 `304 Not Modified`，**body 为空**；`ETag` 与安全头（`/api/` 的
-  `no-store`）仍保留。限流在路由层、缓存命中判断在 handler 内，304 不会绕过
-  任何一层。
+- metrics 的 ETag 对最终序列化字节计算；它每次现算，但同一时间桶内字节稳定，
+  未变化时同样可以 304。
+- 命中返回 `304 Not Modified`，**body 为空**；`ETag` 与 `Cache-Control: no-cache`
+  仍保留。浏览器因此会在下次请求带 `If-None-Match` 重新验证，而不是每次重传
+  JSON。限流在路由层、缓存命中判断在 handler 内，304 不会绕过任何一层。
+- 只有这三个成功的公开只读响应使用 `no-cache`；公开接口的错误响应（404 / 429 /
+  503）以及其它带认证或副作用的 `/api/` 响应仍是 `no-store`，浏览器不会缓存
+  错误或私密数据。
 - ETag 用 FNV-1a 64 位 + 长度生成，跨进程稳定；主控重启不会让客户端缓存
   全部失效。
 
-English: both the list and the detail return a **strong ETag** and honour
+English: the list, detail and resource-trend (`metrics`) public read-only GET
+endpoints all return `Cache-Control: no-cache` plus a **strong ETag** and honour
 `If-None-Match`. The list ETag is computed once over the serialized list bytes
 when the snapshot is built and cached with the 30-second snapshot; it stays
 stable while the snapshot is reused. The detail ETag covers the final response
 bytes, including the per-request `metrics_24h`, so a 304 only happens when
-nothing changed. A match returns `304 Not Modified` with an **empty body** while
-keeping `ETag` and the `/api/` `no-store` security header. Rate limiting runs at
-the route layer and the cache lookup inside the handler, so a 304 bypasses
-neither. The hash is FNV-1a 64 plus length, stable across processes, so a master
-restart does not invalidate every client cache.
+nothing changed. The metrics ETag covers the final serialized bytes; metrics is
+recomputed on every request, but its bytes are stable within the same time
+bucket, so an unchanged response can still be a 304. A match returns
+`304 Not Modified` with an **empty body** while keeping `ETag` and
+`Cache-Control: no-cache`, so browsers revalidate with `If-None-Match` instead
+of downloading the JSON again. Only successful responses of these three public
+read-only endpoints use `no-cache`; public error responses (404 / 429 / 503) and
+other `/api/` responses with authentication or side effects stay `no-store`, so
+errors and private data are never cached. Rate limiting runs at the route layer
+and the cache lookup inside the handler, so a 304 bypasses neither. The hash is
+FNV-1a 64 plus length, stable across processes, so a master restart does not
+invalidate every client cache.
 
 ### 限流与单飞 / Rate limiting and single-flight
 

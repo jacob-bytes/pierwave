@@ -59,4 +59,6 @@ test("vite keeps zod in its own on-demand chunk; RHF stays in the lazy admin chu
   assert.doesNotMatch(VITE, /manualChunks[\s\S]{0,400}react-hook-form/);
   // 英文词典仍是懒加载块。
   assert.match(VITE, /return "i18n-en"/);
+  // 中文词典也不随入口加载，与英文一样按需下载。
+  assert.match(VITE, /return "i18n-zh"/);
 });

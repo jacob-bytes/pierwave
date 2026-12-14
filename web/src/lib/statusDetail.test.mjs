@@ -21,7 +21,9 @@ test("the detail page is wired as a public route and reads the detail endpoint",
   assert.match(app, /StatusDetailRouteSkeleton/);
 
   const page = read("../pages/StatusDetail.tsx");
-  assert.match(page, /usePublicStatus\(\)/);
+  // 列表查询必须由 legacy 兜底开关关着，不能像旧实现一样无条件并发拉整份快照。
+  assert.match(page, /usePublicStatus\(\{\s*enabled: legacyFallback \}\)/);
+  assert.doesNotMatch(page, /usePublicStatus\(\)/);
   assert.match(page, /usePublicStatusDetail\(id\)/);
   assert.match(page, /buckets_24h/);
   assert.match(page, /summarizeAvailability/);
@@ -222,7 +224,7 @@ test("P1 geometry: 112px curve with three y ticks, 76/70px rings, 58/42 split", 
   assert.match(page, /sm:flex-row/);
 });
 
-test("the detail endpoint 404 falls back to list data and never errors the page", () => {
+test("the detail endpoint is primary; only a legacy 404 opens the list fallback", () => {
   const page = read("../pages/StatusDetail.tsx");
   const queries = read("./queries.ts");
 
@@ -235,9 +237,16 @@ test("the detail endpoint 404 falls back to list data and never errors the page"
     /detailData\.series_24h \?\? detailData\.server\.series_24h \?\? null/,
   );
   assert.match(page, /: listServer/);
-  // 详情失败只落到 listServer，不能进入页面级错误态。
-  assert.doesNotMatch(page, /detail\.isError/);
-  assert.doesNotMatch(page, /detail\.error/);
+  // 只有旧后端（没有新业务 code 的 404 / 其它不可用错误）才打开列表兜底；
+  // 新后端的 disabled / not_found 不触发整份列表请求。
+  assert.match(page, /shouldLoadLegacyStatusList\(/);
+  assert.match(page, /publicStatusFailureKind\(/);
+  assert.match(page, /detailFailure === "disabled"/);
+  // 页头不再从列表快照取 panel_name：详情可选字段优先，旧后端用 health 兜底。
+  assert.match(page, /useHealth\(\)/);
+  assert.match(page, /detail\.data\?\.panel_name/);
+  assert.doesNotMatch(page, /status\.data\?\.panel_name/);
+  assert.doesNotMatch(page, /status\.data\.generated_at/);
 
   // 查询层：404 不重试、不轮询；正常态仍 20 秒刷新。
   const detailHook = queries.slice(
@@ -248,6 +257,11 @@ test("the detail endpoint 404 falls back to list data and never errors the page"
   assert.match(detailHook, /query\.state\.error\.status === 404/);
   assert.match(detailHook, /return PUBLIC_STATUS_POLL_MS/);
   assert.match(detailHook, /refetchIntervalInBackground:\s*false/);
+  // 列表查询支持 enabled，详情正常时不会发请求。
+  assert.match(
+    queries,
+    /export function usePublicStatus\(options: \{ enabled\?: boolean \} = \{\}\)/,
+  );
 });
 
 test("availability details move into a centred, scrollable dialog", () => {

@@ -130,6 +130,25 @@ marking failure never rolls back or vetoes the committed billing. Multiple
 deltas in one report read `used_bytes` through the transaction connection so a
 later delta sees what an earlier one just wrote.
 
+**回执保留期 / Receipt retention**：`traffic_reports` 只保留 **24 小时**
+（见 [RETENTION.md](RETENTION.md) §2）。正常断线重连或 `TrafficAck` 丢失后的
+重发只要在 24 小时内，仍按 `(server_id, boot_id, seq)` 去重；主控已提交但
+确认丢失、超过 24 小时之后才重连重放同一个 `seq` 时，回执已被清理，这份报告
+可能重复入账一次。从未提交过的报告（包括主控长时间停机后重连的首次发送）
+没有回执，首次处理正常计费，不受保留期影响；Agent 重启不会重发旧 `seq`
+（pending 只在内存，新进程首轮只建基线）。
+
+English: `traffic_reports` receipts are kept for **24 hours** (see
+[RETENTION.md](RETENTION.md) §2). A resend after a normal reconnect or a lost
+`TrafficAck` within 24 hours is still deduplicated by
+`(server_id, boot_id, seq)`; if the master committed the report, the ack was
+lost, and the same `seq` is replayed more than 24 hours later, the receipt has
+been pruned and the report may be billed once more. A report that never
+committed (including the first send after a long master outage) has no receipt
+and is billed once normally, independent of the retention window. An Agent
+restart never resends an old `seq` because pending is memory-only and the new
+process's first sample only establishes the baseline.
+
 节点切片的历史身份：迁移 0075 之前只按 `(server_id, node_tag)` 定位，节点删除后
 同 tag 重建会让旧流量 JOIN 到新节点。`node_id` 记录的是**上报发生时**的节点 id，
 所以升级后删除/重建不会改写历史。升级回填按现有节点匹配；升级前就已被删除重建的

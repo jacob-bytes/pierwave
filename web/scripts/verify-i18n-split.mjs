@@ -6,9 +6,11 @@
 // 覆盖：
 // 1. 中文首访：只请求中文 i18n chunk，不请求 i18n-en；语言切到英文后才请求
 //    i18n-en，且切换后页面文案立即变英文；
-// 2. 英文首访（浏览器语言 en-US）：i18n-en 在首帧前请求；延迟该 chunk 时
-//    #root 为空占位，全程不出现中文（MutationObserver 记录）；
-// 3. 中英首页各一张截图。
+// 2. 英文首访（浏览器语言 en-US）：只请求 i18n-en（不请求 i18n-zh）；延迟
+//    该 chunk 时 #root 为空占位，全程不出现中文（MutationObserver 记录）；
+//    之后切到中文才按需下载 i18n-zh；
+// 3. 公开 /status 页英文首访也只请求 i18n-en，不请求 i18n-zh；
+// 4. 中英首页与公开页英文截图。
 //
 // 环境变量：DIST_DIR / OUT_DIR / PLAYWRIGHT_MODULE / CHROME_PATH / HEADED
 import { execFileSync } from "node:child_process";
@@ -315,6 +317,24 @@ function handleApi(route, { english }) {
   if (pathname === "/api/v1/me/summary") {
     return json(route, { items: [] });
   }
+  if (pathname === "/api/v1/public/status") {
+    return json(route, {
+      panel_name: "PierWave Status",
+      generated_at: NOW,
+      billing_hidden: false,
+      summary: {
+        servers_total: 0,
+        servers_online: 0,
+        nodes_total: 0,
+        traffic_today: 0,
+        traffic_month: 0,
+        master_country_code: "JP",
+      },
+      servers: [],
+      groups: [],
+      series: null,
+    });
+  }
   return json(route, { error: "not found", code: "not_found" }, 404);
 }
 
@@ -343,7 +363,9 @@ function findChunks() {
   const assets = readdirSync(path.join(DIST, "assets"));
   const sizes = {};
   for (const name of assets) {
-    if (!/^i18n.*\.js$/.test(name)) continue;
+    // 只统计语言词典块（i18n-zh-* / i18n-en-*）；i18n-<hash>.js 是
+    // 不含文案的 i18n 运行时代码块，不属于「语言包」。
+    if (!/^i18n-(zh|en)-.*\.js$/.test(name)) continue;
     const file = path.join(DIST, "assets", name);
     sizes[name] = {
       raw: statSync(file).size,
@@ -364,7 +386,21 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
-/** 记录 JS 请求：用于证明「首屏只有当前语言，切换后才拉英文」。 */
+const INDEX_HTML = readFileSync(path.join(DIST, "index.html"), "utf8");
+const CHUNK_NAMES = Object.keys(report.chunks);
+check(
+  "中英词典各自成块（不把中文静态塞进入口）",
+  CHUNK_NAMES.some((name) => /^i18n-zh-/.test(name)) &&
+    CHUNK_NAMES.some((name) => /^i18n-en-/.test(name)),
+  CHUNK_NAMES.join(","),
+);
+check(
+  "index.html 不预加载任何语言 chunk",
+  !/\/assets\/i18n-(zh|en)-[^"]+\.js/.test(INDEX_HTML),
+  (INDEX_HTML.match(/\/assets\/i18n-(zh|en)-[^"]+\.js/g) ?? []).join(","),
+);
+
+/** 记录 JS 请求：用于证明「首屏只有当前语言，切换后才拉另一种语言」。 */
 function trackRequests(page, bucket) {
   page.on("request", (request) => {
     if (request.resourceType() !== "script") return;
@@ -477,9 +513,9 @@ async function switchLocale(page, label) {
   check("中文首访不请求英文 chunk", enRequests.length === 0, JSON.stringify(enRequests));
   check(
     "中文首访只请求一个 i18n chunk（中文）",
-    requests.filter((r) => /\/i18n-(?!en-)[^/]*\.js$/.test(r.url)).length === 1,
+    requests.filter((r) => /\/i18n-zh-/.test(r.url)).length === 1,
     requests
-      .filter((r) => /\/i18n-(?!en-)[^/]*\.js$/.test(r.url))
+      .filter((r) => /\/i18n-zh-/.test(r.url))
       .map((r) => r.url.split("/").pop())
       .join(","),
   );
@@ -601,6 +637,12 @@ async function switchLocale(page, label) {
     enRequests.length === 1,
     JSON.stringify(enRequests.map((r) => r.url.split("/").pop())),
   );
+  const zhRequests = requests.filter((r) => /\/i18n-zh-/.test(r.url));
+  check(
+    "英文首访不请求中文 chunk",
+    zhRequests.length === 0,
+    JSON.stringify(zhRequests.map((r) => r.url.split("/").pop())),
+  );
   const cjkSeen = await page.evaluate(() => window.__cjkSeen ?? []);
   check("英文首访全程无中文闪烁", cjkSeen.length === 0, JSON.stringify(cjkSeen));
   check(
@@ -616,7 +658,75 @@ async function switchLocale(page, label) {
   report.requests.enFirstScreen = requests.map((r) => ({ ...r }));
   await page.screenshot({ path: path.join(OUT, "home-en-first-visit.png") });
   report.screenshots.push("home-en-first-visit.png");
+
+  // 英文首访后再切到中文：中文 chunk 在这一刻才按需下载，不能重新请求英文。
+  const switchToZhAt = Date.now();
+  await switchLocale(page, "简体中文");
+  await page.waitForFunction(
+    () => document.documentElement.lang === "zh-CN",
+    undefined,
+    { timeout: 15_000 },
+  );
+  await page.waitForTimeout(300);
+  const zhAfterSwitch = requests.filter(
+    (r) => /\/i18n-zh-/.test(r.url) && r.at >= switchToZhAt,
+  );
+  check(
+    "英文首访切到中文后才加载中文 chunk",
+    zhAfterSwitch.length === 1,
+    JSON.stringify(zhAfterSwitch.map((r) => r.url.split("/").pop())),
+  );
+  const zhText = await visibleText(page);
+  check(
+    "英文首访切到中文后页面文案变中文",
+    (await page.getByRole("link", { name: "概览" }).count()) > 0 &&
+      zhText.includes("服务器"),
+  );
   check("英文首访无未捕获脚本错误", errors.length === 0, errors.join("\n"));
+  await context.close();
+}
+
+/* ------------------------------------------------------------------ */
+/* 场景 3：公开页英文首访只请求英文词典                                */
+/* ------------------------------------------------------------------ */
+
+{
+  const requests = [];
+  report.requests.publicEnFirstVisit = requests;
+  const { context, page, errors } = await newPage({
+    language: "en-US",
+    storedLocale: null,
+    englishData: true,
+  });
+  trackRequests(page, requests);
+  await page.goto(`${BASE}/status`, { waitUntil: "load" });
+  await page.waitForSelector("header[data-status-header]", {
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(500);
+  const zhRequests = requests.filter((r) => /\/i18n-zh-/.test(r.url));
+  const enRequests = requests.filter((r) => /\/i18n-en-/.test(r.url));
+  check(
+    "公开页英文首访只请求英文 chunk",
+    enRequests.length === 1 && zhRequests.length === 0,
+    JSON.stringify({
+      en: enRequests.map((r) => r.url.split("/").pop()),
+      zh: zhRequests.map((r) => r.url.split("/").pop()),
+    }),
+  );
+  check(
+    "公开页英文首访不请求中文 chunk",
+    zhRequests.length === 0,
+    JSON.stringify(zhRequests.map((r) => r.url.split("/").pop())),
+  );
+  check(
+    "公开页英文首访 html lang = en",
+    (await page.evaluate(() => document.documentElement.lang)) === "en",
+  );
+  report.requests.publicEnFirstScreen = requests.map((r) => ({ ...r }));
+  await page.screenshot({ path: path.join(OUT, "public-en-first-visit.png") });
+  report.screenshots.push("public-en-first-visit.png");
+  check("公开页英文首访无未捕获脚本错误", errors.length === 0, errors.join("\n"));
   await context.close();
 }
 

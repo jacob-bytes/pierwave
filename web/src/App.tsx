@@ -175,7 +175,9 @@ function AuthenticatedApp() {
          * 抛错或登录 chunk 加载失败，没有这层边界就会整页白屏。回首页落在
          * /login，避免未登录用户被「回到概览」带到需要鉴权的路径。
          */
+        /* 路由切换（含从兜底 UI 返回首页）时重置错误状态。 */
         <ErrorBoundary
+          key={pathname}
           homePath="/login"
           homeLabelKey="errorBoundary.backLogin"
           fullPage
@@ -221,7 +223,10 @@ function AuthenticatedApp() {
      * 后台外壳本身是 lazy：它的 chunk（导航、修改密码 / 版本弹窗）加载失败
      * 时也要有兜底与一次性的 chunk 恢复，不能让页面停在 Suspense 骨架或白屏。
      */
+    /* 外层边界同样按路径重挂载：AppShell / 路由 chunk 失败后点「返回首页」
+       切换到其它路径时，上一页的错误状态不能继续保留。 */
     <ErrorBoundary
+      key={pathname}
       homePath={landing}
       homeLabelKey={isAdmin ? "errorBoundary.backHome" : "nav.me"}
       fullPage

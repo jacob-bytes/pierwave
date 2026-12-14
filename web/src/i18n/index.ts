@@ -58,8 +58,8 @@ function applyLocale(locale: Locale): void {
  * 切换语言：写 localStorage、同步 `<html lang>`、通知所有订阅者。
  * 页面标题由 `useDocumentTitle` 在重渲染时更新，这里也主动重放一次。
  *
- * 英文词典是按需下载的：chunk 还没到就先把它拉下来，下载完成后再切语言，
- * 避免切换过程中闪过键名或空白；下载失败则保持当前语言（中文文案完整）。
+ * 两份词典都是按需下载的：目标语言的 chunk 还没到就先把它拉下来，下载
+ * 完成后再切语言，避免切换过程中闪过键名或空白；下载失败则保持当前语言。
  */
 export function setLocale(locale: Locale): void {
   if (!SUPPORTED_LOCALES.includes(locale)) return;
@@ -120,7 +120,7 @@ function interpolate(text: string, values?: InterpolationValues): string {
 }
 
 /**
- * 取嵌套键并做插值。英文词典未加载、或英文缺键时回落到中文，
+ * 取嵌套键并做插值。目标语言未加载、或目标语言缺键时回落到中文，
  * 再回落到键名本身，保证 UI 不会因为漏词直接渲染空字符串。
  */
 function translateFor(

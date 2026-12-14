@@ -242,6 +242,10 @@ function publicStatusBody(server) {
 
 async function handleApi(route) {
   const url = new URL(route.request().url());
+  // 详情页页头用公开 /health 取面板名（不再拉整份状态列表）。
+  if (url.pathname === "/api/v1/health") {
+    return json(route, { status: "ok", version: "0.19.6", panel_name: "PierWave Status" });
+  }
   if (url.pathname === "/api/v1/public/status") {
     return json(route, publicStatusBody(scenario.server));
   }

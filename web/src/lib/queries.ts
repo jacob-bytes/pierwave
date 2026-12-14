@@ -409,7 +409,8 @@ export function useHealth() {
  * `retry: false` 让「开关关闭」的 404 立刻落到「状态页未开放」，
  * 而不是先转一圈重试。
  */
-export function usePublicStatus() {
+export function usePublicStatus(options: { enabled?: boolean } = {}) {
+  const enabled = options.enabled ?? true;
   // 跨轮询的连续失败次数：React Query 的 fetchFailureCount 每次请求都会归零，
   // 自己用成功 / 失败计数维护，成功后清零。
   const failureStreak = useRef<PublicStatusFailureStreak>({
@@ -423,6 +424,9 @@ export function usePublicStatus() {
     // 后端把 billing_hidden 放在顶层，契约也允许每台一份：查询层合并成
     // 页面只读的 per-server 形状，两种后端都能正确显示「未公开」。
     queryFn: async () => withBillingVisibility(await api.publicStatus()),
+    // 公开详情页默认只走单机详情接口；列表快照只在旧后端没有详情接口时
+    // 才作为兜底打开，避免正常详情页为了页头字段拉整份列表。
+    enabled,
     retry: false,
     // 比轮询间隔短：切回页签时 15 秒前的数据已经算旧，不会拿着它当权威值。
     staleTime: 15_000,
@@ -448,7 +452,7 @@ export function usePublicStatus() {
     // 避免以后有人把全局默认改成 true 时悄悄恢复后台轮询。
     refetchIntervalInBackground: false,
   });
-  useRefetchWhenVisible(query.refetch);
+  useRefetchWhenVisible(query.refetch, enabled);
   return query;
 }
 
@@ -505,16 +509,16 @@ export function usePublicStatusDetail(id: string) {
  * 新数据，而不是再等下一个 20 秒。`refetch` 由 observer 提供，引用稳定，
  * 监听只注册一次。
  */
-function useRefetchWhenVisible(refetch: () => unknown) {
+function useRefetchWhenVisible(refetch: () => unknown, enabled = true) {
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!enabled || typeof document === "undefined") return;
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") void refetch();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>
       document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [refetch]);
+  }, [enabled, refetch]);
 }
 
 /**
@@ -3051,7 +3055,11 @@ export function useFulfillOrder() {
     mutationFn: async (id) => (await api.fulfillOrder(id)).order,
     onSuccess: () => {
       invalidateOrderViews(queryClient);
+      // 履约后用户多了一张套餐实例：管理员用户列表 / 用户详情（套餐与流量）
+      // 以及用户自己的 me 查询都要重新取，否则会继续显示旧套餐。
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
       void queryClient.invalidateQueries({ queryKey: ["user"] });
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
       // 开通后用户订阅里的节点范围可能变化。
       invalidateSubscriptionViews(queryClient);
     },

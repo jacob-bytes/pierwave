@@ -391,7 +391,10 @@ reads only the last 7 days / 24 hours and admin metric averages are unaffected.
 `<file>.gz`；请求声明 `Accept-Encoding: gzip` 时 `ServeDir` 直接发送预压缩
 字节，并带 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`。没有 `.gz`
 的资源仍由 `CompressionLayer` 现压，行为不变；SPA fallback 仍落到
-`index.html`。构建脚本不修改 `web/` 业务代码，也不改 `dist/` 里的原文件。
+`index.html`。预压缩产物**只用于协商**：直接访问 `/index.html.gz`、
+`/assets/*.gz`（含百分号编码）一律 404；`/assets/*` 是真实资源路径，缺文件
+返回 404 而不是回落首页，SPA fallback 只对非资源路径生效。构建脚本不修改
+`web/` 业务代码，也不改 `dist/` 里的原文件。
 
 **启动一致性检查**：流量日汇总的 `ensure_backfilled` 要全表求和，随历史
 线性变慢（200 台约 0.9s）。它现在由 `startup::spawn_traffic_rollup_check`
@@ -409,6 +412,10 @@ client accepts gzip, with `Content-Encoding: gzip` and
 `Vary: Accept-Encoding`. Assets without a `.gz` still fall back to on-the-fly
 `CompressionLayer`; SPA fallback still resolves to `index.html`, and the build
 script touches neither `web/` application code nor the original `dist/` files.
+Precompressed files are **negotiation-only**: direct requests to
+`/index.html.gz` or `/assets/*.gz` (including percent-encoded forms) return 404;
+`/assets/*` is a real asset namespace, so a missing file returns 404 instead of
+falling back to the index, and SPA fallback applies only to non-asset paths.
 The traffic-rollup consistency check (`ensure_backfilled`, a full-table sum that
 grows with history — about 0.9 s at 200 servers) now runs in a background task
 spawned by `startup::spawn_traffic_rollup_check`; `axum::serve` no longer waits

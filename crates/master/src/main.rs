@@ -350,6 +350,9 @@ async fn main() -> anyhow::Result<()> {
     // 容量保留期清理：索引就绪后先跑一轮，之后每日一轮；撞到 5s / 100 块
     // 预算时 5s 后续跑，不会一次占住写锁 43s。
     let _retention = scheduler::spawn_retention_cleanup(state.clone(), index_ready_rx);
+    // WAL 被动 checkpoint：每 5 分钟一次，低写入时也及时把已提交页写回主库；
+    // 失败只 warn，不改变 synchronous=NORMAL 的断电持久性窗口。
+    let _wal_checkpoint = scheduler::spawn_wal_checkpoint(state.clone());
     let app = app::router(state);
     // 开启 ConnectInfo，登录限流在拿不到 X-Forwarded-For 时回落到真实对端 IP。
     axum::serve(

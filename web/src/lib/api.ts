@@ -697,6 +697,15 @@ export interface PublicStatusDetail {
   server: PublicStatusServer;
   series_24h?: PublicStatusSeries | null;
   metrics_24h?: PublicMetrics24h | null;
+  /**
+   * 页头字段的可选扩展：新后端若在详情里一并返回面板名 / 生成时间，
+   * 详情页优先使用，避免额外请求。旧后端缺失时页面用 `/api/v1/health`
+   * 与本机最近成功响应时间兜底。
+   */
+  panel_name?: string;
+  generated_at?: number;
+  /** 顶层费用可见性；旧后端只在列表里返回，详情页按需合并到 server。 */
+  billing_hidden?: boolean;
 }
 
 /**

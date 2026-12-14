@@ -806,7 +806,8 @@ pub async fn metrics(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<PublicMetricsQuery>,
-) -> AppResult<Json<PublicMetrics>> {
+    headers: HeaderMap,
+) -> AppResult<Response> {
     let settings = state.settings.get_or_load(&state.db).await;
     if settings.public_status_enabled == 0 {
         return Err(disabled_error());
@@ -828,9 +829,14 @@ pub async fn metrics(
     }
 
     let range = parse_public_metric_range(query.range.as_deref())?;
-    Ok(Json(
-        build_public_metrics(&state, &id, range, settings.public_server_conn_process).await?,
-    ))
+    let metrics =
+        build_public_metrics(&state, &id, range, settings.public_server_conn_process).await?;
+    // 指标每次现算，但同一时间桶内字节稳定：同样用强 ETag + If-None-Match
+    // 支持 304，让浏览器在 Cache-Control: no-cache 下只做校验、不重传整份 JSON。
+    let bytes = serde_json::to_vec(&metrics)
+        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
+    let etag = crate::etag::strong_etag(&bytes);
+    Ok(crate::etag::json_with_etag(&headers, bytes, &etag))
 }
 
 /// 主控国家代码在公开页的取值：**只有**开关打开且确实有有效国家才返回。
@@ -5815,7 +5821,7 @@ mod tests {
     }
 
     /// 列表：同一快照内 ETag 稳定；`If-None-Match` 命中返回 304 空 body，
-    /// 且仍保留 `/api/` 的 no-store 与限流（限流在路由层，不会被 304 绕过）。
+    /// 且仍保留公开只读接口的 no-cache 与限流（限流在路由层，不会被 304 绕过）。
     #[tokio::test]
     async fn public_status_list_has_stable_strong_etag_and_304() {
         let (app, state) = setup().await;
@@ -5845,8 +5851,8 @@ mod tests {
             headers
                 .get(axum::http::header::CACHE_CONTROL)
                 .and_then(|value| value.to_str().ok()),
-            Some("no-store"),
-            "304 仍然走 API 的 no-store 安全头"
+            Some("no-cache"),
+            "304 仍保留可重新验证的 no-cache"
         );
     }
 
@@ -5901,6 +5907,32 @@ mod tests {
             first_etag,
             "同一详情（默认 metrics 关闭）的 ETag 必须稳定"
         );
+
+        let (status, headers, body) =
+            get_with_headers(&app, &uri, &[("if-none-match", first_etag.as_str())]).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED);
+        assert_eq!(etag(&headers), first_etag);
+        assert!(body.is_empty(), "304 不能带 body：{body:?}");
+    }
+
+    /// 资源趋势同样有强 ETag / 304：每次现算，但同一时间桶内字节稳定。
+    #[tokio::test]
+    async fn public_status_metrics_has_stable_strong_etag_and_304() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(&state.db.pool, "public_server_metrics", "1")
+            .await
+            .unwrap();
+        let uri = format!("/api/v1/public/status/{id}/metrics?range=1h");
+
+        let (status, headers, body) = get_with_headers(&app, &uri, &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        let first_etag = etag(&headers);
+        assert!(!body.is_empty());
+
+        let (status, headers, _) = get_with_headers(&app, &uri, &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(etag(&headers), first_etag, "同一时间桶内 ETag 必须稳定");
 
         let (status, headers, body) =
             get_with_headers(&app, &uri, &[("if-none-match", first_etag.as_str())]).await;

@@ -32,8 +32,10 @@ export default defineConfig({
         // 拖进一个公开页会 preload 的块。
         manualChunks: (id) => {
           if (id.includes("node_modules/zod")) return "zod";
-          // 英文词典只在英文首访 / 切换语言时才 import()，固定块名方便
-          // 下载缓存与验收脚本按块监控；中文仍随入口静态加载。
+          // 中英词典都只在当前语言首访 / 切换语言时才 import()：不把任何
+          // 一份塞进入口或 modulepreload；固定块名方便下载缓存与验收脚本
+          // 按块监控（`index.html` 里不应出现 /assets/i18n-(zh|en)-*）。
+          if (id.includes("/src/i18n/zh-CN.ts")) return "i18n-zh";
           if (id.includes("/src/i18n/en.ts")) return "i18n-en";
           return undefined;
         },

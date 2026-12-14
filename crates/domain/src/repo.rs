@@ -49,6 +49,86 @@ impl WriteTx {
     }
 }
 
+/// 数据库维护：WAL checkpoint。
+pub mod maintenance {
+    use super::*;
+
+    /// 一次 `PRAGMA wal_checkpoint(PASSIVE)` 的返回值。
+    ///
+    /// `busy` 非零表示有连接占着旧 WAL 页，checkpoint 没有完整完成；这不是
+    /// 错误，下一轮再试。`log` / `checkpointed` 是 WAL 帧数与已回写帧数；内存
+    /// 库或非 WAL 模式下 SQLite 返回 `-1`，原样保留便于测试与日志。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct WalCheckpoint {
+        pub busy: i64,
+        pub log: i64,
+        pub checkpointed: i64,
+    }
+
+    /// 被动 checkpoint：把当前可回写的 WAL 页写回主库，不阻塞其它连接，也
+    /// 不截断 WAL 文件。
+    ///
+    /// 调度器每 5 分钟调用一次，避免 `synchronous=NORMAL` 下已提交页因低写入
+    /// 或读者占用而长期留在 WAL。它不改变断电时的持久性窗口：最近一次
+    /// checkpoint 之后提交的事务在断电时仍可能丢失，详见 `docs/RETENTION.md`。
+    pub async fn wal_checkpoint_passive(pool: &SqlitePool) -> anyhow::Result<WalCheckpoint> {
+        let (busy, log, checkpointed): (i64, i64, i64) =
+            sqlx::query_as("PRAGMA wal_checkpoint(PASSIVE)")
+                .fetch_one(pool)
+                .await?;
+        Ok(WalCheckpoint {
+            busy,
+            log,
+            checkpointed,
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        struct TempDir(std::path::PathBuf);
+
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        /// 文件库写完但未触发自动 checkpoint 时，被动 checkpoint 要把 WAL
+        /// 里已提交的页写回主库；内存库调用也不能报错。
+        #[tokio::test]
+        async fn passive_checkpoint_flushes_committed_wal_pages() {
+            let dir = std::env::temp_dir()
+                .join(format!("pierwave-wal-checkpoint-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let dir = TempDir(dir);
+            let path = dir.0.join("pierwave.db");
+            let url = format!("sqlite://{}?mode=rwc", path.display());
+            let db = crate::Db::connect(&url).await.unwrap();
+            db.migrate().await.unwrap();
+            // 先清掉迁移写下的 WAL，确保后面的断言只看到本轮写入。
+            wal_checkpoint_passive(&db.pool).await.unwrap();
+
+            super::super::settings::set(&db.pool, "wal_probe", &"x".repeat(4_096))
+                .await
+                .unwrap();
+            let report = wal_checkpoint_passive(&db.pool).await.unwrap();
+            assert_eq!(report.busy, 0, "没有并发读者时应能完成：{report:?}");
+            assert!(report.log > 0, "写入后 WAL 里应有待回写的帧：{report:?}");
+            assert!(
+                report.checkpointed > 0,
+                "被动 checkpoint 必须真的回写已提交页：{report:?}"
+            );
+
+            let memory = crate::Db::connect("sqlite::memory:").await.unwrap();
+            memory.migrate().await.unwrap();
+            let memory_report = wal_checkpoint_passive(&memory.pool).await.unwrap();
+            assert_eq!(memory_report.busy, 0, "内存库也要能安全调用");
+        }
+    }
+}
+
 /// 键值配置：订阅凭据派生的 master secret 等。
 pub mod settings {
     use super::*;
@@ -126,8 +206,10 @@ pub mod settings {
 
 /// 容量保留期清理：过期的上报回执、审计日志与日账本。
 ///
-/// 保留期按「容量批次」定：`traffic_reports` 只是幂等回执，30 天后没有任何
-/// 读路径再用；`audit_log` 保留 180 天供安全审计；`traffic_daily` /
+/// 保留期按「容量批次」定：`traffic_reports` 只是幂等回执，已经没有历史
+/// 查询路径，保留 24 小时即可覆盖正常重连 / 重放；长期离线后重放同一个
+/// 已提交 `seq` 的边界见 `docs/METERING.md`；`audit_log` 保留 180 天供安全
+/// 审计；`traffic_daily` /
 /// `traffic_node_daily` 是计费与历史报表的事实来源，保留 730 天（两年）。
 /// `traffic_daily_rollup` 是它们的派生读模型，同一截止日一起清理，否则原始
 /// 行删掉后汇总会永远留着一条越积越多的零行。
@@ -148,8 +230,13 @@ pub mod retention {
 
     use super::*;
 
-    /// `traffic_reports` 保留天数：只用于上报幂等去重。
-    pub const TRAFFIC_REPORTS_RETENTION_DAYS: i64 = 30;
+    /// `traffic_reports` 保留小时数：只用于上报幂等去重。
+    ///
+    /// Agent 的 pending 报告只存在内存里，正常断线 / 确认丢失会在重连后
+    /// 尽快重发；24 小时覆盖正常重试窗口，避免 30 天的高频写表长期占空间。
+    /// 主控已提交但确认丢失、且超过 24 小时后才重放同一个 `seq` 时，回执
+    /// 已被清理，可能重复入账一次——这是有意的容量 / 长期离线边界权衡。
+    pub const TRAFFIC_REPORTS_RETENTION_HOURS: i64 = 24;
     /// `audit_log` 保留天数。
     pub const AUDIT_LOG_RETENTION_DAYS: i64 = 180;
     /// `traffic_daily` / `traffic_node_daily` 保留天数（两年）。
@@ -202,8 +289,8 @@ pub mod retention {
 
     /// 本轮使用的三个截止点。时间戳列用「早于 `<`」，日账本用「日期早于」。
     ///
-    /// 边界语义：**恰好等于截止点**的行保留。例如 30 天保留期在 `now` 这一刻
-    /// 删 `received_at < now - 30d`，不会把刚满 30 天的那条提前删掉。
+    /// 边界语义：**恰好等于截止点**的行保留。例如 24 小时回执保留期在 `now`
+    /// 这一刻删 `received_at < now - 24h`，不会把刚满 24 小时的那条提前删掉。
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Cutoffs {
         pub traffic_reports_before: i64,
@@ -216,7 +303,7 @@ pub mod retention {
         let current_day = crate::time::business_day(now);
         let first_kept_day = current_day - TRAFFIC_DAILY_RETENTION_DAYS;
         Cutoffs {
-            traffic_reports_before: now - TRAFFIC_REPORTS_RETENTION_DAYS * 86_400,
+            traffic_reports_before: now - TRAFFIC_REPORTS_RETENTION_HOURS * 3_600,
             audit_log_before: now - AUDIT_LOG_RETENTION_DAYS * 86_400,
             daily_before: crate::time::business_date(crate::time::business_day_start(
                 first_kept_day,
@@ -588,7 +675,7 @@ pub mod retention {
         /// 保留期常量是产品承诺，改动必须同时改文档与迁移说明。
         #[test]
         fn retention_constants_are_the_agreed_capacity_policy() {
-            assert_eq!(TRAFFIC_REPORTS_RETENTION_DAYS, 30);
+            assert_eq!(TRAFFIC_REPORTS_RETENTION_HOURS, 24);
             assert_eq!(AUDIT_LOG_RETENTION_DAYS, 180);
             assert_eq!(TRAFFIC_DAILY_RETENTION_DAYS, 730);
             assert_eq!(CHUNK_ROWS, 5_000);

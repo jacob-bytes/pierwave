@@ -19,7 +19,7 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 
 use crate::state::AppState;
 
@@ -62,6 +62,49 @@ fn requested_file(web_dir: &Path, path: &str) -> Option<PathBuf> {
         return None;
     }
     Some(web_dir.join(relative))
+}
+
+/// 只解出路径里的百分号编码，用于和 `ServeDir` 的查找规则保持一致。
+///
+/// 非法编码 / 非 UTF-8 返回 `None`；调用方对 `/assets/` 直接按 404 处理。
+fn percent_decode_path(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let high = (*bytes.get(index + 1)? as char).to_digit(16)?;
+            let low = (*bytes.get(index + 2)? as char).to_digit(16)?;
+            decoded.push((high * 16 + low) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+/// 静态 fallback 不应接手的请求：
+///
+/// * `/api/` 保持原有路由 / 404 语义，不在这里拦截；
+/// * 直接访问构建期预压缩产物 `.gz` 一律 404（预压缩只通过 `Accept-Encoding`
+///   协商，见 [`precompressed_path`]）；`/index.html.gz` 与 `/assets/*.gz`
+///   都不能被当成普通静态文件下载；
+/// * `/assets/*` 是真实资源命名空间，缺文件必须 404，绝不能回落 `index.html`；
+///   其余路径（SPA 路由）继续交给 `ServeFile` 兜底。
+fn blocks_static_fallback(web_dir: &Path, path: &str) -> bool {
+    if path.starts_with("/api/") {
+        return false;
+    }
+    let decoded = percent_decode_path(path).unwrap_or_else(|| path.to_owned());
+    if decoded.ends_with(".gz") {
+        return true;
+    }
+    if decoded != "/assets" && !decoded.starts_with("/assets/") {
+        return false;
+    }
+    requested_file(web_dir, &decoded).is_none_or(|file| !file.is_file())
 }
 
 /// `foo.js` → `foo.js.gz`（不是 `foo.gz`）。
@@ -143,6 +186,12 @@ pub async fn static_cache_headers(
     let path = request.uri().path().to_owned();
     let request_headers = request.headers().clone();
     let accept_gzip = accepts_gzip(&request_headers);
+
+    if matches!(method, axum::http::Method::GET | axum::http::Method::HEAD)
+        && blocks_static_fallback(&state.web_dir, &path)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
 
     let mut response = next.run(request).await;
 

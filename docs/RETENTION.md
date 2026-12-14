@@ -28,11 +28,19 @@
 回归测试覆盖：文件库占满 8 条连接逐条断言上述 PRAGMA；内存库 `migrate`
 + 读写路径保持可用，`journal_mode` 仍是 `memory`。
 
+调度器另外每 5 分钟执行一次 `PRAGMA wal_checkpoint(PASSIVE)`
+（`scheduler::spawn_wal_checkpoint`）：只把当前可回写的 WAL 页写回主库，
+不阻塞读写、不截断 WAL；失败或遇到读者占用旧页只 `warn`，下一轮重试。
+它补的是 `wal_autocheckpoint` 在低写入 / 读者占用时可能不触发的问题，但
+**不改变 `synchronous=NORMAL` 的持久性语义**：进程崩溃不会丢已提交事务，
+主机断电仍可能丢失最近一次 checkpoint 之后提交的事务，这个断电窗口始终
+存在。需要更强的断电保证只能改 `synchronous=FULL`（代价是每次提交同步落盘）。
+
 ## 2. 保留期与每日清理
 
 | 表 | 保留 | 理由 |
 |---|---:|---|
-| `traffic_reports` | 30 天 | 只用于上报幂等去重，没有历史查询 |
+| `traffic_reports` | 24 小时 | 只用于上报幂等去重，没有历史查询；覆盖正常重连 / 重放 |
 | `audit_log` | 180 天 | 安全审计的常见追溯窗口 |
 | `traffic_daily` | 730 天 | 计费 / 历史报表事实来源 |
 | `traffic_node_daily` | 730 天 | 节点维度历史事实来源 |
@@ -55,6 +63,15 @@
 - 备份体积：导出使用 `VACUUM INTO`，会把空闲页压掉，所以删掉旧行后备份文件
   会变小；**主库文件本身不会自动缩小**（SQLite 不 VACUUM 就不归还磁盘页）。
 
+**回执保留 24 小时的边界**：`(server_id, boot_id, seq)` 仍是唯一幂等键，
+正常断线重连或 `TrafficAck` 丢失后的重发只要在 24 小时内，重复项会被回执
+直接丢弃；Agent 的 pending 报告只在内存里，Agent 重启后新进程首轮只建基线，
+不会重发旧 `seq`。但如果主控已经提交某份报告、`TrafficAck` 丢失，而 Agent
+超过 24 小时之后才重连重放同一个 `seq`，对应回执已被清理，这份报告会再入账
+一次。从未提交过的报告（包括主控长时间停机期间 Agent 离线、重连后的首次发送）
+没有回执，首次处理正常计费，不受保留期影响。这是 24 小时保留期的已知边界，
+详见 [METERING.md](METERING.md) §3。
+
 ## 3. 索引（迁移 0088 / 0089）
 
 `0088_capacity_indexes.sql` 只加三条实际查询用得到的索引：
@@ -63,7 +80,7 @@
    日期窗口读取；主键以 `day` 开头，用户维度只能扫窗口再过滤。
 2. `enforcement_events(user_id, created_at DESC)`：用户自助页事件列表；
    既有 `created_at` 索引只服务管理员全站列表。
-3. `traffic_reports(received_at)`：30 天清理按时间分块定位旧行。
+3. `traffic_reports(received_at)`：24 小时清理按时间分块定位旧行。
 
 审计日志**没有**新增索引：翻页 / 清理已有 `(created_at, id)`（0019），最近
 登录已有 `(actor_id, action, created_at, id)`（0059）；按 action 前缀过滤是
@@ -138,7 +155,7 @@
 ## 6. 仍存的容量风险
 
 - `traffic_reports(received_at)` 是高频写表上的额外索引，写入成本略增；换来
-  30 天清理可预测。若未来上报频率再上一个量级，应改为按 `boot_id`/分区表
+  24 小时清理可预测。若未来上报频率再上一个量级，应改为按 `boot_id`/分区表
   归档，而不是继续加大 chunk。
 - 730 天的日账本 + 派生汇总仍会随时间线性增长；`traffic_daily_rollup` 的触发器
   维护是每行写入的成本，不能靠索引消除。
@@ -214,9 +231,21 @@ one connection.
 Tests fill all 8 pooled connections and assert each PRAGMA, and keep the memory
 `migrate` + read/write path covered (`journal_mode` stays `memory`).
 
+The scheduler also runs `PRAGMA wal_checkpoint(PASSIVE)` every five minutes
+(`scheduler::spawn_wal_checkpoint`): it writes the WAL pages that can be
+backfilled into the main database, does not block readers or writers, and does
+not truncate the WAL. Failures or a reader holding old pages only `warn` and
+retry next round. This covers the case where `wal_autocheckpoint` does not fire
+under low write volume or long-lived readers, but it does **not** change the
+durability semantics of `synchronous=NORMAL`: a process crash does not lose
+committed transactions, while a host power loss can still lose transactions
+committed after the last checkpoint. That power-loss window always exists; a
+stronger guarantee requires `synchronous=FULL` at the cost of syncing every
+commit.
+
 ### 2. Retention
 
-`traffic_reports` 30 days, `audit_log` 180 days, `traffic_daily` and
+`traffic_reports` 24 hours, `audit_log` 180 days, `traffic_daily` and
 `traffic_node_daily` 730 days. The derived `traffic_daily_rollup` uses the same
 730-day cutoff. A row exactly at the cutoff is kept. A daily scheduler task
 runs the cleanup (the first tick is immediate on startup, after migration 0088's
@@ -232,6 +261,19 @@ tables are deleted first, then the rollup; the reverse order would let the raw
 DELETE triggers insert new negative rollup rows forever. Backups use
 `VACUUM INTO`, which compacts free pages, so backup files shrink after pruning;
 the live database file itself does not shrink without VACUUM.
+
+**Boundary of the 24-hour receipt window:** `(server_id, boot_id, seq)` remains
+the idempotency key. Within 24 hours, a resend after a normal disconnect or a
+lost `TrafficAck` is discarded through the receipt, and an Agent pending report
+lives only in memory: after an Agent restart the new process's first sample only
+establishes a baseline and never resends an old `seq`. If the master committed a
+report, the `TrafficAck` was lost, and the Agent reconnects and replays the same
+`seq` more than 24 hours later, the receipt has been pruned and that report is
+billed a second time. A report that was never committed (including an Agent that
+was offline during a long master outage and sends for the first time after
+reconnecting) has no receipt and is billed once normally, independent of the
+retention window. This is the known boundary of the 24-hour window; see
+[METERING.md](METERING.md) §3 for details.
 
 ### 3. Indexes
 
@@ -304,7 +346,7 @@ invalidated on save.
 ### 6. Remaining capacity risks
 
 The `traffic_reports(received_at)` index adds a small write cost to a hot table
-in exchange for predictable 30-day pruning. The 730-day daily ledgers and their
+in exchange for predictable 24-hour pruning. The 730-day daily ledgers and their
 trigger-maintained rollup still grow linearly. The live database file does not
 shrink without VACUUM. Overview resource values in 5-minute buckets are
 weighted bucket averages, not an exact per-sample recomputation (counts,

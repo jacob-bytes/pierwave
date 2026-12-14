@@ -69,10 +69,12 @@ function renderApp(): void {
 }
 
 /**
- * 英文词典是懒加载的：英文浏览器首访时要先把它拉下来再挂载，否则会先闪
- * 一帧中文再整体重排。加载期间只铺一层背景占位，不渲染任何文案，
- * 既不引入新的 loading 样式，也不会出现两种语言互相闪烁。
- * 中文是静态引入的，不走这个分支，首帧与改动前一致。
+ * 两份词典都是懒加载的：首访只拉当前 locale 的 chunk，下载完成后再挂载，
+ * 避免先闪一帧兜底语言再整体重排。加载期间只铺一层背景占位，不渲染任何
+ * 文案，既不引入新的 loading 样式，也不会出现两种语言互相闪烁。
+ *
+ * 当前语言 chunk 失败时退回中文词典（如果英文浏览器首访加载失败）；两份都
+ * 失败也照常挂载，`t()` 会回落到键名而不是把页面留在空白占位上。
  */
 const locale = getLocale();
 if (isDictionaryLoaded(locale)) {
@@ -80,8 +82,11 @@ if (isDictionaryLoaded(locale)) {
 } else {
   container.innerHTML = '<div class="min-h-screen bg-background"></div>';
   void loadDictionary(locale)
-    .catch(() => {
-      // chunk 加载失败就按中文兜底渲染：`t()` 会回落到中文，不会露出键名。
+    .catch(async () => {
+      // 英文首访失败时退回中文；中文也失败时保持当前语言并交给 `t()` 兜底。
+      if (locale !== "zh-CN") {
+        await loadDictionary("zh-CN").catch(() => undefined);
+      }
     })
     .then(renderApp);
 }
