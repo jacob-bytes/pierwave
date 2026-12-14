@@ -229,7 +229,7 @@ export function MyChainEditDialog({
             </div>
             <Switch
               id="my-chain-edit-enabled"
-              className="after:-inset-y-3"
+              className="after:-inset-y-4"
               checked={fields.enabled}
               disabled={update.isPending}
               aria-label={t("common.enabled")}

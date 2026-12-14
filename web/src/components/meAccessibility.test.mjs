@@ -250,11 +250,20 @@ test("status is never colour-only", () => {
   assert.match(status, /<Badge/);
 });
 
-test("390px key controls keep a ≥40px touch target", () => {
+test("390px key controls keep a ≥44px touch target", () => {
   const button = read("components/ui/button.tsx");
-  assert.match(button, /max-sm:min-h-10/);
+  assert.match(button, /max-sm:min-h-11/);
+  assert.match(button, /max-sm:min-w-11/);
+  // 输入框 / 下拉 / 开关也有 44px 的手机最低高度或热区。
+  const input = read("components/ui/input.tsx");
+  assert.match(input, /max-sm:min-h-11/);
+  const select = read("components/ui/select.tsx");
+  assert.match(select, /max-sm:min-h-11/);
+  assert.match(select, /max-sm:min-h-11 cursor-default/);
+  const switchControl = read("components/ui/switch.tsx");
+  assert.match(switchControl, /after:-inset-y-4/);
   const tabs = read("components/me/MeShell.tsx");
-  assert.match(tabs, /min-h-10/);
+  assert.match(tabs, /min-h-11/);
   const subscription = read("pages/me/Subscription.tsx");
   assert.match(subscription, /className="h-10! w-\[132px\] text-xs sm:w-\[150px\]"/);
   assert.match(subscription, /h-8 ps-8 text-xs max-sm:h-10/);
@@ -262,14 +271,23 @@ test("390px key controls keep a ≥40px touch target", () => {
   // 移动端卡片里的复制按钮不再被压到 28px。
   const mobileCard = read("components/common/MobileDataCard.tsx");
   assert.doesNotMatch(mobileCard, /max-sm:min-h-7/);
-  // 开关的 ::after 热区 ≥40px。
+  // 开关的 ::after 热区 ≥44px。
   const forwards = read("components/me/MyForwardsCard.tsx");
   assert.equal(
-    (forwards.match(/after:-inset-x-3\.5 after:-inset-y-3\.5/g) ?? []).length,
+    (forwards.match(/after:-inset-x-3\.5 after:-inset-y-4/g) ?? []).length,
     2,
   );
   const edit = read("components/me/MyChainEditDialog.tsx");
-  assert.match(edit, /after:-inset-y-3/);
+  assert.match(edit, /after:-inset-y-4/);
+  // 设置页 tab 触发器与公共 tabs 也满足 44px。
+  const tabsUi = read("components/ui/tabs.tsx");
+  assert.match(tabsUi, /max-sm:min-w-11/);
+  assert.match(tabsUi, /max-sm:h-12/);
+  // 公共 /status 工具栏的分段控件、分组标签、搜索框与清除图标。
+  const toolbar = read("components/status/Toolbar.tsx");
+  assert.match(toolbar, /max-sm:h-12 shrink-0 items-center/);
+  assert.match(toolbar, /max-sm:h-11 max-sm:min-w-11/);
+  assert.match(toolbar, /max-sm:size-11/);
 });
 
 /* ------------------------------------------------------------------------- */

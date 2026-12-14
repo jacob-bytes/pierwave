@@ -1151,7 +1151,7 @@ export function ResourceTrendCard({
                 data-slot={active ? "resource-range" : "resource-range-chip"}
                 data-active={active ? "true" : undefined}
                 className={cn(
-                  "inline-flex h-7 shrink-0 items-center justify-center rounded-md border-0 px-2.5 text-xs font-normal whitespace-nowrap transition-colors outline-none",
+                  "relative inline-flex h-7 shrink-0 items-center justify-center rounded-md border-0 px-2.5 text-xs font-normal whitespace-nowrap transition-colors outline-none after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']",
                   "focus-visible:ring-2 focus-visible:ring-ring/40",
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   active

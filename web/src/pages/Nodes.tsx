@@ -29,6 +29,7 @@ import {
   NodeTcpingResult,
 } from "@/components/nodes/NodeTcping";
 import { SsMethodBadge } from "@/components/nodes/SsMethodBadge";
+import { ApplyStatusSection } from "@/components/servers/ApplyStatus";
 import { SpeedLimitBadge } from "@/components/SpeedLimitBadge";
 import {
   Alert,
@@ -68,7 +69,10 @@ import {
 import { ApiError, type Node, type NodeTraffic } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
-import { nodeSummary } from "@/lib/protocols";
+import {
+  nodeSummary,
+  realityPrivateKeyIssue,
+} from "@/lib/protocols";
 import { portPairLabel } from "@/lib/publicPort";
 import { isSpeedLimited } from "@/lib/speed";
 import {
@@ -262,6 +266,30 @@ function NodeEnabledSwitch({
   );
 }
 
+/** 节点行常驻的 REALITY 私钥问题徽标；字段缺失 / 解码失败都提示。 */
+function NodeRealityIssueBadge({ node }: { node: Node }) {
+  const issue = realityPrivateKeyIssue(node);
+  if (!issue) return null;
+  const text = t(
+    issue === "missing"
+      ? "nodes.issues.realityPrivateKeyMissing"
+      : "nodes.issues.realityPrivateKeyInvalid",
+  );
+  return (
+    <Badge
+      variant="outline"
+      data-slot="node-reality-issue"
+      data-issue={issue}
+      title={t("nodes.issues.realityPrivateKeyHint")}
+      aria-label={text}
+      className="h-5 shrink-0 gap-1 border-destructive/30 bg-destructive/10 px-1.5 type-micro font-normal text-destructive"
+    >
+      <TriangleAlertIcon className="size-3" aria-hidden="true" />
+      {text}
+    </Badge>
+  );
+}
+
 export default function NodesPage() {
   useI18n();
   const isDesktop = useIsDesktop();
@@ -452,6 +480,7 @@ export default function NodesPage() {
    */
   function renderNodeCard(node: Node) {
     const tcpingState = tcpingStates[node.id] ?? IDLE_TCPING;
+    const realityIssue = realityPrivateKeyIssue(node);
 
     return (
       <MobileDataCard
@@ -471,6 +500,14 @@ export default function NodesPage() {
           </>
         }
         fields={[
+          ...(realityIssue
+            ? [
+                {
+                  label: t("nodes.issues.label"),
+                  value: <NodeRealityIssueBadge node={node} />,
+                },
+              ]
+            : []),
           {
             label: t("nodes.columns.protocol"),
             value: (
@@ -632,6 +669,8 @@ export default function NodesPage() {
           </AlertAction>
         </Alert>
       ) : null}
+
+      {server ? <ApplyStatusSection server={server} /> : null}
 
       <Card className="gap-0 overflow-hidden">
         <CardHeader className="border-b border-border">
@@ -798,6 +837,7 @@ export default function NodesPage() {
                         </div>
                         <SsMethodBadge node={node} />
                         <SpeedLimitBadge kbps={node.bandwidth_kbps} />
+                        <NodeRealityIssueBadge node={node} />
                         <span className="hidden shrink-0 truncate font-mono type-micro text-muted-foreground md:inline">
                           {node.tag}
                         </span>

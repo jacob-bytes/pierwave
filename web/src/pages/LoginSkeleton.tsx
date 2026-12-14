@@ -54,7 +54,7 @@ export function LoginSkeleton({ label }: { label: string }) {
                   </div>
                   <Skeleton className="h-8 w-full rounded-md" />
                 </div>
-                <Skeleton className="h-8 w-full rounded-md max-sm:min-h-10" />
+                <Skeleton className="h-8 w-full rounded-md max-sm:min-h-11" />
               </div>
             </CardContent>
           </Card>

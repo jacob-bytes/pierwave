@@ -82,6 +82,52 @@ export function isValidPublicBaseUrl(raw: string): boolean {
   return normalizePublicBaseUrl(raw) !== null;
 }
 
+/** 从已规范化的对外地址里取出主机名（IPv6 去掉方括号，去掉端口）。 */
+function baseHost(base: string): string | null {
+  const authority = base.startsWith("http://")
+    ? base.slice("http://".length)
+    : base.startsWith("https://")
+      ? base.slice("https://".length)
+      : null;
+  if (authority === null) return null;
+  if (authority.startsWith("[")) {
+    const end = authority.indexOf("]");
+    return end < 0 ? null : authority.slice(1, end);
+  }
+  return authority.split(":")[0] || null;
+}
+
+/**
+ * `http://` 且主机不是回环：与后端 `public_url::is_plaintext_non_loopback`
+ * 同一口径（`localhost` / `127.0.0.1` / `::1`）。这类地址拒绝生成安装脚本，
+ * 也不能输出会必然失败的 curl 命令。
+ */
+export function isPlaintextNonLoopback(base: string): boolean {
+  const normalized = normalizePublicBaseUrl(base);
+  if (!normalized || !normalized.startsWith("http://")) return false;
+  const host = baseHost(normalized);
+  if (host === null) return false;
+  const lower = host.toLowerCase();
+  return lower !== "localhost" && lower !== "127.0.0.1" && lower !== "::1";
+}
+
+/** 当前地址能否生成可执行的 Agent 安装命令（HTTPS 或回环 http）。 */
+export function agentInstallCommandAvailable(base: string): boolean {
+  const normalized = normalizePublicBaseUrl(base);
+  if (!normalized) return false;
+  return !isPlaintextNonLoopback(normalized);
+}
+
+/**
+ * 后端返回的 `install_command` 是否真是可执行的 curl 命令。
+ *
+ * 非回环明文地址时后端会把「无法生成安装命令…」的中英提示塞进同一字段；
+ * 前端必须按提示展示，不能把它放进 `<pre>` 当作命令复制。
+ */
+export function isRunnableInstallCommand(command: string): boolean {
+  return /^curl\s+--proto\s+/.test(command.trim());
+}
+
 /**
  * 与后端 `public_base` 相同的回退顺序：
  * 订阅设置 → Agent 设置（仅订阅）→ 当前访问地址。

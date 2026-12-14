@@ -87,6 +87,21 @@ export function dailyAverage(
 }
 
 /**
+ * 历史日均：窗口最后一天是今天，基线只用今天之前的天。
+ *
+ * 今日用量增长会把包含今天的均值一起抬高，`today / average` 因此在
+ * 流量集中到今天时接近窗口天数（7 天窗口会显示「约 7 倍」）。这里只取
+ * 历史天，窗口只有今天（或没有序列）时返回 `null`，由调用方隐藏基线；
+ * 历史天里缺失日补的 0 仍然计入分母，与 `dailyAverage` 同一口径。
+ */
+export function priorDaysAverage(
+  days: readonly DailyTraffic[] | null | undefined,
+): number | null {
+  if (!days || days.length < 2) return null;
+  return dailyAverage(days.slice(0, -1));
+}
+
+/**
  * 剩余流量环的进度比例（0..1）。
  *
  * - 有限额度：按 `剩余 / 额度` 计算并夹到 0..1；剩余缺失时按 0 处理，

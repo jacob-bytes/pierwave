@@ -268,6 +268,35 @@ export function isValidRealityPrivateKey(raw: string): boolean {
   }
 }
 
+export type RealityPrivateKeyIssue = "missing" | "invalid";
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * 节点 REALITY 私钥的问题：`missing`（空 / 缺失）或 `invalid`（解码失败）。
+ *
+ * 只检查 `security = reality` 的节点；`streamSettings` 与历史写法 `stream`
+ * 都兼容。私钥无效的节点会在后端 apply 时被跳过、订阅里也没有可用公钥，
+ * 节点行用它常驻提示，而不是只靠一次 toast。
+ */
+export function realityPrivateKeyIssue(node: {
+  security?: string | null;
+  config?: unknown;
+}): RealityPrivateKeyIssue | null {
+  if (node.security !== "reality") return null;
+  const config = asRecord(node.config);
+  const stream =
+    asRecord(config?.streamSettings) ?? asRecord(config?.stream);
+  const reality = asRecord(stream?.realitySettings);
+  const key = reality?.privateKey;
+  if (typeof key !== "string" || key.trim() === "") return "missing";
+  return isValidRealityPrivateKey(key) ? null : "invalid";
+}
+
 const TRANSPORT_SETTINGS: Partial<
   Record<NodeTransport, readonly [string, Record<string, unknown>]>
 > = {

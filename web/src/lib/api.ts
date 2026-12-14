@@ -3138,6 +3138,11 @@ export interface MeNode {
   address: string;
   /** 连接端口；0 / 非法 = 无法给出可连接端点。 */
   port: number;
+  /**
+   * 节点最后配置更新时间；旧后端不返回。用于推导订阅内容更新时间，
+   * 不是连接时间 / 最后在线时间。
+   */
+  updated_at?: number | null;
 }
 
 /**
@@ -3196,6 +3201,11 @@ export interface MeSubscription {
   url: string;
   /** 订阅短码最后一次重置的 Unix 秒。 */
   updated_at: number;
+  /**
+   * 订阅内容（节点集合 / 输出配置）最后一次变化的 Unix 秒。
+   * 后端尚未返回时前端退回 `updated_at`，并在文案上标明是「链接」时间。
+   */
+  content_updated_at?: number | null;
 }
 
 /**

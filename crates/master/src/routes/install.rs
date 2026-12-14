@@ -189,62 +189,122 @@ fn render_script(base: &str, token: &str) -> String {
     let curl_flags = super::public_url::curl_proto_flags(base);
     format!(
         r#"#!/bin/sh
-# pierwave-agent 一键安装（由主控生成，token 只对一台服务器有效）
+# pierwave-agent 一键安装 / 升级 / 卸载（由主控生成，token 只对一台服务器有效）
 set -eu
 
 TOKEN={token}
 MASTER_URL={master_url}
 INSTALL_BASE={install_base}
 
+ACTION=install
+if [ "$#" -gt 0 ]; then
+  ACTION="$1"
+fi
+
+case "$ACTION" in
+  install|upgrade|uninstall) ;;
+  -h|--help)
+    echo "用法 / Usage: curl .../api/agent/install.sh?token=... | sudo sh -s -- [install|upgrade|uninstall]"
+    exit 0
+    ;;
+  *)
+    echo "未知子命令：$ACTION（支持 install / upgrade / uninstall）" >&2
+    echo "Unknown subcommand: $ACTION (supported: install, upgrade, uninstall)" >&2
+    exit 1
+    ;;
+esac
+
 if [ "$(id -u)" != "0" ]; then
   echo "请用 root 运行：curl ... | sudo bash" >&2
   exit 1
 fi
 
-case "$(uname -m)" in
-  x86_64|amd64)  TARGET='x86_64-unknown-linux-musl' ;;
-  aarch64|arm64) TARGET='aarch64-unknown-linux-musl' ;;
-  *) echo "不支持的架构：$(uname -m)" >&2; exit 1 ;;
-esac
-
-echo "==> 下载并校验 pierwave-agent ($TARGET)"
-# 主控返回前已完成 Ed25519 验签与 SHA256 校验；验签/哈希失败会直接报错，
-# 不会降级成明文下载。二进制先落临时文件，校验成功后才安装到 PATH。
-TMP_BIN="$(mktemp)"
-trap 'rm -f "$TMP_BIN"' EXIT
-
-if ! curl {curl_flags} -fsSL --retry 3 --connect-timeout 15 \
-  -H "Authorization: Bearer $TOKEN" \
-  "$INSTALL_BASE/$TARGET" \
-  -o "$TMP_BIN"; then
-  echo "Agent 安装包下载或验签失败；主控必须提供签名资产（二进制 + SHA256SUMS-<target> + .sig），不会回退到明文下载。" >&2
-  echo "Agent download/signature verification failed; the master must serve signed assets, and there is no plaintext fallback." >&2
-  exit 1
+CONFIG=/etc/pierwave-agent/config.toml
+UPGRADE_CURL_FLAGS=""
+if [ "$ACTION" = "upgrade" ] || [ "$ACTION" = "uninstall" ]; then
+  if [ ! -r "$CONFIG" ]; then
+    echo "找不到 $CONFIG：请在已安装 Agent 的主机运行，或用面板的安装命令重新安装。" >&2
+    echo "Config not found: run this on a host with the Agent installed, or reinstall from the panel." >&2
+    exit 1
+  fi
+  # 升级 / 卸载以本机配置为准，不依赖面板命令里写死的地址；
+  # 面板静态命令只负责用同一份配置里的 token 取到脚本。
+  CONFIG_TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$CONFIG" | head -1)
+  CONFIG_MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$CONFIG" | head -1)
+  if [ -z "$CONFIG_TOKEN" ] || [ -z "$CONFIG_MASTER" ]; then
+    echo "无法从 $CONFIG 读取 token 或 master_url，拒绝继续。" >&2
+    echo "Could not read token or master_url from $CONFIG; refusing to continue." >&2
+    exit 1
+  fi
+  TOKEN="$CONFIG_TOKEN"
+  MASTER_URL="$CONFIG_MASTER"
+  MASTER_URL=$(printf '%s' "$MASTER_URL" | sed 's#/*$##')
+  INSTALL_BASE="$MASTER_URL/api/agent/install"
+  case "$MASTER_URL" in
+    https://*) UPGRADE_CURL_FLAGS="--proto =https --tlsv1.2" ;;
+    *) UPGRADE_CURL_FLAGS="--proto =http" ;;
+  esac
 fi
 
-if [ ! -s "$TMP_BIN" ]; then
-  echo "下载的 Agent 二进制为空，安装中止" >&2
-  exit 1
+TARGET=""
+if [ "$ACTION" != "uninstall" ]; then
+  case "$(uname -m)" in
+    x86_64|amd64)  TARGET='x86_64-unknown-linux-musl' ;;
+    aarch64|arm64) TARGET='aarch64-unknown-linux-musl' ;;
+    *) echo "不支持的架构：$(uname -m)" >&2; exit 1 ;;
+  esac
+  # Xray 由外部安装；Agent 默认执行 xray run -test -config 与 systemctl restart xray。
+  if ! command -v xray >/dev/null 2>&1 && [ ! -x /usr/local/bin/xray ]; then
+    echo "警告：PATH 中没有 xray。Agent 需要 Xray-core 与默认名为 xray 的服务（systemctl restart xray）。" >&2
+    echo "Warning: xray not found in PATH. The Agent expects Xray-core and a running xray service (default: systemctl restart xray)." >&2
+    echo "geoip.dat / geosite.dat 已不需要：PierWave 生成的配置使用显式 CIDR。" >&2
+    echo "geoip.dat / geosite.dat are not required: PierWave generates explicit CIDR rules." >&2
+  fi
 fi
 
-install -d -m 0755 /usr/local/bin
-install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
-rm -f "$TMP_BIN"
-trap - EXIT
+case "$ACTION" in
+  install)
+    echo "==> 下载并校验 pierwave-agent ($TARGET)"
+    # 主控返回前已完成 Ed25519 验签与 SHA256 校验；验签/哈希失败会直接报错，
+    # 不会降级成明文下载。二进制先落临时文件，校验成功后才安装到 PATH。
+    TMP_BIN="$(mktemp)"
+    trap 'rm -f "$TMP_BIN"' EXIT
 
-echo "==> 写入配置"
-install -d -m 0755 /etc/pierwave-agent
-cat > /etc/pierwave-agent/config.toml <<CONF
+    if ! curl {curl_flags} -fsSL --retry 3 --connect-timeout 15 \
+      -H "Authorization: Bearer $TOKEN" \
+      "$INSTALL_BASE/$TARGET" \
+      -o "$TMP_BIN"; then
+      echo "Agent 安装包下载或验签失败；主控必须提供签名资产（二进制 + SHA256SUMS-<target> + .sig），不会回退到明文下载。" >&2
+      echo "Agent download/signature verification failed; the master must serve signed assets, and there is no plaintext fallback." >&2
+      exit 1
+    fi
+
+    if [ ! -s "$TMP_BIN" ]; then
+      echo "下载的 Agent 二进制为空，安装中止" >&2
+      exit 1
+    fi
+
+    install -d -m 0755 /usr/local/bin
+    install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
+    rm -f "$TMP_BIN"
+    trap - EXIT
+
+    echo "==> 写入配置"
+    install -d -m 0755 /etc/pierwave-agent
+    cat > /etc/pierwave-agent/config.toml <<CONF
 mode = "remote"
 master_url = "$MASTER_URL"
 token = "$TOKEN"
 connection_mode = "websocket"
 xray_mode = "external"
 CONF
-chmod 0600 /etc/pierwave-agent/config.toml
+    chmod 0600 /etc/pierwave-agent/config.toml
 
-echo "==> 安装 systemd 单元"
-cat > /etc/systemd/system/pierwave-agent.service <<'UNIT'
+    echo "==> 安装 systemd 单元"
+    cat > /etc/systemd/system/pierwave-agent.service <<'UNIT'
+# Xray is external: install Xray-core and keep a service named xray running
+# (Agent defaults: xray run -test -config / systemctl restart xray).
+# geoip.dat / geosite.dat are not required (explicit CIDR rules are generated).
 [Unit]
 Description=pierwave Agent
 After=network-online.target
@@ -260,9 +320,46 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 
-systemctl daemon-reload
-systemctl enable --now pierwave-agent
-echo "==> 完成，查看状态：systemctl status pierwave-agent"
+    systemctl daemon-reload
+    systemctl enable --now pierwave-agent
+    echo "==> 完成，查看状态：systemctl status pierwave-agent"
+    ;;
+  upgrade)
+    echo "==> 升级 pierwave-agent ($TARGET)"
+    TMP_BIN="$(mktemp)"
+    trap 'rm -f "$TMP_BIN"' EXIT
+    if ! curl $UPGRADE_CURL_FLAGS -fsSL --retry 3 --connect-timeout 15 \
+      -H "Authorization: Bearer $TOKEN" \
+      "$INSTALL_BASE/$TARGET" \
+      -o "$TMP_BIN"; then
+      echo "Agent 升级包下载或验签失败；未替换现有二进制。" >&2
+      echo "Agent upgrade download/signature verification failed; the existing binary was not replaced." >&2
+      exit 1
+    fi
+    if [ ! -s "$TMP_BIN" ]; then
+      echo "下载的 Agent 二进制为空，升级中止。" >&2
+      echo "Downloaded Agent binary is empty; upgrade aborted." >&2
+      exit 1
+    fi
+    install -d -m 0755 /usr/local/bin
+    install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
+    rm -f "$TMP_BIN"
+    trap - EXIT
+    systemctl restart pierwave-agent
+    echo "==> 升级完成，查看状态：systemctl status pierwave-agent"
+    ;;
+  uninstall)
+    echo "==> 卸载 pierwave-agent"
+    systemctl disable --now pierwave-agent >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/pierwave-agent.service
+    systemctl daemon-reload
+    rm -f /usr/local/bin/pierwave-agent
+    rm -f "$CONFIG"
+    rmdir /etc/pierwave-agent 2>/dev/null || true
+    echo "==> 已卸载 pierwave-agent（Xray 与 /var/lib/pierwave-agent 保留）"
+    echo "==> Removed pierwave-agent (Xray and /var/lib/pierwave-agent are kept)"
+    ;;
+esac
 "#
     )
 }
@@ -1084,6 +1181,62 @@ mod tests {
         assert!(
             !script.contains("MASTER_URL='http://panel.example.com/';id;#"),
             "不能残留可注入的原始单引号：\n{script}"
+        );
+    }
+
+    #[test]
+    fn render_script_supports_upgrade_and_uninstall_from_local_config() {
+        let script = render_script("https://panel.example.com", "tok");
+        assert!(script.contains("ACTION=install"), "{script}");
+        assert!(script.contains("install|upgrade|uninstall"), "{script}");
+        assert!(
+            script.contains("CONFIG=/etc/pierwave-agent/config.toml"),
+            "{script}"
+        );
+        assert!(
+            script.contains("CONFIG_TOKEN=$(sed -n") && script.contains("CONFIG_MASTER=$(sed -n"),
+            "升级 / 卸载必须从本机配置读取 token 与 master_url：\n{script}"
+        );
+        assert!(
+            script.contains("TOKEN=\"$CONFIG_TOKEN\"")
+                && script.contains("MASTER_URL=\"$CONFIG_MASTER\""),
+            "本机配置必须覆盖生成脚本里的静态地址：\n{script}"
+        );
+        assert!(script.contains("upgrade)"), "{script}");
+        assert!(script.contains("uninstall)"), "{script}");
+        assert!(
+            script.contains("systemctl restart pierwave-agent"),
+            "{script}"
+        );
+        assert!(
+            script.contains("systemctl disable --now pierwave-agent"),
+            "{script}"
+        );
+        assert!(
+            script.contains("rm -f \"$CONFIG\""),
+            "卸载必须移除本机配合：\n{script}"
+        );
+        assert!(
+            script.contains("xray not found in PATH") && script.contains("geoip.dat / geosite.dat"),
+            "安装 / 升级必须提示 Xray 依赖且说明不再需要 geoip：\n{script}"
+        );
+
+        // 生成结果必须是可执行的 POSIX shell；任何模板缩进 / heredoc 错误都会在这里暴露。
+        let path = std::env::temp_dir().join(format!(
+            "pierwave-install-script-{}.sh",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&path, &script).unwrap();
+        let output = std::process::Command::new("sh")
+            .arg("-n")
+            .arg(&path)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            output.status.success(),
+            "generated install script is not valid sh: {}",
+            String::from_utf8_lossy(&output.stderr)
         );
     }
 

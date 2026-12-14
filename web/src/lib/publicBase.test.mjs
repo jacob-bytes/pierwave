@@ -3,13 +3,63 @@ import test from "node:test";
 import {
   EXAMPLE_PLACEHOLDER_BASE,
   MAX_PUBLIC_BASE_URL_CHARS,
+  agentInstallCommandAvailable,
   agentInstallPreview,
   exampleUrls,
+  isPlaintextNonLoopback,
+  isRunnableInstallCommand,
   isValidPublicBaseUrl,
   normalizePublicBaseUrl,
   resolvePublicBase,
   subscriptionPreview,
 } from "./publicBase.ts";
+
+test("plaintext non-loopback bases mirror the backend install-script gate", () => {
+  for (const base of [
+    "http://panel.example.com",
+    "http://10.0.0.5:8787",
+    "http://1.2.3.4",
+    "http://[2001:db8::1]:8787",
+  ]) {
+    assert.equal(isPlaintextNonLoopback(base), true, base);
+    assert.equal(agentInstallCommandAvailable(base), false, base);
+  }
+  for (const base of [
+    "https://panel.example.com",
+    "https://10.0.0.5:8787",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787",
+    "http://[::1]:8787",
+  ]) {
+    assert.equal(isPlaintextNonLoopback(base), false, base);
+    assert.equal(agentInstallCommandAvailable(base), true, base);
+  }
+  // 空值 / 非法值不能拼出安装命令。
+  assert.equal(agentInstallCommandAvailable(""), false);
+  assert.equal(agentInstallCommandAvailable("not-a-url"), false);
+});
+
+test("backend HTTP notices are not treated as runnable commands", () => {
+  assert.equal(
+    isRunnableInstallCommand(
+      "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=t | sudo bash",
+    ),
+    true,
+  );
+  assert.equal(
+    isRunnableInstallCommand(
+      "curl --proto '=http' -fsSL http://127.0.0.1:8787/api/agent/install.sh?token=t | sudo bash",
+    ),
+    true,
+  );
+  assert.equal(
+    isRunnableInstallCommand(
+      "无法生成安装命令：当前对外地址 http://panel.example.com 不是 HTTPS（回环地址除外）。 / Install command unavailable: …",
+    ),
+    false,
+  );
+  assert.equal(isRunnableInstallCommand(""), false);
+});
 
 test("empty value means no override", () => {
   assert.equal(normalizePublicBaseUrl(""), "");

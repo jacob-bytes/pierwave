@@ -174,7 +174,7 @@ export function ApplyStatusBadge({
           aria-label={t("servers.apply.aria", { label })}
           className={cn(
             badgeVariants({ variant: "outline" }),
-            "h-5 cursor-pointer gap-1 px-1.5 type-micro font-normal",
+            "relative h-5 cursor-pointer gap-1 px-1.5 type-micro font-normal after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']",
             TONE_CLASS[summary.status],
             className,
           )}

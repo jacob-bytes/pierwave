@@ -8,6 +8,7 @@ import {
   daysTone,
   hasTrafficSamples,
   planResetDay,
+  priorDaysAverage,
   proportionalHeight,
   remainingPercent,
   remainingRatio,
@@ -114,6 +115,64 @@ test("dailyAverage skips corrupted entries instead of blanking the metric", () =
   );
   assert.equal(dailyAverage([{ weighted: Number.POSITIVE_INFINITY }]), null);
   assert.equal(dailyAverage([{ weighted: Number.NEGATIVE_INFINITY }]), null);
+});
+
+test("priorDaysAverage excludes today so a spike does not produce a 7x ratio", () => {
+  const GB = 1024 ** 3;
+  // 7 天窗口：前 6 天每天 1 GB，今天 7 GB。包含今天时均值约 1.86 GB，
+  // today / average 约 3.8 倍；排除今天的基线是 1 GB，倍数才是 7。
+  const days = [
+    ...Array.from({ length: 6 }, () => ({ weighted: 1 * GB })),
+    { weighted: 7 * GB },
+  ];
+  assert.equal(priorDaysAverage(days), 1 * GB);
+  assert.equal(todayOverAverage(7 * GB, priorDaysAverage(days)), 7);
+  // 旧的错误基线（含今天）确定性地偏高。
+  assert.notEqual(dailyAverage(days), 1 * GB);
+});
+
+test("priorDaysAverage keeps zero-filled history and needs a prior day", () => {
+  // 历史天里缺失日补的 0 仍计入分母：5 天 0 + 1 天 6 GB => 1 GB。
+  assert.equal(
+    priorDaysAverage([
+      { weighted: 0 },
+      { weighted: 0 },
+      { weighted: 0 },
+      { weighted: 0 },
+      { weighted: 0 },
+      { weighted: 6 },
+      { weighted: 99 },
+    ]),
+    1,
+  );
+  // 历史上没有任何流量时均值为 0，今天的倍数没有可比基线。
+  assert.equal(
+    todayOverAverage(
+      7,
+      priorDaysAverage([
+        { weighted: 0 },
+        { weighted: 0 },
+        { weighted: 0 },
+        { weighted: 7 },
+      ]),
+    ),
+    null,
+  );
+  // 只有今天（或空序列）时没有历史基线。
+  assert.equal(priorDaysAverage([{ weighted: 7 }]), null);
+  assert.equal(priorDaysAverage([]), null);
+  assert.equal(priorDaysAverage(null), null);
+  assert.equal(priorDaysAverage(undefined), null);
+  // 历史天里的脏数据同样跳过，其余历史天照常给值。
+  assert.equal(
+    priorDaysAverage([
+      { weighted: 100 },
+      { weighted: Number.NaN },
+      { weighted: 300 },
+      { weighted: 999 },
+    ]),
+    200,
+  );
 });
 
 // ---------------------------------------------------------------------------

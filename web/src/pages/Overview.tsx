@@ -33,6 +33,7 @@ import {
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import {
+  agentInstallCommandAvailable,
   agentInstallPreview,
   EXAMPLE_PLACEHOLDER_BASE,
   resolvePublicBase,
@@ -303,6 +304,7 @@ function OnboardingGuide() {
       : window.location.origin,
   );
   const installUrl = agentInstallPreview(publicBase);
+  const installAvailable = agentInstallCommandAvailable(publicBase);
 
   return (
     <section
@@ -313,6 +315,25 @@ function OnboardingGuide() {
       <h2 id="overview-onboarding-title" className="text-sm font-medium">
         {t("overview.onboarding.title")}
       </h2>
+      <div
+        data-slot="overview-onboarding-prereqs"
+        className="rounded-lg bg-muted/40 px-3 py-2.5 text-xs"
+      >
+        <p className="font-medium">
+          {t("overview.onboarding.prereqs.title")}
+        </p>
+        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 leading-relaxed text-muted-foreground">
+          <li data-slot="overview-onboarding-prereq">
+            {t("overview.onboarding.prereqs.https")}
+          </li>
+          <li data-slot="overview-onboarding-prereq">
+            {t("overview.onboarding.prereqs.xray")}
+          </li>
+          <li data-slot="overview-onboarding-prereq">
+            {t("overview.onboarding.prereqs.agentPackage")}
+          </li>
+        </ul>
+      </div>
       <ol className="grid min-w-0 gap-3 md:grid-cols-3">
         <OnboardingStepCard
           index={1}
@@ -338,23 +359,41 @@ function OnboardingGuide() {
           <p className="text-[13px] leading-relaxed text-muted-foreground">
             {t("overview.onboarding.install.desc")}
           </p>
-          <div
-            data-slot="overview-onboarding-install"
-            className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-muted/40 p-2"
-          >
-            <code
-              data-slot="overview-onboarding-install-url"
-              className="min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground"
-              title={installUrl}
+          {installAvailable ? (
+            <div
+              data-slot="overview-onboarding-install"
+              className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-muted/40 p-2"
             >
-              {installUrl}
-            </code>
-            <CopyButton
-              value={installUrl}
-              label={t("overview.onboarding.install.copyLabel")}
-              className="shrink-0"
-            />
-          </div>
+              <code
+                data-slot="overview-onboarding-install-url"
+                className="min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground"
+                title={installUrl}
+              >
+                {installUrl}
+              </code>
+              <CopyButton
+                value={installUrl}
+                label={t("overview.onboarding.install.copyLabel")}
+                className="shrink-0"
+              />
+            </div>
+          ) : (
+            <div
+              data-slot="overview-onboarding-install-unavailable"
+              role="status"
+              className="flex min-w-0 items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-2 text-xs leading-relaxed text-warning"
+            >
+              <TriangleAlertIcon
+                className="mt-0.5 icon-sm shrink-0"
+                aria-hidden="true"
+              />
+              <p className="min-w-0 break-words">
+                {t("overview.onboarding.install.unavailable", {
+                  base: publicBase,
+                })}
+              </p>
+            </div>
+          )}
           <p
             data-slot="overview-onboarding-token-note"
             className="text-xs leading-relaxed text-muted-foreground"

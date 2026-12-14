@@ -132,7 +132,7 @@ test("focus ring stays an opaque 2px outline using the dedicated token", () => {
 test("forward switches expand their hit area and the format select is 40px", () => {
   const forwards = read("components/me/MyForwardsCard.tsx");
   assert.equal(
-    (forwards.match(/after:-inset-x-3\.5 after:-inset-y-3\.5/g) ?? []).length,
+    (forwards.match(/after:-inset-x-3\.5 after:-inset-y-4/g) ?? []).length,
     2,
   );
   const subscription = read("pages/me/Subscription.tsx");

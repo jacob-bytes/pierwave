@@ -75,8 +75,8 @@ function MeTabs() {
               to={section.path}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                // 390 触控：40px 高（py-2.5 + 14px 行高），键盘焦点环可见。
-                "relative flex min-h-10 shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm transition-colors duration-150",
+                // 触控：44px 高，键盘焦点环可见。
+                "relative flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm transition-colors duration-150",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 isActive
                   ? "font-medium text-primary"

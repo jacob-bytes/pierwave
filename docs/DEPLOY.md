@@ -20,6 +20,10 @@ docker compose up -d
   `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g) docker compose up -d`，
   `prepare-data` 会按同一组变量 chown，**不需要**手动处理目录。
 - **Agent 不进容器**：它需要操作宿主机的 xray 进程与 systemd。
+- **Agent 分发**：镜像不内置 Agent 安装包；systemd 安装器会自动下载到
+  `/opt/pierwave/agent-dist`。Docker 部署需要自己把含 `pierwave-agent-<target>`、
+  `SHA256SUMS-<target>` 与 `.sig` 的目录挂进容器并把 `PIERWAVE_AGENT_DIST` 指过去，
+  否则面板纳管会返回 `502 install.dist_unavailable`。
 
 ### 反代与 HTTPS / Reverse proxy and HTTPS
 
@@ -134,6 +138,10 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > `PIERWAVE_TRUSTED_PROXIES` (for example `172.16.0.0/12`) to trust the forwarded
 > client address. That list replaces the loopback default; a same-host systemd
 > deployment needs no extra setting.
+> The image does not bundle an Agent distribution. The systemd installer downloads one to
+> `/opt/pierwave/agent-dist`; a Docker deployment must mount a directory containing
+> `pierwave-agent-<target>`, `SHA256SUMS-<target>` and its `.sig` and set
+> `PIERWAVE_AGENT_DIST` to it, or panel enrollment returns `502 install.dist_unavailable`.
 
 ## systemd（生产推荐）
 
@@ -143,6 +151,79 @@ sudo scripts/install.sh status
 sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
+
+`install` 下载并验签主控二进制、前端包 `pierwave-web-<tag>.tar.gz` 与 Agent 分发目录后安装：
+
+| 路径 | 内容 |
+|---|---|
+| `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
+| `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
+| `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
+| `/var/lib/pierwave` | 数据目录（保留，除非 `uninstall --purge`） |
+
+systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
+`Environment=PIERWAVE_WEB_DIR=/opt/pierwave/web/dist` 与
+`Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`。
+
+**健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
+`<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
+非 0 退出并提示如何补装前端。`upgrade` 健康检查失败时会回滚二进制、前端、Agent 分发目录
+与 unit。
+
+**前端包与离线 / 旧安装兼容：**
+
+- 官方发布包含前端包，并把它写进每个 `SHA256SUMS-<target>`（与二进制共用同一份 `.sig`）；
+- 全新安装找不到前端包会直接失败，不会装出空白面板；
+- 离线镜像：把主控二进制、前端包、清单与 `.sig` 放在同一目录，设置
+  `PIERWAVE_RELEASE_BASE=file:///path/to/mirror`；也可以把官方前端包下载到本机后用
+  `--web-archive /path/to/pierwave-web-<tag>.tar.gz` 或 `PIERWAVE_WEB_ARCHIVE=...` 指定，
+  它仍会按签名清单校验；
+- 旧发布没有前端包或下载不可用时保留已有 `/opt/pierwave/web/dist/index.html` 并警告；
+  全新安装没有可保留的前端仍会失败。
+
+**Agent 分发目录（面板纳管的前提）：** `install` 默认从
+[pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) 的 latest 下载
+x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.sig`，验签后放进
+`/opt/pierwave/agent-dist`。版本用 `PIERWAVE_AGENT_VERSION` 或 `install --agent-version <tag>`
+固定；离线镜像用 `PIERWAVE_AGENT_RELEASE_BASE=file:///path/to/agent-mirror`（按
+`{base}/{tag}/{file}` 摆放）与 `PIERWAVE_AGENT_LATEST_URL=file:///path/to/latest.json`。下载失败或版本
+无法确定时只警告、主控面板仍可用，但会明确说明面板纳管会返回
+`502 install.dist_unavailable`（签名资产不完整时 `502 install.signature_missing`），并给出
+重跑 / 镜像 / 指定版本的修复方式；不会静默成功。部分架构失败时保留该架构已有文件。
+
+**Xray：** 每台运行 Agent 的主机需要 **Xray-core**（PATH 中的 `xray`）与默认名为 `xray`
+的服务；Agent 默认执行 `xray run -test -config` 与 `systemctl restart xray`。生成的配置不使用
+`geoip:` / `geosite:`，因此不需要 `geoip.dat` / `geosite.dat`。`install.sh` 在启动主控前检查
+本机 `xray`：存在则记录，缺失则强提示但不阻断仅装主控；`install --with-xray` 会下载官方
+Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建
+`xray.service` 或 xray 配置文件）。
+
+**升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
+健康检查失败全部回滚。`uninstall` 移除二进制、配置、unit、前端与 Agent 分发目录，保留数据
+目录除非加 `--purge`；`--with-xray` 安装的 xray 不会被卸载。
+
+> **English.** `install` downloads and verifies the master binary, the
+> `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
+> `/opt/pierwave/web/dist` and `/opt/pierwave/agent-dist`. The systemd unit sets
+> `WorkingDirectory=/opt/pierwave`, `PIERWAVE_WEB_DIR` and `PIERWAVE_AGENT_DIST`. The health check
+> requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`; a missing or
+> blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
+> when the web bundle is missing; an existing frontend is kept when an older release has no web
+> bundle. Offline mirrors can use `PIERWAVE_RELEASE_BASE=file:///...` or
+> `--web-archive`/`PIERWAVE_WEB_ARCHIVE` (still verified against the signed manifest). The Agent
+> distribution defaults to the latest `pierwave-agent` release for both architectures and is
+> signature-verified; `PIERWAVE_AGENT_VERSION` / `--agent-version` pin the tag. Download failures
+> only warn (the panel stays usable) but state explicitly that panel enrollment will return
+> `502 install.dist_unavailable` / `502 install.signature_missing` and how to fix it. For an
+> offline mirror set `PIERWAVE_AGENT_RELEASE_BASE=file:///path/to/agent-mirror` and
+> `PIERWAVE_AGENT_LATEST_URL=file:///path/to/latest.json`. Every Agent host needs Xray-core and
+> a running `xray` service; `geoip.dat` / `geosite.dat` are not needed.
+> `install.sh` checks the local `xray` before starting (strong warning, not blocking for a
+> master-only host) and `--with-xray` downloads the official binary, verifies the published
+> `.dgst` SHA2-256 and installs it without creating a service or config. `upgrade` replaces and
+> rolls back binary, frontend, Agent distribution and unit together; `uninstall` removes them but
+> keeps the data directory unless `--purge`, and leaves an xray binary installed by
+> `--with-xray` in place.
 
 ## 从源码构建
 
@@ -156,6 +237,8 @@ Linux 发布产物用 musl 静态链接；`aarch64` 需要 `cross`（见 `.githu
 ## 发布签名
 
 产物附带 `SHA256SUMS-<target>` 与 `.sig`；公钥编译期内置，安装脚本与 Agent 都会验签。
+签名清单同时覆盖主控二进制与 `pierwave-web-<tag>.tar.gz` 前端包；安装器还会用同一公钥校验
+下载下来的 Agent 分发目录（`SHA256SUMS-<target>` + `.sig`）。
 Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强制验签 + 校验 sha256，
 缺少签名资产或校验失败时直接拒绝，不会回退到明文下载。
 私钥只存在于仓库 Secret `PIERWAVE_RELEASE_SIGNING_KEY`，轮换步骤见 [RELEASE.md](RELEASE.md)。
@@ -169,7 +252,9 @@ Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强�
 `PIERWAVE_TEST_OPENSSL` 注入），生产路径没有关闭验签的开关。
 
 > **English.** Release artifacts ship with `SHA256SUMS-<target>` and `.sig`; the public key is
-> compiled into the binaries. The agent install-only endpoint
+> compiled into the binaries. The signed manifest covers both the master binary and the
+> `pierwave-web-<tag>.tar.gz` frontend bundle, and the installer verifies the downloaded Agent
+> distribution with the same key. The agent install-only endpoint
 > `/api/agent/install/{target}` verifies the signed manifest and the binary checksum before
 > returning any bytes, and fails closed when signed assets are missing or invalid.
 > The master self-installer (`scripts/install.sh install` / `upgrade`) now fails closed too:
@@ -197,12 +282,12 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_LOG` | release `info`；debug `info,pierwave_master=debug,tower_http=debug` | 日志过滤器（`tracing::EnvFilter` 语法）。覆盖 `RUST_LOG`；空值按未设置处理 / Log filter (`tracing::EnvFilter` syntax). Takes precedence over `RUST_LOG`; blank values are treated as unset |
 | `PIERWAVE_TRUSTED_PROXIES` | 回环 | 逗号分隔的 IP/CIDR（IPv4/IPv6），只有这些反代地址转发的 `X-Forwarded-For` 会被采信；未设置或解析失败时只信回环并打一条 warn（Docker 默认网桥下需显式设置，否则访客共享限流桶）。**设置后替换默认值**，本机反代要显式写 `127.0.0.1` / `::1` / Comma-separated IPs/CIDRs (IPv4/IPv6) whose forwarded `X-Forwarded-For` is trusted; defaults to loopback only, and invalid/unset values fall back to loopback with a warning. The explicit list **replaces** the default, so include `127.0.0.1` / `::1` if a local proxy is used. In the default Docker bridge topology every visitor shares the bridge IP, so set it explicitly |
 | `PIERWAVE_DB` | `sqlite://data/pierwave.db?mode=rwc` | 数据库 |
-| `PIERWAVE_WEB_DIR` | `web/dist` | 前端产物（`make web-build` 生成） |
+| `PIERWAVE_WEB_DIR` | `web/dist` | 前端产物（`make web-build` 生成）；systemd 安装器写入 `/opt/pierwave/web/dist` / frontend directory; the systemd installer sets `/opt/pierwave/web/dist` |
 | `PIERWAVE_SECRET_KEY` | 未设置 | 备份/设置加密的主密钥，base64 的 32 字节；未设置时自动生成 `data/secret.key`（0600）。**必须备份**，丢失后已加密的备份与设置无法解密 / master key for backup and secret encryption; auto-generated as `data/secret.key` when unset. Back it up: losing it makes encrypted data unrecoverable |
 | `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，至少 8 个字符；太短会启动失败且不创建数据库，密码会打印在日志里 / used only when the database is first created; minimum 8 characters, a shorter value aborts startup before the database is created; a generated password is printed to the log |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
-| `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回 / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes |
+| `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
 | `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` | `99` | 链可用率告警阈值（百分比 0–100）/ Chain availability alert threshold (percent, 0–100) |
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
@@ -322,6 +407,30 @@ curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/instal
 装 systemd 单元并启动。下载请求需要该服务器的 token：脚本用
 `Authorization: Bearer <token>`（手工调试也可用 `?token=`）。
 
+生成脚本支持 `install`（默认）、`upgrade` 与 `uninstall`。升级/卸载优先从
+`/etc/pierwave-agent/config.toml` 读取 `master_url` 与 `token`，不依赖面板命令里写死的地址；
+配置文件缺失会明确失败。`upgrade` 只替换 `/usr/local/bin/pierwave-agent` 并重启
+`pierwave-agent.service`；`uninstall` 停用并移除 unit、二进制与配置，保留 Xray 与
+`/var/lib/pierwave-agent`。
+
+**目标主机需要 Xray-core。** Agent 默认执行 `xray run -test -config` 与
+`systemctl restart xray`，因此请先把 Xray-core 安装到 PATH 并让 `xray` 服务运行起来；
+缺少 `xray` 时安装/升级脚本会打印明确警告。PierWave 生成的配置使用显式 CIDR，
+**不需要** `geoip.dat` / `geosite.dat`。`scripts/install.sh --with-xray` 只在主控同机安装
+官方二进制，不创建 xray 配置或 service。
+
+> **English.** The generated script accepts `install` (default), `upgrade` and `uninstall`.
+> Upgrade/uninstall prefer `master_url` and `token` from `/etc/pierwave-agent/config.toml`
+> instead of the address baked into the panel command; a missing config fails clearly.
+> `upgrade` replaces only `/usr/local/bin/pierwave-agent` and restarts the service;
+> `uninstall` disables and removes the unit, binary and config, keeping Xray and
+> `/var/lib/pierwave-agent`. Every Agent host needs Xray-core: the Agent defaults to
+> `xray run -test -config` and `systemctl restart xray`, so install Xray-core on PATH and
+> keep an `xray` service running; install/upgrade warns when `xray` is missing. `geoip.dat`
+> / `geosite.dat` are not required (explicit CIDR rules are generated). `scripts/install.sh
+> --with-xray` only installs the official binary on the master host and does not create an
+> xray config or service.
+
 **安装包必须先验签。** 主控在返回二进制之前会：
 
 1. 读取 `PIERWAVE_AGENT_DIST` 下的 `SHA256SUMS-<target>` 与 `SHA256SUMS-<target>.sig`；
@@ -348,8 +457,9 @@ curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/instal
 会让 root 通过明文下载并执行远端内容。只有 `127.0.0.1` / `::1` / `localhost`
 的 `http://` 回环地址允许用于本地开发；生产环境请把「Agent 纳管地址」配成
 `https://`，或让反向代理透传 `X-Forwarded-Proto: https`。面板生成的安装 /
-升级 / 卸载命令也会用 `--proto '=https' --tlsv1.2` 锁定协议，误配的明文公网
-地址会直接失败，而不是静默降级。
+升级 / 卸载命令使用本机配置里的 `master_url`：`https://` 时用
+`--proto '=https' --tlsv1.2` 锁定协议；误配的明文公网地址会被安装脚本端点拒绝，
+不会静默降级。
 
 Agent 自 0.19.x 起在独立仓库发布，主控默认从
 [jacob-bytes/pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) 回源；
@@ -395,7 +505,9 @@ cp target/x86_64-unknown-linux-musl/release/pierwave-agent \
 > unchanged for old install scripts and existing flows. Plaintext `http://` installs are
 > refused with `400 install.https_required` unless the host is loopback
 > (`127.0.0.1`, `::1`, `localhost`); configure an `https://` agent base URL or forward
-> `X-Forwarded-Proto: https` in production.
+> `X-Forwarded-Proto: https` in production. Install commands lock the protocol derived from
+> the panel base (`--proto '=https' --tlsv1.2`); the upgrade/uninstall commands choose their
+> protocol flags from the Agent's local `master_url`.
 
 ### 旧主控的兜底 / Older masters
 
@@ -474,28 +586,25 @@ Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根�
 安全态；需要在面板重新取安装命令（或更新 token）后重启 Agent。审计动作是
 `server.token_rotated`，只记服务器信息，不记明文 token。
 
-服务器 JSON 还有一组不依赖 token 的常驻命令：
+服务器 JSON 还有一组常驻命令：`install`（只在创建 / 重置响应里出现，一次性）、
+`upgrade`、`uninstall`、`stop`、`restart`。`upgrade` / `uninstall` 从 Agent 本机
+`/etc/pierwave-agent/config.toml` 读取 `master_url` 与 `token` 后取脚本，面板不保存也不回显
+明文 token，也不依赖当前面板 base：
 
-```json
-"commands": {
-  "install": null,
-  "upgrade": "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade",
-  "uninstall": "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall",
-  "stop": "systemctl stop pierwave-agent",
-  "restart": "systemctl restart pierwave-agent"
-}
+```sh
+TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" | sh -s -- upgrade
 ```
 
-`install` 只在创建 / 重置响应里出现（一次性），其余四条随时可取。
-`upgrade` / `uninstall` 的参数名与 `scripts/install.sh` 一致；`stop` / `restart`
-操作 Agent 的 systemd 单元。
+`uninstall` 使用同一条命令、最后一个参数换成 `uninstall`。生成脚本自身也接受
+`install|upgrade|uninstall`，升级/卸载优先使用本机配置；配置缺失会明确报错。`stop` / `restart`
+操作 Agent 的 systemd 单元。`scripts/install.sh`（主控自身的安装器）与 Agent 脚本的子命令名一致。
 
 对外地址（`agent_base_url` 或请求头推导）是非回环的 `http://` 时，安装脚本端点会
 拒绝生成脚本，因此创建 / 重置响应里的 `install_command` 不再输出必然失败的
 `curl --proto '=https' … http://…`，而是一条中英双语提示：把「Agent 纳管地址」
 配置成 `https://`，或让反向代理透传 `X-Forwarded-Proto: https`。此时
-`commands.install` 是同一提示，依赖该 base 的 `commands.upgrade` / `commands.uninstall`
-为 `null`（`stop` / `restart` 不受影响）；管理员仍可在概览页复制带 `<token>`
+`commands.install` 是同一提示；`commands.upgrade` / `commands.uninstall` 仍可用（它们读取
+Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响；管理员仍可在概览页复制带 `<token>`
 占位符的安装模板，手动替换 token 后使用。回环 `http://`（本地开发）与 HTTPS
 继续生成正常命令。
 
@@ -507,15 +616,18 @@ Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根�
 > Agent. The audit action is `server.token_rotated`; plaintext tokens are never written to the
 > audit log. The server JSON exposes a token-independent `commands` object: `install` is only
 > present in create/rotate responses, while `upgrade`, `uninstall`, `stop`, and `restart` can
-> be fetched at any time.
+> be fetched at any time. The `upgrade` / `uninstall` commands read `token` and `master_url`
+> from `/etc/pierwave-agent/config.toml` on the Agent host, so the panel neither stores nor
+> echoes the plaintext token for them; the generated Agent script itself also prefers that
+> local config and rejects a missing config with a clear error.
 >
 > When the public base (`agent_base_url` or the request headers) is a non-loopback `http://`
 > URL, the install-script endpoint refuses to render a script. Create/rotate responses
 > therefore stop emitting the inevitably failing `curl --proto '=https' … http://…` command:
 > `install_command` becomes a bilingual notice asking the administrator to configure an
 > `https://` agent base URL or forward `X-Forwarded-Proto: https`, `commands.install` carries
-> the same notice, and the base-dependent `commands.upgrade` / `commands.uninstall` are
-> `null` (`stop` / `restart` are unchanged). The install template with a `<token>`
+> the same notice; `commands.upgrade` / `commands.uninstall` stay available because they read
+> the Agent's local config instead of this base (`stop` / `restart` are unchanged). The install template with a `<token>`
 > placeholder remains available on the overview page for manual copying. Loopback `http://`
 > (local development) and HTTPS keep generating the normal commands.
 

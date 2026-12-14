@@ -1,0 +1,462 @@
+{
+  "base": "http://127.0.0.1:53210",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-14T15:33:01.965Z",
+  "screenshots": [
+    {
+      "label": "onboarding-https-1440",
+      "file": "web/screenshots/first-run-fixes/onboarding-https-1440.png"
+    },
+    {
+      "label": "onboarding-https-390",
+      "file": "web/screenshots/first-run-fixes/onboarding-https-390.png"
+    },
+    {
+      "label": "onboarding-http-1440",
+      "file": "web/screenshots/first-run-fixes/onboarding-http-1440.png"
+    },
+    {
+      "label": "onboarding-http-390",
+      "file": "web/screenshots/first-run-fixes/onboarding-http-390.png"
+    },
+    {
+      "label": "servers-apply-failed-1440",
+      "file": "web/screenshots/first-run-fixes/servers-apply-failed-1440.png"
+    },
+    {
+      "label": "servers-apply-failed-390",
+      "file": "web/screenshots/first-run-fixes/servers-apply-failed-390.png"
+    },
+    {
+      "label": "nodes-apply-reality-1440",
+      "file": "web/screenshots/first-run-fixes/nodes-apply-reality-1440.png"
+    },
+    {
+      "label": "nodes-apply-reality-390",
+      "file": "web/screenshots/first-run-fixes/nodes-apply-reality-390.png"
+    },
+    {
+      "label": "me-today-usage-history",
+      "file": "web/screenshots/first-run-fixes/me-today-usage-history.png"
+    },
+    {
+      "label": "me-today-usage-today-only",
+      "file": "web/screenshots/first-run-fixes/me-today-usage-today-only.png"
+    },
+    {
+      "label": "me-subscription-updated",
+      "file": "web/screenshots/first-run-fixes/me-subscription-updated.png"
+    },
+    {
+      "label": "status-empty-1440",
+      "file": "web/screenshots/first-run-fixes/status-empty-1440.png"
+    },
+    {
+      "label": "status-empty-390",
+      "file": "web/screenshots/first-run-fixes/status-empty-390.png"
+    },
+    {
+      "label": "me-subscription-390",
+      "file": "web/screenshots/first-run-fixes/me-subscription-390.png"
+    },
+    {
+      "label": "login-390",
+      "file": "web/screenshots/first-run-fixes/login-390.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "onboarding-https-1440: three prerequisites",
+      "ok": true,
+      "detail": "[\"主控对外地址需要 HTTPS（回环地址除外）\",\"节点需要已安装 Xray\",\"主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）\"]"
+    },
+    {
+      "name": "onboarding-https-1440: HTTPS base shows install command",
+      "ok": true,
+      "detail": "{\"prereqs\":[\"主控对外地址需要 HTTPS（回环地址除外）\",\"节点需要已安装 Xray\",\"主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）\"],\"installUrl\":\"https://panel.example.com/api/agent/install.sh?token=<token>\",\"unavailable\":false,\"tokenNote\":\"token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。\"}"
+    },
+    {
+      "name": "onboarding-https-1440: token note says long-lived until reset",
+      "ok": true,
+      "detail": "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。"
+    },
+    {
+      "name": "onboarding-https-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "onboarding-https-390: three prerequisites",
+      "ok": true,
+      "detail": "[\"主控对外地址需要 HTTPS（回环地址除外）\",\"节点需要已安装 Xray\",\"主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）\"]"
+    },
+    {
+      "name": "onboarding-https-390: HTTPS base shows install command",
+      "ok": true,
+      "detail": "{\"prereqs\":[\"主控对外地址需要 HTTPS（回环地址除外）\",\"节点需要已安装 Xray\",\"主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）\"],\"installUrl\":\"https://panel.example.com/api/agent/install.sh?token=<token>\",\"unavailable\":false,\"tokenNote\":\"token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。\"}"
+    },
+    {
+      "name": "onboarding-https-390: token note says long-lived until reset",
+      "ok": true,
+      "detail": "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。"
+    },
+    {
+      "name": "onboarding-https-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "onboarding-https-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "onboarding-http-1440: no broken install command is rendered",
+      "ok": true,
+      "detail": "{\"installUrl\":null,\"unavailableText\":\"当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。\",\"hasCopy\":false}"
+    },
+    {
+      "name": "onboarding-http-1440: HTTP base shows HTTPS hint",
+      "ok": true,
+      "detail": "当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。"
+    },
+    {
+      "name": "onboarding-http-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "onboarding-http-390: no broken install command is rendered",
+      "ok": true,
+      "detail": "{\"installUrl\":null,\"unavailableText\":\"当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。\",\"hasCopy\":false}"
+    },
+    {
+      "name": "onboarding-http-390: HTTP base shows HTTPS hint",
+      "ok": true,
+      "detail": "当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。"
+    },
+    {
+      "name": "onboarding-http-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "servers-apply-failed-1440: failed and partial rows keep apply badges",
+      "ok": true,
+      "detail": "{\"failedBadge\":\"应用失败\",\"partialBadge\":\"部分应用（1/3）\",\"okBadge\":null,\"failedStatus\":\"failed\",\"failedAria\":\"应用结果：应用失败\"}"
+    },
+    {
+      "name": "servers-apply-failed-1440: failed badge names the failure for assistive tech",
+      "ok": true,
+      "detail": "应用结果：应用失败"
+    },
+    {
+      "name": "servers-apply-failed-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "servers-apply-failed-390: failed and partial rows keep apply badges",
+      "ok": true,
+      "detail": "{\"failedBadge\":\"应用失败\",\"partialBadge\":\"部分应用（1/3）\",\"okBadge\":null,\"failedStatus\":\"failed\",\"failedAria\":\"应用结果：应用失败\"}"
+    },
+    {
+      "name": "servers-apply-failed-390: failed badge names the failure for assistive tech",
+      "ok": true,
+      "detail": "应用结果：应用失败"
+    },
+    {
+      "name": "servers-apply-failed-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "servers-apply-failed-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nodes-apply-reality-1440: server apply failure is visible on the nodes page",
+      "ok": true,
+      "detail": "应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\nline 2: /etc/pierwave/xray/server.key"
+    },
+    {
+      "name": "nodes-apply-reality-1440: invalid / missing REALITY keys are flagged on nodes",
+      "ok": true,
+      "detail": "{\"applyText\":\"应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\\nline 2: /etc/pierwave/xray/server.key\",\"issueCount\":2,\"issueTexts\":[\"缺少 REALITY 私钥\",\"REALITY 私钥无效\"],\"issueTitles\":[\"请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。\",\"请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。\"]}"
+    },
+    {
+      "name": "nodes-apply-reality-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "nodes-apply-reality-390: server apply failure is visible on the nodes page",
+      "ok": true,
+      "detail": "应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\nline 2: /etc/pierwave/xray/server.key"
+    },
+    {
+      "name": "nodes-apply-reality-390: invalid / missing REALITY keys are flagged on nodes",
+      "ok": true,
+      "detail": "{\"applyText\":\"应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\\nline 2: /etc/pierwave/xray/server.key\",\"issueCount\":2,\"issueTexts\":[\"缺少 REALITY 私钥\",\"REALITY 私钥无效\"],\"issueTitles\":[\"请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。\",\"请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。\"]}"
+    },
+    {
+      "name": "nodes-apply-reality-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "nodes-apply-reality-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "me-today-usage-history: daily average excludes today",
+      "ok": true,
+      "detail": "{\"label\":\"日均（不含今日）\",\"value\":\"2GB\",\"foot\":\"7 天共 19 GB\"}"
+    },
+    {
+      "name": "me-today-usage-history: ratio uses the historical baseline",
+      "ok": true,
+      "detail": "{\"label\":\"今日用量\",\"value\":\"7GB\",\"foot\":\"约为日均的 3.5 倍\"}"
+    },
+    {
+      "name": "me-today-usage-today-only: daily average excludes today",
+      "ok": true,
+      "detail": "{\"label\":\"日均（不含今日）\",\"value\":\"0B\",\"foot\":\"7 天共 7 GB\"}"
+    },
+    {
+      "name": "me-today-usage-today-only: no 7x ratio when the historical baseline is zero",
+      "ok": true,
+      "detail": "{\"label\":\"今日用量\",\"value\":\"7GB\",\"foot\":\"\"}"
+    },
+    {
+      "name": "me-subscription-updated: visible update label uses subscription content time",
+      "ok": true,
+      "detail": "{\"text\":\"更新于 1 小时前\",\"source\":\"content\"}"
+    },
+    {
+      "name": "me-subscription-updated-fallback: labels the fallback as link time",
+      "ok": true,
+      "detail": "{\"text\":\"链接更新于 1 天前\",\"source\":\"link\"}"
+    },
+    {
+      "name": "status-empty-1440: empty status does not say the live rates are paused",
+      "ok": true,
+      "detail": "{\"title\":\"实时速率未连接\",\"status\":\"paused\"}"
+    },
+    {
+      "name": "status-empty-390: empty status does not say the live rates are paused",
+      "ok": true,
+      "detail": "{\"title\":\"实时速率未连接\",\"status\":\"paused\"}"
+    },
+    {
+      "name": "status-empty-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "me-subscription-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "me-subscription-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "login-390: mobile controls are >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "login-390: login hint explains no recovery path",
+      "ok": true,
+      "detail": "PierWave\n现在有一把钥匙，就在你面前\n登录 PierWave\n用户名\n*\n密码\n*\n登录\n\n首次启动的管理员密码见服务端日志。忘记后无找回入口：由其他管理员在「用户」页重置；单管理员时改 PIERWAVE_ADMIN_PASSWORD（仅首次建库生效）并重新初始化数据库。\n|\n查看服务状态"
+    }
+  ],
+  "metrics": {
+    "onboarding-https-1440": {
+      "prereqs": [
+        "主控对外地址需要 HTTPS（回环地址除外）",
+        "节点需要已安装 Xray",
+        "主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "unavailable": false,
+      "tokenNote": "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。"
+    },
+    "onboarding-https-1440:overflow": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200
+    },
+    "onboarding-https-390": {
+      "prereqs": [
+        "主控对外地址需要 HTTPS（回环地址除外）",
+        "节点需要已安装 Xray",
+        "主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "unavailable": false,
+      "tokenNote": "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。"
+    },
+    "onboarding-https-390:overflow": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "onboarding-https-390:smallControls": [],
+    "onboarding-http-1440": {
+      "installUrl": null,
+      "unavailableText": "当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。",
+      "hasCopy": false
+    },
+    "onboarding-http-1440:overflow": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200
+    },
+    "onboarding-http-390": {
+      "installUrl": null,
+      "unavailableText": "当前地址 http://panel.example.com 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。",
+      "hasCopy": false
+    },
+    "onboarding-http-390:overflow": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "servers-apply-failed-1440": {
+      "failedBadge": "应用失败",
+      "partialBadge": "部分应用（1/3）",
+      "okBadge": null,
+      "failedStatus": "failed",
+      "failedAria": "应用结果：应用失败"
+    },
+    "servers-apply-failed-1440:overflow": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200
+    },
+    "servers-apply-failed-390": {
+      "failedBadge": "应用失败",
+      "partialBadge": "部分应用（1/3）",
+      "okBadge": null,
+      "failedStatus": "failed",
+      "failedAria": "应用结果：应用失败"
+    },
+    "servers-apply-failed-390:overflow": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "servers-apply-failed-390:smallControls": [],
+    "nodes-apply-reality-1440": {
+      "applyText": "应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\nline 2: /etc/pierwave/xray/server.key",
+      "issueCount": 2,
+      "issueTexts": [
+        "缺少 REALITY 私钥",
+        "REALITY 私钥无效"
+      ],
+      "issueTitles": [
+        "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。",
+        "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。"
+      ]
+    },
+    "nodes-apply-reality-1440:overflow": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200
+    },
+    "nodes-apply-reality-390": {
+      "applyText": "应用结果应用失败[agent.apply_files.failed] write /etc/pierwave/xray/config.json: Permission denied\nline 2: /etc/pierwave/xray/server.key",
+      "issueCount": 2,
+      "issueTexts": [
+        "缺少 REALITY 私钥",
+        "REALITY 私钥无效"
+      ],
+      "issueTitles": [
+        "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。",
+        "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。"
+      ]
+    },
+    "nodes-apply-reality-390:overflow": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "nodes-apply-reality-390:smallControls": [],
+    "me-today-usage-history": [
+      {
+        "label": "已用额度",
+        "value": "24.7GB/ 50 GB",
+        "foot": "剩余 51%·不限速"
+      },
+      {
+        "label": "今日用量",
+        "value": "7GB",
+        "foot": "约为日均的 3.5 倍"
+      },
+      {
+        "label": "日均（不含今日）",
+        "value": "2GB",
+        "foot": "7 天共 19 GB"
+      }
+    ],
+    "me-today-usage-today-only": [
+      {
+        "label": "已用额度",
+        "value": "24.7GB/ 50 GB",
+        "foot": "剩余 51%·不限速"
+      },
+      {
+        "label": "今日用量",
+        "value": "7GB",
+        "foot": ""
+      },
+      {
+        "label": "日均（不含今日）",
+        "value": "0B",
+        "foot": "7 天共 7 GB"
+      }
+    ],
+    "me-subscription-updated": {
+      "text": "更新于 1 小时前",
+      "source": "content"
+    },
+    "me-subscription-updated-fallback": {
+      "text": "链接更新于 1 天前",
+      "source": "link"
+    },
+    "status-empty-1440": {
+      "title": "实时速率未连接",
+      "status": "paused",
+      "body": "PierWave Status\n\n现在有一把钥匙，就在你面前\n\n更新于 23:33:01 · UTC+8\n进入后台\n尚未接入节点\n无在线节点\n平均延迟\n—\n数据收集中\n24h 可用率\n—\n当前总速率\n实时速率未连接\n—\n流量\n0\nB\n累计 0 B\n节点\n\n状态页已就绪\n\n还没有接入任何节点。"
+    },
+    "status-empty-390": {
+      "title": "实时速率未连接",
+      "status": "paused",
+      "body": "PierWave Status\n\n现在有一把钥匙，就在你面前\n\n更新于 23:33:01 · UTC+8\n进入后台\n尚未接入节点\n无在线节点\n平均延迟\n—\n数据收集中\n24h 可用率\n—\n当前总速率\n实时速率未连接\n—\n流量\n0\nB\n累计 0 B\n节点\n\n状态页已就绪\n\n还没有接入任何节点。"
+    },
+    "status-empty-390:smallControls": [],
+    "me-subscription-390:smallControls": [],
+    "me-subscription-390:overflow": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "login-390:smallControls": []
+  },
+  "ok": true
+}

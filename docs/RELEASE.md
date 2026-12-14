@@ -208,22 +208,39 @@ git push origin v0.19.0
 推送 tag 会触发主仓的 `.github/workflows/release.yml`：
 
 1. `verify` job 先跑发布闸门（tag ref 校验 → 构建 → 最小发布冒烟 → 真实 Xray 全链路）；
-2. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`；
-3. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查，aarch64 在 qemu 下跑 `--version`，
+2. `web` job 构建并预压缩前端，打成 `pierwave-web-<tag>.tar.gz`（内容为 `dist/`），断言
+   `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；
+3. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`，
+   并把 web 包写进两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时覆盖二进制与前端）；
+4. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查，aarch64 在 qemu 下跑 `--version`，
    编译成功但静态链接不完整/一启动就崩会在这里失败；
-4. 校验产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
-5. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
-6. 以 tag 消息作为 release 正文，上传全部主控产物。
+5. 校验主控产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
+6. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
+7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名与 web 包。
+
+主仓 release 的资产清单：
+
+- `pierwave-master-x86_64-unknown-linux-musl`、`pierwave-master-aarch64-unknown-linux-musl`
+- `pierwave-web-<tag>.tar.gz`（面板前端，`dist/`；两个 target 的清单都列出它）
+- `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`
+
+`scripts/install.sh` 依赖这些资产：缺少 web 包的全新安装会失败；Agent 分发目录从
+`jacob-bytes/pierwave-agent` 的 release 单独下载（见 [DEPLOY.md](DEPLOY.md)）。
 
 Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`）；CI 用
 `rustup toolchain install` 读这个文件，不再依赖会漂移的 `@stable`。升级工具链时先确认
 `make check` 全绿，再改文件里的 `channel`。
 
 > **English.** A tag push triggers `release.yml`: the `verify` job gates the run
-> (tag check → build → release smoke → real-Xray round-trip), and only then does the Linux
-> matrix build the musl artifacts, actually execute them (native x86_64 version + minimal
-> startup; aarch64 `--version` under qemu), check their size, sign the checksum manifest and
-> publish. The Rust toolchain is pinned in `rust-toolchain.toml` (currently `1.98.1`) and CI
+> (tag check → build → release smoke → real-Xray round-trip); a `web` job then builds and
+> precompresses the SPA into `pierwave-web-<tag>.tar.gz` (containing `dist/`), asserts
+> `dist/index.html` has `id="root"` and the archive size is sane, and the Linux matrix adds
+> that archive's hash to each target's `SHA256SUMS-<target>`. The matrix builds and executes
+> the musl master artifacts (native x86_64 version + minimal startup; aarch64 `--version`
+> under qemu), checks their size, signs the checksum manifest (covering binary + web bundle)
+> and publishes master binaries, manifests, signatures and the web bundle with a generated
+> asset list appended to the tag body. The Rust toolchain is pinned in `rust-toolchain.toml`
+> (currently `1.98.1`) and CI
 > installs that exact channel instead of floating `@stable`; bump the file only after
 > `make check` passes on the new version.
 
@@ -261,8 +278,8 @@ git push origin v0.19.0
 
 ## 校验 / Verify
 
-发布后确认 assets 尺寸合理（Agent ≈ 7.5–8.8 MB、主控 ≈ 15–17.7 MB；低于 500KB 会被 workflow
-判为构建失败），并核对：
+发布后确认 assets 尺寸合理（Agent ≈ 7.5–8.8 MB、主控 ≈ 15–17.7 MB、web 包约 1–3 MB；
+主控低于 500KB 会被 workflow 判为构建失败），并核对：
 
 ```bash
 shasum -a 256 -c SHA256SUMS-<target>

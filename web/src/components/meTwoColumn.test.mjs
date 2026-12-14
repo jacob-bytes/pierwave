@@ -56,7 +56,7 @@ test("forwards switches keep only the control (aria-label, no duplicated text)",
   assert.match(source, /me\.forwards\.countTrafficOnAria/);
   assert.match(source, /me\.forwards\.countTrafficOffAria/);
   assert.equal(
-    (source.match(/after:-inset-x-3\.5 after:-inset-y-3\.5/g) ?? []).length,
+    (source.match(/after:-inset-x-3\.5 after:-inset-y-4/g) ?? []).length,
     2,
   );
 });

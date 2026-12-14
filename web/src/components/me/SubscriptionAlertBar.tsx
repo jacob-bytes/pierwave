@@ -96,7 +96,7 @@ export function SubscriptionAlertBar({
           data-slot="me-subscription-alert-dismiss"
           variant="ghost"
           size="icon-sm"
-          className="max-sm:min-h-10"
+          className="max-sm:min-h-11"
           aria-label={t("me.securityAlert.dismiss")}
           title={t("me.securityAlert.dismiss")}
           onClick={onDismiss}

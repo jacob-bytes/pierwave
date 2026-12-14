@@ -4,8 +4,8 @@
 #   curl -fsSL .../install.sh | sudo bash -s -- install
 #   ./install.sh upgrade --version v0.6.0
 #
-# Everything this script creates is listed by `status` and removed by `uninstall`,
-# except the data directory, which is kept unless you pass --purge.
+# Everything this script creates is removed by `uninstall`, except the data directory
+# (kept unless you pass --purge) and an Xray binary installed via --with-xray.
 set -euo pipefail
 
 # ---------------------------------------------------------------- constants
@@ -23,11 +23,29 @@ readonly ENV_FILE="${ETC_DIR}/pierwave.env"
 readonly DATA_DIR="${PREFIX}/var/lib/pierwave"
 readonly UNIT_DIR="${PREFIX}/etc/systemd/system"
 readonly UNIT_PATH="${UNIT_DIR}/${SERVICE_NAME}.service"
+readonly OPT_DIR="${PREFIX}/opt/pierwave"
+readonly WEB_ROOT="${OPT_DIR}/web"
+readonly WEB_DIR="${WEB_ROOT}/dist"
+readonly AGENT_DIST_DIR="${OPT_DIR}/agent-dist"
+readonly XRAY_BIN_PATH="${BIN_DIR}/xray"
 readonly SYSTEMCTL="${PIERWAVE_SYSTEMCTL:-systemctl}"
 readonly REPO="jacob-bytes/pierwave"
 # 发布产物下载根；测试时指向本地目录（curl 支持 file://）
 readonly RELEASE_BASE="${PIERWAVE_RELEASE_BASE:-https://github.com/${REPO}/releases/download}"
 readonly RELEASE_PUBKEY="7jv3o9IbYpCPIrQyVEyxDph66U8A0Q0NspkoK1cY/RE="
+
+# Agent 自 0.19.x 起在独立仓库发布；主控安装器把发布资产放进
+# PIERWAVE_AGENT_DIST，面板的安装端点才可用（否则 502）。
+readonly AGENT_REPO="jacob-bytes/pierwave-agent"
+readonly AGENT_RELEASE_BASE="${PIERWAVE_AGENT_RELEASE_BASE:-https://github.com/${AGENT_REPO}/releases/download}"
+readonly AGENT_LATEST_URL="${PIERWAVE_AGENT_LATEST_URL:-https://api.github.com/repos/${AGENT_REPO}/releases/latest}"
+readonly AGENT_TARGETS="${PIERWAVE_AGENT_TARGETS:-x86_64-unknown-linux-musl aarch64-unknown-linux-musl}"
+
+# Xray 由 Agent 使用；install.sh 只在显式 --with-xray 时下载官方二进制。
+readonly XRAY_REPO="XTLS/Xray-core"
+readonly XRAY_VERSION="${PIERWAVE_XRAY_VERSION:-}"
+readonly XRAY_RELEASE_BASE="${PIERWAVE_XRAY_RELEASE_BASE:-https://github.com/${XRAY_REPO}/releases/download}"
+readonly XRAY_LATEST_BASE="${PIERWAVE_XRAY_LATEST_BASE:-https://github.com/${XRAY_REPO}/releases/latest/download}"
 
 # realm 是可选的转发引擎（TCP/UDP 转发）。版本与哈希都写死：
 # 配置格式是我们与 realm 之间的隐式契约，跟 latest 会在某天悄悄失效。
@@ -47,6 +65,11 @@ WORK_DIR=""
 PORT="${DEFAULT_PORT}"
 BIND="${DEFAULT_BIND}"
 ADMIN_PASSWORD=""
+WEB_ARCHIVE="${PIERWAVE_WEB_ARCHIVE:-}"
+AGENT_VERSION="${PIERWAVE_AGENT_VERSION:-}"
+WITH_XRAY="${PIERWAVE_WITH_XRAY:-0}"
+WEB_STAGE=""
+AGENT_STAGE=""
 
 # ---------------------------------------------------------------- logging
 function cleanup_work() {
@@ -204,6 +227,20 @@ function latest_version() {
   printf '%s' "${json}" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1
 }
 
+function agent_latest_version() {
+  # 与主控最新版本同理：测试/离线镜像可以固定，不访问 GitHub API
+  if [ -n "${PIERWAVE_AGENT_LATEST_VERSION:-}" ]; then
+    printf '%s' "${PIERWAVE_AGENT_LATEST_VERSION}"
+    return 0
+  fi
+  local json
+  json="$(curl -fsSL --max-time 20 "${AGENT_LATEST_URL}" 2>/dev/null || true)"
+  if [ -z "${json}" ]; then
+    return 1
+  fi
+  printf '%s' "${json}" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1
+}
+
 # Returns 0 when $1 > $2, comparing dot-separated numeric segments.
 function version_gt() {
   local a="${1#v}" b="${2#v}"
@@ -323,11 +360,139 @@ function verify_release() {
   log_ok "Checksum verified (${asset})"
 }
 
+# ---------------------------------------------------------------- web / agent payloads
+#
+# 主控发布现在包含前端包 `pierwave-web-<tag>.tar.gz` 与 Agent 分发包。
+# 两者都沿用主二进制同一份签名清单（SHA256SUMS-<target>）验签；安装器只接受
+# 清单里列出的文件，缺包/哈希不符/验签失败都不会被静默忽略。
+
+function web_asset_name() {
+  printf 'pierwave-web-%s.tar.gz' "$1"
+}
+
+function install_web_tree() {
+  local src="$1"
+  local next="${WEB_ROOT}/dist.next"
+  assert_confined "${WEB_ROOT}"
+  assert_confined "${WEB_DIR}"
+  assert_confined "${next}"
+  install -d -m 0755 "${WEB_ROOT}"
+  rm -rf "${next}"
+  cp -R "${src}" "${next}"
+  chmod -R u+rwX,go+rX "${next}"
+  rm -rf "${WEB_DIR}"
+  mv "${next}" "${WEB_DIR}"
+  log_ok "Installed panel frontend at ${WEB_DIR}"
+}
+
+function fetch_web() {
+  local version="$1" work="$2" sumfile="$3"
+  local asset archive stage
+  asset="$(web_asset_name "${version}")"
+  archive="${work}/${asset}"
+  WEB_STAGE=""
+
+  if [ -n "${WEB_ARCHIVE}" ]; then
+    [ -s "${WEB_ARCHIVE}" ] || die "Specified web archive is missing or empty: ${WEB_ARCHIVE}. / 指定的前端包不存在或为空：${WEB_ARCHIVE}。"
+    archive="${WEB_ARCHIVE}"
+  else
+    log_info "Downloading ${asset} (panel frontend)"
+    download_optional "${RELEASE_BASE}/${version}/${asset}" "${archive}"
+  fi
+
+  if [ ! -s "${archive}" ]; then
+    # 兼容旧安装 / 旧发布：已经有前端目录时保留它，绝不把面板退化成空白页；
+    # 全新安装没有可保留的前端时必须失败并说明怎么补包。
+    if [ -f "${WEB_DIR}/index.html" ]; then
+      log_warn "Release ${version} does not ship ${asset}; keeping the existing frontend at ${WEB_DIR}. / 发布 ${version} 没有前端包，已保留现有前端 ${WEB_DIR}。"
+      return 0
+    fi
+    die "Missing web package '${asset}' for release ${version}. The panel would install without a frontend. Use a release that ships it, pass --web-archive /path/to/${asset} (or set PIERWAVE_WEB_ARCHIVE), or mirror all release assets and set PIERWAVE_RELEASE_BASE=file:///path.
+/ 缺少前端发布包 '${asset}'，安装后将没有可用的面板页面。请改用包含 web 包的发布，或用 --web-archive / PIERWAVE_WEB_ARCHIVE 指定官方包，或镜像全部产物并设置 PIERWAVE_RELEASE_BASE=file:///path。"
+  fi
+
+  verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${archive}"
+
+  stage="${work}/web-extract"
+  rm -rf "${stage}"
+  mkdir -p "${stage}"
+  if ! tar xzf "${archive}" -C "${stage}" 2>/dev/null; then
+    die "Could not extract web package '${asset}'. / 无法解压前端包 '${asset}'。"
+  fi
+  if [ ! -f "${stage}/dist/index.html" ] || ! grep -q 'id="root"' "${stage}/dist/index.html"; then
+    die "Web package '${asset}' does not contain dist/index.html with <div id=\"root\">. / 前端包 '${asset}' 缺少包含 <div id=\"root\"> 的 dist/index.html。"
+  fi
+  WEB_STAGE="${stage}/dist"
+  log_ok "Web package verified (${asset})"
+}
+
+function install_agent_dist() {
+  [ -n "${AGENT_STAGE}" ] || return 0
+  assert_confined "${OPT_DIR}"
+  assert_confined "${AGENT_DIST_DIR}"
+  install -d -m 0755 "${OPT_DIR}"
+  rm -rf "${AGENT_DIST_DIR}"
+  mv "${AGENT_STAGE}" "${AGENT_DIST_DIR}"
+  chmod -R u+rwX,go+rX "${AGENT_DIST_DIR}"
+  log_ok "Installed Agent distribution at ${AGENT_DIST_DIR}"
+}
+
+function fetch_agent_dist() {
+  local work="$1" version target asset sums sig target_dir
+  local stage="${work}/agent-dist" staged_any=0
+  AGENT_STAGE=""
+  version="${AGENT_VERSION}"
+  if [ -z "${version}" ]; then
+    version="$(agent_latest_version || true)"
+  fi
+  if [ -z "${version}" ]; then
+    log_warn "Could not determine the latest Agent release; the Agent distribution was not refreshed. Adding a server in the panel will answer 502 install.dist_unavailable until you rerun with --agent-version vX.Y.Z or set PIERWAVE_AGENT_VERSION. / 无法确定 Agent 最新版本，未更新 Agent 分发目录；面板添加服务器会返回 502 install.dist_unavailable，请用 --agent-version vX.Y.Z 或 PIERWAVE_AGENT_VERSION 重跑。"
+    return 0
+  fi
+
+  rm -rf "${stage}"
+  mkdir -p "${stage}"
+  # 部分架构下载失败时保留上一次的该架构产物，避免把已有可用分发清空。
+  if [ -d "${AGENT_DIST_DIR}" ]; then
+    cp -R "${AGENT_DIST_DIR}/." "${stage}/" 2>/dev/null || true
+  fi
+
+  for target in ${AGENT_TARGETS}; do
+    asset="pierwave-agent-${target}"
+    sums="SHA256SUMS-${target}"
+    sig="${sums}.sig"
+    target_dir="${work}/agent-${target}"
+    mkdir -p "${target_dir}"
+    download_optional "${AGENT_RELEASE_BASE}/${version}/${asset}" "${target_dir}/${asset}"
+    download_optional "${AGENT_RELEASE_BASE}/${version}/${sums}" "${target_dir}/${sums}"
+    download_optional "${AGENT_RELEASE_BASE}/${version}/${sig}" "${target_dir}/${sig}"
+    if [ ! -s "${target_dir}/${asset}" ] || [ ! -s "${target_dir}/${sums}" ] || [ ! -s "${target_dir}/${sig}" ]; then
+      log_warn "Agent assets for ${target} are incomplete at ${AGENT_RELEASE_BASE}/${version} (need ${asset}, ${sums}, ${sig}); keeping existing files for this target. / ${target} 的 Agent 资产不完整，保留该架构已有文件。"
+      continue
+    fi
+    # 清单/签名齐全时按主发布同样的方式 fail closed；不会安装未验签的二进制。
+    verify_release "${target_dir}/${sums}" "${target_dir}/${sig}" "${asset}" "${target_dir}/${asset}"
+    install -m 0755 "${target_dir}/${asset}" "${stage}/${asset}"
+    install -m 0644 "${target_dir}/${sums}" "${stage}/${sums}"
+    install -m 0644 "${target_dir}/${sig}" "${stage}/${sig}"
+    staged_any=1
+    log_ok "Agent distribution verified (${version}, ${target})"
+  done
+
+  if [ "${staged_any}" = "0" ]; then
+    log_warn "No Agent distribution was downloaded for ${version}. Without it the panel returns 502 install.dist_unavailable (or 502 install.signature_missing) when a server is enrolled; the master panel itself still works. Fix: rerun install with network access, mirror the Agent release and set PIERWAVE_AGENT_RELEASE_BASE, or set PIERWAVE_AGENT_VERSION/--agent-version.
+/ 没有下载到 ${version} 的 Agent 分发目录。缺失时面板纳管服务器会返回 502 install.dist_unavailable（或 502 install.signature_missing），主控面板本身仍可用。请在可联网时重跑 install、镜像 Agent 发布并设置 PIERWAVE_AGENT_RELEASE_BASE，或指定 PIERWAVE_AGENT_VERSION/--agent-version。"
+    return 0
+  fi
+  AGENT_STAGE="${stage}"
+}
+
 function ensure_layout() {
   install -d -m 0755 "${BIN_DIR}"
   install -d -m 0755 "${ETC_DIR}"
   install -d -m 0700 "${DATA_DIR}"
   install -d -m 0755 "${UNIT_DIR}"
+  install -d -m 0755 "${OPT_DIR}"
 }
 
 function write_env_file() {
@@ -352,6 +517,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=${ENV_FILE}
+Environment=PIERWAVE_WEB_DIR=${WEB_DIR}
+Environment=PIERWAVE_AGENT_DIST=${AGENT_DIST_DIR}
+WorkingDirectory=${OPT_DIR}
 ExecStart=${BIN_PATH}
 Restart=always
 RestartSec=3
@@ -369,14 +537,42 @@ UNIT
   log_ok "Installed systemd unit ${UNIT_PATH}"
 }
 
+function api_healthy() {
+  local url="${PIERWAVE_HEALTH_URL:-http://127.0.0.1:${PORT}/api/v1/health}"
+  curl -fsS --max-time 2 "${url}" >/dev/null 2>&1
+}
+
+# 首页必须真的是 SPA（HTML 且含 <div id="root">），而不是 404/空白页/反代错误页。
+function web_healthy() {
+  local url headers body
+  if [ -n "${PIERWAVE_ROOT_URL:-}" ]; then
+    url="${PIERWAVE_ROOT_URL}"
+  else
+    url="${PIERWAVE_HEALTH_URL:-http://127.0.0.1:${PORT}/api/v1/health}"
+    case "${url}" in
+      */api/v1/health) url="${url%/api/v1/health}/" ;;
+      *) url="http://127.0.0.1:${PORT}/" ;;
+    esac
+  fi
+  headers="$(mktemp)"
+  body="$(mktemp)"
+  if curl -fsS --max-time 3 -D "${headers}" -o "${body}" "${url}" 2>/dev/null \
+     && grep -qi '^content-type: *text/html' "${headers}" \
+     && grep -q 'id="root"' "${body}"; then
+    rm -f "${headers}" "${body}"
+    return 0
+  fi
+  rm -f "${headers}" "${body}"
+  return 1
+}
+
 function wait_healthy() {
   local tries="${1:-30}" i
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
     return 0
   fi
-  local url="${PIERWAVE_HEALTH_URL:-http://127.0.0.1:${PORT}/api/v1/health}"
   for ((i = 1; i <= tries; i++)); do
-    if curl -fsS --max-time 2 "${url}" >/dev/null 2>&1; then
+    if api_healthy && web_healthy; then
       return 0
     fi
     sleep 1
@@ -389,22 +585,117 @@ function report_runtime() {
   state="$(service_state)"
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
     log_warn "Health check skipped (PIERWAVE_SKIP_HEALTH=1)"
-  elif [ "${state}" = "active" ] && wait_healthy 5; then
-    log_ok "Service is running and /api/v1/health responds"
+  elif [ "${state}" = "active" ] && wait_healthy "${PIERWAVE_HEALTH_TRIES:-30}"; then
+    log_ok "Service is running and /api/v1/health + the panel HTML at / respond"
   else
     # 服务 active 但健康检查没通过，同样算失败——否则升级会在「起不来」时被当成成功
     log_error "Service state: ${state:-unknown}; health check failed"
+    if [ "${state}" = "active" ]; then
+      if ! api_healthy; then
+        log_error "  /api/v1/health did not respond. / 健康检查接口没有响应。"
+      fi
+      if ! web_healthy; then
+        log_error "  / did not return panel HTML containing <div id=\"root\"> (expected ${WEB_DIR}/index.html). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（应为 ${WEB_DIR}/index.html）。"
+        log_error "  Reinstall the web package: run 'install' again or pass --web-archive / 请重新运行 install，或用 --web-archive 指定前端包。"
+      fi
+    fi
     log_error "Inspect logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager"
     return 1
   fi
   cat <<INFO
 
   Panel URL : http://<server-ip>:${PORT}
+  Web       : ${WEB_DIR}
+  Agent dist: ${AGENT_DIST_DIR}
   Config    : ${ENV_FILE}
   Data      : ${DATA_DIR}
   Logs      : journalctl -u ${SERVICE_NAME} -f
   Status    : systemctl status ${SERVICE_NAME}
 INFO
+}
+
+# ---------------------------------------------------------------- xray
+#
+# 主控本身不直接调用 xray，但同机的 Agent 与所有纳管节点都需要 Xray-core
+# （默认命令 `xray run -test -config` 与 `systemctl restart xray`）。
+# 这里只做显式检查与可选安装，不会静默吞掉缺失；也不写 xray 的配置或 service。
+function find_xray() {
+  if [ -n "${PIERWAVE_XRAY_BIN:-}" ]; then
+    if [ -x "${PIERWAVE_XRAY_BIN}" ]; then
+      printf '%s' "${PIERWAVE_XRAY_BIN}"
+      return 0
+    fi
+    return 1
+  fi
+  if command -v xray >/dev/null 2>&1; then
+    command -v xray
+    return 0
+  fi
+  if [ -x "${XRAY_BIN_PATH}" ]; then
+    printf '%s' "${XRAY_BIN_PATH}"
+    return 0
+  fi
+  return 1
+}
+
+function install_xray() {
+  local asset base zip dgst expected actual xdir version_label
+  case "$(uname -m)" in
+    x86_64|amd64)  asset="Xray-linux-64.zip" ;;
+    aarch64|arm64) asset="Xray-linux-arm64-v8a.zip" ;;
+    *) die "Unsupported architecture for Xray download: $(uname -m). Install Xray-core manually from https://github.com/XTLS/Xray-core/releases / 不支持的架构，请手动安装 Xray-core。" ;;
+  esac
+  if [ -n "${XRAY_VERSION}" ]; then
+    base="${XRAY_RELEASE_BASE}/${XRAY_VERSION}"
+    version_label="${XRAY_VERSION}"
+  else
+    base="${XRAY_LATEST_BASE}"
+    version_label="latest"
+  fi
+  zip="${WORK_DIR}/xray-${asset}"
+  dgst="${zip}.dgst"
+  xdir="${WORK_DIR}/xray-extract"
+  log_info "Downloading Xray-core (${version_label}, ${asset})"
+  download_optional "${base}/${asset}" "${zip}"
+  download_optional "${base}/${asset}.dgst" "${dgst}"
+  if [ ! -s "${zip}" ] || [ ! -s "${dgst}" ]; then
+    die "Could not download Xray-core or its checksum file from ${base}. Install it manually from https://github.com/XTLS/Xray-core/releases and rerun without --with-xray. / 无法下载 Xray-core 或其校验文件；请手动安装后重跑。"
+  fi
+  expected="$(sed -n 's/^SHA2-256= *//p' "${dgst}" | head -1 | tr -d ' \r')"
+  actual="$(sha256_of "${zip}")"
+  if [ -z "${expected}" ] || [ "${expected}" != "${actual}" ]; then
+    die "Xray-core checksum verification failed (expected: ${expected:-missing}, got: ${actual}). Refusing to install unverified Xray. / Xray-core 校验失败，拒绝安装未校验的二进制。"
+  fi
+  rm -rf "${xdir}"
+  mkdir -p "${xdir}"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "${zip}" xray -d "${xdir}" || die "Could not extract xray from ${asset}. / 无法从 ${asset} 解压 xray。"
+  else
+    python3 -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extract("xray", sys.argv[2])' "${zip}" "${xdir}" \
+      || die "Could not extract xray (neither unzip nor python3 works). / 无法解压 xray。"
+  fi
+  [ -f "${xdir}/xray" ] || die "Downloaded Xray archive does not contain the xray binary. / 下载的 Xray 包不含 xray 二进制。"
+  install -m 0755 "${xdir}/xray" "${XRAY_BIN_PATH}"
+  log_ok "Installed Xray-core ${version_label} at ${XRAY_BIN_PATH} (checksum verified)"
+  log_warn "No xray.service or xray config was created. A co-located Agent still expects a running xray service (default restart command: systemctl restart xray). / 未创建 xray.service 或配置；同机 Agent 仍需要运行中的 xray 服务。"
+}
+
+function check_xray() {
+  local xray_bin version
+  if xray_bin="$(find_xray)"; then
+    version="$("${xray_bin}" version 2>/dev/null | head -1 || true)"
+    log_ok "xray found: ${xray_bin}${version:+ (${version})}"
+    return 0
+  fi
+  if [ "${WITH_XRAY}" = "1" ]; then
+    install_xray
+    return 0
+  fi
+  log_warn "xray was not found in PATH or ${XRAY_BIN_PATH}."
+  log_warn "  The master itself does not require xray, but every host running an Agent does (Xray-core + a running service named xray by default). / 主控本身不依赖 xray，但每台运行 Agent 的主机都需要 Xray-core 与默认名为 xray 的服务。"
+  log_warn "  Install it here with 'install --with-xray', or on each Agent host from https://github.com/XTLS/Xray-core/releases. / 可在此运行 'install --with-xray'，或在 Agent 主机安装官方 Xray-core。"
+  log_warn "  geoip.dat / geosite.dat are not required: PierWave generates explicit CIDR rules. / 不需要 geoip/geosite 数据文件。"
+  return 0
 }
 
 # ---------------------------------------------------------------- commands
@@ -431,6 +722,10 @@ function do_install() {
 
   verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
+  # 先把前端与 Agent 分发目录也下载验签到工作目录，全部成功再改动安装。
+  fetch_web "${version}" "${work}" "${sumfile}"
+  fetch_agent_dist "${work}"
+
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
   log_ok "Installed ${BIN_PATH} (${version})"
 
@@ -445,16 +740,24 @@ function do_install() {
     write_env_file "${password}"
   fi
 
+  if [ -n "${WEB_STAGE}" ]; then
+    install_web_tree "${WEB_STAGE}"
+  fi
+  install_agent_dist
   install_realm
   write_unit
+  check_xray
   "${SYSTEMCTL}" enable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
-  report_runtime
+  if ! report_runtime; then
+    die "Installation failed: the service did not become healthy (see errors above). / 安装失败：服务未能通过健康检查（见上方错误）。"
+  fi
 }
 
 function do_upgrade() {
   require_root
   [ -x "${BIN_PATH}" ] || die "PierWave is not installed. Run 'install' first."
+  ensure_layout
 
   local current version
   current="$(installed_version)"
@@ -484,13 +787,53 @@ function do_upgrade() {
   download_optional "${RELEASE_BASE}/${version}/${sumfile}.sig" "${work}/${sumfile}.sig"
   verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
+  fetch_web "${version}" "${work}" "${sumfile}"
+  fetch_agent_dist "${work}"
+
+  # 健康检查失败时要把前端、Agent 分发目录与 unit 一起还原，而不只是二进制。
+  if [ -d "${WEB_DIR}" ]; then
+    cp -R "${WEB_DIR}" "${work}/web.bak"
+  fi
+  if [ -d "${AGENT_DIST_DIR}" ]; then
+    cp -R "${AGENT_DIST_DIR}" "${work}/agent-dist.bak"
+  fi
+  if [ -f "${UNIT_PATH}" ]; then
+    cp -f "${UNIT_PATH}" "${work}/unit.bak"
+  fi
+
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
+  if [ -n "${WEB_STAGE}" ]; then
+    install_web_tree "${WEB_STAGE}"
+  fi
+  install_agent_dist
+  write_unit
+  check_xray
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
   if report_runtime; then
     log_ok "Upgrade finished: ${version}"
   else
     log_error "New version did not become healthy; rolling back"
     cp -f "${BIN_PATH}.bak" "${BIN_PATH}"
+    assert_confined "${WEB_DIR}"
+    if [ -d "${work}/web.bak" ]; then
+      rm -rf "${WEB_DIR}"
+      cp -R "${work}/web.bak" "${WEB_DIR}"
+    else
+      rm -rf "${WEB_DIR}"
+    fi
+    assert_confined "${AGENT_DIST_DIR}"
+    if [ -d "${work}/agent-dist.bak" ]; then
+      rm -rf "${AGENT_DIST_DIR}"
+      cp -R "${work}/agent-dist.bak" "${AGENT_DIST_DIR}"
+    else
+      rm -rf "${AGENT_DIST_DIR}"
+    fi
+    if [ -f "${work}/unit.bak" ]; then
+      cp -f "${work}/unit.bak" "${UNIT_PATH}"
+    else
+      rm -f "${UNIT_PATH}"
+    fi
+    "${SYSTEMCTL}" daemon-reload
     "${SYSTEMCTL}" restart "${SERVICE_NAME}"
     if report_runtime; then
       log_warn "Rolled back to ${current}"
@@ -522,10 +865,17 @@ function do_status() {
   printf 'Service : %s\n' "$(service_state)"
   printf 'Version : %s\n' "$(installed_version || true)"
   printf 'Binary  : %s\n' "${BIN_PATH}"
+  printf 'Web     : %s\n' "${WEB_DIR}"
+  printf 'Agent   : %s\n' "${AGENT_DIST_DIR}"
   printf 'Config  : %s\n' "${ENV_FILE}"
   printf 'Data    : %s\n' "${DATA_DIR}"
   printf 'Logs    : journalctl -u %s -n 50 --no-pager\n' "${SERVICE_NAME}"
-  if wait_healthy 5; then log_ok "Health endpoint OK"; else log_warn "Health endpoint not responding"; fi
+  if [ -n "$(find_xray || true)" ]; then log_ok "xray present"; else log_warn "xray not found (Agent hosts need Xray-core)"; fi
+  if wait_healthy 5; then
+    log_ok "Health endpoint and panel HTML OK"
+  else
+    log_warn "Health check failed (/api/v1/health and /)"
+  fi
 }
 
 function do_uninstall() {
@@ -533,13 +883,19 @@ function do_uninstall() {
   assert_confined "${UNIT_PATH}"
   assert_confined "${BIN_PATH}"
   assert_confined "${ENV_FILE}"
+  assert_confined "${WEB_ROOT}"
+  assert_confined "${AGENT_DIST_DIR}"
+  assert_confined "${OPT_DIR}"
   "${SYSTEMCTL}" disable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
   rm -f "${UNIT_PATH}"
   "${SYSTEMCTL}" daemon-reload
   rm -f "${BIN_PATH}" "${BIN_PATH}.bak"
   rm -f "${ENV_FILE}"
+  rm -rf "${WEB_ROOT}"
+  rm -rf "${AGENT_DIST_DIR}"
+  rmdir "${OPT_DIR}" 2>/dev/null || true
   rmdir "${ETC_DIR}" 2>/dev/null || true
-  log_ok "Removed binary, config and systemd unit"
+  log_ok "Removed binary, config, systemd unit, web frontend and Agent distribution"
   if [ "${PURGE}" = "1" ]; then
     assert_confined "${DATA_DIR}"
     rm -rf "${DATA_DIR}"
@@ -569,11 +925,21 @@ Commands:
 
 Options:
   --version <vX.Y.Z>     Target release (default: latest)
+  --agent-version <tag>  Agent release to bundle for panel enrollment (default: latest; env PIERWAVE_AGENT_VERSION)
+  --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE)
+  --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
   --port <port>          Listen port (default: ${DEFAULT_PORT})
   --bind <addr>          Listen address (default: ${DEFAULT_BIND})
   --admin-password <pw>  Initial admin password (default: random, printed once)
   --purge                With uninstall: also delete ${DATA_DIR}
   -h, --help             Show this help
+
+Environment:
+  PIERWAVE_RELEASE_BASE        Release download base (file:// mirror works offline)
+  PIERWAVE_AGENT_VERSION       Agent release tag to bundle (default: GitHub latest)
+  PIERWAVE_AGENT_RELEASE_BASE  Agent release download base
+  PIERWAVE_WEB_ARCHIVE         Local web package (verified against the signed manifest)
+  PIERWAVE_XRAY_VERSION        Xray-core tag for --with-xray (default: latest)
 USAGE
 }
 
@@ -584,6 +950,9 @@ if [ $# -gt 0 ]; then shift; fi
 while [ $# -gt 0 ]; do
   case "$1" in
     --version)        VERSION="${2:-}"; shift 2 ;;
+    --agent-version)  AGENT_VERSION="${2:-}"; shift 2 ;;
+    --web-archive)    WEB_ARCHIVE="${2:-}"; shift 2 ;;
+    --with-xray)      WITH_XRAY=1; shift ;;
     --port)           PORT="${2:-}"; shift 2 ;;
     --bind)           BIND="${2:-}"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="${2:-}"; shift 2 ;;

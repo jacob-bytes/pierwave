@@ -974,7 +974,7 @@ function RegionDistribution({
                     onPointerLeave={() => setHoveringHint(false)}
                     onFocus={() => setHoveringHint(true)}
                     onBlur={() => setHoveringHint(false)}
-                    className="-my-1 size-6 shrink-0 self-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
+                    className="-my-1 size-6 shrink-0 self-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60"
                   >
                     <CircleHelpIcon className="size-3.5" aria-hidden="true" />
                   </Button>

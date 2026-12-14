@@ -4,6 +4,7 @@ import {
   buildConfigSkeleton,
   generateRealityPrivateKey,
   isValidRealityPrivateKey,
+  realityPrivateKeyIssue,
 } from "./protocols.ts";
 
 const RFC7748_PRIVATE_KEY = "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo";
@@ -63,5 +64,55 @@ test("REALITY private key validation accepts base64 variants and rejects empties
   assert.equal(
     isValidRealityPrivateKey(Buffer.alloc(16).toString("base64")),
     false,
+  );
+});
+
+test("realityPrivateKeyIssue flags missing or invalid REALITY keys on nodes", () => {
+  const valid = buildConfigSkeleton("vless", "tcp", "reality");
+  assert.equal(
+    realityPrivateKeyIssue({ security: "reality", config: valid }),
+    null,
+  );
+  // 非 REALITY 节点不参与这个检查。
+  assert.equal(
+    realityPrivateKeyIssue({
+      security: "tls",
+      config: { streamSettings: { realitySettings: { privateKey: "" } } },
+    }),
+    null,
+  );
+  // 空 / 缺失私钥：节点 apply 时会被跳过。
+  assert.equal(
+    realityPrivateKeyIssue({
+      security: "reality",
+      config: {
+        streamSettings: { realitySettings: { privateKey: "" } },
+      },
+    }),
+    "missing",
+  );
+  assert.equal(
+    realityPrivateKeyIssue({ security: "reality", config: {} }),
+    "missing",
+  );
+  // 解码失败：32 字节以外的 base64 也不算有效私钥。
+  assert.equal(
+    realityPrivateKeyIssue({
+      security: "reality",
+      config: {
+        streamSettings: { realitySettings: { privateKey: "AAAA" } },
+      },
+    }),
+    "invalid",
+  );
+  // 历史写法 `stream` 同样能识别有效私钥。
+  assert.equal(
+    realityPrivateKeyIssue({
+      security: "reality",
+      config: {
+        stream: { realitySettings: { privateKey: RFC7748_PRIVATE_KEY } },
+      },
+    }),
+    null,
   );
 });

@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import type { ResetServerTokenResponse, Server } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
+import { isRunnableInstallCommand } from "@/lib/publicBase";
 import { useResetServerToken } from "@/lib/queries";
 import { useI18n } from "@/i18n";
 
@@ -41,6 +42,9 @@ export function ServerTokenResetDialog({
   const [result, setResult] = useState<ResetServerTokenResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const installRunnable = result
+    ? isRunnableInstallCommand(result.install_command)
+    : false;
 
   async function handleReset() {
     if (resetToken.isPending) return;
@@ -90,7 +94,7 @@ export function ServerTokenResetDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {result ? (
+        {result && installRunnable ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <Label>{t("servers.tokenReset.installCommand")}</Label>
@@ -106,6 +110,22 @@ export function ServerTokenResetDialog({
             <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-normal break-words whitespace-pre-wrap">
               {result.install_command}
             </pre>
+          </div>
+        ) : result ? (
+          <div
+            data-slot="token-reset-install-unavailable"
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning"
+          >
+            <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">
+                {t("servers.tokenReset.installUnavailable")}
+              </p>
+              <p className="break-words text-muted-foreground">
+                {result.install_command}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs">

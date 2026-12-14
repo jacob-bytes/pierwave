@@ -5,7 +5,7 @@
 # 安全前提（缺一不可，任何一条不满足就立刻退出，绝不碰真机）：
 #   1. PIERWAVE_PREFIX 必须是我们自己建的临时目录，且位于 $TMPDIR 下
 #   2. systemctl 用 stub，绝不调用真 systemd
-#   3. release 用本地目录，不走网络
+#   3. release 用本地目录，不走网络（web / Agent / Xray 都是本地 fixture）
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,7 +15,13 @@ INSTALL_SH="${ROOT}/scripts/install.sh"
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/pierwave-install-test.XXXXXX")"
 SANDBOX="$(cd "${SANDBOX}" && pwd -P)"
 
-cleanup() { rm -rf "${SANDBOX}"; }
+cleanup() {
+  if [ -n "${HEALTH_SERVER_PID:-}" ]; then
+    kill "${HEALTH_SERVER_PID}" 2>/dev/null || true
+    wait "${HEALTH_SERVER_PID}" 2>/dev/null || true
+  fi
+  rm -rf "${SANDBOX}"
+}
 trap cleanup EXIT
 
 # ---- 安全护栏：前缀必须在我们自己建的沙箱里 ----
@@ -47,6 +53,18 @@ if [ -z "${OPENSSL_BIN}" ]; then
   exit 1
 fi
 
+HAVE_PYTHON=0
+if command -v python3 >/dev/null 2>&1; then HAVE_PYTHON=1; fi
+
+# 跨平台 sha256（Linux sha256sum / macOS shasum）
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
 # ---- 测试专用签名密钥：只存在于沙箱，不会进入仓库或真机 ----
 SIGNING_KEY="${SANDBOX}/release-signing-key.pem"
 "${OPENSSL_BIN}" genpkey -algorithm ed25519 -out "${SIGNING_KEY}" >/dev/null 2>&1 \
@@ -59,10 +77,15 @@ TEST_RELEASE_PUBKEY="$("${OPENSSL_BIN}" pkey -in "${SIGNING_KEY}" -pubout -outfo
 
 PREFIX="${SANDBOX}/root"
 RELEASE="${SANDBOX}/release"
+AGENT_RELEASE="${SANDBOX}/agent-release"
+AGENT_VERSION="v0.19.0"
+XRAY_RELEASE="${SANDBOX}/xray-release"
+XRAY_VERSION_FIXTURE="vtest"
 STUB_BIN="${SANDBOX}/bin"
 SYSTEMCTL_LOG="${SANDBOX}/systemctl.log"
 export SYSTEMCTL_LOG
-mkdir -p "${PREFIX}" "${RELEASE}/v0.1.0" "${RELEASE}/v0.2.0" "${RELEASE}/v0.3.0" "${STUB_BIN}"
+mkdir -p "${PREFIX}" "${RELEASE}/v0.1.0" "${RELEASE}/v0.2.0" "${RELEASE}/v0.3.0" "${STUB_BIN}" \
+  "${AGENT_RELEASE}/${AGENT_VERSION}" "${XRAY_RELEASE}/${XRAY_VERSION_FIXTURE}"
 : > "${SYSTEMCTL_LOG}"
 
 fresh_prefix() {
@@ -94,14 +117,24 @@ exit 0
 STUB
 chmod +x "${STUB_BIN}/systemctl"
 
-# ---- 假 release：每个版本由测试生成清单与临时签名 ----
+# 测试机自带的 xray 不参与：路径由 PIERWAVE_XRAY_BIN 控制。
+cat > "${STUB_BIN}/xray" <<'STUB'
+#!/bin/sh
+if [ "${1:-}" = "version" ]; then echo "Xray 1.0.0-test"; exit 0; fi
+exit 0
+STUB
+chmod +x "${STUB_BIN}/xray"
+
+# ---- 假 release：每个版本由测试生成二进制、web 包、清单与临时签名 ----
 make_release() {
-  local version="$1" payload="$2"
+  local version="$1" payload="$2" with_web="${3:-1}"
   local dir="${RELEASE}/${version}"
   local target="x86_64-unknown-linux-musl"
+  local web_asset="pierwave-web-${version}.tar.gz"
   mkdir -p "${dir}"
-  [ "$(uname -m)" = "arm64" ] && target="aarch64-unknown-linux-musl"
-  [ "$(uname -m)" = "aarch64" ] && target="aarch64-unknown-linux-musl"
+  case "$(uname -m)" in
+    arm64|aarch64) target="aarch64-unknown-linux-musl" ;;
+  esac
   # 假二进制要能被 `--version` 调用，否则 status/upgrade 拿不到版本
   cat > "${dir}/pierwave-master-${target}" <<FAKE
 #!/bin/sh
@@ -109,14 +142,75 @@ make_release() {
 echo "${payload}"
 FAKE
   chmod +x "${dir}/pierwave-master-${target}"
-  (cd "${dir}" && sha256sum "pierwave-master-${target}" > "SHA256SUMS-${target}")
-  sign_manifest "${dir}/SHA256SUMS-${target}"
+
+  if [ "${with_web}" = "1" ]; then
+    local webstage="${dir}/webstage"
+    mkdir -p "${webstage}/dist"
+    cat > "${webstage}/dist/index.html" <<HTMLEOF
+<!doctype html>
+<html><body><div id="root"></div><!-- ${version} --></body></html>
+HTMLEOF
+    (cd "${webstage}" && tar -czf "${dir}/${web_asset}" dist)
+    rm -rf "${webstage}"
+  fi
+
+  local manifest="${dir}/SHA256SUMS-${target}"
+  local master_hash web_hash
+  master_hash="$(sha256_file "${dir}/pierwave-master-${target}")"
+  {
+    printf '%s  %s\n' "${master_hash}" "pierwave-master-${target}"
+    if [ "${with_web}" = "1" ]; then
+      web_hash="$(sha256_file "${dir}/${web_asset}")"
+      printf '%s  %s\n' "${web_hash}" "${web_asset}"
+    fi
+  } > "${manifest}"
+  sign_manifest "${manifest}"
   echo "${target}" > "${SANDBOX}/target"
 }
 make_release "v0.1.0" "old-binary"
 TARGET="$(cat "${SANDBOX}/target")"
 make_release "v0.2.0" "new-binary"
 make_release "v0.3.0" "newest-binary"
+# v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
+make_release "v0.7.0" "no-web-binary" 0
+
+# ---- 假 Agent release：两个架构都提供 binary + 清单 + 签名 ----
+make_agent_release() {
+  local version="$1" target
+  local dir="${AGENT_RELEASE}/${version}"
+  mkdir -p "${dir}"
+  for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+    cat > "${dir}/pierwave-agent-${target}" <<FAKE
+#!/bin/sh
+echo "pierwave-agent ${version} ${target}"
+FAKE
+    chmod +x "${dir}/pierwave-agent-${target}"
+    printf '%s  %s\n' "$(sha256_file "${dir}/pierwave-agent-${target}")" "pierwave-agent-${target}" \
+      > "${dir}/SHA256SUMS-${target}"
+    sign_manifest "${dir}/SHA256SUMS-${target}"
+  done
+}
+make_agent_release "${AGENT_VERSION}"
+
+# ---- 假 Xray release：zip + 官方格式的 .dgst（SHA2-256） ----
+XRAY_ASSET="Xray-linux-64.zip"
+case "$(uname -m)" in
+  arm64|aarch64) XRAY_ASSET="Xray-linux-arm64-v8a.zip" ;;
+esac
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  XRAY_BUILD="${SANDBOX}/xray-build"
+  mkdir -p "${XRAY_BUILD}"
+  cat > "${XRAY_BUILD}/xray" <<'XRAY'
+#!/bin/sh
+if [ "${1:-}" = "version" ]; then echo "Xray 1.0.0-fixture"; exit 0; fi
+exit 0
+XRAY
+  chmod +x "${XRAY_BUILD}/xray"
+  python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.write(sys.argv[2], "xray"); z.close()' \
+    "${XRAY_RELEASE}/${XRAY_VERSION_FIXTURE}/${XRAY_ASSET}" "${XRAY_BUILD}/xray"
+  printf 'SHA2-256= %s\n' "$(sha256_file "${XRAY_RELEASE}/${XRAY_VERSION_FIXTURE}/${XRAY_ASSET}")" \
+    > "${XRAY_RELEASE}/${XRAY_VERSION_FIXTURE}/${XRAY_ASSET}.dgst"
+fi
 
 # ---- fail-closed 反例 fixture ----
 # v0.4.0：清单正常但缺 .sig
@@ -138,15 +232,101 @@ run_installer_at() {
   PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
   PIERWAVE_RELEASE_BASE="file://${RELEASE}" \
   PIERWAVE_LATEST_VERSION="v0.2.0" \
-  PIERWAVE_SKIP_HEALTH=1 \
+  PIERWAVE_SKIP_HEALTH="${RUN_SKIP_HEALTH:-1}" \
+  PIERWAVE_HEALTH_TRIES="${RUN_HEALTH_TRIES:-3}" \
+  PIERWAVE_HEALTH_URL="${RUN_HEALTH_URL:-}" \
+  PIERWAVE_ROOT_URL="${RUN_ROOT_URL:-}" \
   PIERWAVE_TEST_RELEASE_PUBKEY="${TEST_RELEASE_PUBKEY}" \
   PIERWAVE_TEST_OPENSSL="${openssl_bin}" \
+  PIERWAVE_XRAY_BIN="${RUN_XRAY_BIN:-${STUB_BIN}/xray}" \
+  PIERWAVE_XRAY_VERSION="${RUN_XRAY_VERSION:-}" \
+  PIERWAVE_XRAY_RELEASE_BASE="${RUN_XRAY_RELEASE_BASE:-file://${XRAY_RELEASE}}" \
+  PIERWAVE_AGENT_RELEASE_BASE="${RUN_AGENT_RELEASE_BASE:-file://${AGENT_RELEASE}}" \
+  PIERWAVE_AGENT_LATEST_VERSION="${RUN_AGENT_LATEST_VERSION:-${AGENT_VERSION}}" \
+  PIERWAVE_AGENT_TARGETS="x86_64-unknown-linux-musl aarch64-unknown-linux-musl" \
   bash "${INSTALL_SH}" "$@"
 }
 
 run_installer() {
   # 每个用例都从干净前缀开始，避免相互影响
   run_installer_at "${PREFIX}" "${OPENSSL_BIN}" "$@"
+}
+
+HEALTH_SERVER_PID=""
+HEALTH_PORT=""
+cat > "${SANDBOX}/health_server.py" <<'PY'
+import http.server
+import socketserver
+import sys
+
+mode, portfile = sys.argv[1], sys.argv[2]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/v1/health":
+            self._send(200, "application/json", b'{"status":"ok","version":"0.2.0"}')
+        elif self.path == "/":
+            if mode == "ok":
+                self._send(200, "text/html; charset=utf-8",
+                           b'<!doctype html><html><body><div id="root"></div></body></html>')
+            elif mode == "no-root":
+                self._send(200, "text/html; charset=utf-8",
+                           b'<!doctype html><html><body><div id="app"></div></body></html>')
+            else:
+                self.send_response(404)
+                self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def _send(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+with Server(("127.0.0.1", 0), Handler) as server:
+    with open(portfile, "w") as fh:
+        fh.write(str(server.server_address[1]))
+    server.serve_forever()
+PY
+
+start_health_server() {
+  local mode="$1"
+  local portfile="${SANDBOX}/health-${mode}.port"
+  local i
+  rm -f "${portfile}"
+  HEALTH_SERVER_PID=""
+  python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" &
+  HEALTH_SERVER_PID=$!
+  i=0
+  while [ "${i}" -lt 100 ]; do
+    if [ -s "${portfile}" ]; then
+      HEALTH_PORT="$(cat "${portfile}")"
+      return 0
+    fi
+    sleep 0.05
+    i=$((i + 1))
+  done
+  return 1
+}
+
+stop_health_server() {
+  if [ -n "${HEALTH_SERVER_PID}" ]; then
+    kill "${HEALTH_SERVER_PID}" 2>/dev/null || true
+    wait "${HEALTH_SERVER_PID}" 2>/dev/null || true
+    HEALTH_SERVER_PID=""
+  fi
 }
 
 fail() { echo "  FAIL $*" >&2; exit 1; }
@@ -164,8 +344,136 @@ grep -q 'PIERWAVE_ADMIN_PASSWORD=test-password-123' "${PREFIX}/etc/pierwave/pier
   || fail "密码没写进 env 文件"
 [ -f "${PREFIX}/etc/systemd/system/pierwave-master.service" ] || fail "systemd unit 没装"
 grep -q 'EnvironmentFile=' "${PREFIX}/etc/systemd/system/pierwave-master.service" || fail "unit 没引用 env 文件"
+grep -q "WorkingDirectory=${PREFIX}/opt/pierwave" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
+  || fail "unit 没设置 WorkingDirectory"
+grep -q "Environment=PIERWAVE_WEB_DIR=${PREFIX}/opt/pierwave/web/dist" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
+  || fail "unit 没设置 PIERWAVE_WEB_DIR"
+grep -q "Environment=PIERWAVE_AGENT_DIST=${PREFIX}/opt/pierwave/agent-dist" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
+  || fail "unit 没设置 PIERWAVE_AGENT_DIST"
 grep -q 'restart' "${SYSTEMCTL_LOG}" || fail "没有调用 systemctl restart"
-pass "install 布局正确（binary / env 0600 / unit / restart）"
+[ -f "${PREFIX}/opt/pierwave/web/dist/index.html" ] || fail "web 包没解压到 /opt/pierwave/web/dist"
+grep -q 'id="root"' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "web index 不含 root 节点"
+grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的 web 包版本不对"
+[ -x "${PREFIX}/opt/pierwave/agent-dist/pierwave-agent-x86_64-unknown-linux-musl" ] \
+  || fail "Agent x86_64 分发没装上"
+[ -x "${PREFIX}/opt/pierwave/agent-dist/pierwave-agent-aarch64-unknown-linux-musl" ] \
+  || fail "Agent aarch64 分发没装上"
+[ -f "${PREFIX}/opt/pierwave/agent-dist/SHA256SUMS-x86_64-unknown-linux-musl" ] \
+  || fail "Agent 清单没装上"
+[ -f "${PREFIX}/opt/pierwave/agent-dist/SHA256SUMS-aarch64-unknown-linux-musl.sig" ] \
+  || fail "Agent 签名没装上"
+grep -q 'xray found' "${SANDBOX}/install.log" || fail "没有检测到已安装的 xray"
+pass "install 布局正确（binary / env 0600 / unit / web / agent dist / xray）"
+
+echo "--- 缺少前端包：全新安装必须失败且提示补齐方式 ---"
+NEG="$(fresh_prefix missing-web)"
+if run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.7.0 --admin-password "pw-missing-web" \
+   > "${SANDBOX}/missing-web.log" 2>&1; then
+  cat "${SANDBOX}/missing-web.log"
+  fail "缺 web 包居然安装成功"
+fi
+[ ! -e "${NEG}/usr/local/bin/pierwave-master" ] || fail "缺 web 包仍然写入了二进制"
+grep -qi 'Missing web package' "${SANDBOX}/missing-web.log" || fail "缺 web 包报错不明确"
+grep -qi 'web-archive' "${SANDBOX}/missing-web.log" || fail "缺 web 包提示没有给出补齐方式"
+pass "全新安装缺前端时失败且说明 --web-archive / PIERWAVE_WEB_ARCHIVE"
+
+echo "--- 旧发布没有前端包：已有前端必须保留 ---"
+KEEP="$(fresh_prefix keep-web)"
+run_installer_at "${KEEP}" "${OPENSSL_BIN}" install --version v0.2.0 --admin-password "pw-keep-web" \
+  >/dev/null 2>&1 || fail "准备旧安装失败"
+run_installer_at "${KEEP}" "${OPENSSL_BIN}" install --version v0.7.0 --admin-password "pw-keep-web" \
+  > "${SANDBOX}/keep-web.log" 2>&1 || { cat "${SANDBOX}/keep-web.log"; fail "旧发布修复安装失败"; }
+grep -q 'keeping the existing frontend' "${SANDBOX}/keep-web.log" \
+  || fail "旧发布没有提示保留已有前端"
+[ -f "${KEEP}/opt/pierwave/web/dist/index.html" ] || fail "旧发布把已有前端删了"
+grep -q 'id="root"' "${KEEP}/opt/pierwave/web/dist/index.html" || fail "保留的前端被破坏"
+pass "旧发布无 web 包时保留已有前端"
+
+echo "--- 本地前端包仍按签名清单校验 ---"
+BAD_WEB="${SANDBOX}/tampered-web.tar.gz"
+cp "${RELEASE}/v0.2.0/pierwave-web-v0.2.0.tar.gz" "${BAD_WEB}"
+printf 'tampered\n' >> "${BAD_WEB}"
+NEG="$(fresh_prefix tampered-web)"
+if run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.2.0 --web-archive "${BAD_WEB}" \
+   --admin-password "pw-tampered-web" > "${SANDBOX}/tampered-web.log" 2>&1; then
+  fail "被篡改的本地 web 包居然安装成功"
+fi
+[ ! -e "${NEG}/usr/local/bin/pierwave-master" ] || fail "本地 web 包校验失败仍写入了二进制"
+grep -qi 'Checksum mismatch' "${SANDBOX}/tampered-web.log" || fail "本地 web 包校验失败报错不明确"
+pass "本地 web 包篡改被拒绝"
+
+echo "--- Agent 分发下载失败：明确警告 502，不静默成功 ---"
+NEG="$(fresh_prefix missing-agent)"
+RUN_AGENT_RELEASE_BASE="file://${SANDBOX}/no-such-agent-release" \
+  run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.2.0 --admin-password "pw-missing-agent" \
+  > "${SANDBOX}/missing-agent.log" 2>&1 \
+  || { cat "${SANDBOX}/missing-agent.log"; fail "Agent 分发下载失败不应阻断主控安装"; }
+grep -q '502 install.dist_unavailable' "${SANDBOX}/missing-agent.log" \
+  || fail "Agent 分发失败没有说明面板会 502"
+[ ! -e "${NEG}/opt/pierwave/agent-dist" ] || fail "Agent 分发失败时不应创建分发目录"
+grep -q "Environment=PIERWAVE_AGENT_DIST=" "${NEG}/etc/systemd/system/pierwave-master.service" \
+  || fail "Agent 分发失败时 unit 仍应设置 PIERWAVE_AGENT_DIST"
+pass "Agent 分发缺失时明确警告并说明 502"
+
+echo "--- xray 缺失：明确提示且不静默 ---"
+NEG="$(fresh_prefix missing-xray)"
+RUN_XRAY_BIN="${SANDBOX}/no-such-xray" \
+  run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.2.0 --admin-password "pw-missing-xray" \
+  > "${SANDBOX}/missing-xray.log" 2>&1 \
+  || { cat "${SANDBOX}/missing-xray.log"; fail "xray 缺失不应阻断主控安装"; }
+grep -q 'xray was not found' "${SANDBOX}/missing-xray.log" || fail "xray 缺失没有明确提示"
+grep -q 'with-xray' "${SANDBOX}/missing-xray.log" || fail "xray 缺失没有提示 --with-xray"
+grep -q 'geoip.dat' "${SANDBOX}/missing-xray.log" || fail "xray 提示没有说明 geoip 不再需要"
+pass "xray 缺失时强提示（不阻断主控，说明 --with-xray 与 geoip）"
+
+echo "--- --with-xray：下载官方格式资产、校验 SHA2-256 并安装 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  WITH_XRAY_PREFIX="$(fresh_prefix with-xray)"
+  RUN_XRAY_BIN="${WITH_XRAY_PREFIX}/usr/local/bin/xray" \
+  RUN_XRAY_VERSION="${XRAY_VERSION_FIXTURE}" \
+  RUN_XRAY_RELEASE_BASE="file://${XRAY_RELEASE}" \
+    run_installer_at "${WITH_XRAY_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+    --with-xray --admin-password "pw-with-xray" \
+    > "${SANDBOX}/with-xray.log" 2>&1 \
+    || { cat "${SANDBOX}/with-xray.log"; fail "--with-xray 安装失败"; }
+  [ -x "${WITH_XRAY_PREFIX}/usr/local/bin/xray" ] || fail "xray 没安装到 prefix"
+  grep -q 'Xray-core' "${SANDBOX}/with-xray.log" || fail "没有报告 Xray 安装"
+  pass "--with-xray 下载并校验安装"
+else
+  echo "  SKIP --with-xray（缺少 python3，无法生成 zip fixture）"
+fi
+
+echo "--- health：API 与首页 HTML 都通过才算健康 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  start_health_server "ok" || fail "health fixture 启动失败"
+  HEALTH_PREFIX="$(fresh_prefix health-ok)"
+  RUN_SKIP_HEALTH=0 \
+  RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+  RUN_HEALTH_TRIES=3 \
+    run_installer_at "${HEALTH_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+    --admin-password "pw-health-ok" > "${SANDBOX}/health-ok.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/health-ok.log"; fail "健康检查通过时 install 仍失败"; }
+  grep -q 'panel HTML at / respond' "${SANDBOX}/health-ok.log" || fail "没有报告首页健康检查"
+  stop_health_server
+  pass "健康检查同时验证 /api/v1/health 与 /"
+
+  start_health_server "no-root" || fail "health no-root fixture 启动失败"
+  HEALTH_PREFIX="$(fresh_prefix health-no-root)"
+  if RUN_SKIP_HEALTH=0 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_HEALTH_TRIES=2 \
+       run_installer_at "${HEALTH_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+       --admin-password "pw-health-no-root" > "${SANDBOX}/health-no-root.log" 2>&1; then
+    stop_health_server
+    fail "首页缺 root 节点居然健康检查通过"
+  fi
+  stop_health_server
+  grep -q 'id="root"' "${SANDBOX}/health-no-root.log" || fail "首页缺 root 的报错不明确"
+  grep -q 'Installation failed' "${SANDBOX}/health-no-root.log" || fail "首页异常时 install 没有失败"
+  pass "首页缺 <div id=\"root\"> 时 install 失败并提示"
+else
+  echo "  SKIP health 用例（缺少 python3）"
+fi
 
 echo "--- fail closed：缺少 .sig 时必须拒绝安装 ---"
 NEG="$(fresh_prefix missing-signature)"
@@ -230,7 +538,20 @@ echo "--- status：报告版本与路径 ---"
 OUT="$(run_installer status 2>&1)" || fail "status 退出码非 0"
 printf '%s' "${OUT}" | grep -q "0.2.0" || fail "status 没报出版本：${OUT}"
 printf '%s' "${OUT}" | grep -q "${PREFIX}/usr/local/bin/pierwave-master" || fail "status 没报出路径"
+printf '%s' "${OUT}" | grep -q "${PREFIX}/opt/pierwave/web/dist" || fail "status 没报出 web 路径"
 pass "status 输出包含版本与路径"
+
+echo "--- upgrade 成功：同时更新二进制、前端与 unit ---"
+UPG="$(fresh_prefix upgrade-ok)"
+run_installer_at "${UPG}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-upgrade-ok" \
+  >/dev/null 2>&1 || fail "升级用例的初始安装失败"
+run_installer_at "${UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/upgrade-ok.log" 2>&1 || { cat "${SANDBOX}/upgrade-ok.log"; fail "upgrade 成功路径失败"; }
+[ "$("${UPG}/usr/local/bin/pierwave-master")" = "newest-binary" ] || fail "upgrade 没替换二进制"
+grep -q 'v0.3.0' "${UPG}/opt/pierwave/web/dist/index.html" || fail "upgrade 没替换前端"
+grep -q 'PIERWAVE_WEB_DIR=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 WEB_DIR"
+grep -q 'PIERWAVE_AGENT_DIST=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 AGENT_DIST"
+pass "upgrade 成功更新二进制 / 前端 / unit"
 
 echo "--- upgrade：缺签名时拒绝替换现有二进制 ---"
 if run_installer upgrade --version v0.4.0 > "${SANDBOX}/upgrade-unsigned.log" 2>&1; then
@@ -247,18 +568,23 @@ fi
 grep -qi 'not newer\|downgrade\|必须比当前' "${SANDBOX}/downgrade.log" || fail "降级报错文案不明确"
 pass "降级被拒绝"
 
-echo "--- upgrade：健康检查失败要回滚 ---"
-# 关掉 SKIP_HEALTH 并指向一个必然连不上的端口 → report_runtime 失败 → 回滚 .bak
+echo "--- upgrade：健康检查失败要回滚二进制、前端与 unit ---"
+# 关掉 SKIP_HEALTH 并指向一个必然连不上的端口 → report_runtime 失败 → 回滚
 PATH="${STUB_BIN}:${PATH}" \
 PIERWAVE_PREFIX="${PREFIX}" PIERWAVE_TEST_MODE=1 \
 PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
 PIERWAVE_RELEASE_BASE="file://${RELEASE}" PIERWAVE_LATEST_VERSION="v0.2.0" \
+PIERWAVE_AGENT_RELEASE_BASE="file://${AGENT_RELEASE}" PIERWAVE_AGENT_LATEST_VERSION="${AGENT_VERSION}" \
+PIERWAVE_AGENT_TARGETS="x86_64-unknown-linux-musl aarch64-unknown-linux-musl" \
+PIERWAVE_XRAY_BIN="${STUB_BIN}/xray" \
 PIERWAVE_TEST_RELEASE_PUBKEY="${TEST_RELEASE_PUBKEY}" PIERWAVE_TEST_OPENSSL="${OPENSSL_BIN}" \
 PIERWAVE_HEALTH_URL="http://127.0.0.1:9/api/v1/health" \
+PIERWAVE_HEALTH_TRIES=2 \
 bash "${INSTALL_SH}" upgrade --version v0.3.0 > "${SANDBOX}/upgrade.log" 2>&1 || true
 grep -qi 'rolling back\|Rolled back' "${SANDBOX}/upgrade.log" || fail "回滚没有被触发：$(tail -5 "${SANDBOX}/upgrade.log")"
 [ "$("${PREFIX}/usr/local/bin/pierwave-master")" = "new-binary" ] || fail "回滚后二进制不是旧版本"
-pass "健康检查失败触发回滚（二进制已还原）"
+grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
+pass "健康检查失败触发回滚（二进制 / 前端已还原）"
 
 echo "--- uninstall：默认保留数据目录 ---"
 mkdir -p "${PREFIX}/var/lib/pierwave"
@@ -266,8 +592,10 @@ echo "keep-me" > "${PREFIX}/var/lib/pierwave/pierwave.db"
 run_installer uninstall >/dev/null 2>&1 || fail "uninstall 失败"
 [ ! -f "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "二进制没删"
 [ ! -f "${PREFIX}/etc/systemd/system/pierwave-master.service" ] || fail "unit 没删"
+[ ! -e "${PREFIX}/opt/pierwave/web" ] || fail "前端没删"
+[ ! -e "${PREFIX}/opt/pierwave/agent-dist" ] || fail "Agent 分发没删"
 [ -f "${PREFIX}/var/lib/pierwave/pierwave.db" ] || fail "数据目录被误删了"
-pass "卸载移除程序但保留数据"
+pass "卸载移除程序 / 前端 / Agent 分发但保留数据"
 
 echo "--- uninstall --purge：连数据一起删 ---"
 run_installer install --admin-password "test-password-123" >/dev/null 2>&1
@@ -281,7 +609,7 @@ if PIERWAVE_PREFIX="/" PIERWAVE_TEST_MODE=1 PIERWAVE_SYSTEMCTL="${STUB_BIN}/syst
    bash "${INSTALL_SH}" uninstall --purge > "${SANDBOX}/danger.log" 2>&1; then
   fail "PREFIX=/ 时居然执行了 uninstall"
 fi
-grep -qi 'outside prefix\|refusing\|requires PIERWAVE_PREFIX' "${SANDBOX}/danger.log" || fail "护栏没有给出明确拒绝"
+grep -qi 'outside prefix\|refusing\|requires PIERWAVE_PREFIX\|test mode requires' "${SANDBOX}/danger.log" || fail "护栏没有给出明确拒绝"
 pass "越界路径被拒绝"
 
 # ---- 最后一道检查：沙箱外没有被动过 ----

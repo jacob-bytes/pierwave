@@ -378,18 +378,19 @@ test("both locales carry the three-state legend and the hint", () => {
   assert.ok(!zh.includes("globeCaption"));
   assert.ok(!en.includes("globeCaption"));
   assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
-  // `?` 是 24px 圆形按钮，位于地区分布行末。
+  // `?` 桌面是 24px 圆形按钮，位于地区分布行末；手机命中区由公共 Button
+  // 的 max-sm:min-h-11 / max-sm:min-w-11 托到 44px，不能再被 24px 覆盖。
   assert.match(hero, /data-slot="hero-region-hint"/);
   assert.match(hero, /data-globe-hint-placement="region-row"/);
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
   assert.match(hero, /CircleHelpIcon/);
   assert.match(hero, /-my-1 size-6 shrink-0[^"]*rounded-full/);
   assert.match(hero, /hover:bg-muted\/60 hover:text-foreground/);
-  assert.match(hero, /max-sm:min-h-6 max-sm:min-w-6/);
   const hintTrigger = hero.slice(
     hero.indexOf('data-slot="hero-region-hint"'),
     hero.indexOf("</TooltipTrigger>"),
   );
+  assert.doesNotMatch(hintTrigger, /max-sm:min-h-6|max-sm:min-w-6/);
   assert.doesNotMatch(hintTrigger, /data-globe-hint-text/);
   assert.doesNotMatch(hintTrigger, /\{t\(/);
   assert.match(hero, /<TooltipProvider/);

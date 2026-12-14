@@ -69,7 +69,7 @@ export function AnnouncementBanner() {
         onClick={handleDismiss}
         aria-label={t("me.announcement.dismiss")}
         className={cn(
-          "-m-1 shrink-0 rounded-md p-1 transition-colors",
+          "-m-1 grid size-8 shrink-0 place-items-center rounded-md p-1 transition-colors max-sm:-m-2 max-sm:size-11 max-sm:p-0",
           "hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         )}
       >

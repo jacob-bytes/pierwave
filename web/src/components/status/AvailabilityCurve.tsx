@@ -216,7 +216,7 @@ export function AvailabilityCurve({
               size="icon-xs"
               data-slot="availability-details-trigger"
               aria-label={t("publicStatus.detail.viewAvailabilityDetails")}
-              className="size-6 text-muted-foreground hover:text-foreground max-sm:size-7 max-sm:min-h-7"
+              className="size-6 text-muted-foreground hover:text-foreground"
               onClick={onShowDetails}
             >
               <ChartNoAxesCombinedIcon

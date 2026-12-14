@@ -147,16 +147,18 @@ export default function LoginPage() {
 
         <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-muted-foreground">
           <span>{t("login.hint")}</span>
-          <span aria-hidden="true" className="text-border">
-            |
+          <span className="inline-flex items-center gap-2 whitespace-nowrap">
+            <span aria-hidden="true" className="text-border">
+              |
+            </span>
+            <Link
+              to="/status"
+              className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {t("login.statusLink")}
+              <ArrowRightIcon className="icon-sm" aria-hidden="true" />
+            </Link>
           </span>
-          <Link
-            to="/status"
-            className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
-          >
-            {t("login.statusLink")}
-            <ArrowRightIcon className="icon-sm" aria-hidden="true" />
-          </Link>
         </p>
       </div>
     </div>

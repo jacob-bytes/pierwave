@@ -210,7 +210,7 @@ const zhCN = {
     passwordPlaceholder: "请输入密码",
     submit: "登录",
     submitting: "登录中…",
-    hint: "首次启动的管理员密码见服务端日志",
+    hint: "首次启动的管理员密码见服务端日志。忘记后无找回入口：由其他管理员在「用户」页重置；单管理员时改 PIERWAVE_ADMIN_PASSWORD（仅首次建库生效）并重新初始化数据库。",
     failed: "登录失败，请检查网络后重试",
     statusLink: "查看服务状态",
     pageTitle: "登录",
@@ -236,7 +236,7 @@ const zhCN = {
       live: "实时速率已连接",
       connecting: "正在连接实时速率",
       fallback: "实时速率暂不可用，使用 20 秒轮询",
-      paused: "实时速率已暂停",
+      paused: "实时速率未连接",
     },
     summary: {
       servers: "在线节点",
@@ -605,6 +605,12 @@ const zhCN = {
     title: "概览",
     onboarding: {
       title: "接入第一台服务器",
+      prereqs: {
+        title: "前置条件",
+        https: "主控对外地址需要 HTTPS（回环地址除外）",
+        xray: "节点需要已安装 Xray",
+        agentPackage: "主控需要配置 Agent 安装包（PIERWAVE_AGENT_DIST）",
+      },
       add: {
         title: "添加服务器",
         desc: "填写名称与地址。",
@@ -615,7 +621,9 @@ const zhCN = {
         desc: "在服务器上以 root 执行。",
         copyLabel: "安装命令",
         tokenNote:
-          "token 在创建服务器后生成；复制后把 <token> 换成实际值。",
+          "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。",
+        unavailable:
+          "当前地址 {base} 不是 HTTPS（回环地址除外），无法生成安装命令。请在「设置 → 对外地址」中把 Agent 纳管地址（agent_base_url）设为 https://，或让反向代理透传 X-Forwarded-Proto: https。",
       },
       online: {
         title: "等待上线",
@@ -1559,7 +1567,7 @@ const zhCN = {
     },
     createDialog: {
       title: "添加服务器",
-      desc: "创建后会生成一次性配对 token，Agent 用它反向连入主控。",
+      desc: "创建后会生成配对 token，Agent 用它反向连入主控。token 长期有效，重置连接令牌会使其失效。",
       name: "名称",
       address: "地址",
       addressPlaceholder: "1.2.3.4 或 node.example.com",
@@ -1571,14 +1579,16 @@ const zhCN = {
     createdToast: "服务器「{name}」已创建",
     tokenDialog: {
       title: "服务器已创建",
-      desc: "「{name}」的配对凭据如下。token 只显示这一次，请立即保存。",
-      descNoName: "token 只显示这一次，请立即保存。",
+      desc: "「{name}」的配对凭据如下。token 长期有效，重置连接令牌会使其失效；明文只显示这一次，请立即保存。",
+      descNoName:
+        "token 长期有效，重置连接令牌会使其失效；明文只显示这一次，请立即保存。",
       token: "配对 token",
       installCommand: "安装命令",
       copyFailed: "{label}复制失败，请手动选择文本复制",
       copiedLabel: "{label}已复制",
       rootWarning:
-        "请在 Agent 主机上以 root 执行安装命令。token 泄露后请删除服务器并重新创建。",
+        "请在 Agent 主机上以 root 执行安装命令。token 泄露后请在服务器列表重置连接令牌，旧 token 会立即失效。",
+      installUnavailable: "安装命令不可用",
       copyCommand: "复制安装命令",
       saved: "我已保存",
     },
@@ -1609,8 +1619,9 @@ const zhCN = {
       notReady404: "主控尚未提供重置令牌接口，请稍后再试",
       successTitle: "连接令牌已重置",
       successDesc:
-        "旧 token 已失效，已安装的 Agent 会断开。安装命令只显示这一次，请立即复制。",
+        "旧 token 已失效，已安装的 Agent 会断开。新 token 长期有效，重置连接令牌会使其失效；安装命令只显示这一次，请立即复制。",
       installCommand: "新的安装命令",
+      installUnavailable: "安装命令不可用",
       copied: "安装命令已复制",
       copyFailed: "复制失败，请手动选择文本复制",
       done: "完成",
@@ -2788,6 +2799,7 @@ const zhCN = {
       keysTitle: "无法解密的秘密",
       reenter: "重新填写",
       reenterPlaceholder: "输入新的值；留空不会覆盖已保存内容",
+      saving: "保存中…",
       save: "保存新值",
       saved: "已重新保存填写的秘密",
       saveError: "保存新值失败，请稍后重试",
@@ -2919,6 +2931,8 @@ const zhCN = {
       subscriptionHint: "留空则使用 Agent 纳管地址。",
       examples: "示例",
       agentPreview: "安装命令",
+      installUnavailable:
+        "当前地址 {base} 不是 HTTPS（回环地址除外），不会生成安装命令。请改为 https://，或让反向代理透传 X-Forwarded-Proto: https。",
       subscriptionPreview: "订阅链接",
     },
     agentUpgrade: {
@@ -2947,6 +2961,7 @@ const zhCN = {
         selected: "已选 {selected} / {total}",
         empty: "还没有节点",
         noMatch: "没有匹配的节点",
+        saving: "保存中…",
         save: "保存",
           saved: "公开节点已保存",
         saveError: "保存公开节点失败，请稍后重试",
@@ -3263,9 +3278,11 @@ const zhCN = {
         passwordSavedPlaceholder: "已保存（留空不修改）",
         interval: "上传间隔（小时）",
         keep: "保留份数",
+        saving: "保存中…",
         save: "保存设置",
           saved: "异地备份设置已保存",
         saveError: "保存异地备份设置失败，请稍后重试",
+        runFailed: "立即备份失败，请稍后重试",
         saveFirstHint: "测试连接与立即备份使用已保存的设置。",
         test: "测试连接",
         testing: "测试中…",
@@ -3351,6 +3368,13 @@ const zhCN = {
     applySuccess: "已下发 v{version}",
     applyWarnings: "有 {n} 条警告，请查看页面提示",
     applyError: "应用配置失败，请稍后重试",
+    issues: {
+      label: "节点问题",
+      realityPrivateKeyMissing: "缺少 REALITY 私钥",
+      realityPrivateKeyInvalid: "REALITY 私钥无效",
+      realityPrivateKeyHint:
+        "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。",
+    },
     warningsTitle: "配置已下发，但有 {n} 条警告",
     closeWarning: "关闭警告",
     list: "节点列表",
@@ -3495,6 +3519,7 @@ const zhCN = {
         "配置已手动修改，切换协议/安全层不会覆盖；可重新生成骨架。",
       configAutoHint: "按协议与安全层实时生成最小骨架，可直接手改。",
       regenerate: "重新生成",
+      saving: "保存中…",
       submitCreate: "创建节点",
       submitSave: "保存修改",
       updated: "节点已更新",
@@ -3613,6 +3638,7 @@ const zhCN = {
       udp: "UDP 转发",
       realmNotInstalled:
         "这台服务器未安装 realm。保存后这条规则会显示「未监听 · realm 未安装」，装好 realm 并重新应用即可恢复。",
+      saving: "保存中…",
       submitCreate: "创建转发",
       submitSave: "保存修改",
       created: "转发规则「{name}」已创建",
@@ -3969,6 +3995,7 @@ const zhCN = {
       useInternalAddressDisabled:
         "该跳的成员服务器都填写内网地址后才能开启",
       noServers: "还没有服务器，请先在「服务器」页添加",
+      saving: "保存中…",
       submitCreate: "创建转发链",
       submitSave: "保存修改",
       created: "转发链「{name}」已创建",
@@ -4042,6 +4069,7 @@ const zhCN = {
         "示例仅作为占位提示，不会自动填充；请按实际服务端参数填写。",
       placeholderSettingsStream:
         "请在 settings 中填写服务端参数（如 vnext / clients），在 stream 中填写传输层（如 network、wsSettings、tlsSettings）。",
+      saving: "保存中…",
       submitCreate: "创建出站",
       submitSave: "保存修改",
       created: "出站「{tag}」已创建",
@@ -4117,6 +4145,7 @@ const zhCN = {
         enabledHint: "停用的规则不会被写入下发的配置。",
         enabledOn: "保存后立即启用",
         enabledOff: "保存为停用",
+        saving: "保存中…",
         submitCreate: "创建规则",
         submitSave: "保存修改",
           created: "路由规则已创建",
@@ -4373,7 +4402,7 @@ const zhCN = {
       remainingTraffic: "剩余流量",
       expiresAt: "到期时间",
       todayUsage: "今日用量",
-      dailyAverage: "近 7 天日均",
+      dailyAverage: "日均（不含今日）",
       resetDay: "重置日",
       resetDayValue: "每月 {day} 日",
       noReset: "不自动重置",
@@ -4420,6 +4449,7 @@ const zhCN = {
       qrDownloaded: "二维码已下载为 PNG",
       qrDownloadError: "二维码导出失败，请稍后重试",
       updatedAt: "更新于 {time}",
+      linkUpdatedAt: "链接更新于 {time}",
       reset: "重置链接",
       resetTitle: "重置订阅链接？",
       resetDesc: "旧链接会立即失效，已导入旧链接的设备需要重新导入新链接才能继续同步。",

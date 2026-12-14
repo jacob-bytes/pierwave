@@ -138,6 +138,7 @@ import { formatBytes } from "@/lib/format";
 import { formatRatePairText, rateParts } from "@/lib/netRate";
 import { nicLabel, nicState } from "@/lib/nic";
 import { pageSlice } from "@/lib/pagination";
+import { isRunnableInstallCommand } from "@/lib/publicBase";
 import {
   parsePortRangeInput,
   portPolicyLabel,
@@ -961,6 +962,9 @@ export default function ServersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [tokenOpen, setTokenOpen] = useState(false);
   const [created, setCreated] = useState<CreateServerResponse | null>(null);
+  const createdInstallRunnable = created
+    ? isRunnableInstallCommand(created.install_command)
+    : false;
   const [editServerId, setEditServerId] = useState<string | null>(null);
   const [upgradeServerId, setUpgradeServerId] = useState<string | null>(null);
   const [historyServerId, setHistoryServerId] = useState<string | null>(null);
@@ -1662,6 +1666,14 @@ export default function ServersPage() {
           }
           actions={renderServerActions(server)}
           fields={[
+            ...(applySummary(server)
+              ? [
+                  {
+                    label: t("servers.apply.title"),
+                    value: <ApplyStatusBadge server={server} />,
+                  },
+                ]
+              : []),
             {
               label: t("common.address"),
               value: (
@@ -1676,7 +1688,7 @@ export default function ServersPage() {
                     value={server.address}
                     label={server.address}
                     iconOnly
-                    className="shrink-0 max-sm:min-h-7"
+                    className="shrink-0"
                   />
                 </span>
               ),
@@ -1746,14 +1758,6 @@ export default function ServersPage() {
               label: t("servers.agentVersion"),
               value: <VersionCell server={server} />,
             },
-            ...(applySummary(server)
-              ? [
-                  {
-                    label: t("servers.apply.title"),
-                    value: <ApplyStatusBadge server={server} />,
-                  },
-                ]
-              : []),
           ]}
         />
       </div>
@@ -2434,32 +2438,52 @@ export default function ServersPage() {
                 </code>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <Label>{t("servers.tokenDialog.installCommand")}</Label>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() =>
-                      void handleCopy(
-                        "command",
-                        created.install_command,
-                        t("servers.tokenDialog.installCommand"),
-                      )
-                    }
-                  >
-                    {copied === "command" ? (
-                      <CheckIcon className="text-primary" />
-                    ) : (
-                      <CopyIcon />
-                    )}
-                    {copied === "command" ? t("common.copied") : t("common.copy")}
-                  </Button>
+              {createdInstallRunnable ? (
+                <div className="space-y-2" data-slot="token-install-command">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label>{t("servers.tokenDialog.installCommand")}</Label>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() =>
+                        void handleCopy(
+                          "command",
+                          created.install_command,
+                          t("servers.tokenDialog.installCommand"),
+                        )
+                      }
+                    >
+                      {copied === "command" ? (
+                        <CheckIcon className="text-primary" />
+                      ) : (
+                        <CopyIcon />
+                      )}
+                      {copied === "command"
+                        ? t("common.copied")
+                        : t("common.copy")}
+                    </Button>
+                  </div>
+                  <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-normal break-words whitespace-pre-wrap">
+                    {created.install_command}
+                  </pre>
                 </div>
-                <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-normal break-words whitespace-pre-wrap">
-                  {created.install_command}
-                </pre>
-              </div>
+              ) : (
+                <div
+                  data-slot="token-install-unavailable"
+                  role="status"
+                  className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning"
+                >
+                  <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium">
+                      {t("servers.tokenDialog.installUnavailable")}
+                    </p>
+                    <p className="break-words text-muted-foreground">
+                      {created.install_command}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
                 <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
@@ -2471,21 +2495,23 @@ export default function ServersPage() {
           ) : null}
 
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (created) {
-                  void handleCopy(
-                    "command",
-                    created.install_command,
-                    t("servers.tokenDialog.installCommand"),
-                  );
-                }
-              }}
-            >
-              <CopyIcon className="icon-md" />
-              {t("servers.tokenDialog.copyCommand")}
-            </Button>
+            {createdInstallRunnable ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (created) {
+                    void handleCopy(
+                      "command",
+                      created.install_command,
+                      t("servers.tokenDialog.installCommand"),
+                    );
+                  }
+                }}
+              >
+                <CopyIcon className="icon-md" />
+                {t("servers.tokenDialog.copyCommand")}
+              </Button>
+            ) : null}
             <Button onClick={() => setTokenOpen(false)}>
               {t("servers.tokenDialog.saved")}
             </Button>

@@ -42,7 +42,11 @@ import {
 import type { MeSummary } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
-import { absoluteSubscriptionUrl } from "@/lib/meSubscription";
+import {
+  absoluteSubscriptionUrl,
+  subscriptionContentUpdatedAt,
+  subscriptionLinkUpdatedAt,
+} from "@/lib/meSubscription";
 import { nodeStatusById } from "@/lib/meNodeInsights";
 import { nodeTargetEndpoint } from "@/lib/meNodeTarget";
 import {
@@ -123,6 +127,9 @@ function SubscriptionCard({
   const deepLink = deepLinkKind
     ? buildSubscriptionDeepLink(url, format)
     : null;
+  const contentUpdatedAt = subscriptionContentUpdatedAt(summary);
+  const linkUpdatedAt = subscriptionLinkUpdatedAt(summary);
+  const updatedAt = contentUpdatedAt ?? linkUpdatedAt;
 
   async function handleCopy() {
     if (await copyText(url)) {
@@ -139,15 +146,21 @@ function SubscriptionCard({
           <Link2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="truncate">{t("me.subscription.title")}</span>
         </CardTitle>
-        <p
-          data-slot="me-subscription-updated"
-          className="shrink-0 text-xs text-muted-foreground"
-          title={formatAbsoluteTime(summary.subscription?.updated_at)}
-        >
-          {t("me.subscription.updatedAt", {
-            time: formatRelativeTime(summary.subscription?.updated_at),
-          })}
-        </p>
+        {updatedAt !== null ? (
+          <p
+            data-slot="me-subscription-updated"
+            data-source={contentUpdatedAt !== null ? "content" : "link"}
+            className="shrink-0 text-xs text-muted-foreground"
+            title={formatAbsoluteTime(updatedAt)}
+          >
+            {t(
+              contentUpdatedAt !== null
+                ? "me.subscription.updatedAt"
+                : "me.subscription.linkUpdatedAt",
+              { time: formatRelativeTime(updatedAt) },
+            )}
+          </p>
+        ) : null}
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">

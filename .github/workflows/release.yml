@@ -115,9 +115,59 @@ jobs:
         run: |
           echo "::error::发布前验证失败，未构建、未发布任何产物。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
 
+  # 前端包与主控二进制分开构建一次，再交给两个 target 写进各自的签名清单。
+  # 主控安装器在没有这个包时不能安装出可用面板（缺前端会失败并提示如何补包）。
+  web:
+    name: web bundle
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: .npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Build web
+        run: |
+          make web-install
+          make web-build
+          test -f web/dist/index.html
+          grep -q 'id="root"' web/dist/index.html
+
+      - name: Package web
+        run: |
+          set -euo pipefail
+          asset="pierwave-web-${GITHUB_REF_NAME}.tar.gz"
+          mkdir -p dist
+          tar -czf "dist/${asset}" -C web dist
+          list="$(mktemp)"
+          tar -tzf "dist/${asset}" > "${list}"
+          grep -q '^dist/index.html$' "${list}"
+          rm -f "${list}"
+          size=$(stat -c%s "dist/${asset}")
+          if [ "${size}" -lt 100000 ]; then
+            echo "::error::${asset} 只有 ${size} 字节，前端构建产物明显不完整"
+            exit 1
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pierwave-web
+          path: dist/pierwave-web-*.tar.gz
+          if-no-files-found: error
+
   linux:
     name: linux ${{ matrix.target }}
-    needs: verify
+    needs: [verify, web]
     runs-on: ubuntu-latest
     env:
       # 放在 job 级：step 级 env 在 `if:` 里读不到
@@ -159,8 +209,15 @@ jobs:
           cross build --release --locked --target ${{ matrix.target }} \
             -p pierwave-master
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: pierwave-web
+          path: dist
+
       - name: Package
         run: |
+          # web 包从 web job 下载，写进每个 target 的签名清单；
+          # 安装器按同一份 SHA256SUMS-<target> 校验二进制、前端与 Agent 分发。
           mkdir -p dist
           for bin in pierwave-master; do
             cp "target/${{ matrix.target }}/release/$bin" "dist/$bin-${{ matrix.target }}"
@@ -172,7 +229,7 @@ jobs:
       # 发布出去却没人报错。加一道尺寸断言，宁可让 workflow 红。
       - name: Verify artifacts
         run: |
-          for f in dist/pierwave-*; do
+          for f in dist/pierwave-master-*; do
             size=$(stat -c%s "$f")
             file "$f" || true
             if [ "$size" -lt 500000 ]; then
@@ -277,8 +334,20 @@ jobs:
             echo "::error::发布说明必须是 annotated tag 的消息，并以 feat / fix / docs / chore / refactor / perf / test 之一加冒号开头"
             exit 1
           fi
+          cat >> release-notes.md <<NOTES
+
+          ## Release assets / 发布资产
+
+          - \`pierwave-master-x86_64-unknown-linux-musl\`, \`pierwave-master-aarch64-unknown-linux-musl\`
+          - \`pierwave-web-${GITHUB_REF_NAME}.tar.gz\` (panel frontend, \`dist/\` / 面板前端)
+          - \`SHA256SUMS-<target>\` + \`SHA256SUMS-<target>.sig\` (covers the binary and the web bundle / 覆盖二进制与前端包)
+          NOTES
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/pierwave-master-${{ matrix.target }}
+            dist/SHA256SUMS-${{ matrix.target }}
+            dist/SHA256SUMS-${{ matrix.target }}.sig
+            ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'dist/pierwave-web-*.tar.gz' || '' }}
           body_path: release-notes.md

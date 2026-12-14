@@ -52,7 +52,12 @@ import {
 } from "@/components/ui/tabs";
 import { ApiError, type Settings } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { exampleUrls } from "@/lib/publicBase";
+import {
+  EXAMPLE_PLACEHOLDER_BASE,
+  agentInstallCommandAvailable,
+  exampleUrls,
+  normalizePublicBaseUrl,
+} from "@/lib/publicBase";
 import {
   flagSettingValue,
   settingsFlag,
@@ -400,6 +405,10 @@ function GeneralForm({ initial }: { initial: Settings }) {
   const agentBaseInput = form.watch("agent_base_url");
   const subscriptionBaseInput = form.watch("subscription_base_url");
   const examples = exampleUrls(agentBaseInput, subscriptionBaseInput);
+  const agentExampleBase =
+    normalizePublicBaseUrl(agentBaseInput.trim()) || EXAMPLE_PLACEHOLDER_BASE;
+  const installExampleAvailable =
+    agentInstallCommandAvailable(agentExampleBase);
 
   // 新设置项只有后端 GET 已经返回时才提交：旧后端会把未知键整单拒绝
   // （settings.unknown_key），不能让「公开状态页」卡拖垮常规表单的保存。
@@ -596,16 +605,28 @@ function GeneralForm({ initial }: { initial: Settings }) {
             className={SETTINGS_FULL_ROW}
             title={t("settings.publicBase.examples")}
           >
-            <InfoNoteRow
-              label={t("settings.publicBase.agentPreview")}
-              code={examples.installCommand}
-              action={
-                <CopyButton
-                  value={examples.installCommand}
-                  label={t("settings.publicBase.agentPreview")}
-                />
-              }
-            />
+            {installExampleAvailable ? (
+              <InfoNoteRow
+                label={t("settings.publicBase.agentPreview")}
+                code={examples.installCommand}
+                action={
+                  <CopyButton
+                    value={examples.installCommand}
+                    label={t("settings.publicBase.agentPreview")}
+                  />
+                }
+              />
+            ) : (
+              <p
+                data-slot="settings-install-unavailable"
+                role="status"
+                className="text-warning"
+              >
+                {t("settings.publicBase.installUnavailable", {
+                  base: agentExampleBase,
+                })}
+              </p>
+            )}
             <InfoNoteRow
               label={t("settings.publicBase.subscriptionPreview")}
               code={examples.subscriptionLink}

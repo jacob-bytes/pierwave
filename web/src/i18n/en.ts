@@ -217,7 +217,7 @@ const en = {
     passwordPlaceholder: "Enter your password",
     submit: "Sign in",
     submitting: "Signing in…",
-    hint: "The initial administrator password is printed in the server log.",
+    hint: "The initial administrator password is printed in the server log. A forgotten password cannot be recovered: another administrator can reset it on the Users page; a sole administrator must change PIERWAVE_ADMIN_PASSWORD (used only when the database is first created) and reinitialize the database.",
     failed: "Sign-in failed. Check your network and try again.",
     statusLink: "View service status",
     pageTitle: "Sign in",
@@ -243,7 +243,7 @@ const en = {
       live: "Live rates connected",
       connecting: "Connecting live rates",
       fallback: "Live rates unavailable; using 20-second polling",
-      paused: "Live rates paused",
+      paused: "Live rates not connected",
     },
     summary: {
       servers: "Nodes online",
@@ -616,6 +616,13 @@ const en = {
     title: "Overview",
     onboarding: {
       title: "Connect your first server",
+      prereqs: {
+        title: "Prerequisites",
+        https: "The controller public address must be HTTPS (loopback excepted)",
+        xray: "The node must have Xray installed",
+        agentPackage:
+          "The controller must have the Agent package configured (PIERWAVE_AGENT_DIST)",
+      },
       add: {
         title: "Add a server",
         desc: "Enter a name and address.",
@@ -626,7 +633,9 @@ const en = {
         desc: "Run it as root on the server.",
         copyLabel: "install command",
         tokenNote:
-          "The token is created with the server; replace <token> with the real value after copying.",
+          "The token is created with the server and stays valid until the connection token is reset. Replace <token> with the real value after copying.",
+        unavailable:
+          "The current address {base} is not HTTPS (loopback excepted), so no install command can be generated. Set the Agent base URL (agent_base_url) to https:// in Settings → Public address, or have the reverse proxy forward X-Forwarded-Proto: https.",
       },
       online: {
         title: "Wait for it to come online",
@@ -1611,7 +1620,7 @@ const en = {
     },
     createDialog: {
       title: "Add server",
-      desc: "A one-time pairing token is generated after creation; the Agent uses it to connect back to the controller.",
+      desc: "A pairing token is generated after creation; the Agent uses it to connect back to the controller. The token stays valid until the connection token is reset.",
       name: "Name",
       address: "Address",
       addressPlaceholder: "1.2.3.4 or node.example.com",
@@ -1623,15 +1632,17 @@ const en = {
     createdToast: "Server “{name}” created",
     tokenDialog: {
       title: "Server created",
-      desc: "Pairing credentials for “{name}” are shown below. The token is displayed only once; save it now.",
-      descNoName: "The token is displayed only once; save it now.",
+      desc: "Pairing credentials for “{name}” are shown below. The token stays valid until the connection token is reset; the plaintext is displayed only once, so save it now.",
+      descNoName:
+        "The token stays valid until the connection token is reset; the plaintext is displayed only once, so save it now.",
       token: "Pairing token",
       installCommand: "Install command",
       copyFailed:
         "Could not copy {label}. Please select the text and copy it manually.",
       copiedLabel: "{label} copied",
       rootWarning:
-        "Run the install command as root on the Agent host. If the token leaks, delete the server and create it again.",
+        "Run the install command as root on the Agent host. If the token leaks, reset the connection token on the Servers page; the old token stops working immediately.",
+      installUnavailable: "Install command unavailable",
       copyCommand: "Copy install command",
       saved: "I have saved it",
     },
@@ -1664,8 +1675,9 @@ const en = {
         "The controller does not expose the token reset API yet. Try again later.",
       successTitle: "Connection token reset",
       successDesc:
-        "The old token is no longer valid and installed Agents will disconnect. The install command is shown only once; copy it now.",
+        "The old token is no longer valid and installed Agents will disconnect. The new token stays valid until the connection token is reset; the install command is shown only once, so copy it now.",
       installCommand: "New install command",
+      installUnavailable: "Install command unavailable",
       copied: "Install command copied",
       copyFailed: "Could not copy. Select the text and copy it manually.",
       done: "Done",
@@ -2901,6 +2913,7 @@ const en = {
       keysTitle: "Secrets that cannot be decrypted",
       reenter: "Re-enter",
       reenterPlaceholder: "Enter a new value; leaving it blank keeps the saved one",
+      saving: "Saving…",
       save: "Save new values",
       saved: "The secrets you entered were saved",
       saveError: "Could not save the new values. Please try again later.",
@@ -3038,6 +3051,8 @@ const en = {
       subscriptionHint: "Defaults to the Agent address when empty.",
       examples: "Example",
       agentPreview: "Install command",
+      installUnavailable:
+        "The current address {base} is not HTTPS (loopback excepted), so no install command is generated. Use https:// or have the reverse proxy forward X-Forwarded-Proto: https.",
       subscriptionPreview: "Subscription link",
     },
     agentUpgrade: {
@@ -3067,6 +3082,7 @@ const en = {
         selected: "{selected} / {total} selected",
         empty: "No nodes yet",
         noMatch: "No matching nodes",
+        saving: "Saving…",
         save: "Save",
           saved: "Public nodes saved",
         saveError: "Could not save the public nodes. Please try again.",
@@ -3417,9 +3433,11 @@ const en = {
         passwordSavedPlaceholder: "Saved (leave blank to keep)",
         interval: "Interval (hours)",
         keep: "Copies to keep",
+        saving: "Saving…",
         save: "Save settings",
           saved: "Off-site backup settings saved",
         saveError: "Could not save the off-site backup settings. Please try again.",
+        runFailed: "Could not run the backup now. Please try again.",
         saveFirstHint:
           "Testing and backing up now use the saved settings.",
         test: "Test connection",
@@ -3515,6 +3533,13 @@ const en = {
     applySuccess: "Delivered v{version}",
     applyWarnings: "{n} warnings; check the notices on this page",
     applyError: "Could not apply the config. Please try again.",
+    issues: {
+      label: "Node issue",
+      realityPrivateKeyMissing: "Missing REALITY private key",
+      realityPrivateKeyInvalid: "Invalid REALITY private key",
+      realityPrivateKeyHint:
+        "Edit the node and enter a valid REALITY private key; otherwise the node is skipped.",
+    },
     warningsTitle: "Config delivered with {n} warnings",
     closeWarning: "Dismiss warnings",
     list: "Node list",
@@ -3673,6 +3698,7 @@ const en = {
       configAutoHint:
         "A minimal skeleton is generated live from the protocol and security layer; edit it freely.",
       regenerate: "Regenerate",
+      saving: "Saving…",
       submitCreate: "Create node",
       submitSave: "Save changes",
       updated: "Node updated",
@@ -3800,6 +3826,7 @@ const en = {
       udp: "UDP forwarding",
       realmNotInstalled:
         "This server does not have realm installed. After saving, this rule will show “not listening · realm not installed”; install realm and apply the config again to recover.",
+      saving: "Saving…",
       submitCreate: "Create forward",
       submitSave: "Save changes",
       created: "Forward rule “{name}” created",
@@ -4176,6 +4203,7 @@ const en = {
       useInternalAddressDisabled:
         "Fill in an internal address for every member server in this hop to enable this",
       noServers: "No servers yet; add one on the Servers page first",
+      saving: "Saving…",
       submitCreate: "Create chain",
       submitSave: "Save changes",
       created: "Forward chain “{name}” created",
@@ -4252,6 +4280,7 @@ const en = {
         "The example is only a placeholder and is never filled in automatically; enter the actual server settings.",
       placeholderSettingsStream:
         "Fill settings with the server parameters (for example vnext / clients) and stream with the transport layer (for example network, wsSettings, tlsSettings).",
+      saving: "Saving…",
       submitCreate: "Create outbound",
       submitSave: "Save changes",
       created: "Outbound “{tag}” created",
@@ -4335,6 +4364,7 @@ const en = {
         enabledHint: "Disabled rules are not written into the delivered config.",
         enabledOn: "Enabled immediately after saving",
         enabledOff: "Saved as disabled",
+        saving: "Saving…",
         submitCreate: "Create rule",
         submitSave: "Save changes",
           created: "Routing rule created",
@@ -4604,7 +4634,7 @@ const en = {
       remainingTraffic: "Traffic remaining",
       expiresAt: "Expires",
       todayUsage: "Today's usage",
-      dailyAverage: "7-day average",
+      dailyAverage: "Daily avg (excl. today)",
       resetDay: "Reset day",
       resetDayValue: "Day {day} monthly",
       noReset: "No auto reset",
@@ -4652,6 +4682,7 @@ const en = {
       qrDownloaded: "QR code downloaded as PNG",
       qrDownloadError: "Could not export the QR code. Please try again.",
       updatedAt: "Updated {time}",
+      linkUpdatedAt: "Link updated {time}",
       reset: "Reset link",
       resetTitle: "Reset subscription link?",
       resetDesc:

@@ -172,7 +172,7 @@ function BillingSwitch({ forward }: { forward: MeForward }) {
   return (
     <Switch
       size="sm"
-      className="after:-inset-x-3.5 after:-inset-y-3.5"
+      className="after:-inset-x-3.5 after:-inset-y-4"
       checked={countTraffic}
       disabled={update.isPending}
       title={t("me.forwards.countTrafficHint")}
@@ -215,7 +215,7 @@ function EnabledSwitch({ forward }: { forward: MeForward }) {
   return (
     <Switch
       size="sm"
-      className="after:-inset-x-3.5 after:-inset-y-3.5"
+      className="after:-inset-x-3.5 after:-inset-y-4"
       checked={enabled}
       disabled={update.isPending}
       aria-label={t("me.forwards.toggleAria", {

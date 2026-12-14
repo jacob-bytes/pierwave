@@ -143,7 +143,7 @@ export function CountrySelect({
                       setQuery("");
                     }}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+                      "flex w-full max-sm:min-h-11 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
                       active && "bg-muted/60 font-medium",
                     )}
                   >
@@ -169,7 +169,7 @@ export function CountrySelect({
                 onChange("");
                 setOpen(false);
               }}
-              className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+              className="w-full max-sm:min-h-11 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
               {clearLabel ?? t("servers.countryClear")}
             </button>

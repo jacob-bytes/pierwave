@@ -139,12 +139,14 @@ sudo bash scripts/install.sh install
 sudo scripts/install.sh status
 ```
 
-The script verifies the release (Ed25519 + SHA256), writes the systemd unit, generates an admin password, prints it once and runs a health check. Later:
+The script verifies the release (Ed25519 + SHA256), installs the panel frontend to `/opt/pierwave/web/dist` and the signed Agent distribution to `/opt/pierwave/agent-dist`, writes the systemd unit, generates an admin password, prints it once and checks both `/api/v1/health` and the panel HTML at `/`. Later:
 
 ```bash
 sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # also deletes the data directory
 ```
+
+Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); `geoip.dat` / `geosite.dat` are not required. `sudo scripts/install.sh install --with-xray` installs the official binary on the master host (verified against the published `.dgst` SHA2-256) without creating an xray service. If the Agent distribution could not be downloaded during master install, the installer warns that panel enrollment will return 502 until you fix it; see [docs/DEPLOY.md](docs/DEPLOY.md) for mirrors and `PIERWAVE_AGENT_VERSION`.
 
 ### Install an agent
 
@@ -155,7 +157,9 @@ curl -fsSL https://<master>/api/agent/install.sh?token=<token> | sudo bash
 ```
 
 The installer picks the architecture, downloads the agent, writes `/etc/pierwave-agent/config.toml` (0600),
-installs a systemd unit and starts it. Prebuilt Linux binaries (musl, x86_64 / aarch64) are published in the
+installs a systemd unit and starts it. The generated script also accepts `install` / `upgrade` / `uninstall`;
+upgrade and uninstall read `token` and `master_url` from the local config, so the panel's static
+commands do not embed the token. Prebuilt Linux binaries (musl, x86_64 / aarch64) are published in the
 [pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) repository, which also feeds the
 master's install/upgrade proxy by default; drop `pierwave-agent-<target>` into the `PIERWAVE_AGENT_DIST`
 directory for offline installs. Paths, environment variables and reverse-proxy requirements are in

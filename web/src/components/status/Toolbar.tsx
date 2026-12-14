@@ -45,7 +45,7 @@ function Segmented<T extends string>({
       role="group"
       aria-label={label}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-0.5 rounded-md border border-border bg-card p-0.5",
+        "inline-flex h-8 max-sm:h-12 shrink-0 items-center gap-0.5 rounded-md border border-border bg-card p-0.5",
         className,
       )}
     >
@@ -60,12 +60,12 @@ function Segmented<T extends string>({
             aria-label={item.label === "" ? item.title : undefined}
             title={item.title}
             className={cn(
-              "relative inline-flex h-7 items-center gap-1.5 rounded text-xs whitespace-nowrap transition-colors",
+              "relative inline-flex h-7 max-sm:h-11 max-sm:min-w-11 items-center gap-1.5 rounded text-xs whitespace-nowrap transition-colors",
               "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
               // 纯图标按钮：min-w-8 保证 32px 宽，after 把 28px 高补到 32px，
               // 不改变分段控件的外观与行高。
               item.label === ""
-                ? "min-w-8 px-1.5 after:absolute after:-inset-y-0.5 after:inset-x-0 after:content-['']"
+                ? "min-w-8 max-sm:min-w-11 px-1.5 after:absolute after:-inset-y-0.5 after:inset-x-0 after:content-['']"
                 : "px-2",
               active
                 ? "bg-accent font-medium text-primary"
@@ -133,7 +133,7 @@ function GroupTab({
         "inline-flex items-center rounded text-xs font-medium whitespace-nowrap transition-colors",
         // 手机上这一行是页面第一个控件，给 32px 的点击高度与左右 padding；
         // 桌面端保持纯文字行，靠容器的 14px 间距分隔。
-        "max-sm:h-8 max-sm:px-1.5",
+        "max-sm:h-11 max-sm:min-w-11 max-sm:px-2",
         "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
         active
           ? "text-primary"
@@ -278,7 +278,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex h-8 items-center rounded px-1 text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+            className="inline-flex h-8 max-sm:min-h-11 items-center rounded px-1 text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
           >
             {t("publicStatus.toolbar.clearFilters")}
           </button>
@@ -292,7 +292,7 @@ export function Toolbar({
       ) : null}
 
       <div className="ml-auto flex items-center gap-2">
-        <label className="relative inline-flex h-8 items-center">
+        <label className="relative inline-flex h-8 max-sm:h-11 items-center">
           <SearchIcon
             className="pointer-events-none absolute left-2 icon-sm text-muted-foreground"
             aria-hidden="true"
@@ -303,14 +303,14 @@ export function Toolbar({
             onChange={(event) => onQuery(event.target.value)}
             placeholder={t("publicStatus.toolbar.searchPlaceholder")}
             aria-label={t("publicStatus.toolbar.searchAria")}
-            className="h-8 w-40 rounded-md border border-input bg-card pr-8 pl-7 text-xs outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-52 dark:bg-card [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-8 max-sm:h-11 w-40 rounded-md border border-input bg-card pr-8 pl-7 text-xs outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-52 dark:bg-card [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query !== "" ? (
             <button
               type="button"
               onClick={() => onQuery("")}
               aria-label={t("publicStatus.toolbar.clearSearch")}
-              className="absolute right-0 grid size-8 place-items-center rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+              className="absolute right-0 grid size-8 max-sm:size-11 place-items-center rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
             >
               <XIcon className="icon-sm" aria-hidden="true" />
             </button>

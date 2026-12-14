@@ -52,38 +52,34 @@ fn install_https_required_notice(base: &str) -> String {
     )
 }
 
+/// 升级 / 卸载命令从 Agent 本机的 config.toml 读取 token 与 master_url，
+/// 面板不需要保存或再次展示明文 token。脚本本身也会优先使用本机配置。
+const AGENT_LOCAL_COMMAND_PREFIX: &str = r#"TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" | sh -s -- "#;
+
+/// 静态 Agent 命令：升级 / 卸载读取本机配置里的 token 与 master_url。
+fn local_agent_command(subcommand: &str) -> String {
+    format!("{AGENT_LOCAL_COMMAND_PREFIX}{subcommand}")
+}
+
 /// 不依赖 token 的常驻命令；`install` 只有创建 / 重置响应里才有值。
 ///
-/// upgrade / uninstall 的参数名取自 `scripts/install.sh` 的命令表，
+/// upgrade / uninstall 的参数名与 Agent 生成脚本的子命令一致，
 /// stop / restart 操作的是 Agent 自己的 systemd 单元。
-fn commands_view(base: &str, install: Option<&str>) -> Value {
-    // 明文公网 base 下升级 / 卸载命令同样会下载失败：返回 null（UI 不展示），
-    // 只保留与 base 无关的 systemd 操作。
-    if public_url::is_plaintext_non_loopback(base) {
-        return json!({
-            "install": install,
-            "upgrade": Value::Null,
-            "uninstall": Value::Null,
-            "stop": "systemctl stop pierwave-agent",
-            "restart": "systemctl restart pierwave-agent",
-        });
-    }
-    let flags = public_url::curl_proto_flags(base);
-    let script = format!("{}{AGENT_INSTALL_SCRIPT}", base.trim_end_matches('/'));
+fn commands_view(install: Option<&str>) -> Value {
     json!({
         "install": install,
-        "upgrade": format!("curl {flags} -fsSL {script} | sh -s -- upgrade"),
-        "uninstall": format!("curl {flags} -fsSL {script} | sh -s -- uninstall"),
+        "upgrade": local_agent_command("upgrade"),
+        "uninstall": local_agent_command("uninstall"),
         "stop": "systemctl stop pierwave-agent",
         "restart": "systemctl restart pierwave-agent",
     })
 }
 
 /// 管理端服务器 JSON：`Server` 的所有字段 + `commands`。
-fn server_view(server: &Server, base: &str, install: Option<&str>) -> AppResult<Value> {
+fn server_view(server: &Server, _base: &str, install: Option<&str>) -> AppResult<Value> {
     let mut value = serde_json::to_value(server)
         .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
-    value["commands"] = commands_view(base, install);
+    value["commands"] = commands_view(install);
     // 前端据此提示「网卡尚未验证」：nic_name 已保存，但 Agent 还没上报过
     // 网卡列表，无法确认它存在（也无法据此下发配置）。
     value["nic_unverified"] = json!(crate::nic::is_unverified(server.interfaces_reported_at));
@@ -2765,6 +2761,30 @@ mod tests {
 
     // ---- 连接令牌重置 / 静态命令 ----
 
+    #[test]
+    fn local_agent_commands_are_valid_shell() {
+        for subcommand in ["upgrade", "uninstall"] {
+            let command = local_agent_command(subcommand);
+            assert!(
+                command.contains("/etc/pierwave-agent/config.toml")
+                    && command.contains("master_url")
+                    && command.contains("curl"),
+                "{command}"
+            );
+            let output = std::process::Command::new("sh")
+                .arg("-n")
+                .arg("-c")
+                .arg(&command)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{subcommand} command is not valid sh: {}\n{command}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+
     /// 创建响应是唯一可能带 `commands.install` 的地方；列表里必须是 null。
     #[tokio::test]
     async fn server_json_exposes_static_commands_and_null_install_in_list() {
@@ -2808,6 +2828,12 @@ mod tests {
         assert!(
             !uninstall.contains(token),
             "静态命令不能包含 token：{uninstall}"
+        );
+        assert!(
+            upgrade.contains("/etc/pierwave-agent/config.toml")
+                && upgrade.contains("master_url")
+                && uninstall.contains("/etc/pierwave-agent/config.toml"),
+            "静态命令必须从本机配置读取 token/master_url：{upgrade}"
         );
 
         let (status, listed) =
@@ -2857,13 +2883,14 @@ mod tests {
             )
         );
         let commands = &created["server"]["commands"];
-        assert_eq!(
-            commands["upgrade"],
-            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade"
-        );
-        assert_eq!(
-            commands["uninstall"],
-            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall"
+        assert_eq!(commands["upgrade"], local_agent_command("upgrade"));
+        assert_eq!(commands["uninstall"], local_agent_command("uninstall"));
+        assert!(
+            !commands["upgrade"]
+                .as_str()
+                .unwrap()
+                .contains("panel.example.com"),
+            "升级/卸载命令按本机配置定位主控，不再写死面板地址：{commands}"
         );
         assert!(
             !created.to_string().contains("127.0.0.1"),
@@ -2871,8 +2898,8 @@ mod tests {
         );
     }
 
-    /// 公网 HTTP 面板：不输出必然失败的 curl（安装脚本本身也只允许 HTTPS），
-    /// 改为给出可操作的中英双语提示；依赖 base 的升级 / 卸载命令同样置空。
+    /// 公网 HTTP 面板：不输出必然失败的安装 curl（安装脚本本身也只允许 HTTPS），
+    /// 改为给出可操作的中英双语提示；升级 / 卸载读本机配置，不依赖这个 base。
     #[tokio::test]
     async fn plaintext_public_base_replaces_install_command_with_https_notice() {
         let (app, _state, cookie) = setup().await;
@@ -2905,16 +2932,16 @@ mod tests {
         );
         assert_eq!(created["server"]["commands"]["install"], install);
         assert!(
-            created["server"]["commands"]["upgrade"].is_null()
-                && created["server"]["commands"]["uninstall"].is_null(),
-            "公网明文下不能输出依赖同一 base 的失效命令：{created}"
+            created["server"]["commands"]["upgrade"] == local_agent_command("upgrade")
+                && created["server"]["commands"]["uninstall"] == local_agent_command("uninstall"),
+            "升级 / 卸载读取 Agent 本机配置，不应因公网明文 base 被隐藏：{created}"
         );
         assert_eq!(
             created["server"]["commands"]["stop"],
             "systemctl stop pierwave-agent"
         );
 
-        // 列表接口同样不再输出失效的升级 / 卸载命令。
+        // 列表接口：install 仍为 null，升级 / 卸载继续可用（读本机配置）。
         let request = Request::builder()
             .method(Method::GET)
             .uri("/api/v1/servers")
@@ -2929,8 +2956,14 @@ mod tests {
             .unwrap();
         let listed: Value = serde_json::from_slice(&bytes).unwrap();
         assert!(listed["items"][0]["commands"]["install"].is_null());
-        assert!(listed["items"][0]["commands"]["upgrade"].is_null());
-        assert!(listed["items"][0]["commands"]["uninstall"].is_null());
+        assert_eq!(
+            listed["items"][0]["commands"]["upgrade"],
+            local_agent_command("upgrade")
+        );
+        assert_eq!(
+            listed["items"][0]["commands"]["uninstall"],
+            local_agent_command("uninstall")
+        );
 
         // 重置 token 走同一条路径，也不能吐出明文 HTTP 的 curl 命令。
         let id = created["server"]["id"].as_str().unwrap();
@@ -2981,7 +3014,7 @@ mod tests {
         );
         assert_eq!(
             created["server"]["commands"]["upgrade"],
-            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade"
+            local_agent_command("upgrade")
         );
 
         // 回环 HTTP：本地开发允许明文，但必须限制在 http 协议。
@@ -3006,7 +3039,7 @@ mod tests {
         );
         assert_eq!(
             created["server"]["commands"]["uninstall"],
-            "curl --proto '=http' -fsSL http://127.0.0.1:8787/api/agent/install.sh | sh -s -- uninstall"
+            local_agent_command("uninstall")
         );
 
         // 管理员配置 HTTPS 的 agent_base_url 后，公网明文 Host 也被覆盖。

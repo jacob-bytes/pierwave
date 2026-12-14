@@ -131,13 +131,20 @@ sudo bash scripts/install.sh install
 sudo scripts/install.sh status
 ```
 
-脚本会校验发布产物（Ed25519 签名 + SHA256）、写 systemd unit、生成管理员密码并打印一次，
-启动后做健康检查。后续：
+脚本会校验发布产物（Ed25519 签名 + SHA256），把面板前端装到 `/opt/pierwave/web/dist`、
+已签名的 Agent 分发目录装到 `/opt/pierwave/agent-dist`，写 systemd unit、生成管理员密码并打印一次，
+启动后同时检查 `/api/v1/health` 与 `/` 的面板 HTML。后续：
 
 ```bash
 sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
+
+每台运行 Agent 的主机都需要 Xray-core（PATH 中的 `xray` 与运行中的 `xray` 服务）；
+不需要 `geoip.dat` / `geosite.dat`。`sudo scripts/install.sh install --with-xray` 会在主控同机
+安装官方二进制（按官方 `.dgst` 的 SHA2-256 校验），但不会创建 xray 服务或配置。主控安装时若
+Agent 分发下载失败，会明确警告面板纳管将返回 502；镜像与 `PIERWAVE_AGENT_VERSION` 见
+[docs/DEPLOY.md](docs/DEPLOY.md)。
 
 文件位置：二进制 `/usr/local/bin/pierwave-master`、配置 `/etc/pierwave/pierwave.env`（0600）、数据 `/var/lib/pierwave`、unit `pierwave-master.service`。
 
@@ -149,6 +156,8 @@ curl -fsSL https://<主控地址>/api/agent/install.sh?token=<token> | sudo bash
 ```
 
 脚本按架构下载 Agent、写 `/etc/pierwave-agent/config.toml`（0600）、装 systemd 并启动。
+生成脚本同样支持 `install` / `upgrade` / `uninstall`；升级与卸载读取本机配置里的
+`token` 与 `master_url`，面板常驻命令不再内嵌明文 token。
 预编译的 Linux 二进制（musl，x86_64 / aarch64）在
 [pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) 仓库发布，主控的
 安装/升级中转默认也从那里回源；把 `pierwave-agent-<target>` 放进 `PIERWAVE_AGENT_DIST`
