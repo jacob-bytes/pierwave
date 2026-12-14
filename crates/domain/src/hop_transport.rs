@@ -289,7 +289,7 @@ pub fn check_certificate_sni(cert: &Certificate, sni: &str) -> Result<(), Domain
     if is_ip_literal(sni) {
         return Err(DomainError::with_params(
             "chain.tls_cert_domain_invalid",
-            json!({ "domain": sni }),
+            json!({ "domain": sni, "name": cert.name }),
             format!("SNI「{sni}」不能是 IP 地址"),
         ));
     }
@@ -669,10 +669,11 @@ mod tests {
                 .code,
             "chain.tls_cert_domain_invalid"
         );
-        assert_eq!(
-            check_certificate_sni(&cert, "1.2.3.4").unwrap_err().code,
-            "chain.tls_cert_domain_invalid"
-        );
+        let ip_error = check_certificate_sni(&cert, "1.2.3.4").unwrap_err();
+        assert_eq!(ip_error.code, "chain.tls_cert_domain_invalid");
+        // 前端词典模板同时需要 {domain} 与 {name}，缺一个就只能回落到后端中文。
+        assert_eq!(ip_error.params["domain"], "1.2.3.4");
+        assert_eq!(ip_error.params["name"], cert.name);
     }
 
     #[test]

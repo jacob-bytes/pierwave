@@ -1415,8 +1415,10 @@ pub mod users {
 
     /// 当前仍然可登录的管理员数量（`role = 'admin'` 且 `status = 'active'`）。
     ///
-    /// 登录限流用它判断「最后一个管理员」：唯一管理员不能被账号级跨 IP
-    /// 锁定锁死，否则主控没有任何自救入口。禁用/非 active 的管理员不算。
+    /// 当前可以登录的管理员数量（`role = 'admin'` 且 `status = 'active'`）。
+    ///
+    /// 登录限流现在对所有管理员都只用来源桶（不做跨 IP 账号锁），不再依赖
+    /// 这个数量；保留它用于统计/运维查询。禁用/非 active 的管理员不算。
     pub async fn count_active_admins(pool: &SqlitePool) -> anyhow::Result<i64> {
         Ok(sqlx::query_scalar(
             "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'",
@@ -9525,6 +9527,186 @@ pub mod forward_traffic {
     }
 }
 
+/// 迁移 0091：历史成员转发的 `count_traffic` 回填与管理员隔离。
+#[cfg(test)]
+mod legacy_forward_billing_migration_tests {
+    use super::*;
+
+    async fn migrate_to_90() -> SqlitePool {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        for migration in crate::MIGRATOR
+            .iter()
+            .filter(|migration| migration.version <= 90)
+        {
+            sqlx::raw_sql(&migration.sql)
+                .execute(&db.pool)
+                .await
+                .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
+        }
+        db.pool
+    }
+
+    fn input(name: &str, port: i64, count_traffic: bool) -> forwards::NewForward {
+        forwards::NewForward {
+            name: name.into(),
+            listen_port: port,
+            target_host: "10.0.0.8".into(),
+            target_port: 443,
+            enabled: true,
+            count_traffic,
+            engine: "native".into(),
+            protocol: "tcp".into(),
+            proxy_protocol: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn migration_0091_backfills_only_member_forwards_and_is_idempotent() {
+        let pool = migrate_to_90().await;
+        let server = servers::create(&pool, "hk-1", "203.0.113.7", "external")
+            .await
+            .unwrap()
+            .0
+            .id;
+        let member = users::create(
+            &pool,
+            users::NewUser {
+                username: "member".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let admin = users::create(
+            &pool,
+            users::NewUser {
+                username: "admin".into(),
+                password: "devpass123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+
+        // 需要回填：成员拥有的旧规则，count_traffic = 0。
+        let member_off = forwards::create_owned(
+            &pool,
+            &server,
+            input("member-off", 23001, false),
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        // 正常数据：成员规则已开启计费，且已有自定义基线 → 必须原样保留。
+        let member_on =
+            forwards::create_owned(&pool, &server, input("member-on", 23002, true), &member, 10)
+                .await
+                .unwrap();
+        sqlx::query(
+            "UPDATE forwards SET last_traffic_in = 111, last_traffic_out = 222,
+                    last_sampled_at = 333 WHERE id = ?",
+        )
+        .bind(&member_on.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // 管理员账号拥有的规则（用户端接口理论上不会产生，但必须保留原值）。
+        let admin_owned = forwards::create_owned(
+            &pool,
+            &server,
+            input("admin-owned", 23003, false),
+            &admin,
+            10,
+        )
+        .await
+        .unwrap();
+        // 管理员创建（无属主）的历史规则。
+        let ownerless = forwards::create(&pool, &server, input("ownerless", 23004, false))
+            .await
+            .unwrap();
+        // 无属主旧 API Token：迁移不得猜测创建者。
+        sqlx::query(
+            "INSERT INTO api_tokens (id, name, token_hash, scope, created_at)
+             VALUES ('legacy-token', 'legacy', 'hash', 'admin', 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let migration = crate::MIGRATOR
+            .iter()
+            .find(|migration| migration.version == 91)
+            .expect("必须存在 0091 成员转发计费回填迁移");
+        // 连跑两次验证幂等。
+        for _ in 0..2 {
+            sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
+        }
+
+        let backfilled = forwards::find_by_id(&pool, &member_off.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(backfilled.count_traffic, "旧成员转发必须补开计费");
+        assert_eq!(
+            backward_baseline(&backfilled),
+            (-1, -1),
+            "补开计费必须写待对齐基线，不能补记历史流量"
+        );
+        assert!(
+            backfilled.last_sampled_at > 0,
+            "补开计费时采样窗口从迁移时刻开始"
+        );
+
+        let untouched = forwards::find_by_id(&pool, &member_on.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(untouched.count_traffic);
+        assert_eq!(backward_baseline(&untouched), (111, 222));
+        assert_eq!(untouched.last_sampled_at, 333, "正常数据必须保持不变");
+
+        for forward in [&admin_owned, &ownerless] {
+            let row = forwards::find_by_id(&pool, &forward.id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                !row.count_traffic,
+                "管理员（含无属主）规则必须保持原值：{}",
+                row.name
+            );
+            assert_eq!(
+                backward_baseline(&row),
+                (0, 0),
+                "管理员规则基线不能被回填改写"
+            );
+        }
+
+        let token = api_tokens::get(&pool, "legacy-token")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            token.owner_user_id.is_none(),
+            "无属主旧 API Token 不能被猜测归属"
+        );
+    }
+
+    fn backward_baseline(forward: &crate::models::Forward) -> (i64, i64) {
+        (forward.last_traffic_in, forward.last_traffic_out)
+    }
+}
+
 /// 转发链入口流量采样（迁移 0073）。
 ///
 /// 链在 Agent 侧被推导成**合成的 forward 规则**（`chain-<id>-<seq>[-<server>]`），
@@ -14595,6 +14777,112 @@ pub mod store {
             period_days,
             stacked,
         }))
+    }
+}
+
+/// 历史成员规则的目标清理（一次性回填 / 启动任务用）。
+///
+/// 只扫描**成员**（`owner_user_id` 指向非管理员账号）且仍启用的转发/链；
+/// 管理员创建（owner 为空）或管理员账号拥有的规则不返回，也永远不会被
+/// [`disable_member_rule`] 命中——清理历史违规目标时必须保留管理员。
+pub mod legacy_member_targets {
+    use super::*;
+
+    /// 一条待检查的成员规则目标。
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+    pub struct MemberTarget {
+        /// `forward` 或 `chain`。
+        pub kind: String,
+        pub rule_id: String,
+        pub name: String,
+        pub target_host: String,
+        pub target_port: i64,
+        pub owner_user_id: String,
+    }
+
+    /// 所有启用的成员规则（转发 + 链），按 `kind, rule_id` 稳定排序。
+    ///
+    /// 归属查询用 `JOIN users`：属主已删除的孤儿行不会返回（用户删除流程会
+    /// 级联清掉它们；这里保守跳过，不把无法判断归属的行当作成员规则处理）。
+    pub async fn list_enabled_member_targets(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<Vec<MemberTarget>> {
+        Ok(sqlx::query_as::<_, MemberTarget>(
+            "SELECT rule.kind AS kind, rule.rule_id AS rule_id, rule.name AS name,
+                    rule.target_host AS target_host, rule.target_port AS target_port,
+                    rule.owner_user_id AS owner_user_id
+               FROM (
+                    SELECT 'forward' AS kind, f.id AS rule_id, f.name AS name,
+                           f.target_host AS target_host, f.target_port AS target_port,
+                           f.owner_user_id AS owner_user_id
+                      FROM forwards f
+                     WHERE f.enabled = 1 AND f.owner_user_id IS NOT NULL
+                    UNION ALL
+                    SELECT 'chain' AS kind, c.id AS rule_id, c.name AS name,
+                           c.target_host AS target_host, c.target_port AS target_port,
+                           c.owner_user_id AS owner_user_id
+                      FROM chains c
+                     WHERE c.enabled = 1 AND c.owner_user_id IS NOT NULL
+               ) AS rule
+               JOIN users u ON u.id = rule.owner_user_id
+              WHERE u.role <> 'admin'
+              ORDER BY rule.kind ASC, rule.rule_id ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 停用一条历史违规的成员规则；返回是否真的改了一行。
+    ///
+    /// 条件里再次限定「仍启用、属主存在且不是管理员」，即使调用方传错 id
+    /// 也不会误伤管理员规则；重复调用是幂等的（已停用时返回 `false`）。
+    pub async fn disable_member_rule(
+        pool: &SqlitePool,
+        kind: &str,
+        rule_id: &str,
+        target_host: &str,
+        target_port: i64,
+        now: i64,
+    ) -> anyhow::Result<bool> {
+        let sql = match kind {
+            "forward" => {
+                "UPDATE forwards
+                    SET enabled = 0, updated_at = ?
+                  WHERE id = ?
+                    AND enabled = 1
+                    AND target_host = ?
+                    AND target_port = ?
+                    AND owner_user_id IS NOT NULL
+                    AND EXISTS (
+                        SELECT 1 FROM users u
+                         WHERE u.id = forwards.owner_user_id
+                           AND u.role <> 'admin'
+                    )"
+            }
+            "chain" => {
+                "UPDATE chains
+                    SET enabled = 0, updated_at = ?
+                  WHERE id = ?
+                    AND enabled = 1
+                    AND target_host = ?
+                    AND target_port = ?
+                    AND owner_user_id IS NOT NULL
+                    AND EXISTS (
+                        SELECT 1 FROM users u
+                         WHERE u.id = chains.owner_user_id
+                           AND u.role <> 'admin'
+                    )"
+            }
+            other => anyhow::bail!("unknown member rule kind: {other}"),
+        };
+        let result = sqlx::query(sql)
+            .bind(now)
+            .bind(rule_id)
+            .bind(target_host)
+            .bind(target_port)
+            .execute(pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
     }
 }
 

@@ -5,6 +5,18 @@
 
 新增错误时必须同时更新本表与 `web/src/i18n/{zh-CN,en}.ts` 的 `errors.*`。
 
+前端模板里的每个 `{name}` 占位符都必须由后端 `params` 同名提供，否则该语言
+只能回落到 `error` 原文。本轮统一扫描后只改后端补齐 params（`server` 与
+`servers`、`template_name`、`target`、`supported`、`name` 等），未改任何 web
+模板。历史成员规则的违规目标在启动时被停用，详见 `docs/USER-FORWARDS.md`。
+
+Every `{name}` placeholder in a frontend template must be supplied by a
+same-named backend `params` entry; otherwise that locale falls back to the raw
+`error`. A scan during this round fixed only the backend params (e.g. `server`
+alongside `servers`, `template_name`, `target`, `supported`, `name`); no web
+template was changed. Legacy member rules with forbidden targets are disabled at
+startup, see `docs/USER-FORWARDS.md`.
+
 备份类两个错误码分工固定：**数据库超过大小上限统一用 `backup.export_too_large`
 （400，带 `db_bytes` / `max_bytes`）**，导出 `GET /backup` 与异地备份
 `POST /backup/remote/run` 共用；**`backup.remote_upload_failed`（502）只表示
@@ -226,7 +238,7 @@ makes startup fail before the admin is created.
 | `install.release_unavailable` | 主控回源失败且本地没有缓存：{file}（{version}） | file, version |
 | `install.release_too_large` | 回源产物超过出站响应体上限 | max_mib |
 | `install.https_required` | 安装脚本必须通过 HTTPS 提供（回环地址除外），当前地址是 {base} / The install script must be served over HTTPS (loopback excepted); current base is {base} | base |
-| `install.target_not_found` | 不支持的安装目标 {target} / Unsupported install target {target} | target |
+| `install.target_not_found` | 不支持的安装目标 {target} / Unsupported install target {target} | target（缺 target 的裸路径返回空串） |
 | `install.dist_unavailable` | 主控未配置 PIERWAVE_AGENT_DIST，无法提供经过验签的 Agent 安装包 / PIERWAVE_AGENT_DIST is not configured, so no signed agent installer can be served | — |
 | `install.signature_missing` | 主控缺少签名资产 {file}，拒绝下发 Agent 安装包 / The master is missing signed asset {file} and refuses to serve the agent installer | file |
 | `install.binary_missing` | 主控缺少 Agent 二进制 {file}，拒绝下发 / The agent binary {file} is missing from the master's distribution directory | file |
@@ -640,7 +652,7 @@ Noise + UDP 要求两端 Agent 协议版本 ≥ 25（旧 Agent 会拒绝该组�
 
 | code | 中文 | English | params |
 |---|---|---|---|
-| `chain.tunnel_noise_udp_requires_upgrade` | Noise 模式的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {required}（旧 Agent 无法在 QUIC 上完成 PSK 认证）：{server} | The Noise-mode UDP relay requires agent protocol >= {required} (older agents cannot authenticate over QUIC): {server} | servers, required, protocol, tunnel_security |
+| `chain.tunnel_noise_udp_requires_upgrade` | Noise 模式的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {required}（旧 Agent 无法在 QUIC 上完成 PSK 认证）：{server} | The Noise-mode UDP relay requires agent protocol >= {required} (older agents cannot authenticate over QUIC): {server} | server, servers, required, protocol, tunnel_security |
 
 `POST/PATCH /api/v1/chains` 返回 400 + 该 code；已存在的链如果被手工改成
 noise + udp 且成员版本过旧，下发时整链跳过并给出同一个 `blocked_code`。
@@ -1301,7 +1313,7 @@ on every hop and could never be expanded from a template).
 | code | 中文 | English | params |
 |---|---|---|---|
 | `me.chain_quota_exceeded` | 链路数量已达套餐上限（{used}/{limit}）；limit = 0 表示当前套餐未开通 | Chain quota reached ({used}/{limit}); limit = 0 means the package does not allow chains | limit, used |
-| `me.chain_template_not_allowed` | 当前套餐不允许使用链模板「{template_name}」 | The current package does not allow chain template "{template_name}" | template_id, template_name |
+| `me.chain_template_not_allowed` | 当前套餐不允许使用链模板「{template_name}」 | The current package does not allow chain template "{template_name}" | template_id, template_name（未授权分支的 template_name 回落为请求里的 id，避免枚举） |
 | `me.chain_not_found` | 链路不存在（不存在或不属于当前用户） | Chain not found (missing or not owned by the current user) | — |
 | `chain_template.not_found` | 链模板不存在 | Chain template not found | — |
 | `chain_template.name_required` | 链模板名称不能为空 | Chain template name is required | — |

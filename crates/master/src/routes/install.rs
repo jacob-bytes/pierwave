@@ -473,7 +473,7 @@ async fn verified_install_asset(
 pub async fn install_target_missing() -> AppResult<Response> {
     Err(AppError::not_found(
         "install.target_not_found",
-        None,
+        Some(json!({ "target": "" })),
         "安装目标不存在 / Install target not found",
     ))
 }
@@ -1411,6 +1411,12 @@ mod tests {
         // 缺 target 的裸路径也必须 404，而不是 SPA 的 index.html。
         let (status, body) = get_bytes(&app, &format!("/api/agent/install?token={token}")).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["code"], "install.target_not_found");
+        assert_eq!(
+            value["params"]["target"], "",
+            "缺 target 时也要给前端词典一个可插值的 target 字符串"
+        );
         assert!(!body
             .windows(b"secret-binary".len())
             .any(|w| w == b"secret-binary"));

@@ -28,8 +28,8 @@
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - **计费必须开启**：成员自助创建或更新转发时 `count_traffic = false` 一律
   400 `me.forward_count_traffic_required`（中英双语兜底）；省略或传 `true`
-  正常。管理员通过管理端接口关掉计费不受限制（历史已关闭的成员规则保持原值，
-  不会被强制打开）。
+  正常。管理员通过管理端接口关掉计费不受限制；迁移 `0091` 会把非管理员拥有的
+  历史成员转发补开计费并写待对齐基线（管理员创建/拥有的规则保持原值，见下）。
 - 越权访问别人的规则返回 404 `me.forward_not_found`（不返回 403，避免枚举 id）。
 - 用户端只显示当前会话本人可用的资源地址：转发列表的 `entry_address`，以及
   `/me/summary.nodes[]` 的 `address` / `port`（与订阅生成同一口径）。不会出现
@@ -68,8 +68,47 @@
 - **Billing stays on for members**: member create / update rejects
   `count_traffic = false` with 400 `me.forward_count_traffic_required` (bilingual
   message); omitting it or sending `true` is fine. Administrators can still disable
-  billing through the admin endpoints. Legacy member rules that were already
-  disabled keep their stored value; they are not force-enabled.
+  billing through the admin endpoints. Migration `0091` backfills legacy
+  member-owned forwards to billing on with a pending baseline; admin-created/admin-owned
+  rules keep their stored value (see below).
+
+## 历史数据回填 / Legacy backfill
+
+迁移 `0091_backfill_member_forward_billing.sql` 一次性处理升级前遗留的成员转发：
+
+- 只把 `owner_user_id` 指向**非管理员**账号的旧转发从 `count_traffic = 0`
+  回填为 1；管理员创建（无属主）或管理员账号拥有的转发保持原值。语句幂等，
+  重复执行不会再次改行。
+- 回填同时把 `last_traffic_in/out` 写成待对齐哨兵 `-1`、`last_sampled_at`
+  写迁移时刻：下一轮采样只把基线对齐到当前 Agent 计数器，**不补记历史流量**。
+- **无属主旧 API Token 不回填**：创建者信息已经丢失，猜一个属主会造成越权；
+  它们继续按 [API-TOKENS.md](API-TOKENS.md) 的兼容口径使用。
+- 启动时的一次性清理扫描仍启用的成员转发/链目标：字面量 loopback /
+  unspecified / link-local / multicast（含云元数据 `169.254.169.254`）直接命中；
+  主机名只有在解析成功且命中禁止范围或私有/共享网段时才命中，解析失败/超时
+  保留规则。命中的规则被**停用**（`enabled = 0`，不删行、不改端口与证书材料），
+  管理员规则（含无属主）完全跳过；重复启动幂等。被停用的规则写系统审计
+  `member_rule.disable_legacy_target`。任务在后台运行，失败只记日志，不阻止启动。
+
+English: migration `0091_backfill_member_forward_billing.sql` is a one-time
+backfill for legacy member forwards. Only forwards whose `owner_user_id` points to
+a **non-admin** account are switched from `count_traffic = 0` to 1; admin-created
+(ownerless) and admin-owned rules keep their stored value. The statement is
+idempotent. The same update writes the pending sentinel `-1` into
+`last_traffic_in/out` and the migration time into `last_sampled_at`, so the next
+sample only aligns the baseline to current Agent counters and never bills
+historical traffic. **Ownerless legacy API tokens are not backfilled** — their
+creator is unknown, so guessing an owner would grant access incorrectly; they
+keep following the compatibility rules in [API-TOKENS.md](API-TOKENS.md). A
+one-time startup cleanup scans still-enabled member forward/chain targets:
+literal loopback / unspecified / link-local / multicast (including metadata
+`169.254.169.254`) match directly; hostnames match only when resolution succeeds
+and lands in a forbidden or private/shared range (resolution failures leave the
+rule alone). Matching rules are **disabled** (`enabled = 0`; rows, ports and
+certificate material stay), admin rules (including ownerless ones) are skipped,
+the task is idempotent across restarts, and each disabled rule records the system
+audit action `member_rule.disable_legacy_target`. The task runs in the background
+and only logs failures; it never blocks startup.
 
 ## 目标 DNS 复查 / Target DNS re-check
 

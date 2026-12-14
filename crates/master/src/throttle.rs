@@ -128,14 +128,15 @@ impl Key {
 
 /// 一次登录尝试要占用哪些限流桶。
 ///
-/// 只有「最后一个 active 管理员」使用 [`LockoutScope::Source`]：账号级桶
-/// （跨 IP 聚合）会把唯一管理员锁在门外，而管理员是唯一的自救入口；保留
-/// `(用户名, IP)` 与 IP 两个桶，单个来源仍然只有 `max_attempts` 次机会。
+/// 管理员账号始终使用 [`LockoutScope::Source`]：账号级桶（跨 IP 聚合）会被
+/// 任意来源利用来把管理员锁在门外，而管理员是主控的自救入口；多管理员时
+/// 同样不能对某个管理员做跨 IP 账号锁。保留 `(用户名, IP)` 与 IP 两个桶，
+/// 单个来源仍然只有 `max_attempts` 次机会。普通账号沿用完整三维锁定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LockoutScope {
     /// 普通账号：`(用户名, IP)` + 账号级（跨 IP）+ IP 三个桶。
     Account,
-    /// 最后一个管理员：只保留 `(用户名, IP)` + IP，不做跨 IP 的账号级锁定。
+    /// 管理员账号：只保留 `(用户名, IP)` + IP，不做跨 IP 的账号级锁定。
     Source,
 }
 
@@ -317,7 +318,7 @@ impl LoginThrottle {
     /// 路径用 [`Self::clear`] 清零。已锁定/超限时返回建议的 `Retry-After`
     /// 秒数，调用方必须直接 429，不能再跑 Argon2。
     ///
-    /// `scope` 决定这次占用哪些桶；最后一个管理员用
+    /// `scope` 决定这次占用哪些桶；管理员账号用
     /// [`LockoutScope::Source`] 跳过跨 IP 的账号级桶（见 [`LockoutScope`]）。
     pub fn reserve(&self, key: &Key, scope: LockoutScope) -> Result<(), u64> {
         self.reserve_at(key, scope, Instant::now())
@@ -1197,7 +1198,7 @@ mod tests {
         );
     }
 
-    /// 最后一个管理员走 `Source`：不建跨 IP 的账号级桶，但同一 IP 仍会被锁。
+    /// 管理员走 `Source`：不建跨 IP 的账号级桶，但同一 IP 仍会被锁。
     #[test]
     fn source_scope_keeps_per_source_limits_without_cross_ip_account_lockout() {
         let throttle = LoginThrottle::new(5, 900);

@@ -365,6 +365,9 @@ the window covers.
 也不把 8000 全部补记**；之后的增量照常计费。创建时 `count_traffic=true`
 的新规则没有历史计数，基线从 0 开始，不受离线影响。
 
+迁移 `0091` 给历史成员转发补开计费时也写同样的待对齐基线 `-1` 与当前
+`last_sampled_at`：升级前的累计流量不会被补记，管理员规则不参与回填。
+
 English: turning `count_traffic` on writes the baseline in the same
 `BEGIN IMMEDIATE` transaction. When the server is online the baseline is aligned
 to the current counters; when it is offline the old heartbeat is not trustworthy,
@@ -375,6 +378,10 @@ is not observable (only `9000` remains after reconnect for `1000 → 5000 → 90
 so this deliberately under-counts that interval (0) instead of over-counting
 `8000`; later increments bill normally. A newly created rule with
 `count_traffic=true` has no history and starts from 0.
+
+Migration `0091` uses the same pending baseline `-1` and current
+`last_sampled_at` when it re-enables billing on legacy member forwards, so
+pre-upgrade cumulative traffic is never charged; admin rules are not backfilled.
 
 ## 7. 对账接口
 

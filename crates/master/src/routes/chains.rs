@@ -1361,6 +1361,7 @@ fn validate_tunnel_chain(
             return Err(AppError::coded(
                 "chain.tunnel_noise_udp_requires_upgrade",
                 Some(json!({
+                    "server": stale.join("、"),
                     "servers": stale,
                     "required": chains::TUNNEL_NOISE_UDP_MIN_PROTOCOL_VERSION,
                     "protocol": protocol,
@@ -1404,6 +1405,7 @@ fn validate_tunnel_chain(
             return Err(AppError::coded(
                 "chain.tunnel_multihop_requires_upgrade",
                 Some(json!({
+                    "server": stale.join("、"),
                     "servers": stale,
                     "required": chains::TUNNEL_MULTIHOP_MIN_PROTOCOL_VERSION,
                 })),
@@ -3387,9 +3389,14 @@ pub async fn me_create(
     }
     if !allowance.allows_template(&req.template_id) {
         // 模板 id 为空 / 不存在 / 未授权都走同一条 403：这里没有可枚举的资源。
+        // 前端词典需要 {template_name}；这里刻意不查库取名字，直接用请求里的
+        // id 回落，保证「存在 / 不存在 / 未授权」三种情况的响应形状完全一致。
         return Err(AppError::forbidden(
             "me.chain_template_not_allowed",
-            Some(json!({ "template_id": &req.template_id })),
+            Some(json!({
+                "template_id": &req.template_id,
+                "template_name": &req.template_id,
+            })),
             "当前套餐不允许使用该链模板",
         ));
     }
@@ -8427,6 +8434,10 @@ mod tests {
             "必须点名旧版本服务器：{value}"
         );
         assert!(
+            value["params"]["server"].as_str().unwrap().contains("jp-b"),
+            "前端模板用 {{server}}，必须同时提供可插值的字符串：{value}"
+        );
+        assert!(
             repo::chains::list(&fixture.state.db.pool)
                 .await
                 .unwrap()
@@ -9338,6 +9349,10 @@ mod tests {
         assert!(
             servers.iter().any(|server| server == "jp-b"),
             "必须点名旧版本服务器：{value}"
+        );
+        assert!(
+            value["params"]["server"].as_str().unwrap().contains("jp-b"),
+            "前端模板用 {{server}}，必须同时提供可插值的字符串：{value}"
         );
         assert_eq!(
             repo::chains::list(&fixture.state.db.pool)

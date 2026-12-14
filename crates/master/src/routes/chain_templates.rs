@@ -1013,6 +1013,11 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "unexpected: {body}");
         assert_eq!(body["code"], "me.chain_template_not_allowed");
+        assert_eq!(body["params"]["template_id"], other_template);
+        assert_eq!(
+            body["params"]["template_name"], other_template,
+            "未授权分支也必须提供前端模板需要的 template_name（回落为请求 id，避免枚举）"
+        );
 
         // 审计只含链事实，不含用户名/邮箱。
         let entries = repo::audit::list(&state.db.pool, 50).await.unwrap();

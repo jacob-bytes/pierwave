@@ -28,7 +28,8 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
   为 `null`：保留兼容，不会因为任何账号的改密 / 停用被误吊销，列表里以
   `owner_user_id: null` 标记。通过这种无属主 admin token 新建的 token 也无法
   推导创建者，同样保持 `owner_user_id: null`；建议改用管理员 Cookie 重新创建，
-  然后吊销旧 token。
+  然后吊销旧 token。后续历史数据回填（如迁移 `0091`）也不会给这些旧 token
+  猜测属主。
 - 鉴权除检查 token 本身无效 / 过期 / 已吊销外，还校验属主存在且
   `status = active`；属主被停用或删除后返回 `401 api_token.invalid`
   （`/mcp` 为 JSON-RPC 401）。无属主旧 token 不经过这项校验。
@@ -149,6 +150,8 @@ limited to health checks and public status (see below).
   `owner_user_id: null` in the list. New tokens created through such an unowned
   admin token also cannot derive a creator and keep `owner_user_id = null`; use
   an administrator cookie to create a replacement and revoke the old token.
+  Later legacy backfills (such as migration `0091`) never guess an owner for
+  these old tokens either.
 - Authentication checks not only the token itself (invalid / expired / revoked)
   but also that the owner exists and is `active`; an inactive or deleted owner
   yields `401 api_token.invalid` (`/mcp` uses a JSON-RPC 401). Legacy ownerless

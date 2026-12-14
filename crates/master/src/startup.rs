@@ -14,9 +14,13 @@
 use std::future::Future;
 
 use pierwave_domain::capacity_indexes::{self, EnsureReport};
+use pierwave_domain::forwards;
 use sqlx::SqlitePool;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+
+use crate::state::AppState;
+use crate::target_guard;
 
 /// 后台校验流量日汇总；返回的 handle 只为测试/关闭时等待，生产里不 join。
 pub fn spawn_traffic_rollup_check(pool: SqlitePool) -> JoinHandle<()> {
@@ -50,6 +54,125 @@ where
             }
         }
     })
+}
+
+/// 历史成员规则目标清理的结果（启动任务日志与测试断言共用）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct LegacyTargetCleanup {
+    pub scanned: usize,
+    pub disabled: usize,
+}
+
+/// 启动时扫描历史成员转发/链目标，停用仍指向禁止地址的规则。
+///
+/// 这是给「新 SSRF 门禁上线前已存在的成员规则」补的一次性清洗：只处理属主
+/// 存在且不是管理员的启用规则，管理员规则（含无属主的）永远跳过。目标判断
+/// 与成员写入路径同一口径：
+///
+/// * 字面量 IP：只拒绝 [`forwards::is_forbidden_target_ip`]（loopback /
+///   unspecified / link-local / multicast，含云元数据 169.254.169.254）；
+///   RFC1918 / ULA 字面量仍是既有内网转发用法，保持不动；
+/// * 主机名：解析成功且命中禁止范围或私有/共享网段才视为违规；解析失败 /
+///   超时按未知处理并保留规则（不能因为一次 DNS 抖动清掉正常规则）。
+///
+/// 命中的规则被**停用**（`enabled = 0`），不删除、不改端口与其它字段；写库
+/// 条件再次限定「仍启用 + 属主仍是非管理员 + 目标未变」，避免与用户并发编辑
+/// 互相覆盖。任务只在启动时跑一次，幂等（重复执行不会再次改行），失败只记录
+/// 日志，不阻止服务启动。管理员可在改好目标后重新启用。
+pub fn spawn_legacy_member_target_cleanup(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        match cleanup_legacy_member_targets(&state).await {
+            Ok(report) if report.disabled > 0 => tracing::warn!(
+                scanned = report.scanned,
+                disabled = report.disabled,
+                "已停用历史成员规则中指向本机/链路本地/元数据等禁止地址的目标"
+            ),
+            Ok(report) => tracing::debug!(
+                scanned = report.scanned,
+                "历史成员规则目标检查完成，无需停用"
+            ),
+            Err(error) => tracing::warn!(
+                error = %error,
+                "历史成员规则目标检查失败，服务继续运行"
+            ),
+        }
+    })
+}
+
+/// 真正执行历史成员目标清理；单独暴露给启动测试，不必起 HTTP。
+pub(crate) async fn cleanup_legacy_member_targets(
+    state: &AppState,
+) -> anyhow::Result<LegacyTargetCleanup> {
+    let targets =
+        pierwave_domain::repo::legacy_member_targets::list_enabled_member_targets(&state.db.pool)
+            .await?;
+    let mut report = LegacyTargetCleanup {
+        scanned: targets.len(),
+        disabled: 0,
+    };
+    for target in targets {
+        if !member_target_is_forbidden(state, &target.target_host, target.target_port).await {
+            continue;
+        }
+        let changed = pierwave_domain::repo::legacy_member_targets::disable_member_rule(
+            &state.db.pool,
+            &target.kind,
+            &target.rule_id,
+            &target.target_host,
+            target.target_port,
+            pierwave_domain::repo::now(),
+        )
+        .await?;
+        if !changed {
+            continue;
+        }
+        report.disabled += 1;
+        tracing::warn!(
+            kind = %target.kind,
+            rule_id = %target.rule_id,
+            rule_name = %target.name,
+            target = %format!("{}:{}", target.target_host, target.target_port),
+            owner = %target.owner_user_id,
+            "历史成员规则目标指向禁止地址，已停用"
+        );
+        crate::audit::record_system(
+            &state.db.pool,
+            "member_rule.disable_legacy_target",
+            &target.rule_id,
+            serde_json::json!({
+                "kind": target.kind,
+                "name": target.name,
+                "target_host": target.target_host,
+                "target_port": target.target_port,
+                "owner_user_id": target.owner_user_id,
+            }),
+        )
+        .await;
+    }
+    Ok(report)
+}
+
+/// 成员目标是否命中当前写路径禁止的范围（字面量 / 解析结果同一口径）。
+async fn member_target_is_forbidden(state: &AppState, host: &str, port: i64) -> bool {
+    let host = host.trim();
+    if host.is_empty() {
+        return false;
+    }
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host);
+    if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
+        // 与成员写路径一致：字面量 RFC1918 / ULA 仍是允许的内网转发用法。
+        return forwards::is_forbidden_target_ip(ip);
+    }
+    match state.target_guard.resolve(host, port, false).await {
+        target_guard::Resolved::Addresses(addresses) => {
+            target_guard::first_forbidden(&addresses).is_some()
+                || target_guard::first_private(&addresses).is_some()
+        }
+        target_guard::Resolved::Failed(_) => false,
+    }
 }
 
 /// 监听后补齐迁移 0088 的容量索引，并在结束（成功或失败）后放行保留期清理。
@@ -117,6 +240,7 @@ mod tests {
 
     use std::time::{Duration, Instant};
 
+    use pierwave_domain::repo;
     use pierwave_domain::Db;
     use tokio::sync::oneshot;
 
@@ -210,5 +334,203 @@ mod tests {
         );
         handle.await.expect("失败的构建必须被后台任务吞掉");
         assert!(*ready_rx.borrow(), "失败后也要放行清理，避免清理永久停摆");
+    }
+
+    fn forward_input(name: &str, port: i64, target: &str) -> repo::forwards::NewForward {
+        repo::forwards::NewForward {
+            name: name.into(),
+            listen_port: port,
+            target_host: target.into(),
+            target_port: 443,
+            enabled: true,
+            count_traffic: true,
+            engine: "native".into(),
+            protocol: "tcp".into(),
+            proxy_protocol: false,
+        }
+    }
+
+    fn chain_input(name: &str, target: &str) -> repo::chains::NewChain {
+        repo::chains::NewChain {
+            name: name.into(),
+            target_host: target.into(),
+            target_port: 443,
+            enabled: true,
+            engine: "native".into(),
+            protocol: "tcp".into(),
+            proxy_protocol: false,
+            transport: "none".into(),
+            tunnel_security: "tls".into(),
+            groups: Vec::new(),
+        }
+    }
+
+    /// 历史成员违规目标清理：只停用非管理员属主、仍启用且指向禁止地址的
+    /// 转发/链；管理员规则与正常目标不动；重复执行幂等。
+    #[tokio::test]
+    async fn legacy_member_target_cleanup_disables_only_member_violations() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let admin = repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "admin".into(),
+                password: "devpass123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let member = repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "member".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let server = repo::servers::create(&db.pool, "hk-1", "203.0.113.7", "external")
+            .await
+            .unwrap()
+            .0
+            .id;
+        let state = AppState::new(db, "web/dist");
+
+        // 成员违规：IPv4 loopback、云元数据 link-local、带方括号的 IPv6 loopback。
+        let member_loop = repo::forwards::create_owned(
+            &state.db.pool,
+            &server,
+            forward_input("loop", 22001, "127.0.0.1"),
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        let member_metadata = repo::forwards::create_owned(
+            &state.db.pool,
+            &server,
+            forward_input("metadata", 22002, "169.254.169.254"),
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        let member_ipv6 = repo::forwards::create_owned(
+            &state.db.pool,
+            &server,
+            forward_input("ipv6", 22003, "[::1]"),
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        // 正常成员规则、管理员账号拥有的规则、无属主（管理员创建）规则。
+        let member_ok = repo::forwards::create_owned(
+            &state.db.pool,
+            &server,
+            forward_input("ok", 22004, "1.1.1.1"),
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        let admin_owned = repo::forwards::create_owned(
+            &state.db.pool,
+            &server,
+            forward_input("admin-owned", 22005, "127.0.0.1"),
+            &admin,
+            10,
+        )
+        .await
+        .unwrap();
+        let admin_created = repo::forwards::create(
+            &state.db.pool,
+            &server,
+            forward_input("admin-created", 22006, "127.0.0.1"),
+        )
+        .await
+        .unwrap();
+        let member_chain = repo::chains::create_owned(
+            &state.db.pool,
+            chain_input("member-chain", "169.254.169.254"),
+            "tpl",
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        let member_chain_ok = repo::chains::create_owned(
+            &state.db.pool,
+            chain_input("member-chain-ok", "1.1.1.1"),
+            "tpl",
+            &member,
+            10,
+        )
+        .await
+        .unwrap();
+        let admin_chain = repo::chains::create_owned(
+            &state.db.pool,
+            chain_input("admin-chain", "127.0.0.1"),
+            "tpl",
+            &admin,
+            10,
+        )
+        .await
+        .unwrap();
+
+        let report = cleanup_legacy_member_targets(&state).await.unwrap();
+        // 启用成员规则 = 4 条转发 + 2 条链；管理员的两条转发/链不在扫描内。
+        assert_eq!(report.scanned, 6, "{report:?}");
+        assert_eq!(report.disabled, 4, "{report:?}");
+
+        for (forward, expected) in [
+            (&member_loop, false),
+            (&member_metadata, false),
+            (&member_ipv6, false),
+            (&member_ok, true),
+            (&admin_owned, true),
+            (&admin_created, true),
+        ] {
+            let current = repo::forwards::find_by_id(&state.db.pool, &forward.id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(current.enabled, expected, "forward={}", forward.name);
+        }
+        for (chain, expected) in [
+            (&member_chain, false),
+            (&member_chain_ok, true),
+            (&admin_chain, true),
+        ] {
+            let current = repo::chains::find_by_id(&state.db.pool, &chain.chain.id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                current.chain.enabled, expected,
+                "chain={}",
+                chain.chain.name
+            );
+        }
+
+        // 幂等：再次启动只看到剩余启用的成员规则，不再改任何行。
+        let again = cleanup_legacy_member_targets(&state).await.unwrap();
+        assert_eq!(again.scanned, 2, "只应剩正常成员转发/链");
+        assert_eq!(again.disabled, 0);
+        let admin_owned_after = repo::forwards::find_by_id(&state.db.pool, &admin_owned.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(admin_owned_after.enabled, "管理员规则在清理后必须保持启用");
     }
 }

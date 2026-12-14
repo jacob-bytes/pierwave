@@ -141,8 +141,12 @@ impl<'a> ServerPlan<'a> {
 ///   自定义项的 `config_json` 合并进对象、`tag`/`protocol` 以数据库为准；
 /// * `routing.rules` = api 规则第一 + 私网目标拦截规则第二 + 自定义规则（调用方
 ///   已按排序取好），只带非空匹配字段，`inboundTag` / `domain` / `ip` 均为数组；
-/// * `routing.domainStrategy = IPIfNonMatch`：先把域名解析成 IP 再匹配 IP 规则，
-///   否则私网拦截规则对「域名指向内网」的 SSRF 不生效。
+/// * `routing.domainStrategy = IPOnDemand`：遇到带 IP 条件的规则时按需解析域名，
+///   私网拦截规则才能对「域名指向内网」的 SSRF 生效；规则顺序固定为
+///   API → 私网拦截 → 用户规则，用户规则无法用域名规则绕过私网拦截；
+/// * `freedom` 出站固定 `settings.domainStrategy = UseIP`（同时保留 IPv4 与
+///   IPv6，不做单栈限制）：出站解析结果与路由规则看到的一致，避免域名二次解析
+///   漂移绕过私网拦截。实际 Xray 加载行为需真机 `verify-xray` 复验。
 pub fn build_config(plan: &ServerPlan) -> Value {
     build_config_impl(plan, plan.nodes)
 }
@@ -293,9 +297,10 @@ fn build_config_impl(plan: &ServerPlan, nodes: &[Node]) -> Value {
         "inbounds": inbounds,
         "outbounds": outbounds,
         "routing": {
-            // IPIfNonMatch：域名先解析成 IP 再跑 IP 规则，私网拦截才会对
-            // 「域名解析到 127.0.0.1 / 10.x」的 SSRF 生效。
-            "domainStrategy": "IPIfNonMatch",
+            // IPOnDemand：遇到带 ip 条件的规则时按需解析目标域名并匹配，
+            // 私网拦截规则才会对「域名解析到 127.0.0.1 / 10.x」的 SSRF 生效。
+            // 私网拦截固定排在用户规则之前，用户不能用域名规则绕开。
+            "domainStrategy": "IPOnDemand",
             "rules": rules
         }
     })
@@ -357,11 +362,11 @@ fn pin_outbound_send_through(outbound: &mut Value, address: &str) {
 /// api 显式占位与官方示例一致：旧版本会把 api 入站的流量按 inboundTag 选到它，
 /// 而不是误送外网。自定义出站固定追加在它们之后，避免占用前三的位置。
 fn builtin_outbounds() -> Vec<Value> {
-    vec![
+    let mut outbounds = vec![
         json!({
             "tag": "direct",
             "protocol": "freedom",
-            "settings": {}
+            "settings": {"domainStrategy": "UseIP"}
         }),
         json!({
             "tag": "blocked",
@@ -371,9 +376,13 @@ fn builtin_outbounds() -> Vec<Value> {
         json!({
             "tag": "api",
             "protocol": "freedom",
-            "settings": {}
+            "settings": {"domainStrategy": "UseIP"}
         }),
-    ]
+    ];
+    for outbound in &mut outbounds {
+        normalize_freedom_settings(outbound);
+    }
+    outbounds
 }
 
 /// 自定义出站：`config_json` 合并进对象，`tag` / `protocol` 以数据库为准。
@@ -387,9 +396,40 @@ fn custom_outbounds(items: &[Outbound]) -> Vec<Value> {
                 "protocol".into(),
                 Value::String(outbound.protocol.trim().to_ascii_lowercase()),
             );
-            Value::Object(object)
+            let mut value = Value::Object(object);
+            normalize_freedom_settings(&mut value);
+            value
         })
         .collect()
+}
+
+/// `freedom` 出站固定 `domainStrategy = UseIP`（双栈，保留 IPv4/IPv6）。
+///
+/// 路由规则只负责匹配；真正建连前还要由出站把域名解析成地址。若出站沿用
+/// 默认的 `AsIs` 或单栈策略，路由匹配时看到的地址与实际连接地址可能不同
+/// （DNS rebinding / 只解析到一半），私网拦截会出现漏网。`UseIP` 同时解析
+/// IPv4 与 IPv6，不改变双栈能力。自定义出站里的其它 `settings` 字段原样保留。
+fn normalize_freedom_settings(outbound: &mut Value) {
+    let Some(object) = outbound.as_object_mut() else {
+        return;
+    };
+    if object
+        .get("protocol")
+        .and_then(Value::as_str)
+        .is_none_or(|protocol| !protocol.eq_ignore_ascii_case("freedom"))
+    {
+        return;
+    }
+    let settings = object
+        .entry("settings")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if !settings.is_object() {
+        *settings = Value::Object(Map::new());
+    }
+    settings
+        .as_object_mut()
+        .expect("上一行已保证 settings 是对象")
+        .insert("domainStrategy".into(), Value::String("UseIP".into()));
 }
 
 fn api_rule() -> Value {
@@ -1254,10 +1294,18 @@ mod tests {
 
         assert_eq!(config["outbounds"][0]["tag"], "direct");
         assert_eq!(config["outbounds"][0]["protocol"], "freedom");
+        assert_eq!(
+            config["outbounds"][0]["settings"]["domainStrategy"], "UseIP",
+            "freedom 出站必须使用 UseIP 双栈解析"
+        );
         assert_eq!(config["outbounds"][1]["tag"], "blocked");
         assert_eq!(config["outbounds"][1]["protocol"], "blackhole");
         assert_eq!(config["outbounds"][2]["tag"], "api");
-        assert_eq!(config["routing"]["domainStrategy"], "IPIfNonMatch");
+        assert_eq!(
+            config["outbounds"][2]["settings"]["domainStrategy"],
+            "UseIP"
+        );
+        assert_eq!(config["routing"]["domainStrategy"], "IPOnDemand");
         let rules = config["routing"]["rules"].as_array().unwrap();
         assert_eq!(
             rules[0],
@@ -1336,8 +1384,11 @@ mod tests {
     /// 拦截规则必须排在用户规则之前，否则用户可以用一条 `MATCH` 规则绕过。
     #[test]
     fn private_network_block_precedes_user_rules() {
-        let user_rule = rule("rule-1", 0, None, None, Some("0.0.0.0/0"), "direct");
-        let rules = [user_rule];
+        // 用户域名规则排在私网拦截之后：即便域名先解析到私网地址，
+        // IPOnDemand 也会先命中内置拦截，不会被用户规则带走。
+        let user_rule = rule("rule-1", 0, None, Some("example.com"), None, "direct");
+        let ip_rule = rule("rule-2", 1, None, None, Some("0.0.0.0/0"), "direct");
+        let rules = [user_rule, ip_rule];
         let config = build_config(&ServerPlan {
             rules: &rules,
             ..ServerPlan::new("hk-1", &[], &[])
@@ -1346,8 +1397,51 @@ mod tests {
 
         assert_eq!(generated[0]["inboundTag"][0], "api");
         assert_eq!(generated[1]["outboundTag"], "blocked");
-        assert_eq!(generated[2]["outboundTag"], "direct");
-        assert_eq!(generated.len(), 3);
+        assert_eq!(generated[2]["domain"], json!(["example.com"]));
+        assert_eq!(generated[3]["outboundTag"], "direct");
+        assert_eq!(generated.len(), 4);
+    }
+
+    /// 所有 `freedom` 出站（内置 direct/api 与自定义）都固定 UseIP 双栈解析，
+    /// 其它协议的出站与 freedom 的其它 settings 字段保持不变。
+    #[test]
+    fn freedom_outbounds_use_dual_stack_ip_resolution() {
+        let custom_freedom = outbound(
+            "custom-freedom",
+            "freedom",
+            r#"{"settings":{"domainStrategy":"AsIs","redirect":"127.0.0.1:3366"}}"#,
+        );
+        let custom_socks = outbound(
+            "relay",
+            "socks",
+            r#"{"settings":{"servers":[{"address":"10.0.0.2","port":1080}]}}"#,
+        );
+        let config = build_config(&ServerPlan {
+            outbounds: &[custom_freedom, custom_socks],
+            ..ServerPlan::new("hk-1", &[], &[])
+        });
+        let outbounds = config["outbounds"].as_array().unwrap();
+
+        // direct / api 是内置 freedom；blocked 是 blackhole，不写 domainStrategy。
+        for index in [0, 2] {
+            assert_eq!(outbounds[index]["protocol"], "freedom");
+            assert_eq!(
+                outbounds[index]["settings"]["domainStrategy"], "UseIP",
+                "内置 freedom 必须 UseIP：{outbounds:?}"
+            );
+        }
+        assert!(outbounds[1]["settings"]
+            .as_object()
+            .unwrap()
+            .get("domainStrategy")
+            .is_none());
+        // 自定义 freedom 也要被固定成 UseIP，但其它 settings 字段必须保留。
+        assert_eq!(outbounds[3]["tag"], "custom-freedom");
+        assert_eq!(outbounds[3]["settings"]["domainStrategy"], "UseIP");
+        assert_eq!(outbounds[3]["settings"]["redirect"], "127.0.0.1:3366");
+        // 非 freedom 出站不受影响。
+        assert_eq!(outbounds[4]["tag"], "relay");
+        assert!(outbounds[4]["settings"].get("domainStrategy").is_none());
     }
 
     #[test]

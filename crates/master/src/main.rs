@@ -291,6 +291,10 @@ async fn main() -> anyhow::Result<()> {
     // 校验一次，不一致就全量重建。全表求和随历史线性变慢，必须放到后台，
     // 不能挡在 `axum::serve` 前面；失败只 warn，下一次重启再试。
     let _traffic_rollup_check = startup::spawn_traffic_rollup_check(state.db.pool.clone());
+    // 历史成员规则清理：新 SSRF 门禁上线前可能已存在指向本机 / 链路本地 /
+    // 元数据的启用规则，启动时扫描并停用（只动非管理员属主；DNS 解析在后台
+    // 进行，不阻塞监听；幂等，失败只 warn）。
+    let _legacy_member_targets = startup::spawn_legacy_member_target_cleanup(state.clone());
     // 每日重置：每小时检查一次，启动后立即跑第一轮。
     let _reset_task = scheduler::spawn_daily_reset(state.clone());
     // 过期会话清理：每小时一轮，启动时先跑一次。

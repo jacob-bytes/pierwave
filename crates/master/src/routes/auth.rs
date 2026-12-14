@@ -495,21 +495,16 @@ pub async fn login(
             .unwrap_or_else(|| "unknown".to_string());
     let key = Key::new(username, ip_key);
 
-    // 用户查询放在占用额度之前：最后一个管理员的判定需要 role；查询本身
-    // 不跑 Argon2，提前不会绕开限流。
+    // 用户查询放在占用额度之前：限流范围需要 role；查询本身不跑 Argon2，
+    // 提前不会绕开限流。
     let user = repo::users::find_by_username(&state.db.pool, username).await?;
 
-    // 账号级桶会把「唯一管理员」锁在门外，而管理员是主控唯一的自救入口。
-    // 最后一个 active 管理员只按 (用户名, IP) + IP 锁定：单个来源仍然只有
-    // max_attempts 次机会，但攻击者不能用分布式失败把管理员锁死。
+    // 管理员账号始终只用来源桶（(用户名, IP) + IP），不做跨 IP 的账号级锁定：
+    // 账号级桶会被任意来源利用来锁死管理员，而管理员是主控的自救入口；多管理员
+    // 场景同样不能开这个口子（攻击者可以针对其中一个管理员跨 IP 累积失败）。
+    // 单个来源仍然只有 max_attempts 次机会。普通用户保持完整三维锁定。
     let lockout_scope = match user.as_ref() {
-        Some(user) if user.role == "admin" && user.status == "active" => {
-            if repo::users::count_active_admins(&state.db.pool).await? <= 1 {
-                LockoutScope::Source
-            } else {
-                LockoutScope::Account
-            }
-        }
+        Some(user) if user.role == "admin" => LockoutScope::Source,
         _ => LockoutScope::Account,
     };
 
@@ -1160,9 +1155,10 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    /// 有第二个管理员时保留账号级跨 IP 锁定：攻击者不能靠多 IP 无限猜。
+    /// 有第二个管理员时，管理员账号仍不做跨 IP 账号锁：多 IP 失败不能锁死
+    /// 管理员；同一来源 IP 仍然在阈值后 429。普通用户保持原跨 IP 策略。
     #[tokio::test]
-    async fn multiple_admins_keep_the_account_wide_lockout() {
+    async fn multiple_admins_never_use_account_wide_lockout() {
         let (app, state) = setup().await;
         repo::users::create(
             &state.db.pool,
@@ -1178,6 +1174,7 @@ mod tests {
         .await
         .unwrap();
 
+        // 两个 IP 合计 5 次失败：普通账号会触发跨 IP 的账号级锁定。
         for ip in ["203.0.113.221", "203.0.113.221", "203.0.113.221"] {
             let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -1187,11 +1184,63 @@ mod tests {
             assert_eq!(status, StatusCode::UNAUTHORIZED);
         }
 
-        let (status, _, _) = login(&app, "admin", "devpass", "203.0.113.223").await;
+        // 第三个 IP 用正确密码仍能登录：多管理员场景也不能跨 IP 锁管理员。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.223").await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "多个管理员时也不能对管理员做跨 IP 账号锁定：{body}"
+        );
+
+        // 同一个来源 IP 连续失败仍然锁定（正确密码也 429）。
+        let locked_ip = "203.0.113.224";
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", locked_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (status, _, _) = login(&app, "admin", "devpass", locked_ip).await;
         assert_eq!(
             status,
             StatusCode::TOO_MANY_REQUESTS,
-            "不是最后一个管理员时，账号级跨 IP 锁定必须继续生效"
+            "同一来源 IP 在阈值后必须 429"
+        );
+        // 另一个未锁定的来源仍可登录（管理员保留自救入口）。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.225").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 普通用户保持原策略：跨 IP 的账号级锁定仍然生效。
+    #[tokio::test]
+    async fn regular_users_keep_the_account_wide_lockout() {
+        let (app, state) = setup().await;
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        for ip in ["203.0.113.231", "203.0.113.231", "203.0.113.231"] {
+            let (status, _, _) = login(&app, "alice", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        for ip in ["203.0.113.232", "203.0.113.232"] {
+            let (status, _, _) = login(&app, "alice", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+
+        let (status, _, _) = login(&app, "alice", "password123", "203.0.113.233").await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "普通用户的跨 IP 账号级锁定必须保留"
         );
     }
 

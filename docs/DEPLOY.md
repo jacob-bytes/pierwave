@@ -215,7 +215,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_BACKUP_MAX_BYTES` | `2147483648`（2 GiB） | **导出 / 恢复 / 异地备份共用**的数据库大小上限，单位字节（正整数）。字节变量优先于历史变量 `PIERWAVE_MAX_BACKUP_MB`；非法值打 warn 并回落默认值。`GET /api/v1/backup/info` 与恢复超限错误返回同一个实际生效值 / Database size limit shared by **export, restore and off-site backup**, in bytes (positive integer). Takes precedence over the legacy `PIERWAVE_MAX_BACKUP_MB`; invalid values warn and fall back to the default. `GET /api/v1/backup/info` and restore errors report the same effective value |
 | `PIERWAVE_MAX_BACKUP_MB` | 跟随默认 2 GiB | 兼容旧配置：导出 / 恢复 / 异地备份上限，单位 MB（正整数）；设置了 `PIERWAVE_BACKUP_MAX_BYTES` 时以字节变量为准 / Legacy compatibility: export / restore / off-site backup limit in megabytes (positive integer); ignored when `PIERWAVE_BACKUP_MAX_BYTES` is set |
 
-登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。最后一名 active 管理员不参与跨 IP 的账号级锁定（单来源限流不变），细节见 [SESSIONS.md](SESSIONS.md) §9。/ Login thresholds and lock duration are live settings; the last active admin is exempt from the cross-IP account bucket only (per-source limits still apply), see [SESSIONS.md](SESSIONS.md) §9.
+登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。所有管理员账号都不参与跨 IP 的账号级锁定（单来源限流不变），普通用户保持完整锁定，细节见 [SESSIONS.md](SESSIONS.md) §9。/ Login thresholds and lock duration are live settings; admin accounts are exempt from the cross-IP account bucket only (per-source limits still apply), while regular users keep the full lockout, see [SESSIONS.md](SESSIONS.md) §9.
 
 **心跳超时 / Heartbeat timeout**：Agent 心跳默认 15 秒一次，主控每 60 秒扫一次
 `servers.last_seen_at`，超过阈值（默认 90 秒）未更新就把仍在

@@ -2,8 +2,9 @@
 //!
 //! 这个断言是「`nic_name` 为空不影响现有配置」的最后一道保险：任何新增字段、
 //! 字段顺序或默认值变化都会让 golden 失配。P0 安全修复（私网 SSRF 拦截规则、
-//! `domainStrategy = IPIfNonMatch`、API 只保留 `StatsService`）是**全局有意变更**，
-//! golden 已同步更新；之后的无意改动仍会被逐字节比对抓住。
+//! `routing.domainStrategy = IPOnDemand`、`freedom` 出站 `UseIP`、API 只保留
+//! `StatsService`）是**全局有意变更**，golden 已同步更新；之后的无意改动仍会
+//! 被逐字节比对抓住。
 
 use pierwave_domain::models::{Node, Outbound, RoutingRule};
 use pierwave_domain::xray::{self, ServerPlan};

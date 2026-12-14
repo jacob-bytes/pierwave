@@ -840,7 +840,7 @@ fn parse_bind_locale(body: &Value) -> AppResult<Option<&'static str>> {
     let raw = value.as_str().ok_or_else(|| {
         AppError::coded(
             "me.telegram_locale_invalid",
-            None,
+            Some(json!({ "supported": ["zh-CN", "en"] })),
             "locale 必须是字符串 / locale must be a string",
         )
     })?;
@@ -977,6 +977,31 @@ mod tests {
     use std::collections::BTreeMap;
 
     use pierwave_domain::subscribe::SubNode;
+
+    /// 两种非法 locale 分支都必须带上前端词典需要的 `{supported}`，否则英文
+    /// 界面只能回落到后端中文兜底。
+    #[test]
+    fn invalid_telegram_locale_always_carries_supported_param() {
+        for body in [json!({ "locale": 7 }), json!({ "locale": "fr" })] {
+            let error = parse_bind_locale(&body).unwrap_err();
+            let AppError::Coded {
+                status,
+                code,
+                params,
+                ..
+            } = error
+            else {
+                panic!("locale 错误必须是带 code 的 400：{error:?}");
+            };
+            assert_eq!(status, StatusCode::BAD_REQUEST, "body={body}");
+            assert_eq!(code, "me.telegram_locale_invalid");
+            assert_eq!(
+                params.expect("必须带 params")["supported"],
+                json!(["zh-CN", "en"]),
+                "body={body}"
+            );
+        }
+    }
 
     async fn setup() -> (Router, AppState, String, String) {
         let db = Db::connect("sqlite::memory:").await.unwrap();

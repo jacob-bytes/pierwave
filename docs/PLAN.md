@@ -543,7 +543,8 @@ CREATE TABLE server_routing_rules (
 
 ```
 outbounds = [direct(freedom), blocked(blackhole), api(freedom)] + 自定义（enabled 的，按创建顺序）
-routing.domainStrategy = "IPIfNonMatch"   // 域名先解析成 IP，IP 规则才对域名生效
+// 所有 freedom 出站：settings.domainStrategy = "UseIP"（IPv4/IPv6 双栈，不限制单栈）
+routing.domainStrategy = "IPOnDemand"   // 遇到 ip 条件时按需解析域名，私网拦截才对域名目标生效
 routing.rules = [
   { inboundTag:["api"], outboundTag:"api" },                 // 固定第一
   { ip:[geoip:private, 127/8, 10/8, … IPv6 …], outboundTag:"blocked" }, // 固定第二：SSRF 拦截
@@ -554,6 +555,13 @@ routing.rules = [
 `geoip:private` 与显式 CIDR 同时给出；用户规则只能排在它后面，无法用 `MATCH` 规则绕过。
 API 入站只开 `StatsService`（Agent 只跑 `xray api statsquery`），不再暴露
 `HandlerService` / `RoutingService` 等管理服务。
+
+`freedom` 出站统一写 `settings.domainStrategy = "UseIP"`（包括内置 direct / api 与
+自定义 freedom 出站），同时保留 IPv4 与 IPv6 解析；其它协议的出站与 freedom 的其它
+`settings` 字段不变。该组合的目的是让路由匹配与出站建连看到同一份解析结果，避免
+域名二次解析漂移绕过私网拦截。**真机验证范围外**：`make verify-xray` 需要连真实
+Xray 实际跑一遍，确认当前部署的 Xray 版本接受 `IPOnDemand` + `UseIP` 并实际拦截
+「域名解析到私网」的目标；CI 只覆盖配置生成 golden 与规则顺序断言。
 
 自定义出站的 `config_json` 原样合并进 outbound 对象（`tag`/`protocol` 以数据库为准）。
 
@@ -1888,7 +1896,7 @@ journal 里的 realm 日志只给人排障用。
 | `chain.tls_group_cert_required` | 第 {seq} 组缺少证书 | seq |
 | `chain.tls_group_cert_forbidden` | 入口组不需要证书 | — |
 | `chain.tls_cert_expired` | 证书已过期 | name, not_after |
-| `chain.tls_cert_domain_invalid` | 域名 {domain} 不在证书 SAN 中 | domain |
+| `chain.tls_cert_domain_invalid` | 域名 {domain} 不在证书 SAN 中 | domain, name |
 | `chain.tls_cert_no_dns_san` | 证书没有 DNS SAN，不能用于跳间 TLS | — |
 | `chain.tls_agent_unsupported` | 以下服务器不支持跳间加密：{servers} | servers |
 | `chain.tls_realm_unsupported` | 以下服务器的 realm 未启用 transport：{servers} | servers |

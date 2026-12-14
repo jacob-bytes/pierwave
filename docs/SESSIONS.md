@@ -281,7 +281,7 @@ IP 来源不再取 XFF 第一段：
 
 ---
 
-## 9. 登录尝试的原子占用与最后管理员 / Atomic reservations & last admin
+## 9. 登录尝试的原子占用与管理员来源限流 / Atomic reservations & admin source lockout
 
 登录限流不再「先 check、验完密码失败再 record」：`LoginThrottle::reserve` 在
 Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再重复记数，成功登录
@@ -290,12 +290,13 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 `auth.login_failed`；限流（`rate_limited`）按上面的 5 分钟窗口去重，20 次 429
 只留 1 条审计。
 
-最后管理员策略：当登录目标是一个 `role = 'admin'`、`status = 'active'` 且
-**当前唯一**的管理员时，这次尝试只占用 `(用户名, IP)` 与 IP 两个桶，不做跨 IP
-的账号级聚合。原因是账号级桶允许任意来源把唯一管理员锁在门外，而管理员是
-主控唯一的自救入口；密码错误仍要付 Argon2 成本、仍被审计/告警，同一来源 IP
-仍然在阈值后 429，另一个来源可以正常登录。存在第二个 active 管理员时恢复
-完整的三维锁定（含跨 IP 账号级），避免降低多管理员场景的暴力破解防护。
+管理员策略：只要登录目标是 `role = 'admin'` 的账号（无论当前有几个管理员），
+这次尝试就只占用 `(用户名, IP)` 与 IP 两个桶，不做跨 IP 的账号级聚合。原因是
+账号级桶允许任意来源把管理员锁在门外，而管理员是主控的自救入口；存在第二个
+管理员并不能消除这个风险（攻击者可以专门针对其中一个管理员跨 IP 累积失败），
+所以所有管理员一律只用来源桶。密码错误仍要付 Argon2 成本、仍被审计/告警，
+同一来源 IP 仍然在阈值后 429，另一个未锁定的来源可以正常登录；普通用户保持
+完整的三维锁定（`(用户名, IP)` + 跨 IP 账号级 + IP），防止多 IP 撞库。
 
 > **English.** Login throttling now reserves an attempt atomically before Argon2:
 > the reservation is the count, a failed password does not count twice, and a
@@ -306,13 +307,14 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 > deduplicated per `(username, IP key)` for five minutes, so 20 consecutive 429s
 > leave exactly one audit row.
 >
-> If the target is the **only** active admin, the attempt reserves only the
-> `(username, IP)` and IP buckets, not the cross-IP account bucket. The account
-> bucket lets any source lock the sole administrator out, and that admin is the
-> only recovery path; wrong passwords still pay the Argon2 cost and are audited /
-> alerted, the same source IP is still locked at the threshold, and another source
-> can still sign in. With a second active admin the full three-bucket lockout
-> applies again, so brute-force protection is not weakened for multi-admin setups.
+> If the target has `role = 'admin'` (regardless of how many admins exist), the
+> attempt reserves only the `(username, IP)` and IP buckets, never the cross-IP
+> account bucket. The account bucket lets any source lock an administrator out,
+> and a second admin does not remove that risk because an attacker can still
+> target one admin across many IPs. Wrong passwords still pay the Argon2 cost and
+> are audited / alerted, the same source IP is still locked at the threshold, and
+> another unlocked source can still sign in. Regular users keep the full
+> three-bucket lockout (`(username, IP)` + cross-IP account + IP).
 
 ## English
 
