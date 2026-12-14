@@ -182,6 +182,44 @@ skipped rule never fails the whole config. If the eligibility query itself fails
 the render conservatively treats every member rule as ineligible (admin rules are
 still emitted).
 
+## 规则被剔除 / 重建时的连接 / Connections when a rule is removed or rebuilt
+
+- **native 引擎**：Agent 为每条规则登记已 accept 的 TCP 连接 task。规则从期望态
+  消失（成员资格失效被临时剔除、停用、删除）或规则/目标变化触发重建时，Agent
+  中止这些 task 并关闭两端 TCP 流，客户端读到 EOF 或连接重置——不再只是关掉监听、
+  让已建立的连接继续转发到旧目标。同一份期望态重复下发、未变化的规则，以及只切换
+  UDP 位的就地调整都不会重建监听，已建立连接保持。连接自然结束后登记表自动移除；
+  UDP 没有连接状态，健康探测与其它规则的连接不受影响。
+- **realm 引擎**：规则删除/变化会让 Agent 停掉并（按需）重启 realm 子进程；进程
+  退出会断开它当前持有的全部转发连接，不存在单独保留旧连接的路径。
+- **nftables 引擎**：数据面在内核 DNAT，Agent 只重建 `inet pierwave` 表。删除或
+  重建规则只影响**新连接**的 DNAT 匹配；已经建立的连接由内核 conntrack 记住映射，
+  在表删除/变化后仍可能继续转发到旧目标，直到连接自然关闭或 conntrack 条目过期
+  （TCP 已建立条目的过期时间可能很长）。Agent 目前不会主动清理 conntrack，因此
+  需要立即切断时只能手动删除对应条目。
+
+English: for the **native** engine the Agent registers every accepted TCP
+connection task per rule. When a rule disappears from the desired state (temporarily
+filtered out because member eligibility lapsed, disabled, deleted) or a rule/target
+change rebuilds the listener, the Agent aborts those tasks and closes both TCP
+streams, so clients see EOF or a reset instead of continuing to be forwarded to the
+old target. Re-applying an unchanged rule, and in-place UDP-only toggles, do not
+rebuild the listener and keep established connections. Finished connections remove
+themselves from the registry; UDP is connectionless, and health probes and other
+rules' connections are unaffected.
+
+For the **realm** engine, removing/changing a rule stops and (when needed) restarts
+the realm subprocess; exiting the process disconnects all connections it held, so
+there is no path that keeps them alive.
+
+For the **nftables** engine the data plane is kernel DNAT and the Agent only rebuilds
+the `inet pierwave` table. Removing or rebuilding rules only affects DNAT matching
+for **new** connections; established connections keep their mapping in kernel
+conntrack and can keep forwarding to the old target after the table is deleted or
+changed, until they close naturally or the conntrack entry expires (established TCP
+entries can have very long timeouts). The Agent does not flush conntrack, so cutting
+such a connection immediately requires deleting the entry manually.
+
 ### 触发与收敛 / Trigger and convergence
 
 - 流量上报跨过额度边界：`mark_removal_candidates` 立即标记相关服务器（30s 去抖）。
