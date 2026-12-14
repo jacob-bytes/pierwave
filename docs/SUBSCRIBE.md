@@ -898,6 +898,19 @@ Egern（Surge 兼容：去掉 `#!MANAGED-CONFIG` 与两行注释后与 `?target=
 | trojan | `password` = sub_uuid，`email` |
 | shadowsocks | 2022：`password` = ss2022_user_key（**长度随方法**：AES-128 16 字节、AES-256 32 字节；user **不带** method）；旧 AEAD：`password` = sub_uuid + 自己的 `method`；`email` |
 
+> **VLESS 的 `flow`**：片段第一条 client 显式写了就沿用；否则按安全层给默认值——
+> REALITY / XTLS 固定 `xtls-rprx-vision`（与 `xray::inject_clients` 的服务端规则一致）。
+> 该默认值不依赖 `settings.clients` 非空：表单骨架的 `clients: []` 也必须写出 flow，
+> 所有订阅格式（uri / v2ray / shadowrocket / clash / mihomo / stash / sing-box / surge）
+> 共用同一份 `SubNode.params["flow"]`。
+>
+> **VLESS `flow`**: use the first client's explicit `flow` when present; otherwise derive it
+> from the security layer — REALITY / XTLS defaults to `xtls-rprx-vision` (same rule as
+> `xray::inject_clients` on the server side). The default must not depend on
+> `settings.clients` being non-empty: a form skeleton with `clients: []` still emits the flow,
+> and all subscription formats (uri / v2ray / shadowrocket / clash / mihomo / stash / sing-box /
+> surge) share the same `SubNode.params["flow"]`.
+
 > Shadowsocks 的密码形态随方法不同：SS2022 多用户下客户端密码是
 > `ServerPassword:UserPassword`（服务端密钥在前），旧 AEAD 多用户下用户密码就是客户端密码。
 > 导出器统一走 `SubNode::ss_client_password()`，不允许直接读 `params["password"]`。
@@ -939,6 +952,17 @@ publicKey = base64url_no_pad( X25519(privateKey_bytes, basepoint) )
 
 理由：面板不该要求管理员手填一对数学上绑定的密钥；手填错了要等用户连不上才发现。
 片段里若已显式给了 `publicKey`（导入的配置），以显式值为准。
+
+表单新建 REALITY 节点时会自动生成 32 字节的 `privateKey`（URL-safe 无填充 base64，
+与 `xray x25519` 同格式）；后端创建 / 更新节点时同样校验 `privateKey` 必须存在且能
+解析成 32 字节，空私钥不会落库（`node.reality_private_key_required` /
+`node.reality_private_key_invalid`）。公钥始终由服务端反推，不写进入站片段。
+
+The node form generates a 32-byte `privateKey` when REALITY is selected (URL-safe
+unpadded base64, same format as `xray x25519`). Node create/update endpoints also require a
+non-empty `privateKey` that decodes to 32 bytes, so an empty key never reaches the database
+(`node.reality_private_key_required` / `node.reality_private_key_invalid`). The public key is
+always derived by the server and is never stored in the inbound fragment.
 
 依赖 `x25519-dalek`，用 RFC 7748 §6.1 的官方测试向量做单测：
 `a = 77076d0a...2c2a` → `pub = 8520f009...4e6a`。

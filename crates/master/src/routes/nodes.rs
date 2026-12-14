@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use pierwave_domain::models::{Patch, Server};
 use pierwave_domain::port_policy::PortPolicy;
+use pierwave_domain::reality;
 use pierwave_domain::repo;
 use pierwave_domain::xray;
 
@@ -264,6 +265,52 @@ fn validate_shadowsocks(protocol: &str, config: &Value) -> AppResult<()> {
     }
 }
 
+/// REALITY 的 `privateKey` 校验：必须存在、非空、且能解析成 32 字节密钥。
+///
+/// 与 `pierwave_domain::xray::node_problem` 的判定一致，但提前到写入入口拦截：
+/// 空私钥或写错的私钥一旦落库，只会在 apply 时被整条跳过，用户看到的是
+/// 「订阅里有、服务器上没有」。安全层以片段 `streamSettings` / `stream` 的
+/// `security` 为准，缺省回落到节点表的 `security` 列。
+fn validate_reality(security_hint: &str, config: &Value) -> AppResult<()> {
+    let stream = config
+        .get("streamSettings")
+        .or_else(|| config.get("stream"))
+        .and_then(Value::as_object);
+    let security = stream
+        .and_then(|stream| stream.get("security"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| security_hint.trim().to_ascii_lowercase());
+    if security != "reality" {
+        return Ok(());
+    }
+
+    let private_key = stream
+        .and_then(|stream| stream.get("realitySettings"))
+        .and_then(Value::as_object)
+        .and_then(|reality| reality.get("privateKey"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    let Some(private_key) = private_key else {
+        return Err(AppError::coded(
+            "node.reality_private_key_required",
+            None,
+            "REALITY 节点必须填写 privateKey / REALITY nodes require a non-empty privateKey",
+        ));
+    };
+    if reality::public_key_from_private(private_key).is_none() {
+        return Err(AppError::coded(
+            "node.reality_private_key_invalid",
+            None,
+            "REALITY 私钥无法解析，必须是 32 字节的 base64 密钥 / REALITY privateKey is invalid: it must decode to 32 bytes of base64",
+        ));
+    }
+    Ok(())
+}
+
 /// 列表筛选与分页：
 /// * `?tag=` 精确匹配标签；
 /// * `?region=` 精确匹配地区（大小写不敏感）；
@@ -465,6 +512,7 @@ pub async fn create(
     let region = normalize_region(req.region.as_deref())?;
     ensure_object(&req.config)?;
     validate_shadowsocks(&protocol, &req.config)?;
+    validate_reality(&security, &req.config)?;
     let cert_id = normalize_cert_id(req.cert_id.as_deref())?;
     validate_cert_binding(&state, &security, cert_id.as_deref()).await?;
 
@@ -654,8 +702,14 @@ pub async fn update(
     }
 
     // 协议不允许 PATCH，SS 的 settings 规则以库里已有的 protocol 为准。
+    // REALITY 即使本次没改 config 也要校验库里生效的配置，避免带着空私钥的
+    // 历史节点通过改名/启停继续保存。
     if let Some(config) = &req.config {
         validate_shadowsocks(&existing.protocol, config)?;
+        validate_reality(&existing.security, config)?;
+    } else {
+        let config = serde_json::from_str::<Value>(&existing.config_json).unwrap_or(Value::Null);
+        validate_reality(&existing.security, &config)?;
     }
 
     // PATCH 的 cert_id 是三态：没传就沿用原绑定；传 null 表示解绑。
@@ -980,7 +1034,15 @@ mod tests {
             "port": 443,
             "config": {
                 "settings": {"clients": [], "decryption": "none"},
-                "stream": {"network": "tcp", "security": "reality"}
+                "stream": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverNames": ["www.example.com"],
+                        "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
+                        "shortIds": ["abcd1234"]
+                    }
+                }
             }
         })
     }
@@ -1804,19 +1866,20 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let good_tag = body["node"]["tag"].as_str().unwrap().to_string();
 
-        // 一个坏节点：REALITY 私钥不是合法的 32 字节，apply 时必须跳过并给出中文说明。
-        let (status, _) = request(
-            &app,
-            Some(&cookie),
-            Method::POST,
-            &nodes_uri,
-            Some(json!({
-                "name": "香港-01",
-                "protocol": "vless",
-                "transport": "tcp",
-                "security": "reality",
-                "port": 8443,
-                "config": {
+        // 一个坏节点：REALITY 私钥不是合法的 32 字节。新写入会被 API 拦住，这里
+        // 直接写库模拟迁移前的历史脏数据，apply 时必须跳过并给出中文说明。
+        repo::nodes::create(
+            &state.db.pool,
+            &server_id,
+            repo::nodes::NewNode {
+                tag: Some("vless-legacy-bad".into()),
+                name: "香港-01".into(),
+                protocol: "vless".into(),
+                transport: "tcp".into(),
+                security: "reality".into(),
+                port: 8443,
+                public_port: None,
+                config_json: json!({
                     "settings": {"clients": [], "decryption": "none"},
                     "stream": {
                         "network": "tcp",
@@ -1827,11 +1890,17 @@ mod tests {
                             "shortIds": ["abcd1234"]
                         }
                     }
-                }
-            })),
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
         )
-        .await;
-        assert_eq!(status, StatusCode::OK);
+        .await
+        .unwrap();
 
         let mut subscription = state.hub.subscribe(&server_id);
         let (status, body) = request(
@@ -1857,6 +1926,99 @@ mod tests {
         assert_eq!(inbounds.len(), 2);
         assert_eq!(inbounds[0]["tag"], good_tag.as_str());
         assert_eq!(inbounds[1]["tag"], "api");
+    }
+
+    /// REALITY 私钥在创建/更新入口就被拦住：空、缺失、无法解析都不落库，
+    /// 错误码稳定且错误信息中英双语。
+    #[tokio::test]
+    async fn reality_private_key_is_validated_on_create_and_update() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let nodes_uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        // 空串 / 纯空白：必须报 required。
+        for key in ["", "   "] {
+            let mut payload = vless_node();
+            payload["config"]["stream"]["realitySettings"]["privateKey"] = json!(key);
+            let (status, body) =
+                request(&app, Some(&cookie), Method::POST, &nodes_uri, Some(payload)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(body["code"], "node.reality_private_key_required", "{body}");
+            let message = body["error"].as_str().unwrap_or_default();
+            assert!(
+                message.contains(" / ") && message.contains("privateKey"),
+                "错误信息必须中英双语并提到 privateKey：{message}"
+            );
+        }
+
+        // 完全没有 realitySettings（等价于没有 privateKey）同样拒绝。
+        let mut missing = vless_node();
+        missing["config"]["stream"] = json!({"network": "tcp", "security": "reality"});
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &nodes_uri, Some(missing)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.reality_private_key_required", "{body}");
+
+        // 无法解析成 32 字节的 base64 也拒绝。
+        let mut invalid = vless_node();
+        invalid["config"]["stream"]["realitySettings"]["privateKey"] =
+            json!("not-a-valid-reality-key");
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &nodes_uri, Some(invalid)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.reality_private_key_invalid", "{body}");
+        let message = body["error"].as_str().unwrap_or_default();
+        assert!(
+            message.contains(" / ") && message.contains("32"),
+            "错误信息必须中英双语并说明密钥长度：{message}"
+        );
+
+        // 合法私钥可以创建。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &nodes_uri,
+            Some(vless_node()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_id = body["node"]["id"].as_str().unwrap().to_string();
+
+        // 更新时把私钥清空：拒绝，库里仍是合法值。
+        let mut invalid_config = vless_node();
+        invalid_config["config"]["stream"]["realitySettings"]["privateKey"] = json!("");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{node_id}"),
+            Some(json!({"config": invalid_config["config"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.reality_private_key_required", "{body}");
+        let stored = repo::nodes::find_by_id(&state.db.pool, &node_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let stored_config: Value = serde_json::from_str(&stored.config_json).unwrap();
+        assert_eq!(
+            stored_config["stream"]["realitySettings"]["privateKey"],
+            "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo"
+        );
+
+        // 只改 enabled 的更新也校验库里生效的配置；合法配置照常通过。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{node_id}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["node"]["enabled"], 0);
     }
 
     #[tokio::test]

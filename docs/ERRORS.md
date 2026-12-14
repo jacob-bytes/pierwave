@@ -156,6 +156,8 @@ makes startup fail before the admin is created.
 | `node.cert_tls_only` | 只有 TLS 节点才能绑定证书 | — |
 | `node.cert_not_found` | 绑定的证书不存在 | — |
 | `node.cert_id_invalid` | 证书 id 不合法 | — |
+| `node.reality_private_key_required` | REALITY 节点必须填写 privateKey / REALITY nodes require a non-empty privateKey | — |
+| `node.reality_private_key_invalid` | REALITY 私钥无法解析，必须是 32 字节的 base64 密钥 / REALITY privateKey is invalid: it must decode to 32 bytes of base64 | — |
 | `forward.not_found` | 转发规则不存在 | — |
 | `forward.name_required` | 转发名称不能为空 | — |
 | `forward.name_too_long` | 转发名称最多 {max} 个字符 | max |
@@ -992,6 +994,19 @@ nftables 引擎的同一入口端口可以按策略把新连接分配到多个�
 **公开提示 / Public visibility：探针页 `/status` 无需登录；填写后价格与到期对所有人可见，
 不想公开就不要填。The probe page `/status` is public; filled-in prices and expiry dates are
 visible to everyone — leave them empty if you do not want that.**
+
+## REALITY 私钥校验 / REALITY private key validation
+
+节点创建与更新都在写入前校验 `privateKey`：必须是能解析成 32 字节的 base64 密钥；
+缺失、空串或非法值直接 400，不会落库。`errors.node.reality_private_key_required` /
+`errors.node.reality_private_key_invalid` 已同时加入 `web/src/i18n/zh-CN.ts` 与
+`web/src/i18n/en.ts`。
+
+Node create/update both validate `privateKey` before writing: it must be a base64 key that
+decodes to 32 bytes. A missing, empty, or malformed value is rejected with 400 and never
+reaches the database. Both `errors.node.reality_private_key_required` and
+`errors.node.reality_private_key_invalid` exist in `web/src/i18n/zh-CN.ts` and
+`web/src/i18n/en.ts`.
 
 ## 对外端口（NAT）/ Public-facing port (NAT)
 

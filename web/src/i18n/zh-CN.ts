@@ -5171,6 +5171,9 @@ const zhCN = {
     "node.cert_tls_only": "只有 TLS 节点才能绑定证书",
     "node.cert_not_found": "绑定的证书不存在",
     "node.cert_id_invalid": "证书 id 不合法",
+    "node.reality_private_key_required": "REALITY 节点必须填写 privateKey",
+    "node.reality_private_key_invalid":
+      "REALITY 私钥无法解析，必须是 32 字节的 base64 密钥",
     "certificate.not_found": "证书不存在",
     "certificate.name_required": "证书名称不能为空",
     "certificate.name_too_long": "证书名称最多 {max} 个字符",

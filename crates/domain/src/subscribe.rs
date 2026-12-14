@@ -221,13 +221,7 @@ impl SubNode {
         match protocol {
             "vless" => {
                 params.insert("uuid".into(), uuid.clone());
-                set(
-                    &mut params,
-                    "flow",
-                    first_client(&fragment)
-                        .and_then(|client| get_str(client, "flow"))
-                        .map(str::to_string),
-                );
+                set(&mut params, "flow", vless_flow(&fragment, &security));
             }
             "vmess" => {
                 params.insert("uuid".into(), uuid.clone());
@@ -2957,6 +2951,22 @@ fn first_client(fragment: &Value) -> Option<&Value> {
         .first()
 }
 
+/// VLESS 客户端的 `flow`：片段第一条 client 显式写了就用它，否则按安全层给默认值。
+///
+/// 与 `xray::inject_clients` 保持同一套规则（服务端 REALITY / XTLS 的 VLESS 入站
+/// 强制 `xtls-rprx-vision`）。表单骨架的 `clients` 是空数组，如果只在第一条
+/// client 上找 flow，订阅里所有 REALITY 节点都会缺 flow、客户端握手失败。
+fn vless_flow(fragment: &Value, security: &str) -> Option<String> {
+    let fragment_flow = first_client(fragment)
+        .and_then(|client| get_str(client, "flow"))
+        .map(str::trim)
+        .filter(|flow| !flow.is_empty())
+        .map(str::to_string);
+    let stream_flow =
+        matches!(security, "reality" | "xtls").then(|| "xtls-rprx-vision".to_string());
+    fragment_flow.or(stream_flow)
+}
+
 fn set(params: &mut BTreeMap<String, String>, key: &str, value: Option<String>) {
     if let Some(value) = value.filter(|value| !value.is_empty()) {
         params.insert(key.to_string(), value);
@@ -3886,6 +3896,174 @@ mod tests {
             hex::encode(public),
             "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
         );
+    }
+
+    /// 表单骨架的 `clients` 是空数组：REALITY 节点的 flow 仍必须按服务端的
+    /// 默认规则落成 `xtls-rprx-vision`，不能因为找不到第一条 client 就漏掉。
+    #[test]
+    fn from_node_defaults_reality_flow_when_clients_is_empty() {
+        let private_hex = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
+        let private_key = URL_SAFE_NO_PAD.encode(hex::decode(private_hex).unwrap());
+        let node = fragment_node(
+            "node-empty-clients",
+            "香港 REALITY",
+            "vless",
+            "tcp",
+            "reality",
+            443,
+            json!({
+                "settings": {"clients": [], "decryption": "none"},
+                "streamSettings": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverNames": ["www.example.com"],
+                        "privateKey": private_key,
+                        "shortIds": ["abcd1234"],
+                        "fingerprint": "chrome"
+                    }
+                }
+            }),
+        );
+
+        let sub = SubNode::from_node(&node, "1.2.3.4", "user-1", "secret").unwrap();
+        assert_eq!(sub.param("flow"), Some("xtls-rprx-vision"));
+        // 其它 REALITY 客户端参数同样来自片段：sni / pbk / sid / fp。
+        assert_eq!(sub.param("sni"), Some("www.example.com"));
+        assert_eq!(sub.param("fingerprint"), Some("chrome"));
+        assert_eq!(sub.param("short_id"), Some("abcd1234"));
+        assert!(sub.param("public_key").is_some());
+    }
+
+    /// 片段里第一条 client 显式写了 flow 时优先沿用（与 `xray::inject_clients` 一致）。
+    #[test]
+    fn from_node_prefers_fragment_flow_over_reality_default() {
+        let node = fragment_node(
+            "node-custom-flow",
+            "香港 REALITY",
+            "vless",
+            "tcp",
+            "reality",
+            443,
+            json!({
+                "settings": {
+                    "clients": [{"id": "ignored", "flow": "xtls-rprx-vision-udp443"}],
+                    "decryption": "none"
+                },
+                "stream": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverNames": ["www.example.com"],
+                        "publicKey": "public-key-xyz",
+                        "shortIds": ["abcd1234"]
+                    }
+                }
+            }),
+        );
+
+        let sub = SubNode::from_node(&node, "1.2.3.4", "user-1", "secret").unwrap();
+        assert_eq!(sub.param("flow"), Some("xtls-rprx-vision-udp443"));
+    }
+
+    /// 八种客户端格式都必须写出 REALITY 的 flow；URI 家族还要带齐 sni/fp/pbk/sid。
+    #[test]
+    fn reality_flow_is_rendered_in_every_client_format() {
+        let private_hex = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
+        let private_key = URL_SAFE_NO_PAD.encode(hex::decode(private_hex).unwrap());
+        let raw = fragment_node(
+            "node-flow-formats",
+            "香港 REALITY",
+            "vless",
+            "tcp",
+            "reality",
+            443,
+            json!({
+                "settings": {"clients": [], "decryption": "none"},
+                "stream": {
+                    "network": "tcp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverNames": ["www.example.com"],
+                        "privateKey": private_key,
+                        "shortIds": ["abcd1234"],
+                        "fingerprint": "chrome"
+                    }
+                }
+            }),
+        );
+        let sub = SubNode::from_node(&raw, "203.0.113.10", "user-1", "secret").unwrap();
+        let nodes = vec![sub];
+        let rules = default_rules();
+        let ctx = sub_context(&nodes, &rules);
+
+        for id in [
+            "uri",
+            "v2ray",
+            "shadowrocket",
+            "clash",
+            "mihomo",
+            "stash",
+            "singbox",
+            "surge",
+        ] {
+            let exporter = find_exporter(id).unwrap_or_else(|| panic!("缺少格式 {id}"));
+            let body = exporter
+                .render(&ctx)
+                .unwrap_or_else(|error| panic!("{id} 渲染失败：{error}"));
+            let body = if matches!(id, "v2ray" | "shadowrocket") {
+                String::from_utf8(STANDARD.decode(body.trim()).unwrap()).unwrap()
+            } else {
+                body
+            };
+            assert!(
+                body.contains("xtls-rprx-vision"),
+                "{id} 必须输出 REALITY 默认 flow：{body}"
+            );
+            match id {
+                "uri" => {
+                    assert!(body.contains("flow=xtls-rprx-vision"), "{body}");
+                    assert!(body.contains("sni=www.example.com"), "{body}");
+                    assert!(body.contains("fp=chrome"), "{body}");
+                    assert!(body.contains("pbk="), "{body}");
+                    assert!(body.contains("sid=abcd1234"), "{body}");
+                }
+                "clash" | "mihomo" | "stash" => {
+                    let parsed: serde_yaml::Value = serde_yaml::from_str(&body).unwrap();
+                    let proxy = &parsed["proxies"][0];
+                    assert_eq!(
+                        proxy["flow"].as_str(),
+                        Some("xtls-rprx-vision"),
+                        "{id} 的 flow 字段不对：{body}"
+                    );
+                    assert_eq!(proxy["servername"].as_str(), Some("www.example.com"));
+                    assert_eq!(proxy["client-fingerprint"].as_str(), Some("chrome"));
+                }
+                "singbox" => {
+                    let parsed: Value = serde_json::from_str(&body).unwrap();
+                    let vless = parsed["outbounds"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|outbound| outbound["type"] == "vless")
+                        .unwrap();
+                    assert_eq!(vless["flow"], "xtls-rprx-vision");
+                    assert_eq!(
+                        vless["tls"]["reality"]["public_key"].as_str().map(str::len),
+                        Some(43)
+                    );
+                    assert_eq!(vless["tls"]["reality"]["short_id"], "abcd1234");
+                    assert_eq!(vless["tls"]["utls"]["fingerprint"], "chrome");
+                }
+                "surge" => {
+                    assert!(body.contains("flow=xtls-rprx-vision"), "{body}");
+                    assert!(body.contains("sni=www.example.com"), "{body}");
+                    assert!(body.contains("public-key="), "{body}");
+                    assert!(body.contains("short-id=abcd1234"), "{body}");
+                }
+                _ => {}
+            }
+        }
     }
 
     #[test]

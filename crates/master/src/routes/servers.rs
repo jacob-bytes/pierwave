@@ -26,13 +26,29 @@ const AGENT_INSTALL_SCRIPT: &str = "/api/agent/install.sh";
 /// 一条可直接复制的安装命令；明文 token 只出现在这里。
 ///
 /// curl 参数按 base 选择：回环 `http://` 是本地开发，允许明文；其余一律
-/// `--proto '=https' --tlsv1.2`，误配的明文公网地址会直接失败，不会让 root
-/// 通过明文下载并执行脚本。
+/// `--proto '=https' --tlsv1.2`。非回环的 `http://` 地址无法提供安装脚本
+/// （`/api/agent/install.sh` 同样会拒绝），这里不输出必然失败的 curl 命令，
+/// 改为提示管理员配置 HTTPS 或 `agent_base_url`。
 fn install_command(base: &str, token: &str) -> String {
+    if public_url::is_plaintext_non_loopback(base) {
+        return install_https_required_notice(base);
+    }
     format!(
         "curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} | sudo bash",
         public_url::curl_proto_flags(base),
         base.trim_end_matches('/')
+    )
+}
+
+/// 非回环明文 base 时的安装提示：不伪装成可执行的 curl 命令。
+fn install_https_required_notice(base: &str) -> String {
+    format!(
+        "无法生成安装命令：当前对外地址 {base} 不是 HTTPS（回环地址除外）。\
+         请在「设置」中把「Agent 纳管地址」（agent_base_url）配置为 https://，\
+         或让反向代理透传 X-Forwarded-Proto: https。\
+         / Install command unavailable: the current public address {base} is not HTTPS \
+         (loopback excepted). Set the agent base URL (agent_base_url) to https://, \
+         or have the reverse proxy forward X-Forwarded-Proto: https."
     )
 }
 
@@ -41,6 +57,17 @@ fn install_command(base: &str, token: &str) -> String {
 /// upgrade / uninstall 的参数名取自 `scripts/install.sh` 的命令表，
 /// stop / restart 操作的是 Agent 自己的 systemd 单元。
 fn commands_view(base: &str, install: Option<&str>) -> Value {
+    // 明文公网 base 下升级 / 卸载命令同样会下载失败：返回 null（UI 不展示），
+    // 只保留与 base 无关的 systemd 操作。
+    if public_url::is_plaintext_non_loopback(base) {
+        return json!({
+            "install": install,
+            "upgrade": Value::Null,
+            "uninstall": Value::Null,
+            "stop": "systemctl stop pierwave-agent",
+            "restart": "systemctl restart pierwave-agent",
+        });
+    }
     let flags = public_url::curl_proto_flags(base);
     let script = format!("{}{AGENT_INSTALL_SCRIPT}", base.trim_end_matches('/'));
     json!({
@@ -958,7 +985,9 @@ pub async fn rotate_token(
     };
     // 旧 token 立即失效：已经建立的 Agent 连接也必须断开，否则它会继续收期望态
     // 并发心跳，用户以为「换了 token 就安全」的预期都会落空。
-    state.hub.disconnect(&server.id);
+    state
+        .hub
+        .disconnect(&server.id, crate::state::DisconnectReason::TokenReset);
     crate::audit::record(
         &state,
         &user.0,
@@ -1443,7 +1472,9 @@ pub async fn delete(
         return Err(AppError::not_found("server.not_found", None, "资源不存在"));
     }
     // 行已删除，但旧进程可能还握着连接：主动断开，避免它继续接收期望态。
-    state.hub.disconnect(&id);
+    state
+        .hub
+        .disconnect(&id, crate::state::DisconnectReason::ServerDeleted);
     crate::audit::record(
         &state,
         &user.0,
@@ -1520,6 +1551,38 @@ mod tests {
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))
             .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// 与 [`send`] 相同，但带上 `Host` / `X-Forwarded-Proto`，用于模拟面板经
+    /// 公网明文或反代 HTTPS 访问时生成的安装命令。
+    async fn send_at(
+        app: &Router,
+        cookie: &str,
+        method: Method,
+        uri: &str,
+        body: Value,
+        host: &str,
+        forwarded_proto: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("cookie", cookie)
+            .header("content-type", "application/json")
+            .header("host", host);
+        if let Some(proto) = forwarded_proto {
+            builder = builder.header("x-forwarded-proto", proto);
+        }
+        let request = builder.body(Body::from(body.to_string())).unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
@@ -2805,6 +2868,174 @@ mod tests {
         assert!(
             !created.to_string().contains("127.0.0.1"),
             "不能残留请求头推导的本地地址：{created}"
+        );
+    }
+
+    /// 公网 HTTP 面板：不输出必然失败的 curl（安装脚本本身也只允许 HTTPS），
+    /// 改为给出可操作的中英双语提示；依赖 base 的升级 / 卸载命令同样置空。
+    #[tokio::test]
+    async fn plaintext_public_base_replaces_install_command_with_https_notice() {
+        let (app, _state, cookie) = setup().await;
+        let (status, created) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({"name":"hk-1","address":"1.2.3.4"}),
+            "panel.example.com",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+
+        let install = created["install_command"].as_str().unwrap();
+        assert!(
+            !install.contains("curl") && !install.contains("/api/agent/install.sh"),
+            "明文公网不能输出会失败的安装命令：{install}"
+        );
+        assert!(
+            install.contains("HTTPS")
+                && install.contains("agent_base_url")
+                && install.contains("X-Forwarded-Proto"),
+            "提示必须说明 HTTPS 与 agent_base_url：{install}"
+        );
+        assert!(
+            install.contains("无法生成安装命令") && install.contains("Install command unavailable"),
+            "提示必须中英双语：{install}"
+        );
+        assert_eq!(created["server"]["commands"]["install"], install);
+        assert!(
+            created["server"]["commands"]["upgrade"].is_null()
+                && created["server"]["commands"]["uninstall"].is_null(),
+            "公网明文下不能输出依赖同一 base 的失效命令：{created}"
+        );
+        assert_eq!(
+            created["server"]["commands"]["stop"],
+            "systemctl stop pierwave-agent"
+        );
+
+        // 列表接口同样不再输出失效的升级 / 卸载命令。
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/api/v1/servers")
+            .header("cookie", &cookie)
+            .header("host", "panel.example.com")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let listed: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(listed["items"][0]["commands"]["install"].is_null());
+        assert!(listed["items"][0]["commands"]["upgrade"].is_null());
+        assert!(listed["items"][0]["commands"]["uninstall"].is_null());
+
+        // 重置 token 走同一条路径，也不能吐出明文 HTTP 的 curl 命令。
+        let id = created["server"]["id"].as_str().unwrap();
+        let (status, rotated) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/token"),
+            Value::Null,
+            "panel.example.com",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rotated}");
+        let rotated_command = rotated["install_command"].as_str().unwrap();
+        assert!(
+            !rotated_command.contains("curl"),
+            "重置 token 的响应不能输出失效命令：{rotated_command}"
+        );
+        assert!(rotated_command.contains("agent_base_url"));
+    }
+
+    /// HTTPS 反代与回环 HTTP 开发环境仍生成可执行的安装命令；配置了 HTTPS 的
+    /// agent_base_url 时，即使请求 Host 是公网明文也用配置值覆盖。
+    #[tokio::test]
+    async fn https_and_loopback_http_keep_install_commands() {
+        let (app, _state, cookie) = setup().await;
+
+        // 反代透传 X-Forwarded-Proto: https。
+        let (status, created) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({"name":"hk-1","address":"1.2.3.4"}),
+            "panel.example.com",
+            Some("https"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let token = created["token"].as_str().unwrap();
+        let install = created["install_command"].as_str().unwrap();
+        assert_eq!(
+            install,
+            format!(
+                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            )
+        );
+        assert_eq!(
+            created["server"]["commands"]["upgrade"],
+            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade"
+        );
+
+        // 回环 HTTP：本地开发允许明文，但必须限制在 http 协议。
+        let (status, created) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({"name":"local","address":"127.0.0.1"}),
+            "127.0.0.1:8787",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let token = created["token"].as_str().unwrap();
+        let install = created["install_command"].as_str().unwrap();
+        assert_eq!(
+            install,
+            format!(
+                "curl --proto '=http' -fsSL http://127.0.0.1:8787/api/agent/install.sh?token={token} | sudo bash"
+            )
+        );
+        assert_eq!(
+            created["server"]["commands"]["uninstall"],
+            "curl --proto '=http' -fsSL http://127.0.0.1:8787/api/agent/install.sh | sh -s -- uninstall"
+        );
+
+        // 管理员配置 HTTPS 的 agent_base_url 后，公网明文 Host 也被覆盖。
+        let (status, saved) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            "/api/v1/settings",
+            serde_json::json!({"agent_base_url": "https://panel.example.com"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let (status, created) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({"name":"configured","address":"1.2.3.4"}),
+            "panel.example.com",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let token = created["token"].as_str().unwrap();
+        assert_eq!(
+            created["install_command"],
+            format!(
+                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            )
         );
     }
 

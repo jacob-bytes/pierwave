@@ -5431,6 +5431,10 @@ const en = {
     "node.cert_tls_only": "Only TLS nodes can have a certificate bound",
     "node.cert_not_found": "The bound certificate does not exist",
     "node.cert_id_invalid": "Invalid certificate id",
+    "node.reality_private_key_required":
+      "REALITY nodes require a non-empty privateKey",
+    "node.reality_private_key_invalid":
+      "Invalid REALITY privateKey: it must decode to a 32-byte base64 key",
     "certificate.not_found": "Certificate not found",
     "certificate.name_required": "Certificate name is required",
     "certificate.name_too_long": "Certificate name must be at most {max} characters",

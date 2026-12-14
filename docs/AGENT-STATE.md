@@ -152,6 +152,68 @@ When `restart_command` is empty the Agent does not launch xray:
   restarts), it performs a real restart even when version and fingerprint are
   unchanged, then clears the pending flag.
 
+## Xray 配置校验与路由 / Xray config validation and routing
+
+写入配置前 Agent 会把新内容写进同目录的临时文件再交给 `xray_test_command` 校验。
+临时文件名保留最后的 `.json` 扩展名：`config.json` → **`config.new.json`**（而不是
+`config.json.new`）。Xray 按最后扩展名判断配置格式，后者会被当成未知格式并报
+`Failed to get format`。校验失败只删临时文件，线上配置、备份与回滚路径不受影响；
+替换仍用同目录 `rename` 保持原子。
+
+生成的路由配置**不使用 `geoip:private` / `geosite:`**，全部私网/回环/链路本地/
+组播/共享地址（含 `100.64.0.0/10`）都写成显式 IPv4/IPv6 CIDR。因此 Agent 不需要
+`geoip.dat` / `geosite.dat`，缺少 GeoIP 数据也不会让整份 Xray 配置加载失败。
+
+Before writing xray's config the Agent stages the new bytes in the same directory and
+validates that temp file with `xray_test_command`. The temp name keeps the final `.json`
+extension: `config.json` → **`config.new.json`** (not `config.json.new`). Xray infers the
+format from the last extension, so the old name failed with `Failed to get format`.
+A failed validation only removes the temp file; the live config, backup and rollback
+paths are unchanged, and the final swap is still an atomic same-directory rename.
+
+The generated routing config **does not use `geoip:private` / `geosite:`**; every
+private/loopback/link-local/multicast/shared range (including `100.64.0.0/10`) is an
+explicit IPv4/IPv6 CIDR. The Agent therefore needs no `geoip.dat` / `geosite.dat`, and
+a missing GeoIP database can never make the whole xray config fail to load.
+
+## 主控撤销与安全态 / Master revocation and safe state
+
+主控删除服务器或重置 token 时，会用可区分的私有 Close code 断开当前 Agent 连接：
+
+| Close code | 含义 / Meaning | Agent 行为 / Agent action |
+|---|---|---|
+| `4004` | 服务器已删除 / server deleted | 停止 xray、转发、隧道、tc 与 nftables，清空缓存，进入安全态 |
+| `4005` | token 已重置 / token reset | 同上 / same as above |
+| `1001` (`AWAY`) | 同 token 新连接顶替 / replaced by a new connection | 退避后重连，不停服 / reconnect with backoff, keep serving |
+
+Agent 也会把主控 `Error` 里的 `invalid token` / `too many auth failures` 当作永久
+鉴权拒绝；`temporary auth error`（主控查库失败）和普通网络错误、超时、主控临时故障
+仍按指数退避重连，不会被当成删除。
+
+进入安全态前 Agent 会：
+
+1. 执行 `xray_stop_command`（默认 `systemctl stop xray`，受 `restart_timeout_secs`
+   约束；留空则跳过）停掉自己管理的 xray；
+2. 停掉 native / realm / tunnel / nftables 转发与已建立连接，清理 tc 限速与 nftables 表；
+3. 删除 `desired-state.json` 与 `xray-applied.json`，避免重启后按旧缓存恢复监听；
+4. 保持进程休眠（不退出），避免 systemd `Restart=always` 反复重连；运维重新安装或
+   更新 token 后重启 Agent 即可恢复。
+
+When the master deletes a server or rotates its token it closes the Agent connection with a
+distinct private close code. `4004` means the server was deleted and `4005` means the token
+was reset; for both the Agent stops xray, forwards, tunnels, tc and nftables, clears the
+caches, and parks in a safe state. `1001` (`AWAY`) is only a duplicate-connection
+replacement and keeps the reconnect-with-backoff behavior. An `Error` of `invalid token` /
+`too many auth failures` is also treated as permanent; `temporary auth error`, network
+errors, timeouts and other master outages keep the exponential-backoff reconnect.
+
+Before entering the safe state the Agent runs `xray_stop_command` (default
+`systemctl stop xray`, bounded by `restart_timeout_secs`; empty skips it), stops
+native / realm / tunnel / nftables forwards and their connections, clears tc limits and
+the nftables table, removes `desired-state.json` and `xray-applied.json`, and stays alive
+(not exiting) so systemd `Restart=always` cannot spin on rejected handshakes. Reinstall
+from the panel or update the token, then restart the Agent.
+
 ## 缓存身份 / Cache identity
 
 `desired-state.json` 与 `xray-applied.json` 都绑定 `server_id` + token 指纹：
@@ -292,7 +354,9 @@ after the transaction commits, and only a matching ack advances the baseline.
 - `main::tests`：配置未变且健康不重启、配置未变但不健康会重启且不改指纹、
   重启/健康检查命令卡住会超时回滚、健康预算覆盖 1.2s 以上的慢启动、
   `restart_command` 为空会标记待重启并在补上命令后真正重启、换 token/服务器
-  不恢复旧转发、离线缓存恢复监听、无缓存不建监听。
+  不恢复旧转发、离线缓存恢复监听、无缓存不建监听；`wss://` 本地 TLS 握手与
+  `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
+  结尾路径；私有 Close code 触发停服并清缓存（网络错误 / 临时故障继续重试）。
 
 - `state`: fingerprint stability/sensitivity, cache round-trip, drift detection,
   corrupt-cache fallback, 0600/0700 permissions.
@@ -312,7 +376,10 @@ after the transaction commits, and only a matching ack advances the baseline.
   restart / health commands time out and roll back; the health budget covers a slow
   start beyond 1.2s; an empty `restart_command` marks a pending restart and retries
   once a command is configured; a token / server change never restores old forwards;
-  cached rules restore listeners offline; no cache means no listeners.
+  cached rules restore listeners offline; no cache means no listeners; local `wss://`
+  TLS and loopback `ws://` connections; the xray validation temp file is
+  `config.new.json` and the validation command receives a `.json` path; private close
+  codes stop services and clear caches while network/temporary errors keep retrying.
 
 ## 仍存风险 / Residual risks
 

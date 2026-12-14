@@ -1071,9 +1071,23 @@ pub struct AgentHub {
     registrations: Arc<Mutex<HashMap<String, AgentRegistration>>>,
 }
 
+/// 主控主动断开 Agent 连接的原因。
+///
+/// Agent 侧根据不同的 Close code/reason 决定「顶替后退避重连」还是
+/// 「token 失效 / 服务器已删除，立即停服」。新增原因时两端要同步。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisconnectReason {
+    /// 同 token 的新连接顶替了旧连接。
+    Replaced,
+    /// 管理员重置了服务器 token。
+    TokenReset,
+    /// 服务器已被删除。
+    ServerDeleted,
+}
+
 struct AgentRegistration {
     sender: broadcast::Sender<MasterMessage>,
-    disconnect: watch::Sender<()>,
+    disconnect: watch::Sender<DisconnectReason>,
 }
 
 /// 一次 Agent 连接的订阅凭证；Drop 时自动从 hub 注销。
@@ -1081,7 +1095,7 @@ pub struct AgentSubscription {
     pub receiver: broadcast::Receiver<MasterMessage>,
     pub sender: broadcast::Sender<MasterMessage>,
     /// 被新连接顶替 / token 重置 / 服务器删除时收到一次变更。
-    pub disconnect: watch::Receiver<()>,
+    pub disconnect: watch::Receiver<DisconnectReason>,
     server_id: String,
     hub: AgentHub,
 }
@@ -1099,7 +1113,7 @@ impl AgentHub {
     /// 由旧连接的 [`AgentSubscription::drop`] 清理。
     pub fn subscribe(&self, server_id: &str) -> AgentSubscription {
         let (sender, receiver) = broadcast::channel(AGENT_CHANNEL_CAPACITY);
-        let (disconnect, disconnect_rx) = watch::channel(());
+        let (disconnect, disconnect_rx) = watch::channel(DisconnectReason::Replaced);
         let replaced = self
             .registrations
             .lock()
@@ -1113,7 +1127,7 @@ impl AgentHub {
             );
         if let Some(old) = replaced {
             // 接收者由旧连接的订阅持有；即便已经没了，send 返回 Err 也无害。
-            let _ = old.disconnect.send(());
+            let _ = old.disconnect.send(DisconnectReason::Replaced);
         }
         AgentSubscription {
             receiver,
@@ -1136,18 +1150,18 @@ impl AgentHub {
             .unwrap_or(0)
     }
 
-    /// 通知某台服务器的当前连接退出（重置 token / 删除服务器）。
+    /// 通知某台服务器的当前连接退出（重置 token / 删除服务器 / 连接顶替）。
     ///
     /// **只发信号，不删除登记**：连接退出后要用 [`Self::is_current`] 判断自己是
     /// 不是当前连接，登记被提前删掉会得到 false，从而漏掉 `mark_offline` 与离线
     /// 告警，服务器会永远显示在线。登记留给旧连接的 Drop 清理。
-    pub fn disconnect(&self, server_id: &str) {
+    pub fn disconnect(&self, server_id: &str, reason: DisconnectReason) {
         let registrations = self
             .registrations
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(registration) = registrations.get(server_id) {
-            let _ = registration.disconnect.send(());
+            let _ = registration.disconnect.send(reason);
         }
     }
 
@@ -1408,7 +1422,7 @@ mod tests {
         let hub = AgentHub::default();
         let mut subscription = hub.subscribe("server-1");
 
-        hub.disconnect("server-1");
+        hub.disconnect("server-1", DisconnectReason::ServerDeleted);
         tokio::time::timeout(Duration::from_secs(1), subscription.disconnect.changed())
             .await
             .expect("1s 内必须收到断开信号")
@@ -1424,7 +1438,7 @@ mod tests {
         );
 
         // 没有登记的服务器 / 没有接收者时只是 no-op，不能 panic。
-        hub.disconnect("server-404");
+        hub.disconnect("server-404", DisconnectReason::ServerDeleted);
         drop(subscription);
         assert_eq!(hub.publish("server-1", MasterMessage::Ping), 0);
     }
@@ -1435,8 +1449,8 @@ mod tests {
         let hub = AgentHub::default();
         let mut subscription = hub.subscribe("server-1");
 
-        hub.disconnect("server-1");
-        hub.disconnect("server-1");
+        hub.disconnect("server-1", DisconnectReason::ServerDeleted);
+        hub.disconnect("server-1", DisconnectReason::ServerDeleted);
         tokio::time::timeout(Duration::from_secs(1), subscription.disconnect.changed())
             .await
             .expect("1s 内必须收到断开信号")

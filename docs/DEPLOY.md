@@ -446,6 +446,11 @@ sudo systemctl daemon-reload && sudo systemctl restart pierwave-agent
 生产部署请直接给主控配 HTTPS 域名，让 Agent 用 `wss://`；不要用这个开关把暴露在公网的
 主控降级成明文。
 
+Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根）做真实 TLS
+握手与证书校验；`http://` / `ws://` 则保持明文。主控换用自签或私有 CA 证书时 Agent
+不会信任（宁可连接失败，也不会跳过校验），请使用公网 CA 证书，或在本机回环反代后
+用 `http://127.0.0.1:8787` 连接。
+
 > **Plaintext `ws://` is rejected by default.** An Agent whose `master_url` is `http://`
 > (which becomes `ws://`) and whose host is not loopback (`127.0.0.1`, `::1`, `localhost`)
 > refuses to start, because the Agent token and all traffic would travel in clear text.
@@ -453,13 +458,20 @@ sudo systemctl daemon-reload && sudo systemctl restart pierwave-agent
 > need plaintext on a trusted network, set `PIERWAVE_AGENT_ALLOW_INSECURE=1` for the
 > systemd unit as shown above. Production deployments should terminate TLS at the master
 > and use `wss://` instead of disabling this check.
+>
+> Agent `wss://` performs a real TLS handshake using rustls with the compiled-in
+> `webpki-roots` (Mozilla trust anchors); `http://` / `ws://` stays plaintext. A
+> self-signed or private-CA certificate on the master is not trusted by the Agent (it
+> prefers a failed connection over skipping verification). Use a publicly trusted
+> certificate, or proxy locally over loopback and connect to `http://127.0.0.1:8787`.
 
 ## 连接令牌重置与服务器命令
 
 明文 token 只在创建与重置时返回一次。丢失后不必删服务器：管理员调用
 `POST /api/v1/servers/{id}/token` 会生成新 token、覆盖 `token_hash` 并返回新的
-`install_command`；旧的 token **立即失效**（已连上的 Agent 不会因此被踢下线，
-但下次重连 / 重新安装会失败，需要到面板重新取命令）。审计动作是
+`install_command`；旧的 token **立即失效**。已连上的 Agent 会收到专用 Close code
+`4005`（删除服务器为 `4004`），停止自己管理的 xray、转发与隧道并清空本地缓存，进入
+安全态；需要在面板重新取安装命令（或更新 token）后重启 Agent。审计动作是
 `server.token_rotated`，只记服务器信息，不记明文 token。
 
 服务器 JSON 还有一组不依赖 token 的常驻命令：
@@ -478,13 +490,34 @@ sudo systemctl daemon-reload && sudo systemctl restart pierwave-agent
 `upgrade` / `uninstall` 的参数名与 `scripts/install.sh` 一致；`stop` / `restart`
 操作 Agent 的 systemd 单元。
 
+对外地址（`agent_base_url` 或请求头推导）是非回环的 `http://` 时，安装脚本端点会
+拒绝生成脚本，因此创建 / 重置响应里的 `install_command` 不再输出必然失败的
+`curl --proto '=https' … http://…`，而是一条中英双语提示：把「Agent 纳管地址」
+配置成 `https://`，或让反向代理透传 `X-Forwarded-Proto: https`。此时
+`commands.install` 是同一提示，依赖该 base 的 `commands.upgrade` / `commands.uninstall`
+为 `null`（`stop` / `restart` 不受影响）；管理员仍可在概览页复制带 `<token>`
+占位符的安装模板，手动替换 token 后使用。回环 `http://`（本地开发）与 HTTPS
+继续生成正常命令。
+
 > **Token rotation.** The plaintext token is returned only on create and on
 > `POST /api/v1/servers/{id}/token`. Rotation overwrites `token_hash`, so the old token stops
-> working immediately (an already-connected Agent is not kicked out, but it cannot reconnect or
-> reinstall until the command is fetched again). The audit action is `server.token_rotated`;
-> plaintext tokens are never written to the audit log. The server JSON exposes a
-> token-independent `commands` object: `install` is only present in create/rotate responses,
-> while `upgrade`, `uninstall`, `stop`, and `restart` can be fetched at any time.
+> working immediately. A connected Agent receives a dedicated close code (`4005`; deleting the
+> server uses `4004`), stops its managed xray, forwards and tunnels, clears the local caches,
+> and parks in a safe state; reinstall from the panel (or update the token) and restart the
+> Agent. The audit action is `server.token_rotated`; plaintext tokens are never written to the
+> audit log. The server JSON exposes a token-independent `commands` object: `install` is only
+> present in create/rotate responses, while `upgrade`, `uninstall`, `stop`, and `restart` can
+> be fetched at any time.
+>
+> When the public base (`agent_base_url` or the request headers) is a non-loopback `http://`
+> URL, the install-script endpoint refuses to render a script. Create/rotate responses
+> therefore stop emitting the inevitably failing `curl --proto '=https' … http://…` command:
+> `install_command` becomes a bilingual notice asking the administrator to configure an
+> `https://` agent base URL or forward `X-Forwarded-Proto: https`, `commands.install` carries
+> the same notice, and the base-dependent `commands.upgrade` / `commands.uninstall` are
+> `null` (`stop` / `restart` are unchanged). The install template with a `<token>`
+> placeholder remains available on the overview page for manual copying. Loopback `http://`
+> (local development) and HTTPS keep generating the normal commands.
 
 ## 服务器分组
 

@@ -20,7 +20,7 @@ use pierwave_proto::{
 
 use crate::enforcement::RemovalCandidate;
 use crate::routes::public_url::{self, PublicBaseKind};
-use crate::state::AppState;
+use crate::state::{AppState, DisconnectReason};
 
 /// Agent 连上后必须在此时限内发出 Hello，否则直接关闭。
 ///
@@ -37,6 +37,15 @@ const AGENT_MAX_FRAME: usize = 1024 * 1024;
 const AGENT_TOKEN_MAX_LEN: usize = 128;
 const AGENT_HOSTNAME_MAX_LEN: usize = 255;
 const AGENT_VERSION_MAX_LEN: usize = 64;
+
+/// 主控通知「服务器已删除」的私有 Close code（Agent 侧同步识别）。
+///
+/// 不能用标准 AWAY(1001)：它同时用于「同 token 新连接顶替」，Agent 不能把
+/// 顶替当成删除去停掉本机 Xray。4004/4005 属于应用私有区间，Close code
+/// 本身即可区分「立即停服」与「退避重连」。
+const AGENT_CLOSE_SERVER_DELETED: u16 = 4004;
+/// 主控通知「服务器 token 已重置」的私有 Close code（Agent 侧同步识别）。
+const AGENT_CLOSE_TOKEN_RESET: u16 = 4005;
 
 pub async fn ws(
     ws: WebSocketUpgrade,
@@ -250,11 +259,20 @@ async fn handle_with_timeout(
             }
             // 新连接顶替 / 重置 token / 删除服务器：主动 Close 并退出。
             _ = subscription.disconnect.changed() => {
+                let reason = *subscription.disconnect.borrow();
+                let (code, detail) = match reason {
+                    DisconnectReason::ServerDeleted => {
+                        (AGENT_CLOSE_SERVER_DELETED, "server deleted")
+                    }
+                    DisconnectReason::TokenReset => (AGENT_CLOSE_TOKEN_RESET, "token reset"),
+                    DisconnectReason::Replaced => (close_code::AWAY, "agent connection replaced"),
+                };
                 tracing::info!(
                     server = %server.name,
+                    ?reason,
                     "agent connection revoked; closing"
                 );
-                close_socket(&mut socket, close_code::AWAY).await;
+                close_socket_with_reason(&mut socket, code, detail).await;
                 break;
             }
         }
@@ -407,6 +425,9 @@ fn hello_field_overflow(hello: &AgentHello) -> Option<(&'static str, usize)> {
 }
 
 /// 回一条 Error 后尽力关闭；对端已断开时忽略发送错误。
+///
+/// Close reason 带上同一条可读原因，Agent 既能看到 Error 消息，也能在
+/// Close 帧上识别出「invalid token」等明确拒绝。
 async fn reject(socket: &mut WebSocket, message: &str, code: u16) {
     let err = MasterMessage::Error {
         message: message.into(),
@@ -414,13 +435,17 @@ async fn reject(socket: &mut WebSocket, message: &str, code: u16) {
     if let Ok(payload) = serde_json::to_string(&err) {
         let _ = socket.send(Message::Text(payload.into())).await;
     }
-    close_socket(socket, code).await;
+    close_socket_with_reason(socket, code, message).await;
 }
 
 async fn close_socket(socket: &mut WebSocket, code: u16) {
+    close_socket_with_reason(socket, code, "agent connection closed").await;
+}
+
+async fn close_socket_with_reason(socket: &mut WebSocket, code: u16, reason: &str) {
     let frame = CloseFrame {
         code,
-        reason: "agent connection closed".into(),
+        reason: reason.into(),
     };
     let _ = socket.send(Message::Close(Some(frame))).await;
 }
@@ -4445,6 +4470,25 @@ mod ws_tests {
         assert!(closed.is_ok(), "连接应在 3s 内关闭");
     }
 
+    /// 等到对端 Close 并返回 (code, reason)；EOF/错误都视为测试失败。
+    async fn wait_close_code(socket: &mut WsClient) -> (u16, String) {
+        let close = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match socket.next().await {
+                    Some(Ok(ClientMessage::Text(_)))
+                    | Some(Ok(ClientMessage::Ping(_)))
+                    | Some(Ok(ClientMessage::Pong(_))) => continue,
+                    Some(Ok(ClientMessage::Close(Some(frame)))) => {
+                        return (u16::from(frame.code), frame.reason.to_string());
+                    }
+                    other => panic!("expected a Close frame with code, got {other:?}"),
+                }
+            }
+        })
+        .await;
+        close.expect("连接应在 3s 内收到 Close")
+    }
+
     async fn wait_status(state: &AppState, server_id: &str, expected: &str) {
         for _ in 0..200 {
             if let Ok(row) = repo::servers::find_by_id(&state.db.pool, server_id).await {
@@ -4785,8 +4829,15 @@ mod ws_tests {
         assert!(repo::servers::delete(&state.db.pool, &server_id)
             .await
             .unwrap());
-        state.hub.disconnect(&server_id);
-        wait_closed(&mut socket).await;
+        state
+            .hub
+            .disconnect(&server_id, DisconnectReason::ServerDeleted);
+        let (code, reason) = wait_close_code(&mut socket).await;
+        assert_eq!(
+            code, AGENT_CLOSE_SERVER_DELETED,
+            "删除服务器必须用可区分的私有 code"
+        );
+        assert_eq!(reason, "server deleted");
 
         transport
             .assert_no_more(0, Duration::from_millis(500))
@@ -4796,6 +4847,34 @@ mod ws_tests {
                 .await
                 .is_err(),
             "服务器行已被删除"
+        );
+    }
+
+    /// 重置 token 与删除服务器使用不同的私有 Close code，Agent 才能区分。
+    #[tokio::test]
+    async fn token_reset_disconnect_sends_a_distinct_close_code() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut socket = server.connect().await;
+        socket
+            .send(ClientMessage::Text(hello_json(&token, "hk-1", "0.14.2")))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut socket).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        state
+            .hub
+            .disconnect(&server_id, DisconnectReason::TokenReset);
+        let (code, reason) = wait_close_code(&mut socket).await;
+        assert_eq!(code, AGENT_CLOSE_TOKEN_RESET);
+        assert_eq!(reason, "token reset");
+        assert_ne!(
+            AGENT_CLOSE_SERVER_DELETED, AGENT_CLOSE_TOKEN_RESET,
+            "删除服务器与重置 token 必须是两个可区分的 code"
         );
     }
 

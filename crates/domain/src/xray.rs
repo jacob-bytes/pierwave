@@ -440,21 +440,30 @@ fn api_rule() -> Value {
     })
 }
 
-/// 私网 / 本机 / 链路本地 / 组播 / 未指定地址的 Xray 匹配串。
+/// 私网 / 本机 / 链路本地 / 组播 / 共享地址等非公网目标的 Xray 匹配串。
 ///
-/// `geoip:private` 覆盖常见私网段；后面的显式 CIDR 是兜底：即使 Agent 没有
-/// geoip 数据，或 GeoIP 库版本漏了某个段，最危险的几类目标仍然被拦住。
+/// **不使用 `geoip:private`**：Xray 遇到 `geoip:` 条件时会加载 `geoip.dat`，
+/// 缺少该数据文件会让整份配置加载失败，节点直接不可用。这里全部写成显式
+/// CIDR，不需要 `geoip.dat` / `geosite.dat`，也不依赖 GeoIP 库版本。
 /// 必须同时给出 IPv4 与 IPv6，否则 `::1`、`fc00::/7`、`fe80::/10` 会漏。
 pub const PRIVATE_NETWORK_MATCHES: &[&str] = &[
-    "geoip:private",
-    // IPv4：unspecified / loopback / RFC1918 / link-local / multicast。
+    // IPv4：unspecified / this-network / RFC1918 / shared (CGNAT) / loopback /
+    // link-local / IETF protocol assignments / TEST-NET / benchmarking /
+    // multicast / reserved (incl. limited broadcast)。
     "0.0.0.0/8",
     "10.0.0.0/8",
+    "100.64.0.0/10",
     "127.0.0.0/8",
     "169.254.0.0/16",
     "172.16.0.0/12",
+    "192.0.0.0/24",
+    "192.0.2.0/24",
     "192.168.0.0/16",
+    "198.18.0.0/15",
+    "198.51.100.0/24",
+    "203.0.113.0/24",
     "224.0.0.0/4",
+    "240.0.0.0/4",
     // IPv6：unspecified / loopback / ULA / link-local / multicast。
     "::/128",
     "::1/128",
@@ -1348,9 +1357,10 @@ mod tests {
     }
 
     /// 私网拦截规则必须覆盖 IPv4 / IPv6 的 loopback、RFC1918、link-local、
-    /// multicast 与 unspecified；并且只能由 `blocked` 出站处理。
+    /// multicast、unspecified 与共享地址；并且只能由 `blocked` 出站处理。
+    /// 规则里不能出现 `geoip:`，否则缺少 geoip.dat 时整份配置加载失败。
     #[test]
-    fn private_network_block_covers_ipv4_and_ipv6() {
+    fn private_network_block_covers_ipv4_and_ipv6_without_geoip() {
         let config = build("hk-1", &[], &[]);
         let rule = &config["routing"]["rules"][1];
 
@@ -1362,16 +1372,34 @@ mod tests {
             .iter()
             .map(|value| value.as_str().unwrap())
             .collect();
-        assert_eq!(matches.first().copied(), Some("geoip:private"));
-        // IPv4：unspecified / loopback / RFC1918 / link-local / multicast。
+        assert!(
+            matches
+                .iter()
+                .all(|value| !value.starts_with("geoip:") && !value.starts_with("geosite:")),
+            "路由规则不能依赖 geoip/geosite 数据文件：{matches:?}"
+        );
+        let serialized = serde_json::to_string(&config).unwrap();
+        assert!(
+            !serialized.contains("geoip:") && !serialized.contains("geosite:"),
+            "生成的完整配置不能含 geoip:/geosite: 条件：{serialized}"
+        );
+        // IPv4：unspecified / this-network / RFC1918 / shared / loopback /
+        // link-local / IETF / TEST-NET / benchmarking / multicast / reserved。
         for cidr in [
             "0.0.0.0/8",
             "10.0.0.0/8",
+            "100.64.0.0/10",
             "127.0.0.0/8",
-            "172.16.0.0/12",
-            "192.168.0.0/16",
             "169.254.0.0/16",
+            "172.16.0.0/12",
+            "192.0.0.0/24",
+            "192.0.2.0/24",
+            "192.168.0.0/16",
+            "198.18.0.0/15",
+            "198.51.100.0/24",
+            "203.0.113.0/24",
             "224.0.0.0/4",
+            "240.0.0.0/4",
         ] {
             assert!(matches.contains(&cidr), "缺少 IPv4 段 {cidr}: {matches:?}");
         }

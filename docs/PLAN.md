@@ -547,12 +547,14 @@ outbounds = [direct(freedom), blocked(blackhole), api(freedom)] + 自定义（en
 routing.domainStrategy = "IPOnDemand"   // 遇到 ip 条件时按需解析域名，私网拦截才对域名目标生效
 routing.rules = [
   { inboundTag:["api"], outboundTag:"api" },                 // 固定第一
-  { ip:[geoip:private, 127/8, 10/8, … IPv6 …], outboundTag:"blocked" }, // 固定第二：SSRF 拦截
+  { ip:[0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, … IPv6 …], outboundTag:"blocked" }, // 固定第二：SSRF 拦截
 ] + 自定义规则（按 sort_order, created_at）
 ```
 
-私网拦截规则覆盖 loopback、RFC1918、link-local、multicast、unspecified（IPv4 + IPv6），
-`geoip:private` 与显式 CIDR 同时给出；用户规则只能排在它后面，无法用 `MATCH` 规则绕过。
+私网拦截规则覆盖 loopback、RFC1918、link-local、multicast、unspecified 与共享地址
+（`100.64/10` 等，IPv4 + IPv6）。**全部使用显式 CIDR，不用 `geoip:private`**：Xray 遇到
+`geoip:` 条件时会加载 `geoip.dat`，缺少该文件会让整份配置加载失败；显式 CIDR 不需要
+任何 GeoIP 数据文件。用户规则只能排在它后面，无法用 `MATCH` 规则绕过。
 API 入站只开 `StatsService`（Agent 只跑 `xray api statsquery`），不再暴露
 `HandlerService` / `RoutingService` 等管理服务。
 

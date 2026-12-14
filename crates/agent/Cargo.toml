@@ -15,7 +15,11 @@ pierwave-common = { path = "../common" }
 pierwave-proto = { path = "../proto" }
 anyhow = { workspace = true }
 tokio = { workspace = true }
-tokio-tungstenite = { workspace = true }
+# Agent 反向连主控支持 ws:// 与 wss://。workspace 默认没开 TLS feature，
+# 不开启时 wss:// 只会建立 TCP、不会发 TLS ClientHello（表现为握手超时/协议错）。
+# 用 rustls + 编译进二进制的 Mozilla 根（webpki-roots），与 tls_probe/tunnel 的
+# 信任模型一致；ring provider 已在 workspace rustls 固定，不引入 native-tls/openssl。
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
 # nft spawn 的重试判定：EAGAIN / EINTR / EMFILE / ENFILE 的 errno 只有 libc
 # 能跨平台给出（Linux 与 macOS 的 EAGAIN 数值不同）。libc 早已在依赖图里
 # （if-addrs 在 unix 上依赖它），这里只是显式声明，不新增编译单元。

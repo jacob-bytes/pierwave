@@ -10,7 +10,7 @@
  * - SOCKS 只支持 TCP/WS/gRPC，其余协议覆盖全部传输方式。
  */
 
-import { SS_DEFAULT_METHOD, SS_DEFAULT_NETWORK } from "@/lib/shadowsocks";
+import { SS_DEFAULT_METHOD, SS_DEFAULT_NETWORK } from "./shadowsocks.ts";
 
 export const NODE_PROTOCOLS = [
   "vless",
@@ -210,6 +210,64 @@ export function nodeSummary(
   return `${protocolLabel(protocol)} · ${transportLabel(transport)} · ${securityLabel(security)}`;
 }
 
+const REALITY_PRIVATE_KEY_BYTES = 32;
+const BASE64URL_ALPHABET =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  let out = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const b0 = bytes[index];
+    const b1 = index + 1 < bytes.length ? bytes[index + 1] : 0;
+    const b2 = index + 2 < bytes.length ? bytes[index + 2] : 0;
+    out += BASE64URL_ALPHABET[b0 >> 2];
+    out += BASE64URL_ALPHABET[((b0 & 3) << 4) | (b1 >> 4)];
+    if (index + 1 < bytes.length) {
+      out += BASE64URL_ALPHABET[((b1 & 15) << 2) | (b2 >> 6)];
+    }
+    if (index + 2 < bytes.length) {
+      out += BASE64URL_ALPHABET[b2 & 63];
+    }
+  }
+  return out;
+}
+
+/**
+ * 生成一把 REALITY 服务端私钥：32 字节加密随机标量，按 RFC 7748 钳位后写成
+ * URL-safe 无填充 base64（与 `xray x25519` 输出格式一致）。
+ *
+ * 片段里只存 privateKey；客户端需要的 publicKey 由服务端用 X25519 反推，
+ * 不写进入站配置，避免管理员改了私钥却留下过期的公钥。
+ */
+export function generateRealityPrivateKey(): string {
+  const bytes = new Uint8Array(REALITY_PRIVATE_KEY_BYTES);
+  globalThis.crypto.getRandomValues(bytes);
+  bytes[0] &= 248;
+  bytes[31] &= 127;
+  bytes[31] |= 64;
+  return encodeBase64Url(bytes);
+}
+
+/**
+ * 校验 REALITY 私钥：标准 / URL-safe base64、带不带 padding 都接受，
+ * 解码后必须正好 32 字节（与后端 `reality::public_key_from_private` 同一口径）。
+ */
+export function isValidRealityPrivateKey(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const normalized = trimmed.replace(/-/g, "+").replace(/_/g, "/");
+  const unpadded = normalized.replace(/=+$/, "");
+  if (!/^[A-Za-z0-9+/]+$/.test(unpadded) || unpadded.length % 4 === 1) {
+    return false;
+  }
+  try {
+    const decoded = atob(unpadded.padEnd(Math.ceil(unpadded.length / 4) * 4, "="));
+    return decoded.length === REALITY_PRIVATE_KEY_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 const TRANSPORT_SETTINGS: Partial<
   Record<NodeTransport, readonly [string, Record<string, unknown>]>
 > = {
@@ -291,7 +349,8 @@ export function buildConfigSkeleton(
       dest: "www.example.com:443",
       xver: 0,
       serverNames: ["www.example.com"],
-      privateKey: "",
+      // 空私钥会让节点在 apply 时被跳过（订阅也没有可用公钥），这里直接生成。
+      privateKey: generateRealityPrivateKey(),
       shortIds: [""],
     };
   }
