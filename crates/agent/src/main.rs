@@ -606,6 +606,9 @@ impl ForwardEngines {
             cfg.forward_bind.clone(),
         );
         realm.set_log_level(&cfg.realm_log_level);
+        // realm 自身没有流量 API；启用可选的 nftables 端口计数（无 nft/权限时
+        // 自动退回 null，不影响 realm 数据面）。
+        realm.set_nft_bin(cfg.nft_bin.clone());
         Self {
             native: forward::ForwardSupervisor::new(cfg.forward_bind.clone()),
             realm,
@@ -4975,6 +4978,11 @@ mod tests {
             .expect("realm 规则必须有状态");
         assert!(!realm_status.listening, "没装 realm 时必须报未监听");
         assert_eq!(realm_status.error, realm::NOT_INSTALLED);
+        assert_eq!(
+            realm_status.target_ok,
+            Some(false),
+            "realm 不可用要显式报目标不可达，主控才会累计降级"
+        );
     }
     /// 同一台服务器上 native 与 realm 规则混用：native 真的转发字节，
     /// realm 因未安装而保持未监听，两者互不破坏。
@@ -5079,6 +5087,11 @@ mod tests {
             .expect("realm 规则必须有状态");
         assert!(!realm_status.listening);
         assert_eq!(realm_status.error, realm::NOT_INSTALLED);
+        assert_eq!(
+            realm_status.target_ok,
+            Some(false),
+            "realm 不可用要显式报目标不可达，主控才会累计降级"
+        );
 
         // 数据面：native 规则必须真的把字节送到回声服务并原样返回。
         let native_port = engines

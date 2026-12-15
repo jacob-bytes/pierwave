@@ -939,7 +939,16 @@ nftables 引擎的同一入口端口可以按策略把新连接分配到多个�
 |---|---|---|---|
 | native | ✅ 累计字节 | ✅ 累计字节 | `copy_bidirectional` 双向计数；UDP-only 为 `null`；`both` 规则只统计 TCP 一半，UDP 数据报不计入 / counted in the TCP accept path; UDP-only is null; for `both` only the TCP half is counted |
 | nftables | ✅ DNAT counter | `null` | 内核 counter 只看客户端 → 目标方向；表重建后从 0 重新累计 / kernel counters only see the DNAT direction and reset when the table is rebuilt |
-| realm | `null` | `null` | realm 没有字节计数 API，不编造数据 / realm exposes no byte counters; nothing is fabricated |
+| tunnel | ✅ 累计字节（TCP payload） | ✅ 累计字节（TCP payload） | 每个端点独立的计数：入口 Dialer 包住客户端 TCP，出口/中间跳 Listener 包住目标侧（或下一跳）搬运；UDP/QUIC 数据报不计入；多跳链路各规则只统计自己那一段，主控链计费只采样入口 forward id，不会重复计费 / per-endpoint counters: the entry Dialer counts the client TCP side, the exit/middle Listener counts the target (or next-hop) side; UDP/QUIC datagrams are excluded; each multi-hop rule counts only its own segment, and chain billing samples only the entry forward id, so nothing is double billed |
+| realm | ✅ nftables counter（需 root + nft） | ✅ nftables counter（需 root + nft） | Agent 用独立表 `inet pierwave_realm` 按监听端口统计 input（客户端→realm）/ output（realm→客户端）；没有 nft 或无 CAP_NET_ADMIN 时为 `null`，绝不编造；计的是 IP 层字节（含协议头、重传），表重建后从 0 累计 / the Agent uses a separate `inet pierwave_realm` table counting input (client→realm) and output (realm→client) per listen port; `null` when nft or CAP_NET_ADMIN is unavailable, never fabricated; counts IP-layer bytes (headers, retransmits) and resets when the table is rebuilt |
+
+> `tunnel` 的计数在 `copy_bidirectional` 的字节流上按端点累加，连接/目标断开后累计值保留到下一次心跳采样；`traffic_in` = 客户端 → 目标（上行），`traffic_out` = 目标 → 客户端（下行）。UDP 中继有各自独立的 QUIC 计数器（`datagrams_in/out`），不进 `traffic_in/out`。
+>
+> `tunnel` counters accumulate per endpoint on the `copy_bidirectional` byte stream and survive connection / target disconnects until the next heartbeat sample; `traffic_in` is client → target (uplink) and `traffic_out` is target → client (downlink). The UDP relay keeps its own QUIC counters (`datagrams_in/out`) and does not feed `traffic_in/out`.
+
+> realm 未安装时状态文案是「realm 未安装」，并且 `target_ok = false`（不是 `null`）：主控只有收到连续的 `Some(false)` 才累计 `forward_status.target_fail_count` 并判链路降级；写成 `null` 会被当成「未知」，界面会误显示为未降级。没有数据面（未安装 / 配置非法 / 启动失败 / 缺 transport）时 Agent 一律上报 `target_ok = Some(false)`，同时清空旧的目标探针与流量缓存。
+>
+> When realm is not installed the status says "realm 未安装" and `target_ok = false` (not `null`): the master only increments `forward_status.target_fail_count` and degrades a chain on consecutive `Some(false)`. A `null` would mean "unknown" and the UI would show it as not degraded. Whenever there is no data plane (not installed / invalid config / failed start / missing transport) the Agent reports `target_ok = Some(false)` and clears stale probe and traffic caches.
 
 ### 服务器分组 / Server groups
 

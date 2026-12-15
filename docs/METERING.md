@@ -254,6 +254,42 @@ delta = current                           // current < last：计数器重置
   `forwards.last_traffic_in/out` 作为上次采样基线、`forwards.last_sampled_at`
   作为窗口起点，并用旧值做条件更新（CAS），并发两轮采样不会重复计同一段增量。
 
+### 各引擎的数据源（realm / tunnel）/ Data sources per engine (realm / tunnel)
+
+- **tunnel（隧道）**：每个端点（入口 Dialer / 中间跳 Listener / 出口 Listener）
+  各自在 `copy_bidirectional` 的字节流上累计 TCP payload：`traffic_in` 为客户端
+  → 目标（上行），`traffic_out` 为目标 → 客户端（下行）。一条多跳链的每条规则
+  只统计自己经过的那一段，链计费只采样链入口组的 forward id，所以即使多跳都在
+  同一台 Agent 上也不会重复计费。UDP/QUIC 中继走独立计数器（`datagrams_in/out`），
+  不计入 TCP 的 `traffic_in/out`。连接或目标断开后累计值保留到下一次心跳采样。
+- **realm**：realm 本身没有字节计数 API。Agent 在 `nft` 可用且有 `CAP_NET_ADMIN`
+  时用独立表 `inet pierwave_realm` 按监听端口计数：input 链的 `dport` 计客户端
+  → realm（`traffic_in`），output 链的 `sport` 计 realm → 客户端（`traffic_out`）。
+  没有 nft / 无权限 / 表下发失败时 `traffic_in/out` 保持 `null`，不编造数据，
+  60 秒后重试。它计的是 IP 层字节（含协议头与重传）；表重建后从 0 重新累计，
+  由主控差分消化。realm 未安装或没有数据面时状态文案保持稳定，但
+  `target_ok = false`（不是 `null`），这样主控的 `target_fail_count` 才能把
+  链路正确判为降级。
+
+English: each tunnel endpoint (entry Dialer / middle-hop Listener / exit Listener)
+accumulates TCP payload on its own `copy_bidirectional` byte stream: `traffic_in`
+is client → target (uplink) and `traffic_out` is target → client (downlink).
+Every rule of a multi-hop chain counts only its own segment, and chain billing
+reads only the entry group's forward id, so even a chain whose hops all live on
+one Agent is never double billed. The UDP/QUIC relay keeps separate
+`datagrams_in/out` counters and never feeds the TCP `traffic_in/out`. Cumulative
+bytes survive connection and target disconnects until the next heartbeat sample.
+Realm exposes no byte counter API. When `nft` is available with
+`CAP_NET_ADMIN`, the Agent uses a separate `inet pierwave_realm` table to count
+per listen port: input-chain `dport` is client → realm (`traffic_in`) and
+output-chain `sport` is realm → client (`traffic_out`). Without nft, privileges,
+or a successful table install, `traffic_in/out` stays `null` (never fabricated)
+and is retried after 60 seconds. These are IP-layer bytes including headers and
+retransmits; a rebuilt table restarts at 0 and the master's delta logic absorbs
+the reset. When realm is not installed or has no data plane, the status text
+stays stable but `target_ok` is `false` (not `null`), so the master's
+`target_fail_count` can degrade the chain correctly.
+
 ### 为什么日表要同时留 `bytes` 与 `weighted`
 
 `bytes` 回答「这条规则实际搬了多少字节」：对账（nftables / realm 计数、用户申诉、

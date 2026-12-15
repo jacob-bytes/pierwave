@@ -45,6 +45,12 @@ pub const DEFAULT_BIN: &str = "nft";
 /// 自有表名；删除时只删这一张表。
 pub const TABLE: &str = "pierwave";
 
+/// realm 端口流量统计使用的独立表名（只做 counter，不做 DNAT）。
+///
+/// 与 [`TABLE`] 分开：nftables 引擎重建自己的表时不会把 realm 的累计
+/// 计数器一起清掉，两者互不覆盖。
+pub const REALM_TABLE: &str = "pierwave_realm";
+
 /// 状态脚本文件名，落在 Agent 的 state_dir 下，便于排障时直接看生成内容。
 pub const SCRIPT_FILE_NAME: &str = "nftables.nft";
 
@@ -159,13 +165,15 @@ pub struct NftablesCleanup {
 }
 
 impl NftablesCleanup {
-    /// 同步删除自有表；表不存在、nft 不存在都只记日志。
+    /// 同步删除两张自有表；表不存在、nft 不存在都只记日志。
     pub fn cleanup(&self) {
-        let mut command = std::process::Command::new(&self.bin);
-        command
-            .args(["delete", "table", "inet", TABLE])
-            .stdin(Stdio::null());
-        let _ = spawn_with_retry(command).and_then(|child| child.wait_with_output());
+        for table in [TABLE, REALM_TABLE] {
+            let mut command = std::process::Command::new(&self.bin);
+            command
+                .args(["delete", "table", "inet", table])
+                .stdin(Stdio::null());
+            let _ = spawn_with_retry(command).and_then(|child| child.wait_with_output());
+        }
     }
 }
 
@@ -333,7 +341,7 @@ impl NftablesSupervisor {
         }
 
         let script = render_script(&resolved, &self.bind_host);
-        let table_exists = table_exists(&self.bin).await;
+        let table_exists = table_exists(&self.bin, TABLE).await;
         let mut batch = String::new();
         if table_exists {
             batch.push_str(&format!("delete table inet {TABLE}\n"));
@@ -404,7 +412,7 @@ impl NftablesSupervisor {
         }
         match self.probe_capability().await {
             None => {
-                if self.needs_retry || !table_exists(&self.bin).await {
+                if self.needs_retry || !table_exists(&self.bin, TABLE).await {
                     let rules = self.rules.clone();
                     self.apply(&rules).await;
                 } else {
@@ -1017,7 +1025,7 @@ async fn spawn_with_retry_async(
     unreachable!("循环最后一次尝试必然已返回")
 }
 
-async fn run_nft(bin: &Path, args: &[&str]) -> Result<(), String> {
+pub(crate) async fn run_nft(bin: &Path, args: &[&str]) -> Result<(), String> {
     run_nft_capture(bin, args).await.map(|_| ())
 }
 
@@ -1025,7 +1033,7 @@ async fn run_nft(bin: &Path, args: &[&str]) -> Result<(), String> {
 ///
 /// 先 `spawn` 再 `wait_with_output`，而不是一步 `output()`：只有 spawn 阶段
 /// 的 EAGAIN/EINTR 值得重试，子进程已经起来之后再失败重试反而会重复执行。
-async fn run_nft_capture(bin: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) async fn run_nft_capture(bin: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = tokio::process::Command::new(bin);
     command
         .args(args)
@@ -1123,10 +1131,15 @@ pub fn parse_counters(raw: &str) -> Result<HashMap<(i64, String), u64>, String> 
     Ok(totals)
 }
 
-async fn table_exists(bin: &Path) -> bool {
-    run_nft(bin, &["list", "table", "inet", TABLE])
+pub(crate) async fn table_exists(bin: &Path, table: &str) -> bool {
+    run_nft(bin, &["list", "table", "inet", table])
         .await
         .is_ok()
+}
+
+/// `bin` 在当前 `PATH` 语义下是否能解析到可执行文件。
+pub(crate) fn binary_available(bin: &Path) -> bool {
+    resolve_executable(bin, std::env::var_os("PATH").as_deref()).is_some()
 }
 
 fn write_script(path: &Path, content: &str) -> std::io::Result<()> {
