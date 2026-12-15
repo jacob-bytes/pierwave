@@ -1110,11 +1110,12 @@ pub struct StorePackage {
     pub store_note: Option<String>,
 }
 
-/// 订单（迁移 0076）。
+/// 订单（迁移 0076，取消时间见迁移 0092）。
 ///
 /// `package_name_snapshot` 与 `amount_cents` 在下单时冻结；`currency` 恒为
 /// `CNY`（迁移里的 CHECK 约束 + 接口层校验）。状态迁移严格为
-/// `pending -> paid -> fulfilled`，`cancelled` 是本版本预留的终态。
+/// `pending -> paid -> fulfilled`，以及用户自助取消的 `pending -> cancelled`；
+/// `cancelled` 与 `fulfilled` 都是终态，取消后可以重新下单同套餐。
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Order {
     pub id: String,
@@ -1130,6 +1131,8 @@ pub struct Order {
     pub created_at: i64,
     pub paid_at: Option<i64>,
     pub fulfilled_at: Option<i64>,
+    /// 用户取消时间（Unix 秒）；非 cancelled 订单为空。
+    pub cancelled_at: Option<i64>,
     pub assigned_package_instance_id: Option<String>,
 }
 

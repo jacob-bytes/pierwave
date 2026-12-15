@@ -14357,12 +14357,15 @@ pub mod user_packages {
 
 /// 自助商店：订单与兑换码（迁移 0076，契约见 `docs/STORE.md`）。
 ///
-/// 状态机严格为 `pending -> paid -> fulfilled`；`mark_paid` 只接受 pending，
-/// `fulfill` 只接受 paid，但 fulfilled 重复调用会**幂等**返回既有实例。
+/// 状态机为 `pending -> paid -> fulfilled` 与用户自助取消的
+/// `pending -> cancelled`；`mark_paid` 只接受 pending，`fulfill` 只接受 paid，
+/// 但 fulfilled 重复调用会**幂等**返回既有实例，取消已 cancelled 的订单也
+/// **幂等**返回当前订单（`already_cancelled`）。`cancelled` 是终态。
 ///
 /// 并发不变量全部靠 `BEGIN IMMEDIATE` + 条件 UPDATE 实现：
 ///
-/// * 同一用户同一套餐最多一条 pending（另有部分唯一索引兜底）；
+/// * 同一用户同一套餐最多一条 pending（另有部分唯一索引兜底）；取消后该
+///   索引不再命中，用户可以对同套餐重新下单；
 /// * 兑换码 `UPDATE ... WHERE used_at IS NULL` 保证一个码只成功一次；
 /// * fulfill 的实例创建、订单状态与 `assigned_package_instance_id` 同一事务提交，
 ///   重复调用不会开出第二张卡。
@@ -14383,6 +14386,17 @@ pub mod store {
         Paid(Order),
         NotFound,
         /// 订单存在但当前状态不是 pending。
+        Conflict(Order),
+    }
+
+    /// 用户自助取消：只有 pending 能迁移到 cancelled；已 cancelled 幂等返回
+    /// 当前订单；paid / fulfilled 返回 `Conflict`；不存在或不属于本人统一
+    /// 返回 `NotFound`（不泄露别人的订单是否存在）。
+    #[derive(Debug)]
+    pub enum CancelOrderOutcome {
+        Cancelled(Order),
+        AlreadyCancelled(Order),
+        NotFound,
         Conflict(Order),
     }
 
@@ -14582,6 +14596,54 @@ pub mod store {
             .await?;
         tx.commit().await?;
         Ok(MarkPaidOutcome::Paid(updated))
+    }
+
+    /// 用户自助取消：pending → cancelled，写入 `cancelled_at`。
+    ///
+    /// 归属校验在事务内完成：订单不存在或 `user_id` 不匹配都返回 `NotFound`，
+    /// 接口层统一 404，避免用状态码探测别人的订单。已 cancelled 的订单直接
+    /// 返回 `AlreadyCancelled`（不重复写 `cancelled_at`、不重复审计），使重复
+    /// 取消成为幂等操作；paid / fulfilled 返回 `Conflict`。
+    pub async fn cancel_order_by_user(
+        pool: &SqlitePool,
+        id: &str,
+        user_id: &str,
+        at: i64,
+    ) -> anyhow::Result<CancelOrderOutcome> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(CancelOrderOutcome::NotFound);
+        };
+        if order.user_id != user_id {
+            return Ok(CancelOrderOutcome::NotFound);
+        }
+        match order.status.as_str() {
+            "pending" => {}
+            "cancelled" => return Ok(CancelOrderOutcome::AlreadyCancelled(order)),
+            _ => return Ok(CancelOrderOutcome::Conflict(order)),
+        }
+        let updated_rows = sqlx::query(
+            "UPDATE orders SET status = 'cancelled', cancelled_at = ?
+             WHERE id = ? AND user_id = ? AND status = 'pending'",
+        )
+        .bind(at)
+        .bind(id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        if updated_rows.rows_affected() != 1 {
+            anyhow::bail!("订单取消状态更新失败：{id}");
+        }
+        let updated = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(CancelOrderOutcome::Cancelled(updated))
     }
 
     /// paid → fulfilled：创建套餐实例并写入 `assigned_package_instance_id`。

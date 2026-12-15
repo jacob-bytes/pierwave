@@ -1,13 +1,16 @@
 # 自助商店 / Self-service Store
 
 套餐自助购买与兑换码开通。数据模型见迁移
-[`0076_store.sql`](../crates/domain/migrations/0076_store.sql)，本文是接口与业务规则的唯一契约。
+[`0076_store.sql`](../crates/domain/migrations/0076_store.sql) 与
+[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)，
+本文是接口与业务规则的唯一契约。
 
 Self-service package purchase and redeem-code activation. The schema lives in migration
-[`0076_store.sql`](../crates/domain/migrations/0076_store.sql); this document is the
-contract for the APIs and business rules.
+[`0076_store.sql`](../crates/domain/migrations/0076_store.sql) and
+[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql);
+this document is the contract for the APIs and business rules.
 
-- 版本 / Version: 迁移 0076（只追加）/ migration 0076 (append-only)
+- 版本 / Version: 迁移 0076 + 0092（只追加）/ migrations 0076 + 0092 (append-only)
 - 币种 / Currency: 仅人民币 `CNY` / CNY only
 - 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
 
@@ -41,7 +44,7 @@ Listing (`store_visible = 1`) requires `price_cents > 0`. A hidden package may h
 | `status` | `pending` \| `paid` \| `fulfilled` \| `cancelled` |
 | `note` | 用户备注（≤ 500 字符）/ user note (max 500 chars) |
 | `provider` | `manual`（自助下单）\| `redeem`（兑换码开通记录）/ manual order or redeem record |
-| `created_at` / `paid_at` / `fulfilled_at` | Unix 秒 / Unix seconds |
+| `created_at` / `paid_at` / `fulfilled_at` / `cancelled_at` | Unix 秒；`cancelled_at` 由迁移 0092 追加 / Unix seconds; `cancelled_at` added by migration 0092 |
 | `assigned_package_instance_id` | fulfill 生成的套餐实例 id；幂等凭据 / instance created by fulfill; idempotency key |
 
 同一用户对同一套餐最多只有一条 `status = 'pending'` 的订单，由部分唯一索引兜底：
@@ -117,6 +120,17 @@ are JSON.
 
 Returns `{ "items": [Order...] }`, newest first. `status` is optional; invalid values
 return `400 order.status_invalid`.
+
+已取消订单仍会出现在管理端列表（可用 `?status=cancelled` 筛选），行内只读。
+本版本**不提供**管理端取消接口：取消是用户在支付前的自助动作，管理员侧只有
+「标记已支付 / 开通套餐」两个正向操作；已支付 / 已开通订单不允许任何一方取消，
+避免出现"退款但套餐仍在"的半状态。
+
+Cancelled orders stay visible in the admin list (filter with `?status=cancelled`) and
+are read-only. This version deliberately has **no admin cancel endpoint**:
+cancellation is a pre-payment self-service action, admins only mark paid or fulfill,
+and paid/fulfilled orders cannot be cancelled by either side (which would leave a
+half-state where the instance exists but the order is cancelled).
 
 ### 2.3 `POST /api/v1/orders/{id}/mark-paid`
 
@@ -252,7 +266,38 @@ no way to address another user.
 返回 `{ "items": [Order...] }`：本人全部订单（含 pending / paid / fulfilled），
 按 `created_at DESC`（同秒用 rowid 倒序兜底）。兑换码开通记录也在其中（`provider = "redeem"`，金额 0）。
 
-### 3.4 `POST /api/v1/me/store/redeem`
+返回的订单包含 `cancelled`（取消后的订单仍在列表中，`cancelled_at` 非空）；
+`GET /api/v1/me/store` 的 `pending_orders` 只含 `status = 'pending'`，取消后立即消失。
+
+`{ "items": [Order...] }` with every order owned by the caller, newest first. Cancelled
+orders remain in this list with `cancelled_at` set; `pending_orders` in
+`GET /api/v1/me/store` only contains `status = 'pending'`, so a cancelled order
+disappears from it immediately.
+
+### 3.4 `POST /api/v1/me/store/orders/{id}/cancel`
+
+仅本人、仅 `pending` 可取消：写入 `status = 'cancelled'` 与 `cancelled_at`，
+返回 `{ "order": Order, "already_cancelled": false }`。
+
+Only the owner and only `pending` orders can be cancelled. The response is
+`{ "order": Order, "already_cancelled": false }`.
+
+- 订单不存在或不属于本人 → 统一 `404 order.not_found`（不泄露别人的订单是否存在）。
+  / missing or owned by someone else → `404 order.not_found` (no existence leak).
+- 重复取消（已 `cancelled`）→ **幂等**返回 `200`，当前订单 + `already_cancelled = true`，
+  `cancelled_at` 不变，也不重复写审计。 / repeat cancel is idempotent: 200 with the
+  current order, `already_cancelled = true`, unchanged `cancelled_at`, no extra audit.
+- `paid` / `fulfilled` → `409 order.status_conflict`（`params.current_status` +
+  `params.required_status = "pending"`）。 / paid or fulfilled → 409.
+- 取消只改订单，不动套餐实例 / 订阅 / 兑换码；`pending` 部分唯一索引被释放后，
+  同一用户可以对同一套餐重新创建 `pending` 订单（再次购买不再 409）。
+  / cancellation only changes the order; it frees the pending partial unique index,
+  so the same user can create a new pending order for the same package.
+- 成功时写审计 `order.cancel`（target = 订单 id，detail 含 user_id / package_id /
+  amount_cents / from / to）；重复取消不写第二条。
+  / one audit entry `order.cancel` on the real transition; repeat cancels add none.
+
+### 3.5 `POST /api/v1/me/store/redeem`
 
 ```json
 { "code": "abcd efgh ijkl mnop qrst uvwx" }
@@ -290,8 +335,12 @@ no way to address another user.
 1. **币种**：订单与商店价格只支持 CNY；数据库 `orders.currency` 有
    `CHECK (currency = 'CNY')`，接口层拒绝其它币种。
 2. **金额服务端计算**：下单价格取 `packages.price_cents`，客户端字段被忽略。
-3. **状态严格迁移**：`pending → paid → fulfilled`；`cancelled` 为预留终态。
-   `mark-paid` 不接受非 pending，`fulfill` 不接受非 paid。
+3. **状态严格迁移**：`pending → paid → fulfilled`，或用户自助 `pending → cancelled`；
+   `cancelled` / `fulfilled` 都是终态。`mark-paid` 不接受非 pending，`fulfill`
+   不接受非 paid；取消已 cancelled 幂等，paid / fulfilled 取消返回 409。
+   Strict status machine: `pending → paid → fulfilled` or user-driven
+   `pending → cancelled`; both `cancelled` and `fulfilled` are terminal. Repeat cancel
+   is idempotent; cancelling paid / fulfilled returns 409.
 4. **fulfill 幂等**：`assigned_package_instance_id` 是唯一凭据，重复调用返回同一实例。
 5. **兑换码单次使用**：并发下只有一个事务能把 `used_at` 从 NULL 改成时间戳。
 6. **用户隔离**：所有 `/me/*` 端点只使用 `CurrentUser`，没有可指向别人的参数。
@@ -313,7 +362,7 @@ no way to address another user.
 | 400 | `store.redeem_invalid` | 兑换码无效或不可用（不区分原因）/ invalid or unavailable code |
 | 404 | `store.package_unavailable` | 套餐下架 / 不存在 / 未定价 / package not available |
 | 409 | `store.duplicate_pending` | 已有同套餐 pending 订单 / pending order already exists |
-| 404 | `order.not_found` | 订单不存在 / order not found |
+| 404 | `order.not_found` | 订单不存在或不属于本人 / order not found or not owned by the caller |
 | 400 | `order.status_invalid` | 非法状态筛选值 / invalid status filter |
 | 409 | `order.status_conflict` | 当前状态不允许该迁移 / status transition not allowed |
 | 409 | `order.package_unavailable` | 履约时套餐已删除 / package deleted before fulfillment |
@@ -341,6 +390,9 @@ no way to address another user.
   `routes::store::tests::create_order_snapshots_server_price_and_rejects_duplicate`
 - 状态严格迁移、fulfill 幂等与 409 / strict transitions and idempotent fulfill：
   `routes::store::tests::order_transitions_are_strict_and_fulfill_is_idempotent`
+- 取消成功 / 非本人 404 / 重复取消幂等 / 取消后重下同套餐 / 管理端可见 cancelled /
+  审计只写一次：`routes::store::tests::cancel_order_is_scoped_idempotent_and_frees_the_pending_slot`
+- 已支付 / 已开通不可取消（409）：`routes::store::tests::paid_and_fulfilled_orders_cannot_be_cancelled`
 - 兑换码生成、大小写/空白归一化、单次使用、列表过滤 / generation, normalization,
   single use, filters：`routes::store::tests::redeem_codes_generate_once_and_are_case_insensitive`
 - 过期 / 不存在 / 格式非法返回同一错误 / one indistinguishable error：

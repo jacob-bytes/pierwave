@@ -2207,6 +2207,8 @@ export interface Order {
   created_at?: number | null;
   paid_at?: number | null;
   fulfilled_at?: number | null;
+  /** 用户取消时间（Unix 秒）；仅 cancelled 订单有值。 */
+  cancelled_at?: number | null;
 }
 
 /** `GET /api/v1/orders?status=`；`status` 省略 = 全部。 */
@@ -2279,6 +2281,8 @@ export interface StoreOrder {
   created_at?: number | null;
   paid_at?: number | null;
   fulfilled_at?: number | null;
+  /** 用户取消时间（Unix 秒）；仅 cancelled 订单有值。 */
+  cancelled_at?: number | null;
 }
 
 /** `GET /api/v1/me/store`。旧后端没有该端点时按「商店暂未开放」兜底。 */
@@ -3870,6 +3874,12 @@ export const api = {
           }),
         orders: () =>
           request<{ items: StoreOrder[] }>("/api/v1/me/store/orders"),
+        // 仅 pending 可取消；重复取消幂等返回当前订单（already_cancelled）。
+        cancelOrder: (id: string) =>
+          request<{ order: StoreOrder; already_cancelled?: boolean }>(
+            `/api/v1/me/store/orders/${encodeURIComponent(id)}/cancel`,
+            { method: "POST" },
+          ),
         redeem: (code: string) =>
           request<RedeemResult>("/api/v1/me/store/redeem", {
             method: "POST",

@@ -1,0 +1,12 @@
+-- 迁移 0092：订单取消时间（只追加；不改 0001–0091）。
+--
+-- 背景：用户可以在待支付阶段自行取消订单。0076 的 orders.status 已经允许
+-- `cancelled`，但缺少取消时间；这里补一个可空列，用于展示与审计。
+-- 历史 `cancelled` 行（升级前只可能由接口层预留，正常不会出现）保持 NULL，
+-- 不伪造取消时间。
+--
+-- English: migration 0092 adds the cancellation timestamp to orders. The
+-- `cancelled` status already existed in migration 0076; this nullable column
+-- records when the user cancelled. Existing rows stay NULL (no fabricated
+-- timestamps). Append-only: no historical migration is modified.
+ALTER TABLE orders ADD COLUMN cancelled_at INTEGER;

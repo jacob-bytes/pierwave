@@ -631,6 +631,10 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/me/store/orders",
             get(routes::store::me_orders).post(routes::store::me_create_order),
         )
+        .route(
+            "/api/v1/me/store/orders/{id}/cancel",
+            post(routes::store::me_cancel_order),
+        )
         .route("/api/v1/me/store/redeem", post(routes::store::me_redeem))
         .route(
             "/api/v1/me/forwards",

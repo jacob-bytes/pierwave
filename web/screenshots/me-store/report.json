@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:61215",
+  "base": "http://127.0.0.1:54907",
   "dist": "web/dist",
-  "generatedAt": "2026-12-04T16:55:24.441Z",
+  "generatedAt": "2026-12-15T14:16:47.268Z",
   "screenshots": [
     "store-1440-dark.png",
     "store-sidebar-1440-dark.png",
@@ -21,6 +21,12 @@
     "purchase-dialog-390-light.png",
     "order-note-390-light.png",
     "redeem-success-390-light.png",
+    "store-cancel-pending-1440-dark.png",
+    "store-cancel-confirm-1440-dark.png",
+    "store-cancel-1440-dark.png",
+    "store-cancel-pending-390-dark.png",
+    "store-cancel-confirm-390-dark.png",
+    "store-cancel-390-dark.png",
     "store-no-current-1440-dark.png",
     "store-no-current-390-dark.png",
     "store-empty-1440-dark.png",
@@ -145,7 +151,7 @@
     {
       "name": "store-1440/dark: 我的订单四种状态齐全",
       "ok": true,
-      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+      "detail": "进阶 200G待支付¥99.502026-12-15付款说明取消订单 轻量 50G已支付¥292026-12-14 年付 1T已开通¥9902026-12-06 进阶 200G已取消¥99.502026-12-03"
     },
     {
       "name": "store-1440/dark: 购买确认写明金额 / 周期 / 并存规则",
@@ -165,7 +171,7 @@
     {
       "name": "store-1440/dark: 兑换成功展示套餐名 / 到期 / 并存说明",
       "ok": true,
-      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-14 与现有套餐并存，用量优先计入较早开通的套餐。"
     },
     {
       "name": "store-1440/dark: 没有 console / page 错误",
@@ -260,7 +266,7 @@
     {
       "name": "store-390/dark: 我的订单四种状态齐全",
       "ok": true,
-      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+      "detail": "进阶 200G待支付¥99.502026-12-15付款说明取消订单 轻量 50G已支付¥292026-12-14 年付 1T已开通¥9902026-12-06 进阶 200G已取消¥99.502026-12-03"
     },
     {
       "name": "store-390/dark: 购买确认写明金额 / 周期 / 并存规则",
@@ -280,7 +286,7 @@
     {
       "name": "store-390/dark: 兑换成功展示套餐名 / 到期 / 并存说明",
       "ok": true,
-      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-14 与现有套餐并存，用量优先计入较早开通的套餐。"
     },
     {
       "name": "store-390/dark: 没有 console / page 错误",
@@ -385,7 +391,7 @@
     {
       "name": "store-1440/light: 我的订单四种状态齐全",
       "ok": true,
-      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+      "detail": "进阶 200G待支付¥99.502026-12-15付款说明取消订单 轻量 50G已支付¥292026-12-14 年付 1T已开通¥9902026-12-06 进阶 200G已取消¥99.502026-12-03"
     },
     {
       "name": "store-1440/light: 购买确认写明金额 / 周期 / 并存规则",
@@ -405,7 +411,7 @@
     {
       "name": "store-1440/light: 兑换成功展示套餐名 / 到期 / 并存说明",
       "ok": true,
-      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-14 与现有套餐并存，用量优先计入较早开通的套餐。"
     },
     {
       "name": "store-1440/light: 没有 console / page 错误",
@@ -500,7 +506,7 @@
     {
       "name": "store-390/light: 我的订单四种状态齐全",
       "ok": true,
-      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+      "detail": "进阶 200G待支付¥99.502026-12-15付款说明取消订单 轻量 50G已支付¥292026-12-14 年付 1T已开通¥9902026-12-06 进阶 200G已取消¥99.502026-12-03"
     },
     {
       "name": "store-390/light: 购买确认写明金额 / 周期 / 并存规则",
@@ -520,10 +526,90 @@
     {
       "name": "store-390/light: 兑换成功展示套餐名 / 到期 / 并存说明",
       "ok": true,
-      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-14 与现有套餐并存，用量优先计入较早开通的套餐。"
     },
     {
       "name": "store-390/light: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-cancel-1440/dark: pending 订单行有「取消订单」按钮",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "store-cancel-1440/dark: paid / fulfilled / cancelled 行不显示取消按钮",
+      "ok": true,
+      "detail": "{\"nonPendingCount\":3,\"cancelButtons\":0}"
+    },
+    {
+      "name": "store-cancel-1440/dark: 取消前同套餐 CTA 为禁用的「待处理」",
+      "ok": true,
+      "detail": "待处理"
+    },
+    {
+      "name": "store-cancel-1440/dark: 取消确认写明不可恢复与可重新下单",
+      "ok": true,
+      "detail": "取消这笔订单？ 取消后订单无法恢复，该套餐可以重新下单。 取消 确认取消"
+    },
+    {
+      "name": "store-cancel-1440/dark: 确认后调用取消接口且行状态变为已取消、按钮消失",
+      "ok": true,
+      "detail": "[\"/api/v1/me/store/orders/ord-2026-0001/cancel\"]"
+    },
+    {
+      "name": "store-cancel-1440/dark: 取消后刷新商店，同套餐 CTA 恢复为「购买」",
+      "ok": true,
+      "detail": "购买"
+    },
+    {
+      "name": "store-cancel-1440/dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "store-cancel-1440/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-cancel-390/dark: pending 订单行有「取消订单」按钮",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "store-cancel-390/dark: paid / fulfilled / cancelled 行不显示取消按钮",
+      "ok": true,
+      "detail": "{\"nonPendingCount\":3,\"cancelButtons\":0}"
+    },
+    {
+      "name": "store-cancel-390/dark: 取消前同套餐 CTA 为禁用的「待处理」",
+      "ok": true,
+      "detail": "待处理"
+    },
+    {
+      "name": "store-cancel-390/dark: 取消确认写明不可恢复与可重新下单",
+      "ok": true,
+      "detail": "取消这笔订单？ 取消后订单无法恢复，该套餐可以重新下单。 取消 确认取消"
+    },
+    {
+      "name": "store-cancel-390/dark: 确认后调用取消接口且行状态变为已取消、按钮消失",
+      "ok": true,
+      "detail": "[\"/api/v1/me/store/orders/ord-2026-0001/cancel\"]"
+    },
+    {
+      "name": "store-cancel-390/dark: 取消后刷新商店，同套餐 CTA 恢复为「购买」",
+      "ok": true,
+      "detail": "购买"
+    },
+    {
+      "name": "store-cancel-390/dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "store-cancel-390/dark: 没有 console / page 错误",
       "ok": true,
       "detail": ""
     },
@@ -600,7 +686,7 @@
     {
       "name": "store-empty-390-dark.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":343.140625,\"width\":390,\"height\":287.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":347.140625,\"width\":390,\"height\":291.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-390-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -620,7 +706,7 @@
     {
       "name": "store-empty-390-light.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":343.140625,\"width\":390,\"height\":287.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":347.140625,\"width\":390,\"height\":291.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-390-light.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -653,7 +739,7 @@
       "detail": ""
     },
     {
-      "name": "store-1440/en: 英文文案齐全（Store / Buy / Pending / Current package）",
+      "name": "store-1440/en: 英文文案齐全（Store / Buy / Pending / Cancel order / Current package）",
       "ok": true,
       "detail": "Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Can create 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Can create 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed limit 100 Mbps Can create 3 forwards · 1 chain"
     },
@@ -683,7 +769,7 @@
       "detail": ""
     },
     {
-      "name": "store-390/en: 英文文案齐全（Store / Buy / Pending / Current package）",
+      "name": "store-390/en: 英文文案齐全（Store / Buy / Pending / Cancel order / Current package）",
       "ok": true,
       "detail": "Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Can create 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Can create 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed limit 100 Mbps Can create 3 forwards · 1 chain"
     },
@@ -780,7 +866,7 @@
     {
       "name": "admin-store/1440: 管理员侧栏没有「商店」入口",
       "ok": true,
-      "detail": "PierWave 资源 概览 服务器 节点 账号 用户 订阅 套餐 订单 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新"
+      "detail": "PierWave 资源 概览 服务器 节点 账号 用户 套餐 订单 1 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新"
     },
     {
       "name": "admin-store/1440: 管理员面包屑与文档标题仍显示「商店」",
@@ -825,7 +911,7 @@
     {
       "name": "admin-packages/1440: 不出现原始 i18n 键名",
       "ok": true,
-      "detail": "套餐模板 定义额度、周期、方向、倍率与节点范围，用户绑定后生成独立实例。 新建套餐 套餐列表 4 刷新 用户绑定后生成独立套餐实例；删除前请先确认没有用户在用。 套餐模板列表 名称 额度 周期 方向 节点倍率 节点范围 在用人数 商店 操作 年付 1T 1 TB 365 天 双向 ×1 全部（4） 2 人 已上架 ¥990 轻量 50G 50 GB 30 天 双向 ×1 全部（4） 7 人 已上架 ¥29 进阶 200G 200 GB 30 天 双向 ×1 全部（4） 1 人 已上架 ¥99.50 未上架套餐 10 GB 30 天 双向 ×1 全部（4） 0 人 未上架 "
+      "detail": "套餐模板 新建套餐 套餐列表 4 刷新 套餐模板列表 名称 额度 周期 方向 节点倍率 节点范围 在用人数 商店 操作 年付 1T 1 TB 365 天 双向 ×1 全部（4） 2 人 已上架 ¥990 轻量 50G 50 GB 30 天 双向 ×1 全部（4） 7 人 已上架 ¥29 进阶 200G 200 GB 30 天 双向 ×1 全部（4） 1 人 已上架 ¥99.50 未上架套餐 10 GB 30 天 双向 ×1 全部（4） 0 人 未上架 "
     },
     {
       "name": "admin-packages/1440: 已上架显示价格、未上架显示未上架",
@@ -855,7 +941,7 @@
     {
       "name": "admin-packages/1440: 未使用码列表有 3 条且带到期说明",
       "ok": true,
-      "detail": "PW-UN-01-H2ZK 到期 2027-01-04 PW-UN-02-9XQD 长期有效 PW-UN-03-LM4V 到期 2027-03-05"
+      "detail": "PW-UN-01-H2ZK 到期 2027-01-14 PW-UN-02-9XQD 长期有效 PW-UN-03-LM4V 到期 2027-03-15"
     },
     {
       "name": "admin-packages/1440: 没有 console / page 错误",
@@ -895,7 +981,7 @@
     {
       "name": "admin-orders-1440/dark: 筛选通过 ?status=paid 请求",
       "ok": true,
-      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders?status=paid\"}]"
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders?status=pending\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders?status=paid\"}]"
     },
     {
       "name": "admin-orders-1440/dark: 标记已支付二次确认写清「只记录收款，不开通套餐」",
@@ -945,7 +1031,7 @@
     {
       "name": "admin-orders-1440/light: 筛选通过 ?status=paid 请求",
       "ok": true,
-      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders?status=paid\"}]"
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders?status=pending\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:54907/api/v1/orders?status=paid\"}]"
     },
     {
       "name": "admin-orders-1440/light: 标记已支付二次确认写清「只记录收款，不开通套餐」",
@@ -1016,9 +1102,9 @@
         "left": 240,
         "top": 56,
         "right": 1440,
-        "bottom": 821.40625,
+        "bottom": 827.40625,
         "width": 1200,
-        "height": 765.40625
+        "height": 771.40625
       },
       "storePageMaxWidth": "1200px",
       "h1": {
@@ -1114,10 +1200,10 @@
       },
       "empty": false,
       "orders": [
-        "进阶 200G待支付¥99.502026-12-04付款说明",
-        "轻量 50G已支付¥292026-12-03",
-        "年付 1T已开通¥9902026-11-26",
-        "进阶 200G已取消¥99.502026-11-23"
+        "进阶 200G待支付¥99.502026-12-15付款说明取消订单",
+        "轻量 50G已支付¥292026-12-14",
+        "年付 1T已开通¥9902026-12-06",
+        "进阶 200G已取消¥99.502026-12-03"
       ],
       "internalFieldLeak": [],
       "rawKeyLeak": false
@@ -1134,9 +1220,9 @@
         "left": 0,
         "top": 56,
         "right": 390,
-        "bottom": 1462.921875,
+        "bottom": 1482.921875,
         "width": 390,
-        "height": 1406.921875
+        "height": 1426.921875
       },
       "storePageMaxWidth": "1200px",
       "h1": {
@@ -1161,9 +1247,9 @@
             "left": 16,
             "top": 170.78125,
             "right": 374,
-            "bottom": 456.34375,
+            "bottom": 460.34375,
             "width": 358,
-            "height": 285.5625
+            "height": 289.5625
           },
           "name": "年付 1T",
           "price": "¥990",
@@ -1181,11 +1267,11 @@
           "id": "pkg-pro",
           "box": {
             "left": 16,
-            "top": 472.34375,
+            "top": 476.34375,
             "right": 374,
-            "bottom": 725.90625,
+            "bottom": 733.90625,
             "width": 358,
-            "height": 253.5625
+            "height": 257.5625
           },
           "name": "进阶 200G",
           "price": "¥99.50",
@@ -1203,11 +1289,11 @@
           "id": "pkg-lite",
           "box": {
             "left": 16,
-            "top": 741.90625,
+            "top": 749.90625,
             "right": 374,
-            "bottom": 1027.46875,
+            "bottom": 1039.46875,
             "width": 358,
-            "height": 285.5625
+            "height": 289.5625
           },
           "name": "轻量 50G",
           "price": "¥29",
@@ -1232,10 +1318,10 @@
       },
       "empty": false,
       "orders": [
-        "进阶 200G待支付¥99.502026-12-04付款说明",
-        "轻量 50G已支付¥292026-12-03",
-        "年付 1T已开通¥9902026-11-26",
-        "进阶 200G已取消¥99.502026-11-23"
+        "进阶 200G待支付¥99.502026-12-15付款说明取消订单",
+        "轻量 50G已支付¥292026-12-14",
+        "年付 1T已开通¥9902026-12-06",
+        "进阶 200G已取消¥99.502026-12-03"
       ],
       "internalFieldLeak": [],
       "rawKeyLeak": false
@@ -1252,9 +1338,9 @@
         "left": 240,
         "top": 56,
         "right": 1440,
-        "bottom": 821.40625,
+        "bottom": 827.40625,
         "width": 1200,
-        "height": 765.40625
+        "height": 771.40625
       },
       "storePageMaxWidth": "1200px",
       "h1": {
@@ -1350,10 +1436,10 @@
       },
       "empty": false,
       "orders": [
-        "进阶 200G待支付¥99.502026-12-04付款说明",
-        "轻量 50G已支付¥292026-12-03",
-        "年付 1T已开通¥9902026-11-26",
-        "进阶 200G已取消¥99.502026-11-23"
+        "进阶 200G待支付¥99.502026-12-15付款说明取消订单",
+        "轻量 50G已支付¥292026-12-14",
+        "年付 1T已开通¥9902026-12-06",
+        "进阶 200G已取消¥99.502026-12-03"
       ],
       "internalFieldLeak": [],
       "rawKeyLeak": false
@@ -1370,9 +1456,9 @@
         "left": 0,
         "top": 56,
         "right": 390,
-        "bottom": 1462.921875,
+        "bottom": 1482.921875,
         "width": 390,
-        "height": 1406.921875
+        "height": 1426.921875
       },
       "storePageMaxWidth": "1200px",
       "h1": {
@@ -1397,9 +1483,9 @@
             "left": 16,
             "top": 170.78125,
             "right": 374,
-            "bottom": 456.34375,
+            "bottom": 460.34375,
             "width": 358,
-            "height": 285.5625
+            "height": 289.5625
           },
           "name": "年付 1T",
           "price": "¥990",
@@ -1417,11 +1503,11 @@
           "id": "pkg-pro",
           "box": {
             "left": 16,
-            "top": 472.34375,
+            "top": 476.34375,
             "right": 374,
-            "bottom": 725.90625,
+            "bottom": 733.90625,
             "width": 358,
-            "height": 253.5625
+            "height": 257.5625
           },
           "name": "进阶 200G",
           "price": "¥99.50",
@@ -1439,11 +1525,11 @@
           "id": "pkg-lite",
           "box": {
             "left": 16,
-            "top": 741.90625,
+            "top": 749.90625,
             "right": 374,
-            "bottom": 1027.46875,
+            "bottom": 1039.46875,
             "width": 358,
-            "height": 285.5625
+            "height": 289.5625
           },
           "name": "轻量 50G",
           "price": "¥29",
@@ -1468,10 +1554,10 @@
       },
       "empty": false,
       "orders": [
-        "进阶 200G待支付¥99.502026-12-04付款说明",
-        "轻量 50G已支付¥292026-12-03",
-        "年付 1T已开通¥9902026-11-26",
-        "进阶 200G已取消¥99.502026-11-23"
+        "进阶 200G待支付¥99.502026-12-15付款说明取消订单",
+        "轻量 50G已支付¥292026-12-14",
+        "年付 1T已开通¥9902026-12-06",
+        "进阶 200G已取消¥99.502026-12-03"
       ],
       "internalFieldLeak": [],
       "rawKeyLeak": false
@@ -1678,9 +1764,9 @@
         "left": 240,
         "top": 56,
         "right": 1440,
-        "bottom": 821.40625,
+        "bottom": 827.40625,
         "width": 1200,
-        "height": 765.40625
+        "height": 771.40625
       },
       "storePageMaxWidth": "1200px",
       "h1": {
@@ -1695,7 +1781,7 @@
       "aside": {
         "display": "flex",
         "width": 240,
-        "text": "PierWave 资源 概览 服务器 节点 账号 用户 订阅 套餐 订单 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新",
+        "text": "PierWave 资源 概览 服务器 节点 账号 用户 套餐 订单 1 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新",
         "active": ""
       },
       "cards": [
@@ -1776,16 +1862,16 @@
       },
       "empty": false,
       "orders": [
-        "进阶 200G待支付¥99.502026-12-04付款说明",
-        "轻量 50G已支付¥292026-12-03",
-        "年付 1T已开通¥9902026-11-26",
-        "进阶 200G已取消¥99.502026-11-23"
+        "进阶 200G待支付¥99.502026-12-15付款说明取消订单",
+        "轻量 50G已支付¥292026-12-14",
+        "年付 1T已开通¥9902026-12-06",
+        "进阶 200G已取消¥99.502026-12-03"
       ],
       "internalFieldLeak": [],
       "rawKeyLeak": false
     }
   },
-  "durationMs": 44206,
+  "durationMs": 49872,
   "failed": 0,
-  "passed": 191
+  "passed": 207
 }

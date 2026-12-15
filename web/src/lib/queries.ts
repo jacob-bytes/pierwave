@@ -3146,6 +3146,26 @@ export function useCreateStoreOrder() {
   });
 }
 
+/**
+ * 取消自己的待支付订单（幂等；重复取消返回当前订单）。
+ *
+ * 取消后 pending 唯一索引被释放，同套餐可以重新下单；刷新订单列表、
+ * 商店快照（pending_orders / 购买 CTA）、当前套餐摘要与管理端订单缓存。
+ */
+export function useCancelStoreOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<StoreOrder, Error, string>({
+    mutationFn: async (id) => (await api.me.store.cancelOrder(id)).order,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meSummary });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+}
+
 /** 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。 */
 export function useRedeemStoreCode() {
   const queryClient = useQueryClient();

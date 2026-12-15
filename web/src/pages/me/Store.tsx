@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   PackageIcon,
   ReceiptTextIcon,
   ShoppingBagIcon,
   TicketIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import {
   EmptyState,
@@ -15,6 +17,17 @@ import { StorePackageCard } from "@/components/me/store/StorePackageCard";
 import { StorePurchaseDialog } from "@/components/me/store/StorePurchaseDialog";
 import { StoreRedeemDialog } from "@/components/me/store/StoreRedeemDialog";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -26,9 +39,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StoreOrder, StorePackage, UserPackageView } from "@/lib/api";
+import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { meErrorText } from "@/lib/meError";
 import {
+  canCancelOrder,
   daysRemaining,
   hasPendingOrder,
   isCurrentPackage,
@@ -37,6 +52,7 @@ import {
   visibleStorePackages,
 } from "@/lib/store";
 import {
+  useCancelStoreOrder,
   useMeStore,
   useMeStoreOrders,
   useMeSummary,
@@ -127,12 +143,20 @@ function StoreOrderRow({
   onToggle: () => void;
 }) {
   const { t } = useI18n();
-  const pending = order.status === "pending";
+  const pending = canCancelOrder(order.status);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const cancelOrder = useCancelStoreOrder();
+  const cancelling = cancelOrder.isPending;
   const createdAt = order.created_at ?? null;
   const noteId = `me-store-order-note-${order.id}`;
 
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li
+      data-slot="me-store-order"
+      data-order-id={order.id}
+      data-order-status={order.status}
+      className="py-3 first:pt-0 last:pb-0"
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           {orderPackageName(order)}
@@ -155,18 +179,30 @@ function StoreOrderRow({
           {formatDate(createdAt)}
         </time>
         {pending ? (
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto px-0 text-xs"
-            aria-expanded={expanded}
-            aria-controls={expanded ? noteId : undefined}
-            onClick={onToggle}
-          >
-            {expanded
-              ? t("me.store.orders.hidePayment")
-              : t("me.store.orders.viewPayment")}
-          </Button>
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto px-0 text-xs"
+              aria-expanded={expanded}
+              aria-controls={expanded ? noteId : undefined}
+              onClick={onToggle}
+            >
+              {expanded
+                ? t("me.store.orders.hidePayment")
+                : t("me.store.orders.viewPayment")}
+            </Button>
+            {/* 危险动作与常驻的「付款说明」分开摆放，并二次确认。 */}
+            <Button
+              variant="outline"
+              size="xs"
+              className="text-destructive hover:text-destructive"
+              disabled={cancelling}
+              onClick={() => setConfirmOpen(true)}
+            >
+              {t("me.store.orders.cancel")}
+            </Button>
+          </span>
         ) : null}
       </div>
       {pending && expanded ? (
@@ -192,6 +228,53 @@ function StoreOrderRow({
           ) : null}
         </div>
       ) : null}
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!open && cancelling) return;
+          setConfirmOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <TriangleAlertIcon className="size-5" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {t("me.store.orders.cancelTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("me.store.orders.cancelDesc")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelling}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive-solid"
+              disabled={cancelling}
+              aria-busy={cancelling}
+              onClick={(event) => {
+                event.preventDefault();
+                cancelOrder.mutate(order.id, {
+                  onSuccess: () => {
+                    toast.success(t("me.store.orders.cancelSuccess"));
+                    setConfirmOpen(false);
+                  },
+                  onError: (error) => {
+                    toast.error(
+                      errorText(error, t("me.store.orders.cancelError")),
+                    );
+                  },
+                });
+              }}
+            >
+              {t("me.store.orders.cancelConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   );
 }

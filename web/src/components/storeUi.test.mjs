@@ -199,6 +199,36 @@ test("my orders show status, amount, time and a pending payment note", () => {
   assert.match(STORE_PAGE, /aria-expanded=\{expanded\}/);
 });
 
+test("pending orders can be cancelled with confirmation and refresh", () => {
+  // 只有 pending 分支渲染取消按钮；paid / fulfilled / cancelled 不显示。
+  assert.match(STORE_PAGE, /canCancelOrder\(order\.status\)/);
+  assert.match(
+    STORE_PAGE,
+    /\{pending \? \([\s\S]*t\("me\.store\.orders\.cancel"\)/,
+  );
+  assert.match(STORE_PAGE, /useCancelStoreOrder\(\)/);
+  assert.match(STORE_PAGE, /<AlertDialog/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.cancelTitle"\)/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.cancelDesc"\)/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.cancelConfirm"\)/);
+  assert.match(STORE_PAGE, /variant="destructive-solid"/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.cancelSuccess"\)/);
+  // 取消成功后由 mutation 刷新订单 / 商店 / 摘要 / 管理端订单缓存。
+  const QUERIES = read("lib/queries.ts");
+  assert.match(QUERIES, /export function useCancelStoreOrder/);
+  assert.match(QUERIES, /api\.me\.store\.cancelOrder\(id\)/);
+  assert.match(
+    QUERIES,
+    /queryKeys\.meStoreOrders[\s\S]*queryKeys\.meSummary[\s\S]*"orders"/,
+  );
+  const API = read("lib/api.ts");
+  assert.match(API, /cancelOrder: \(id: string\)/);
+  assert.match(
+    API,
+    /\/api\/v1\/me\/store\/orders\/\$\{encodeURIComponent\(id\)\}\/cancel/,
+  );
+});
+
 test("redeem dialog keeps errors and shows the awarded package", () => {
   assert.match(REDEEM_DIALOG, /t\("me\.store\.redeem\.codeRequired"\)/);
   assert.match(REDEEM_DIALOG, /role="alert"/);
@@ -361,6 +391,12 @@ test("every new admin / store key exists in both dictionaries", () => {
     "me.store.orders.hidePayment",
     "me.store.orders.orderNo",
     "me.store.orders.pendingDesc",
+    "me.store.orders.cancel",
+    "me.store.orders.cancelTitle",
+    "me.store.orders.cancelDesc",
+    "me.store.orders.cancelConfirm",
+    "me.store.orders.cancelSuccess",
+    "me.store.orders.cancelError",
   ];
   for (const key of keys) {
     assert.notEqual(hasKey(zh, key), undefined, `zh-CN missing ${key}`);

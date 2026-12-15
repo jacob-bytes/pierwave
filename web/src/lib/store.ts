@@ -230,6 +230,14 @@ export function orderAction(
   return null;
 }
 
+/**
+ * 用户端订单操作：只有 `pending` 可以自助取消。
+ * `paid` / `fulfilled` / `cancelled` 都不显示取消按钮（前两者由后端 409 兜底）。
+ */
+export function canCancelOrder(status: string): boolean {
+  return status === "pending";
+}
+
 /* ------------------------------------------------------------------ */
 /* 订单展示字段（兼容嵌套 / 扁平两种后端形状）                          */
 /* ------------------------------------------------------------------ */

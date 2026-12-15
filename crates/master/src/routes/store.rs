@@ -402,6 +402,48 @@ pub async fn me_orders(State(state): State<AppState>, user: CurrentUser) -> AppR
     Ok(Json(json!({ "items": items })))
 }
 
+/// 用户端：`POST /api/v1/me/store/orders/{id}/cancel`（pending → cancelled）。
+///
+/// 幂等：已 cancelled 直接返回当前订单并带 `already_cancelled = true`，
+/// 不重复写 `cancelled_at`；paid / fulfilled 返回 409；不存在或不属于本人
+/// 统一 404 `order.not_found`（不泄露别人的订单是否存在）。
+///
+/// 取消只释放 pending 的唯一索引，不改套餐实例 / 订阅；用户可再对同套餐下单。
+pub async fn me_cancel_order(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    match store_repo::cancel_order_by_user(&state.db.pool, &id, &user.0.id, repo::now()).await? {
+        store_repo::CancelOrderOutcome::Cancelled(order) => {
+            crate::audit::record(
+                &state,
+                &user.0,
+                "order.cancel",
+                &order.id,
+                json!({
+                    "user_id": &order.user_id,
+                    "package_id": &order.package_id,
+                    "amount_cents": order.amount_cents,
+                    "from": "pending",
+                    "to": "cancelled",
+                }),
+            )
+            .await;
+            Ok(Json(json!({ "order": order, "already_cancelled": false })))
+        }
+        store_repo::CancelOrderOutcome::AlreadyCancelled(order) => {
+            Ok(Json(json!({ "order": order, "already_cancelled": true })))
+        }
+        store_repo::CancelOrderOutcome::NotFound => Err(AppError::not_found(
+            "order.not_found",
+            Some(json!({ "id": id })),
+            "订单不存在 / Order not found",
+        )),
+        store_repo::CancelOrderOutcome::Conflict(order) => Err(order_conflict(&order, "pending")),
+    }
+}
+
 /// 用户端：`POST /api/v1/me/store/redeem`。
 #[derive(Deserialize)]
 pub struct RedeemRequest {
@@ -798,6 +840,231 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["code"], "store.note_too_long");
+    }
+
+    #[tokio::test]
+    async fn cancel_order_is_scoped_idempotent_and_frees_the_pending_slot() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 非本人（Bob）取消 Alice 的订单：404，且不能改变订单状态。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "order.not_found");
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(body["items"][0]["status"], "pending");
+
+        // 本人取消：pending → cancelled，写入 cancelled_at。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "cancelled");
+        assert_eq!(body["already_cancelled"], false);
+        let cancelled_at = body["order"]["cancelled_at"].as_i64().unwrap();
+
+        // 订单列表保留 cancelled；待支付列表 / 商店快照不再包含它。
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["id"], order_id);
+        assert_eq!(items[0]["status"], "cancelled");
+        assert_eq!(items[0]["cancelled_at"], cancelled_at);
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store",
+            None,
+        )
+        .await;
+        assert!(body["pending_orders"].as_array().unwrap().is_empty());
+
+        // 管理端订单列表仍能看到 cancelled（至少列表可看）。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            "/api/v1/orders?status=cancelled",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == order_id));
+
+        // 重复取消幂等：200 + already_cancelled，cancelled_at 不变，也不重复审计。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "cancelled");
+        assert_eq!(body["order"]["cancelled_at"], cancelled_at);
+        assert_eq!(body["already_cancelled"], true);
+        let audit_entries = repo::audit::list(&ctx.state.db.pool, 50).await.unwrap();
+        assert_eq!(
+            audit_entries
+                .iter()
+                .filter(|entry| entry.action == "order.cancel"
+                    && entry.target.as_deref() == Some(order_id.as_str()))
+                .count(),
+            1,
+            "重复取消不得重复写审计"
+        );
+
+        // cancelled 是终态：管理端不能再把它标记为已支付。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.status_conflict");
+
+        // 取消释放了 pending 唯一索引：同套餐可以再次创建 pending 订单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "pending");
+        assert_ne!(body["order"]["id"], order_id);
+
+        // 不存在的订单同样是 404 order.not_found。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders/missing/cancel",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "order.not_found");
+    }
+
+    #[tokio::test]
+    async fn paid_and_fulfilled_orders_cannot_be_cancelled() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // pending → paid 后，用户不能再取消。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.status_conflict");
+        assert_eq!(body["params"]["current_status"], "paid");
+        assert_eq!(body["params"]["required_status"], "pending");
+
+        // paid → fulfilled 后同样拒绝。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.status_conflict");
+        assert_eq!(body["params"]["current_status"], "fulfilled");
+
+        // 状态没有被取消请求改动。
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(body["items"][0]["status"], "fulfilled");
+        assert!(body["items"][0]["cancelled_at"].is_null());
     }
 
     #[tokio::test]

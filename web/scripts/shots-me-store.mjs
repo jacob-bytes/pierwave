@@ -174,8 +174,6 @@ const STORE_PACKAGES = [
   },
 ];
 
-const PENDING_PACKAGE_ID = "pkg-pro";
-
 const MY_ORDERS = [
   {
     id: "ord-2026-0001",
@@ -387,7 +385,11 @@ async function mockApi(page, rawOptions = {}) {
   const requests = [];
   const english = options.locale === "en";
   const storePackages = english ? STORE_PACKAGES_EN : STORE_PACKAGES;
-  const myOrders = english ? MY_ORDERS_EN : MY_ORDERS;
+  // 每个场景一份可变副本：取消场景会在同一页面里改状态并重新拉取。
+  const myOrders = (english ? MY_ORDERS_EN : MY_ORDERS).map((order) => ({
+    ...order,
+  }));
+  const adminOrders = ADMIN_ORDERS.map((order) => ({ ...order }));
 
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -427,11 +429,52 @@ async function mockApi(page, rawOptions = {}) {
       return json(route, {
         packages: storePackages,
         current_package_ids: options.withPackage ? ["pkg-lite"] : [],
-        pending_orders: [{ package_id: PENDING_PACKAGE_ID }],
+        pending_orders: myOrders
+          .filter((order) => order.status === "pending")
+          .map((order) => ({
+            id: order.id,
+            package_id: order.package_id,
+            status: order.status,
+          })),
       });
     }
     if (p === "/api/v1/me/store/orders") {
       return json(route, { items: options.emptyOrders ? [] : myOrders });
+    }
+    if (
+      /^\/api\/v1\/me\/store\/orders\/[^/]+\/cancel$/.test(p) &&
+      request.method() === "POST"
+    ) {
+      const id = decodeURIComponent(p.split("/")[6]);
+      const target = myOrders.find((order) => order.id === id);
+      if (!target) {
+        return json(
+          route,
+          { error: "订单不存在", code: "order.not_found" },
+          404,
+        );
+      }
+      if (target.status === "cancelled") {
+        return json(route, { order: target, already_cancelled: true });
+      }
+      if (target.status !== "pending") {
+        return json(
+          route,
+          {
+            error: "订单当前状态不允许取消",
+            code: "order.status_conflict",
+            params: {
+              order_id: target.id,
+              current_status: target.status,
+              required_status: "pending",
+            },
+          },
+          409,
+        );
+      }
+      target.status = "cancelled";
+      target.cancelled_at = NOW;
+      return json(route, { order: target, already_cancelled: false });
     }
     if (p === "/api/v1/me/store/redeem" && request.method() === "POST") {
       if (options.redeem === "error") {
@@ -459,16 +502,16 @@ async function mockApi(page, rawOptions = {}) {
       const items = options.emptyOrders
         ? []
         : status
-          ? ADMIN_ORDERS.filter((order) => order.status === status)
-          : ADMIN_ORDERS;
+          ? adminOrders.filter((order) => order.status === status)
+          : adminOrders;
       return json(route, { items });
     }
     if (/^\/api\/v1\/orders\/[^/]+\/(mark-paid|fulfill)$/.test(p)) {
       const id = decodeURIComponent(p.split("/")[4]);
-      const target = ADMIN_ORDERS.find((order) => order.id === id);
+      const target = adminOrders.find((order) => order.id === id);
       return json(route, {
         order: {
-          ...(target ?? ADMIN_ORDERS[0]),
+          ...(target ?? adminOrders[0]),
           status: p.endsWith("mark-paid") ? "paid" : "fulfilled",
         },
       });
@@ -912,6 +955,115 @@ async function runStoreViewport({ width, height, theme }) {
     );
     await shotLocator(redeemDialog, `redeem-success-${width}-${theme}.png`);
 
+    check(`${label}: 没有 console / page 错误`, errors.length === 0, errors.join("\n"));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 待支付订单：取消按钮只在 pending 行出现，确认后调用接口并刷新列表 / 商店。 */
+async function runStoreCancel({ width, theme }) {
+  const label = `store-cancel-${width}/${theme}`;
+  const { context, page, errors, requests } = await newPage({
+    width,
+    height: width === 1440 ? 1000 : 844,
+    theme,
+  });
+  try {
+    await gotoStore(page);
+    const pendingRow = page.locator(
+      '[data-slot="me-store-order"][data-order-status="pending"]',
+    );
+    check(
+      `${label}: pending 订单行有「取消订单」按钮`,
+      (await pendingRow.count()) === 1 &&
+        (await pendingRow.getByRole("button", { name: "取消订单" }).count()) === 1,
+      String(await pendingRow.count()),
+    );
+    const nonPending = page.locator(
+      '[data-slot="me-store-order"]:not([data-order-status="pending"])',
+    );
+    const nonPendingCount = await nonPending.count();
+    check(
+      `${label}: paid / fulfilled / cancelled 行不显示取消按钮`,
+      nonPendingCount === 3 &&
+        (await nonPending.getByRole("button", { name: "取消订单" }).count()) === 0,
+      JSON.stringify({
+        nonPendingCount,
+        cancelButtons: await nonPending
+          .getByRole("button", { name: "取消订单" })
+          .count(),
+      }),
+    );
+    const buy = page.locator(
+      '[data-slot="me-store-card"][data-package-id="pkg-pro"] [data-slot="me-store-buy"]',
+    );
+    check(
+      `${label}: 取消前同套餐 CTA 为禁用的「待处理」`,
+      (await buy.isDisabled()) && (await buy.innerText()).trim() === "待处理",
+      await buy.innerText(),
+    );
+    await shotLocator(pendingRow, `store-cancel-pending-${width}-${theme}.png`);
+
+    await pendingRow.getByRole("button", { name: "取消订单" }).click();
+    const confirm = page.locator('[role="alertdialog"]');
+    await confirm.waitFor({ state: "visible" });
+    const confirmText = (await confirm.innerText()).replace(/\s+/g, " ");
+    check(
+      `${label}: 取消确认写明不可恢复与可重新下单`,
+      confirmText.includes("取消后订单无法恢复，该套餐可以重新下单。"),
+      confirmText,
+    );
+    await shotLocator(confirm, `store-cancel-confirm-${width}-${theme}.png`);
+    await confirm.getByRole("button", { name: "确认取消" }).click();
+    await confirm.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector(
+            '[data-slot="me-store-order"][data-order-id="ord-2026-0001"]',
+          )
+          ?.getAttribute("data-order-status") === "cancelled",
+    );
+    const cancelledRow = page.locator(
+      '[data-slot="me-store-order"][data-order-id="ord-2026-0001"]',
+    );
+    check(
+      `${label}: 确认后调用取消接口且行状态变为已取消、按钮消失`,
+      requests.some(
+        (item) =>
+          item.method === "POST" &&
+          item.path === "/api/v1/me/store/orders/ord-2026-0001/cancel",
+      ) &&
+        (await cancelledRow.getByRole("button", { name: "取消订单" }).count()) ===
+          0,
+      JSON.stringify(
+        requests
+          .filter((item) => item.method === "POST")
+          .map((item) => item.path),
+      ),
+    );
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          '[data-slot="me-store-card"][data-package-id="pkg-pro"] [data-slot="me-store-buy"]',
+        )?.disabled === false,
+    );
+    check(
+      `${label}: 取消后刷新商店，同套餐 CTA 恢复为「购买」`,
+      (await buy.innerText()).trim() === "购买",
+      await buy.innerText(),
+    );
+    const overflow = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+    }));
+    check(
+      `${label}: 无横向溢出`,
+      overflow.doc <= overflow.viewport + 1,
+      JSON.stringify(overflow),
+    );
+    await shotPage(page, `store-cancel-${width}-${theme}.png`);
     check(`${label}: 没有 console / page 错误`, errors.length === 0, errors.join("\n"));
   } finally {
     await context.close();
@@ -1376,10 +1528,11 @@ async function runStoreEnglish() {
       };
       const mainText = await page.locator("main").innerText();
       check(
-        `${label}: 英文文案齐全（Store / Buy / Pending / Current package）`,
+        `${label}: 英文文案齐全（Store / Buy / Pending / Cancel order / Current package）`,
         mainText.includes("Store") &&
           mainText.includes("Buy") &&
           mainText.includes("Pending") &&
+          mainText.includes("Cancel order") &&
           mainText.includes("Current package") &&
           mainText.includes("My orders"),
         mainText.replace(/\s+/g, " ").slice(0, 400),
@@ -1619,6 +1772,9 @@ try {
     for (const width of [1440, 390]) {
       await runStoreViewport({ width, height: width === 1440 ? 1000 : 844, theme });
     }
+  }
+  for (const width of [1440, 390]) {
+    await runStoreCancel({ width, theme: "dark" });
   }
   await runStoreState({
     width: 1440,

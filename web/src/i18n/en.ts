@@ -1993,7 +1993,7 @@ const en = {
     },
     resetPassword: {
       title: "Reset password",
-      desc: "Set a new password for “{username}”. Existing sessions are not signed out immediately.",
+      desc: "Set a new password for “{username}”. All sessions for this user are revoked immediately.",
       password: "New password",
       passwordHint: "At least 8 characters",
       submit: "Reset password",
@@ -3526,7 +3526,7 @@ const en = {
     backServers: "Servers",
     unknownServer: "Unknown server",
     subtitle:
-      "Saved nodes do not take effect immediately; click Apply config to deliver them to the Agent.",
+      "Enable and disable apply immediately; other changes take effect after Apply config.",
     add: "Add node",
     apply: "Apply config",
     applying: "Delivering…",
@@ -4574,6 +4574,13 @@ const en = {
           "Ask {contact} to confirm the payment; the package is activated after the administrator confirms.",
         loadFailed: "Orders failed to load",
         loadError: "Could not load orders. Check your network and try again.",
+        cancel: "Cancel order",
+        cancelTitle: "Cancel this order?",
+        cancelDesc:
+          "The order cannot be restored; you can place a new order for this package.",
+        cancelConfirm: "Confirm cancellation",
+        cancelSuccess: "Order cancelled",
+        cancelError: "Could not cancel the order. Try again.",
       },
     },
     shortCode: "Short code",

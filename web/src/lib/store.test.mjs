@@ -7,6 +7,7 @@ import {
   ORDER_STATUSES,
   REDEEM_CODE_COUNT_MAX,
   REDEEM_CODE_COUNT_MIN,
+  canCancelOrder,
   centsToPriceYuanInput,
   daysRemaining,
   formatPriceCents,
@@ -205,6 +206,14 @@ test("order status actions are exactly the two valid transitions", () => {
   ]);
   assert.equal(isOrderStatus("paid"), true);
   assert.equal(isOrderStatus("refunded"), false);
+});
+
+test("only pending orders are cancellable from the member store", () => {
+  assert.equal(canCancelOrder("pending"), true);
+  // 已支付 / 已开通 / 已取消 / 未知状态都不显示取消入口。
+  for (const status of ["paid", "fulfilled", "cancelled", "refunded", ""]) {
+    assert.equal(canCancelOrder(status), false, status);
+  }
 });
 
 test("order status labels are bilingual and fall back to raw values", () => {

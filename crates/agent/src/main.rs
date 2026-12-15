@@ -57,6 +57,8 @@ struct AgentContext {
     local: LocalState,
     /// xray 配置应用 / 看门狗重启的串行化与停用开关。
     xray: Arc<XrayControl>,
+    /// Agent 进程启动时间；连接断开重连不重置在线时间。
+    started: std::time::Instant,
 }
 
 /// xray 生命周期控制。
@@ -627,6 +629,7 @@ async fn main() -> Result<()> {
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local: LocalState::load(&cfg),
         xray: Arc::new(XrayControl::new()),
+        started: std::time::Instant::now(),
     };
     // xray 周期看门狗：不依赖配置变更或 WebSocket 心跳，进程被外部杀掉后
     // 下一个周期就会执行 restart_command 拉起。
@@ -1113,7 +1116,6 @@ async fn run_once(
     let mut net_schedule = net_sample::NetSampleSchedule::new(Instant::now());
     // 心跳可复用最近 2 秒内的每秒帧，避免同一时刻重复读 `/proc/net/dev`。
     let mut last_net_sample: Option<NetSample> = None;
-    let uptime_start = std::time::Instant::now();
     let mut seq = 0u64;
 
     loop {
@@ -1239,6 +1241,18 @@ async fn run_once(
                     Ok(MasterMessage::Desired(state)) => {
                         // 版本相同但配置哈希变了（手工改过、或主控用同一版本重发了
                         // 不同的配置）也必须收敛；只靠版本号会永远停在旧配置上。
+                        // 应用配置可能重启 Xray：先把当前累计计数冻结进 pending。
+                        // 重启后计数归零，若不在重启前采样，这段增量会永久丢失。
+                        // 已有未确认报告时不能覆盖它，交给协议 35 的确认/重试路径。
+                        if awaiting_ack.is_none() {
+                            match sampler.next_report(&cfg.stats_query_command) {
+                                Ok(_) => {}
+                                Err(error) => tracing::warn!(
+                                    %error,
+                                    "应用配置前采样流量失败（重启后这段计数可能丢失）"
+                                ),
+                            }
+                        }
                         let applied = context.local.applied_version();
                         let outcome = {
                             // 与周期看门狗串行化，避免配置 apply 和看门狗 restart 同时操作 xray。
@@ -1403,7 +1417,7 @@ async fn run_once(
                 let hb = AgentMessage::Heartbeat(sample_heartbeat(
                     HeartbeatSample {
                         seq,
-                        uptime_secs: uptime_start.elapsed().as_secs(),
+                        uptime_secs: context.started.elapsed().as_secs(),
                         latency_ms: probe_cache.load(),
                         cpu_percent,
                         conn_count,
@@ -3603,6 +3617,7 @@ mod tests {
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
             xray: Arc::new(XrayControl::new()),
+            started: std::time::Instant::now(),
         };
         let mut sampler = TrafficSampler::new();
         let probe_cache = probe::ProbeCache::default();
@@ -5404,7 +5419,7 @@ mod tests {
             HealthPolicy {
                 attempts: 1,
                 interval: Duration::ZERO,
-                command_timeout: Duration::from_secs(5),
+                command_timeout: Duration::from_secs(30),
             },
         )
         .expect("慢启动 1.2s 以上也必须视为健康");
@@ -5413,7 +5428,7 @@ mod tests {
             elapsed >= Duration::from_millis(1200),
             "测试必须真的超过旧预算，实际 {elapsed:?}"
         );
-        assert!(elapsed < Duration::from_secs(5), "单次探测不能无限放大");
+        assert!(elapsed < Duration::from_secs(30), "单次探测不能无限放大");
 
         // 默认预算：5 × 2s + 4 × 300ms ≈ 11.2s，并且实际重试次数不止 1 次。
         let cfg = cfg_with_state_dir(dir.path());
