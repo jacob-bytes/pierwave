@@ -34,12 +34,13 @@ fn install_command(base: &str, token: &str) -> String {
         return install_https_required_notice(base);
     }
     // 不能再用 `curl ... | sudo bash`：curl 失败（400/连不上）时 bash 收到空输入
-    // 仍然退出 0，安装脚本的失败被吞掉。先落盘再执行，`&&` 保证 curl 失败时
-    // 不执行任何东西且整条命令非 0；下载脚本里带 token，执行后立即删除。
-    // 保留以 `curl --proto` 开头，面板据此判断这是可执行的安装命令。
-    let script = "/tmp/pierwave-agent-install.$$.sh";
+    // 仍然退出 0，安装脚本的失败被吞掉。先下载到 `mktemp` 创建的 0600 文件再
+    // 执行，`&&` 保证 curl 失败时不执行任何东西且整条命令非 0；`trap` 覆盖正常
+    // 退出与 Ctrl-C / 断线（HUP），不留带 token 的脚本。子 shell 避免把 trap /
+    // umask 留在用户的交互 shell 里；面板按 `(umask 077; TMP=$(mktemp)` 前缀
+    // 识别这是可执行的安装命令（见 `web/src/lib/publicBase.ts`）。
     format!(
-        "curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} -o {script} && sudo bash {script}; _pw_rc=$?; rm -f {script}; (exit \"$_pw_rc\")",
+        "(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f \"$TMP\"' 0 1 2 3 15; curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} -o \"$TMP\" && sudo bash \"$TMP\")",
         public_url::curl_proto_flags(base),
         base.trim_end_matches('/'),
     )
@@ -59,13 +60,11 @@ fn install_https_required_notice(base: &str) -> String {
 
 /// 升级 / 卸载命令从 Agent 本机的 config.toml 读取 token 与 master_url，
 /// 面板不需要保存或再次展示明文 token。脚本本身也会优先使用本机配置。
-const AGENT_LOCAL_COMMAND_PREFIX: &str = r#"TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; TMP=$(mktemp); curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" "#;
+const AGENT_LOCAL_COMMAND_PREFIX: &str = r#"TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; (umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" "#;
 
 /// 静态 Agent 命令：升级 / 卸载读取本机配置里的 token 与 master_url。
 fn local_agent_command(subcommand: &str) -> String {
-    format!(
-        "{AGENT_LOCAL_COMMAND_PREFIX}{subcommand}; _pw_rc=$?; rm -f \"$TMP\"; (exit \"$_pw_rc\")"
-    )
+    format!("{AGENT_LOCAL_COMMAND_PREFIX}{subcommand})")
 }
 
 /// 不依赖 token 的常驻命令；`install` 只有创建 / 重置响应里才有值。
@@ -2770,9 +2769,8 @@ mod tests {
 
     /// 面板给出的安装命令：先下载再执行，curl 失败时不得继续执行且整条命令非 0。
     fn expected_install_command(flags: &str, base: &str, token: &str) -> String {
-        let script = "/tmp/pierwave-agent-install.$$.sh";
         format!(
-            "curl {flags} -fsSL {base}/api/agent/install.sh?token={token} -o {script} && sudo bash {script}; _pw_rc=$?; rm -f {script}; (exit \"$_pw_rc\")"
+            "(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f \"$TMP\"' 0 1 2 3 15; curl {flags} -fsSL {base}/api/agent/install.sh?token={token} -o \"$TMP\" && sudo bash \"$TMP\")"
         )
     }
 
@@ -2783,7 +2781,12 @@ mod tests {
             assert!(
                 command.contains("/etc/pierwave-agent/config.toml")
                     && command.contains("master_url")
-                    && command.contains("curl"),
+                    && command.contains("curl")
+                    && command.contains("mktemp")
+                    && command.contains("umask 077")
+                    && command.contains("trap")
+                    && !command.contains("$$")
+                    && !command.contains("/tmp/pierwave-agent-install"),
                 "{command}"
             );
             let output = std::process::Command::new("sh")
@@ -2857,6 +2860,180 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 安装命令必须使用不可预测的 0600 临时文件；成功、curl 失败和脚本失败都要
+    /// 清理，并把失败退出码原样传回。
+    #[cfg(unix)]
+    #[test]
+    fn install_command_uses_private_temp_files_and_propagates_exit_codes() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("pierwave-install-temp-{}", uuid::Uuid::new_v4()));
+        let bin = dir.join("bin");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        let path_log = dir.join("curl-path.log");
+        let mode_log = dir.join("curl-mode.log");
+        let sudo_log = dir.join("sudo.log");
+
+        let curl = bin.join("curl");
+        std::fs::write(
+            &curl,
+            r#"#!/bin/sh
+out=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf '%s\n' "$out" >> "$PW_PATH_LOG"
+if [ -n "$out" ]; then
+  ls -ld "$out" >> "$PW_MODE_LOG" 2>&1 || true
+fi
+if [ "${PW_CURL_EXIT:-0}" -ne 0 ]; then
+  exit "${PW_CURL_EXIT}"
+fi
+printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let sudo = bin.join("sudo");
+        std::fs::write(
+            &sudo,
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "$PW_SUDO_LOG"
+exit "${PW_SUDO_EXIT:-0}"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&sudo, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let command = install_command("https://panel.example.com", "tok");
+        assert!(
+            command.contains("mktemp")
+                && command.contains("umask 077")
+                && command.contains("trap")
+                && !command.contains("$$")
+                && !command.contains("/tmp/pierwave-agent-install"),
+            "安装命令必须使用随机临时文件并在信号 / 退出时清理：{command}"
+        );
+
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let run = |curl_exit: &str, sudo_exit: &str| {
+            for log in [&path_log, &mode_log, &sudo_log] {
+                let _ = std::fs::write(log, "");
+            }
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&command)
+                .env("PATH", &path)
+                .env("TMPDIR", &work)
+                .env("PW_PATH_LOG", &path_log)
+                .env("PW_MODE_LOG", &mode_log)
+                .env("PW_SUDO_LOG", &sudo_log)
+                .env("PW_CURL_EXIT", curl_exit)
+                .env("PW_SUDO_EXIT", sudo_exit)
+                .output()
+                .unwrap()
+        };
+        let read = |log: &std::path::Path| std::fs::read_to_string(log).unwrap_or_default();
+        let temp_paths = || -> Vec<String> {
+            read(&path_log)
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+
+        // 成功路径：0600、执行后清理，且临时文件名不可预测。
+        let first = run("0", "0");
+        assert!(
+            first.status.success(),
+            "安装命令在成功时应退出 0：{:?}\nstderr: {}",
+            first.status,
+            String::from_utf8_lossy(&first.stderr)
+        );
+        let first_paths = temp_paths();
+        assert_eq!(first_paths.len(), 1, "{first_paths:?}");
+        let first_path = &first_paths[0];
+        assert!(
+            !first_path.contains("pierwave-agent-install"),
+            "不能使用可预测的固定文件名：{first_path}"
+        );
+        let modes = read(&mode_log);
+        assert!(
+            modes.lines().any(|line| line.starts_with("-rw-------")),
+            "下载脚本必须是 0600：{modes}"
+        );
+        assert!(
+            !std::path::Path::new(first_path).exists(),
+            "成功执行后临时脚本必须清理：{first_path}"
+        );
+        assert!(
+            read(&sudo_log).contains(&format!("bash {first_path}")),
+            "下载完成后应执行 sudo bash: {}",
+            read(&sudo_log)
+        );
+
+        let second = run("0", "0");
+        assert!(second.status.success(), "{:?}", second.status);
+        let second_paths = temp_paths();
+        assert_eq!(second_paths.len(), 1, "{second_paths:?}");
+        assert_ne!(
+            first_path, &second_paths[0],
+            "两次 mktemp 文件名应不同（不可预测）"
+        );
+        assert!(
+            !std::path::Path::new(&second_paths[0]).exists(),
+            "第二次执行后临时脚本也必须清理：{}",
+            second_paths[0]
+        );
+
+        // curl 失败：保留原始退出码，绝不执行 sudo，并清理 mktemp 创建的空文件。
+        let failed = run("22", "0");
+        assert_eq!(failed.status.code(), Some(22), "{:?}", failed.status);
+        assert!(
+            read(&sudo_log).is_empty(),
+            "curl 失败时不能执行安装脚本：{}",
+            read(&sudo_log)
+        );
+        let failed_paths = temp_paths();
+        assert_eq!(failed_paths.len(), 1, "{failed_paths:?}");
+        assert!(
+            !std::path::Path::new(&failed_paths[0]).exists(),
+            "curl 失败后临时文件必须清理：{}",
+            failed_paths[0]
+        );
+
+        // 安装脚本失败：退出码原样传回，并清理临时脚本。
+        let script_failed = run("0", "7");
+        assert_eq!(
+            script_failed.status.code(),
+            Some(7),
+            "{:?}",
+            script_failed.status
+        );
+        assert!(!read(&sudo_log).is_empty());
+        let script_failed_paths = temp_paths();
+        assert_eq!(script_failed_paths.len(), 1, "{script_failed_paths:?}");
+        assert!(
+            !std::path::Path::new(&script_failed_paths[0]).exists(),
+            "安装脚本失败后临时文件必须清理：{}",
+            script_failed_paths[0]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 升级 / 卸载命令同样不能用管道吞掉 curl 失败。
     #[cfg(unix)]
     #[test]
@@ -2866,9 +3043,26 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("pierwave-local-command-{}", uuid::Uuid::new_v4()));
         let bin = dir.join("bin");
+        let work = dir.join("work");
         std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        let curl_log = dir.join("curl.log");
         let curl = bin.join("curl");
-        std::fs::write(&curl, "#!/bin/sh\nexit 22\n").unwrap();
+        std::fs::write(
+            &curl,
+            r#"#!/bin/sh
+out=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf '%s\n' "$out" >> "$PW_LOCAL_PATH_LOG"
+exit 22
+"#,
+        )
+        .unwrap();
         std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = format!(
             "{}:{}",
@@ -2877,18 +3071,35 @@ mod tests {
         );
 
         for subcommand in ["upgrade", "uninstall"] {
+            let _ = std::fs::write(&curl_log, "");
             let command = local_agent_command(subcommand);
             let output = std::process::Command::new("sh")
                 .arg("-c")
                 .arg(&command)
                 .env("PATH", &path)
+                .env("TMPDIR", &work)
+                .env("PW_LOCAL_PATH_LOG", &curl_log)
                 .output()
                 .unwrap();
             assert!(
-                !output.status.success(),
-                "{subcommand} 在 curl 失败时必须非 0，实际 {:?}\nstderr: {}",
+                output.status.code() == Some(22),
+                "{subcommand} 在 curl 失败时必须原样传回退出码 22，实际 {:?}\nstderr: {}",
                 output.status,
                 String::from_utf8_lossy(&output.stderr)
+            );
+            let temp_path = std::fs::read_to_string(&curl_log).unwrap_or_default();
+            let temp_path = temp_path.trim();
+            assert!(
+                !temp_path.is_empty() && !temp_path.contains("pierwave-agent-install"),
+                "{subcommand} 必须用 mktemp 生成的临时路径下载脚本：{temp_path:?}"
+            );
+            assert!(
+                !std::path::Path::new(temp_path).exists(),
+                "{subcommand} 在 curl 失败后必须清理临时文件：{temp_path}"
+            );
+            assert!(
+                std::fs::read_dir(&work).unwrap().next().is_none(),
+                "{subcommand} 在 curl 失败后必须清理临时文件"
             );
         }
 
@@ -2923,13 +3134,11 @@ mod tests {
         let upgrade = commands["upgrade"].as_str().unwrap();
         let uninstall = commands["uninstall"].as_str().unwrap();
         assert!(
-            upgrade.contains("/api/agent/install.sh")
-                && upgrade.ends_with(r#"upgrade; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")"#),
+            upgrade.contains("/api/agent/install.sh") && upgrade.ends_with("upgrade)"),
             "{upgrade}"
         );
         assert!(
-            uninstall.contains("/api/agent/install.sh")
-                && uninstall.ends_with(r#"uninstall; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")"#),
+            uninstall.contains("/api/agent/install.sh") && uninstall.ends_with("uninstall)"),
             "{uninstall}"
         );
         assert!(

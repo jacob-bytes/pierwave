@@ -123,9 +123,17 @@ export function agentInstallCommandAvailable(base: string): boolean {
  *
  * 非回环明文地址时后端会把「无法生成安装命令…」的中英提示塞进同一字段；
  * 前端必须按提示展示，不能把它放进 `<pre>` 当作命令复制。
+ *
+ * 当前后端生成的命令以 `(umask 077; TMP=$(mktemp) || exit 1; …` 开头（下载到
+ * 0600 临时文件后执行并清理）；旧版本仍以 `curl --proto` 开头，两者都算可执行
+ * 命令，只有中英提示不是。
  */
 export function isRunnableInstallCommand(command: string): boolean {
-  return /^curl\s+--proto\s+/.test(command.trim());
+  const trimmed = command.trim();
+  return (
+    /^curl\s+--proto\s+/.test(trimmed) ||
+    /^\(\s*umask\s+077;\s*TMP=\$\(mktemp\)\s*\|\|\s*exit\s+1;/.test(trimmed)
+  );
 }
 
 /**

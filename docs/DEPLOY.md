@@ -437,11 +437,13 @@ only one request rebuilds it (single-flight); waiters share that result and get
 面板「服务器 → 添加」生成 token 后会给出一条命令，形如：
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… -o "$TMP" && sudo bash "$TMP")
 ```
 
 先下载再执行：`curl` 返回 400 / 连接失败时整条命令非 0，且不会把空输入交给
-`bash`（旧写法 `curl … | sudo bash` 会以 0 退出，安装失败被吞掉）。
+`bash`（旧写法 `curl … | sudo bash` 会以 0 退出，安装失败被吞掉）。命令用 `mktemp`
+创建权限 0600 的临时文件，正常退出、Ctrl-C 或断线（HUP）时由 `trap` 清理，带 token
+的脚本不会落在可预测路径上。
 
 脚本会按 `uname -m` 选架构、从安装专用端点
 `/api/agent/install/<target>` 下载二进制、写 `/etc/pierwave-agent/config.toml`（0600）、
@@ -533,9 +535,11 @@ cp target/x86_64-unknown-linux-musl/release/pierwave-agent \
 ```
 
 > **English.** The panel command now uses
-> `curl --proto '=https' --tlsv1.2 -fsSL … -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh`.
+> `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL … -o "$TMP" && sudo bash "$TMP")`.
 > The script is downloaded before it is executed so a curl failure (HTTP 400 / connection
 > failure) makes the whole command exit non-zero instead of feeding an empty script to `bash`.
+> The file is created by `mktemp` with mode 0600 and removed by the `trap` on normal exit,
+> Ctrl-C or a dropped connection (HUP), so the token never stays at a predictable path.
 > The generated script downloads
 > from the install-only endpoint `/api/agent/install/<target>`. Before returning any
 > bytes, the master reads `SHA256SUMS-<target>` and its `.sig` from
@@ -636,10 +640,11 @@ Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根�
 明文 token，也不依赖当前面板 base：
 
 ```sh
-TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; TMP=$(mktemp); curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" upgrade; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")
+TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; (umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" upgrade)
 ```
 
-`uninstall` 使用同一条命令、最后一个参数换成 `uninstall`。生成脚本自身也接受
+`uninstall` 使用同一条命令、把最后的 `upgrade` 换成 `uninstall`。两者同样用 `mktemp`
+创建 0600 临时文件并由 `trap` 在退出 / Ctrl-C / 断线时清理。生成脚本自身也接受
 `install|upgrade|uninstall`，升级/卸载优先使用本机配置；配置缺失会明确报错。`stop` / `restart`
 操作 Agent 的 systemd 单元。`scripts/install.sh`（主控自身的安装器）与 Agent 脚本的子命令名一致。
 

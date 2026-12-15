@@ -176,7 +176,7 @@ for (const theme of THEMES) {
     );
     assert(
       (await upgradeNote.textContent()).includes(
-        "curl -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh | sudo bash -s -- upgrade",
+        `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh -o "$TMP" && sudo bash "$TMP" upgrade)`,
       ),
       `upgrade hint shows the confirmed command (${theme}/${width})`,
     );

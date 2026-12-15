@@ -51,6 +51,15 @@ pub const TABLE: &str = "pierwave";
 /// 计数器一起清掉，两者互不覆盖。
 pub const REALM_TABLE: &str = "pierwave_realm";
 
+/// realm 计数表的 generation 前缀：新表名是
+/// `pierwave_realm_g<16位规则哈希>_<随机后缀>`。
+///
+/// 规则集合（含 rule id 标签）的哈希在表名里，重建时再拼上随机后缀换一张
+/// 全新表，并在同一批 nft 事务里删掉旧表：既不需要 `table_exists` 预判再
+/// 决定是否 `delete`（误判会把规则重复追加到旧表，计数翻倍），也不会在
+/// 重建窗口里丢掉旧计数（旧计数由 realm.rs 在删表前读取并按 rule id 结转）。
+pub(crate) const REALM_TABLE_PREFIX: &str = "pierwave_realm_g";
+
 /// 状态脚本文件名，落在 Agent 的 state_dir 下，便于排障时直接看生成内容。
 pub const SCRIPT_FILE_NAME: &str = "nftables.nft";
 
@@ -165,12 +174,28 @@ pub struct NftablesCleanup {
 }
 
 impl NftablesCleanup {
-    /// 同步删除两张自有表；表不存在、nft 不存在都只记日志。
+    /// 同步删除自有表（nftables 引擎表、realm 的 legacy 表与所有 generation
+    /// 计数表）；表不存在、nft 不存在也都按正常收尾处理。
     pub fn cleanup(&self) {
-        for table in [TABLE, REALM_TABLE] {
+        let mut tables = vec![TABLE.to_string(), REALM_TABLE.to_string()];
+        // generation 表名带规则集合哈希，只能从内核列出；list 失败时仍会
+        // 尝试删两张固定表，不能因为列不出表就放弃收尾。
+        if let Some(output) = run_nft_stdout_sync(&self.bin, &["list", "tables"]) {
+            for line in output.lines() {
+                let Some(name) = line.trim().strip_prefix("table inet ") else {
+                    continue;
+                };
+                let name = name.trim();
+                if name.starts_with(REALM_TABLE_PREFIX) && !tables.iter().any(|table| table == name)
+                {
+                    tables.push(name.to_string());
+                }
+            }
+        }
+        for table in tables {
             let mut command = std::process::Command::new(&self.bin);
             command
-                .args(["delete", "table", "inet", table])
+                .args(["delete", "table", "inet", &table])
                 .stdin(Stdio::null());
             let _ = spawn_with_retry(command).and_then(|child| child.wait_with_output());
         }
@@ -996,6 +1021,22 @@ fn retry_spawn<T>(
 /// 与 apply 走异步版本，不能在 Agent 主循环里阻塞 50ms。
 fn spawn_with_retry(mut command: std::process::Command) -> io::Result<std::process::Child> {
     retry_spawn(|| command.spawn(), || std::thread::sleep(SPAWN_RETRY_DELAY))
+}
+
+/// 同步执行 nft 并取 stdout（只用于退出清理时列出 generation 表名）。
+fn run_nft_stdout_sync(bin: &Path, args: &[&str]) -> Option<String> {
+    let mut command = std::process::Command::new(bin);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let child = spawn_with_retry(command).ok()?;
+    let output = child.wait_with_output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// 异步命令的 spawn：与 [`spawn_with_retry`] 同样的判定与退避。

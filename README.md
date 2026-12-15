@@ -153,8 +153,12 @@ Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); 
 Create a server in the panel, copy the one-time command and run it on the target host:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://<master>/api/agent/install.sh?token=<token> -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://<master>/api/agent/install.sh?token=<token> -o "$TMP" && sudo bash "$TMP")
 ```
+
+The command downloads the script into a `mktemp` file (0600) and removes it on exit, Ctrl-C or a
+dropped connection (HUP). A failed download exits non-zero and never runs an empty script, and the
+token never sits at a predictable path.
 
 The installer picks the architecture, downloads the agent, writes `/etc/pierwave-agent/config.toml` (0600),
 installs a systemd unit and starts it. The generated script also accepts `install` / `upgrade` / `uninstall`;

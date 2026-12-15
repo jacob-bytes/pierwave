@@ -61,7 +61,7 @@ struct AgentContext {
     /// xray 配置应用 / 看门狗重启的串行化与停用开关。
     xray: Arc<XrayControl>,
     /// 自升级计划的退避重试状态；跨重连保留，避免同一版本反复下载。
-    upgrade: UpgradeControl,
+    upgrade: Arc<UpgradeControl>,
     /// Agent 进程启动时间；连接断开重连不重置在线时间。
     started: std::time::Instant,
 }
@@ -396,10 +396,9 @@ impl LocalState {
     }
 }
 
-/// 一次收敛的结果；`upgraded` 表示新二进制已替换、需要当前进程退场。
+/// 一次收敛的结果。
 struct ApplyOutcome {
     result: ApplyResult,
-    upgraded: bool,
 }
 
 /// 升级执行器：生产走真实下载/替换，测试可注入假实现而不碰网络与磁盘。
@@ -419,22 +418,58 @@ impl UpgradeExecutor for RealUpgradeExecutor {
 
 /// 自升级的退避状态与串行化锁。
 ///
-/// 期望态路径（配置应用成功或失败后）与退避定时器都会调用升级；`attempt_lock`
-/// 保证同一时刻只有一次下载/替换，`UpgradeRetry` 保证失败后按 30s/5min 重试、
-/// 成功或目标版本变化后不再重复。
+/// 期望态路径只登记目标版本并唤醒后台任务；下载 / 校验 / 替换全部在
+/// [`run_upgrade_worker`] 里执行。主循环不再等待任何一次升级尝试，所以慢下载
+/// 不会阻塞心跳、流量上报与其它主控消息。`attempt_lock` 保证同一时刻只有一次
+/// 下载/替换，`UpgradeRetry` 保证失败后按 30s/5min 重试、成功或目标版本变化后
+/// 不再重复。
 struct UpgradeControl {
     plan: Mutex<Option<AgentUpgradePlan>>,
     retry: Mutex<upgrade::UpgradeRetry>,
     attempt_lock: tokio::sync::Mutex<()>,
+    /// 唤醒后台任务重新计算「当前计划 + 退避窗口」。
+    wake: tokio::sync::Notify,
+    /// 撤销 / 停服 / 退出后置 true：后台任务不再发起新尝试，并取消正在等待
+    /// 下载的尝试（此时尚未落盘）。
+    stopped: AtomicBool,
+    /// 只由 [`UpgradeControl::stop`] 触发，和 `wake` 分开，避免新期望态误唤醒
+    /// 等待停止的 select。
+    stop_notify: tokio::sync::Notify,
+    /// 升级成功通知：后台任务写入新版本号，主循环据此走原有退出流程。
+    done: tokio::sync::watch::Sender<Option<String>>,
 }
 
 impl UpgradeControl {
     fn new() -> Self {
+        let (done, _) = tokio::sync::watch::channel(None);
         Self {
             plan: Mutex::new(None),
             retry: Mutex::new(upgrade::UpgradeRetry::new()),
             attempt_lock: tokio::sync::Mutex::new(()),
+            wake: tokio::sync::Notify::new(),
+            stopped: AtomicBool::new(false),
+            stop_notify: tokio::sync::Notify::new(),
+            done,
         }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// 撤销 / 停服 / 退出：不再开始新升级，并唤醒/取消正在等待下载的尝试。
+    fn stop(&self) {
+        if !self.stopped.swap(true, Ordering::SeqCst) {
+            self.stop_notify.notify_one();
+        }
+    }
+
+    async fn wait_for_stop(&self) {
+        if self.is_stopped() {
+            return;
+        }
+        // stop() 在检查与等待之间触发时，Notify 会保存 permit，不会丢失。
+        self.stop_notify.notified().await;
     }
 
     /// 记录最新期望态里的升级计划。
@@ -450,15 +485,20 @@ impl UpgradeControl {
             .retry
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let previous_version = stored.as_ref().map(|plan| plan.version.clone());
         match plan {
             Some(plan) if upgrade::should_upgrade(&plan.version, AGENT_VERSION) => {
-                if stored
-                    .as_ref()
-                    .is_none_or(|old| old.version != plan.version)
-                {
+                let target_changed = previous_version.as_deref() != Some(plan.version.as_str());
+                if target_changed {
                     retry.reset();
                 }
                 *stored = Some(plan.clone());
+                drop(stored);
+                drop(retry);
+                if target_changed {
+                    // 只唤醒后台任务，不在这里发起下载。
+                    self.wake.notify_one();
+                }
             }
             _ => {
                 *stored = None;
@@ -467,8 +507,50 @@ impl UpgradeControl {
         }
     }
 
-    /// 下一次退避重试的时间；没有待重试计划时返回 `None`。
-    fn next_retry_deadline(&self) -> Option<Instant> {
+    fn next_step(&self) -> UpgradeStep {
+        let stored = self
+            .plan
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(plan) = stored.as_ref() else {
+            return UpgradeStep::Idle;
+        };
+        let mut retry = self
+            .retry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if retry.is_succeeded(&plan.version) {
+            return UpgradeStep::Idle;
+        }
+        let now = Instant::now();
+        if retry.is_due(&plan.version, now) {
+            UpgradeStep::Due(plan.clone())
+        } else {
+            UpgradeStep::Wait(retry.next_attempt_at().unwrap_or(now))
+        }
+    }
+
+    /// 拿到 attempt_lock 后重新确认：计划未变、未成功、退避已到期。
+    fn is_due_target(&self, version: &str) -> bool {
+        let stored = self
+            .plan
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if stored.as_ref().is_none_or(|plan| plan.version != version) {
+            return false;
+        }
+        let retry = self
+            .retry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        !retry.is_succeeded(version)
+            && retry
+                .next_attempt_at()
+                .is_none_or(|at| Instant::now() >= at)
+    }
+
+    #[cfg(test)]
+    fn pending_retry_deadline(&self) -> Option<Instant> {
         let stored = self
             .plan
             .lock()
@@ -481,121 +563,176 @@ impl UpgradeControl {
         if retry.is_succeeded(&plan.version) {
             return None;
         }
-        Some(retry.next_attempt_at().unwrap_or_else(Instant::now))
+        retry.next_attempt_at()
     }
-}
 
-/// 一次升级尝试的结果；`Idle`/`Waiting` 表示本轮没有发起下载。
-enum UpgradeAttempt {
-    Idle,
-    Waiting,
-    Noop,
-    Upgraded { version: String },
-    Failed { error: anyhow::Error },
-}
-
-/// 按退避策略发起一次升级尝试（严格串行，不并发下载）。
-async fn attempt_scheduled_upgrade<U: UpgradeExecutor>(
-    control: &UpgradeControl,
-    cfg: &Config,
-    executor: &U,
-) -> UpgradeAttempt {
-    let _guard = control.attempt_lock.lock().await;
-    let plan = {
-        let stored = control
-            .plan
+    #[cfg(test)]
+    fn is_target_succeeded(&self, version: &str) -> bool {
+        self.retry
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Some(plan) = stored.clone() else {
-            return UpgradeAttempt::Idle;
-        };
-        let mut retry = control
-            .retry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !retry.is_due(&plan.version, Instant::now()) {
-            tracing::trace!(
-                target = %plan.version,
-                "agent upgrade retry is waiting for its backoff window"
-            );
-            return UpgradeAttempt::Waiting;
-        }
-        plan
-    };
-
-    let result = executor.attempt(&plan, cfg).await;
-    let mut retry = control
-        .retry
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    match result {
-        Ok(upgrade::UpgradeOutcome::Upgraded { version }) => {
-            retry.on_success(&plan.version);
-            UpgradeAttempt::Upgraded { version }
-        }
-        Ok(upgrade::UpgradeOutcome::Noop) => {
-            retry.on_success(&plan.version);
-            UpgradeAttempt::Noop
-        }
-        Err(error) => {
-            let next = retry.on_failure(&plan.version, Instant::now());
-            let retry_after_secs = next.saturating_duration_since(Instant::now()).as_secs();
-            tracing::error!(
-                version = %plan.version,
-                error = %error,
-                retry_after_secs,
-                "agent upgrade failed; will retry in the background"
-            );
-            UpgradeAttempt::Failed { error }
-        }
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_succeeded(version)
     }
-}
 
-/// 配置收敛结束后统一决定要不要升级。
-///
-/// 配置成功和失败都尝试：旧 Agent 可能因为不认识新配置而永远失败，不升级
-/// 就解不开死结。升级失败时**保留原始 apply 错误**（配置问题的信息不丢），
-/// 升级成功则返回升级结果（`upgraded = true`，调用方会退出进程让新版本接管）。
-async fn apply_and_upgrade<U: UpgradeExecutor>(
-    state: &DesiredState,
-    cfg: &Config,
-    control: &UpgradeControl,
-    outcome: ApplyOutcome,
-    executor: &U,
-) -> ApplyOutcome {
-    control.observe_desired(state.agent_upgrade.as_ref());
-    if state.agent_upgrade.is_none() {
-        return outcome;
+    fn subscribe_upgraded(&self) -> tokio::sync::watch::Receiver<Option<String>> {
+        self.done.subscribe()
     }
-    match attempt_scheduled_upgrade(control, cfg, executor).await {
-        UpgradeAttempt::Upgraded { version } => {
-            tracing::info!(%version, "agent upgrade applied");
-            ApplyOutcome {
-                result: ApplyResult {
-                    version: state.version,
-                    ok: true,
-                    error: None,
-                },
-                upgraded: true,
-            }
-        }
-        UpgradeAttempt::Failed { error } => {
-            if outcome.result.ok {
-                ApplyOutcome {
-                    result: ApplyResult {
-                        version: state.version,
-                        ok: false,
-                        error: Some(format!("Agent 升级失败: {error:#}")),
-                    },
-                    upgraded: false,
+
+    fn upgraded_version(&self) -> Option<String> {
+        self.done.borrow().clone()
+    }
+
+    /// 记录一次尝试结果；返回 true 表示升级成功、后台任务可以结束。
+    fn finish_attempt(
+        &self,
+        plan: &AgentUpgradePlan,
+        result: Result<upgrade::UpgradeOutcome>,
+    ) -> bool {
+        match result {
+            Ok(upgrade::UpgradeOutcome::Upgraded { version }) => {
+                {
+                    let stored = self
+                        .plan
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if stored
+                        .as_ref()
+                        .is_some_and(|current| current.version == plan.version)
+                    {
+                        self.retry
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .on_success(&plan.version);
+                    }
                 }
-            } else {
-                // 升级失败时返回原 apply 错误：配置本身的问题不能被覆盖。
-                outcome
+                // 即使目标已在下载期间被替换，二进制也已经被这次尝试换掉了，
+                // 主循环必须按升级成功退场。
+                self.done.send_replace(Some(version.clone()));
+                tracing::info!(%version, "agent upgrade applied; main loop will exit");
+                true
+            }
+            Ok(upgrade::UpgradeOutcome::Noop) => {
+                let stored = self
+                    .plan
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if stored
+                    .as_ref()
+                    .is_some_and(|current| current.version == plan.version)
+                {
+                    self.retry
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .on_success(&plan.version);
+                }
+                false
+            }
+            Err(error) => {
+                let stored = self
+                    .plan
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if stored
+                    .as_ref()
+                    .is_some_and(|current| current.version == plan.version)
+                {
+                    let next = self
+                        .retry
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .on_failure(&plan.version, Instant::now());
+                    let retry_after_secs = next.saturating_duration_since(Instant::now()).as_secs();
+                    tracing::error!(
+                        version = %plan.version,
+                        error = %error,
+                        retry_after_secs,
+                        "agent upgrade failed; will retry in the background"
+                    );
+                } else {
+                    tracing::debug!(
+                        version = %plan.version,
+                        error = %error,
+                        "agent upgrade failed for a superseded target"
+                    );
+                }
+                false
             }
         }
-        UpgradeAttempt::Idle | UpgradeAttempt::Waiting | UpgradeAttempt::Noop => outcome,
     }
+}
+
+/// 后台升级任务看到的下一步动作。
+enum UpgradeStep {
+    /// 没有待升级计划，或该目标已成功：等下一次期望态唤醒。
+    Idle,
+    /// 计划存在但还在退避窗口内：睡到该时间（或被新计划/停止唤醒）。
+    Wait(Instant),
+    /// 退避已到期，可以发起一次尝试。
+    Due(AgentUpgradePlan),
+}
+
+/// 升级后台任务：串行执行下载 / 校验 / 替换，失败按退避重试。
+///
+/// 成功时把版本号写进 `control` 的通知，主循环收到后补发流量、清理 qdisc 并
+/// 退出，让 systemd 拉起新二进制；失败只记录日志并进入退避。`stop()` 之后不再
+/// 开始新尝试；正在进行的尝试会在下一个网络 await 点被取消（此时仍在下载 /
+/// 校验阶段，尚未落盘），不会留下写了一半的二进制。
+async fn run_upgrade_worker<U>(control: Arc<UpgradeControl>, cfg: Config, executor: Arc<U>)
+where
+    U: UpgradeExecutor + Send + Sync + 'static,
+{
+    loop {
+        if control.is_stopped() {
+            return;
+        }
+        match control.next_step() {
+            UpgradeStep::Idle => {
+                tokio::select! {
+                    _ = control.wake.notified() => {}
+                    _ = control.wait_for_stop() => return,
+                }
+            }
+            UpgradeStep::Wait(deadline) => {
+                tokio::select! {
+                    _ = tokio::time::sleep_until(deadline.into()) => {}
+                    _ = control.wake.notified() => {}
+                    _ = control.wait_for_stop() => return,
+                }
+            }
+            UpgradeStep::Due(plan) => {
+                // 与既有实现一致：同一时刻只有一次升级尝试。
+                let _guard = control.attempt_lock.lock().await;
+                if control.is_stopped() {
+                    return;
+                }
+                if !control.is_due_target(&plan.version) {
+                    continue;
+                }
+                let result = tokio::select! {
+                    result = executor.attempt(&plan, &cfg) => result,
+                    _ = control.wait_for_stop() => return,
+                };
+                if control.is_stopped() {
+                    return;
+                }
+                if control.finish_attempt(&plan, result) {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// 启动后台升级任务；进程退出时由运行时终止，不需要主循环 join。
+fn spawn_upgrade_worker<U>(
+    control: Arc<UpgradeControl>,
+    cfg: Config,
+    executor: Arc<U>,
+) -> tokio::task::JoinHandle<()>
+where
+    U: UpgradeExecutor + Send + Sync + 'static,
+{
+    tokio::spawn(run_upgrade_worker(control, cfg, executor))
 }
 
 /// 两个转发引擎的收敛集合。
@@ -852,9 +989,16 @@ async fn main() -> Result<()> {
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local: LocalState::load(&cfg),
         xray: Arc::new(XrayControl::new()),
-        upgrade: UpgradeControl::new(),
+        upgrade: Arc::new(UpgradeControl::new()),
         started: std::time::Instant::now(),
     };
+    // 自升级放独立后台任务：下载 / 校验 / 替换的耗时不再阻塞心跳、流量上报
+    // 与主控消息。进程退出时运行时直接终止该任务，不需要主循环 join。
+    let _upgrade_worker = spawn_upgrade_worker(
+        context.upgrade.clone(),
+        cfg.clone(),
+        Arc::new(RealUpgradeExecutor),
+    );
     // xray 周期看门狗：不依赖配置变更或 WebSocket 心跳，进程被外部杀掉后
     // 下一个周期就会执行 restart_command 拉起。
     {
@@ -892,8 +1036,11 @@ async fn main() -> Result<()> {
     }
     {
         let manager = tc_manager.clone();
+        let upgrade = context.upgrade.clone();
         tokio::spawn(async move {
             wait_for_shutdown_signal().await;
+            // 退出前停止升级调度，避免关机过程中又开始新的下载 / 替换。
+            upgrade.stop();
             let mut guard = manager
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -920,6 +1067,10 @@ async fn main() -> Result<()> {
     // 连上之后照常按新期望态收敛（多退少补，不需要额外的「离线模式」分支）。
     restore_cached_local_rules(&context.local, &mut forward_engines, &tc_manager).await;
     loop {
+        // 升级可能在断线期间完成：不再等下一次连接，直接清理并退出。
+        if let Some(version) = context.upgrade.upgraded_version() {
+            exit_after_upgrade(&tc_manager, &version);
+        }
         match run_once(
             &cfg,
             &context,
@@ -937,10 +1088,16 @@ async fn main() -> Result<()> {
                     "connection ended without a close frame; reconnecting with backoff"
                 );
                 backoff = 1;
-                tokio::time::sleep(Duration::from_secs(CLEAN_CLOSE_BACKOFF_SECS)).await;
+                wait_reconnect_backoff(
+                    &context.upgrade,
+                    Duration::from_secs(CLEAN_CLOSE_BACKOFF_SECS),
+                )
+                .await;
             }
             Err(e) => match reconnect_decision(&e, backoff) {
                 ReconnectDecision::Stop => {
+                    // 撤销后停止调度：不再开始新升级，正在等待下载的尝试被取消。
+                    context.upgrade.stop();
                     tracing::error!(
                         error = %e,
                         "master revoked this server; entering safe state / 主控已撤销本服务器，进入安全态"
@@ -958,7 +1115,7 @@ async fn main() -> Result<()> {
                 }
                 ReconnectDecision::Retry { delay } => {
                     tracing::warn!(error = %e, backoff, delay_secs = delay, "connection dropped");
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    wait_reconnect_backoff(&context.upgrade, Duration::from_secs(delay)).await;
                     backoff = (backoff * 2).min(60);
                 }
             },
@@ -1365,6 +1522,41 @@ async fn settle_traffic_before_upgrade(
     }
 }
 
+/// 等后台升级任务写入成功通知；没有通知时永不就绪。发送端消失时也永久等待，
+/// 避免 select 热循环（正常情况下 `UpgradeControl` 与进程同生命周期）。
+async fn wait_for_upgrade_done(rx: &mut tokio::sync::watch::Receiver<Option<String>>) {
+    loop {
+        let done = rx.borrow_and_update().is_some();
+        if done {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// 重连退避期间也等升级成功通知：后台任务换好二进制后立即结束等待，
+/// 不必睡满退避时间才知道要退出。
+async fn wait_reconnect_backoff(upgrade: &UpgradeControl, duration: Duration) {
+    let mut done = upgrade.subscribe_upgraded();
+    tokio::select! {
+        _ = tokio::time::sleep(duration) => {}
+        _ = wait_for_upgrade_done(&mut done) => {}
+    }
+}
+
+/// 升级成功后的退场收尾：退出前拆掉自己的 qdisc，避免新进程拉起前失败时
+/// 限速规则永久残留（没有 Agent 的安全阀兜底）。
+fn exit_after_upgrade(tc_manager: &Arc<Mutex<tc::TcManager>>, version: &str) -> ! {
+    tc_manager
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .cleanup();
+    tracing::info!(%version, "agent upgraded; exiting current process");
+    std::process::exit(0);
+}
+
 async fn run_once(
     cfg: &Config,
     context: &AgentContext,
@@ -1408,6 +1600,9 @@ async fn run_once(
     // 心跳可复用最近 2 秒内的每秒帧，避免同一时刻重复读 `/proc/net/dev`。
     let mut last_net_sample: Option<NetSample> = None;
     let mut seq = 0u64;
+    // 升级成功由后台任务写入 watch；主循环在 select 里等待，收到后走原有
+    // 「补发流量 → 清 qdisc → 退出」流程。订阅时若已经成功会立刻就绪。
+    let mut upgrade_done = context.upgrade.subscribe_upgraded();
 
     loop {
         tokio::select! {
@@ -1599,7 +1794,6 @@ async fn run_once(
                                             ok: true,
                                             error: None,
                                         },
-                                        upgraded: false,
                                     }
                                 }
                                 Err(error) => {
@@ -1618,59 +1812,23 @@ async fn run_once(
                         if outcome.result.ok {
                             context.xray.enable();
                         }
-                        // 配置成功或失败都在这里统一尝试升级：旧 Agent 可能一直
-                        // 无法应用新配置，只有升级能解开死结。
-                        let outcome = apply_and_upgrade(
-                            &state,
-                            cfg,
-                            &context.upgrade,
-                            outcome,
-                            &RealUpgradeExecutor,
-                        )
-                        .await;
+                        // 只登记升级计划：下载 / 校验 / 替换由后台任务执行，
+                        // 主循环继续处理心跳、流量与其它主控消息。配置成功或
+                        // 失败都要登记——旧 Agent 可能一直无法应用新配置，
+                        // 只有升级能解开死结。
+                        context.upgrade.observe_desired(state.agent_upgrade.as_ref());
                         // tc 是独立于 xray 的收敛项：即使版本没变（重连补发同一版），
                         // 也要重新对齐——安全阀可能刚在断线期间拆过规则。
                         // 失败只 warn，绝不影响上面的 xray 配置应用。
-                        if !outcome.upgraded {
-                            if let Err(error) = tc_manager
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                .apply(&state.nodes, Instant::now())
-                            {
-                                tracing::warn!(
-                                    error = %error,
-                                    "应用节点限速失败（不影响 xray 配置）"
-                                );
-                            }
-                        }
-                        // 新二进制已替换、重启命令已执行：当前进程必须退场，
-                        // 让 systemd 拉起新版本（也避免旧进程和新进程同时在线）。
-                        if outcome.upgraded {
-                            // 进程退出前尽量等未确认的流量报告被主控确认，
-                            // 否则 pending 只在内存里、会随进程退出丢失。
-                            if traffic_registered
-                                && !settle_traffic_before_upgrade(
-                                    &mut ws,
-                                    sampler,
-                                    boot_id,
-                                    &cfg.stats_query_command,
-                                    traffic_ack_required,
-                                    &mut awaiting_ack,
-                                )
-                                .await
-                            {
-                                tracing::warn!(
-                                    "升级退出前未等到流量确认，未确认报告将随进程退出丢失 / traffic ack not received before upgrade exit; unacknowledged report is lost"
-                                );
-                            }
-                            // 升级退出前拆掉自己的 qdisc：新进程拉起前如果失败，
-                            // 没有 Agent 的安全阀兜底，限速规则会永久残留。
-                            tc_manager
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                                .cleanup();
-                            tracing::info!("agent upgraded; exiting current process");
-                            std::process::exit(0);
+                        if let Err(error) = tc_manager
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .apply(&state.nodes, Instant::now())
+                        {
+                            tracing::warn!(
+                                error = %error,
+                                "应用节点限速失败（不影响 xray 配置）"
+                            );
                         }
                         let msg = AgentMessage::ApplyResult(outcome.result);
                         ws.send(Message::Text(serde_json::to_string(&msg)?)).await?;
@@ -1728,17 +1886,12 @@ async fn run_once(
                     Err(e) => tracing::warn!(error = %e, "unknown master message"),
                 }
             }
-            _ = async {
-                // 同一目标版本的升级失败后按退避重试；没有待重试计划时
-                // 这个分支永不就绪，不占用 CPU。
-                match context.upgrade.next_retry_deadline() {
-                    Some(deadline) => tokio::time::sleep_until(deadline.into()).await,
-                    None => std::future::pending::<()>().await,
-                }
-            } => {
-                if let UpgradeAttempt::Upgraded { version } =
-                    attempt_scheduled_upgrade(&context.upgrade, cfg, &RealUpgradeExecutor).await
-                {
+            _ = wait_for_upgrade_done(&mut upgrade_done) => {
+                // 后台任务已经替换好二进制并触发重启命令：当前进程必须退场，
+                // 让 systemd 拉起新版本（也避免旧进程和新进程同时在线）。
+                if let Some(version) = context.upgrade.upgraded_version() {
+                    // 进程退出前尽量等未确认的流量报告被主控确认，
+                    // 否则 pending 只在内存里、会随进程退出丢失。
                     if traffic_registered
                         && !settle_traffic_before_upgrade(
                             &mut ws,
@@ -1754,13 +1907,7 @@ async fn run_once(
                             "升级退出前未等到流量确认，未确认报告将随进程退出丢失 / traffic ack not received before upgrade exit; unacknowledged report is lost"
                         );
                     }
-                    // 与期望态路径一致：升级退出前拆掉自己的 qdisc。
-                    tc_manager
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .cleanup();
-                    tracing::info!(%version, "agent upgraded; exiting current process");
-                    std::process::exit(0);
+                    exit_after_upgrade(tc_manager, &version);
                 }
             }
             _ = tokio::time::sleep_until(net_schedule.deadline().into()) => {
@@ -1867,7 +2014,6 @@ async fn apply_state(
                 ok: false,
                 error: Some(e.to_string()),
             },
-            upgraded: false,
         };
     }
     forwards.apply(&state.forwards).await;
@@ -1886,7 +2032,6 @@ async fn apply_state(
                     ok: false,
                     error: Some(e.to_string()),
                 },
-                upgraded: false,
             };
         }
     };
@@ -1950,7 +2095,6 @@ async fn apply_state(
                 ok: false,
                 error: Some(e.to_string()),
             },
-            upgraded: false,
         };
     }
     // 只有真正通过校验 + 重启 + 健康检查的配置才记为「已应用」；
@@ -1974,7 +2118,6 @@ async fn apply_state(
             ok: true,
             error: None,
         },
-        upgraded: false,
     }
 }
 
@@ -4312,7 +4455,7 @@ mod tests {
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
             xray: Arc::new(XrayControl::new()),
-            upgrade: UpgradeControl::new(),
+            upgrade: Arc::new(UpgradeControl::new()),
             started: std::time::Instant::now(),
         };
         let mut sampler = TrafficSampler::new();
@@ -4519,7 +4662,7 @@ mod tests {
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
             xray: Arc::new(XrayControl::new()),
-            upgrade: UpgradeControl::new(),
+            upgrade: Arc::new(UpgradeControl::new()),
             started: std::time::Instant::now(),
         };
         let probe_cache = probe::ProbeCache::default();
@@ -5145,9 +5288,16 @@ mod tests {
     }
 
     /// 假升级执行器：记录调用次数，按顺序返回预设结果，不碰网络 / 磁盘。
+    ///
+    /// `blocking` 构造的实例会像慢下载一样卡在 attempt 里，直到测试释放
+    /// `release` permit；`started` 用来等「下载已经开始」。
     struct FakeUpgradeExecutor {
         outcomes: Mutex<std::collections::VecDeque<Result<upgrade::UpgradeOutcome>>>,
         calls: std::sync::atomic::AtomicUsize,
+        in_flight: std::sync::atomic::AtomicUsize,
+        max_in_flight: std::sync::atomic::AtomicUsize,
+        started: Arc<tokio::sync::Semaphore>,
+        release: Option<Arc<tokio::sync::Semaphore>>,
     }
 
     impl FakeUpgradeExecutor {
@@ -5155,11 +5305,36 @@ mod tests {
             Self {
                 outcomes: Mutex::new(outcomes.into()),
                 calls: std::sync::atomic::AtomicUsize::new(0),
+                in_flight: std::sync::atomic::AtomicUsize::new(0),
+                max_in_flight: std::sync::atomic::AtomicUsize::new(0),
+                started: Arc::new(tokio::sync::Semaphore::new(0)),
+                release: None,
             }
+        }
+
+        /// 模拟慢下载：attempt 会阻塞到测试释放 `release`。
+        fn blocking(outcomes: Vec<Result<upgrade::UpgradeOutcome>>) -> Self {
+            let mut executor = Self::new(outcomes);
+            executor.release = Some(Arc::new(tokio::sync::Semaphore::new(0)));
+            executor
         }
 
         fn calls(&self) -> usize {
             self.calls.load(Ordering::SeqCst)
+        }
+
+        fn max_in_flight(&self) -> usize {
+            self.max_in_flight.load(Ordering::SeqCst)
+        }
+
+        fn started(&self) -> Arc<tokio::sync::Semaphore> {
+            self.started.clone()
+        }
+
+        fn release(&self) -> Arc<tokio::sync::Semaphore> {
+            self.release
+                .clone()
+                .expect("只有 blocking 执行器才有 release")
         }
     }
 
@@ -5170,14 +5345,23 @@ mod tests {
             _cfg: &'a Config,
         ) -> UpgradeFuture<'a> {
             self.calls.fetch_add(1, Ordering::SeqCst);
+            let current = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_in_flight.fetch_max(current, Ordering::SeqCst);
             let outcome = self
                 .outcomes
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .pop_front();
+            let started = self.started.clone();
+            let release = self.release.clone();
             Box::pin(async move {
+                started.add_permits(1);
+                if let Some(release) = release {
+                    release.acquire().await.unwrap().forget();
+                }
                 // 让并发的第二次调用有机会争抢锁，验证串行化。
                 tokio::task::yield_now().await;
+                self.in_flight.fetch_sub(1, Ordering::SeqCst);
                 outcome.unwrap_or(Ok(upgrade::UpgradeOutcome::Noop))
             })
         }
@@ -5192,326 +5376,371 @@ mod tests {
         }
     }
 
-    fn apply_result_outcome(ok: bool, error: Option<&str>) -> ApplyOutcome {
-        ApplyOutcome {
-            result: ApplyResult {
-                version: 7,
-                ok,
-                error: error.map(str::to_string),
-            },
-            upgraded: false,
+    /// 轮询等待后台任务进入预期状态（测试里不依赖固定 sleep 时长）。
+    async fn wait_for_condition(mut condition: impl FnMut() -> bool) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if condition() {
+                return;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "condition not met before deadline"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 
-    /// 配置失败也必须尝试升级；升级失败时保留原始 apply 错误。
-    #[tokio::test]
-    async fn apply_failure_still_attempts_upgrade_and_keeps_original_error() {
-        let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
-        let outcome = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(false, Some("xray 配置校验失败")),
-            &executor,
-        )
-        .await;
-
-        assert_eq!(executor.calls(), 1, "apply 失败时仍必须调用升级");
-        assert!(!outcome.upgraded);
-        assert_eq!(
-            outcome.result.error.as_deref(),
-            Some("xray 配置校验失败"),
-            "升级失败必须返回原 apply 错误"
-        );
+    fn spawn_test_upgrade_worker(
+        control: &Arc<UpgradeControl>,
+        cfg: &Config,
+        executor: &Arc<FakeUpgradeExecutor>,
+    ) -> tokio::task::JoinHandle<()> {
+        spawn_upgrade_worker(control.clone(), cfg.clone(), executor.clone())
     }
 
-    /// apply 失败但升级成功：按升级成功返回，调用方据此退出让新版本接管。
+    /// 慢下载阻塞期间，同一个计划被反复下发也只能有一次尝试，不能并发下载。
     #[tokio::test]
-    async fn apply_failure_with_successful_upgrade_returns_upgrade_result() {
+    async fn repeated_desired_during_slow_download_starts_only_one_attempt() {
         let dir = TempDir::new();
         let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![Ok(upgrade::UpgradeOutcome::Upgraded {
-            version: "999.0.0".into(),
-        })]);
-        let outcome = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(false, Some("xray 配置校验失败")),
-            &executor,
-        )
-        .await;
-
-        assert_eq!(executor.calls(), 1);
-        assert!(outcome.upgraded);
-        assert!(outcome.result.ok);
-        assert!(outcome.result.error.is_none());
-    }
-
-    /// 没有升级计划时行为完全不变，也不调用升级执行器。
-    #[tokio::test]
-    async fn no_upgrade_plan_keeps_apply_result_unchanged() {
-        let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = desired_with_xray(7, serde_json::json!({}));
-        let executor = FakeUpgradeExecutor::new(Vec::new());
-        let outcome = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(false, Some("apply failed")),
-            &executor,
-        )
-        .await;
-
-        assert_eq!(executor.calls(), 0);
-        assert!(!outcome.upgraded);
-        assert_eq!(outcome.result.error.as_deref(), Some("apply failed"));
-    }
-
-    /// 受管文件落盘失败（apply_files 路径）同样尝试升级；升级失败时保留
-    /// 带 partial 标记的原始 apply 错误，不能把部分成功的信息丢掉。
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn apply_files_failure_still_attempts_upgrade_and_keeps_original_error() {
-        let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let cert = dir.path().join("certs/server.crt");
-        let blocked = dir.path().join("certs/server.key");
-        std::fs::create_dir_all(cert.parent().unwrap()).unwrap();
-        std::fs::write(&cert, "OLD-CERT").unwrap();
-        std::fs::create_dir_all(&blocked).unwrap();
-        let mut state = desired_with_files(vec![
-            managed(cert.display().to_string(), "NEW-CERT", 0o644),
-            managed(blocked.display().to_string(), "NEW-KEY", 0o600),
-        ]);
-        state.agent_upgrade = Some(upgrade_plan("999.0.0"));
-        let mut engines = test_engines(dir.path());
-        let local = test_local(dir.path());
-
-        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
-        assert!(!outcome.result.ok);
-        let original = outcome
-            .result
-            .error
-            .clone()
-            .expect("apply_files 失败必须带错误信息");
-        assert!(
-            original.contains("[agent.apply_files.partial]"),
-            "{original}"
-        );
-
-        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
-        let control = UpgradeControl::new();
-        let outcome = apply_and_upgrade(&state, &cfg, &control, outcome, &executor).await;
-        assert_eq!(executor.calls(), 1, "apply_files 失败时仍必须尝试升级");
-        assert!(!outcome.upgraded);
-        assert_eq!(outcome.result.error.as_deref(), Some(original.as_str()));
-    }
-
-    /// xray 配置校验失败（xray apply 路径）同样尝试升级；升级失败保留原错误。
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn xray_apply_failure_still_attempts_upgrade_and_keeps_original_error() {
-        let dir = TempDir::new();
-        let toml = format!(
-            "master_url = \"http://127.0.0.1:8787\"\n\
-             token = \"t\"\n\
-             xray_config_path = \"{}\"\n\
-             xray_test_command = \"false\"\n\
-             restart_command = \"true\"\n\
-             stats_query_command = \"true\"\n\
-             state_dir = \"{}\"\n",
-            dir.path().join("config.json").display(),
-            dir.path().display()
-        );
-        let cfg: Config = toml::from_str(&toml).unwrap();
-        let mut state = desired_with_xray(7, serde_json::json!({"inbounds": []}));
-        state.agent_upgrade = Some(upgrade_plan("999.0.0"));
-        let mut engines = test_engines(dir.path());
-        let local = test_local(dir.path());
-
-        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
-        assert!(!outcome.result.ok, "xray 校验失败时 apply 必须失败");
-        let original = outcome.result.error.clone().expect("必须带错误");
-
-        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
-        let control = UpgradeControl::new();
-        let outcome = apply_and_upgrade(&state, &cfg, &control, outcome, &executor).await;
-        assert_eq!(executor.calls(), 1, "xray apply 失败时仍必须尝试升级");
-        assert!(!outcome.upgraded);
-        assert_eq!(outcome.result.error.as_deref(), Some(original.as_str()));
-    }
-
-    /// 配置成功但升级失败：仍按原语义把升级错误作为 apply 结果回传。
-    #[tokio::test]
-    async fn successful_apply_with_failed_upgrade_reports_upgrade_error() {
-        let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
-        let outcome = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(true, None),
-            &executor,
-        )
-        .await;
-
-        assert!(!outcome.upgraded);
-        assert!(!outcome.result.ok);
-        assert!(outcome
-            .result
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains("Agent 升级失败")));
-    }
-
-    /// 同一目标版本失败后进入退避窗口，后续同版本期望态/并发调用不会重复下载；
-    /// 成功过同一版本也不再重复。
-    #[tokio::test]
-    async fn upgrade_retries_are_backed_off_and_never_run_concurrently() {
-        let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![
-            Err(anyhow::anyhow!("download failed")),
-            Ok(upgrade::UpgradeOutcome::Upgraded {
+        let control = Arc::new(UpgradeControl::new());
+        let executor = Arc::new(FakeUpgradeExecutor::blocking(vec![Ok(
+            upgrade::UpgradeOutcome::Upgraded {
                 version: "999.0.0".into(),
-            }),
-        ]);
+            },
+        )]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+        let plan = upgrade_plan("999.0.0");
 
-        let first = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(true, None),
-            &executor,
-        )
-        .await;
-        assert!(!first.upgraded);
+        control.observe_desired(Some(&plan));
+        executor.started().acquire().await.unwrap().forget();
+
+        // 下载阻塞期间主控会继续重放期望态；同一目标版本不能并发尝试。
+        for _ in 0..10 {
+            control.observe_desired(Some(&plan));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(executor.calls(), 1);
+        assert_eq!(executor.max_in_flight(), 1, "同一目标版本不能并发下载");
 
-        // 退避窗口内的后续期望态不重试。
-        let second = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(true, None),
-            &executor,
-        )
-        .await;
-        assert!(second.result.ok);
-        assert_eq!(executor.calls(), 1, "30 秒退避窗口内不能重复下载");
-
-        // 并发调用也只能有一次下载：第二次等待锁后看到退避窗口仍未到期。
-        let (a, b) = tokio::join!(
-            apply_and_upgrade(
-                &state,
-                &cfg,
-                &control,
-                apply_result_outcome(true, None),
-                &executor
-            ),
-            apply_and_upgrade(
-                &state,
-                &cfg,
-                &control,
-                apply_result_outcome(true, None),
-                &executor
-            )
-        );
-        assert!(a.result.ok && b.result.ok);
-        assert_eq!(executor.calls(), 1, "同一目标版本不能并发下载");
+        executor.release().add_permits(1);
+        wait_for_condition(|| control.upgraded_version().as_deref() == Some("999.0.0")).await;
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("升级成功后后台任务应退出")
+            .unwrap();
     }
 
+    /// 同一目标失败后进入 30 秒退避；窗口内重放期望态不重复下载、不并发尝试。
+    #[tokio::test]
+    async fn upgrade_failure_backs_off_and_repeated_desired_does_not_download() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = Arc::new(UpgradeControl::new());
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!(
+            "download failed"
+        ))]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+        let plan = upgrade_plan("999.0.0");
+
+        control.observe_desired(Some(&plan));
+        wait_for_condition(|| control.pending_retry_deadline().is_some()).await;
+        assert_eq!(executor.calls(), 1);
+        let deadline = control.pending_retry_deadline().unwrap();
+        assert!(
+            deadline > Instant::now() + Duration::from_secs(25),
+            "首次失败后应进入 30 秒退避窗口"
+        );
+
+        for _ in 0..10 {
+            control.observe_desired(Some(&plan));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(executor.calls(), 1, "退避窗口内重放期望态不能重复下载");
+        assert_eq!(executor.max_in_flight(), 1);
+
+        control.stop();
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("stop 后后台任务应退出")
+            .unwrap();
+    }
+
+    /// 同一目标成功后重复期望态不再尝试；换到更新的目标版本才重新尝试。
     #[tokio::test]
     async fn upgrade_success_is_not_repeated_for_the_same_target_version() {
         let dir = TempDir::new();
         let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![Ok(upgrade::UpgradeOutcome::Upgraded {
-            version: "999.0.0".into(),
-        })]);
+        let control = Arc::new(UpgradeControl::new());
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![
+            Ok(upgrade::UpgradeOutcome::Noop),
+            Err(anyhow::anyhow!("download failed")),
+        ]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+        let plan = upgrade_plan("999.0.0");
 
-        let first = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(true, None),
-            &executor,
-        )
-        .await;
-        assert!(first.upgraded);
-        let second = apply_and_upgrade(
-            &state,
-            &cfg,
-            &control,
-            apply_result_outcome(true, None),
-            &executor,
-        )
-        .await;
-        assert!(!second.upgraded, "升级成功过同一版本不再重复");
+        control.observe_desired(Some(&plan));
+        wait_for_condition(|| control.is_target_succeeded("999.0.0")).await;
         assert_eq!(executor.calls(), 1);
+
+        for _ in 0..10 {
+            control.observe_desired(Some(&plan));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(executor.calls(), 1, "成功过同一版本不再重复尝试");
+
+        // 新目标版本重置成功/退避状态，应重新尝试一次。
+        let newer = upgrade_plan("999.0.1");
+        control.observe_desired(Some(&newer));
+        wait_for_condition(|| executor.calls() == 2).await;
+
+        control.stop();
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("stop 后后台任务应退出")
+            .unwrap();
     }
 
-    /// 同一个目标版本的两次并发升级请求只能有一次下载/替换。
+    /// 撤销/停服后不能开始新升级；正在阻塞的下载必须被取消且不写成功通知。
     #[tokio::test]
-    async fn concurrent_upgrade_attempts_are_serialized() {
+    async fn stop_prevents_new_upgrade_and_cancels_in_flight_download() {
         let dir = TempDir::new();
         let cfg = cfg_with_state_dir(dir.path());
-        let control = UpgradeControl::new();
-        let state = DesiredState {
-            agent_upgrade: Some(upgrade_plan("999.0.0")),
-            ..desired_with_xray(7, serde_json::json!({}))
-        };
-        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+        let plan = upgrade_plan("999.0.0");
 
-        let (a, b) = tokio::join!(
-            apply_and_upgrade(
-                &state,
-                &cfg,
-                &control,
-                apply_result_outcome(true, None),
-                &executor
-            ),
-            apply_and_upgrade(
-                &state,
-                &cfg,
-                &control,
-                apply_result_outcome(true, None),
-                &executor
-            )
+        // 启动前已停服：不发起任何下载。
+        let control = Arc::new(UpgradeControl::new());
+        let executor = Arc::new(FakeUpgradeExecutor::blocking(vec![Ok(
+            upgrade::UpgradeOutcome::Upgraded {
+                version: "999.0.0".into(),
+            },
+        )]));
+        control.stop();
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+        control.observe_desired(Some(&plan));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(executor.calls(), 0);
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("已停止的后台任务应直接退出")
+            .unwrap();
+
+        // 下载中撤销：正在等待的尝试被取消，不写成功通知。
+        let control = Arc::new(UpgradeControl::new());
+        let executor = Arc::new(FakeUpgradeExecutor::blocking(vec![Ok(
+            upgrade::UpgradeOutcome::Upgraded {
+                version: "999.0.0".into(),
+            },
+        )]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+        control.observe_desired(Some(&plan));
+        executor.started().acquire().await.unwrap().forget();
+
+        control.stop();
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("stop 必须取消阻塞中的下载")
+            .unwrap();
+        assert!(
+            control.upgraded_version().is_none(),
+            "撤销后不能写升级成功通知"
         );
-        assert_eq!(executor.calls(), 1, "并发调用只能发起一次升级下载");
-        // 后到的调用在退避窗口内，保留自己的 apply 结果。
-        assert!(a.result.error.is_some() || b.result.error.is_some());
+    }
+
+    /// 慢下载（阻塞 mock）期间，主循环仍要响应心跳并继续上报流量。
+    ///
+    /// 用真实 `run_once` + 假主控：期望态里 xray 配置校验失败（同时验证
+    /// 「apply 失败也登记升级」），后台升级任务卡在阻塞的假执行器里；主控
+    /// 仍应立刻收到 Ping 的心跳回包，并在阻塞期间收到周期流量报告。
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn slow_upgrade_download_keeps_heartbeat_and_traffic_alive() {
+        use pierwave_proto::{AgentHello, ServerAck};
+
+        let dir = TempDir::new();
+        let stats = dir.path().join("stats.sh");
+        let counter = dir.path().join("stats-counter");
+        write_exec_script(
+            &stats,
+            &format!(
+                "#!/bin/sh\n\
+                 n=$(cat '{}' 2>/dev/null || echo 0)\n\
+                 n=$((n + 100))\n\
+                 echo \"$n\" > '{}'\n\
+                 cat <<JSON\n\
+                 {{\"stat\":[{{\"name\":\"user>>>a@n>>>traffic>>>uplink\",\"value\":\"$n\"}},{{\"name\":\"user>>>a@n>>>traffic>>>downlink\",\"value\":\"$((n / 2))\"}}]}}\n\
+                 JSON\n",
+                counter.display(),
+                counter.display()
+            ),
+        );
+        let mut sampler = TrafficSampler::new();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let executor = Arc::new(FakeUpgradeExecutor::blocking(vec![Err(anyhow::anyhow!(
+            "slow download failed"
+        ))]));
+        let started = executor.started();
+        let release = executor.release();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let hello = tokio::time::timeout(Duration::from_secs(5), ws.next())
+                .await
+                .expect("agent 必须发送 Hello")
+                .expect("连接不能提前断开")
+                .expect("Hello 帧必须合法");
+            let Message::Text(text) = hello else {
+                panic!("Hello 必须是文本帧");
+            };
+            let hello: AgentMessage = serde_json::from_str(&text).unwrap();
+            assert!(matches!(hello, AgentMessage::Hello(AgentHello { .. })));
+
+            let ack = MasterMessage::Ack(ServerAck {
+                server_id: "srv-a".into(),
+                protocol_version: PROTOCOL_VERSION,
+                config_version: 0,
+                heartbeat_secs: 15,
+            });
+            ws.send(Message::Text(serde_json::to_string(&ack).unwrap()))
+                .await
+                .unwrap();
+            // xray 校验失败（xray_test_command = "false"）+ 升级计划：
+            // apply 失败也必须照常登记升级。
+            let desired = MasterMessage::Desired(DesiredState {
+                version: 1,
+                xray: serde_json::json!({"inbounds": []}),
+                files: Vec::new(),
+                agent_upgrade: Some(upgrade_plan("999.0.0")),
+                forwards: Vec::new(),
+                nodes: Vec::new(),
+            });
+            ws.send(Message::Text(serde_json::to_string(&desired).unwrap()))
+                .await
+                .unwrap();
+
+            tokio::time::timeout(Duration::from_secs(5), started.acquire())
+                .await
+                .expect("升级尝试应开始")
+                .unwrap()
+                .forget();
+
+            // 升级尝试仍卡在下载里：主控发 Ping，主循环必须立刻回心跳。
+            ws.send(Message::Text(
+                serde_json::to_string(&MasterMessage::Ping).unwrap(),
+            ))
+            .await
+            .unwrap();
+
+            let mut heartbeat_seen = false;
+            let mut traffic_seen = false;
+            let mut apply_failed = false;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            while !(heartbeat_seen && traffic_seen) {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                let frame = tokio::time::timeout(remaining, ws.next())
+                    .await
+                    .expect("慢下载期间主循环仍应推进心跳/流量")
+                    .expect("连接不能提前断开")
+                    .expect("帧必须合法");
+                let Message::Text(text) = frame else {
+                    continue;
+                };
+                let Ok(message) = serde_json::from_str::<AgentMessage>(&text) else {
+                    continue;
+                };
+                match message {
+                    AgentMessage::Traffic(report) => {
+                        let ack = MasterMessage::TrafficAck {
+                            boot_id: report.boot_id.clone(),
+                            seq: report.seq,
+                        };
+                        ws.send(Message::Text(serde_json::to_string(&ack).unwrap()))
+                            .await
+                            .unwrap();
+                        // 只统计心跳回包之后产生的流量：这能排除升级开始前
+                        // Desired 分支冻结并立刻发出的那一份。
+                        if heartbeat_seen {
+                            traffic_seen = true;
+                        }
+                    }
+                    AgentMessage::Heartbeat(_) => heartbeat_seen = true,
+                    AgentMessage::ApplyResult(result) if !result.ok => apply_failed = true,
+                    _ => {}
+                }
+            }
+            release.add_permits(1);
+            let _ = ws.close(None).await;
+            (heartbeat_seen, traffic_seen, apply_failed)
+        });
+
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"false\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"{}\"\n\
+             stats_interval_secs = 1\n\
+             state_dir = \"{}\"\n\
+             upgrade_state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            stats.display(),
+            dir.path().display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let context = AgentContext {
+            boot_id: "test-boot".into(),
+            system_info: system_info::SystemInfo::default(),
+            cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
+            local: test_local(dir.path()),
+            xray: Arc::new(XrayControl::new()),
+            upgrade: Arc::new(UpgradeControl::new()),
+            started: std::time::Instant::now(),
+        };
+        let worker = spawn_test_upgrade_worker(&context.upgrade, &cfg, &executor);
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut engines = test_engines(dir.path());
+
+        let finished = tokio::time::timeout(
+            Duration::from_secs(20),
+            run_once(
+                &cfg,
+                &context,
+                &mut sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await
+        .expect("run_once 不能卡在升级下载上");
+        if let Err(error) = finished {
+            assert!(
+                error.downcast_ref::<MasterClosed>().is_some(),
+                "run_once 不应以其它错误结束：{error:#}"
+            );
+        }
+
+        let (heartbeat_seen, traffic_seen, apply_failed) =
+            tokio::time::timeout(Duration::from_secs(5), server)
+                .await
+                .expect("假主控必须结束")
+                .unwrap();
+        assert!(heartbeat_seen, "慢下载期间 Ping 必须立刻得到心跳回包");
+        assert!(traffic_seen, "慢下载期间流量上报必须继续推进");
+        assert!(apply_failed, "xray 校验失败时 ApplyResult 必须报告失败");
+        assert_eq!(executor.calls(), 1, "同一计划只应发起一次升级尝试");
+
+        context.upgrade.stop();
+        let _ = tokio::time::timeout(Duration::from_secs(2), worker).await;
     }
 
     fn test_forward(id: &str) -> DesiredForward {

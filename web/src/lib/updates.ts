@@ -60,10 +60,13 @@ export const DEFAULT_UPDATE_INTERVAL_HOURS = 6;
  *
  * 来源：仓库 `scripts/install.sh`（master 分支的一键安装脚本）。
  * 脚本没有默认动作——不带参数只打印 usage 并退出，所以必须显式传
- * `-s -- upgrade`；`upgrade` 子命令会拒绝降级、备份数据库并保留旧二进制。
+ * `upgrade`；`upgrade` 子命令会拒绝降级、备份数据库并保留旧二进制。
+ *
+ * 与安装命令一样先下载到 `mktemp` 创建的 0600 文件再执行：`curl … | sudo bash`
+ * 在 curl 失败时只把空输入交给 bash，整条命令仍退出 0，升级失败会被吞掉。
  */
 export const MASTER_UPGRADE_COMMAND =
-  "curl -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh | sudo bash -s -- upgrade";
+  "(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f \"$TMP\"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh -o \"$TMP\" && sudo bash \"$TMP\" upgrade)";
 
 /** 输入文本 → 合法检测间隔；空串、非数字或越界都返回 null。 */
 export function parseUpdateInterval(raw: string): number | null {

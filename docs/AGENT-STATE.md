@@ -428,19 +428,25 @@ after the transaction commits, and only a matching ack advances the baseline.
 段按 0，非数字段也按 0。因此同一版本或更旧版本下发都是幂等 `Noop`（不下载），
 只有严格更新的版本才会升级。
 
-升级不再只在配置成功后才尝试：
+升级不再只在配置成功后才尝试，也不再在主循环内等待一次升级尝试：
 
-- 配置应用 / 校验失败（包括 `apply_files` 与 xray apply 失败）时同样尝试升级；
+- 配置应用 / 校验失败（包括 `apply_files` 与 xray apply 失败）时同样登记升级；
   旧 Agent 不认识新配置时只有升级能解开死结。
-- 升级失败时 `ApplyResult` 保留**原始 apply 错误**，升级失败细节只进日志；
-  升级成功时返回升级结果并退出当前进程，由新版本接管重新收敛。
+- 期望态路径只调用 `observe_desired` 登记目标版本并唤醒后台任务；下载 / 校验 /
+  替换全部在独立后台任务（`tokio::spawn`）里执行。慢下载或卡住的下载不会阻塞
+  心跳、流量上报与其它主控消息。
+- 同一目标版本下载 / 校验失败后不再等下一次主控重发才重试，而是按退避自动重试：
+  首次失败后 30 秒、之后每次 5 分钟，直到成功或目标版本变化（新目标立即重置
+  退避，成功后同一版本不再重复）。升级尝试由一把异步锁串行化，同一目标版本不会
+  并发下载；退避窗口内的期望态重放不发起下载、不打日志（仅 debug）。状态只在
+  进程内保存，重连保留；进程重启后由主控重发的期望态恢复计划。
+- `ApplyResult` 只反映配置收敛结果，不再回传升级错误；升级失败只进日志并在后台
+  按退避重试。升级成功时后台任务通知主循环，主循环按原有流程补发 pending 流量
+  （协议 35+ 等确认，最多 2 秒）、清理自己的 qdisc 后退出，由 systemd 拉起新
+  版本重新收敛。
+- 撤销 / 停服 / 退出会让调度器停止：不再开始新尝试，正在等待网络下载的尝试会被
+  取消（此时尚未落盘）；后台任务不阻止进程退出，主循环也不 join 它。
 - 没有 `agent_upgrade` 计划时行为与之前一致。
-
-同一目标版本下载 / 校验失败后不再等下一次主控重发才重试，而是按退避自动重试：
-首次失败后 30 秒、之后每次 5 分钟，直到成功或目标版本变化（新目标立即重置退避，
-成功后同一版本不再重复）。升级尝试由一把异步锁串行化，期望态路径与退避定时器
-不会并发下载；退避窗口内的期望态重放不发起下载、不打日志（仅 debug）。状态
-只在进程内保存，重连保留；进程重启后由主控重发的期望态恢复计划。
 
 自升级只替换二进制，新版本启动时会做一次幂等的安装模板迁移：
 
@@ -462,24 +468,34 @@ numeric segments split at `.`, `-` and `+` (`0.10.0 > 0.9.9`), padding missing
 segments with 0 and treating non-numeric segments as 0. A same-or-older target is an
 idempotent `Noop` with no download; only a strictly newer version upgrades.
 
-Upgrade attempts are no longer gated on a successful config apply:
+Upgrade attempts are no longer gated on a successful config apply, and the main
+loop no longer awaits an attempt:
 
 - A failed config apply / validation (both `apply_files` and xray apply) still
-  attempts the upgrade; an old Agent that cannot parse the new config would
+  registers the upgrade; an old Agent that cannot parse the new config would
   otherwise be stuck forever.
-- If the upgrade fails, the original apply error is preserved in `ApplyResult`
-  while the upgrade error is logged; if it succeeds, the upgrade result is returned
-  and the current process exits for the new binary to take over.
+- The desired-state path only calls `observe_desired` to record the target version
+  and wake the background task; download / verification / replacement all run in a
+  detached `tokio::spawn` task. A slow or stuck download blocks neither heartbeats,
+  traffic reports nor other master messages.
+- After a failed download / verification for a target version the Agent retries with
+  backoff instead of waiting for another desired-state replay: 30 seconds after the
+  first failure, then every 5 minutes until success or a target version change (a
+  new target resets the backoff, and a succeeded version is never downloaded
+  again). Attempts are serialized by an async lock, so the same target never
+  downloads concurrently; replays inside the backoff window do not download or log
+  at info level. Retry state is in-memory and survives reconnects; after a process
+  restart the master's desired-state replay restores the plan.
+- `ApplyResult` only reports the config convergence result and no longer carries
+  upgrade errors; a failed upgrade is logged and retried in the background. On
+  success the worker notifies the main loop, which resends pending traffic (waiting
+  up to 2 seconds for the protocol-35 ack), clears its own qdisc and exits exactly
+  as before so systemd starts the new binary.
+- Revocation / shutdown / exit stops the scheduler: no new attempt starts and an
+  in-flight attempt waiting on the network download is cancelled (nothing has been
+  written to disk at that point). The background task never blocks process exit and
+  the main loop does not join it.
 - Without an `agent_upgrade` plan the behavior is unchanged.
-
-After a failed download / verification for a target version the Agent retries with
-backoff instead of waiting for another desired-state replay: 30 seconds after the
-first failure, then every 5 minutes until success or a target version change (a new
-target resets the backoff, and a succeeded version is never downloaded again).
-Attempts are serialized by an async lock so the desired-state path and the retry
-timer never download concurrently; replays inside the backoff window do not
-download or log at info level. Retry state is in-memory and survives reconnects;
-after a process restart the master's desired-state replay restores the plan.
 
 Since a self-upgrade replaces only the binary, a new version performs one idempotent
 install-template migration at startup:
@@ -516,8 +532,9 @@ whenever the master installer template changes.
   不恢复旧转发、离线缓存恢复监听、无缓存不建监听；`wss://` 本地 TLS 握手与
   `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
   结尾路径；私有 Close code 触发停服并清缓存（网络错误 / 临时故障继续重试）；
-  apply 失败仍尝试升级且升级失败保留原错误、无升级计划行为不变、升级失败后
-  退避窗口内不重复下载、并发升级请求串行化、成功后同版本不重复；
+  apply 失败仍登记升级；慢下载（阻塞 mock）阻塞期间心跳与流量继续推进；同一
+  计划重复下发不并发下载、失败后 30 秒退避窗口内不重复下载、成功后同版本不
+  重复；撤销 / 停服会取消正在阻塞的下载且不再开始新尝试；
   接收期望态时冻结的流量立即发送且**先于** apply/restart、等待 ack 时不覆盖
   pending、发送失败保留 pending 并复用同一 seq、连续两次应用不丢增量；
   首次成功 apply 前看门狗不重启、启用后自愈、退避 5s/30s/5min 并在健康后重置、
@@ -549,11 +566,12 @@ whenever the master installer template changes.
   TLS and loopback `ws://` connections; the xray validation temp file is
   `config.new.json` and the validation command receives a `.json` path; private close
   codes stop services and clear caches while network/temporary errors keep retrying;
-  a failed apply still attempts the upgrade and keeps the original error when the
-  upgrade fails; no plan leaves behavior unchanged; failed upgrades are not retried
-  inside the backoff window; concurrent upgrade requests are serialized; a
-  succeeded target is not repeated; traffic frozen on desired-state delivery is
-  sent immediately and **before** apply/restart, awaiting_ack never overwrites
+  a failed apply still registers the upgrade; heartbeats and traffic keep flowing
+  while a blocking mock download is stuck; repeated deliveries of the same plan
+  never start concurrent downloads, failures are not retried inside the 30s backoff
+  window, and a succeeded target is not repeated; revocation / shutdown cancels a
+  blocked download and starts no new attempt; traffic frozen on desired-state
+  delivery is sent immediately and **before** apply/restart, awaiting_ack never overwrites
   pending, a failed send keeps pending with the same seq, and two consecutive
   applies lose no delta; the watchdog does not restart before the first successful
   apply, self-heals once enabled, backs off 5s/30s/5min and resets after a healthy
@@ -581,9 +599,9 @@ whenever the master installer template changes.
   先补发 pending 并在上限 2 秒内等 ack，等不到仍会丢；连接断开/重连（同进程）
   则保留 pending 并用同一个 `seq` 重发。若主控已提交但 ack 在等待窗口之后才到，
   仍按 24 小时回执窗口去重。
-- 自升级尝试（下载 / 校验 / 替换）目前仍在主循环里 `await`：期望态分支与退避
-  分支发起的升级在下载期间会阻塞心跳、流量上报与其它主控消息。计划移到独立
-  后台任务，本轮未改。
+- 后台升级任务只在网络下载的 await 点响应停止：撤销 / 停服若恰好发生在校验
+  通过后的同步落盘 → 看门狗注册 → 替换 → 重启阶段，这次已越过下载阶段的尝试
+  仍会走完；窗口很短，但本轮未消除。主循环此后不会再调度新尝试。
 - 缓存完好但 xray 在 Agent 停机期间已经崩溃时，启动阶段仍不会主动重启它
   （避免误判打断健康连接）；但连上主控收到第一份期望态后，跳过 restart 前的
   健康检查会发现它并走重启 + 回滚逻辑。主控一直不可达时仍要等人工重启。
@@ -611,11 +629,11 @@ whenever the master installer template changes.
   same process keeps pending and resends the same `seq`. If the master committed
   but the ack arrives after the wait window, the 24-hour receipt window still
   deduplicates it.
-- Self-upgrade attempts (download / verify / replace) are still awaited inside the
-  main loop: upgrades started from the desired-state branch and the retry branch
-  block heartbeats, traffic reports and other master messages while downloading.
-  Moving the attempt to an independent background task is planned but not part of
-  this change.
+- The background upgrade task only observes `stop` at the network await points: if a
+  revocation / shutdown happens to land in the synchronous verify → stage → watchdog
+  → replace → restart phase after the last download, that attempt still completes.
+  The window is short but not eliminated by this change; the main loop schedules no
+  further attempts afterwards.
 - If the cache is intact but xray crashed while the Agent was down, startup still
   does not proactively restart it (to avoid interrupting healthy connections on a
   false positive). Once the master connection delivers the first desired state, the

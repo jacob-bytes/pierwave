@@ -54,6 +54,12 @@ test("backend HTTP notices are not treated as runnable commands", () => {
   );
   assert.equal(
     isRunnableInstallCommand(
+      `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=t -o "$TMP" && sudo bash "$TMP")`,
+    ),
+    true,
+  );
+  assert.equal(
+    isRunnableInstallCommand(
       "无法生成安装命令：当前对外地址 http://panel.example.com 不是 HTTPS（回环地址除外）。 / Install command unavailable: …",
     ),
     false,

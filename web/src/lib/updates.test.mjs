@@ -248,9 +248,10 @@ test("master upgrade hint only shows for a confirmed newer release", () => {
   );
 });
 
-test("master upgrade command uses the repo installer's upgrade subcommand", () => {
-  assert.match(
+test("master upgrade command downloads privately and propagates curl failures", () => {
+  assert.equal(
     MASTER_UPGRADE_COMMAND,
-    /^curl -fsSL https:\/\/raw\.githubusercontent\.com\/jacob-bytes\/pierwave\/main\/scripts\/install\.sh \| sudo bash -s -- upgrade$/,
+    `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh -o "$TMP" && sudo bash "$TMP" upgrade)`,
   );
+  assert.doesNotMatch(MASTER_UPGRADE_COMMAND, /curl[^|]*\|\s*sudo/);
 });

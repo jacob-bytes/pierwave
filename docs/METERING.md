@@ -263,11 +263,20 @@ delta = current                           // current < last：计数器重置
   同一台 Agent 上也不会重复计费。UDP/QUIC 中继走独立计数器（`datagrams_in/out`），
   不计入 TCP 的 `traffic_in/out`。连接或目标断开后累计值保留到下一次心跳采样。
 - **realm**：realm 本身没有字节计数 API。Agent 在 `nft` 可用且有 `CAP_NET_ADMIN`
-  时用独立表 `inet pierwave_realm` 按监听端口计数：input 链的 `dport` 计客户端
-  → realm（`traffic_in`），output 链的 `sport` 计 realm → 客户端（`traffic_out`）。
-  没有 nft / 无权限 / 表下发失败时 `traffic_in/out` 保持 `null`，不编造数据，
-  60 秒后重试。它计的是 IP 层字节（含协议头与重传）；表重建后从 0 重新累计，
-  由主控差分消化。realm 未安装或没有数据面时状态文案保持稳定，但
+  时使用独立的 generation 表（`inet pierwave_realm_g<规则哈希>_<随机后缀>`；
+  旧版固定表 `inet pierwave_realm` 会在启动后首次同步时先读后删迁移）：input
+  链的 `dport` 计客户端 → realm（`traffic_in`），output 链的 `sport` 计
+  realm → 客户端（`traffic_out`）。每条计数规则带 rule id 的稳定哈希 comment，
+  读取时按规则身份而不是端口归属：同端口删 A 建 B 不会继承 A 的累计值，同一
+  rule id 改端口则按 id 结转旧累计值；规则被删除后该 id 的结转一并丢弃，重新
+  创建从 0 开始。需要重建计数表（规则变化、重启后旧表丢失等）时，先读取旧表 counters 并按
+  rule id 结转，再把「创建新 generation 表 + 删除已确认存在的旧表」放进同一个
+  `nft -f` 事务；表名唯一，不依赖 `table_exists` 预判，因此不会向旧表重复追加
+  规则或让计数翻倍，重建期间对外上报的累计值也不会被先清零（结转状态持久化在
+  state_dir 的 `realm-traffic.json`，重启后仍能续上）。没有 nft / 无权限时：
+  从未成功读到计数则 `traffic_in/out` 保持 `null`，绝不编造；失败 60 秒后重试，
+  已读到的最后一次累计值保留上报。它计的是 IP 层字节（含协议头与重传），
+  不是 TCP payload。realm 未安装或没有数据面时状态文案保持稳定，但
   `target_ok = false`（不是 `null`），这样主控的 `target_fail_count` 才能把
   链路正确判为降级。
 
@@ -280,15 +289,28 @@ one Agent is never double billed. The UDP/QUIC relay keeps separate
 `datagrams_in/out` counters and never feeds the TCP `traffic_in/out`. Cumulative
 bytes survive connection and target disconnects until the next heartbeat sample.
 Realm exposes no byte counter API. When `nft` is available with
-`CAP_NET_ADMIN`, the Agent uses a separate `inet pierwave_realm` table to count
-per listen port: input-chain `dport` is client → realm (`traffic_in`) and
-output-chain `sport` is realm → client (`traffic_out`). Without nft, privileges,
-or a successful table install, `traffic_in/out` stays `null` (never fabricated)
-and is retried after 60 seconds. These are IP-layer bytes including headers and
-retransmits; a rebuilt table restarts at 0 and the master's delta logic absorbs
-the reset. When realm is not installed or has no data plane, the status text
-stays stable but `target_ok` is `false` (not `null`), so the master's
-`target_fail_count` can degrade the chain correctly.
+`CAP_NET_ADMIN`, the Agent uses a dedicated generation table
+(`inet pierwave_realm_g<rules hash>_<random suffix>`; the legacy fixed
+`inet pierwave_realm` table is read before deletion and migrated on the first
+sync after startup): input-chain `dport` is client → realm (`traffic_in`) and
+output-chain `sport` is realm → client (`traffic_out`). Each counting rule
+carries a stable hash comment of its rule id, so counters are attributed by rule
+identity rather than port: deleting A and creating B on the same port does not
+inherit A's totals, while changing the port of the same rule id carries the old
+totals over. When a rule is deleted its carried entry is discarded too, so
+re-creating that id starts from 0. On rule changes or an Agent restart the Agent
+reads the old table's counters first and carries them over by rule id, then
+creates the new generation table and deletes the confirmed old tables in one
+atomic `nft -f` transaction. Unique table names avoid relying on `table_exists`
+and make it impossible to append rules twice or double counters; reported
+totals never reset to 0 during a rebuild (the carry is persisted in
+`realm-traffic.json` in state_dir and survives restarts). Without nft or
+privileges `traffic_in/out` stays `null` when no counter has ever been read
+(never fabricated); retries happen after 60 seconds and the last known totals
+are kept if they were already read. These are IP-layer bytes including headers
+and retransmits, not TCP payload. When realm is not installed or has no data
+plane, the status text stays stable but `target_ok` is `false` (not `null`), so
+the master's `target_fail_count` can degrade the chain correctly.
 
 ### 为什么日表要同时留 `bytes` 与 `weighted`
 

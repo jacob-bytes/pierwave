@@ -152,8 +152,11 @@ Agent 分发下载失败，会明确警告面板纳管将返回 502；镜像与 
 在面板「服务器 → 添加」复制一次性命令，到目标主机执行：
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://<主控地址>/api/agent/install.sh?token=<token> -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://<主控地址>/api/agent/install.sh?token=<token> -o "$TMP" && sudo bash "$TMP")
 ```
+
+命令用 `mktemp` 把脚本下载到 0600 临时文件，退出、Ctrl-C 或断线（HUP）时删除。下载失败会以非 0
+退出，不会执行空脚本；带 token 的脚本也不会留在可预测路径上。
 
 脚本按架构下载 Agent、写 `/etc/pierwave-agent/config.toml`（0600）、装 systemd 并启动。
 生成脚本同样支持 `install` / `upgrade` / `uninstall`；升级与卸载读取本机配置里的
