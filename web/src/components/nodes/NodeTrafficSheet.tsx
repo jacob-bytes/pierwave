@@ -5,6 +5,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { ListError } from "@/components/common";
+import { NodeProblemBadges } from "@/components/nodes/NodeProblemBadges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -309,6 +310,7 @@ export function NodeTrafficSheet({
             </span>
             <span aria-hidden="true">·</span>
             <span className="truncate">{serverLabel}</span>
+            <NodeProblemBadges node={node} />
           </SheetDescription>
         </SheetHeader>
 

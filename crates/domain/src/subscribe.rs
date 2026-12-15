@@ -141,6 +141,18 @@ impl SubNode {
             }
         };
 
+        // 与 apply / 节点列表标记共用同一套「会被跳过」判据：旧组合、非法
+        // REALITY 私钥、坏 SS 设置等在这里就跳过，避免订阅里有、服务器上没有。
+        if let Some(problem) = xray::node_issue(node) {
+            tracing::warn!(
+                node = %node.id,
+                code = problem.code,
+                reason = %problem.message,
+                "节点会被 apply 跳过，订阅同样跳过该节点"
+            );
+            return None;
+        }
+
         let name = node.name.trim();
         let name = if name.is_empty() {
             let tag = node.tag.trim();
@@ -3870,6 +3882,7 @@ mod tests {
                     "realitySettings": {
                         "serverNames": ["www.example.com"],
                         "publicKey": "public-key-xyz",
+                        "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                         "shortIds": ["deadbeef"]
                     }
                 }
@@ -3994,6 +4007,7 @@ mod tests {
                     "realitySettings": {
                         "serverNames": ["www.example.com"],
                         "publicKey": "public-key-xyz",
+                        "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                         "shortIds": ["abcd1234"]
                     }
                 }

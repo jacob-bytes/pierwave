@@ -762,6 +762,7 @@ mod tests {
                         "realitySettings": {
                             "serverNames": ["www.example.com"],
                             "publicKey": "public-key-abc",
+                            "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                             "shortIds": ["abcd1234"]
                         }
                     }
@@ -1144,6 +1145,7 @@ mod tests {
                         "realitySettings": {
                             "serverNames": ["www.example.com"],
                             "publicKey": "scope-public-key",
+                            "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                             "shortIds": ["abcd1234"]
                         }
                     }
@@ -1174,7 +1176,13 @@ mod tests {
                     "stream": {
                         "network": "ws",
                         "security": "tls",
-                        "tlsSettings": {"serverName": "jp.example.com"},
+                        "tlsSettings": {
+                            "serverName": "jp.example.com",
+                            "certificates": [{
+                                "certificateFile": "/etc/pierwave/jp.crt",
+                                "keyFile": "/etc/pierwave/jp.key"
+                            }]
+                        },
                         "wsSettings": {"path": "/ws"}
                     }
                 })

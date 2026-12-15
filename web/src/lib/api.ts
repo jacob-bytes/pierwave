@@ -1279,6 +1279,18 @@ export interface Node {
   tags?: string[];
   /** 节点地区单值（如 `HK`）；null = 未设置。 */
   region?: string | null;
+  /**
+   * 下发 / 订阅会被跳过的原因（与后端 apply 同一口径）；
+   * 正常节点缺省或空数组。列表用它常驻标记，不再只靠一次 apply toast。
+   */
+  problems?: NodeProblem[];
+}
+
+/** 节点在 apply / 订阅里被跳过的稳定错误码与文案。 */
+export interface NodeProblem {
+  code: string;
+  params?: Record<string, unknown>;
+  message: string;
 }
 
 /**
@@ -1376,6 +1388,10 @@ export interface CreateNodeInput {
 }
 
 export interface UpdateNodeInput {
+  /** 协议 / 传输 / 安全层：只有真的改组合时才传。 */
+  protocol?: string;
+  transport?: string;
+  security?: string;
   name?: string;
   port?: number;
   /** 三态：省略 = 不改，`null` = 清空（与 port 相同），数字 = 指定对外端口。 */

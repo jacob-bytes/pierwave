@@ -22,9 +22,9 @@ import {
 } from "@/lib/outbounds";
 import {
   isCombinationAllowed,
-  NODE_PROTOCOLS,
-  NODE_SECURITIES,
-  NODE_TRANSPORTS,
+  isNodeProtocol,
+  isNodeSecurity,
+  isNodeTransport,
 } from "@/lib/protocols";
 import { PROTOCOL_MODES } from "@/lib/protocolMode";
 import { proxyProtocolAvailable } from "@/lib/proxyProtocol";
@@ -443,7 +443,26 @@ export type EditUserPackageValues = z.infer<
   ReturnType<typeof editUserPackageSchema>
 >;
 
-export function nodeFormSchema(t: TFunction) {
+export interface NodeFormSchemaOptions {
+  /** 打开编辑弹窗时节点的三件套；用于判断用户是否真的改过组合。 */
+  initialCombo?: {
+    protocol: string;
+    transport: string;
+    security: string;
+  };
+  /**
+   * 编辑旧节点且三件套未改动时，允许旧的不支持组合通过校验；
+   * 保存会原样保留该组合（后端同样放行组合不变的原地修改）。
+   */
+  allowUnsupportedCombo?: boolean;
+  /** 编辑旧 TLS 节点且证书绑定未改动时，允许暂时没有 cert_id。 */
+  allowMissingCert?: boolean;
+}
+
+export function nodeFormSchema(
+  t: TFunction,
+  options: NodeFormSchemaOptions = {},
+) {
   return z
     .object({
       name: z
@@ -451,9 +470,11 @@ export function nodeFormSchema(t: TFunction) {
         .trim()
         .min(1, t("validation.nodeNameRequired"))
         .max(64, t("validation.nodeNameMax")),
-      protocol: z.enum(NODE_PROTOCOLS),
-      transport: z.enum(NODE_TRANSPORTS),
-      security: z.enum(NODE_SECURITIES),
+      // 编辑旧节点时要能原样承载 socks / http 等历史值，白名单由下面的
+      // 组合校验与组件里的下拉选项共同约束。
+      protocol: z.string(),
+      transport: z.string(),
+      security: z.string(),
       /** 只有 `security = "tls"` 时才有意义；其它安全层提交时必须省略。 */
       cert_id: z.string(),
       port: z.string().refine((value) => {
@@ -500,8 +521,19 @@ export function nodeFormSchema(t: TFunction) {
           message: t("validation.nodeTagMax"),
         });
       }
+      const comboAllowed =
+        isNodeProtocol(values.protocol) &&
+        isNodeTransport(values.transport) &&
+        isNodeSecurity(values.security) &&
+        isCombinationAllowed(values.protocol, values.transport, values.security);
+      const comboUnchanged =
+        options.initialCombo !== undefined &&
+        values.protocol === options.initialCombo.protocol &&
+        values.transport === options.initialCombo.transport &&
+        values.security === options.initialCombo.security;
       if (
-        !isCombinationAllowed(values.protocol, values.transport, values.security)
+        !comboAllowed &&
+        !(options.allowUnsupportedCombo && comboUnchanged)
       ) {
         ctx.addIssue({
           code: "custom",
@@ -509,7 +541,11 @@ export function nodeFormSchema(t: TFunction) {
           message: t("validation.comboInvalid"),
         });
       }
-      if (values.security === "tls" && !values.cert_id.trim()) {
+      if (
+        values.security === "tls" &&
+        !values.cert_id.trim() &&
+        !(options.allowMissingCert && comboUnchanged)
+      ) {
         ctx.addIssue({
           code: "custom",
           path: ["cert_id"],

@@ -26,6 +26,8 @@ CREATE TABLE certificates (
 `nodes` 增加 `cert_id TEXT NULL`（迁移 0006）。约束：
 
 - `security = tls` 的节点必须绑定证书，否则 apply 时该节点进 warnings 并跳过；
+- 历史 TLS 节点没绑证书或绑定的证书不存在时：apply 跳过、订阅过滤，节点列表
+  常驻「TLS 缺少证书，已跳过」标记（与 apply / 订阅同一判据）；
 - `security = reality` 不需要证书；
 - 证书不存在 → 400。
 
@@ -99,3 +101,8 @@ default. Either make clients install/trust the certificate manually, or use a pu
 trusted CA. Skipping verification (`allowInsecure`) removes server authentication and is
 open to interception. The panel intentionally has no "trust my self-signed cert
 automatically" switch; public CAs or ACME are recommended for production.
+
+**Legacy TLS nodes without a usable certificate.** A legacy TLS node with no bound
+`cert_id` (and no explicit certificate in the fragment), or whose bound certificate no
+longer exists, is skipped by apply, filtered out of subscriptions, and marked as "TLS
+certificate missing, skipped" in the node list. All three use the same check.

@@ -167,6 +167,49 @@ export function nodeSummary(
   return `${protocolLabel(protocol)} · ${transportLabel(transport)} · ${securityLabel(security)}`;
 }
 
+export interface NodeCombo {
+  protocol: string;
+  transport: string;
+  security: string;
+}
+
+/**
+ * 节点当前的三件套，保留旧数据里的真实值。
+ *
+ * 不能用能力表反查默认值：历史 SOCKS / http 节点必须继续显示 SOCKS / HTTP，
+ * 否则管理员会把旧节点误认为 VLESS TCP NONE，改组合时也会改错方向。
+ */
+export function nodeCombo(
+  node?: { protocol?: string | null; transport?: string | null; security?: string | null } | null,
+): NodeCombo {
+  const value = (raw: string | null | undefined, fallback: string) => {
+    const trimmed = raw?.trim().toLowerCase();
+    return trimmed ? trimmed : fallback;
+  };
+  const protocol = value(node?.protocol, "vless");
+  return {
+    // 历史 `ss` 是 shadowsocks 的别名；统一成能力表里的规范值，
+    // 才能显示 SS 专有字段并让编辑下拉匹配。
+    protocol: protocol === "ss" ? "shadowsocks" : protocol,
+    transport: value(node?.transport, "tcp"),
+    security: value(node?.security, "none"),
+  };
+}
+
+/** 一个字符串组合是否落在当前能力表里（旧协议 / 旧传输返回 false）。 */
+export function combinationSupported(
+  protocol: string,
+  transport: string,
+  security: string,
+): boolean {
+  return (
+    isNodeProtocol(protocol) &&
+    isNodeTransport(transport) &&
+    isNodeSecurity(security) &&
+    isCombinationAllowed(protocol, transport, security)
+  );
+}
+
 const REALITY_PRIVATE_KEY_BYTES = 32;
 const BASE64URL_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -326,4 +369,55 @@ export function buildConfigSkeleton(
     // Xray 的字段名是 streamSettings；后端也兼容历史的 stream 写法
     streamSettings: stream,
   };
+}
+
+/**
+ * 编辑旧节点时只改传输 / 安全层：保留原有 settings（证书、路径、私钥等），
+ * 只把片段里的 `streamSettings.network / security` 改成新组合。
+ *
+ * 后端以片段为准；如果只改表单字段不同步片段，保存后实际生效的仍是旧组合。
+ */
+export function withNodeStream(
+  config: Record<string, unknown>,
+  transport: NodeTransport,
+  security: NodeSecurity,
+): Record<string, unknown> {
+  const next = structuredClone(config);
+  const existing = asRecord(next.streamSettings) ?? asRecord(next.stream);
+  const stream = existing ? structuredClone(existing) : {};
+  delete next.stream;
+  next.streamSettings = stream;
+  stream.network = transport;
+  stream.security = security;
+
+  if (security === "none") {
+    delete stream.tlsSettings;
+    delete stream.realitySettings;
+  } else if (security === "tls") {
+    delete stream.realitySettings;
+    if (!asRecord(stream.tlsSettings)) stream.tlsSettings = { serverName: "" };
+  } else {
+    delete stream.tlsSettings;
+    const reality = asRecord(stream.realitySettings) ?? {};
+    if (typeof reality.privateKey !== "string" || !reality.privateKey.trim()) {
+      reality.privateKey = generateRealityPrivateKey();
+    }
+    if (!Array.isArray(reality.serverNames) || reality.serverNames.length === 0) {
+      reality.serverNames = ["www.example.com"];
+    }
+    if (!Array.isArray(reality.shortIds) || reality.shortIds.length === 0) {
+      reality.shortIds = [""];
+    }
+    reality.show ??= false;
+    reality.dest ??= "www.example.com:443";
+    reality.xver ??= 0;
+    stream.realitySettings = reality;
+  }
+
+  const transportSettings = TRANSPORT_SETTINGS[transport];
+  if (transportSettings) {
+    const [key, value] = transportSettings;
+    if (!asRecord(stream[key])) stream[key] = structuredClone(value);
+  }
+  return next;
 }

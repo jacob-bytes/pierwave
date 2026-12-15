@@ -25,6 +25,10 @@ import {
 import { DeleteNodeDialog } from "@/components/nodes/DeleteNodeDialog";
 import { NodeFormDialog } from "@/components/nodes/NodeFormDialog";
 import {
+  NodeProblemBadges,
+  visibleNodeProblems,
+} from "@/components/nodes/NodeProblemBadges";
+import {
   NodeTcpingAction,
   NodeTcpingResult,
 } from "@/components/nodes/NodeTcping";
@@ -66,7 +70,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, type Node, type NodeTraffic } from "@/lib/api";
+import {
+  ApiError,
+  type Node,
+  type NodeTraffic,
+} from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import {
@@ -481,6 +489,7 @@ export default function NodesPage() {
   function renderNodeCard(node: Node) {
     const tcpingState = tcpingStates[node.id] ?? IDLE_TCPING;
     const realityIssue = realityPrivateKeyIssue(node);
+    const problems = visibleNodeProblems(node);
 
     return (
       <MobileDataCard
@@ -505,6 +514,14 @@ export default function NodesPage() {
                 {
                   label: t("nodes.issues.label"),
                   value: <NodeRealityIssueBadge node={node} />,
+                },
+              ]
+            : []),
+          ...(problems.length > 0
+            ? [
+                {
+                  label: t("nodes.issues.label"),
+                  value: <NodeProblemBadges node={node} />,
                 },
               ]
             : []),
@@ -838,6 +855,7 @@ export default function NodesPage() {
                         <SsMethodBadge node={node} />
                         <SpeedLimitBadge kbps={node.bandwidth_kbps} />
                         <NodeRealityIssueBadge node={node} />
+                        <NodeProblemBadges node={node} />
                         <span className="hidden shrink-0 truncate font-mono type-micro text-muted-foreground md:inline">
                           {node.tag}
                         </span>

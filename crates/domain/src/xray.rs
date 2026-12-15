@@ -682,25 +682,57 @@ pub fn node_combination_problem(
     combination_problem(protocol, effective_transport, effective_security)
 }
 
-/// 按节点片段里的生效传输 / 安全层做组合校验。
-fn node_combination_problem_for(node: &Node) -> Option<DomainError> {
-    let fragment = parse_fragment(&node.config_json);
-    let stream = stream_settings(&fragment);
+/// 片段是传输 / 安全层的事实来源，缺省才回落到节点表的冗余列。
+pub fn node_effective_combination(
+    protocol: &str,
+    transport: &str,
+    security: &str,
+    config: &Value,
+) -> (String, String, String) {
+    node_effective_combination_from(protocol, transport, security, config.as_object())
+}
+
+fn node_effective_combination_from(
+    protocol: &str,
+    transport: &str,
+    security: &str,
+    config: Option<&Map<String, Value>>,
+) -> (String, String, String) {
+    let protocol = canonical_node_protocol(protocol);
+    let stream = config
+        .and_then(|config| {
+            config
+                .get("streamSettings")
+                .or_else(|| config.get("stream"))
+        })
+        .and_then(Value::as_object);
     let transport = stream
         .and_then(|stream| stream.get("network"))
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| node.transport.clone());
+        .map(canonical_node_transport)
+        .unwrap_or_else(|| canonical_node_transport(transport));
     let security = stream
         .and_then(|stream| stream.get("security"))
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_else(|| node.security.trim().to_ascii_lowercase());
-    combination_problem(&node.protocol, &transport, &security)
+        .map(canonical_node_security)
+        .unwrap_or_else(|| canonical_node_security(security));
+    (protocol, transport, security)
+}
+
+/// 按节点片段里的生效传输 / 安全层做组合校验。
+fn node_combination_problem_for(node: &Node) -> Option<DomainError> {
+    let fragment = parse_fragment(&node.config_json);
+    let (protocol, transport, security) = node_effective_combination_from(
+        &node.protocol,
+        &node.transport,
+        &node.security,
+        Some(&fragment),
+    );
+    combination_problem(&protocol, &transport, &security)
 }
 
 /// 旧 AEAD 的密码最小长度（短密码是弱口令，而且多数客户端会直接拒绝）。
@@ -948,13 +980,20 @@ fn normalize_client_settings(protocol: &str, settings: &mut Map<String, Value>) 
     }
 }
 
-/// 校验节点能否生成 Xray 可接受的 inbound；不能时返回中文原因。
+/// 校验节点能否生成 Xray 可接受的 inbound；不能时返回带错误码的问题。
 ///
 /// 只拦「一定会让 `xray -test` 失败」的硬错误。片段缺 `stream` / `settings`
 /// 仍由 [`build_config`] 补默认值，不在这里判死。
-pub fn node_problem(node: &Node) -> Option<String> {
+///
+/// 返回值是管理端列表标记、apply 跳过与订阅过滤共用的口径：调用方不应
+/// 再单独维护一套「哪些节点会被跳过」的判断。
+pub fn node_issue(node: &Node) -> Option<DomainError> {
     if !(1..=65_535).contains(&node.port) {
-        return Some(format!("端口 {} 不合法（应为 1-65535）", node.port));
+        return Some(DomainError::with_params(
+            "node.port_invalid",
+            json!({ "min": 1, "max": 65_535 }),
+            format!("端口 {} 不合法（应为 1-65535）", node.port),
+        ));
     }
 
     let fragment = parse_fragment(&node.config_json);
@@ -963,7 +1002,7 @@ pub fn node_problem(node: &Node) -> Option<String> {
         if let Some(problem) =
             ss_settings_problem(fragment.get("settings").and_then(Value::as_object))
         {
-            return Some(problem.message);
+            return Some(problem);
         }
     }
 
@@ -977,7 +1016,7 @@ pub fn node_problem(node: &Node) -> Option<String> {
         .map(str::to_ascii_lowercase)
         .unwrap_or_else(|| node.security.trim().to_ascii_lowercase());
     if let Some(problem) = node_combination_problem_for(node) {
-        return Some(problem.message);
+        return Some(problem);
     }
     if security != "reality" {
         return None;
@@ -990,9 +1029,23 @@ pub fn node_problem(node: &Node) -> Option<String> {
         .and_then(Value::as_object)?;
     match reality.get("privateKey").and_then(Value::as_str) {
         Some(key) if crate::reality::public_key_from_private(key).is_some() => None,
-        Some(_) => Some("REALITY 私钥无法解析".into()),
-        None => Some("REALITY 缺少 privateKey".into()),
+        Some(_) => Some(DomainError::new(
+            "node.reality_private_key_invalid",
+            "REALITY 私钥无法解析",
+        )),
+        None => Some(DomainError::new(
+            "node.reality_private_key_required",
+            "REALITY 缺少 privateKey",
+        )),
     }
+}
+
+/// 校验节点能否生成 Xray 可接受的 inbound；不能时返回中文原因。
+///
+/// 保留历史字符串接口给 apply warning / 既有调用方；需要错误码时用
+/// [`node_issue`]。
+pub fn node_problem(node: &Node) -> Option<String> {
+    node_issue(node).map(|problem| problem.message)
 }
 
 /// [`build_config`] 的校验版：跳过无法生成合法 inbound 的节点，并返回每个节点的中文警告。
@@ -1046,12 +1099,14 @@ fn build_config_checked_impl(plan: &ServerPlan, require_tls_certs: bool) -> (Val
     for node in plan.nodes {
         let has_grants = plan.grants.iter().any(|grant| grant.node_id == node.id);
         let multiuser = has_grants || node_has_manual_clients(node);
-        let problem = node_problem(node)
+        let problem = node_issue(node)
+            .map(|problem| problem.message)
             .or_else(|| multiuser.then(|| ss_multiuser_problem(node)).flatten())
             .or_else(|| {
                 require_tls_certs
-                    .then(|| node_tls_cert_problem(node, plan.certs))
+                    .then(|| node_tls_cert_issue(node, plan.certs))
                     .flatten()
+                    .map(|problem| problem.message)
             });
         match problem {
             Some(reason) => {
@@ -1153,7 +1208,9 @@ fn sanitize_tls_settings(inbound: &mut Map<String, Value>) {
 
 /// TLS 节点必须能落出证书文件：要么片段里已显式写了 `certificates`，要么
 /// 绑定了一张本次下发里真实存在的证书。
-fn node_tls_cert_problem(node: &Node, certs: &[NodeCertificate]) -> Option<String> {
+///
+/// 返回带稳定错误码的问题，供 apply、订阅过滤与管理端列表标记共用同一口径。
+pub fn node_tls_cert_issue(node: &Node, certs: &[NodeCertificate]) -> Option<DomainError> {
     let fragment = parse_fragment(&node.config_json);
     let stream = stream_settings(&fragment);
     let security = stream
@@ -1180,10 +1237,10 @@ fn node_tls_cert_problem(node: &Node, certs: &[NodeCertificate]) -> Option<Strin
         .filter(|id| !id.is_empty())
         .is_none()
     {
-        return Some("TLS 节点未绑定证书".into());
+        return Some(DomainError::new("node.cert_required", "TLS 节点未绑定证书"));
     }
     if !certs.iter().any(|cert| cert.node_id == node.id) {
-        return Some("绑定的证书不存在".into());
+        return Some(DomainError::new("node.cert_not_found", "绑定的证书不存在"));
     }
     None
 }
@@ -2422,6 +2479,71 @@ mod tests {
         // 历史数据里没有 settings 的 SS 节点同样不合格，不能静默下发。
         let legacy = node("ss-legacy", "shadowsocks", "tcp", "none", 9000, "{}");
         assert!(node_problem(&legacy).is_some());
+    }
+
+    #[test]
+    fn node_issue_uses_stable_codes_for_legacy_combinations() {
+        let socks = node(
+            "legacy-socks",
+            "socks",
+            "tcp",
+            "none",
+            1080,
+            r#"{"settings":{},"stream":{"network":"tcp","security":"none"}}"#,
+        );
+        let issue = node_issue(&socks).expect("旧 SOCKS 必须被标记");
+        assert_eq!(issue.code, "node.combo_unsupported");
+        assert_eq!(issue.params["protocol"], "socks");
+
+        let trojan_reality = node(
+            "legacy-trojan-reality",
+            "trojan",
+            "tcp",
+            "reality",
+            443,
+            r#"{"settings":{"clients":[]},"stream":{"network":"tcp","security":"reality","realitySettings":{"serverNames":["www.example.com"],"privateKey":"dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo","shortIds":["abcd1234"]}}}"#,
+        );
+        assert_eq!(
+            node_issue(&trojan_reality).unwrap().code,
+            "node.combo_unsupported"
+        );
+    }
+
+    #[test]
+    fn node_tls_cert_issue_matches_apply_skip_rules() {
+        let tls = node(
+            "tls-no-cert",
+            "trojan",
+            "ws",
+            "tls",
+            8443,
+            r#"{"settings":{"clients":[]},"stream":{"network":"ws","security":"tls","tlsSettings":{"serverName":"a.com"}}}"#,
+        );
+        let issue = node_tls_cert_issue(&tls, &[]).expect("旧 TLS 缺证书必须被标记");
+        assert_eq!(issue.code, "node.cert_required");
+
+        let mut bound = tls.clone();
+        bound.cert_id = Some("cert-1".into());
+        assert_eq!(
+            node_tls_cert_issue(&bound, &[]).unwrap().code,
+            "node.cert_not_found"
+        );
+        let certs = vec![NodeCertificate {
+            node_id: "id-tls-no-cert".into(),
+            cert_path: "/c".into(),
+            key_path: "/k".into(),
+        }];
+        assert!(node_tls_cert_issue(&bound, &certs).is_none());
+
+        let explicit = node(
+            "tls-explicit",
+            "trojan",
+            "ws",
+            "tls",
+            8443,
+            r#"{"settings":{"clients":[]},"stream":{"network":"ws","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"/c","keyFile":"/k"}]}}}"#,
+        );
+        assert!(node_tls_cert_issue(&explicit, &[]).is_none());
     }
 
     fn outbound(tag: &str, protocol: &str, config_json: &str) -> Outbound {

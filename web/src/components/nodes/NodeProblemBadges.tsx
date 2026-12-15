@@ -1,0 +1,58 @@
+import { TriangleAlertIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { ApiError, type Node, type NodeProblem } from "@/lib/api";
+import { errorText } from "@/lib/errors";
+import { useI18n } from "@/i18n";
+
+/** REALITY 私钥已有单独徽标，这里不重复渲染。 */
+export function visibleNodeProblems(node: Node): NodeProblem[] {
+  return (node.problems ?? []).filter(
+    (problem) => !problem.code.startsWith("node.reality_private_key_"),
+  );
+}
+
+function nodeProblemDetail(problem: NodeProblem): string {
+  return errorText(
+    new ApiError(problem.message, 400, problem.code, problem.params),
+    problem.message,
+  );
+}
+
+/**
+ * 节点会被 apply / 订阅跳过的常驻标记。
+ *
+ * 旧协议组合、旧 TLS 缺证书等不再只是 apply 时的一次 toast：列表、窄屏
+ * 卡片与详情打开前都能看到，且与后端下发 / 订阅的判定同一口径。
+ */
+export function NodeProblemBadges({ node }: { node: Node }) {
+  const { t } = useI18n();
+  const problems = visibleNodeProblems(node);
+  if (problems.length === 0) return null;
+  return (
+    <>
+      {problems.map((problem, index) => {
+        const label =
+          problem.code === "node.combo_unsupported"
+            ? t("nodes.issues.comboUnsupported")
+            : problem.code === "node.cert_required" ||
+                problem.code === "node.cert_not_found"
+              ? t("nodes.issues.tlsCertMissing")
+              : t("nodes.issues.problemSkipped");
+        return (
+          <Badge
+            key={`${problem.code}-${index}`}
+            variant="outline"
+            data-slot="node-problem"
+            data-problem={problem.code}
+            title={nodeProblemDetail(problem)}
+            aria-label={label}
+            className="h-5 shrink-0 gap-1 border-warning/40 bg-warning/10 px-1.5 type-micro font-normal text-warning"
+          >
+            <TriangleAlertIcon className="size-3" aria-hidden="true" />
+            {label}
+          </Badge>
+        );
+      })}
+    </>
+  );
+}

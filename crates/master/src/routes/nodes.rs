@@ -1,10 +1,13 @@
+use std::collections::{HashMap, HashSet};
+
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::Json;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use pierwave_domain::models::{Patch, Server};
+use pierwave_domain::error::DomainError;
+use pierwave_domain::models::{Node, NodeListItem, Patch, Server};
 use pierwave_domain::port_policy::PortPolicy;
 use pierwave_domain::reality;
 use pierwave_domain::repo;
@@ -323,6 +326,32 @@ fn validate_combination(
     }
 }
 
+/// 只改了节点列（没传 config）时，把新的传输 / 安全层同步回片段。
+///
+/// 片段是配置生成的事实来源；如果只改列不改片段，Agent 拿到的仍是旧传输，
+/// 面板上的「已改成受支持组合」就成了假象。
+fn sync_stream_combination(config: &mut Value, transport: Option<&str>, security: Option<&str>) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    if !matches!(object.get("streamSettings"), Some(Value::Object(_))) {
+        let legacy = object.remove("stream");
+        object.insert("streamSettings".into(), legacy.unwrap_or_else(|| json!({})));
+    }
+    let Some(stream) = object
+        .get_mut("streamSettings")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if let Some(transport) = transport {
+        stream.insert("network".into(), Value::String(transport.to_string()));
+    }
+    if let Some(security) = security {
+        stream.insert("security".into(), Value::String(security.to_string()));
+    }
+}
+
 /// 列表筛选与分页：
 /// * `?tag=` 精确匹配标签；
 /// * `?region=` 精确匹配地区（大小写不敏感）；
@@ -421,6 +450,91 @@ fn node_filter(
     })
 }
 
+/// 列表里的「会被跳过」问题：与 apply / 订阅共用 `xray::node_issue` 和
+/// `xray::node_tls_cert_issue` 的判定，不再另写一套矩阵。
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct NodeProblemView {
+    pub code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
+    pub message: String,
+}
+
+impl From<DomainError> for NodeProblemView {
+    fn from(problem: DomainError) -> Self {
+        Self {
+            code: problem.code.to_string(),
+            params: problem.params_option(),
+            message: problem.message,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct NodeView {
+    #[serde(flatten)]
+    node: Node,
+    problems: Vec<NodeProblemView>,
+}
+
+#[derive(Debug, Serialize)]
+struct NodeListItemView {
+    #[serde(flatten)]
+    item: NodeListItem,
+    problems: Vec<NodeProblemView>,
+}
+
+/// 把节点列表里会被 apply 跳过的原因算出来。
+///
+/// 证书存在性一次性查完，避免每条节点一次查询；显式写在片段里的证书与
+/// 绑定到 `cert_id` 的证书都算可用，与下发口径一致。
+async fn node_problems_by_id<'a>(
+    state: &AppState,
+    nodes: impl IntoIterator<Item = &'a Node>,
+) -> AppResult<HashMap<String, Vec<NodeProblemView>>> {
+    let nodes: Vec<&Node> = nodes.into_iter().collect();
+    let mut cert_ids: Vec<String> = nodes
+        .iter()
+        .filter_map(|node| node.cert_id.as_deref())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .collect();
+    cert_ids.sort();
+    cert_ids.dedup();
+    let certificates = repo::certificates::find_by_ids(&state.db.pool, &cert_ids).await?;
+    let existing_cert_ids: HashSet<&str> =
+        certificates.iter().map(|cert| cert.id.as_str()).collect();
+    let node_certs: Vec<xray::NodeCertificate> = nodes
+        .iter()
+        .filter_map(|node| {
+            let cert_id = node.cert_id.as_deref()?.trim();
+            existing_cert_ids
+                .contains(cert_id)
+                .then(|| xray::NodeCertificate {
+                    node_id: node.id.clone(),
+                    cert_path: String::new(),
+                    key_path: String::new(),
+                })
+        })
+        .collect();
+
+    let mut problems = HashMap::new();
+    for node in nodes {
+        let mut found = Vec::new();
+        if let Some(problem) = xray::node_issue(node) {
+            found.push(NodeProblemView::from(problem));
+        }
+        if let Some(problem) = xray::node_tls_cert_issue(node, &node_certs) {
+            found.push(NodeProblemView::from(problem));
+        }
+        if !found.is_empty() {
+            problems.insert(node.id.clone(), found);
+        }
+    }
+    Ok(problems)
+}
+
 pub async fn list(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -438,7 +552,21 @@ pub async fn list(
         parse_per_page(query.per_page.as_deref())?,
     )
     .await?;
-    Ok(Json(json!(page)))
+    let problems = node_problems_by_id(&state, page.items.iter()).await?;
+    let items: Vec<NodeView> = page
+        .items
+        .into_iter()
+        .map(|node| {
+            let problems = problems.get(&node.id).cloned().unwrap_or_default();
+            NodeView { node, problems }
+        })
+        .collect();
+    Ok(Json(json!({
+        "items": items,
+        "total": page.total,
+        "page": page.page,
+        "per_page": page.per_page,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -605,6 +733,13 @@ pub async fn create(
 pub struct PatchNode {
     pub enabled: Option<bool>,
     pub config: Option<Value>,
+    /// 协议 / 传输 / 安全层都允许 PATCH：历史节点可以改成受支持组合。
+    #[serde(default)]
+    pub protocol: Option<String>,
+    #[serde(default)]
+    pub transport: Option<String>,
+    #[serde(default)]
+    pub security: Option<String>,
     /// 允许改名：节点名会进订阅，改名后需要重新 apply 才能同步到服务器 tag 以外的地方
     pub name: Option<String>,
     /// 允许改端口：改完不 apply 不生效，前端会提示
@@ -635,6 +770,9 @@ pub async fn update(
     user.require_admin()?;
     if req.enabled.is_none()
         && req.config.is_none()
+        && req.protocol.is_none()
+        && req.transport.is_none()
+        && req.security.is_none()
         && req.name.is_none()
         && req.port.is_none()
         && req.bandwidth_kbps.is_none()
@@ -646,7 +784,7 @@ pub async fn update(
         return Err(AppError::coded(
             "request.no_update_fields",
             None,
-            "至少需要提供 enabled / config / name / port / public_port / bandwidth_kbps / cert_id / tags / region 之一",
+            "至少需要提供 enabled / config / protocol / transport / security / name / port / public_port / bandwidth_kbps / cert_id / tags / region 之一",
         ));
     }
     if let Some(config) = &req.config {
@@ -690,6 +828,18 @@ pub async fn update(
     let existing = repo::nodes::find_by_id(&state.db.pool, &id)
         .await?
         .ok_or_else(|| AppError::not_found("node.not_found", None, "资源不存在"))?;
+    let protocol = match req.protocol.as_deref() {
+        Some(value) => normalize_enum("协议", value, PROTOCOLS)?,
+        None => existing.protocol.clone(),
+    };
+    let transport = match req.transport.as_deref() {
+        Some(value) => normalize_enum("传输方式", value, TRANSPORTS)?,
+        None => existing.transport.clone(),
+    };
+    let security = match req.security.as_deref() {
+        Some(value) => normalize_enum("安全类型", value, SECURITIES)?,
+        None => existing.security.clone(),
+    };
 
     let server = if req.port.is_some() || req.public_port.is_set() || req.enabled.is_some() {
         Some(load_server(&state, &existing.server_id).await?)
@@ -715,21 +865,41 @@ pub async fn update(
             .await?;
     }
 
-    // 协议不允许 PATCH，协议 / 传输 / 安全层组合与 SS / REALITY 规则都以库里
-    // 已有的 columns 为准，片段里的 streamSettings 也要一起过白名单。
-    // 历史遗留的不支持组合允许被停用（便于清理），但不能重新启用或继续修改。
     let existing_config: Value = serde_json::from_str(&existing.config_json).unwrap_or(Value::Null);
-    let effective_config = req.config.as_ref().unwrap_or(&existing_config);
+    // 只改列（没传 config）时把新的传输 / 安全层同步进片段，保证列与片段
+    // 描述的是同一个组合；否则「编辑成受支持组合」只会改到面板。
+    let mut synced_config: Option<Value> = None;
+    if req.config.is_none() && (req.transport.is_some() || req.security.is_some()) {
+        let mut config = existing_config.clone();
+        sync_stream_combination(&mut config, Some(&transport), Some(&security));
+        synced_config = Some(config);
+    }
+    let effective_config = req
+        .config
+        .as_ref()
+        .or(synced_config.as_ref())
+        .unwrap_or(&existing_config);
+    let config_changed = match &req.config {
+        Some(config) => *config != existing_config,
+        None => synced_config.is_some(),
+    };
     let enabled_after = req.enabled.unwrap_or(existing.enabled != 0);
-    if let Some(problem) = xray::node_combination_problem(
+    let re_enabling = existing.enabled == 0 && enabled_after;
+    let existing_combo = xray::node_effective_combination(
         &existing.protocol,
         &existing.transport,
         &existing.security,
-        effective_config,
-    ) {
-        let only_disabling =
-            !enabled_after && (existing.enabled == 0 || req.enabled == Some(false));
-        if !only_disabling {
+        &existing_config,
+    );
+    let final_combo =
+        xray::node_effective_combination(&protocol, &transport, &security, effective_config);
+    let combo_unchanged = existing_combo == final_combo;
+    if let Some(problem) =
+        xray::node_combination_problem(&protocol, &transport, &security, effective_config)
+    {
+        // 历史遗留的不支持组合允许原地改名 / 停用等修改（组合不变），但
+        // 不能再启用，也不能换成另一个不受支持的组合。
+        if !(combo_unchanged && !re_enabling) {
             return Err(AppError::coded(
                 problem.code,
                 problem.params_option(),
@@ -737,13 +907,23 @@ pub async fn update(
             ));
         }
     }
-    // 即使本次没改 config 也要校验库里生效的配置，避免带着空私钥 / 非法组合的
-    // 历史节点通过改名或启停继续保存。
-    if let Some(config) = &req.config {
-        validate_shadowsocks(&existing.protocol, config)?;
-        validate_reality(&existing.security, config)?;
-    } else {
-        validate_reality(&existing.security, &existing_config)?;
+
+    // 只校验本次真正改变的类别：历史节点仅改名 / 备注时，不因为库里本来就
+    // 存在的老问题（旧组合 / 旧 TLS 缺证书 / 旧空私钥）被拒绝。
+    let protocol_changed = !protocol
+        .trim()
+        .eq_ignore_ascii_case(existing.protocol.trim());
+    let security_changed = final_combo.2 != existing_combo.2;
+    if (config_changed || protocol_changed || re_enabling)
+        && matches!(
+            protocol.trim().to_ascii_lowercase().as_str(),
+            "shadowsocks" | "ss"
+        )
+    {
+        validate_shadowsocks(&protocol, effective_config)?;
+    }
+    if config_changed || security_changed || re_enabling || !combo_unchanged {
+        validate_reality(&security, effective_config)?;
     }
 
     // PATCH 的 cert_id 是三态：没传就沿用原绑定；传 null 表示解绑。
@@ -752,14 +932,14 @@ pub async fn update(
             Patch::Value(value) => normalize_cert_id(Some(&value))?,
             Patch::Null | Patch::Missing => None,
         };
-        if normalized.is_some() && existing.security != "tls" {
+        if normalized.is_some() && !security.eq_ignore_ascii_case("tls") {
             return Err(AppError::coded(
                 "node.cert_tls_only",
                 None,
                 "只有 TLS 节点才能绑定证书",
             ));
         }
-        if normalized.is_none() && existing.security == "tls" {
+        if normalized.is_none() && security.eq_ignore_ascii_case("tls") {
             return Err(AppError::coded(
                 "node.cert_required",
                 None,
@@ -782,9 +962,23 @@ pub async fn update(
             Some(id) => Patch::Value(id),
             None => Patch::Null,
         }
-    } else {
-        // 没传就保持原样；但历史 TLS 节点若本来就没证书，不能继续让它空着。
-        if existing.security == "tls" && existing.cert_id.is_none() {
+    } else if security.eq_ignore_ascii_case("tls") {
+        // 历史 TLS 节点本来就没绑证书：允许原地改名 / 调其它字段，继续由
+        // apply 跳过并在列表标记；但新改到 TLS 的节点必须带证书。
+        let existing_tls_without_cert = existing.security.eq_ignore_ascii_case("tls")
+            && existing
+                .cert_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .is_none();
+        let existing_cert_missing = existing
+            .cert_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .is_none();
+        if existing_cert_missing && !existing_tls_without_cert {
             return Err(AppError::coded(
                 "node.cert_required",
                 None,
@@ -792,12 +986,29 @@ pub async fn update(
             ));
         }
         Patch::Missing
+    } else if existing
+        .cert_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .is_some()
+    {
+        // 从 TLS 切走时自动解绑，避免非 TLS 节点残留 cert_id。
+        Patch::Null
+    } else {
+        Patch::Missing
     };
 
-    let config_changed = req.config.is_some();
     let update = repo::nodes::UpdateNode {
         enabled: req.enabled,
-        config_json: req.config.map(|config| config.to_string()),
+        protocol: req.protocol.as_ref().map(|_| protocol.clone()),
+        transport: req.transport.as_ref().map(|_| transport.clone()),
+        security: req.security.as_ref().map(|_| security.clone()),
+        config_json: req
+            .config
+            .clone()
+            .or_else(|| synced_config.clone())
+            .map(|config| config.to_string()),
         name,
         port: req.port,
         public_port: req.public_port,
@@ -824,6 +1035,13 @@ pub async fn update(
             json!(existing.public_port),
             json!(node.public_port),
         ),
+        ("protocol", json!(existing.protocol), json!(node.protocol)),
+        (
+            "transport",
+            json!(existing.transport),
+            json!(node.transport),
+        ),
+        ("security", json!(existing.security), json!(node.security)),
         ("name", json!(existing.name), json!(node.name)),
         ("cert_id", json!(existing.cert_id), json!(node.cert_id)),
         (
@@ -926,6 +1144,7 @@ pub async fn tcping(
 
 pub async fn delete(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
@@ -948,6 +1167,34 @@ pub async fn delete(
             }),
         )
         .await;
+
+        // 删除必须立刻改变期望态：库里的节点没了、订阅里没了，但 Agent 还
+        // 按旧版本继续监听，就是「面板删了但代理还通」。先标脏保证失败也能
+        // 由后台对账重试，再尝试立即下发。
+        state.enforcement.mark_server_dirty(&removed.server_id);
+        match load_server(&state, &removed.server_id).await {
+            Ok(server) => {
+                match public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await {
+                    Ok(base) => {
+                        super::forwards::mark_dirty_and_apply(&state, &server, &base).await;
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            server = %server.name,
+                            %error,
+                            "节点已删除，但无法解析 Agent 地址，稍后重试下发 / node deleted but the agent base URL could not be resolved; will retry applying later"
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    server_id = %removed.server_id,
+                    %error,
+                    "节点已删除，但读取服务器失败，稍后重试下发 / node deleted but the server could not be loaded; will retry applying later"
+                );
+            }
+        }
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -1002,7 +1249,21 @@ pub async fn list_all(
         parse_per_page(query.per_page.as_deref())?,
     )
     .await?;
-    Ok(Json(json!(page)))
+    let problems = node_problems_by_id(&state, page.items.iter().map(|item| &item.node)).await?;
+    let items: Vec<NodeListItemView> = page
+        .items
+        .into_iter()
+        .map(|item| {
+            let problems = problems.get(&item.node.id).cloned().unwrap_or_default();
+            NodeListItemView { item, problems }
+        })
+        .collect();
+    Ok(Json(json!({
+        "items": items,
+        "total": page.total,
+        "page": page.page,
+        "per_page": page.per_page,
+    })))
 }
 
 #[cfg(test)]
@@ -1783,6 +2044,236 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
+    /// 存量不支持组合 / 旧 TLS 缺证书：列表要标记，且至少能改名；改成受支持
+    /// 组合后标记消失。这就是「静默失效 + 不可编辑」的回归。
+    #[tokio::test]
+    async fn legacy_nodes_are_marked_and_editable() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let list_uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let socks = seed_node(
+            &state,
+            &server_id,
+            SeedNode {
+                tag: "legacy-socks",
+                protocol: "socks",
+                transport: "tcp",
+                security: "none",
+                config: json!({
+                    "settings": {"auth": "noauth"},
+                    "stream": {"network": "tcp", "security": "none"}
+                }),
+                enabled: true,
+                cert_id: None,
+            },
+        )
+        .await;
+        let reality = seed_node(
+            &state,
+            &server_id,
+            SeedNode {
+                tag: "legacy-trojan-reality",
+                protocol: "trojan",
+                transport: "tcp",
+                security: "reality",
+                config: json!({
+                    "settings": {"clients": []},
+                    "stream": {
+                        "network": "tcp",
+                        "security": "reality",
+                        "realitySettings": {
+                            "serverNames": ["www.example.com"],
+                            "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
+                            "shortIds": ["abcd1234"]
+                        }
+                    }
+                }),
+                enabled: true,
+                cert_id: None,
+            },
+        )
+        .await;
+        let old_tls = seed_node(
+            &state,
+            &server_id,
+            SeedNode {
+                tag: "legacy-tls-no-cert",
+                protocol: "trojan",
+                transport: "ws",
+                security: "tls",
+                config: json!({
+                    "settings": {"clients": []},
+                    "stream": {
+                        "network": "ws",
+                        "security": "tls",
+                        "tlsSettings": {"serverName": "old.example.com"},
+                        "wsSettings": {"path": "/ws"}
+                    }
+                }),
+                enabled: true,
+                cert_id: None,
+            },
+        )
+        .await;
+
+        let (status, body) = request(&app, Some(&cookie), Method::GET, &list_uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        let codes = |id: &str| -> Vec<String> {
+            items
+                .iter()
+                .find(|item| item["id"] == id)
+                .unwrap_or_else(|| panic!("列表缺少节点 {id}：{body}"))
+                .get("problems")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|problem| problem["code"].as_str().map(str::to_string))
+                .collect()
+        };
+        assert!(
+            codes(&socks.id).contains(&"node.combo_unsupported".to_string()),
+            "旧 SOCKS 节点必须在列表标记：{body}"
+        );
+        assert!(
+            codes(&reality.id).contains(&"node.combo_unsupported".to_string()),
+            "旧 trojan+REALITY 节点必须在列表标记：{body}"
+        );
+        assert!(
+            codes(&old_tls.id).contains(&"node.cert_required".to_string()),
+            "旧 TLS 缺证书节点必须在列表标记：{body}"
+        );
+
+        // 旧组合不改，只改名：组合不因历史问题被拒绝。
+        for (node, name) in [
+            (&socks, "SOCKS 改名"),
+            (&reality, "REALITY 改名"),
+            (&old_tls, "TLS 改名"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &format!("/api/v1/nodes/{}", node.id),
+                Some(json!({"name": name})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["node"]["name"], name);
+            assert_eq!(
+                body["node"]["protocol"], node.protocol,
+                "改名不能顺手改掉真实协议"
+            );
+        }
+
+        // 编辑组合到受支持矩阵：SOCKS -> VLESS TCP NONE。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{}", socks.id),
+            Some(json!({
+                "protocol": "vless",
+                "transport": "tcp",
+                "security": "none",
+                "config": {
+                    "settings": {"clients": [], "decryption": "none"},
+                    "streamSettings": {"network": "tcp", "security": "none"}
+                }
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["node"]["protocol"], "vless");
+        assert_eq!(body["node"]["transport"], "tcp");
+        assert_eq!(body["node"]["security"], "none");
+
+        // 改好的节点从列表中移除「已跳过」标记。
+        let (status, body) = request(&app, Some(&cookie), Method::GET, &list_uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let fixed = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == socks.id)
+            .unwrap();
+        assert_eq!(
+            fixed["problems"].as_array().unwrap().len(),
+            0,
+            "组合改好后不应再标记：{body}"
+        );
+    }
+
+    /// 删除节点必须立刻标脏 + 下发：版本 bump、desired 移除该入站。
+    #[tokio::test]
+    async fn deleting_a_node_applies_immediately() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let nodes_uri = format!("/api/v1/servers/{server_id}/nodes");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &nodes_uri,
+            Some(trojan_node()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_id = body["node"]["id"].as_str().unwrap().to_string();
+
+        let mut subscription = state.hub.subscribe(&server_id);
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], 1);
+        match subscription.receiver.recv().await.unwrap() {
+            MasterMessage::Desired(desired) => {
+                assert_eq!(desired.version, 1);
+                assert_eq!(desired.xray["inbounds"].as_array().unwrap().len(), 2);
+            }
+            _ => panic!("expected desired state"),
+        }
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/nodes/{node_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 删除立即触发新版本；desired 里业务入站已消失，只剩 api。
+        match subscription.receiver.recv().await.unwrap() {
+            MasterMessage::Desired(desired) => {
+                assert_eq!(
+                    desired.version, 2,
+                    "删除节点必须立刻 bump 配置版本，不能等手动 apply"
+                );
+                let inbounds = desired.xray["inbounds"].as_array().unwrap();
+                assert_eq!(inbounds.len(), 1);
+                assert_eq!(inbounds[0]["tag"], "api");
+            }
+            _ => panic!("expected desired state"),
+        }
+        let (status, body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/servers", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"][0]["config_version"], 2);
+        let (status, body) = request(&app, Some(&cookie), Method::GET, &nodes_uri, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["total"], 0, "{body}");
+    }
+
     fn ss_node(method: &str, password: &str, network: &str) -> Value {
         json!({
             "name": "ss-节点",
@@ -1812,6 +2303,40 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         body["server"]["id"].as_str().unwrap().to_string()
+    }
+
+    struct SeedNode<'a> {
+        tag: &'a str,
+        protocol: &'a str,
+        transport: &'a str,
+        security: &'a str,
+        config: Value,
+        enabled: bool,
+        cert_id: Option<&'a str>,
+    }
+
+    async fn seed_node(state: &AppState, server_id: &str, seed: SeedNode<'_>) -> Node {
+        repo::nodes::create(
+            &state.db.pool,
+            server_id,
+            repo::nodes::NewNode {
+                tag: Some(seed.tag.into()),
+                name: seed.tag.into(),
+                protocol: seed.protocol.into(),
+                transport: seed.transport.into(),
+                security: seed.security.into(),
+                port: 443,
+                public_port: None,
+                config_json: seed.config.to_string(),
+                enabled: seed.enabled,
+                cert_id: seed.cert_id.map(str::to_string),
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap()
     }
 
     #[tokio::test]

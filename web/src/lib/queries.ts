@@ -2102,6 +2102,8 @@ export function useCreateNode(serverId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.certificates,
       });
+      // 服务器卡片 / 列表里的节点统计与生效状态跟着变。
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
   });
 }
@@ -2168,6 +2170,9 @@ export function useUpdateNode(serverId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.certificates,
       });
+      // 启停会立刻下发新版本；版本徽标、apply 失败提示与服务器节点统计
+      // 都在 servers 缓存里，必须一起失效。
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
   });
 }
@@ -2185,6 +2190,8 @@ export function useDeleteNode(serverId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.certificates,
       });
+      // 删除节点会立刻下发新版本，服务器列表的版本 / 应用状态要刷新。
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
   });
 }

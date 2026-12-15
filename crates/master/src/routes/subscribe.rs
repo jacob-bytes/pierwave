@@ -18,6 +18,7 @@ use pierwave_domain::repo;
 use pierwave_domain::subscribe::{self, SubContext, SubNode, TrafficInfo};
 use pierwave_domain::subscription_template;
 use pierwave_domain::user_agent as ua;
+use pierwave_domain::xray;
 
 use super::auth::ClientIp;
 use crate::error::{AppError, AppResult};
@@ -232,8 +233,46 @@ async fn render_nodes(
     let mut nodes = Vec::new();
     let mut sources = Vec::new();
     let mut unavailable = 0usize;
-    for row in repo::nodes::list_enabled_with_server(pool).await? {
+    let rows = repo::nodes::list_enabled_with_server(pool).await?;
+    // 与 apply 共用「TLS 节点必须有可用证书」这一条：apply 会跳过旧 TLS
+    // 节点，订阅也不能把它发出去，否则客户端会出现「订阅里有、服务器上没有」。
+    let mut cert_ids: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row.node.cert_id.as_deref())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .collect();
+    cert_ids.sort();
+    cert_ids.dedup();
+    let certificates = repo::certificates::find_by_ids(pool, &cert_ids).await?;
+    let existing_cert_ids: HashSet<&str> =
+        certificates.iter().map(|cert| cert.id.as_str()).collect();
+    let node_certs: Vec<xray::NodeCertificate> = rows
+        .iter()
+        .filter_map(|row| {
+            let cert_id = row.node.cert_id.as_deref()?.trim();
+            existing_cert_ids
+                .contains(cert_id)
+                .then(|| xray::NodeCertificate {
+                    node_id: row.node.id.clone(),
+                    cert_path: String::new(),
+                    key_path: String::new(),
+                })
+        })
+        .collect();
+    for row in rows {
         if !allowed.contains(&row.node.id) {
+            continue;
+        }
+        if let Some(problem) = xray::node_tls_cert_issue(&row.node, &node_certs) {
+            tracing::warn!(
+                node = %row.node.id,
+                code = problem.code,
+                reason = %problem.message,
+                "TLS 节点证书不可用，订阅跳过该节点"
+            );
+            unavailable += 1;
             continue;
         }
         // 缺字段/脏片段的节点在这里被跳过并记 warn，订阅本身照常渲染。
@@ -484,6 +523,7 @@ mod tests {
                         "realitySettings": {
                             "serverNames": ["www.example.com"],
                             "publicKey": "public-key-abc",
+                            "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                             "shortIds": ["abcd1234"]
                         }
                     }
@@ -515,7 +555,13 @@ mod tests {
                     "stream": {
                         "network": "ws",
                         "security": "tls",
-                        "tlsSettings": {"serverName": "jp.example.com"},
+                        "tlsSettings": {
+                            "serverName": "jp.example.com",
+                            "certificates": [{
+                                "certificateFile": "/etc/pierwave/jp.crt",
+                                "keyFile": "/etc/pierwave/jp.key"
+                            }]
+                        },
                         "wsSettings": {"path": "/ws", "headers": {"Host": "cdn.example.com"}}
                     }
                 })
@@ -542,7 +588,22 @@ mod tests {
                 security: "tls".into(),
                 port: 9443,
                 public_port: None,
-                config_json: json!({}).to_string(),
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {
+                        "network": "ws",
+                        "security": "tls",
+                        "tlsSettings": {
+                            "serverName": "disabled.example.com",
+                            "certificates": [{
+                                "certificateFile": "/etc/pierwave/disabled.crt",
+                                "keyFile": "/etc/pierwave/disabled.key"
+                            }]
+                        },
+                        "wsSettings": {"path": "/ws"}
+                    }
+                })
+                .to_string(),
                 enabled: false,
                 cert_id: None,
                 bandwidth_kbps: None,
@@ -1432,6 +1493,132 @@ mod tests {
         assert!(body.contains("禁用节点"), "启用后节点必须重新出现：{body}");
     }
 
+    /// 旧 TLS 节点没绑证书 / 片段里也没有可用证书：apply 会跳过，订阅也必须
+    /// 过滤掉，否则客户端会拿到一份「订阅里有、服务器上没有」的规则。
+    #[tokio::test]
+    async fn legacy_tls_without_cert_is_not_exported() {
+        let (app, state, short_code) = setup().await;
+        let server = servers::list(&state.db.pool).await.unwrap().remove(0);
+        repo::nodes::create(
+            &state.db.pool,
+            &server.id,
+            NewNode {
+                tag: Some("legacy-tls-no-cert".into()),
+                name: "旧 TLS 无证书".into(),
+                protocol: "trojan".into(),
+                transport: "ws".into(),
+                security: "tls".into(),
+                port: 9444,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {
+                        "network": "ws",
+                        "security": "tls",
+                        "tlsSettings": {"serverName": "old.example.com"},
+                        "wsSettings": {"path": "/ws"}
+                    }
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            !body.contains("旧 TLS 无证书"),
+            "旧 TLS 缺证书节点不能出现在订阅里：{body}"
+        );
+        // 其它正常节点仍在，证明不是整份订阅被滤空。
+        assert!(body.contains("香港-REALITY"), "{body}");
+    }
+
+    /// 删除节点：管理端删除后订阅立即消失（下载端也通过同一过滤）。
+    #[tokio::test]
+    async fn deleting_a_node_removes_it_from_the_subscription() {
+        let (app, state, short_code) = setup().await;
+        let server = servers::list(&state.db.pool).await.unwrap().remove(0);
+        let target = repo::nodes::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|node| node.tag == "jp-trojan")
+            .expect("setup 里应有 jp-trojan");
+
+        let (_, _, before) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert!(before.contains("日本-WS-TLS"), "{before}");
+
+        let admin = repo::users::create(
+            &state.db.pool,
+            NewUser {
+                username: "admin".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (token, _) = repo::sessions::create(&state.db.pool, &admin.id, 3600, None)
+            .await
+            .unwrap();
+        let cookie = format!("{}={token}", crate::auth::SESSION_COOKIE);
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::DELETE)
+                    .uri(format!("/api/v1/nodes/{}", target.id))
+                    .header(header::COOKIE, cookie.clone())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let (status, _, after) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            !after.contains("日本-WS-TLS"),
+            "删除节点后订阅必须立即消失：{after}"
+        );
+        assert!(after.contains("香港-REALITY"), "{after}");
+
+        // 删除同时触发 apply，服务器配置版本立刻前进。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/v1/servers")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let servers_body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            servers_body["items"][0]["config_version"], 1,
+            "删除节点必须触发一次新的配置下发：{servers_body}"
+        );
+    }
+
     /// SS2022 AES-128 的订阅凭据必须与下发配置逐字节一致，且用户密钥是 16 字节。
     ///
     /// 32 字节的 per-user key 会让 Xray 拒绝加载整份配置；订阅若不等长，
@@ -1610,7 +1797,17 @@ mod tests {
                 public_port: None,
                 config_json: json!({
                     "settings": {"clients": []},
-                    "stream": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": "a.com"}}
+                    "stream": {
+                        "network": "tcp",
+                        "security": "tls",
+                        "tlsSettings": {
+                            "serverName": "a.com",
+                            "certificates": [{
+                                "certificateFile": "/etc/pierwave/a.crt",
+                                "keyFile": "/etc/pierwave/a.key"
+                            }]
+                        }
+                    }
                 })
                 .to_string(),
                 enabled: true,

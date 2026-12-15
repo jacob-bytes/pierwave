@@ -4,14 +4,17 @@ import {
   allowedSecurities,
   allowedTransports,
   buildConfigSkeleton,
+  combinationSupported,
   generateRealityPrivateKey,
   isCombinationAllowed,
   isValidRealityPrivateKey,
+  nodeCombo,
   NODE_PROTOCOLS,
   NODE_SECURITIES,
   NODE_TRANSPORTS,
   PROTOCOL_MATRIX,
   realityPrivateKeyIssue,
+  withNodeStream,
 } from "./protocols.ts";
 
 const RFC7748_PRIVATE_KEY = "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo";
@@ -182,4 +185,50 @@ test("realityPrivateKeyIssue flags missing or invalid REALITY keys on nodes", ()
     }),
     null,
   );
+});
+
+test("nodeCombo keeps the real legacy protocol / transport / security", () => {
+  // 旧 SOCKS 绝不能显示成 VLESS。
+  assert.deepEqual(
+    nodeCombo({ protocol: "socks", transport: "tcp", security: "none" }),
+    { protocol: "socks", transport: "tcp", security: "none" },
+  );
+  // 被 Xray 26 移除的传输也要原样显示，编辑时才能改到受支持组合。
+  assert.deepEqual(
+    nodeCombo({ protocol: "vless", transport: "h2", security: "tls" }),
+    { protocol: "vless", transport: "h2", security: "tls" },
+  );
+  // 历史 ss 别名归一成能力表里的 shadowsocks。
+  assert.deepEqual(
+    nodeCombo({ protocol: "ss", transport: "ws", security: "none" }),
+    { protocol: "shadowsocks", transport: "ws", security: "none" },
+  );
+  assert.deepEqual(nodeCombo(null), {
+    protocol: "vless",
+    transport: "tcp",
+    security: "none",
+  });
+});
+
+test("legacy combinations are not supported, and editing rewrites the fragment", () => {
+  assert.equal(combinationSupported("socks", "tcp", "none"), false);
+  assert.equal(combinationSupported("vless", "h2", "none"), false);
+  assert.equal(combinationSupported("trojan", "ws", "none"), false);
+  assert.equal(combinationSupported("vless", "tcp", "reality"), true);
+  assert.equal(combinationSupported("trojan", "ws", "tls"), true);
+
+  const legacy = {
+    settings: { clients: [], auth: "noauth" },
+    stream: {
+      network: "http",
+      security: "none",
+      httpSettings: { path: "/old" },
+    },
+  };
+  const next = withNodeStream(legacy, "ws", "tls");
+  assert.equal(next.stream, undefined, "旧 stream 写法迁到 streamSettings");
+  assert.equal(next.streamSettings.network, "ws");
+  assert.equal(next.streamSettings.security, "tls");
+  assert.equal(typeof next.streamSettings.tlsSettings, "object");
+  assert.deepEqual(next.settings, legacy.settings, "settings 不能被顺手改丢");
 });

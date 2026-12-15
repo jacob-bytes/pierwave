@@ -977,6 +977,8 @@ always derived by the server and is never stored in the inbound fragment.
 订阅只导出 `crates/domain/src/xray.rs` 支持矩阵内的节点（矩阵见
 `docs/ERRORS.md`）。历史遗留的 http/h2/quic/kcp 传输、SOCKS/HTTP 协议、SS 非 tcp、
 trojan+REALITY 节点会被跳过并记 warn，不会生成一条客户端必然连不上的链接。
+另外，TLS 节点没有可用证书（未绑定 `cert_id` 且片段里也没有显式证书，或绑定的
+证书已不存在）也会和 apply 一样被跳过，节点列表会显示「TLS 缺少证书，已跳过」。
 `httpupgrade` / `xhttp` 的 `path` / `host` 会从片段里读出并写进 URI 与支持该传输的
 导出器。
 
@@ -991,6 +993,11 @@ transports, SOCKS/HTTP protocols, non-tcp Shadowsocks and trojan+REALITY nodes a
 skipped with a warning instead of producing an unusable link. `httpupgrade` and
 `xhttp` read `path`/`host` from the fragment and carry them into the URI and the
 exporters that support the transport.
+
+TLS nodes without a usable certificate (no bound `cert_id` and no explicit
+certificate in the fragment, or a bound certificate that no longer exists) are
+skipped too, matching apply; the node list shows "TLS certificate missing,
+skipped".
 
 `allowInsecure` stays in the node fragment for subscriptions: exporters turn it
 into `allowInsecure=1` in URIs, `skip-cert-verify: true` in Clash and

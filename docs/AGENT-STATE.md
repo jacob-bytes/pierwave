@@ -134,7 +134,13 @@ apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗
 
 | 配置项 / Key | 默认 / Default | 含义 / Meaning |
 |---|---|---|
+| `xray_watchdog_enabled` | `true` | 是否允许看门狗自动拉起 xray；`false` = 显式关闭 / allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
+
+看门狗**只在首次成功应用配置后才启用**：进程启动时内部开关为 false，刚纳管、
+节点还没建、或 apply 失败回滚时都不会去重启 xray；第一次 apply 成功后置 true，
+之后才按周期接管。连续不健康 / 重启失败按 `5s → 30s → 5min` 退避，任何一次
+健康检查通过后重置回正常周期。
 
 检查沿用 `stats_query_command`（为空时退回 `systemctl is-active xray`）。不健康时
 直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
@@ -143,6 +149,12 @@ apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗
 等锁，再停 xray，因此撤销后不会被看门狗重新拉起。测试可把间隔调到几十毫秒并注入
 假的健康 / 重启脚本。
 
+**有意停机**：看门狗只看 xray 是否健康，不区分「崩溃」和运维手动
+`systemctl stop xray`。需要维护窗口时显式设置 `xray_watchdog_enabled = false`
+（或 `xray_watchdog_interval_ms = 0`）后再停服；否则手动停机也会被视为故障并在
+下一个周期被 `restart_command` 拉起。主控撤销/停服走的是内部停用开关（`active`
+置 false），不依赖配置关闭。
+
 When checks only run on desired-state delivery or heartbeat, killing xray
 externally is never noticed: no new desired state means no apply, and a
 disconnected agent has no heartbeat. The Agent process therefore runs an
@@ -150,7 +162,15 @@ independent watchdog, checking xray every 15 seconds by default:
 
 | Key | Default | Meaning |
 |---|---|---|
+| `xray_watchdog_enabled` | `true` | Allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | Check interval in ms; `0` disables |
+
+The watchdog is **enabled only after the first successful config apply**: the
+in-process switch starts false, so a freshly managed server with no nodes yet, or
+an apply that failed and rolled back, never triggers a restart; the first
+successful apply flips it to true and periodic supervision takes over from there.
+Consecutive unhealthy checks / failed restarts back off `5s → 30s → 5min`; any
+healthy probe resets the normal interval.
 
 The check reuses `stats_query_command` (falling back to
 `systemctl is-active xray` when empty). When unhealthy it runs the existing
@@ -161,6 +181,14 @@ so they never restart concurrently; on master revocation the agent disables the
 watchdog and waits for the lock before stopping xray, so the service is not brought
 back after revocation. Tests can shorten the interval and inject fake health /
 restart scripts.
+
+**Intentional downtime**: the watchdog only asks whether xray is healthy and cannot
+distinguish a crash from an operator running `systemctl stop xray`. Set
+`xray_watchdog_enabled = false` (or `xray_watchdog_interval_ms = 0`) before a
+maintenance stop; otherwise the manual stop is treated as a fault and
+`restart_command` brings xray back on the next cycle. Master revocation / stop uses
+the internal disable switch (`active` = false) and does not depend on the config
+toggle.
 
 ## `restart_command` 为空 / Empty restart command
 
@@ -331,6 +359,10 @@ not a dispatch gate.
 `TrafficAck { boot_id, seq }`；Agent 收到匹配的确认才推进采样基线。
 
 - 注册 Ack 的 `protocol_version >= 35` 才启用确认模式；
+- 收到待应用的期望态、可能重启 xray 之前：先采样冻结 pending，并**立即**
+  `ws.send` + flush，然后才执行 apply/restart；不能等下一个 60s 采样周期，
+  否则连续两次应用或升级退出前这段增量会丢；
+- 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`，也不重复发送；
 - 发送后保留 pending；未确认期间不重新采样，新快照不能混进同一个 `seq`；
 - 只有 `boot_id` 与本地一致、`seq` 与 pending 一致的 `TrafficAck` 才 ack；
   错误或过期的 `seq` 直接忽略，pending 保持不变；
@@ -339,6 +371,8 @@ not a dispatch gate.
 - 主控协议 < 35（旧主控）没有确认消息：保持旧行为，`ws.send` 成功即 ack，
   并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
 - 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
+- Agent 自升级退出当前进程前：先补发 pending，再在上限 2 秒内等待匹配的
+  `TrafficAck`；等不到仍会随进程退出丢失（见「仍存风险」）。
 - 新进程的第一次成功采样仍只建立基线、不报历史累计值。
 - 主控的 `traffic_reports` 回执只保留 24 小时；正常重连 / ack 丢失后的重发
   在窗口内仍被去重，超过窗口才重放已提交的同一个 `seq` 时回执已被清理，可能
@@ -353,6 +387,12 @@ after the transaction commits, and only a matching ack advances the baseline.
 
 - Acknowledgement mode is enabled only when the registration `Ack` reports
   `protocol_version >= 35`.
+- Before applying a desired state that may restart xray, the Agent samples and
+  freezes the pending report and **immediately** sends it (`ws.send` + flush)
+  before running apply/restart. It never waits for the next 60s sampling tick,
+  which would lose the delta across consecutive applies or an upgrade exit.
+- While `awaiting_ack` is set, pending is neither overwritten nor resampled, and
+  the same `seq` is not sent again.
 - A sent report stays pending; no new sample is taken while it is unacknowledged,
   so a newer snapshot can never be merged into the same `seq`.
 - Only an ack whose `boot_id` matches the local one and whose `seq` matches the
@@ -367,6 +407,9 @@ after the transaction commits, and only a matching ack advances the baseline.
   never clear and sampling would stall.
 - A missing ack never advances or drops pending; the Agent waits or resends on
   the existing reconnect path.
+- Before self-upgrade exits the current process it resends pending and waits up to
+  2 seconds for the matching `TrafficAck`; if none arrives, the report still dies
+  with the process (see residual risks).
 - The first successful sample of a new process still only establishes the
   baseline and never re-reports historical counters.
 - The master keeps `traffic_reports` receipts for only 24 hours. Resends after a
@@ -474,7 +517,11 @@ whenever the master installer template changes.
   `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
   结尾路径；私有 Close code 触发停服并清缓存（网络错误 / 临时故障继续重试）；
   apply 失败仍尝试升级且升级失败保留原错误、无升级计划行为不变、升级失败后
-  退避窗口内不重复下载、并发升级请求串行化、成功后同版本不重复。
+  退避窗口内不重复下载、并发升级请求串行化、成功后同版本不重复；
+  接收期望态时冻结的流量立即发送且**先于** apply/restart、等待 ack 时不覆盖
+  pending、发送失败保留 pending 并复用同一 seq、连续两次应用不丢增量；
+  首次成功 apply 前看门狗不重启、启用后自愈、退避 5s/30s/5min 并在健康后重置、
+  撤销停用后不再拉起。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
   之后 5 分钟退避、成功或目标变化后的行为。
 - `install_migrate`：旧默认 unit 刷新 / 当前模板保持 / 手改 unit 保留；config
@@ -505,7 +552,12 @@ whenever the master installer template changes.
   a failed apply still attempts the upgrade and keeps the original error when the
   upgrade fails; no plan leaves behavior unchanged; failed upgrades are not retried
   inside the backoff window; concurrent upgrade requests are serialized; a
-  succeeded target is not repeated.
+  succeeded target is not repeated; traffic frozen on desired-state delivery is
+  sent immediately and **before** apply/restart, awaiting_ack never overwrites
+  pending, a failed send keeps pending with the same seq, and two consecutive
+  applies lose no delta; the watchdog does not restart before the first successful
+  apply, self-heals once enabled, backs off 5s/30s/5min and resets after a healthy
+  probe, and stays off after revocation.
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
   first-30s / then-5min backoff and success/target-change behavior.
 - `install_migrate`: legacy default unit refresh, current template kept, customized
@@ -525,7 +577,13 @@ whenever the master installer template changes.
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
   的本机用户仍可看到这些参数。
 - 流量 pending 报告只在内存里：Agent 进程重启后按「首次采样只建基线」处理，
-  上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。
+  上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。自升级退出前会
+  先补发 pending 并在上限 2 秒内等 ack，等不到仍会丢；连接断开/重连（同进程）
+  则保留 pending 并用同一个 `seq` 重发。若主控已提交但 ack 在等待窗口之后才到，
+  仍按 24 小时回执窗口去重。
+- 自升级尝试（下载 / 校验 / 替换）目前仍在主循环里 `await`：期望态分支与退避
+  分支发起的升级在下载期间会阻塞心跳、流量上报与其它主控消息。计划移到独立
+  后台任务，本轮未改。
 - 缓存完好但 xray 在 Agent 停机期间已经崩溃时，启动阶段仍不会主动重启它
   （避免误判打断健康连接）；但连上主控收到第一份期望态后，跳过 restart 前的
   健康检查会发现它并走重启 + 回滚逻辑。主控一直不可达时仍要等人工重启。
@@ -548,7 +606,16 @@ whenever the master installer template changes.
 - Pending traffic reports live in memory only: after an Agent process restart the
   first sample just establishes the baseline, so deltas collected but not yet
   acknowledged before the restart are not re-reported (same billing semantics as
-  before).
+  before). Before a self-upgrade exit the Agent resends pending and waits up to
+  2 seconds for an ack; a slower ack is still lost. A disconnect/reconnect in the
+  same process keeps pending and resends the same `seq`. If the master committed
+  but the ack arrives after the wait window, the 24-hour receipt window still
+  deduplicates it.
+- Self-upgrade attempts (download / verify / replace) are still awaited inside the
+  main loop: upgrades started from the desired-state branch and the retry branch
+  block heartbeats, traffic reports and other master messages while downloading.
+  Moving the attempt to an independent background task is planned but not part of
+  this change.
 - If the cache is intact but xray crashed while the Agent was down, startup still
   does not proactively restart it (to avoid interrupting healthy connections on a
   false positive). Once the master connection delivers the first desired state, the

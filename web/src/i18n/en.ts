@@ -3535,6 +3535,9 @@ const en = {
     applyError: "Could not apply the config. Please try again.",
     issues: {
       label: "Node issue",
+      comboUnsupported: "Unsupported combination, skipped",
+      tlsCertMissing: "TLS certificate missing, skipped",
+      problemSkipped: "Node configuration issue, skipped",
       realityPrivateKeyMissing: "Missing REALITY private key",
       realityPrivateKeyInvalid: "Invalid REALITY private key",
       realityPrivateKeyHint:
@@ -3661,9 +3664,6 @@ const en = {
       ssPassword: "Server key",
       ssNetwork: "UDP mode",
       ssGenerate: "Generate",
-      readOnly: "Read-only after creation",
-      securityReadOnlyHint:
-        "Read-only after creation; changing the security layer requires applying the config again",
       comboInvalid:
         "This protocol does not support this combination. Adjust the transport or security layer.",
       cert: "Certificate",

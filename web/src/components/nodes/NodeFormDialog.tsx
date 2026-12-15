@@ -43,11 +43,13 @@ import {
   isNodeProtocol,
   isNodeSecurity,
   isNodeTransport,
+  nodeCombo,
   nodeSummary,
   NODE_PROTOCOLS,
   protocolLabel,
   securityLabel,
   transportLabel,
+  withNodeStream,
   type NodeProtocol,
   type NodeSecurity,
   type NodeTransport,
@@ -84,27 +86,6 @@ interface NodeFormDialogProps {
   node?: Node;
 }
 
-function initialCombo(node?: Node): {
-  protocol: NodeProtocol;
-  transport: NodeTransport;
-  security: NodeSecurity;
-} {
-  if (
-    node &&
-    isNodeProtocol(node.protocol) &&
-    isNodeTransport(node.transport) &&
-    isNodeSecurity(node.security)
-  ) {
-    return {
-      protocol: node.protocol,
-      transport: node.transport,
-      security: node.security,
-    };
-  }
-
-  return { protocol: "vless", transport: "tcp", security: "none" };
-}
-
 export function NodeFormDialog({
   open,
   onOpenChange,
@@ -120,9 +101,21 @@ export function NodeFormDialog({
   const pending = isEdit ? updateNode.isPending : createNode.isPending;
   const certificates = useCertificates();
 
-  const initial = initialCombo(node);
+  const initial = useMemo(() => nodeCombo(node), [node]);
   const initialSs = ssSettings(node);
-  const schema = useMemo(() => nodeFormSchema(translate), [translate]);
+  const schema = useMemo(
+    () =>
+      nodeFormSchema(translate, {
+        initialCombo: isEdit ? initial : undefined,
+        allowUnsupportedCombo: isEdit,
+        // 旧 TLS 节点本来就没绑证书：仅改名 / 备注时必须能保存。
+        allowMissingCert:
+          isEdit &&
+          initial.security === "tls" &&
+          !(node?.cert_id ?? "").trim(),
+      }),
+    [translate, isEdit, initial, node?.cert_id],
+  );
   const form = useForm<NodeFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -154,9 +147,9 @@ export function NodeFormDialog({
       ? formatJsonObject(node.config ?? {})
       : formatJsonObject(
           buildConfigSkeleton(
-            initial.protocol,
-            initial.transport,
-            initial.security,
+            isNodeProtocol(initial.protocol) ? initial.protocol : "vless",
+            isNodeTransport(initial.transport) ? initial.transport : "tcp",
+            isNodeSecurity(initial.security) ? initial.security : "none",
           ),
         ),
   );
@@ -178,9 +171,42 @@ export function NodeFormDialog({
   // 只有「曾经选过 TLS，又改成别的安全层」时才提示，避免一打开表单就吓人。
   const [securityChangeNotice, setSecurityChangeNotice] = useState(false);
 
-  const transportOptions = allowedTransports(protocol);
-  const securityOptions = allowedSecurities(protocol, transport);
-  const comboValid = isCombinationAllowed(protocol, transport, security);
+  // 下拉始终包含当前值：旧节点必须显示真实的 socks / h2 / reality 等，
+  // 否则会看起来像 VLESS·TCP·NONE，编辑时也会改错方向。
+  const protocolOptions = useMemo(() => {
+    const options: string[] = [...NODE_PROTOCOLS];
+    if (protocol && !options.includes(protocol)) options.unshift(protocol);
+    return options;
+  }, [protocol]);
+  const transportOptions = useMemo(() => {
+    const options: string[] = isNodeProtocol(protocol)
+      ? [...allowedTransports(protocol)]
+      : [];
+    if (transport && !options.includes(transport)) options.unshift(transport);
+    return options;
+  }, [protocol, transport]);
+  const securityOptions = useMemo(() => {
+    const options: string[] =
+      isNodeProtocol(protocol) && isNodeTransport(transport)
+        ? [...allowedSecurities(protocol, transport)]
+        : [];
+    if (security && !options.includes(security)) options.unshift(security);
+    return options;
+  }, [protocol, transport, security]);
+  const comboValid =
+    isNodeProtocol(protocol) &&
+    isNodeTransport(transport) &&
+    isNodeSecurity(security) &&
+    isCombinationAllowed(protocol, transport, security);
+  const comboDirty =
+    !isEdit ||
+    protocol !== initial.protocol ||
+    transport !== initial.transport ||
+    security !== initial.security;
+  const allowMissingTlsCert =
+    isEdit &&
+    initial.security === "tls" &&
+    !(node?.cert_id ?? "").trim();
 
   // 服务器端口约束：只在有约束时提示；最终仍由后端校验。
   const portPolicy = server
@@ -261,7 +287,7 @@ export function NodeFormDialog({
   }
 
   /** 安全层离开 TLS 时清空证书绑定；TLS 与非 TLS 之间切换都要提示重新应用。 */
-  function noteSecurityChange(previous: NodeSecurity, next: NodeSecurity) {
+  function noteSecurityChange(previous: string, next: string) {
     if (next === "tls") {
       setSecurityChangeNotice(false);
       return;
@@ -270,20 +296,54 @@ export function NodeFormDialog({
     if (previous === "tls") setSecurityChangeNotice(true);
   }
 
-  function regenerate(
-    nextProtocol: NodeProtocol,
-    nextTransport: NodeTransport,
-    nextSecurity: NodeSecurity,
+  /**
+   * 三件套改动后同步右侧 JSON。
+   *
+   * 新建态沿用「用户没手改过才自动生成骨架」；编辑态必须把新传输 / 安全层
+   * 写回片段（保留证书、路径等），否则保存后面板说支持、Agent 仍拿旧组合。
+   */
+  function updateConfigForCombo(
+    nextProtocol: string,
+    nextTransport: string,
+    nextSecurity: string,
+    resetSettings = false,
   ) {
-    if (isEdit || configDirty) return;
-    setConfigText(
-      formatJsonObject(
-        skeletonFor(nextProtocol, nextTransport, nextSecurity),
-      ),
-    );
+    if (
+      !isNodeProtocol(nextProtocol) ||
+      !isNodeTransport(nextTransport) ||
+      !isNodeSecurity(nextSecurity)
+    ) {
+      return;
+    }
+    if (!isEdit) {
+      if (configDirty) return;
+      setConfigText(
+        formatJsonObject(skeletonFor(nextProtocol, nextTransport, nextSecurity)),
+      );
+      return;
+    }
+    const config = parseJsonConfig(configText, translate);
+    if (!config.ok) return;
+    let next = withNodeStream(config.value, nextTransport, nextSecurity);
+    if (resetSettings) {
+      next = {
+        ...next,
+        settings: buildConfigSkeleton(
+          nextProtocol,
+          nextTransport,
+          nextSecurity,
+        ).settings,
+      };
+      if (nextProtocol === "shadowsocks") {
+        next = withSsSettings(next, ssValues());
+      }
+    }
+    setConfigText(formatJsonObject(next));
   }
 
-  function handleProtocolChange(next: NodeProtocol) {
+  function handleProtocolChange(nextValue: string) {
+    if (!isNodeProtocol(nextValue)) return;
+    const next = nextValue;
     const nextTransport = defaultTransport(next);
     const nextSecurity = defaultSecurity(next, nextTransport);
     form.setValue("protocol", next, { shouldValidate: true });
@@ -291,35 +351,58 @@ export function NodeFormDialog({
     form.setValue("security", nextSecurity, { shouldValidate: true });
     // 凭据永远不跨协议沿用：切到 SS 时从空密码开始，切走时清空三个字段。
     clearSsFields();
-    if (next !== "shadowsocks") stripSsFromConfigText();
+    if (!isEdit && next !== "shadowsocks") stripSsFromConfigText();
     noteSecurityChange(security, nextSecurity);
-    regenerate(next, nextTransport, nextSecurity);
+    updateConfigForCombo(next, nextTransport, nextSecurity, true);
   }
 
-  function handleSecurityChange(next: NodeSecurity) {
-    const transports = allowedTransports(protocol, next);
-    const nextTransport = transports.includes(transport)
-      ? transport
-      : (transports[0] ?? "tcp");
+  function handleSecurityChange(nextValue: string) {
+    if (!isNodeSecurity(nextValue)) return;
+    const next = nextValue;
+    const transports = isNodeProtocol(protocol)
+      ? allowedTransports(protocol, next)
+      : [];
+    const nextTransport =
+      transports.length > 0 &&
+      !transports.includes(transport as NodeTransport)
+        ? transports[0]
+        : transport;
     form.setValue("security", next, { shouldValidate: true });
     form.setValue("transport", nextTransport, { shouldValidate: true });
     noteSecurityChange(security, next);
-    regenerate(protocol, nextTransport, next);
+    updateConfigForCombo(protocol, nextTransport, next);
   }
 
-  function handleTransportChange(next: NodeTransport) {
-    const securities = allowedSecurities(protocol, next);
-    const nextSecurity = securities.includes(security)
-      ? security
-      : (securities[0] ?? "none");
+  function handleTransportChange(nextValue: string) {
+    if (!isNodeTransport(nextValue)) return;
+    const next = nextValue;
+    const securities = isNodeProtocol(protocol)
+      ? allowedSecurities(protocol, next)
+      : [];
+    const nextSecurity =
+      securities.length > 0 &&
+      !securities.includes(security as NodeSecurity)
+        ? securities[0]
+        : security;
     form.setValue("transport", next, { shouldValidate: true });
     form.setValue("security", nextSecurity, { shouldValidate: true });
     noteSecurityChange(security, nextSecurity);
-    regenerate(protocol, next, nextSecurity);
+    updateConfigForCombo(protocol, next, nextSecurity);
   }
 
   function resetSkeleton() {
-    setConfigText(formatJsonObject(skeletonFor(protocol, transport, security)));
+    if (
+      !isNodeProtocol(protocol) ||
+      !isNodeTransport(transport) ||
+      !isNodeSecurity(security)
+    ) {
+      return;
+    }
+    setConfigText(
+      formatJsonObject(
+        skeletonFor(protocol, transport, security),
+      ),
+    );
     setConfigDirty(false);
   }
 
@@ -354,9 +437,23 @@ export function NodeFormDialog({
     }
     // 单位换算只在 lib/speed.ts 里发生，这里已经拿到的就是 kbps。
     const bandwidthKbps = mbpsInputToKbps(values.bandwidth_mbps);
-    // 只有 TLS 节点才带 cert_id；其余安全层必须完全省略，否则后端会 400。
+    // 只有 TLS 节点才带 cert_id；从 TLS 切走时显式解绑。
     const certId = values.security === "tls" ? values.cert_id.trim() : "";
-    const certBinding = certId ? { cert_id: certId } : {};
+    let certBinding: { cert_id?: string | null } = {};
+    if (isEdit) {
+      if (values.security === "tls") {
+        if (certId) certBinding = { cert_id: certId };
+      } else if (node?.cert_id) {
+        certBinding = { cert_id: null };
+      }
+    } else if (certId) {
+      certBinding = { cert_id: certId };
+    }
+    const comboChanged =
+      !isEdit ||
+      values.protocol !== initial.protocol ||
+      values.transport !== initial.transport ||
+      values.security !== initial.security;
     // SS 三件套只写 config.settings；切到其它协议时反过来剥掉，避免残留。
     const config =
       values.protocol === "shadowsocks"
@@ -381,6 +478,13 @@ export function NodeFormDialog({
             tags: splitList(values.tags),
             region: values.region.trim() === "" ? null : values.region.trim(),
             ...certBinding,
+            ...(comboChanged
+              ? {
+                  protocol: values.protocol,
+                  transport: values.transport,
+                  security: values.security,
+                }
+              : {}),
           },
         });
         toast.success(t("nodes.form.updated"));
@@ -458,7 +562,6 @@ export function NodeFormDialog({
                   label={t("nodes.form.protocol")}
                   htmlFor="node-protocol"
                   error={form.formState.errors.protocol?.message}
-                  hint={isEdit ? t("nodes.form.readOnly") : undefined}
                 >
                   <Controller
                     control={form.control}
@@ -466,10 +569,8 @@ export function NodeFormDialog({
                     render={({ field }) => (
                       <Select
                         value={field.value}
-                        onValueChange={(value) =>
-                          handleProtocolChange(value as NodeProtocol)
-                        }
-                        disabled={isEdit || pending}
+                        onValueChange={handleProtocolChange}
+                        disabled={pending}
                       >
                         <SelectTrigger
                           id="node-protocol"
@@ -481,7 +582,7 @@ export function NodeFormDialog({
                           <SelectValue placeholder={t("nodes.form.protocolPlaceholder")} />
                         </SelectTrigger>
                         <SelectContent>
-                          {NODE_PROTOCOLS.map((item) => (
+                          {protocolOptions.map((item) => (
                             <SelectItem key={item} value={item}>
                               {protocolLabel(item)}
                             </SelectItem>
@@ -532,7 +633,6 @@ export function NodeFormDialog({
                   label={t("nodes.form.transport")}
                   htmlFor="node-transport"
                   error={form.formState.errors.transport?.message}
-                  hint={isEdit ? t("nodes.form.readOnly") : undefined}
                 >
                   <Controller
                     control={form.control}
@@ -540,10 +640,8 @@ export function NodeFormDialog({
                     render={({ field }) => (
                       <Select
                         value={field.value}
-                        onValueChange={(value) =>
-                          handleTransportChange(value as NodeTransport)
-                        }
-                        disabled={isEdit || pending}
+                        onValueChange={handleTransportChange}
+                        disabled={pending}
                       >
                         <SelectTrigger
                           id="node-transport"
@@ -570,11 +668,6 @@ export function NodeFormDialog({
                   label={t("nodes.form.security")}
                   htmlFor="node-security"
                   error={form.formState.errors.security?.message}
-                  hint={
-                    isEdit
-                      ? t("nodes.form.securityReadOnlyHint")
-                      : undefined
-                  }
                 >
                   <Controller
                     control={form.control}
@@ -582,10 +675,8 @@ export function NodeFormDialog({
                     render={({ field }) => (
                       <Select
                         value={field.value}
-                        onValueChange={(value) =>
-                          handleSecurityChange(value as NodeSecurity)
-                        }
-                        disabled={isEdit || pending}
+                        onValueChange={handleSecurityChange}
+                        disabled={pending}
                       >
                         <SelectTrigger
                           id="node-security"
@@ -811,7 +902,7 @@ export function NodeFormDialog({
                 <FormField
                   label={t("nodes.form.cert")}
                   htmlFor="node-cert"
-                  required
+                  required={!(allowMissingTlsCert && !comboDirty)}
                   error={form.formState.errors.cert_id?.message}
                   hint={
                     certificates.isError
@@ -1017,7 +1108,11 @@ export function NodeFormDialog({
           <Button
             type="submit"
             form="node-form"
-            disabled={pending || !parsed.ok || !comboValid}
+            disabled={
+              pending ||
+              !parsed.ok ||
+              !(comboValid || (isEdit && !comboDirty))
+            }
           >
             {pending ? <Loader2Icon className="animate-spin" /> : null}
             {pending

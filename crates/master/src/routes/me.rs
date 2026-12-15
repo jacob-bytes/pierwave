@@ -1842,7 +1842,13 @@ mod tests {
                 "stream": {
                     "network": "ws",
                     "security": "tls",
-                    "tlsSettings": {"serverName": "jp.example.com"},
+                    "tlsSettings": {
+                        "serverName": "jp.example.com",
+                        "certificates": [{
+                            "certificateFile": "/etc/pierwave/jp.crt",
+                            "keyFile": "/etc/pierwave/jp.key"
+                        }]
+                    },
                     "wsSettings": {"path": "/ws"}
                 }
             }),

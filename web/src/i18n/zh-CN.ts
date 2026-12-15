@@ -3370,6 +3370,9 @@ const zhCN = {
     applyError: "应用配置失败，请稍后重试",
     issues: {
       label: "节点问题",
+      comboUnsupported: "不支持该组合，已跳过",
+      tlsCertMissing: "TLS 缺少证书，已跳过",
+      problemSkipped: "节点配置有问题，已跳过",
       realityPrivateKeyMissing: "缺少 REALITY 私钥",
       realityPrivateKeyInvalid: "REALITY 私钥无效",
       realityPrivateKeyHint:
@@ -3489,8 +3492,6 @@ const zhCN = {
       ssPassword: "服务端密钥",
       ssNetwork: "UDP 监听",
       ssGenerate: "生成",
-      readOnly: "创建后只读",
-      securityReadOnlyHint: "创建后只读；改安全层需要重新应用配置",
       comboInvalid: "当前协议不支持这个组合，请调整传输方式或安全层。",
       cert: "证书",
       certLoadError: "证书列表加载失败，请确认主控可用后重试",

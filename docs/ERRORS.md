@@ -550,7 +550,14 @@ header/seed 的 mKCP、SOCKS/HTTP 入站协议、SS 的非 tcp 传输以及 troj
 都被拒绝（`node.combo_unsupported`）；`protocol` 不在白名单时仍返回
 `common.enum_invalid`。片段里的 `streamSettings.network/security` 也会被校验，
 防止旧 API 用 `transport: tcp` + 片段 `network: http` 绕过。历史遗留的不支持
-组合允许被停用或删除，但不能重新启用；下发与订阅会跳过它们。
+组合在组合不变时允许改名、停用或修改其它字段，但不能重新启用；也可以把
+`protocol` / `transport` / `security` PATCH 成受支持组合（PATCH 现在接受这三个
+字段）。下发、订阅与节点列表的「已跳过」标记共用同一套判据：节点列表 / 全局
+节点列表每项带 `problems: [{ code, params?, message }]`（如
+`node.combo_unsupported`、`node.cert_required`），前端据此常驻显示「不支持该组合，
+已跳过」/「TLS 缺少证书，已跳过」，不再只在 apply 时 toast。旧 TLS 节点没有可用
+证书（未绑定 `cert_id` 且片段里也没有显式证书）时，apply 会跳过，订阅同样过滤，
+与列表标记一致。
 
 ### English
 
@@ -564,8 +571,17 @@ protocols, non-tcp Shadowsocks and trojan+REALITY are rejected with
 `node.combo_unsupported`. A protocol outside the whitelist still returns
 `common.enum_invalid`. The fragment's `streamSettings.network/security` is checked
 too, so an old API cannot set `transport: tcp` while the fragment says
-`network: http`. Legacy unsupported rows may be disabled or deleted but not
-re-enabled; desired-state generation and subscriptions skip them.
+`network: http`. Legacy unsupported rows may be renamed, disabled or edited while
+their combination stays unchanged, but not re-enabled; `protocol` / `transport` /
+`security` may be PATCHed to a supported combination (PATCH accepts those three
+fields). Desired-state generation, subscriptions and the node list's skipped
+markers share one problem check: node list and global list items include
+`problems: [{ code, params?, message }]` (for example `node.combo_unsupported` and
+`node.cert_required`), and the UI renders persistent "Unsupported combination,
+skipped" / "TLS certificate missing, skipped" badges instead of a one-off toast on
+apply. A legacy TLS node without a usable certificate (no bound `cert_id` and no
+explicit certificate in the fragment) is skipped by apply and filtered out of
+subscriptions too, consistent with the list marker.
 
 ## Shadowsocks 节点校验（中英对照）
 
