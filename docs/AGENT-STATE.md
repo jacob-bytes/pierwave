@@ -126,6 +126,42 @@ previous config (or removes the new file when there was none), restarts again un
 the same `restart_timeout_secs`, re-runs the health check, and reports `ok = false`
 with each step's outcome. A runtime failure is never reported as success.
 
+## 周期看门狗 / Periodic watchdog
+
+只在下发期望态或心跳时检查不足以覆盖「xray 被外部杀掉」：没有新配置就不会
+apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗，默认每 15 秒检查
+一次 xray：
+
+| 配置项 / Key | 默认 / Default | 含义 / Meaning |
+|---|---|---|
+| `xray_watchdog_interval_ms` | `15000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
+
+检查沿用 `stats_query_command`（为空时退回 `systemctl is-active xray`）。不健康时
+直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
+不写配置、不改指纹，也不回滚——磁盘上的配置已经是上次成功应用的版本。看门狗与
+`apply_state` 共用一把异步锁，不会同时 restart；主控撤销服务器时先关闭看门狗并
+等锁，再停 xray，因此撤销后不会被看门狗重新拉起。测试可把间隔调到几十毫秒并注入
+假的健康 / 重启脚本。
+
+When checks only run on desired-state delivery or heartbeat, killing xray
+externally is never noticed: no new desired state means no apply, and a
+disconnected agent has no heartbeat. The Agent process therefore runs an
+independent watchdog, checking xray every 15 seconds by default:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `xray_watchdog_interval_ms` | `15000` | Check interval in ms; `0` disables |
+
+The check reuses `stats_query_command` (falling back to
+`systemctl is-active xray` when empty). When unhealthy it runs the existing
+`restart_command` (bounded by `restart_timeout_secs`) and probes again. It does not
+write config, change the fingerprint or roll back: the file on disk is already the
+last successfully applied one. The watchdog and `apply_state` share one async lock
+so they never restart concurrently; on master revocation the agent disables the
+watchdog and waits for the lock before stopping xray, so the service is not brought
+back after revocation. Tests can shorten the interval and inject fake health /
+restart scripts.
+
 ## `restart_command` 为空 / Empty restart command
 
 `restart_command` 为空时 Agent 不会拉起 xray。此时：

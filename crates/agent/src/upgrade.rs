@@ -305,6 +305,7 @@ pub async fn run<D: Downloader + ?Sized>(
                     &helper_path,
                     &ok_marker,
                     &backup_path,
+                    &ctx.current_exe,
                     &ctx.restart_command,
                 )?;
                 Ok(())
@@ -487,6 +488,7 @@ fn register_watchdog(
     helper: &Path,
     ok_marker: &Path,
     backup: &Path,
+    live: &Path,
     restart_command: &str,
 ) -> Result<bool> {
     if wd.program.trim().is_empty() {
@@ -500,6 +502,7 @@ fn register_watchdog(
         .arg(helper)
         .arg(ok_marker)
         .arg(backup)
+        .arg(live)
         .arg(restart_command)
         .output()
         .with_context(|| format!("无法执行 `{}`", wd.program))?;
@@ -1360,12 +1363,13 @@ mod tests {
             unit: DEFAULT_WATCHDOG_UNIT.into(),
             delay_secs: 120,
         };
-        let helper = rollback_helper(&dir.path().join("pierwave-agent"));
+        let live = dir.path().join("pierwave-agent");
+        let helper = rollback_helper(&live);
         let ok = dir.path().join(OK_MARKER_FILE);
         let backup = dir.path().join("pierwave-agent.bak");
 
         let restart = "systemctl restart pierwave-agent";
-        assert!(register_watchdog(&wd, &helper, &ok, &backup, restart).unwrap());
+        assert!(register_watchdog(&wd, &helper, &ok, &backup, &live, restart).unwrap());
         let args = std::fs::read_to_string(&args_file).unwrap();
         assert!(args.contains("--on-active=120"), "{args}");
         assert!(args.contains("--unit=pierwave-agent-rollback"), "{args}");
@@ -1377,7 +1381,85 @@ mod tests {
         assert!(args.contains(helper.to_str().unwrap()), "{args}");
         assert!(args.contains(ok.to_str().unwrap()), "{args}");
         assert!(args.contains(backup.to_str().unwrap()), "{args}");
+        assert!(args.contains(live.to_str().unwrap()), "{args}");
         assert!(args.contains(restart), "{args}");
+        // helper 必须按固定顺序收到 4 个参数：ok 标记、备份、线上二进制、重启命令。
+        let lines: Vec<&str> = args.lines().collect();
+        let expected = [
+            "/bin/sh",
+            helper.to_str().unwrap(),
+            ok.to_str().unwrap(),
+            backup.to_str().unwrap(),
+            live.to_str().unwrap(),
+            restart,
+        ];
+        assert_eq!(&lines[lines.len() - 6..], expected.as_slice());
+    }
+
+    /// 看门狗注册后真正执行 helper：缺少线上二进制参数时，坏二进制不会被换回，
+    /// 还会在当前目录生成名为 `systemctl restart pierwave-agent` 的文件。
+    #[cfg(unix)]
+    #[test]
+    fn watchdog_helper_restores_live_binary_and_never_creates_restart_command_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new();
+        let live = dir.path().join("pierwave-agent");
+        let backup = with_suffix(&live, BACKUP_SUFFIX);
+        let helper = rollback_helper(&live);
+        let ok = dir.path().join(OK_MARKER_FILE);
+        std::fs::write(&live, b"new-agent").unwrap();
+        std::fs::write(&backup, b"old-agent").unwrap();
+        write_helper(&helper).unwrap();
+
+        let fake_bin = dir.path().join("bin");
+        std::fs::create_dir_all(&fake_bin).unwrap();
+        let restart_marker = dir.path().join("restart-called.txt");
+        let fake_systemctl = fake_bin.join("systemctl");
+        std::fs::write(
+            &fake_systemctl,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n",
+                restart_marker.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake_systemctl, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let script = dir.path().join("fake-systemd-run");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\ncd '{}' || exit 1\nexport PATH='{}':\"$PATH\"\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != /bin/sh ]; do shift; done\n[ \"$#\" -gt 0 ] || exit 2\nshift\nexec /bin/sh \"$@\"\n",
+                dir.path().display(),
+                fake_bin.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let wd = WatchdogConfig {
+            program: script.display().to_string(),
+            unit: DEFAULT_WATCHDOG_UNIT.into(),
+            delay_secs: 120,
+        };
+        let restart = "systemctl restart pierwave-agent";
+        assert!(register_watchdog(&wd, &helper, &ok, &backup, &live, restart).unwrap());
+
+        assert_eq!(
+            read(&live),
+            b"old-agent",
+            "看门狗必须按第 3 个参数（线上二进制）还原，而不是把旧二进制写到别处"
+        );
+        assert!(
+            !dir.path().join("systemctl restart pierwave-agent").exists(),
+            "不能把重启命令当成线上路径，生成名为 `systemctl restart pierwave-agent` 的文件"
+        );
+        let called = std::fs::read_to_string(&restart_marker).unwrap_or_default();
+        assert!(
+            called.contains("restart pierwave-agent"),
+            "还原后应执行重启命令：{called:?}"
+        );
     }
 
     /// 看门狗脚本必须真的能把备份换回去，且不会误伤已确认的版本。

@@ -16,19 +16,11 @@ use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 use crate::tcping as reachability;
 
-const PROTOCOLS: &[&str] = &["vless", "vmess", "trojan", "shadowsocks", "socks", "http"];
-const TRANSPORTS: &[&str] = &[
-    "tcp",
-    "ws",
-    "grpc",
-    "http",
-    "h2",
-    "quic",
-    "kcp",
-    "httpupgrade",
-    "xhttp",
-];
-const SECURITIES: &[&str] = &["none", "tls", "reality"];
+/// 协议 / 传输 / 安全层白名单与 `pierwave_domain::xray` 共用同一份常量：
+/// 表单、API、配置生成和订阅不能各自维护一套。
+const PROTOCOLS: &[&str] = xray::NODE_PROTOCOLS;
+const TRANSPORTS: &[&str] = xray::NODE_TRANSPORTS;
+const SECURITIES: &[&str] = xray::NODE_SECURITIES;
 
 /// 节点标签上限（与订阅模板的筛选条件一致）。
 const MAX_TAGS: usize = 8;
@@ -311,6 +303,26 @@ fn validate_reality(security_hint: &str, config: &Value) -> AppResult<()> {
     Ok(())
 }
 
+/// 协议 / 传输 / 安全层三件套必须落在 Xray 26 支持矩阵内。
+///
+/// 同时校验数据库列与片段里的 `streamSettings`：只校验列会让旧 API 通过
+/// 在 config 里写 `network: http` / `security: reality` 绕过白名单。
+fn validate_combination(
+    protocol: &str,
+    transport: &str,
+    security: &str,
+    config: &Value,
+) -> AppResult<()> {
+    match xray::node_combination_problem(protocol, transport, security, config) {
+        Some(problem) => Err(AppError::coded(
+            problem.code,
+            problem.params_option(),
+            problem.message,
+        )),
+        None => Ok(()),
+    }
+}
+
 /// 列表筛选与分页：
 /// * `?tag=` 精确匹配标签；
 /// * `?region=` 精确匹配地区（大小写不敏感）；
@@ -511,6 +523,7 @@ pub async fn create(
     let tags = normalize_tags(req.tags)?;
     let region = normalize_region(req.region.as_deref())?;
     ensure_object(&req.config)?;
+    validate_combination(&protocol, &transport, &security, &req.config)?;
     validate_shadowsocks(&protocol, &req.config)?;
     validate_reality(&security, &req.config)?;
     let cert_id = normalize_cert_id(req.cert_id.as_deref())?;
@@ -614,6 +627,7 @@ pub struct PatchNode {
 
 pub async fn update(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<PatchNode>,
@@ -677,7 +691,7 @@ pub async fn update(
         .await?
         .ok_or_else(|| AppError::not_found("node.not_found", None, "资源不存在"))?;
 
-    let server = if req.port.is_some() || req.public_port.is_set() {
+    let server = if req.port.is_some() || req.public_port.is_set() || req.enabled.is_some() {
         Some(load_server(&state, &existing.server_id).await?)
     } else {
         None
@@ -701,15 +715,35 @@ pub async fn update(
             .await?;
     }
 
-    // 协议不允许 PATCH，SS 的 settings 规则以库里已有的 protocol 为准。
-    // REALITY 即使本次没改 config 也要校验库里生效的配置，避免带着空私钥的
-    // 历史节点通过改名/启停继续保存。
+    // 协议不允许 PATCH，协议 / 传输 / 安全层组合与 SS / REALITY 规则都以库里
+    // 已有的 columns 为准，片段里的 streamSettings 也要一起过白名单。
+    // 历史遗留的不支持组合允许被停用（便于清理），但不能重新启用或继续修改。
+    let existing_config: Value = serde_json::from_str(&existing.config_json).unwrap_or(Value::Null);
+    let effective_config = req.config.as_ref().unwrap_or(&existing_config);
+    let enabled_after = req.enabled.unwrap_or(existing.enabled != 0);
+    if let Some(problem) = xray::node_combination_problem(
+        &existing.protocol,
+        &existing.transport,
+        &existing.security,
+        effective_config,
+    ) {
+        let only_disabling =
+            !enabled_after && (existing.enabled == 0 || req.enabled == Some(false));
+        if !only_disabling {
+            return Err(AppError::coded(
+                problem.code,
+                problem.params_option(),
+                problem.message,
+            ));
+        }
+    }
+    // 即使本次没改 config 也要校验库里生效的配置，避免带着空私钥 / 非法组合的
+    // 历史节点通过改名或启停继续保存。
     if let Some(config) = &req.config {
         validate_shadowsocks(&existing.protocol, config)?;
         validate_reality(&existing.security, config)?;
     } else {
-        let config = serde_json::from_str::<Value>(&existing.config_json).unwrap_or(Value::Null);
-        validate_reality(&existing.security, &config)?;
+        validate_reality(&existing.security, &existing_config)?;
     }
 
     // PATCH 的 cert_id 是三态：没传就沿用原绑定；传 null 表示解绑。
@@ -813,6 +847,27 @@ pub async fn update(
         }),
     )
     .await;
+
+    // 停用 / 启用必须立刻改变期望态：只改库里的 enabled 不改配置版本，Agent
+    // 仍会按旧版本继续放行，订阅却可能已经消失，出现「面板停用但代理还通」。
+    // 其它字段仍保持原来的手动 apply 语义，避免每次改名都重启 xray。
+    if req.enabled.is_some() && (existing.enabled != 0) != (node.enabled != 0) {
+        if let Some(server) = &server {
+            match public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await {
+                Ok(base) => {
+                    super::forwards::mark_dirty_and_apply(&state, server, &base).await;
+                }
+                Err(error) => {
+                    state.enforcement.mark_server_dirty(&server.id);
+                    tracing::warn!(
+                        server = %server.name,
+                        %error,
+                        "节点启停已保存，但无法解析 Agent 地址，稍后重试下发 / node enabled state saved but the agent base URL could not be resolved; will retry applying later"
+                    );
+                }
+            }
+        }
+    }
 
     Ok(Json(json!({ "node": node })))
 }
@@ -1049,14 +1104,14 @@ mod tests {
 
     fn trojan_node() -> Value {
         json!({
-            "name": "trojan-ws",
+            "name": "trojan-tcp",
             "protocol": "trojan",
-            "transport": "ws",
+            "transport": "tcp",
             "security": "none",
             "port": 8443,
             "config": {
                 "settings": {"clients": []},
-                "stream": {"network": "ws", "security": "none"}
+                "stream": {"network": "tcp", "security": "none"}
             }
         })
     }
@@ -1156,7 +1211,7 @@ mod tests {
         let items = body["items"].as_array().unwrap();
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["name"], "vless-reality");
-        assert_eq!(items[1]["name"], "trojan-ws");
+        assert_eq!(items[1]["name"], "trojan-tcp");
 
         // 订阅广播后再 apply，验证下发的是完整配置且顺序与库一致。
         let mut subscription = state.hub.subscribe(&server_id);
@@ -1203,15 +1258,36 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["node"]["enabled"], 0);
 
-        // disabled 节点不再进入期望态。
-        let (status, body) = request(&app, Some(&cookie), Method::POST, &apply_uri, None).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(body["config_version"], 2);
+        // 停用立刻 bump 版本并广播，disabled 节点不再进入期望态；不需要再手动 apply。
         match subscription.receiver.recv().await.unwrap() {
             MasterMessage::Desired(desired) => {
+                assert_eq!(desired.version, 2, "停用必须触发一次新的配置版本");
                 let inbounds = desired.xray["inbounds"].as_array().unwrap();
                 assert_eq!(inbounds.len(), 2, "剩一个业务节点 + api");
                 assert_eq!(inbounds[1]["tag"], "api");
+            }
+            _ => panic!("expected desired state"),
+        }
+        let (status, body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/servers", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"][0]["config_version"], 2);
+
+        // 启用同样必须触发下发，节点重新进入期望态。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &node_uri,
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["node"]["enabled"], 1);
+        match subscription.receiver.recv().await.unwrap() {
+            MasterMessage::Desired(desired) => {
+                assert_eq!(desired.version, 3, "启用同样必须触发一次新的配置版本");
+                assert_eq!(desired.xray["inbounds"].as_array().unwrap().len(), 3);
             }
             _ => panic!("expected desired state"),
         }
@@ -1588,6 +1664,123 @@ mod tests {
         use base64::engine::general_purpose::STANDARD;
         use base64::Engine;
         STANDARD.encode(vec![7u8; bytes])
+    }
+
+    #[tokio::test]
+    async fn unsupported_protocol_transport_security_combinations_are_rejected() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+        let base = json!({
+            "name": "bad-combo",
+            "protocol": "vless",
+            "transport": "tcp",
+            "security": "none",
+            "port": 443,
+            "config": {"settings": {"clients": [], "decryption": "none"}}
+        });
+
+        let mut cases: Vec<(Value, &str)> = Vec::new();
+        for transport in ["http", "h2", "quic", "kcp"] {
+            let mut node = base.clone();
+            node["transport"] = json!(transport);
+            node["security"] = json!(if transport == "quic" { "tls" } else { "none" });
+            cases.push((node, "common.enum_invalid"));
+        }
+        let mut socks = base.clone();
+        socks["protocol"] = json!("socks");
+        cases.push((socks, "common.enum_invalid"));
+        let mut http = base.clone();
+        http["protocol"] = json!("http");
+        cases.push((http, "common.enum_invalid"));
+        let mut ss_ws = base.clone();
+        ss_ws["protocol"] = json!("shadowsocks");
+        ss_ws["transport"] = json!("ws");
+        cases.push((ss_ws, "node.combo_unsupported"));
+        let mut trojan_reality = base.clone();
+        trojan_reality["protocol"] = json!("trojan");
+        trojan_reality["security"] = json!("reality");
+        cases.push((trojan_reality, "node.combo_unsupported"));
+        // 列写 tcp、片段写 http：防止旧 API 用片段绕过白名单。
+        let mut fragment_bypass = base.clone();
+        fragment_bypass["config"] = json!({
+            "settings": {"clients": [], "decryption": "none"},
+            "streamSettings": {"network": "http", "security": "none"}
+        });
+        cases.push((fragment_bypass, "node.combo_unsupported"));
+
+        for (case, code) in cases {
+            let (status, body) =
+                request(&app, Some(&cookie), Method::POST, &uri, Some(case.clone())).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "应拒绝 {case}：{body}");
+            assert_eq!(body["code"], code, "{case} -> {body}");
+        }
+
+        // 合法组合仍可创建，且 PATCH config 也不能把片段改成不支持的传输。
+        let (status, body) = request(&app, Some(&cookie), Method::POST, &uri, Some(base)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_id = body["node"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{node_id}"),
+            Some(json!({
+                "config": {
+                    "settings": {"clients": [], "decryption": "none"},
+                    "streamSettings": {"network": "h2", "security": "none"}
+                }
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.combo_unsupported", "{body}");
+
+        // 历史遗留的不支持组合只能停用，不能重新启用。
+        let legacy = repo::nodes::create(
+            &state.db.pool,
+            &server_id,
+            repo::nodes::NewNode {
+                tag: Some("legacy-socks".into()),
+                name: "历史 socks".into(),
+                protocol: "socks".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 1080,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: false,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{}", legacy.id),
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.combo_unsupported", "{body}");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{}", legacy.id),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     fn ss_node(method: &str, password: &str, network: &str) -> Value {

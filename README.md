@@ -25,7 +25,7 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 - NIC pinning, allowed port ranges and extra ports, internal addresses for hop dialing; batch upgrades verify Ed25519 + SHA256.
 
 ### Nodes
-- Protocol × transport × security: vless/vmess/trojan/shadowsocks/socks/http, tcp/ws/grpc/http/h2/quic/kcp/httpupgrade/xhttp, none/tls/reality.
+- Protocol × transport × security: vless/vmess/trojan/shadowsocks; tcp/ws/grpc/httpupgrade/xhttp; none/tls/reality. The 28 supported combinations are enforced by the form and the API: vless tcp (none/tls/reality), vless other transports (none/tls), vmess all five transports (none/tls), trojan tcp (none/tls), trojan other transports (tls), shadowsocks tcp+none. Transports removed by Xray 26 (http/h2/quic and mKCP) and the SOCKS/HTTP inbound protocols are no longer offered.
 - TLS certificates ship with desired state (keys 0600); REALITY public keys are derived. Nodes carry tags, a region and a bandwidth cap.
 - NAT: set a separate public port; subscriptions and probes use `public_port`, while the agent still listens on `port`.
 
@@ -153,7 +153,7 @@ Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); 
 Create a server in the panel, copy the one-time command and run it on the target host:
 
 ```bash
-curl -fsSL https://<master>/api/agent/install.sh?token=<token> | sudo bash
+curl --proto '=https' --tlsv1.2 -fsSL https://<master>/api/agent/install.sh?token=<token> -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
 ```
 
 The installer picks the architecture, downloads the agent, writes `/etc/pierwave-agent/config.toml` (0600),

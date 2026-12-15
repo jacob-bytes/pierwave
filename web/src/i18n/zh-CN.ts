@@ -5197,6 +5197,8 @@ const zhCN = {
     "node.tag_invalid": "节点 tag「{tag}」不能包含 @：流量统计用 @ 分隔用户与节点",
     "node.tag_conflict": "该服务器下已存在相同的 tag",
     "node.config_invalid": "config 必须是 JSON 对象",
+    "node.combo_unsupported":
+      "不支持的节点组合：{protocol} + {transport} + {security}",
     "node.cert_required": "TLS 节点必须绑定证书",
     "node.cert_tls_only": "只有 TLS 节点才能绑定证书",
     "node.cert_not_found": "绑定的证书不存在",

@@ -148,7 +148,25 @@ impl<'a> ServerPlan<'a> {
 ///   IPv6，不做单栈限制）：出站解析结果与路由规则看到的一致，避免域名二次解析
 ///   漂移绕过私网拦截。实际 Xray 加载行为需真机 `verify-xray` 复验。
 pub fn build_config(plan: &ServerPlan) -> Value {
-    build_config_impl(plan, plan.nodes)
+    // 即使调用方绕过 `build_config_checked`，也不把不支持的协议 / 传输 / 安全层
+    // 组合（尤其是历史 SOCKS / HTTP 开放代理）写进 Xray 配置。
+    let usable: Vec<Node> = plan
+        .nodes
+        .iter()
+        .filter(|node| {
+            let problem = node_combination_problem_for(node);
+            if let Some(problem) = &problem {
+                tracing::warn!(
+                    node = %node.id,
+                    reason = %problem.message,
+                    "生成配置时跳过不支持的节点组合"
+                );
+            }
+            problem.is_none()
+        })
+        .cloned()
+        .collect();
+    build_config_impl(plan, &usable)
 }
 
 /// 套餐档位 → Xray level 的稳定映射。
@@ -535,6 +553,156 @@ pub const SS_DEFAULT_METHOD: &str = "2022-blake3-aes-256-gcm";
 /// `settings.network`：控制原生 UDP 监听；Xray 缺省为 `tcp`。
 pub const SS_NETWORKS: &[&str] = &["tcp", "udp", "tcp,udp"];
 
+/// Xray 26 支持的节点协议白名单。
+///
+/// SOCKS / HTTP 协议不再暴露：订阅导出器不渲染它们，而默认无认证的
+/// SOCKS / HTTP 入站等于开放代理。旧数据仍会保留在库里，但写入与下发都会
+/// 被拒绝 / 跳过。
+pub const NODE_PROTOCOLS: &[&str] = &["vless", "vmess", "trojan", "shadowsocks"];
+
+/// Xray 26 支持的节点传输方式白名单。
+///
+/// `http` / `h2` / `quic` 已在 Xray 26 中被移除，`kcp` 的配置骨架依赖
+/// 已删除的 header/seed 字段；表单与后端都不再接受这些值。
+pub const NODE_TRANSPORTS: &[&str] = &["tcp", "ws", "grpc", "httpupgrade", "xhttp"];
+
+/// 节点安全层白名单。
+pub const NODE_SECURITIES: &[&str] = &["none", "tls", "reality"];
+
+fn canonical_node_protocol(protocol: &str) -> String {
+    match protocol.trim().to_ascii_lowercase().as_str() {
+        "ss" => "shadowsocks".into(),
+        other => other.into(),
+    }
+}
+
+fn canonical_node_transport(transport: &str) -> String {
+    let transport = transport.trim().to_ascii_lowercase();
+    if transport.is_empty() {
+        "tcp".into()
+    } else {
+        transport
+    }
+}
+
+fn canonical_node_security(security: &str) -> String {
+    let security = security.trim().to_ascii_lowercase();
+    if security.is_empty() {
+        "none".into()
+    } else {
+        security
+    }
+}
+
+/// `(protocol, transport, security)` 是否属于当前支持矩阵。
+///
+/// 与前端 `web/src/lib/protocols.ts` 的 `PROTOCOL_MATRIX` 保持同一口径：
+/// vless 支持 tcp/ws/grpc/httpupgrade/xhttp（tcp 额外支持 reality）；
+/// vmess 支持五种传输的 none/tls；trojan 的 ws/grpc/httpupgrade/xhttp 只支持
+/// tls，tcp 支持 none/tls；shadowsocks 只支持 tcp + none。
+pub fn combination_supported(protocol: &str, transport: &str, security: &str) -> bool {
+    let protocol = canonical_node_protocol(protocol);
+    let transport = canonical_node_transport(transport);
+    let security = canonical_node_security(security);
+    match protocol.as_str() {
+        "vless" => match transport.as_str() {
+            "tcp" => matches!(security.as_str(), "none" | "tls" | "reality"),
+            "ws" | "grpc" | "httpupgrade" | "xhttp" => {
+                matches!(security.as_str(), "none" | "tls")
+            }
+            _ => false,
+        },
+        "vmess" => {
+            matches!(
+                transport.as_str(),
+                "tcp" | "ws" | "grpc" | "httpupgrade" | "xhttp"
+            ) && matches!(security.as_str(), "none" | "tls")
+        }
+        "trojan" => match transport.as_str() {
+            "tcp" => matches!(security.as_str(), "none" | "tls"),
+            "ws" | "grpc" | "httpupgrade" | "xhttp" => security == "tls",
+            _ => false,
+        },
+        "shadowsocks" => transport == "tcp" && security == "none",
+        _ => false,
+    }
+}
+
+/// 校验节点三件套；不合法时返回带稳定错误码的领域错误。
+pub fn combination_problem(protocol: &str, transport: &str, security: &str) -> Option<DomainError> {
+    let protocol = canonical_node_protocol(protocol);
+    let transport = canonical_node_transport(transport);
+    let security = canonical_node_security(security);
+    if combination_supported(&protocol, &transport, &security) {
+        return None;
+    }
+    Some(DomainError::with_params(
+        "node.combo_unsupported",
+        json!({
+            "protocol": protocol,
+            "transport": transport,
+            "security": security,
+        }),
+        format!(
+            "不支持的节点组合：{protocol} + {transport} + {security}（Xray 26 当前仅支持白名单内的协议 / 传输 / 安全层）"
+        ),
+    ))
+}
+
+/// 同时校验节点列与片段里的 `streamSettings.network/security`。
+///
+/// 片段是配置生成的事实来源；只校验数据库列会让旧 API 通过
+/// `{"transport":"tcp","config":{"streamSettings":{"network":"http"}}}` 绕过白名单。
+pub fn node_combination_problem(
+    protocol: &str,
+    transport: &str,
+    security: &str,
+    config: &Value,
+) -> Option<DomainError> {
+    if let Some(problem) = combination_problem(protocol, transport, security) {
+        return Some(problem);
+    }
+    let stream = config
+        .get("streamSettings")
+        .or_else(|| config.get("stream"))
+        .and_then(Value::as_object);
+    let stream = stream?;
+    let effective_transport = stream
+        .get("network")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(transport);
+    let effective_security = stream
+        .get("security")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(security);
+    combination_problem(protocol, effective_transport, effective_security)
+}
+
+/// 按节点片段里的生效传输 / 安全层做组合校验。
+fn node_combination_problem_for(node: &Node) -> Option<DomainError> {
+    let fragment = parse_fragment(&node.config_json);
+    let stream = stream_settings(&fragment);
+    let transport = stream
+        .and_then(|stream| stream.get("network"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| node.transport.clone());
+    let security = stream
+        .and_then(|stream| stream.get("security"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| node.security.trim().to_ascii_lowercase());
+    combination_problem(&node.protocol, &transport, &security)
+}
+
 /// 旧 AEAD 的密码最小长度（短密码是弱口令，而且多数客户端会直接拒绝）。
 pub const SS_LEGACY_PASSWORD_MIN: usize = 8;
 
@@ -808,6 +976,9 @@ pub fn node_problem(node: &Node) -> Option<String> {
         .filter(|value| !value.is_empty())
         .map(str::to_ascii_lowercase)
         .unwrap_or_else(|| node.security.trim().to_ascii_lowercase());
+    if let Some(problem) = node_combination_problem_for(node) {
+        return Some(problem.message);
+    }
     if security != "reality" {
         return None;
     }
@@ -904,6 +1075,82 @@ fn build_config_checked_impl(plan: &ServerPlan, require_tls_certs: bool) -> (Val
     (build_config_impl(plan, &usable), warnings)
 }
 
+/// TLS 证书条目里的一条路径 / 内联内容是否非空。
+fn tls_string_present(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_str)
+        .is_some_and(|value| !value.trim().is_empty())
+}
+
+/// 内联 PEM 可以是字符串或字符串数组；空串 / 空数组都不算证书。
+fn tls_pem_present(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::String(value)) => !value.trim().is_empty(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .any(|item| item.as_str().is_some_and(|value| !value.trim().is_empty())),
+        _ => false,
+    }
+}
+
+/// 一条 `tlsSettings.certificates` 是否真的带了证书材料。
+///
+/// 表单旧骨架会生成 `[{certificateFile: "", keyFile: ""}]` 这类空占位：
+/// 它既不是真实证书，也不能被当成「管理员显式配置」而阻止绑定证书写入。
+fn certificate_entry_usable(entry: &Value) -> bool {
+    let Some(entry) = entry.as_object() else {
+        return false;
+    };
+    let file_pair = tls_string_present(entry.get("certificateFile"))
+        && tls_string_present(entry.get("keyFile"));
+    let inline_pair =
+        tls_pem_present(entry.get("certificate")) && tls_pem_present(entry.get("key"));
+    file_pair || inline_pair
+}
+
+/// `tlsSettings` 里是否已有可用的显式证书（文件路径或内联 PEM）。
+fn usable_explicit_certificates(tls: &Map<String, Value>) -> bool {
+    tls.get("certificates")
+        .and_then(Value::as_array)
+        .is_some_and(|certificates| certificates.iter().any(certificate_entry_usable))
+}
+
+/// 丢掉空路径 / 空 PEM 的占位证书；数组清空后连键一起删除。
+fn strip_unusable_certificates(tls: &mut Map<String, Value>) {
+    let empty = match tls.get_mut("certificates") {
+        Some(Value::Array(certificates)) => {
+            certificates.retain(certificate_entry_usable);
+            certificates.is_empty()
+        }
+        Some(_) => {
+            tls.remove("certificates");
+            false
+        }
+        None => return,
+    };
+    if empty {
+        tls.remove("certificates");
+    }
+}
+
+/// 清掉只属于客户端、但 Xray 26 服务端入站会拒绝的 TLS 字段。
+///
+/// `allowInsecure` 由订阅生成客户端参数时继续从**节点片段**读取（见
+/// `subscribe.rs`），但写进服务端配置会让 Xray 26 拒绝加载整份配置。
+fn sanitize_tls_settings(inbound: &mut Map<String, Value>) {
+    let Some(stream) = inbound
+        .get_mut("streamSettings")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    let Some(tls) = stream.get_mut("tlsSettings").and_then(Value::as_object_mut) else {
+        return;
+    };
+    tls.remove("allowInsecure");
+    strip_unusable_certificates(tls);
+}
+
 /// TLS 节点必须能落出证书文件：要么片段里已显式写了 `certificates`，要么
 /// 绑定了一张本次下发里真实存在的证书。
 fn node_tls_cert_problem(node: &Node, certs: &[NodeCertificate]) -> Option<String> {
@@ -922,9 +1169,7 @@ fn node_tls_cert_problem(node: &Node, certs: &[NodeCertificate]) -> Option<Strin
     let explicit = stream
         .and_then(|stream| stream.get("tlsSettings"))
         .and_then(Value::as_object)
-        .and_then(|tls| tls.get("certificates"))
-        .and_then(Value::as_array)
-        .is_some_and(|certificates| !certificates.is_empty());
+        .is_some_and(usable_explicit_certificates);
     if explicit {
         return None;
     }
@@ -981,6 +1226,9 @@ fn build_inbound(
         inbound.insert("streamSettings".into(), default_stream(node));
     }
 
+    // 服务端配置不写 `allowInsecure`，也不保留空路径的证书占位；
+    // 客户端订阅参数仍从节点片段单独读取。
+    sanitize_tls_settings(&mut inbound);
     apply_tls_certificate(&mut inbound, node, certs);
 
     let tag = effective_tag(server_name, index, node);
@@ -1140,9 +1388,6 @@ fn inject_clients(
 ///
 /// 片段里已经有非空 `certificates` 时保持原样（导入配置以片段为准）。
 fn apply_tls_certificate(inbound: &mut Map<String, Value>, node: &Node, certs: &[NodeCertificate]) {
-    let Some(cert) = certs.iter().find(|cert| cert.node_id == node.id) else {
-        return;
-    };
     let Some(stream) = inbound
         .get_mut("streamSettings")
         .and_then(Value::as_object_mut)
@@ -1164,13 +1409,14 @@ fn apply_tls_certificate(inbound: &mut Map<String, Value>, node: &Node, certs: &
     let Some(tls) = tls.as_object_mut() else {
         return;
     };
-    let explicit = tls
-        .get("certificates")
-        .and_then(Value::as_array)
-        .is_some_and(|certificates| !certificates.is_empty());
+    let explicit = usable_explicit_certificates(tls);
+    strip_unusable_certificates(tls);
     if explicit {
         return;
     }
+    let Some(cert) = certs.iter().find(|cert| cert.node_id == node.id) else {
+        return;
+    };
     tls.insert(
         "certificates".into(),
         json!([{
@@ -2601,5 +2847,321 @@ mod tests {
                 outbound["tag"]
             );
         }
+    }
+
+    #[test]
+    fn supported_node_matrix_matches_the_xray_26_matrix() {
+        let mut combinations = Vec::new();
+        for protocol in NODE_PROTOCOLS {
+            for transport in NODE_TRANSPORTS {
+                for security in NODE_SECURITIES {
+                    if combination_supported(protocol, transport, security) {
+                        combinations.push((*protocol, *transport, *security));
+                    }
+                }
+            }
+        }
+        assert_eq!(combinations.len(), 28, "{combinations:?}");
+        assert_eq!(
+            combinations
+                .iter()
+                .filter(|(p, _, _)| *p == "vless")
+                .count(),
+            11
+        );
+        assert_eq!(
+            combinations
+                .iter()
+                .filter(|(p, _, _)| *p == "vmess")
+                .count(),
+            10
+        );
+        assert_eq!(
+            combinations
+                .iter()
+                .filter(|(p, _, _)| *p == "trojan")
+                .count(),
+            6
+        );
+        assert_eq!(
+            combinations
+                .iter()
+                .filter(|(p, _, _)| *p == "shadowsocks")
+                .count(),
+            1
+        );
+
+        for (protocol, transport, security) in [
+            ("vless", "http", "none"),
+            ("vless", "h2", "none"),
+            ("vless", "quic", "tls"),
+            ("vless", "kcp", "none"),
+            ("vless", "ws", "reality"),
+            ("trojan", "tcp", "reality"),
+            ("trojan", "ws", "none"),
+            ("shadowsocks", "ws", "none"),
+            ("socks", "tcp", "none"),
+            ("http", "tcp", "none"),
+        ] {
+            let problem = combination_problem(protocol, transport, security)
+                .unwrap_or_else(|| panic!("{protocol}+{transport}+{security} 必须被拒绝"));
+            assert_eq!(problem.code, "node.combo_unsupported");
+            assert_eq!(problem.params["protocol"], protocol);
+            assert_eq!(problem.params["transport"], transport);
+            assert_eq!(problem.params["security"], security);
+        }
+    }
+
+    #[test]
+    fn fragment_stream_cannot_bypass_the_column_matrix() {
+        let config = json!({
+            "settings": {"clients": [], "decryption": "none"},
+            "streamSettings": {"network": "http", "security": "none"}
+        });
+        let problem = node_combination_problem("vless", "tcp", "none", &config)
+            .expect("片段把传输改成已被移除的 http 时必须拒绝");
+        assert_eq!(problem.code, "node.combo_unsupported");
+        assert!(node_combination_problem("vless", "tcp", "none", &json!({})).is_none());
+    }
+
+    #[test]
+    fn every_supported_combination_generates_an_inbound() {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine;
+
+        let mut nodes = Vec::new();
+        let mut certs = Vec::new();
+        for protocol in NODE_PROTOCOLS {
+            for transport in NODE_TRANSPORTS {
+                for security in NODE_SECURITIES {
+                    if !combination_supported(protocol, transport, security) {
+                        continue;
+                    }
+                    let settings = match *protocol {
+                        "vless" => json!({"clients": [], "decryption": "none"}),
+                        "vmess" | "trojan" => json!({"clients": []}),
+                        "shadowsocks" => json!({
+                            "method": SS_DEFAULT_METHOD,
+                            "password": STANDARD.encode([7u8; 32]),
+                            "network": "tcp,udp"
+                        }),
+                        other => panic!("未覆盖的协议：{other}"),
+                    };
+                    let mut stream = json!({"network": transport, "security": security});
+                    match *transport {
+                        "ws" => stream["wsSettings"] = json!({"path": "/ws"}),
+                        "grpc" => stream["grpcSettings"] = json!({"serviceName": "svc"}),
+                        "httpupgrade" => {
+                            stream["httpupgradeSettings"] =
+                                json!({"path": "/upgrade", "host": "edge.example.com"})
+                        }
+                        "xhttp" => stream["xhttpSettings"] = json!({"path": "/xhttp"}),
+                        _ => {}
+                    }
+                    if *security == "tls" {
+                        stream["tlsSettings"] = json!({"serverName": "edge.example.com"});
+                    }
+                    if *security == "reality" {
+                        stream["realitySettings"] = json!({
+                            "serverNames": ["www.example.com"],
+                            "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
+                            "shortIds": ["abcd1234"]
+                        });
+                    }
+                    let id = format!("{protocol}-{transport}-{security}");
+                    let config = json!({
+                        "settings": settings,
+                        "streamSettings": stream
+                    });
+                    let mut candidate =
+                        node(&id, protocol, transport, security, 443, &config.to_string());
+                    if *security == "tls" {
+                        candidate.cert_id = Some(format!("cert-{id}"));
+                        certs.push(NodeCertificate {
+                            node_id: candidate.id.clone(),
+                            cert_path: format!("/certs/{id}.pem"),
+                            key_path: format!("/certs/{id}.key"),
+                        });
+                    }
+                    nodes.push(candidate);
+                }
+            }
+        }
+        assert_eq!(nodes.len(), 28);
+
+        let plan = ServerPlan {
+            server_name: "hk-1",
+            nodes: &nodes,
+            grants: &[],
+            certs: &certs,
+            outbounds: &[],
+            rules: &[],
+            listen_address: None,
+        };
+        let (config, warnings) = build_config_checked_with_certs(&plan);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let inbounds = config["inbounds"].as_array().unwrap();
+        assert_eq!(inbounds.len(), nodes.len() + 1, "28 个节点 + api");
+        for (node, inbound) in nodes.iter().zip(inbounds.iter()) {
+            assert_eq!(inbound["port"], node.port);
+            assert_eq!(inbound["protocol"], node.protocol);
+            assert_eq!(
+                inbound["streamSettings"]["network"], node.transport,
+                "{node:?}"
+            );
+            assert_eq!(
+                inbound["streamSettings"]["security"], node.security,
+                "{node:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unsupported_combination_is_skipped_at_config_generation() {
+        let legacy = node(
+            "legacy-http",
+            "vless",
+            "http",
+            "none",
+            443,
+            r#"{"settings": {"clients": [], "decryption": "none"},
+                "streamSettings": {"network": "http", "security": "none"}}"#,
+        );
+        assert!(node_problem(&legacy)
+            .unwrap_or_default()
+            .contains("不支持的节点组合"));
+        let unchecked = build_config(&ServerPlan::new("hk-1", std::slice::from_ref(&legacy), &[]));
+        assert_eq!(
+            unchecked["inbounds"].as_array().unwrap().len(),
+            1,
+            "即使绕过 checked 入口也不能写出不支持的节点"
+        );
+        let (config, warnings) =
+            build_config_checked_with_certs(&ServerPlan::new("hk-1", &[legacy], &[]));
+        assert_eq!(config["inbounds"].as_array().unwrap().len(), 1, "只剩 api");
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("不支持的节点组合"), "{warnings:?}");
+    }
+
+    #[test]
+    fn bound_certificate_replaces_empty_tls_placeholder_with_real_paths() {
+        // 表单旧骨架与修复后的骨架都要能落出真实证书路径。
+        for certificate_placeholder in [
+            r#", "certificates": [{"certificateFile": "", "keyFile": ""}]"#,
+            "",
+        ] {
+            let config = format!(
+                r#"{{"settings": {{"clients": [], "decryption": "none"}},
+                    "streamSettings": {{"network": "tcp", "security": "tls",
+                    "tlsSettings": {{"serverName": "example.com"{certificate_placeholder}}}}}}}"#
+            );
+            let mut tls = node("tls", "vless", "tcp", "tls", 443, &config);
+            tls.cert_id = Some("cert-1".into());
+            let certs = vec![NodeCertificate {
+                node_id: tls.id.clone(),
+                cert_path: "/usr/local/etc/xray/certs/cert-1.pem".into(),
+                key_path: "/usr/local/etc/xray/certs/cert-1.key".into(),
+            }];
+            let plan = ServerPlan {
+                server_name: "hk-1",
+                nodes: std::slice::from_ref(&tls),
+                grants: &[],
+                certs: &certs,
+                outbounds: &[],
+                rules: &[],
+                listen_address: None,
+            };
+            let (generated, warnings) = build_config_checked_with_certs(&plan);
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let certificates = generated["inbounds"][0]["streamSettings"]["tlsSettings"]
+                ["certificates"]
+                .as_array()
+                .unwrap_or_else(|| panic!("TLS 节点必须写入绑定证书：{generated}"));
+            assert_eq!(certificates.len(), 1);
+            assert_eq!(
+                certificates[0]["certificateFile"],
+                "/usr/local/etc/xray/certs/cert-1.pem"
+            );
+            assert_eq!(
+                certificates[0]["keyFile"],
+                "/usr/local/etc/xray/certs/cert-1.key"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_tls_placeholder_without_binding_is_skipped() {
+        let tls = node(
+            "tls-no-cert",
+            "vless",
+            "tcp",
+            "tls",
+            443,
+            r#"{"settings": {"clients": [], "decryption": "none"},
+                "streamSettings": {"network": "tcp", "security": "tls",
+                "tlsSettings": {"serverName": "", "certificates": [{"certificateFile": "", "keyFile": ""}]}}}"#,
+        );
+        let (config, warnings) =
+            build_config_checked_with_certs(&ServerPlan::new("hk-1", &[tls], &[]));
+        assert_eq!(config["inbounds"].as_array().unwrap().len(), 1);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("未绑定证书"), "{warnings:?}");
+    }
+
+    #[test]
+    fn explicit_certificates_are_kept_instead_of_binding() {
+        let mut tls = node(
+            "tls-explicit",
+            "vless",
+            "tcp",
+            "tls",
+            443,
+            r#"{"settings": {"clients": [], "decryption": "none"},
+                "streamSettings": {"network": "tcp", "security": "tls",
+                "tlsSettings": {"serverName": "example.com",
+                "certificates": [{"certificateFile": "/etc/custom.pem", "keyFile": "/etc/custom.key"}]}}}"#,
+        );
+        tls.cert_id = Some("cert-1".into());
+        let certs = vec![NodeCertificate {
+            node_id: tls.id.clone(),
+            cert_path: "/usr/local/etc/xray/certs/cert-1.pem".into(),
+            key_path: "/usr/local/etc/xray/certs/cert-1.key".into(),
+        }];
+        let plan = ServerPlan {
+            server_name: "hk-1",
+            nodes: std::slice::from_ref(&tls),
+            grants: &[],
+            certs: &certs,
+            outbounds: &[],
+            rules: &[],
+            listen_address: None,
+        };
+        let (generated, _) = build_config_checked_with_certs(&plan);
+        let certificates = generated["inbounds"][0]["streamSettings"]["tlsSettings"]
+            ["certificates"]
+            .as_array()
+            .unwrap();
+        assert_eq!(certificates[0]["certificateFile"], "/etc/custom.pem");
+    }
+
+    #[test]
+    fn allow_insecure_is_never_written_into_the_server_config() {
+        let tls = node(
+            "tls-insecure",
+            "vless",
+            "tcp",
+            "tls",
+            443,
+            r#"{"settings": {"clients": [], "decryption": "none"},
+                "streamSettings": {"network": "tcp", "security": "tls",
+                "tlsSettings": {"serverName": "example.com", "allowInsecure": true}}}"#,
+        );
+        let config = build("hk-1", &[tls], &[]);
+        let tls_settings = &config["inbounds"][0]["streamSettings"]["tlsSettings"];
+        assert_eq!(tls_settings["serverName"], "example.com");
+        assert!(
+            tls_settings.get("allowInsecure").is_none(),
+            "Xray 26 服务端入站会拒绝 allowInsecure：{tls_settings}"
+        );
     }
 }

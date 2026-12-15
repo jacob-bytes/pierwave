@@ -28,12 +28,13 @@ docker compose up -d
 ### 反代与 HTTPS / Reverse proxy and HTTPS
 
 主控自身只监听 HTTP，TLS 必须由反向代理终止。把面板域名反代到
-`127.0.0.1:8787`，并注意三件事：
+`127.0.0.1:8787`，并注意以下几点：
 
 1. **WebSocket**：`/api/agent/ws` 与 `/api/v1/public/ws` 需要 upgrade 头；
 2. **真实客户端 IP**：用 `$remote_addr` **覆盖** `X-Forwarded-For`，不要追加；
 3. **协议与 Host**：透传 `X-Forwarded-Proto: https` 与原始 `Host`
-   （`X-Forwarded-Host` 可选），否则生成的 Agent 安装命令会退回 `http://`，
+   （`X-Forwarded-Host` 可选）。nginx 要写 `proxy_set_header Host $http_host;`
+   ——`$host` 会丢掉非默认端口；否则生成的 Agent 安装命令会退回 `http://`，
    面板的 CSRF 同源校验也会对不上；
 4. **长查询串**：概览按服务器筛选时一次最多 **500** 个 `server_ids`，URL 约
    **18.5 KB**。nginx 默认 `large_client_header_buffers 4 8k` 会把请求行卡在
@@ -47,6 +48,14 @@ docker compose up -d
    Caddy / Go 默认请求头上限 1 MB，无需额外配置；CDN / WAF / 负载均衡也要
    允许 ≥ 32 KB 的 URI。超过 500 个 id 由主控返回 400
    `query.server_ids_too_many`（见 [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)）。
+5. **上传体积**：备份恢复等接口会上传较大的文件，nginx 默认
+   `client_max_body_size 1m` 会直接返回 **413**（请求没到主控）。按
+   `PIERWAVE_BACKUP_MAX_BYTES`（默认 2 GiB）调整，例如：
+
+   ```nginx
+   # server {} 中
+   client_max_body_size 2g;
+   ```
 
 nginx 示例（`map` 放在 `http {}` 里）：
 
@@ -64,6 +73,8 @@ server {
     # 概览按服务器筛选一次最多 500 个 UUID（URL 约 18.5 KB）；
     # 默认 4 8k 会 414 Request-URI Too Large。
     large_client_header_buffers 4 32k;
+    # 备份恢复等上传较大；默认 1m 会 413。按 PIERWAVE_BACKUP_MAX_BYTES 调整。
+    client_max_body_size 2g;
 
     ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
@@ -71,7 +82,8 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8787;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        # 保留客户端原始 Host（含非默认端口）；$host 会丢掉端口。
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         # 覆盖而不是追加：不要让客户端自带的值传进来
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -127,7 +139,19 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > (`/api/agent/ws`, `/api/v1/public/ws`), overwrite `X-Forwarded-For` with
 > `$remote_addr`, and forward `X-Forwarded-Proto: https` and the original `Host`
 > so generated install commands stay on `https://` and CSRF same-origin checks
-> pass. It must also allow long request lines: the overview server filter accepts
+> pass. On nginx use `proxy_set_header Host $http_host;` (not `$host`, which drops
+> a non-default port) and raise the upload limit — nginx's `client_max_body_size`
+> defaults to `1m` and answers **413** for backup restore uploads; set it to match
+> `PIERWAVE_BACKUP_MAX_BYTES` (default 2 GiB), for example `2g;`:
+>
+> ```nginx
+> # Preserve the client's Host including a non-default port; $host drops the port.
+> proxy_set_header Host $http_host;
+> # Backup restore uploads are large; nginx's 1m default returns 413.
+> client_max_body_size 2g;
+> ```
+>
+> It must also allow long request lines: the overview server filter accepts
 > up to **500** `server_ids` (a ~18.5 KB URL), while nginx's default
 > `large_client_header_buffers 4 8k` answers **414** before the request reaches
 > the master — set `large_client_header_buffers 4 32k;` (Caddy / Go default to a
@@ -168,7 +192,14 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
 非 0 退出并提示如何补装前端。`upgrade` 健康检查失败时会回滚二进制、前端、Agent 分发目录
-与 unit。
+与 unit。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+
+**端口与重装：** `upgrade` / `status` / `restart` 不带 `--port` 时从
+`/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR`（或 systemd unit 的
+`Environment=` / `EnvironmentFile=`）读取端口，读不到才回落到 8787；显式 `--port` 优先。
+卸载保留数据后重新 `install`：如果数据库里已有用户，安装器不再生成/打印“一次性管理员密码”
+（`PIERWAVE_ADMIN_PASSWORD` 只对首次建库生效），而是提示使用已有管理员账号；重装不会重置
+已有管理员密码。
 
 **前端包与离线 / 旧安装兼容：**
 
@@ -208,7 +239,8 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > `WorkingDirectory=/opt/pierwave`, `PIERWAVE_WEB_DIR` and `PIERWAVE_AGENT_DIST`. The health check
 > requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`; a missing or
 > blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
-> when the web bundle is missing; an existing frontend is kept when an older release has no web
+> when the web bundle is missing; if the API itself is down the error says so instead of
+> suggesting a frontend reinstall; an existing frontend is kept when an older release has no web
 > bundle. Offline mirrors can use `PIERWAVE_RELEASE_BASE=file:///...` or
 > `--web-archive`/`PIERWAVE_WEB_ARCHIVE` (still verified against the signed manifest). The Agent
 > distribution defaults to the latest `pierwave-agent` release for both architectures and is
@@ -223,7 +255,13 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > `.dgst` SHA2-256 and installs it without creating a service or config. `upgrade` replaces and
 > rolls back binary, frontend, Agent distribution and unit together; `uninstall` removes them but
 > keeps the data directory unless `--purge`, and leaves an xray binary installed by
-> `--with-xray` in place.
+> `--with-xray` in place. Without `--port`, `upgrade` / `status` / `restart` read the port from
+> `PIERWAVE_ADDR` in `/etc/pierwave/pierwave.env` or from the unit's
+> `Environment=` / `EnvironmentFile=` (falling back to 8787); an explicit `--port` wins.
+> Reinstalling after an uninstall that kept the data directory does not print a new one-time
+> admin password when the database already has users: `PIERWAVE_ADMIN_PASSWORD` only applies when
+> the database is first created, and reinstalling never resets an existing administrator
+> password — use the existing administrator account.
 
 ## 从源码构建
 
@@ -399,8 +437,11 @@ only one request rebuilds it (single-flight); waiters share that result and get
 面板「服务器 → 添加」生成 token 后会给出一条命令，形如：
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… | sudo bash
+curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
 ```
+
+先下载再执行：`curl` 返回 400 / 连接失败时整条命令非 0，且不会把空输入交给
+`bash`（旧写法 `curl … | sudo bash` 会以 0 退出，安装失败被吞掉）。
 
 脚本会按 `uname -m` 选架构、从安装专用端点
 `/api/agent/install/<target>` 下载二进制、写 `/etc/pierwave-agent/config.toml`（0600）、
@@ -453,7 +494,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/instal
 新生成的安装脚本不会再调用它。
 
 **HTTP 限制。** 对外地址是 `http://` 且主机不是回环时，`/api/agent/install.sh`
-直接返回 `400 install.https_required`，不生成脚本——否则 `curl … | sudo bash`
+直接返回 `400 install.https_required`，不生成脚本——否则 `curl -o … && sudo bash …`
 会让 root 通过明文下载并执行远端内容。只有 `127.0.0.1` / `::1` / `localhost`
 的 `http://` 回环地址允许用于本地开发；生产环境请把「Agent 纳管地址」配成
 `https://`，或让反向代理透传 `X-Forwarded-Proto: https`。面板生成的安装 /
@@ -492,7 +533,10 @@ cp target/x86_64-unknown-linux-musl/release/pierwave-agent \
 ```
 
 > **English.** The panel command now uses
-> `curl --proto '=https' --tlsv1.2 -fsSL … | sudo bash`. The generated script downloads
+> `curl --proto '=https' --tlsv1.2 -fsSL … -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh`.
+> The script is downloaded before it is executed so a curl failure (HTTP 400 / connection
+> failure) makes the whole command exit non-zero instead of feeding an empty script to `bash`.
+> The generated script downloads
 > from the install-only endpoint `/api/agent/install/<target>`. Before returning any
 > bytes, the master reads `SHA256SUMS-<target>` and its `.sig` from
 > `PIERWAVE_AGENT_DIST`, verifies the manifest with the embedded Ed25519 public key, and
@@ -592,7 +636,7 @@ Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根�
 明文 token，也不依赖当前面板 base：
 
 ```sh
-TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" | sh -s -- upgrade
+TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; TMP=$(mktemp); curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" upgrade; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")
 ```
 
 `uninstall` 使用同一条命令、最后一个参数换成 `uninstall`。生成脚本自身也接受

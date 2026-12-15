@@ -187,6 +187,18 @@ impl SubNode {
             security
         };
 
+        // 协议 / 传输 / 安全层必须落在 Xray 26 的支持矩阵里；历史遗留的
+        // http/h2/quic/kcp、SOCKS/HTTP 协议或 SS 非 tcp 节点不再出现在订阅里。
+        if let Some(problem) = xray::combination_problem(protocol, &transport, &security) {
+            tracing::warn!(
+                node = %node.id,
+                code = problem.code,
+                reason = %problem.message,
+                "节点协议组合不受支持，订阅跳过该节点"
+            );
+            return None;
+        }
+
         let mut params = BTreeMap::new();
 
         // Shadowsocks 的 settings 是订阅凭据的事实来源：方法/密钥/network 任何一项
@@ -374,6 +386,28 @@ impl SubNode {
                         get_str(http, "path").map(str::to_string),
                     );
                     set(&mut params, "host", get_host(http.get("host")));
+                }
+            }
+            "httpupgrade" | "xhttp" => {
+                let settings_key = if transport == "httpupgrade" {
+                    "httpupgradeSettings"
+                } else {
+                    "xhttpSettings"
+                };
+                if let Some(transport_settings) = stream
+                    .and_then(|stream| stream.get(settings_key))
+                    .filter(|value| value.is_object())
+                {
+                    let path = get_str(transport_settings, "path")
+                        .map(str::to_string)
+                        .unwrap_or_else(|| "/".to_string());
+                    set(&mut params, "path", Some(path));
+                    set(
+                        &mut params,
+                        "host",
+                        get_host(transport_settings.get("host"))
+                            .or_else(|| header_host(transport_settings.get("headers"))),
+                    );
                 }
             }
             _ => {}
@@ -1406,6 +1440,10 @@ fn push_transport_query(query: &mut Query, node: &SubNode) {
         }
         "grpc" => query.push("serviceName", node.param("service_name")),
         "h2" | "http" => {
+            query.push("path", node.param("path"));
+            query.push("host", node.param("host"));
+        }
+        "httpupgrade" | "xhttp" => {
             query.push("path", node.param("path"));
             query.push("host", node.param("host"));
         }
@@ -4119,6 +4157,57 @@ mod tests {
 
         let node = fragment_node("node-5", "socks", "socks", "tcp", "none", 1080, json!({}));
         assert!(SubNode::from_node(&node, "1.2.3.4", "user-1", "secret").is_none());
+    }
+
+    #[test]
+    fn from_node_skips_combinations_outside_the_supported_matrix() {
+        for (protocol, transport, security) in [
+            ("vless", "http", "none"),
+            ("vless", "h2", "none"),
+            ("vless", "quic", "tls"),
+            ("vless", "kcp", "none"),
+            ("shadowsocks", "ws", "none"),
+            ("trojan", "tcp", "reality"),
+            ("trojan", "ws", "none"),
+        ] {
+            let node = fragment_node(
+                "unsupported",
+                "不支持的节点",
+                protocol,
+                transport,
+                security,
+                443,
+                json!({"stream": {"network": transport, "security": security}}),
+            );
+            assert!(
+                SubNode::from_node(&node, "1.2.3.4", "user-1", "secret").is_none(),
+                "{protocol}+{transport}+{security} 必须从订阅里跳过"
+            );
+        }
+
+        // 新的 httpupgrade / xhttp 组合仍可导出，并带上路径和 Host。
+        for (transport, key) in [
+            ("httpupgrade", "httpupgradeSettings"),
+            ("xhttp", "xhttpSettings"),
+        ] {
+            let config = json!({
+                "stream": {
+                    "network": transport,
+                    "security": "tls",
+                    "tlsSettings": {"serverName": "edge.example.com"},
+                    key: {"path": "/edge", "host": "cdn.example.com"}
+                }
+            });
+            let node = fragment_node("edge", "Edge 节点", "vless", transport, "tls", 443, config);
+            let sub = SubNode::from_node(&node, "1.2.3.4", "user-1", "secret")
+                .unwrap_or_else(|| panic!("{transport} 应当可以导出订阅"));
+            assert_eq!(sub.param("path"), Some("/edge"));
+            assert_eq!(sub.param("host"), Some("cdn.example.com"));
+            let uri = render_vless(&sub);
+            assert!(uri.contains("type="), "{uri}");
+            assert!(uri.contains("path=%2Fedge"), "{uri}");
+            assert!(uri.contains("host=cdn.example.com"), "{uri}");
+        }
     }
 
     #[test]

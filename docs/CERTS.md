@@ -38,7 +38,9 @@ CREATE TABLE certificates (
 /usr/local/etc/xray/certs/{cert_id}.key    (0600)
 ```
 
-同时把节点的 `stream.tlsSettings.certificates` 设成这两个路径（若片段里已显式给了路径，以片段为准，不强改）。
+同时把节点的 `stream.tlsSettings.certificates` 设成这两个路径（若片段里已显式给了**非空且成对**的证书路径，以片段为准，不强改）。
+表单骨架不再生成 `certificates: [{certificateFile: "", keyFile: ""}]` 这类空占位；
+即使历史片段里残留了空路径，配置生成也会忽略并移除占位，再写入绑定证书的真实路径。
 
 Agent 侧的 `apply_files` 已经是「写临时文件 → rename」，不需要改协议。
 
@@ -51,3 +53,49 @@ Agent 侧的 `apply_files` 已经是「写临时文件 → rename」，不需要
 - ACME 签发（HTTP-01 / DNS-01）——下一轮；
 - 证书推送到 nginx；
 - 证书吊销 / CRL。
+
+## 6. Xray 26 的 TLS 约束 / Xray 26 TLS constraints
+
+**空证书占位不是显式配置。** 旧表单骨架会写
+`tlsSettings: { certificates: [{ certificateFile: "", keyFile: "" }] }`。它会被当成
+「管理员已显式配置证书」而阻止绑定证书写入，最终 Xray 因空路径启动失败。现在：
+
+- 表单骨架不再生成 `certificates` 空占位；
+- `xray.rs` 只把同时带非空 `certificateFile` + `keyFile`（或成对内联 PEM）的条目
+  视为显式证书，空路径条目一律忽略并移除；
+- 绑定证书仍写入
+  `/usr/local/etc/xray/certs/{cert_id}.pem`（0644）与同目录 `.key`（0600）。
+
+**`allowInsecure` 只属于客户端。** Xray 26 会拒绝服务端入站 `tlsSettings` 里的
+`allowInsecure`，因此生成下发给 Agent 的配置时会移除该字段；订阅导出器仍从节点片段
+读取 `streamSettings.tlsSettings.allowInsecure`，为客户端生成
+`allowInsecure=1` / `skip-cert-verify` / `insecure` 参数。管理员在节点 JSON 里保留该
+字段即可控制订阅，服务端配置不会带它。
+
+**自签证书的限制。** 自签证书不会被客户端默认信任。除了让客户端跳过校验
+（`allowInsecure`，会失去服务端身份认证，等于能被中间人劫持）之外，没有别的
+免配置路径：需要在每台客户端手动安装/信任该证书，或改用公网 CA 签发的证书。
+面板不提供「自动信任自签证书」的开关；生产环境推荐公网 CA 或 ACME。
+
+### English
+
+**An empty certificate placeholder is not an explicit certificate.** The old form
+skeleton wrote `tlsSettings: { certificates: [{ certificateFile: "", keyFile: "" }] }`.
+That was treated as an explicit certificate and blocked the bound certificate from being
+written, so Xray failed to start with empty paths. Now the form skeleton omits the empty
+`certificates` entry, `xray.rs` only treats entries with a non-empty `certificateFile` +
+`keyFile` pair (or a paired inline PEM) as explicit, and empty-path entries are ignored and
+removed. Bound certificates are still written to `/usr/local/etc/xray/certs/{cert_id}.pem`
+(0644) and the sibling `.key` (0600).
+
+**`allowInsecure` is client-only.** Xray 26 rejects `allowInsecure` inside the server-side
+inbound `tlsSettings`, so generated desired state strips it. Subscription exporters still
+read the node fragment's `streamSettings.tlsSettings.allowInsecure` and emit
+`allowInsecure=1` / `skip-cert-verify` / `insecure` for clients. Admins control the
+subscription flag through the node JSON; the server config never carries it.
+
+**Self-signed certificate limits.** Clients do not trust self-signed certificates by
+default. Either make clients install/trust the certificate manually, or use a publicly
+trusted CA. Skipping verification (`allowInsecure`) removes server authentication and is
+open to interception. The panel intentionally has no "trust my self-signed cert
+automatically" switch; public CAs or ACME are recommended for production.

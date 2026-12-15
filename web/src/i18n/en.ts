@@ -5458,6 +5458,8 @@ const en = {
       "Node tag “{tag}” cannot contain @: traffic stats use @ to separate the user from the node",
     "node.tag_conflict": "A node with this tag already exists on this server",
     "node.config_invalid": "config must be a JSON object",
+    "node.combo_unsupported":
+      "Unsupported node combination: {protocol} + {transport} + {security}",
     "node.cert_required": "TLS nodes must have a certificate bound",
     "node.cert_tls_only": "Only TLS nodes can have a certificate bound",
     "node.cert_not_found": "The bound certificate does not exist",

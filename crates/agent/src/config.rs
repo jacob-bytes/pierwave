@@ -55,6 +55,12 @@ pub struct Config {
     /// 0 按默认 2000ms 处理。
     #[serde(default = "default_health_check_timeout_ms")]
     pub health_check_timeout_ms: u64,
+    /// xray 周期健康检查间隔（毫秒）；默认 15s，0 = 关闭看门狗。
+    ///
+    /// 与配置变更无关：即使没有新的期望态，进程被外部杀掉后也会在下一个
+    /// 周期重新执行 `restart_command` 拉起。测试可调到很短模拟自愈。
+    #[serde(default = "default_xray_watchdog_interval_ms")]
+    pub xray_watchdog_interval_ms: u64,
     /// 节点限速 tc 的出口网卡；空 = 自动探测默认路由所在网卡。
     #[serde(default)]
     pub tc_interface: Option<String>,
@@ -151,6 +157,9 @@ fn default_health_check_interval_ms() -> u64 {
 }
 fn default_health_check_timeout_ms() -> u64 {
     2000
+}
+fn default_xray_watchdog_interval_ms() -> u64 {
+    15_000
 }
 fn default_tc_state_path() -> String {
     "/var/lib/pierwave-agent/tc-originals.json".into()
@@ -300,6 +309,7 @@ mod tests {
             health_check_attempts: default_health_check_attempts(),
             health_check_interval_ms: default_health_check_interval_ms(),
             health_check_timeout_ms: default_health_check_timeout_ms(),
+            xray_watchdog_interval_ms: default_xray_watchdog_interval_ms(),
             tc_interface: None,
             tc_state_path: default_tc_state_path(),
             stats_interval_secs: default_stats_interval_secs(),
@@ -394,6 +404,7 @@ mod tests {
         assert_eq!(parsed.health_check_attempts, 5);
         assert_eq!(parsed.health_check_interval_ms, 300);
         assert_eq!(parsed.health_check_timeout_ms, 2000);
+        assert_eq!(parsed.xray_watchdog_interval_ms, 15_000);
     }
 
     #[test]
@@ -403,13 +414,15 @@ mod tests {
              restart_timeout_secs = 20\n\
              health_check_attempts = 8\n\
              health_check_interval_ms = 500\n\
-             health_check_timeout_ms = 3000\n",
+             health_check_timeout_ms = 3000\n\
+             xray_watchdog_interval_ms = 250\n",
         )
         .unwrap();
         assert_eq!(parsed.restart_timeout_secs, 20);
         assert_eq!(parsed.health_check_attempts, 8);
         assert_eq!(parsed.health_check_interval_ms, 500);
         assert_eq!(parsed.health_check_timeout_ms, 3000);
+        assert_eq!(parsed.xray_watchdog_interval_ms, 250);
     }
 
     #[test]

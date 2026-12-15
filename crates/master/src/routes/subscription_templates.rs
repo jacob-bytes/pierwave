@@ -1166,14 +1166,15 @@ mod tests {
                 name: "日本-SCOPE".into(),
                 protocol: "trojan".into(),
                 transport: "ws".into(),
-                security: "none".into(),
+                security: "tls".into(),
                 port: 8443,
                 public_port: None,
                 config_json: json!({
                     "settings": {"clients": [{"password": "scope-password"}]},
                     "stream": {
                         "network": "ws",
-                        "security": "none",
+                        "security": "tls",
+                        "tlsSettings": {"serverName": "jp.example.com"},
                         "wsSettings": {"path": "/ws"}
                     }
                 })

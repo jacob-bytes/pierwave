@@ -127,7 +127,7 @@ chmod +x "${STUB_BIN}/xray"
 
 # ---- 假 release：每个版本由测试生成二进制、web 包、清单与临时签名 ----
 make_release() {
-  local version="$1" payload="$2" with_web="${3:-1}"
+  local version="$1" payload="$2" with_web="${3:-1}" manifest_style="${4:-dot-slash}"
   local dir="${RELEASE}/${version}"
   local target="x86_64-unknown-linux-musl"
   local web_asset="pierwave-web-${version}.tar.gz"
@@ -154,16 +154,28 @@ HTMLEOF
     rm -rf "${webstage}"
   fi
 
+  # 与 .github/workflows/release.yml 完全同款：`cd dist && sha256sum ./*`
+  # 生成的清单文件名带 `./` 前缀。以前夹具手工写不带前缀的清单，导致
+  # install.sh / release.rs 只匹配无前缀时测试仍然全绿、线上 systemd 安装全挂。
+  # manifest_style 可显式改成 no-prefix / star，覆盖历史与二进制模式写法。
   local manifest="${dir}/SHA256SUMS-${target}"
-  local master_hash web_hash
-  master_hash="$(sha256_file "${dir}/pierwave-master-${target}")"
-  {
-    printf '%s  %s\n' "${master_hash}" "pierwave-master-${target}"
-    if [ "${with_web}" = "1" ]; then
-      web_hash="$(sha256_file "${dir}/${web_asset}")"
-      printf '%s  %s\n' "${web_hash}" "${web_asset}"
-    fi
-  } > "${manifest}"
+  local tmp="${SANDBOX}/manifest.tmp"
+  local f name
+  rm -f "${tmp}"
+  (
+    cd "${dir}" || exit 1
+    for f in ./*; do
+      [ -f "${f}" ] || continue
+      name="${f}"
+      case "${manifest_style}" in
+        no-prefix) name="${name#./}" ;;
+        star) name="*${name#./}" ;;
+        *) : ;;
+      esac
+      printf '%s  %s\n' "$(sha256_file "${f}")" "${name}"
+    done
+  ) > "${tmp}"
+  mv -f "${tmp}" "${manifest}"
   sign_manifest "${manifest}"
   echo "${target}" > "${SANDBOX}/target"
 }
@@ -173,6 +185,9 @@ make_release "v0.2.0" "new-binary"
 make_release "v0.3.0" "newest-binary"
 # v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
 make_release "v0.7.0" "no-web-binary" 0
+# 清单文件名兼容性：无前缀与 `*` 二进制标记（默认已由前面版本覆盖 `./` 风格）
+make_release "v0.8.0" "no-prefix-binary" 1 no-prefix
+make_release "v0.9.0" "star-marker-binary" 1 star
 
 # ---- 假 Agent release：两个架构都提供 binary + 清单 + 签名 ----
 make_agent_release() {
@@ -185,7 +200,7 @@ make_agent_release() {
 echo "pierwave-agent ${version} ${target}"
 FAKE
     chmod +x "${dir}/pierwave-agent-${target}"
-    printf '%s  %s\n' "$(sha256_file "${dir}/pierwave-agent-${target}")" "pierwave-agent-${target}" \
+    printf '%s  %s\n' "$(sha256_file "${dir}/pierwave-agent-${target}")" "./pierwave-agent-${target}" \
       > "${dir}/SHA256SUMS-${target}"
     sign_manifest "${dir}/SHA256SUMS-${target}"
   done
@@ -365,6 +380,32 @@ grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的
 grep -q 'xray found' "${SANDBOX}/install.log" || fail "没有检测到已安装的 xray"
 pass "install 布局正确（binary / env 0600 / unit / web / agent dist / xray）"
 
+echo "--- 清单文件名：./ 前缀 / 无前缀 / * 标记都能安装 ---"
+# 夹具本身必须保持 release.yml 的 `sha256sum ./*` 形态（带 `./`），
+# 否则整个测试又会在「只支持无前缀」的回归上装绿。
+grep -q "  \./pierwave-master-" "${RELEASE}/v0.2.0/SHA256SUMS-${TARGET}" \
+  || fail "发布夹具清单没有 ./ 前缀（应与 release.yml 的 sha256sum ./* 一致）"
+grep -q "  \./pierwave-web-v0.2.0.tar.gz" "${RELEASE}/v0.2.0/SHA256SUMS-${TARGET}" \
+  || fail "发布夹具清单里的 web 包没有 ./ 前缀"
+grep -q "  \./pierwave-agent-" "${AGENT_RELEASE}/${AGENT_VERSION}/SHA256SUMS-x86_64-unknown-linux-musl" \
+  || fail "Agent 夹具清单没有 ./ 前缀"
+for spec in "v0.8.0|no-prefix-binary" "v0.9.0|star-marker-binary"; do
+  MANIFEST_VERSION="${spec%%|*}"
+  MANIFEST_PAYLOAD="${spec##*|}"
+  MANIFEST_PREFIX="$(fresh_prefix "manifest-${MANIFEST_VERSION}")"
+  run_installer_at "${MANIFEST_PREFIX}" "${OPENSSL_BIN}" install \
+    --version "${MANIFEST_VERSION}" --admin-password "pw-${MANIFEST_VERSION}" \
+    > "${SANDBOX}/manifest-${MANIFEST_VERSION}.log" 2>&1 \
+    || { cat "${SANDBOX}/manifest-${MANIFEST_VERSION}.log"; fail "清单写法 ${MANIFEST_VERSION} 安装失败"; }
+  [ "$("${MANIFEST_PREFIX}/usr/local/bin/pierwave-master")" = "${MANIFEST_PAYLOAD}" ] \
+    || fail "清单写法 ${MANIFEST_VERSION} 装错二进制"
+  [ -f "${MANIFEST_PREFIX}/opt/pierwave/web/dist/index.html" ] \
+    || fail "清单写法 ${MANIFEST_VERSION} 的 web 包没装上"
+  [ -x "${MANIFEST_PREFIX}/opt/pierwave/agent-dist/pierwave-agent-x86_64-unknown-linux-musl" ] \
+    || fail "清单写法 ${MANIFEST_VERSION} 的 Agent 分发没装上"
+done
+pass "清单带 ./ / 不带前缀 / * 标记均可安装（默认夹具与 release.yml 同样带 ./）"
+
 echo "--- 缺少前端包：全新安装必须失败且提示补齐方式 ---"
 NEG="$(fresh_prefix missing-web)"
 if run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.7.0 --admin-password "pw-missing-web" \
@@ -473,6 +514,76 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   pass "首页缺 <div id=\"root\"> 时 install 失败并提示"
 else
   echo "  SKIP health 用例（缺少 python3）"
+fi
+
+echo "--- upgrade：不带 --port 时沿用配置端口（非默认 8787） ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  start_health_server "ok" || fail "端口用例的 health fixture 启动失败"
+  PORT_UPG="$(fresh_prefix upgrade-custom-port)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${PORT_UPG}" "${OPENSSL_BIN}" install --version v0.1.0 \
+      --port "${HEALTH_PORT}" --admin-password "pw-port-upgrade" \
+      > "${SANDBOX}/port-upgrade-install.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/port-upgrade-install.log"; fail "非默认端口安装失败"; }
+  grep -q "PIERWAVE_ADDR=0.0.0.0:${HEALTH_PORT}" "${PORT_UPG}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; fail "env 文件没有写入非默认端口"; }
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${PORT_UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+      > "${SANDBOX}/port-upgrade.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/port-upgrade.log"; fail "非默认端口 upgrade 失败（是否仍固定探 8787？）"; }
+  [ "$("${PORT_UPG}/usr/local/bin/pierwave-master")" = "newest-binary" ] \
+    || { stop_health_server; fail "非默认端口 upgrade 没替换二进制"; }
+  grep -q 'Upgrade finished' "${SANDBOX}/port-upgrade.log" \
+    || { stop_health_server; cat "${SANDBOX}/port-upgrade.log"; fail "非默认端口 upgrade 没有报告成功"; }
+  stop_health_server
+  pass "upgrade 不带 --port 时从 env 读取端口并通过健康检查"
+
+  # 健康检查失败的回滚也必须按配置端口判断；API 不通时不能误导重装前端。
+  start_health_server "ok" || fail "回滚用例的 health fixture 启动失败"
+  PORT_FAIL="$(fresh_prefix upgrade-port-rollback)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${PORT_FAIL}" "${OPENSSL_BIN}" install --version v0.1.0 \
+      --port "${HEALTH_PORT}" --admin-password "pw-port-rollback" \
+      > "${SANDBOX}/port-rollback-install.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/port-rollback-install.log"; fail "回滚用例的初始安装失败"; }
+  stop_health_server
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     run_installer_at "${PORT_FAIL}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+       > "${SANDBOX}/port-rollback.log" 2>&1; then
+    fail "健康检查失败时非默认端口 upgrade 居然成功"
+  fi
+  [ "$("${PORT_FAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+    || fail "回滚后二进制不是旧版本"
+  grep -q 'v0.1.0' "${PORT_FAIL}/opt/pierwave/web/dist/index.html" \
+    || fail "回滚后前端不是旧版本"
+  if grep -q 'Reinstall the web package' "${SANDBOX}/port-rollback.log"; then
+    fail "API 不通时回滚提示仍然误导去重装前端"
+  fi
+  grep -q 'API is not responding' "${SANDBOX}/port-rollback.log" \
+    || fail "回滚后没有说明 API 无响应"
+  pass "非默认端口 upgrade 健康检查失败会回滚，且提示不再误导重装前端"
+
+  # systemd unit 的 Environment=PIERWAVE_ADDR 也能作为端口来源。
+  start_health_server "ok" || fail "unit 端口用例的 health fixture 启动失败"
+  PORT_UNIT="$(fresh_prefix port-from-unit)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${PORT_UNIT}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --port "${HEALTH_PORT}" --admin-password "pw-port-unit" \
+      > "${SANDBOX}/port-unit-install.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/port-unit-install.log"; fail "unit 端口用例安装失败"; }
+  rm -f "${PORT_UNIT}/etc/pierwave/pierwave.env"
+  printf 'Environment=PIERWAVE_ADDR=0.0.0.0:%s\n' "${HEALTH_PORT}" \
+    >> "${PORT_UNIT}/etc/systemd/system/pierwave-master.service"
+  RUN_SKIP_HEALTH=0 \
+    run_installer_at "${PORT_UNIT}" "${OPENSSL_BIN}" status \
+      > "${SANDBOX}/port-unit-status.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/port-unit-status.log"; fail "读取 unit Environment 端口失败"; }
+  grep -q 'Health endpoint and panel HTML OK' "${SANDBOX}/port-unit-status.log" \
+    || { stop_health_server; cat "${SANDBOX}/port-unit-status.log"; fail "unit 端口健康检查未通过"; }
+  stop_health_server
+  pass "端口也可从 systemd unit 的 Environment= 读取"
+else
+  echo "  SKIP 非默认端口用例（缺少 python3）"
 fi
 
 echo "--- fail closed：缺少 .sig 时必须拒绝安装 ---"
@@ -596,6 +707,41 @@ run_installer uninstall >/dev/null 2>&1 || fail "uninstall 失败"
 [ ! -e "${PREFIX}/opt/pierwave/agent-dist" ] || fail "Agent 分发没删"
 [ -f "${PREFIX}/var/lib/pierwave/pierwave.db" ] || fail "数据目录被误删了"
 pass "卸载移除程序 / 前端 / Agent 分发但保留数据"
+
+echo "--- 卸载保留数据后重装：不再打印不会生效的一次性管理员密码 ---"
+REINSTALL="$(fresh_prefix reinstall-existing-data)"
+run_installer_at "${REINSTALL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "original-admin-pw" >/dev/null 2>&1 \
+  || fail "重装用例的初始安装失败"
+printf 'existing-database\n' > "${REINSTALL}/var/lib/pierwave/pierwave.db"
+run_installer_at "${REINSTALL}" "${OPENSSL_BIN}" uninstall >/dev/null 2>&1 \
+  || fail "重装用例的卸载失败"
+[ -f "${REINSTALL}/var/lib/pierwave/pierwave.db" ] || fail "卸载误删了数据库"
+[ ! -e "${REINSTALL}/etc/pierwave/pierwave.env" ] || fail "卸载应删除 env 文件"
+run_installer_at "${REINSTALL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  > "${SANDBOX}/reinstall-existing.log" 2>&1 \
+  || { cat "${SANDBOX}/reinstall-existing.log"; fail "保留数据重装失败"; }
+[ -f "${REINSTALL}/etc/pierwave/pierwave.env" ] || fail "重装没有生成 env 文件"
+grep -q 'already contains users' "${SANDBOX}/reinstall-existing.log" \
+  || fail "已有数据重装没有提示数据库已有用户：$(tail -20 "${SANDBOX}/reinstall-existing.log")"
+grep -q 'existing administrator' "${SANDBOX}/reinstall-existing.log" \
+  || fail "已有数据重装没有提示使用已有管理员"
+if grep -q 'Generated admin password' "${SANDBOX}/reinstall-existing.log"; then
+  fail "已有数据时仍然打印了一次性密码"
+fi
+grep -q 'PIERWAVE_ADMIN_PASSWORD only applies' "${SANDBOX}/reinstall-existing.log" \
+  || fail "没有说明 env 密码只对首次建库生效"
+run_installer_at "${REINSTALL}" "${OPENSSL_BIN}" uninstall >/dev/null 2>&1 \
+  || fail "重装用例的再次卸载失败"
+run_installer_at "${REINSTALL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "ignored-new-pw" > "${SANDBOX}/reinstall-explicit.log" 2>&1 \
+  || { cat "${SANDBOX}/reinstall-explicit.log"; fail "已有数据重装（显式密码）失败"; }
+if grep -q 'Generated admin password\|ignored-new-pw' "${SANDBOX}/reinstall-explicit.log"; then
+  fail "已有数据时显式 --admin-password 被误报为生效密码"
+fi
+grep -q 'Ignoring --admin-password' "${SANDBOX}/reinstall-explicit.log" \
+  || fail "已有数据时没有说明 --admin-password 不会重置密码"
+pass "已有数据重装只提示使用已有管理员，不再打印一次性密码"
 
 echo "--- uninstall --purge：连数据一起删 ---"
 run_installer install --admin-password "test-password-123" >/dev/null 2>&1

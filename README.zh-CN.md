@@ -23,7 +23,7 @@
 - 可绑定网卡、限定允许端口区间与额外端口、填写跳间内网地址；批量升级的产物走 Ed25519 签名与 SHA256 校验。
 
 ### 节点
-- 协议 × 传输 × 安全层：vless / vmess / trojan / shadowsocks / socks / http，tcp / ws / grpc / http / h2 / quic / kcp / httpupgrade / xhttp，none / tls / reality。
+- 协议 × 传输 × 安全层：vless / vmess / trojan / shadowsocks，tcp / ws / grpc / httpupgrade / xhttp，none / tls / reality。表单与 API 共同约束 28 种组合：vless tcp（none/tls/reality）、其它传输（none/tls），vmess 五种传输（none/tls），trojan tcp（none/tls）、其它传输（tls），shadowsocks tcp+none。Xray 26 已移除的 http/h2/quic 与 mKCP 传输、以及 SOCKS/HTTP 入站协议不再提供。
 - TLS 证书随期望态下发（私钥 0600），REALITY 公钥由私钥反推；节点可打标签、标地区、设带宽上限。
 - NAT 部署可单独填对外端口：订阅与探测用 `public_port`，Agent 仍监听 `port`。
 
@@ -152,7 +152,7 @@ Agent 分发下载失败，会明确警告面板纳管将返回 502；镜像与 
 在面板「服务器 → 添加」复制一次性命令，到目标主机执行：
 
 ```bash
-curl -fsSL https://<主控地址>/api/agent/install.sh?token=<token> | sudo bash
+curl --proto '=https' --tlsv1.2 -fsSL https://<主控地址>/api/agent/install.sh?token=<token> -o /tmp/pierwave-agent-install.sh && sudo bash /tmp/pierwave-agent-install.sh
 ```
 
 脚本按架构下载 Agent、写 `/etc/pierwave-agent/config.toml`（0600）、装 systemd 并启动。

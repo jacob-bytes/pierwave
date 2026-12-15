@@ -77,7 +77,22 @@ pub fn verify_manifest(manifest: &str, signature_b64: &str, public_key_b64: &str
     Ok(())
 }
 
-/// 解析 `sha256sum` 格式的清单。兼容 `hex  name` 与 `hex *name` 两种写法。
+/// 清单里的文件名归一化：去掉二进制模式标记 `*` 与前导 `./`。
+///
+/// 发布流程用 `(cd dist && sha256sum ./*)` 生成清单，所以真实清单是
+/// `hash  ./file`；手工或旧流程可能写成 `hash  file` / `hash *file`。
+/// 三种写法都必须能查到同一个产物。
+fn normalize_manifest_name(name: &str) -> &str {
+    let name = name.trim();
+    let name = name.strip_prefix('*').unwrap_or(name);
+    let mut name = name;
+    while let Some(rest) = name.strip_prefix("./") {
+        name = rest;
+    }
+    name
+}
+
+/// 解析 `sha256sum` 格式的清单。兼容 `hex  ./name`、`hex  name` 与 `hex *name`。
 pub fn parse_manifest(manifest: &str) -> std::collections::HashMap<String, String> {
     let mut map = std::collections::HashMap::new();
     for line in manifest.lines() {
@@ -88,7 +103,7 @@ pub fn parse_manifest(manifest: &str) -> std::collections::HashMap<String, Strin
         let Some((hash, rest)) = line.split_once(char::is_whitespace) else {
             continue;
         };
-        let name = rest.trim_start_matches('*').trim();
+        let name = normalize_manifest_name(rest);
         if !hash.is_empty() && !name.is_empty() {
             map.insert(name.to_string(), hash.to_ascii_lowercase());
         }
@@ -99,6 +114,7 @@ pub fn parse_manifest(manifest: &str) -> std::collections::HashMap<String, Strin
 /// 从清单里取出某个产物的 sha256，并与实际文件内容比对。
 pub fn verify_asset(manifest: &str, asset: &str, content: &[u8]) -> Result<()> {
     let map = parse_manifest(manifest);
+    let asset = normalize_manifest_name(asset);
     let expected = map.get(asset).ok_or_else(|| {
         DomainError::with_params(
             "release.asset_missing",
@@ -252,18 +268,37 @@ mod tests {
 
     #[test]
     fn parses_both_manifest_styles() {
-        let map = parse_manifest("# comment\nabc  file-a\nDEF *file-b\n\n");
+        let map =
+            parse_manifest("# comment\nabc  ./file-a\nDEF *file-b\n123  file-c\n456 *./file-d\n\n");
         assert_eq!(map.get("file-a").unwrap(), "abc");
         assert_eq!(map.get("file-b").unwrap(), "def");
+        assert_eq!(map.get("file-c").unwrap(), "123");
+        assert_eq!(map.get("file-d").unwrap(), "456");
         assert!(!map.contains_key("missing"));
+        assert!(
+            !map.keys().any(|name| name.starts_with("./")),
+            "清单键必须归一化：{map:?}"
+        );
     }
 
     #[test]
     fn verifies_asset_checksum() {
         let content = b"hello";
         let hash = hex::encode(Sha256::digest(content));
-        let manifest = format!("{hash}  agent\n");
-        assert!(verify_asset(&manifest, "agent", content).is_ok());
+        // 发布流程（sha256sum ./*）产出 `./agent`；手工清单可能不带前缀。
+        for line in [
+            format!("{hash}  ./agent\n"),
+            format!("{hash}  agent\n"),
+            format!("{hash} *agent\n"),
+            format!("{hash} *./agent\n"),
+        ] {
+            assert!(
+                verify_asset(&line, "agent", content).is_ok(),
+                "应接受清单写法：{line:?}"
+            );
+        }
+        let manifest = format!("{hash}  ./agent\n");
+        assert!(verify_asset(&manifest, "./agent", content).is_ok());
 
         let error = verify_asset(&manifest, "agent", b"tampered").unwrap_err();
         let domain = domain_error(&error);

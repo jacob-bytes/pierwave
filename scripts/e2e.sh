@@ -41,7 +41,7 @@ echo "ok 建服务器"
 python3 - "$WORK" <<'PY'
 import base64, json, os, sys
 work = sys.argv[1]
-priv = base64.b64encode(os.urandom(32)).decode()
+priv = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
 json.dump({
     "name": "香港-REALITY", "protocol": "vless", "transport": "tcp", "security": "reality", "port": 443,
     "config": {
@@ -54,9 +54,9 @@ json.dump({
     },
 }, open(f"{work}/node1.json", "w"))
 json.dump({
-    "name": "日本-WS", "protocol": "trojan", "transport": "ws", "security": "none", "port": 8443,
+    "name": "日本-WS", "protocol": "trojan", "transport": "tcp", "security": "none", "port": 8443,
     "config": {"settings": {"clients": [{"password": "manual-client"}]},
-               "stream": {"network": "ws", "security": "none", "wsSettings": {"path": "/ws"}}},
+               "stream": {"network": "tcp", "security": "none"}},
 }, open(f"{work}/node2.json", "w"))
 PY
 

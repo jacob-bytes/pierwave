@@ -972,6 +972,33 @@ always derived by the server and is never stored in the inbound fragment.
 - `?target=singbox|surge` 目前静默回落成 clash，等于把 YAML 塞给 sing-box 用户 → 改成 400 + 支持列表。
 - 节点名跨服务器重名已在端点做 `(2)` 后缀，要求**按 server_id 排序生成**，保证每次订阅顺序稳定，否则客户端每次刷新都重命名节点。
 
+### 7.5 协议组合与 allowInsecure / Protocol matrix and allowInsecure
+
+订阅只导出 `crates/domain/src/xray.rs` 支持矩阵内的节点（矩阵见
+`docs/ERRORS.md`）。历史遗留的 http/h2/quic/kcp 传输、SOCKS/HTTP 协议、SS 非 tcp、
+trojan+REALITY 节点会被跳过并记 warn，不会生成一条客户端必然连不上的链接。
+`httpupgrade` / `xhttp` 的 `path` / `host` 会从片段里读出并写进 URI 与支持该传输的
+导出器。
+
+`allowInsecure` 只存在于节点片段里供订阅使用：导出器把它变成 URI 的
+`allowInsecure=1`、Clash 的 `skip-cert-verify: true` / sing-box 的 `insecure: true`。
+服务端下发给 Agent 的 Xray 配置会移除该字段（Xray 26 拒绝入站 `tlsSettings.allowInsecure`），
+所以不会出现「订阅开了、服务器起不来」。自签证书的限制见 `docs/CERTS.md`。
+
+Subscriptions export only nodes inside the supported matrix in
+`crates/domain/src/xray.rs` (see `docs/ERRORS.md`). Legacy http/h2/quic/kcp
+transports, SOCKS/HTTP protocols, non-tcp Shadowsocks and trojan+REALITY nodes are
+skipped with a warning instead of producing an unusable link. `httpupgrade` and
+`xhttp` read `path`/`host` from the fragment and carry them into the URI and the
+exporters that support the transport.
+
+`allowInsecure` stays in the node fragment for subscriptions: exporters turn it
+into `allowInsecure=1` in URIs, `skip-cert-verify: true` in Clash and
+`insecure: true` in sing-box. The desired Xray config sent to the Agent strips
+that field (Xray 26 rejects `tlsSettings.allowInsecure` on inbound), so the
+server config and the subscription never disagree. See `docs/CERTS.md` for the
+self-signed certificate limits.
+
 ## 8. 订阅拉取日志（迁移 0070 / 0072）/ Subscription fetch log (migrations 0070 / 0072)
 
 订阅入口过去是「拉完就走」：管理员无法回答某个用户最近一次拉取是什么时候、

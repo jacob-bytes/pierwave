@@ -7,7 +7,12 @@
  * 约束：
  * - REALITY 只允许走 TCP（与后端配置生成 / 订阅的假设一致）；
  * - VMess 不支持 REALITY，Shadowsocks 不支持 TLS/REALITY；
- * - SOCKS 只支持 TCP/WS/gRPC，其余协议覆盖全部传输方式。
+ * - Xray 26 已移除 http / h2 / quic 传输，mKCP 的骨架依赖已删除的 header/seed，
+ *   因此传输只保留 tcp / ws / grpc / httpupgrade / xhttp；
+ * - SOCKS / HTTP 协议不再暴露（订阅不渲染，且默认无认证等于开放代理）；
+ * - Shadowsocks 只允许 tcp（分享链接带不了其它传输）；
+ * - Trojan + REALITY 禁用（分享链接无法完整表达）。
+ * 后端 `crates/domain/src/xray.rs` 使用同一份白名单，表单之外也不能绕过。
  */
 
 import { SS_DEFAULT_METHOD, SS_DEFAULT_NETWORK } from "./shadowsocks.ts";
@@ -17,18 +22,12 @@ export const NODE_PROTOCOLS = [
   "vmess",
   "trojan",
   "shadowsocks",
-  "socks",
-  "http",
 ] as const;
 
 export const NODE_TRANSPORTS = [
   "tcp",
   "ws",
   "grpc",
-  "http",
-  "h2",
-  "quic",
-  "kcp",
   "httpupgrade",
   "xhttp",
 ] as const;
@@ -50,10 +49,6 @@ export const PROTOCOL_MATRIX: ProtocolMatrix = {
     tcp: ["none", "tls", "reality"],
     ws: ["none", "tls"],
     grpc: ["none", "tls"],
-    http: ["none", "tls"],
-    h2: ["none", "tls"],
-    quic: ["tls"],
-    kcp: ["none"],
     httpupgrade: ["none", "tls"],
     xhttp: ["none", "tls"],
   },
@@ -61,50 +56,18 @@ export const PROTOCOL_MATRIX: ProtocolMatrix = {
     tcp: ["none", "tls"],
     ws: ["none", "tls"],
     grpc: ["none", "tls"],
-    http: ["none", "tls"],
-    h2: ["none", "tls"],
-    quic: ["tls"],
-    kcp: ["none"],
     httpupgrade: ["none", "tls"],
     xhttp: ["none", "tls"],
   },
   trojan: {
-    tcp: ["none", "tls", "reality"],
+    tcp: ["none", "tls"],
     ws: ["tls"],
     grpc: ["tls"],
-    http: ["tls"],
-    h2: ["tls"],
-    quic: ["tls"],
-    kcp: ["tls"],
     httpupgrade: ["tls"],
     xhttp: ["tls"],
   },
   shadowsocks: {
     tcp: ["none"],
-    ws: ["none"],
-    grpc: ["none"],
-    http: ["none"],
-    h2: ["none"],
-    quic: ["none"],
-    kcp: ["none"],
-    httpupgrade: ["none"],
-    xhttp: ["none"],
-  },
-  socks: {
-    tcp: ["none", "tls"],
-    ws: ["none", "tls"],
-    grpc: ["none", "tls"],
-  },
-  http: {
-    tcp: ["none", "tls"],
-    ws: ["none", "tls"],
-    grpc: ["none", "tls"],
-    http: ["none", "tls"],
-    h2: ["none", "tls"],
-    quic: ["tls"],
-    kcp: ["none"],
-    httpupgrade: ["none", "tls"],
-    xhttp: ["none", "tls"],
   },
 };
 
@@ -167,18 +130,12 @@ const PROTOCOL_LABELS: Record<NodeProtocol, string> = {
   vmess: "VMESS",
   trojan: "TROJAN",
   shadowsocks: "SHADOWSOCKS",
-  socks: "SOCKS",
-  http: "HTTP",
 };
 
 const TRANSPORT_LABELS: Record<NodeTransport, string> = {
   tcp: "TCP",
   ws: "WS",
   grpc: "gRPC",
-  http: "HTTP",
-  h2: "H2",
-  quic: "QUIC",
-  kcp: "mKCP",
   httpupgrade: "HTTPUpgrade",
   xhttp: "XHTTP",
 };
@@ -302,23 +259,6 @@ const TRANSPORT_SETTINGS: Partial<
 > = {
   ws: ["wsSettings", { path: "/" }],
   grpc: ["grpcSettings", { serviceName: "" }],
-  http: ["httpSettings", { path: "/" }],
-  h2: ["httpSettings", { path: "/" }],
-  quic: ["quicSettings", { security: "none", key: "" }],
-  kcp: [
-    "kcpSettings",
-    {
-      mtu: 1350,
-      tti: 50,
-      uplinkCapacity: 5,
-      downlinkCapacity: 20,
-      congestion: false,
-      readBufferSize: 1,
-      writeBufferSize: 1,
-      header: { type: "none" },
-      seed: "",
-    },
-  ],
   httpupgrade: ["httpupgradeSettings", { path: "/", host: "" }],
   xhttp: ["xhttpSettings", { path: "/" }],
 };
@@ -336,10 +276,6 @@ function protocolSettings(protocol: NodeProtocol): Record<string, unknown> {
         password: "",
         network: SS_DEFAULT_NETWORK,
       };
-    case "socks":
-      return { auth: "noauth", udp: false };
-    case "http":
-      return { accounts: [] };
   }
 }
 
@@ -366,9 +302,10 @@ export function buildConfigSkeleton(
   }
 
   if (security === "tls") {
+    // 证书由后端按节点绑定的 cert_id 写入；这里不放空路径占位，
+    // 否则 Xray 26 会因为 certificates 里的空路径拒绝加载。
     stream.tlsSettings = {
       serverName: "",
-      certificates: [{ certificateFile: "", keyFile: "" }],
     };
   }
 

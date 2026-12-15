@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  allowedSecurities,
+  allowedTransports,
   buildConfigSkeleton,
   generateRealityPrivateKey,
+  isCombinationAllowed,
   isValidRealityPrivateKey,
+  NODE_PROTOCOLS,
+  NODE_SECURITIES,
+  NODE_TRANSPORTS,
+  PROTOCOL_MATRIX,
   realityPrivateKeyIssue,
 } from "./protocols.ts";
 
@@ -39,6 +46,66 @@ test("non-REALITY skeletons do not carry reality settings", () => {
   assert.equal(tls.streamSettings.realitySettings, undefined);
   const plain = buildConfigSkeleton("vless", "tcp", "none");
   assert.equal(plain.streamSettings.realitySettings, undefined);
+});
+
+test("TLS skeleton has no empty certificate placeholder for Xray 26", () => {
+  const skeleton = buildConfigSkeleton("vless", "tcp", "tls");
+  const tls = skeleton.streamSettings.tlsSettings;
+  assert.equal(tls.certificates, undefined, "空路径证书占位必须去掉");
+  assert.equal(tls.serverName, "");
+});
+
+test("protocol x transport x security matrix only exposes Xray 26 combinations", () => {
+  // 28 = vless 11 + vmess 10 + trojan 6 + shadowsocks 1。
+  let count = 0;
+  for (const protocol of NODE_PROTOCOLS) {
+    for (const transport of NODE_TRANSPORTS) {
+      for (const security of NODE_SECURITIES) {
+        if (isCombinationAllowed(protocol, transport, security)) count += 1;
+      }
+    }
+  }
+  assert.equal(count, 28);
+
+  // 被 Xray 26 移除的传输 / 协议不能再出现在下拉框里。
+  for (const transport of ["http", "h2", "quic", "kcp"]) {
+    assert.equal(
+      NODE_TRANSPORTS.includes(transport),
+      false,
+      `${transport} 必须从传输列表移除`,
+    );
+  }
+  for (const protocol of ["socks", "http"]) {
+    assert.equal(
+      NODE_PROTOCOLS.includes(protocol),
+      false,
+      `${protocol} 必须从协议列表移除`,
+    );
+  }
+
+  // Shadowsocks 只允许 tcp + none；trojan 不允许 REALITY。
+  assert.equal(isCombinationAllowed("shadowsocks", "tcp", "none"), true);
+  for (const transport of NODE_TRANSPORTS.filter((item) => item !== "tcp")) {
+    assert.equal(isCombinationAllowed("shadowsocks", transport, "none"), false);
+  }
+  for (const transport of NODE_TRANSPORTS) {
+    assert.equal(isCombinationAllowed("trojan", transport, "reality"), false);
+  }
+  assert.equal(isCombinationAllowed("vless", "tcp", "reality"), true);
+  assert.equal(isCombinationAllowed("vless", "ws", "reality"), false);
+});
+
+test("every exposed combination has a settings skeleton entry", () => {
+  for (const protocol of NODE_PROTOCOLS) {
+    for (const transport of allowedTransports(protocol)) {
+      const security = allowedSecurities(protocol, transport)[0];
+      assert.ok(security, `${protocol}+${transport} 至少要有一个可用安全层`);
+      const skeleton = buildConfigSkeleton(protocol, transport, security);
+      assert.equal(skeleton.streamSettings.network, transport);
+      assert.equal(skeleton.streamSettings.security, security);
+      assert.ok(PROTOCOL_MATRIX[protocol][transport]);
+    }
+  }
 });
 
 test("generated REALITY keys are clamped and URL-safe", () => {

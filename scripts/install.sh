@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PierWave master one-click installer (systemd mode).
 #
-#   curl -fsSL .../install.sh | sudo bash -s -- install
+#   curl -fsSL .../install.sh -o /tmp/pierwave-install.sh && sudo bash /tmp/pierwave-install.sh install
 #   ./install.sh upgrade --version v0.6.0
 #
 # Everything this script creates is removed by `uninstall`, except the data directory
@@ -63,6 +63,7 @@ VERSION=""
 PURGE=0
 WORK_DIR=""
 PORT="${DEFAULT_PORT}"
+PORT_EXPLICIT=0
 BIND="${DEFAULT_BIND}"
 ADMIN_PASSWORD=""
 WEB_ARCHIVE="${PIERWAVE_WEB_ARCHIVE:-}"
@@ -213,6 +214,81 @@ function sha256_of() {
   fi
 }
 
+# ---------------------------------------------------------------- configured address / port
+#
+# `upgrade` / `status` / `restart` 不带 `--port` 时必须沿用现有安装的端口，
+# 不能固定探 8787。优先读 env 文件里的 PIERWAVE_ADDR，其次读 systemd unit
+# 的 Environment= / EnvironmentFile=；都没有才回落到 8787。
+function env_addr_from_file() {
+  local file="$1" raw
+  [ -r "${file}" ] || return 1
+  raw="$(sed -n 's/^[[:space:]]*PIERWAVE_ADDR[[:space:]]*=[[:space:]]*//p' "${file}" | tail -1)"
+  [ -n "${raw}" ] || return 1
+  raw="$(printf '%s' "${raw}" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+  printf '%s' "${raw}"
+}
+
+function port_from_addr() {
+  local addr="$1" port
+  case "${addr}" in
+    *:*) port="${addr##*:}" ;;
+    *) return 1 ;;
+  esac
+  case "${port}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  if [ "${port}" -ge 1 ] && [ "${port}" -le 65535 ]; then
+    printf '%s' "${port}"
+    return 0
+  fi
+  return 1
+}
+
+function unit_addr() {
+  local unit="$1" line value
+  [ -r "${unit}" ] || return 1
+  while IFS= read -r line; do
+    case "${line}" in
+      PIERWAVE_ADDR=*)
+        value="${line#PIERWAVE_ADDR=}"
+        value="$(printf '%s' "${value}" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+        printf '%s' "${value}"
+        return 0
+        ;;
+    esac
+  done < <(sed -n 's/^[[:space:]]*Environment=//p' "${unit}")
+  while IFS= read -r line; do
+    line="${line#-}"
+    line="$(printf '%s' "${line}" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+    [ -n "${line}" ] || continue
+    value="$(env_addr_from_file "${line}" || true)"
+    if [ -n "${value}" ]; then
+      printf '%s' "${value}"
+      return 0
+    fi
+  done < <(sed -n 's/^[[:space:]]*EnvironmentFile=//p' "${unit}")
+  return 1
+}
+
+function resolve_port() {
+  if [ "${PORT_EXPLICIT}" = "1" ]; then
+    return 0
+  fi
+  local file addr port
+  for file in "${ENV_FILE}" "${OPT_DIR}/pierwave.env"; do
+    addr="$(env_addr_from_file "${file}" || true)"
+    if [ -n "${addr}" ] && port="$(port_from_addr "${addr}")"; then
+      PORT="${port}"
+      return 0
+    fi
+  done
+  addr="$(unit_addr "${UNIT_PATH}" || true)"
+  if [ -n "${addr}" ] && port="$(port_from_addr "${addr}")"; then
+    PORT="${port}"
+  fi
+  return 0
+}
+
 function latest_version() {
   # 测试可以固定「最新版本」，避免依赖网络
   if [ -n "${PIERWAVE_LATEST_VERSION:-}" ]; then
@@ -351,7 +427,16 @@ function verify_release() {
   fi
   log_ok "Checksum manifest signature verified"
 
-  expected="$(awk -v name="${asset}" '$2 == name || $2 == "*" name { print $1; exit }' "${sums}")"
+  # 发布清单由 `(cd dist && sha256sum ./*)` 生成，文件名带 `./` 前缀；
+  # 同时兼容无前缀与 `*` 二进制标记。只匹配完整的文件名，不做后缀匹配。
+  expected="$(awk -v name="${asset}" '
+    function norm(n) {
+      sub(/^\*/, "", n)
+      while (n ~ /^\.\//) sub(/^\.\//, "", n)
+      return n
+    }
+    norm($2) == name { print $1; exit }
+  ' "${sums}")"
   [ -n "${expected}" ] || die "Checksum manifest does not list ${asset}. Refusing to install. / 签名清单里没有 ${asset}；拒绝安装。"
   actual="$(sha256_of "${file}")"
   if [ "${expected}" != "${actual}" ]; then
@@ -581,7 +666,8 @@ function wait_healthy() {
 }
 
 function report_runtime() {
-  local state
+  local state api_ok=0 web_ok=0
+  resolve_port
   state="$(service_state)"
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
     log_warn "Health check skipped (PIERWAVE_SKIP_HEALTH=1)"
@@ -591,10 +677,20 @@ function report_runtime() {
     # 服务 active 但健康检查没通过，同样算失败——否则升级会在「起不来」时被当成成功
     log_error "Service state: ${state:-unknown}; health check failed"
     if [ "${state}" = "active" ]; then
-      if ! api_healthy; then
-        log_error "  /api/v1/health did not respond. / 健康检查接口没有响应。"
+      if api_healthy; then
+        api_ok=1
       fi
-      if ! web_healthy; then
+      if web_healthy; then
+        web_ok=1
+      fi
+      if [ "${api_ok}" = "0" ]; then
+        log_error "  /api/v1/health did not respond. / 健康检查接口没有响应。"
+        if [ "${web_ok}" = "0" ]; then
+          # API 都不通时首页必然也打不开，不能再把它当成「前端包没装」，
+          # 否则升级回滚后会误导管理员重装前端。
+          log_error "  The panel HTML could not be verified because the API is not responding; this is not a missing-web-package error. / API 无响应，无法验证首页 HTML；这不是前端包缺失问题。"
+        fi
+      elif [ "${web_ok}" = "0" ]; then
         log_error "  / did not return panel HTML containing <div id=\"root\"> (expected ${WEB_DIR}/index.html). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（应为 ${WEB_DIR}/index.html）。"
         log_error "  Reinstall the web package: run 'install' again or pass --web-archive / 请重新运行 install，或用 --web-archive 指定前端包。"
       fi
@@ -699,6 +795,21 @@ function check_xray() {
 }
 
 # ---------------------------------------------------------------- commands
+# 数据目录里是否已有数据库（保留数据重装时，库里可能已有管理员）。
+# 有 sqlite3 时按 users 表判断；查不到/没有工具时保守地当作已有数据，
+# 宁可不打印新密码，也不打印一个不会被使用的「一次性密码」。
+function database_has_users() {
+  local db="${DATA_DIR}/pierwave.db" count
+  [ -s "${db}" ] || return 1
+  if command -v sqlite3 >/dev/null 2>&1; then
+    count="$(sqlite3 "${db}" 'SELECT COUNT(*) FROM users;' 2>/dev/null || true)"
+    case "${count}" in
+      0) return 1 ;;
+    esac
+  fi
+  return 0
+}
+
 function do_install() {
   require_root
   require_systemd
@@ -733,8 +844,21 @@ function do_install() {
   if [ -f "${ENV_FILE}" ]; then
     log_warn "Existing ${ENV_FILE} kept; admin password unchanged"
   else
+    local existing_data=0
+    if database_has_users; then
+      existing_data=1
+    fi
     if [ -z "${password}" ]; then
       password="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20)"
+    fi
+    if [ "${existing_data}" = "1" ]; then
+      log_warn "Existing data found at ${DATA_DIR}; the database already contains users, so no new admin account was created."
+      log_warn "  Use the existing administrator account. PIERWAVE_ADMIN_PASSWORD only applies when the database is first created; install/upgrade never resets an existing admin password."
+      log_warn "  已有数据：不会创建或重置管理员账号，请使用已有管理员；如已遗失，可用其他管理员在面板「用户」中重置，或恢复含已知密码的数据库备份。"
+      if [ -n "${ADMIN_PASSWORD}" ]; then
+        log_warn "  Ignoring --admin-password for the existing database; it does not reset the admin password. / 已有数据库不会使用 --admin-password 重置密码。"
+      fi
+    elif [ -z "${ADMIN_PASSWORD}" ]; then
       log_warn "Generated admin password (shown once): ${password}"
     fi
     write_env_file "${password}"
@@ -862,6 +986,7 @@ function do_start()    { require_root; "${SYSTEMCTL}" start "${SERVICE_NAME}"; r
 function do_stop()     { require_root; "${SYSTEMCTL}" stop "${SERVICE_NAME}"; log_ok "Stopped ${SERVICE_NAME}"; }
 function do_restart()  { require_root; "${SYSTEMCTL}" restart "${SERVICE_NAME}"; report_runtime; }
 function do_status() {
+  resolve_port
   printf 'Service : %s\n' "$(service_state)"
   printf 'Version : %s\n' "$(installed_version || true)"
   printf 'Binary  : %s\n' "${BIN_PATH}"
@@ -928,9 +1053,9 @@ Options:
   --agent-version <tag>  Agent release to bundle for panel enrollment (default: latest; env PIERWAVE_AGENT_VERSION)
   --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE)
   --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
-  --port <port>          Listen port (default: ${DEFAULT_PORT})
+  --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
   --bind <addr>          Listen address (default: ${DEFAULT_BIND})
-  --admin-password <pw>  Initial admin password (default: random, printed once)
+  --admin-password <pw>  Initial admin password (default: random, printed once for a new database)
   --purge                With uninstall: also delete ${DATA_DIR}
   -h, --help             Show this help
 
@@ -953,7 +1078,7 @@ while [ $# -gt 0 ]; do
     --agent-version)  AGENT_VERSION="${2:-}"; shift 2 ;;
     --web-archive)    WEB_ARCHIVE="${2:-}"; shift 2 ;;
     --with-xray)      WITH_XRAY=1; shift ;;
-    --port)           PORT="${2:-}"; shift 2 ;;
+    --port)           PORT="${2:-}"; PORT_EXPLICIT=1; shift 2 ;;
     --bind)           BIND="${2:-}"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="${2:-}"; shift 2 ;;
     --purge)          PURGE=1; shift ;;

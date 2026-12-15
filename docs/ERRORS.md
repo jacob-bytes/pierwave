@@ -149,6 +149,7 @@ makes startup fail before the admin is created.
 | `node.tag_invalid` | 节点 tag 不能包含 @：流量统计用 @ 分隔用户与节点 / Node tags cannot contain @: the traffic stats email uses @ to separate the user from the node | tag |
 | `node.tag_conflict` | 该服务器下已存在相同的 tag | — |
 | `node.config_invalid` | config 必须是 JSON 对象 | — |
+| `node.combo_unsupported` | 不支持的节点组合：{protocol} + {transport} + {security} / Unsupported node combination: {protocol} + {transport} + {security} | protocol, security, transport |
 | `node.ss_method_invalid` | 不支持的 Shadowsocks 加密方法：{method} | allowed, method |
 | `node.ss_key_invalid` | Shadowsocks 密钥不合法：{method} | actual_bytes, expected_bytes, method, min_chars |
 | `node.ss_network_invalid` | 不支持的 Shadowsocks 网络类型：{network} | allowed, network |
@@ -531,6 +532,40 @@ saying which one). `chain_template.disabled` is for the admin
 `me.chain_template_not_allowed`. No `chain.template_unsupported` code was added:
 `template_id` is a new field that old clients never send, and an old master that
 ignores it already returns `chain.hop_count_invalid`, which the UI uses to fall back.
+
+## 节点协议 × 传输 × 安全层矩阵 / Node protocol × transport × security matrix
+
+节点写入（创建 / 修改）与配置生成共用 `crates/domain/src/xray.rs` 的白名单，
+表单 `web/src/lib/protocols.ts` 使用同一份矩阵：
+
+| 协议 | 支持的传输 | 支持的安全层 |
+|---|---|---|
+| `vless` | tcp / ws / grpc / httpupgrade / xhttp | tcp：none / tls / reality；其余：none / tls |
+| `vmess` | tcp / ws / grpc / httpupgrade / xhttp | none / tls |
+| `trojan` | tcp / ws / grpc / httpupgrade / xhttp | tcp：none / tls；其余：tls |
+| `shadowsocks` | tcp | none |
+
+共 28 个组合。Xray 26 已移除的 `http` / `h2` / `quic` 传输、依赖已删除
+header/seed 的 mKCP、SOCKS/HTTP 入站协议、SS 的非 tcp 传输以及 trojan+REALITY
+都被拒绝（`node.combo_unsupported`）；`protocol` 不在白名单时仍返回
+`common.enum_invalid`。片段里的 `streamSettings.network/security` 也会被校验，
+防止旧 API 用 `transport: tcp` + 片段 `network: http` 绕过。历史遗留的不支持
+组合允许被停用或删除，但不能重新启用；下发与订阅会跳过它们。
+
+### English
+
+Node writes (create/update) and config generation share the whitelist in
+`crates/domain/src/xray.rs`; the form in `web/src/lib/protocols.ts` uses the same
+matrix (28 combinations: vless tcp none/tls/reality and other transports none/tls;
+vmess all five transports none/tls; trojan tcp none/tls and other transports tls;
+shadowsocks tcp+none). Transports removed by Xray 26 (`http`/`h2`/`quic`), mKCP
+(whose skeleton relies on removed header/seed fields), the SOCKS/HTTP inbound
+protocols, non-tcp Shadowsocks and trojan+REALITY are rejected with
+`node.combo_unsupported`. A protocol outside the whitelist still returns
+`common.enum_invalid`. The fragment's `streamSettings.network/security` is checked
+too, so an old API cannot set `transport: tcp` while the fragment says
+`network: http`. Legacy unsupported rows may be disabled or deleted but not
+re-enabled; desired-state generation and subscriptions skip them.
 
 ## Shadowsocks 节点校验（中英对照）
 

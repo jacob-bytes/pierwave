@@ -20,6 +20,7 @@ mod upgrade;
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -54,6 +55,34 @@ struct AgentContext {
     cpu_sampler: Mutex<cpu::CpuSampler>,
     /// 落盘缓存的已应用指纹与本地规则；跨重连、跨进程重启保留。
     local: LocalState,
+    /// xray 配置应用 / 看门狗重启的串行化与停用开关。
+    xray: Arc<XrayControl>,
+}
+
+/// xray 生命周期控制。
+///
+/// `lock` 让配置应用与周期看门狗不会同时执行 restart；`active` 在主控撤销
+/// 服务器时先置 false，避免看门狗在停服之后又把 xray 拉起来。
+struct XrayControl {
+    lock: tokio::sync::Mutex<()>,
+    active: AtomicBool,
+}
+
+impl XrayControl {
+    fn new() -> Self {
+        Self {
+            lock: tokio::sync::Mutex::new(()),
+            active: AtomicBool::new(true),
+        }
+    }
+
+    fn disable(&self) {
+        self.active.store(false, Ordering::SeqCst);
+    }
+
+    fn is_active(&self) -> bool {
+        self.active.load(Ordering::SeqCst)
+    }
 }
 
 /// `state_dir` 里的两份缓存 + 它们的进程内副本。
@@ -597,7 +626,17 @@ async fn main() -> Result<()> {
         system_info,
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local: LocalState::load(&cfg),
+        xray: Arc::new(XrayControl::new()),
     };
+    // xray 周期看门狗：不依赖配置变更或 WebSocket 心跳，进程被外部杀掉后
+    // 下一个周期就会执行 restart_command 拉起。
+    {
+        let watchdog_cfg = cfg.clone();
+        let control = context.xray.clone();
+        tokio::spawn(async move {
+            run_xray_watchdog(watchdog_cfg, control).await;
+        });
+    }
     let mut sampler = TrafficSampler::new();
     let mut backoff = 1u64;
     // 探测任务跨重连常驻：每轮结果写进缓存，心跳只读缓存，不阻塞发送。
@@ -685,6 +724,7 @@ async fn main() -> Result<()> {
                         &tc_manager,
                         &nft_cleanup_for_revocation,
                         &context.local,
+                        &context.xray,
                     )
                     .await;
                     return Ok(());
@@ -899,7 +939,12 @@ async fn stop_managed_services_for_revocation(
     tc_manager: &Arc<Mutex<tc::TcManager>>,
     nft_cleanup: &nftables::NftablesCleanup,
     local: &LocalState,
+    xray: &XrayControl,
 ) {
+    // 先关闭看门狗，再拿锁停服：看门狗若正在重启，会被这份锁挡住；
+    // 停服完成后它看到 active=false 就不会再把 xray 拉起来。
+    xray.disable();
+    let _guard = xray.lock.lock().await;
     if cfg.xray_stop_command.trim().is_empty() {
         tracing::warn!(
             "xray_stop_command 为空，跳过停止 xray / xray_stop_command is empty; skipping the xray stop"
@@ -946,8 +991,9 @@ async fn enter_revoked_safe_state(
     tc_manager: &Arc<Mutex<tc::TcManager>>,
     nft_cleanup: &nftables::NftablesCleanup,
     local: &LocalState,
+    xray: &XrayControl,
 ) {
-    stop_managed_services_for_revocation(cfg, forwards, tc_manager, nft_cleanup, local).await;
+    stop_managed_services_for_revocation(cfg, forwards, tc_manager, nft_cleanup, local, xray).await;
     tracing::error!(
         "主控已删除服务器或重置 token，Agent 进入安全态并停止对外服务；请在面板重新获取安装命令或更新 token 后重启 Agent / \
          the master deleted this server or reset its token; the agent is parked in a safe state with all managed services stopped. \
@@ -1194,13 +1240,16 @@ async fn run_once(
                         // 版本相同但配置哈希变了（手工改过、或主控用同一版本重发了
                         // 不同的配置）也必须收敛；只靠版本号会永远停在旧配置上。
                         let applied = context.local.applied_version();
-                        let outcome = if desired_needs_apply(
-                            &state,
-                            &context.local,
-                            Path::new(&cfg.xray_config_path),
-                        ) {
-                            apply_state(&state, cfg, forwards, &context.local, false).await
-                        } else {
+                        let outcome = {
+                            // 与周期看门狗串行化，避免配置 apply 和看门狗 restart 同时操作 xray。
+                            let _xray_guard = context.xray.lock.lock().await;
+                            if desired_needs_apply(
+                                &state,
+                                &context.local,
+                                Path::new(&cfg.xray_config_path),
+                            ) {
+                                apply_state(&state, cfg, forwards, &context.local, false).await
+                            } else {
                             // 配置指纹一致只说明「不需要换配置」，不说明「进程还活着」。
                             // 跳过 restart 前先做一次轻量健康检查；不健康就按现有
                             // 重启 + 回滚逻辑重新应用，但**不改指纹/版本判断**。
@@ -1238,6 +1287,7 @@ async fn run_once(
                                     );
                                     apply_state(&state, cfg, forwards, &context.local, true).await
                                 }
+                            }
                             }
                         };
                         // tc 是独立于 xray 的收敛项：即使版本没变（重连补发同一版），
@@ -2294,6 +2344,103 @@ fn require_process_running(health_command: &str, policy: HealthPolicy) -> Result
     anyhow::bail!(
         "stats_query_command 为空，且 systemctl is-active xray 显示进程未运行 / stats_query_command is empty and systemctl is-active xray reports the process is not running"
     )
+}
+
+/// 周期看门狗的一次检查：xray 不可用时执行 `restart_command`。
+///
+/// 返回 `true` 表示确实尝试过重启（成功或失败），用于日志去重与测试断言。
+/// 与配置应用不同，这里不写配置、不校验、不回滚：配置已经在磁盘上，进程被
+/// 外部杀掉只需要按现有配置重新拉起来。
+fn xray_watchdog_once(cfg: &Config) -> bool {
+    let health = health_command(&cfg.stats_query_command);
+    let policy = HealthPolicy::from_config(cfg);
+    let probe = || -> Result<()> {
+        if health.trim().is_empty() {
+            if unit_active("xray") {
+                Ok(())
+            } else {
+                anyhow::bail!(
+                    "systemctl is-active xray 显示进程未运行 / systemctl is-active xray reports the process is not running"
+                )
+            }
+        } else {
+            check_xray_health(&health, policy)
+        }
+    };
+
+    let Err(error) = probe() else {
+        return false;
+    };
+    if cfg.restart_command.trim().is_empty() {
+        tracing::warn!(
+            %error,
+            "xray 看门狗检测到进程不可用，但 restart_command 为空，无法自愈 / xray watchdog found an unhealthy process but restart_command is empty"
+        );
+        return false;
+    }
+    let timeout = Duration::from_secs(if cfg.restart_timeout_secs == 0 {
+        DEFAULT_RESTART_TIMEOUT_SECS
+    } else {
+        cfg.restart_timeout_secs
+    });
+    tracing::warn!(
+        %error,
+        command = %cfg.restart_command,
+        "xray 看门狗检测到进程不可用，正在重启 / xray watchdog found an unhealthy process; restarting"
+    );
+    match restart_xray(&cfg.restart_command, timeout) {
+        Ok(true) => {
+            match probe() {
+                Ok(()) => tracing::info!(
+                    "xray 看门狗重启后健康检查通过 / xray is healthy after the watchdog restart"
+                ),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "xray 看门狗重启后仍不健康 / xray is still unhealthy after the watchdog restart"
+                ),
+            }
+            true
+        }
+        Ok(false) => false,
+        Err(error) => {
+            tracing::warn!(%error, "xray 看门狗重启失败 / xray watchdog restart failed");
+            true
+        }
+    }
+}
+
+/// 进程级周期看门狗：每 `xray_watchdog_interval_ms` 检查一次，默认 15s。
+///
+/// 独立于期望态下发与 WebSocket 心跳：即使断线或没有配置变更，被外部杀掉的
+/// xray 也会在下一个周期被 `restart_command` 拉起。`interval_ms = 0` 关闭。
+async fn run_xray_watchdog(cfg: Config, control: Arc<XrayControl>) {
+    if cfg.xray_watchdog_interval_ms == 0 {
+        return;
+    }
+    let interval = Duration::from_millis(cfg.xray_watchdog_interval_ms.max(1));
+    let mut ticker = tokio::time::interval(interval);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // 第一拍立即触发；启动后的首轮配置由期望态 apply 负责，看门狗从下一个周期开始。
+    ticker.tick().await;
+    loop {
+        ticker.tick().await;
+        if !control.is_active() {
+            return;
+        }
+        let _guard = control.lock.lock().await;
+        if !control.is_active() {
+            return;
+        }
+        let cfg = cfg.clone();
+        // 健康检查 / restart 都是阻塞命令，放到 blocking 线程里，别卡住异步调度器。
+        match tokio::task::spawn_blocking(move || xray_watchdog_once(&cfg)).await {
+            Ok(true) => tracing::warn!(
+                "xray 看门狗已执行自愈重启 / xray watchdog performed a self-healing restart"
+            ),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(%error, "xray 看门狗任务失败 / xray watchdog task failed"),
+        }
+    }
 }
 
 /// 把 `config.new.json` 交给 `xray run -test -config` 之类的命令校验；命令与路径分属独立 argv。
@@ -3455,6 +3602,7 @@ mod tests {
             system_info: system_info::SystemInfo::default(),
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
+            xray: Arc::new(XrayControl::new()),
         };
         let mut sampler = TrafficSampler::new();
         let probe_cache = probe::ProbeCache::default();
@@ -3551,8 +3699,16 @@ mod tests {
             dir.path().join("tc-originals.json"),
         )));
         let nft_cleanup = engines.nftables_cleanup();
-        stop_managed_services_for_revocation(&cfg, &mut engines, &tc_manager, &nft_cleanup, &local)
-            .await;
+        let xray = XrayControl::new();
+        stop_managed_services_for_revocation(
+            &cfg,
+            &mut engines,
+            &tc_manager,
+            &nft_cleanup,
+            &local,
+            &xray,
+        )
+        .await;
 
         assert!(
             stopped.is_file(),
@@ -5016,6 +5172,157 @@ mod tests {
             Some(fingerprint.as_str()),
             "健康检查失败不能改配置指纹"
         );
+    }
+
+    /// 周期看门狗：进程被杀（健康探针失败）后即使没有新期望态也会重启。
+    ///
+    /// 用 marker 文件模拟 xray 进程：`health.sh` 在 marker 存在时成功，
+    /// `restart.sh` 重新创建 marker 并计数。删掉 marker = 模拟被外部杀掉。
+    #[cfg(unix)]
+    #[test]
+    fn xray_watchdog_restarts_a_killed_process() {
+        let dir = TempDir::new();
+        let healthy = dir.path().join("xray-alive");
+        let counter = dir.path().join("watchdog-restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\necho x >> \"{}\"\ntouch \"{}\"\nexit 0\n",
+                counter.display(),
+                healthy.display()
+            ),
+        );
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\n[ -f \"{}\" ] && exit 0\nexit 1\n",
+                healthy.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"{}\"\n\
+             restart_timeout_secs = 30\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 1\n\
+             health_check_timeout_ms = 10000\n\
+             xray_watchdog_interval_ms = 250\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            restart.display(),
+            health.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let restarts = || {
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count()
+        };
+
+        assert!(!healthy.exists());
+        assert!(
+            xray_watchdog_once(&cfg),
+            "首次检查发现进程不在时必须尝试重启"
+        );
+        assert!(healthy.exists(), "restart_command 必须被真正执行");
+        assert_eq!(restarts(), 1);
+        assert!(!xray_watchdog_once(&cfg), "健康时不得重复重启");
+        assert_eq!(restarts(), 1);
+
+        // 模拟 xray 被外部杀掉：marker 消失。
+        std::fs::remove_file(&healthy).unwrap();
+        assert!(xray_watchdog_once(&cfg), "进程被杀后必须自愈重启");
+        assert!(healthy.exists(), "被杀的进程必须被重新拉起");
+        assert_eq!(restarts(), 2);
+    }
+
+    /// 看门狗任务按配置的短周期运行；停用后不再把 xray 拉起来。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn xray_watchdog_loop_self_heals_on_a_short_interval() {
+        let dir = TempDir::new();
+        let healthy = dir.path().join("xray-alive");
+        let counter = dir.path().join("watchdog-restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\necho x >> \"{}\"\ntouch \"{}\"\nexit 0\n",
+                counter.display(),
+                healthy.display()
+            ),
+        );
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\n[ -f \"{}\" ] && exit 0\nexit 1\n",
+                healthy.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"{}\"\n\
+             restart_timeout_secs = 30\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 1\n\
+             health_check_timeout_ms = 10000\n\
+             xray_watchdog_interval_ms = 250\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            restart.display(),
+            health.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let control = Arc::new(XrayControl::new());
+        let watchdog = tokio::spawn(run_xray_watchdog(cfg, control.clone()));
+
+        let wait_for = |predicate: Box<dyn Fn() -> bool + Send + 'static>| async move {
+            for _ in 0..1000 {
+                if predicate() {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            false
+        };
+        let healthy_path = healthy.clone();
+        assert!(
+            wait_for(Box::new(move || healthy_path.is_file())).await,
+            "看门狗必须在短周期内拉起 xray"
+        );
+
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1,
+            "短周期看门狗只需把被杀进程拉起一次"
+        );
+
+        // 主控撤销后停用开关生效：再杀一次也不会被拉起来。
+        control.disable();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(10), watchdog)
+                .await
+                .is_ok(),
+            "停用后看门狗任务必须退出"
+        );
+        std::fs::remove_file(&healthy).unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(!healthy.exists(), "撤销后看门狗不得再把 xray 拉起来");
     }
 
     /// 卡住的 restart_command 必须在超时后被杀掉，并回滚旧配置。

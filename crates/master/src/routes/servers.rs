@@ -33,10 +33,15 @@ fn install_command(base: &str, token: &str) -> String {
     if public_url::is_plaintext_non_loopback(base) {
         return install_https_required_notice(base);
     }
+    // 不能再用 `curl ... | sudo bash`：curl 失败（400/连不上）时 bash 收到空输入
+    // 仍然退出 0，安装脚本的失败被吞掉。先落盘再执行，`&&` 保证 curl 失败时
+    // 不执行任何东西且整条命令非 0；下载脚本里带 token，执行后立即删除。
+    // 保留以 `curl --proto` 开头，面板据此判断这是可执行的安装命令。
+    let script = "/tmp/pierwave-agent-install.$$.sh";
     format!(
-        "curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} | sudo bash",
+        "curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} -o {script} && sudo bash {script}; _pw_rc=$?; rm -f {script}; (exit \"$_pw_rc\")",
         public_url::curl_proto_flags(base),
-        base.trim_end_matches('/')
+        base.trim_end_matches('/'),
     )
 }
 
@@ -54,11 +59,13 @@ fn install_https_required_notice(base: &str) -> String {
 
 /// 升级 / 卸载命令从 Agent 本机的 config.toml 读取 token 与 master_url，
 /// 面板不需要保存或再次展示明文 token。脚本本身也会优先使用本机配置。
-const AGENT_LOCAL_COMMAND_PREFIX: &str = r#"TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" | sh -s -- "#;
+const AGENT_LOCAL_COMMAND_PREFIX: &str = r#"TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; TMP=$(mktemp); curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" "#;
 
 /// 静态 Agent 命令：升级 / 卸载读取本机配置里的 token 与 master_url。
 fn local_agent_command(subcommand: &str) -> String {
-    format!("{AGENT_LOCAL_COMMAND_PREFIX}{subcommand}")
+    format!(
+        "{AGENT_LOCAL_COMMAND_PREFIX}{subcommand}; _pw_rc=$?; rm -f \"$TMP\"; (exit \"$_pw_rc\")"
+    )
 }
 
 /// 不依赖 token 的常驻命令；`install` 只有创建 / 重置响应里才有值。
@@ -2761,6 +2768,14 @@ mod tests {
 
     // ---- 连接令牌重置 / 静态命令 ----
 
+    /// 面板给出的安装命令：先下载再执行，curl 失败时不得继续执行且整条命令非 0。
+    fn expected_install_command(flags: &str, base: &str, token: &str) -> String {
+        let script = "/tmp/pierwave-agent-install.$$.sh";
+        format!(
+            "curl {flags} -fsSL {base}/api/agent/install.sh?token={token} -o {script} && sudo bash {script}; _pw_rc=$?; rm -f {script}; (exit \"$_pw_rc\")"
+        )
+    }
+
     #[test]
     fn local_agent_commands_are_valid_shell() {
         for subcommand in ["upgrade", "uninstall"] {
@@ -2783,6 +2798,101 @@ mod tests {
                 String::from_utf8_lossy(&output.stderr)
             );
         }
+    }
+
+    /// 安装命令不能是 `curl ... | sudo bash`：curl 返回 400 / 连接失败时
+    /// bash 会因空输入退出 0，安装失败被吞掉。命令必须非 0，且不能执行任何脚本。
+    #[cfg(unix)]
+    #[test]
+    fn install_command_propagates_curl_failures() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("pierwave-install-command-{}", uuid::Uuid::new_v4()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let sudo_marker = dir.join("sudo-ran");
+        let sudo = bin.join("sudo");
+        std::fs::write(
+            &sudo,
+            format!("#!/bin/sh\n: > '{}'\nexec \"$@\"\n", sudo_marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&sudo, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let curl = bin.join("curl");
+        let command = install_command("https://panel.example.com", "tok");
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+
+        for (exit_code, label) in [(22, "HTTP 400"), (7, "connection refused")] {
+            let _ = std::fs::remove_file(&sudo_marker);
+            std::fs::write(
+                &curl,
+                format!("#!/bin/sh\necho 'curl failed: {label}' >&2\nexit {exit_code}\n"),
+            )
+            .unwrap();
+            std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+            let output = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&command)
+                .env("PATH", &path)
+                .output()
+                .unwrap();
+            assert!(
+                !output.status.success(),
+                "{label} 时命令必须非 0，实际 {:?}\nstderr: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(
+                !sudo_marker.exists(),
+                "{label} 时不能执行 sudo bash / 安装脚本"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 升级 / 卸载命令同样不能用管道吞掉 curl 失败。
+    #[cfg(unix)]
+    #[test]
+    fn local_agent_command_propagates_curl_failures() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("pierwave-local-command-{}", uuid::Uuid::new_v4()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let curl = bin.join("curl");
+        std::fs::write(&curl, "#!/bin/sh\nexit 22\n").unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+
+        for subcommand in ["upgrade", "uninstall"] {
+            let command = local_agent_command(subcommand);
+            let output = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&command)
+                .env("PATH", &path)
+                .output()
+                .unwrap();
+            assert!(
+                !output.status.success(),
+                "{subcommand} 在 curl 失败时必须非 0，实际 {:?}\nstderr: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 创建响应是唯一可能带 `commands.install` 的地方；列表里必须是 null。
@@ -2813,12 +2923,13 @@ mod tests {
         let upgrade = commands["upgrade"].as_str().unwrap();
         let uninstall = commands["uninstall"].as_str().unwrap();
         assert!(
-            upgrade.contains("/api/agent/install.sh") && upgrade.ends_with("| sh -s -- upgrade"),
+            upgrade.contains("/api/agent/install.sh")
+                && upgrade.ends_with(r#"upgrade; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")"#),
             "{upgrade}"
         );
         assert!(
             uninstall.contains("/api/agent/install.sh")
-                && uninstall.ends_with("| sh -s -- uninstall"),
+                && uninstall.ends_with(r#"uninstall; _pw_rc=$?; rm -f "$TMP"; (exit "$_pw_rc")"#),
             "{uninstall}"
         );
         assert!(
@@ -2878,8 +2989,10 @@ mod tests {
         let install = created["install_command"].as_str().unwrap();
         assert_eq!(
             install,
-            format!(
-                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            expected_install_command(
+                "--proto '=https' --tlsv1.2",
+                "https://panel.example.com",
+                token
             )
         );
         let commands = &created["server"]["commands"];
@@ -3008,8 +3121,10 @@ mod tests {
         let install = created["install_command"].as_str().unwrap();
         assert_eq!(
             install,
-            format!(
-                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            expected_install_command(
+                "--proto '=https' --tlsv1.2",
+                "https://panel.example.com",
+                token
             )
         );
         assert_eq!(
@@ -3033,9 +3148,7 @@ mod tests {
         let install = created["install_command"].as_str().unwrap();
         assert_eq!(
             install,
-            format!(
-                "curl --proto '=http' -fsSL http://127.0.0.1:8787/api/agent/install.sh?token={token} | sudo bash"
-            )
+            expected_install_command("--proto '=http'", "http://127.0.0.1:8787", token)
         );
         assert_eq!(
             created["server"]["commands"]["uninstall"],
@@ -3066,8 +3179,10 @@ mod tests {
         let token = created["token"].as_str().unwrap();
         assert_eq!(
             created["install_command"],
-            format!(
-                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            expected_install_command(
+                "--proto '=https' --tlsv1.2",
+                "https://panel.example.com",
+                token
             )
         );
     }
@@ -3104,7 +3219,14 @@ mod tests {
         assert_ne!(new_token, old_token);
         let install = rotated["install_command"].as_str().unwrap();
         assert!(install.contains(&new_token), "{install}");
-        assert!(install.contains("| sudo bash"), "{install}");
+        assert!(
+            install.contains(&expected_install_command(
+                "--proto '=http'",
+                "http://127.0.0.1:8787",
+                &new_token
+            )),
+            "{install}"
+        );
 
         // 旧 token 立刻不能下载安装脚本。
         let (status, body) =
