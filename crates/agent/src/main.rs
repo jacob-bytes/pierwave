@@ -1,6 +1,7 @@
 mod config;
 mod cpu;
 mod forward;
+mod install_migrate;
 mod metrics;
 mod net_sample;
 mod network;
@@ -18,7 +19,9 @@ mod tunnel;
 mod udp;
 mod upgrade;
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Output;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -57,6 +60,8 @@ struct AgentContext {
     local: LocalState,
     /// xray 配置应用 / 看门狗重启的串行化与停用开关。
     xray: Arc<XrayControl>,
+    /// 自升级计划的退避重试状态；跨重连保留，避免同一版本反复下载。
+    upgrade: UpgradeControl,
     /// Agent 进程启动时间；连接断开重连不重置在线时间。
     started: std::time::Instant,
 }
@@ -381,6 +386,202 @@ struct ApplyOutcome {
     upgraded: bool,
 }
 
+/// 升级执行器：生产走真实下载/替换，测试可注入假实现而不碰网络与磁盘。
+type UpgradeFuture<'a> = Pin<Box<dyn Future<Output = Result<upgrade::UpgradeOutcome>> + Send + 'a>>;
+
+trait UpgradeExecutor {
+    fn attempt<'a>(&'a self, plan: &'a AgentUpgradePlan, cfg: &'a Config) -> UpgradeFuture<'a>;
+}
+
+struct RealUpgradeExecutor;
+
+impl UpgradeExecutor for RealUpgradeExecutor {
+    fn attempt<'a>(&'a self, plan: &'a AgentUpgradePlan, cfg: &'a Config) -> UpgradeFuture<'a> {
+        Box::pin(async move { run_agent_upgrade(plan, cfg).await })
+    }
+}
+
+/// 自升级的退避状态与串行化锁。
+///
+/// 期望态路径（配置应用成功或失败后）与退避定时器都会调用升级；`attempt_lock`
+/// 保证同一时刻只有一次下载/替换，`UpgradeRetry` 保证失败后按 30s/5min 重试、
+/// 成功或目标版本变化后不再重复。
+struct UpgradeControl {
+    plan: Mutex<Option<AgentUpgradePlan>>,
+    retry: Mutex<upgrade::UpgradeRetry>,
+    attempt_lock: tokio::sync::Mutex<()>,
+}
+
+impl UpgradeControl {
+    fn new() -> Self {
+        Self {
+            plan: Mutex::new(None),
+            retry: Mutex::new(upgrade::UpgradeRetry::new()),
+            attempt_lock: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// 记录最新期望态里的升级计划。
+    ///
+    /// 目标版本变化时重置退避；计划消失或目标不新于当前 Agent 版本时停止
+    /// 重试（同一版本的 Noop 不需要反复下载/打印日志）。
+    fn observe_desired(&self, plan: Option<&AgentUpgradePlan>) {
+        let mut stored = self
+            .plan
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut retry = self
+            .retry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match plan {
+            Some(plan) if upgrade::should_upgrade(&plan.version, AGENT_VERSION) => {
+                if stored
+                    .as_ref()
+                    .is_none_or(|old| old.version != plan.version)
+                {
+                    retry.reset();
+                }
+                *stored = Some(plan.clone());
+            }
+            _ => {
+                *stored = None;
+                retry.reset();
+            }
+        }
+    }
+
+    /// 下一次退避重试的时间；没有待重试计划时返回 `None`。
+    fn next_retry_deadline(&self) -> Option<Instant> {
+        let stored = self
+            .plan
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let plan = stored.as_ref()?;
+        let retry = self
+            .retry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if retry.is_succeeded(&plan.version) {
+            return None;
+        }
+        Some(retry.next_attempt_at().unwrap_or_else(Instant::now))
+    }
+}
+
+/// 一次升级尝试的结果；`Idle`/`Waiting` 表示本轮没有发起下载。
+enum UpgradeAttempt {
+    Idle,
+    Waiting,
+    Noop,
+    Upgraded { version: String },
+    Failed { error: anyhow::Error },
+}
+
+/// 按退避策略发起一次升级尝试（严格串行，不并发下载）。
+async fn attempt_scheduled_upgrade<U: UpgradeExecutor>(
+    control: &UpgradeControl,
+    cfg: &Config,
+    executor: &U,
+) -> UpgradeAttempt {
+    let _guard = control.attempt_lock.lock().await;
+    let plan = {
+        let stored = control
+            .plan
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(plan) = stored.clone() else {
+            return UpgradeAttempt::Idle;
+        };
+        let mut retry = control
+            .retry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !retry.is_due(&plan.version, Instant::now()) {
+            tracing::trace!(
+                target = %plan.version,
+                "agent upgrade retry is waiting for its backoff window"
+            );
+            return UpgradeAttempt::Waiting;
+        }
+        plan
+    };
+
+    let result = executor.attempt(&plan, cfg).await;
+    let mut retry = control
+        .retry
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match result {
+        Ok(upgrade::UpgradeOutcome::Upgraded { version }) => {
+            retry.on_success(&plan.version);
+            UpgradeAttempt::Upgraded { version }
+        }
+        Ok(upgrade::UpgradeOutcome::Noop) => {
+            retry.on_success(&plan.version);
+            UpgradeAttempt::Noop
+        }
+        Err(error) => {
+            let next = retry.on_failure(&plan.version, Instant::now());
+            let retry_after_secs = next.saturating_duration_since(Instant::now()).as_secs();
+            tracing::error!(
+                version = %plan.version,
+                error = %error,
+                retry_after_secs,
+                "agent upgrade failed; will retry in the background"
+            );
+            UpgradeAttempt::Failed { error }
+        }
+    }
+}
+
+/// 配置收敛结束后统一决定要不要升级。
+///
+/// 配置成功和失败都尝试：旧 Agent 可能因为不认识新配置而永远失败，不升级
+/// 就解不开死结。升级失败时**保留原始 apply 错误**（配置问题的信息不丢），
+/// 升级成功则返回升级结果（`upgraded = true`，调用方会退出进程让新版本接管）。
+async fn apply_and_upgrade<U: UpgradeExecutor>(
+    state: &DesiredState,
+    cfg: &Config,
+    control: &UpgradeControl,
+    outcome: ApplyOutcome,
+    executor: &U,
+) -> ApplyOutcome {
+    control.observe_desired(state.agent_upgrade.as_ref());
+    if state.agent_upgrade.is_none() {
+        return outcome;
+    }
+    match attempt_scheduled_upgrade(control, cfg, executor).await {
+        UpgradeAttempt::Upgraded { version } => {
+            tracing::info!(%version, "agent upgrade applied");
+            ApplyOutcome {
+                result: ApplyResult {
+                    version: state.version,
+                    ok: true,
+                    error: None,
+                },
+                upgraded: true,
+            }
+        }
+        UpgradeAttempt::Failed { error } => {
+            if outcome.result.ok {
+                ApplyOutcome {
+                    result: ApplyResult {
+                        version: state.version,
+                        ok: false,
+                        error: Some(format!("Agent 升级失败: {error:#}")),
+                    },
+                    upgraded: false,
+                }
+            } else {
+                // 升级失败时返回原 apply 错误：配置本身的问题不能被覆盖。
+                outcome
+            }
+        }
+        UpgradeAttempt::Idle | UpgradeAttempt::Waiting | UpgradeAttempt::Noop => outcome,
+    }
+}
+
 /// 两个转发引擎的收敛集合。
 ///
 /// 期望态里每条规则自带 `engine`，这里按引擎分流：`native` 交给原有的
@@ -598,6 +799,9 @@ async fn main() -> Result<()> {
     // 启动自检：升级前落下的秘密文件可能是 0644（旧版本按 umask 写），
     // 这里统一 warn + 收紧，避免同机其它用户读到 token / 私钥 / 配置。
     harden_existing_secret_files(&cfg, Path::new(&path));
+    // 自升级只换二进制：旧节点上的默认 unit / 缺少的新配置字段在这里补齐，
+    // 手改的 unit 与已有配置值一律保留。
+    install_migrate::run_startup_migration(Path::new(&path), Path::new(&cfg.unit_path));
 
     // 发行版 / 虚拟化在进程生命周期内不会变：只在这里采集一次，心跳只读缓存。
     // 这样每 15 秒的心跳不会 fork `systemd-detect-virt`。
@@ -629,6 +833,7 @@ async fn main() -> Result<()> {
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local: LocalState::load(&cfg),
         xray: Arc::new(XrayControl::new()),
+        upgrade: UpgradeControl::new(),
         started: std::time::Instant::now(),
     };
     // xray 周期看门狗：不依赖配置变更或 WebSocket 心跳，进程被外部杀掉后
@@ -1304,6 +1509,16 @@ async fn run_once(
                             }
                             }
                         };
+                        // 配置成功或失败都在这里统一尝试升级：旧 Agent 可能一直
+                        // 无法应用新配置，只有升级能解开死结。
+                        let outcome = apply_and_upgrade(
+                            &state,
+                            cfg,
+                            &context.upgrade,
+                            outcome,
+                            &RealUpgradeExecutor,
+                        )
+                        .await;
                         // tc 是独立于 xray 的收敛项：即使版本没变（重连补发同一版），
                         // 也要重新对齐——安全阀可能刚在断线期间拆过规则。
                         // 失败只 warn，绝不影响上面的 xray 配置应用。
@@ -1385,6 +1600,26 @@ async fn run_once(
                         ws.send(Message::Text(fallback.to_string())).await.ok();
                     }
                     Err(e) => tracing::warn!(error = %e, "unknown master message"),
+                }
+            }
+            _ = async {
+                // 同一目标版本的升级失败后按退避重试；没有待重试计划时
+                // 这个分支永不就绪，不占用 CPU。
+                match context.upgrade.next_retry_deadline() {
+                    Some(deadline) => tokio::time::sleep_until(deadline.into()).await,
+                    None => std::future::pending::<()>().await,
+                }
+            } => {
+                if let UpgradeAttempt::Upgraded { version } =
+                    attempt_scheduled_upgrade(&context.upgrade, cfg, &RealUpgradeExecutor).await
+                {
+                    // 与期望态路径一致：升级退出前拆掉自己的 qdisc。
+                    tc_manager
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .cleanup();
+                    tracing::info!(%version, "agent upgraded; exiting current process");
+                    std::process::exit(0);
                 }
             }
             _ = tokio::time::sleep_until(net_schedule.deadline().into()) => {
@@ -1591,35 +1826,6 @@ async fn apply_state(
     }
     local.remember_applied(applied);
     tracing::info!(version = state.version, "desired state applied");
-
-    // 配置成功之后才尝试升级：升级会重启进程，不能把没落盘的配置带过去。
-    if let Some(plan) = &state.agent_upgrade {
-        match run_agent_upgrade(plan, cfg).await {
-            Ok(upgrade::UpgradeOutcome::Noop) => {}
-            Ok(upgrade::UpgradeOutcome::Upgraded { version }) => {
-                tracing::info!(%version, "agent upgrade applied");
-                return ApplyOutcome {
-                    result: ApplyResult {
-                        version: state.version,
-                        ok: true,
-                        error: None,
-                    },
-                    upgraded: true,
-                };
-            }
-            Err(e) => {
-                tracing::error!(version = %plan.version, error = %e, "agent upgrade failed");
-                return ApplyOutcome {
-                    result: ApplyResult {
-                        version: state.version,
-                        ok: false,
-                        error: Some(format!("Agent 升级失败: {e:#}")),
-                    },
-                    upgraded: false,
-                };
-            }
-        }
-    }
 
     ApplyOutcome {
         result: ApplyResult {
@@ -3617,6 +3823,7 @@ mod tests {
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
             xray: Arc::new(XrayControl::new()),
+            upgrade: UpgradeControl::new(),
             started: std::time::Instant::now(),
         };
         let mut sampler = TrafficSampler::new();
@@ -4207,6 +4414,376 @@ mod tests {
             token_fingerprint: state::token_fingerprint("t"),
             server_id: Mutex::new(None),
         }
+    }
+
+    /// 假升级执行器：记录调用次数，按顺序返回预设结果，不碰网络 / 磁盘。
+    struct FakeUpgradeExecutor {
+        outcomes: Mutex<std::collections::VecDeque<Result<upgrade::UpgradeOutcome>>>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl FakeUpgradeExecutor {
+        fn new(outcomes: Vec<Result<upgrade::UpgradeOutcome>>) -> Self {
+            Self {
+                outcomes: Mutex::new(outcomes.into()),
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl UpgradeExecutor for FakeUpgradeExecutor {
+        fn attempt<'a>(
+            &'a self,
+            _plan: &'a AgentUpgradePlan,
+            _cfg: &'a Config,
+        ) -> UpgradeFuture<'a> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let outcome = self
+                .outcomes
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .pop_front();
+            Box::pin(async move {
+                // 让并发的第二次调用有机会争抢锁，验证串行化。
+                tokio::task::yield_now().await;
+                outcome.unwrap_or(Ok(upgrade::UpgradeOutcome::Noop))
+            })
+        }
+    }
+
+    fn upgrade_plan(version: &str) -> AgentUpgradePlan {
+        AgentUpgradePlan {
+            version: version.into(),
+            asset_url: format!("https://panel.example.com/{version}/agent"),
+            sums_url: format!("https://panel.example.com/{version}/SHA256SUMS"),
+            sig_url: format!("https://panel.example.com/{version}/SHA256SUMS.sig"),
+        }
+    }
+
+    fn apply_result_outcome(ok: bool, error: Option<&str>) -> ApplyOutcome {
+        ApplyOutcome {
+            result: ApplyResult {
+                version: 7,
+                ok,
+                error: error.map(str::to_string),
+            },
+            upgraded: false,
+        }
+    }
+
+    /// 配置失败也必须尝试升级；升级失败时保留原始 apply 错误。
+    #[tokio::test]
+    async fn apply_failure_still_attempts_upgrade_and_keeps_original_error() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+        let outcome = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(false, Some("xray 配置校验失败")),
+            &executor,
+        )
+        .await;
+
+        assert_eq!(executor.calls(), 1, "apply 失败时仍必须调用升级");
+        assert!(!outcome.upgraded);
+        assert_eq!(
+            outcome.result.error.as_deref(),
+            Some("xray 配置校验失败"),
+            "升级失败必须返回原 apply 错误"
+        );
+    }
+
+    /// apply 失败但升级成功：按升级成功返回，调用方据此退出让新版本接管。
+    #[tokio::test]
+    async fn apply_failure_with_successful_upgrade_returns_upgrade_result() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![Ok(upgrade::UpgradeOutcome::Upgraded {
+            version: "999.0.0".into(),
+        })]);
+        let outcome = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(false, Some("xray 配置校验失败")),
+            &executor,
+        )
+        .await;
+
+        assert_eq!(executor.calls(), 1);
+        assert!(outcome.upgraded);
+        assert!(outcome.result.ok);
+        assert!(outcome.result.error.is_none());
+    }
+
+    /// 没有升级计划时行为完全不变，也不调用升级执行器。
+    #[tokio::test]
+    async fn no_upgrade_plan_keeps_apply_result_unchanged() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = desired_with_xray(7, serde_json::json!({}));
+        let executor = FakeUpgradeExecutor::new(Vec::new());
+        let outcome = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(false, Some("apply failed")),
+            &executor,
+        )
+        .await;
+
+        assert_eq!(executor.calls(), 0);
+        assert!(!outcome.upgraded);
+        assert_eq!(outcome.result.error.as_deref(), Some("apply failed"));
+    }
+
+    /// 受管文件落盘失败（apply_files 路径）同样尝试升级；升级失败时保留
+    /// 带 partial 标记的原始 apply 错误，不能把部分成功的信息丢掉。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn apply_files_failure_still_attempts_upgrade_and_keeps_original_error() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let cert = dir.path().join("certs/server.crt");
+        let blocked = dir.path().join("certs/server.key");
+        std::fs::create_dir_all(cert.parent().unwrap()).unwrap();
+        std::fs::write(&cert, "OLD-CERT").unwrap();
+        std::fs::create_dir_all(&blocked).unwrap();
+        let mut state = desired_with_files(vec![
+            managed(cert.display().to_string(), "NEW-CERT", 0o644),
+            managed(blocked.display().to_string(), "NEW-KEY", 0o600),
+        ]);
+        state.agent_upgrade = Some(upgrade_plan("999.0.0"));
+        let mut engines = test_engines(dir.path());
+        let local = test_local(dir.path());
+
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+        assert!(!outcome.result.ok);
+        let original = outcome
+            .result
+            .error
+            .clone()
+            .expect("apply_files 失败必须带错误信息");
+        assert!(
+            original.contains("[agent.apply_files.partial]"),
+            "{original}"
+        );
+
+        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+        let control = UpgradeControl::new();
+        let outcome = apply_and_upgrade(&state, &cfg, &control, outcome, &executor).await;
+        assert_eq!(executor.calls(), 1, "apply_files 失败时仍必须尝试升级");
+        assert!(!outcome.upgraded);
+        assert_eq!(outcome.result.error.as_deref(), Some(original.as_str()));
+    }
+
+    /// xray 配置校验失败（xray apply 路径）同样尝试升级；升级失败保留原错误。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn xray_apply_failure_still_attempts_upgrade_and_keeps_original_error() {
+        let dir = TempDir::new();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"false\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let mut state = desired_with_xray(7, serde_json::json!({"inbounds": []}));
+        state.agent_upgrade = Some(upgrade_plan("999.0.0"));
+        let mut engines = test_engines(dir.path());
+        let local = test_local(dir.path());
+
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+        assert!(!outcome.result.ok, "xray 校验失败时 apply 必须失败");
+        let original = outcome.result.error.clone().expect("必须带错误");
+
+        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+        let control = UpgradeControl::new();
+        let outcome = apply_and_upgrade(&state, &cfg, &control, outcome, &executor).await;
+        assert_eq!(executor.calls(), 1, "xray apply 失败时仍必须尝试升级");
+        assert!(!outcome.upgraded);
+        assert_eq!(outcome.result.error.as_deref(), Some(original.as_str()));
+    }
+
+    /// 配置成功但升级失败：仍按原语义把升级错误作为 apply 结果回传。
+    #[tokio::test]
+    async fn successful_apply_with_failed_upgrade_reports_upgrade_error() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+        let outcome = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(true, None),
+            &executor,
+        )
+        .await;
+
+        assert!(!outcome.upgraded);
+        assert!(!outcome.result.ok);
+        assert!(outcome
+            .result
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("Agent 升级失败")));
+    }
+
+    /// 同一目标版本失败后进入退避窗口，后续同版本期望态/并发调用不会重复下载；
+    /// 成功过同一版本也不再重复。
+    #[tokio::test]
+    async fn upgrade_retries_are_backed_off_and_never_run_concurrently() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![
+            Err(anyhow::anyhow!("download failed")),
+            Ok(upgrade::UpgradeOutcome::Upgraded {
+                version: "999.0.0".into(),
+            }),
+        ]);
+
+        let first = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(true, None),
+            &executor,
+        )
+        .await;
+        assert!(!first.upgraded);
+        assert_eq!(executor.calls(), 1);
+
+        // 退避窗口内的后续期望态不重试。
+        let second = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(true, None),
+            &executor,
+        )
+        .await;
+        assert!(second.result.ok);
+        assert_eq!(executor.calls(), 1, "30 秒退避窗口内不能重复下载");
+
+        // 并发调用也只能有一次下载：第二次等待锁后看到退避窗口仍未到期。
+        let (a, b) = tokio::join!(
+            apply_and_upgrade(
+                &state,
+                &cfg,
+                &control,
+                apply_result_outcome(true, None),
+                &executor
+            ),
+            apply_and_upgrade(
+                &state,
+                &cfg,
+                &control,
+                apply_result_outcome(true, None),
+                &executor
+            )
+        );
+        assert!(a.result.ok && b.result.ok);
+        assert_eq!(executor.calls(), 1, "同一目标版本不能并发下载");
+    }
+
+    #[tokio::test]
+    async fn upgrade_success_is_not_repeated_for_the_same_target_version() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![Ok(upgrade::UpgradeOutcome::Upgraded {
+            version: "999.0.0".into(),
+        })]);
+
+        let first = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(true, None),
+            &executor,
+        )
+        .await;
+        assert!(first.upgraded);
+        let second = apply_and_upgrade(
+            &state,
+            &cfg,
+            &control,
+            apply_result_outcome(true, None),
+            &executor,
+        )
+        .await;
+        assert!(!second.upgraded, "升级成功过同一版本不再重复");
+        assert_eq!(executor.calls(), 1);
+    }
+
+    /// 同一个目标版本的两次并发升级请求只能有一次下载/替换。
+    #[tokio::test]
+    async fn concurrent_upgrade_attempts_are_serialized() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let control = UpgradeControl::new();
+        let state = DesiredState {
+            agent_upgrade: Some(upgrade_plan("999.0.0")),
+            ..desired_with_xray(7, serde_json::json!({}))
+        };
+        let executor = FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!("download failed"))]);
+
+        let (a, b) = tokio::join!(
+            apply_and_upgrade(
+                &state,
+                &cfg,
+                &control,
+                apply_result_outcome(true, None),
+                &executor
+            ),
+            apply_and_upgrade(
+                &state,
+                &cfg,
+                &control,
+                apply_result_outcome(true, None),
+                &executor
+            )
+        );
+        assert_eq!(executor.calls(), 1, "并发调用只能发起一次升级下载");
+        // 后到的调用在退避窗口内，保留自己的 apply 结果。
+        assert!(a.result.error.is_some() || b.result.error.is_some());
     }
 
     fn test_forward(id: &str) -> DesiredForward {

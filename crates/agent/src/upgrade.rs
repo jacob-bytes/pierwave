@@ -20,6 +20,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use pierwave_common::release::{is_newer, verify_asset, verify_manifest};
@@ -176,8 +177,91 @@ pub struct UpgradeContext {
 }
 
 /// 纯逻辑：目标版本比当前新才升级。
+///
+/// 比较走 [`pierwave_common::release::is_newer`]：先去掉可选的 `v` 前缀，再按
+/// `.`/`-`/`+` 切段逐段比较数字（`0.10.0` 比 `0.9.9` 新，缺的段按 0 补）。
+/// 因此同一目标版本重复下发是幂等 Noop，不会触发下载；只有严格更新的版本
+/// 才会真正升级。非数字段按 0 处理，所以正式版与预发布后缀不会被当成新版本。
 pub fn should_upgrade(plan_version: &str, current_version: &str) -> bool {
     is_newer(plan_version, current_version)
+}
+
+/// 升级失败后的首次重试间隔。
+pub const FIRST_RETRY_DELAY_SECS: u64 = 30;
+/// 升级连续失败后的重试间隔上限（直到成功或目标版本变化）。
+pub const RETRY_DELAY_SECS: u64 = 300;
+
+/// 同一目标版本的升级重试状态。
+///
+/// 失败一次后先等 30 秒再试，之后每次失败等 5 分钟；目标版本变化（或升级
+/// 成功）会清掉旧状态。这里只做时间决策，不发起任何 IO，便于单测。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UpgradeRetry {
+    target: Option<String>,
+    failures: u32,
+    next_attempt_at: Option<Instant>,
+    succeeded_target: Option<String>,
+}
+
+impl UpgradeRetry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 记住当前目标版本；目标变了就重置退避与成功标记。
+    fn observe(&mut self, target: &str) {
+        if self.target.as_deref() != Some(target) {
+            self.target = Some(target.to_string());
+            self.failures = 0;
+            self.next_attempt_at = None;
+            self.succeeded_target = None;
+        }
+    }
+
+    /// 当前时间是否应该对 `target` 发起（或重试）一次升级。
+    pub fn is_due(&mut self, target: &str, now: Instant) -> bool {
+        self.observe(target);
+        if self.succeeded_target.as_deref() == Some(target) {
+            return false;
+        }
+        self.next_attempt_at.is_none_or(|at| now >= at)
+    }
+
+    /// 该目标的成功标记是否已经存在（同一版本成功过就绝不再下载）。
+    pub fn is_succeeded(&self, target: &str) -> bool {
+        self.succeeded_target.as_deref() == Some(target)
+    }
+
+    /// 记录一次失败，返回下一次允许尝试的最早时间。
+    pub fn on_failure(&mut self, target: &str, now: Instant) -> Instant {
+        self.observe(target);
+        self.failures = self.failures.saturating_add(1);
+        let delay = if self.failures <= 1 {
+            FIRST_RETRY_DELAY_SECS
+        } else {
+            RETRY_DELAY_SECS
+        };
+        let next = now + Duration::from_secs(delay);
+        self.next_attempt_at = Some(next);
+        next
+    }
+
+    /// 记录升级成功（或目标不新于当前版本的 Noop）：同一版本不再重试。
+    pub fn on_success(&mut self, target: &str) {
+        self.observe(target);
+        self.succeeded_target = Some(target.to_string());
+        self.next_attempt_at = None;
+    }
+
+    /// 下一次允许尝试的时间；`None` = 没有等待窗口（立即可试）。
+    pub fn next_attempt_at(&self) -> Option<Instant> {
+        self.next_attempt_at
+    }
+
+    /// 目标版本变化 / 计划被撤销时清空全部状态。
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
 }
 
 /// 纯逻辑：ok 标记不存在时才回滚。
@@ -1161,6 +1245,67 @@ mod tests {
     fn should_rollback_only_when_ok_marker_is_missing() {
         assert!(should_rollback(false));
         assert!(!should_rollback(true));
+    }
+
+    #[test]
+    fn should_upgrade_compares_versions_numerically_and_is_idempotent() {
+        assert!(should_upgrade("v0.6.0", "0.5.0"));
+        assert!(
+            should_upgrade("0.10.0", "0.9.9"),
+            "必须按数字段比较，不是字符串比较"
+        );
+        assert!(!should_upgrade("0.6.0", "0.6.0"), "同版本必须 Noop");
+        assert!(
+            !should_upgrade("v0.6.0", "0.6.0"),
+            "带 v 前缀的同一版本也必须 Noop"
+        );
+        assert!(!should_upgrade("0.5.9", "0.6.0"), "降级永远不是升级");
+        assert!(
+            !should_upgrade("0.6.0-rc1", "0.6.0"),
+            "非数字后缀按 0 处理，不算更新"
+        );
+        assert!(should_upgrade("1.0.0", "0.99.99"));
+    }
+
+    #[test]
+    fn upgrade_retry_backs_off_until_success_or_target_change() {
+        let t0 = Instant::now();
+        let mut retry = UpgradeRetry::new();
+
+        assert!(retry.is_due("0.6.0", t0), "首次应立即尝试");
+        let next = retry.on_failure("0.6.0", t0);
+        assert_eq!(next, t0 + Duration::from_secs(FIRST_RETRY_DELAY_SECS));
+        assert!(
+            !retry.is_due("0.6.0", t0 + Duration::from_secs(29)),
+            "同版本失败后 30 秒内不能重试"
+        );
+        assert!(
+            retry.is_due("0.6.0", t0 + Duration::from_secs(30)),
+            "到 30 秒必须允许重试"
+        );
+
+        let second = retry.on_failure("0.6.0", t0 + Duration::from_secs(30));
+        assert_eq!(
+            second,
+            t0 + Duration::from_secs(30) + Duration::from_secs(RETRY_DELAY_SECS),
+            "连续失败后改为 5 分钟重试"
+        );
+        assert!(!retry.is_due("0.6.0", t0 + Duration::from_secs(329)));
+        assert!(retry.is_due("0.6.0", t0 + Duration::from_secs(330)));
+
+        // 目标版本变化：重置退避，新版本立即可试。
+        assert!(retry.is_due("0.6.1", t0 + Duration::from_secs(330)));
+        assert!(!retry.is_succeeded("0.6.1"));
+
+        // 成功之后同一目标版本不再重复尝试。
+        retry.on_success("0.6.1");
+        assert!(!retry.is_due("0.6.1", t0 + Duration::from_secs(10_000)));
+        assert!(retry.is_succeeded("0.6.1"));
+
+        // 再换到更新版本仍然会重新尝试。
+        assert!(retry.is_due("0.6.2", t0 + Duration::from_secs(10_000)));
+        retry.reset();
+        assert!(retry.is_due("0.6.1", t0));
     }
 
     #[test]

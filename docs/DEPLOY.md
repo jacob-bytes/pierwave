@@ -643,6 +643,18 @@ TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-ag
 `install|upgrade|uninstall`，升级/卸载优先使用本机配置；配置缺失会明确报错。`stop` / `restart`
 操作 Agent 的 systemd 单元。`scripts/install.sh`（主控自身的安装器）与 Agent 脚本的子命令名一致。
 
+Agent 自升级只替换二进制；新版本启动时会补齐 `config.toml` 的新增字段，并在
+systemd unit 仍是已知默认模板时刷新 unit（手改过的 unit 保留并打印 warning
+提示人工对比当前安装脚本模板）。升级失败按 30s / 5min 退避自动重试，直到成功
+或目标版本变化。详见 [AGENT-STATE.md](AGENT-STATE.md)。
+
+An Agent self-upgrade only replaces the binary; on startup the new version adds
+newly introduced `config.toml` fields and refreshes the systemd unit only when it
+still matches a known default template (locally modified units are kept with a
+warning to compare against the current installer template). Failed upgrades retry
+with a 30s / 5min backoff until success or a target version change. See
+[AGENT-STATE.md](AGENT-STATE.md).
+
 对外地址（`agent_base_url` 或请求头推导）是非回环的 `http://` 时，安装脚本端点会
 拒绝生成脚本，因此创建 / 重置响应里的 `install_command` 不再输出必然失败的
 `curl --proto '=https' … http://…`，而是一条中英双语提示：把「Agent 纳管地址」

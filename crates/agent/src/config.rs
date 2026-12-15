@@ -109,6 +109,10 @@ pub struct Config {
     /// systemd-run 程序名；空 = 关闭看门狗
     #[serde(default = "default_upgrade_systemd_run")]
     pub upgrade_systemd_run: String,
+    /// 受管的 systemd unit 路径；Agent 自升级后只刷新「已知默认模板」，
+    /// 手改过的 unit 保留并提示。
+    #[serde(default = "default_unit_path")]
+    pub unit_path: String,
 }
 
 fn default_mode() -> String {
@@ -202,6 +206,9 @@ fn default_upgrade_watchdog_secs() -> u64 {
 }
 fn default_upgrade_systemd_run() -> String {
     "systemd-run".into()
+}
+fn default_unit_path() -> String {
+    "/etc/systemd/system/pierwave-agent.service".into()
 }
 
 impl Config {
@@ -325,6 +332,7 @@ mod tests {
             upgrade_restart_command: default_upgrade_restart_command(),
             upgrade_watchdog_secs: default_upgrade_watchdog_secs(),
             upgrade_systemd_run: default_upgrade_systemd_run(),
+            unit_path: default_unit_path(),
         }
     }
 
