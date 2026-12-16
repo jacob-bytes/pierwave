@@ -5963,7 +5963,7 @@ mod tests {
             let mut traffic_seen = false;
             let mut apply_failed = false;
             let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-            while !(heartbeat_seen && traffic_seen) {
+            while !(heartbeat_seen && traffic_seen && apply_failed) {
                 let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
                 let frame = tokio::time::timeout(remaining, ws.next())
                     .await
