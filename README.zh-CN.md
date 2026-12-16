@@ -140,6 +140,11 @@ sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
 
+`upgrade` 在启动新版本前把数据库一致性备份到 `/opt/pierwave/backups/upgrade-<时间戳>/`，默认保留
+最近 5 个（`PIERWAVE_UPGRADE_BACKUP_KEEP`）。新版本健康检查失败时，安装器会先停服，再还原二进制、
+前端、Agent 分发目录、unit 与升级前数据库（含 WAL/SHM），并确认旧版本重新健康；升级前备份失败则
+直接拒绝升级，现有安装与数据库保持不变。
+
 每台运行 Agent 的主机都需要 Xray-core（PATH 中的 `xray` 与运行中的 `xray` 服务）；
 不需要 `geoip.dat` / `geosite.dat`。`sudo scripts/install.sh install --with-xray` 会在主控同机
 安装官方二进制（按官方 `.dgst` 的 SHA2-256 校验），但不会创建 xray 服务或配置。主控安装时若

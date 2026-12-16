@@ -246,7 +246,7 @@ a missing GeoIP database can never make the whole xray config fail to load.
 
 | Close code | 含义 / Meaning | Agent 行为 / Agent action |
 |---|---|---|
-| `4004` | 服务器已删除 / server deleted | 停止 xray、转发、隧道、tc 与 nftables，清空缓存，进入安全态 |
+| `4004` | 服务器已删除 / server deleted | 停止 xray、转发、隧道、tc 与 nftables，删除受管 xray 配置，清空缓存，进入安全态 |
 | `4005` | token 已重置 / token reset | 同上 / same as above |
 | `1001` (`AWAY`) | 同 token 新连接顶替 / replaced by a new connection | 退避后重连，不停服 / reconnect with backoff, keep serving |
 
@@ -259,9 +259,22 @@ Agent 也会把主控 `Error` 里的 `invalid token` / `too many auth failures` 
 1. 执行 `xray_stop_command`（默认 `systemctl stop xray`，受 `restart_timeout_secs`
    约束；留空则跳过）停掉自己管理的 xray；
 2. 停掉 native / realm / tunnel / nftables 转发与已建立连接，清理 tc 限速与 nftables 表；
-3. 删除 `desired-state.json` 与 `xray-applied.json`，避免重启后按旧缓存恢复监听；
-4. 保持进程休眠（不退出），避免 systemd `Restart=always` 反复重连；运维重新安装或
+3. 删除 Agent 管理的 xray 配置及其派生文件：配置本体 `xray_config_path`、备份
+   `<xray_config_path><backup_suffix>`、当前校验暂存 `config.new.json`，以及旧版本
+   可能残留的 `config.json.new`。只按这些精确路径/后缀识别，同目录的运维自建文件、
+   受管证书私钥、realm 与 nftables 配置不删；删除失败只 `warn`，不阻断后续停服与
+   进入安全态；
+4. 删除 `desired-state.json` 与 `xray-applied.json`，避免重启后按旧缓存恢复监听；
+5. 保持进程休眠（不退出），避免 systemd `Restart=always` 反复重连；运维重新安装或
    更新 token 后重启 Agent 即可恢复。
+
+**systemd 启用状态边界 / systemd enablement boundary**：Agent **不会**执行
+`systemctl disable xray`，也不会改动 unit 的 enable 状态。默认的 `xray_stop_command`
+只负责停止当前进程；是否开机自启仍由运维自己的 systemd 配置决定。如果 xray 是
+enabled 的，主机重启后 systemd 仍可能尝试启动它，但 Agent 管理的配置已删除，xray
+会因无可用配置退出，因此不会对外提供服务。重新配对/重装后，新期望态会重新写出配置，
+`restart_command` 再把它拉起。若运维希望彻底禁止开机自启，应自行管理 xray 的
+enable 状态（例如由部署脚本显式 `systemctl disable xray`），Agent 不越权修改。
 
 When the master deletes a server or rotates its token it closes the Agent connection with a
 distinct private close code. `4004` means the server was deleted and `4005` means the token
@@ -274,9 +287,23 @@ errors, timeouts and other master outages keep the exponential-backoff reconnect
 Before entering the safe state the Agent runs `xray_stop_command` (default
 `systemctl stop xray`, bounded by `restart_timeout_secs`; empty skips it), stops
 native / realm / tunnel / nftables forwards and their connections, clears tc limits and
-the nftables table, removes `desired-state.json` and `xray-applied.json`, and stays alive
-(not exiting) so systemd `Restart=always` cannot spin on rejected handshakes. Reinstall
-from the panel or update the token, then restart the Agent.
+the nftables table, removes the Agent-managed xray config together with its backup
+(`<xray_config_path><backup_suffix>`), current validation temp file (`config.new.json`),
+and the legacy `config.json.new` temp file, removes `desired-state.json` and
+`xray-applied.json`, and stays alive (not exiting) so systemd `Restart=always` cannot
+spin on rejected handshakes. Only those exact paths/suffixes are removed: operator-owned
+files in the same directory, managed certificates/keys, realm and nftables configs are
+untouched. Cleanup failures only log a warning and never block the rest of the stop flow
+or the safe state.
+
+**systemd enablement boundary**: the Agent does **not** run `systemctl disable xray` and
+does not change the unit's enablement. The default `xray_stop_command` only stops the
+current process; whether xray starts at boot remains the operator's systemd decision. If
+xray is enabled, a host reboot may still ask systemd to start it, but the Agent-managed
+config is gone, so xray exits without a usable config and serves nothing. After re-pairing
+or reinstalling, the next desired state rewrites the config and `restart_command` brings
+xray back. Operators who want to forbid boot start must manage the enablement themselves
+(e.g. `systemctl disable xray` in their deployment script); the Agent does not change it.
 
 ## 缓存身份 / Cache identity
 

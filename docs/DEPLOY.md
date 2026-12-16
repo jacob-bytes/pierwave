@@ -182,6 +182,7 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 |---|---|
 | `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
+| `/opt/pierwave/backups` | 升级前数据库一致性备份（`upgrade-<时间戳>/`，见下） |
 | `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
 | `/var/lib/pierwave` | 数据目录（保留，除非 `uninstall --purge`） |
 
@@ -192,7 +193,18 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
 非 0 退出并提示如何补装前端。`upgrade` 健康检查失败时会回滚二进制、前端、Agent 分发目录
-与 unit。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+与 unit，并恢复升级前数据库（见下）。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+
+**升级前数据库备份 / 失败回滚：** `upgrade` 在启动新版本（以及任何数据库迁移）之前，把
+`/var/lib/pierwave/pierwave.db` 一致性备份到 `/opt/pierwave/backups/upgrade-<时间戳>/`：
+有 `sqlite3` 时用 `.backup`（结果自包含，已合并 WAL 内容）；没有 `sqlite3` 时先停服，再复制
+`pierwave.db` 与 `pierwave.db-wal` / `pierwave.db-shm`。备份目录 0700，数据库与 `meta.txt`
+（记录升级前后版本、备份方式与是否包含 WAL/SHM）均为 0600。**备份失败会直接拒绝升级**，
+现有安装与数据库保持不变；若已因无 `sqlite3` 停服，会先重新启动旧服务。
+新版本健康检查失败或升级过程中出错时，先停服，再还原二进制、前端、Agent 分发目录、unit
+与升级前数据库（含 WAL/SHM，恢复后 0600），随后重启并确认旧版本重新通过健康检查。
+升级成功后按 `PIERWAVE_UPGRADE_BACKUP_KEEP`（默认保留最近 5 个）清理旧的 `upgrade-*` 备份；
+回滚失败的备份会保留下来供人工恢复。
 
 **端口与重装：** `upgrade` / `status` / `restart` 不带 `--port` 时从
 `/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR`（或 systemd unit 的
@@ -230,8 +242,9 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 `xray.service` 或 xray 配置文件）。
 
 **升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
-健康检查失败全部回滚。`uninstall` 移除二进制、配置、unit、前端与 Agent 分发目录，保留数据
-目录除非加 `--purge`；`--with-xray` 安装的 xray 不会被卸载。
+升级前先备份数据库；健康检查失败或升级出错时全部回滚（含数据库与 WAL/SHM）。`uninstall`
+移除二进制、配置、unit、前端与 Agent 分发目录，保留数据目录与 `/opt/pierwave/backups`
+除非加 `--purge`（此时数据目录与升级备份一起删除）；`--with-xray` 安装的 xray 不会被卸载。
 
 > **English.** `install` downloads and verifies the master binary, the
 > `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
@@ -253,9 +266,20 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > `install.sh` checks the local `xray` before starting (strong warning, not blocking for a
 > master-only host) and `--with-xray` downloads the official binary, verifies the published
 > `.dgst` SHA2-256 and installs it without creating a service or config. `upgrade` replaces and
-> rolls back binary, frontend, Agent distribution and unit together; `uninstall` removes them but
-> keeps the data directory unless `--purge`, and leaves an xray binary installed by
-> `--with-xray` in place. Without `--port`, `upgrade` / `status` / `restart` read the port from
+> rolls back binary, frontend, Agent distribution, unit and the pre-upgrade database together.
+> Before starting the new version, `upgrade` takes a consistent backup of
+> `/var/lib/pierwave/pierwave.db` under `/opt/pierwave/backups/upgrade-<timestamp>/`: it uses
+> sqlite3 `.backup` when available, otherwise it stops the service and copies `pierwave.db`
+> together with `-wal` / `-shm`; a `meta.txt` records the source/target versions, method and
+> whether WAL/SHM were captured. Backup dirs are 0700 and the database/metadata files are 0600.
+> A failed backup aborts the upgrade with the installation unchanged; on health-check failure
+> (or any error once the upgrade starts applying) the installer stops the service, restores the
+> binary, frontend, Agent distribution, unit and the pre-upgrade database (including WAL/SHM),
+> then restarts and verifies the previous version is healthy. Successful upgrades keep the most
+> recent N backups (`PIERWAVE_UPGRADE_BACKUP_KEEP`, default 5). `uninstall` removes the program
+> files but keeps the data directory and `/opt/pierwave/backups` unless `--purge` (which also
+> deletes upgrade backups), and leaves an xray binary installed by `--with-xray` in place.
+> Without `--port`, `upgrade` / `status` / `restart` read the port from
 > `PIERWAVE_ADDR` in `/etc/pierwave/pierwave.env` or from the unit's
 > `Environment=` / `EnvironmentFile=` (falling back to 8787); an explicit `--port` wins.
 > Reinstalling after an uninstall that kept the data directory does not print a new one-time
@@ -326,6 +350,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
 | `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
+| `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 备份数量（正整数，非法值回落 5）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` backups kept after a successful `install.sh upgrade` (positive integer; invalid values fall back to 5); used only by the installer |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
 | `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` | `99` | 链可用率告警阈值（百分比 0–100）/ Chain availability alert threshold (percent, 0–100) |
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
@@ -631,7 +656,11 @@ Agent 的 `wss://` 使用 rustls + 内置的 `webpki-roots`（Mozilla 信任根�
 `POST /api/v1/servers/{id}/token` 会生成新 token、覆盖 `token_hash` 并返回新的
 `install_command`；旧的 token **立即失效**。已连上的 Agent 会收到专用 Close code
 `4005`（删除服务器为 `4004`），停止自己管理的 xray、转发与隧道并清空本地缓存，进入
-安全态；需要在面板重新取安装命令（或更新 token）后重启 Agent。审计动作是
+安全态；同时删除 Agent 管理的 xray 配置、备份与校验临时文件，使主机重启后即使
+systemd 尝试启动 xray 也无配置可用。Agent 不会执行 `systemctl disable xray`、不改动
+xray 的启用状态；需要禁止开机自启时由运维自行管理（见
+[AGENT-STATE.md](AGENT-STATE.md) 的安全态边界）。重新取安装命令（或更新 token）并
+重启 Agent 后，新期望态会重新写出配置。审计动作是
 `server.token_rotated`，只记服务器信息，不记明文 token。
 
 服务器 JSON 还有一组常驻命令：`install`（只在创建 / 重置响应里出现，一次性）、
@@ -673,8 +702,12 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
 > `POST /api/v1/servers/{id}/token`. Rotation overwrites `token_hash`, so the old token stops
 > working immediately. A connected Agent receives a dedicated close code (`4005`; deleting the
 > server uses `4004`), stops its managed xray, forwards and tunnels, clears the local caches,
-> and parks in a safe state; reinstall from the panel (or update the token) and restart the
-> Agent. The audit action is `server.token_rotated`; plaintext tokens are never written to the
+> removes its managed xray config, backup and validation temp files (so a reboot cannot bring
+> xray up with an old config), and parks in a safe state. The Agent does not run
+> `systemctl disable xray` or change the unit's enablement; operators manage boot enablement
+> themselves (see the safe-state boundary in [AGENT-STATE.md](AGENT-STATE.md)). Reinstall from
+> the panel (or update the token), restart the Agent, and the next desired state rewrites the
+> config. The audit action is `server.token_rotated`; plaintext tokens are never written to the
 > audit log. The server JSON exposes a token-independent `commands` object: `install` is only
 > present in create/rotate responses, while `upgrade`, `uninstall`, `stop`, and `restart` can
 > be fetched at any time. The `upgrade` / `uninstall` commands read `token` and `master_url`

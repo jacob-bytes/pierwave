@@ -146,6 +146,12 @@ sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # also deletes the data directory
 ```
 
+`upgrade` backs up the database consistently to `/opt/pierwave/backups/upgrade-<timestamp>/` before
+starting the new version and keeps the latest 5 backups (`PIERWAVE_UPGRADE_BACKUP_KEEP`). If the new
+version fails its health check, the installer stops the service, restores the binary, frontend,
+Agent distribution, unit and the pre-upgrade database (including WAL/SHM), and verifies the previous
+version is healthy. A failed pre-upgrade backup aborts the upgrade without changing the installation.
+
 Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); `geoip.dat` / `geosite.dat` are not required. `sudo scripts/install.sh install --with-xray` installs the official binary on the master host (verified against the published `.dgst` SHA2-256) without creating an xray service. If the Agent distribution could not be downloaded during master install, the installer warns that panel enrollment will return 502 until you fix it; see [docs/DEPLOY.md](docs/DEPLOY.md) for mirrors and `PIERWAVE_AGENT_VERSION`.
 
 ### Install an agent

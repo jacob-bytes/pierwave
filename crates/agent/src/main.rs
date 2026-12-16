@@ -1311,12 +1311,62 @@ fn reconnect_decision(error: &anyhow::Error, backoff: u64) -> ReconnectDecision 
     }
 }
 
+/// 删除 Agent 自己管理的 xray 配置及派生副本：配置本体、备份、校验暂存文件。
+///
+/// 只按配置路径与现有命名规则识别，避免误删同目录的运维自建文件：
+/// `<xray_config_path>`、`<xray_config_path><backup_suffix>`、
+/// `config.new.json`（当前校验暂存）以及旧版本可能留下的 `config.json.new`。
+/// 受管证书/私钥、realm 与 nftables 配置不在这里处理。
+///
+/// 删除失败只 `warn`：配置清理是进入安全态的加固步骤，不能因为只读挂载或
+/// 权限问题让撤销流程卡住，其它服务的停止与缓存清理必须照常完成。
+fn remove_managed_xray_files(cfg: &Config) {
+    let path = Path::new(&cfg.xray_config_path);
+    if path.as_os_str().is_empty() {
+        tracing::warn!(
+            "xray_config_path 为空，跳过删除受管 xray 配置 / xray_config_path is empty; skipping managed xray config cleanup"
+        );
+        return;
+    }
+    let backup_suffix = match cfg.backup_suffix.as_deref() {
+        Some(suffix) if !suffix.is_empty() => suffix,
+        _ => DEFAULT_BACKUP_SUFFIX,
+    };
+    let candidates = [
+        path.to_path_buf(),
+        with_suffix(path, backup_suffix),
+        xray_staging_path(path),
+        // 旧版本曾把校验暂存写成 `config.json.new`；升级后可能仍残留在磁盘上。
+        with_suffix(path, ".new"),
+    ];
+    let mut seen: Vec<PathBuf> = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        if seen.contains(&candidate) {
+            continue;
+        }
+        seen.push(candidate.clone());
+        match std::fs::remove_file(&candidate) {
+            Ok(()) => tracing::info!(
+                path = %candidate.display(),
+                "已删除 Agent 管理的 xray 配置派生文件 / removed agent-managed xray config file"
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => tracing::warn!(
+                path = %candidate.display(),
+                %error,
+                "删除 Agent 管理的 xray 配置派生文件失败（继续进入安全态）/ failed to remove agent-managed xray config file; continuing into the safe state"
+            ),
+        }
+    }
+}
+
 /// 停止 Agent 自己管理的全部服务并清空本地缓存。
 ///
 /// 主控删除服务器 / 重置 token 后调用：先停 xray（命令受 `restart_timeout_secs`
-/// 约束），再停 native/realm/nftables/隧道转发、节点限速与 nftables 表，最后
-/// 清两份缓存，避免 Agent 被重新拉起时按旧缓存恢复监听。单步失败只记日志，
-/// 不能因为某个外部命令失败而漏停其它服务。
+/// 约束），再停 native/realm/nftables/隧道转发、节点限速与 nftables 表，删除
+/// Agent 管理的 xray 配置/备份/临时文件，最后清两份缓存，避免 Agent 被重新
+/// 拉起时按旧缓存恢复监听、也避免主机重启后 systemd 用残留配置拉起 xray。
+/// 单步失败只记日志，不能因为某个外部命令失败而漏停其它服务。
 async fn stop_managed_services_for_revocation(
     cfg: &Config,
     forwards: &mut ForwardEngines,
@@ -1360,9 +1410,10 @@ async fn stop_managed_services_for_revocation(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .cleanup();
+    remove_managed_xray_files(cfg);
     local.clear_caches();
     tracing::warn!(
-        "已停止 xray / 转发 / 隧道并清空本地缓存 / stopped xray, forwards and tunnels and cleared local caches"
+        "已停止 xray / 转发 / 隧道，删除受管 xray 配置并清空本地缓存 / stopped xray, forwards and tunnels, removed managed xray config and cleared local caches"
     );
 }
 
@@ -4817,6 +4868,280 @@ mod tests {
             "本地缓存必须清空，避免重启后按旧缓存恢复监听"
         );
         assert!(local.desired_snapshot().is_none());
+        assert!(
+            !xray_config.exists(),
+            "撤销后必须删除 Agent 管理的 xray 配置，避免重启时被 systemd 用旧配置拉起"
+        );
+    }
+
+    /// 撤销清理只删 Agent 自己管理的配置派生文件，同目录的自建文件必须保留。
+    #[test]
+    fn revocation_cleanup_removes_only_managed_xray_files() {
+        let dir = TempDir::new();
+        let xray_config = dir.path().join("config.json");
+        let backup = with_suffix(&xray_config, ".bak");
+        let staging = xray_staging_path(&xray_config);
+        let legacy_temp = with_suffix(&xray_config, ".new");
+        let custom = dir.path().join("custom.json");
+        let lookalike = dir.path().join("config.json.bak.user");
+        let other = dir.path().join("other.conf");
+        for path in [
+            &xray_config,
+            &backup,
+            &staging,
+            &legacy_temp,
+            &custom,
+            &lookalike,
+            &other,
+        ] {
+            std::fs::write(path, "DATA").unwrap();
+        }
+        let cfg: Config = toml::from_str(&format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n",
+            xray_config.display()
+        ))
+        .unwrap();
+
+        remove_managed_xray_files(&cfg);
+
+        assert!(!xray_config.exists(), "配置本体必须删除");
+        assert!(!backup.exists(), "备份必须删除");
+        assert!(!staging.exists(), "当前命名的校验暂存文件必须删除");
+        assert!(!legacy_temp.exists(), "旧版命名的暂存文件也必须删除");
+        assert_eq!(read(&custom), "DATA", "非受管的自建配置不能删除");
+        assert_eq!(read(&lookalike), "DATA", "只按精确后缀识别，不能扩大匹配");
+        assert_eq!(read(&other), "DATA", "同目录其它文件不能删除");
+
+        // 幂等：再次清理（文件已不存在）不应报错或留下副作用。
+        remove_managed_xray_files(&cfg);
+        assert_eq!(read(&custom), "DATA");
+    }
+
+    /// 配置里换过备份后缀时只删当前约定的后缀，不猜测其它后缀。
+    #[test]
+    fn revocation_cleanup_uses_configured_backup_suffix() {
+        let dir = TempDir::new();
+        let xray_config = dir.path().join("config.json");
+        let configured = with_suffix(&xray_config, ".old");
+        let default_suffix = with_suffix(&xray_config, ".bak");
+        std::fs::write(&xray_config, "DATA").unwrap();
+        std::fs::write(&configured, "DATA").unwrap();
+        std::fs::write(&default_suffix, "DATA").unwrap();
+        let cfg: Config = toml::from_str(&format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             backup_suffix = \".old\"\n",
+            xray_config.display()
+        ))
+        .unwrap();
+
+        remove_managed_xray_files(&cfg);
+
+        assert!(!xray_config.exists());
+        assert!(!configured.exists(), "必须删除配置约定的备份后缀");
+        assert!(
+            default_suffix.exists(),
+            "未配置的后缀不属于当前受管命名，不能误删"
+        );
+    }
+
+    /// 删除失败只 warn，不影响继续删除其它受管文件。
+    #[test]
+    fn revocation_cleanup_failure_only_warns() {
+        let dir = TempDir::new();
+        let xray_config = dir.path().join("config.json");
+        // 让配置路径变成目录：remove_file 会失败（EISDIR），模拟只读/权限异常。
+        std::fs::create_dir(&xray_config).unwrap();
+        let backup = with_suffix(&xray_config, ".bak");
+        let staging = xray_staging_path(&xray_config);
+        std::fs::write(&backup, "DATA").unwrap();
+        std::fs::write(&staging, "DATA").unwrap();
+        let cfg: Config = toml::from_str(&format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n",
+            xray_config.display()
+        ))
+        .unwrap();
+
+        struct SharedWriter(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for SharedWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .with_writer(move || SharedWriter(writer.clone()))
+            .finish();
+        {
+            let _guard = tracing::subscriber::set_default(subscriber);
+            remove_managed_xray_files(&cfg);
+        }
+        let logs = String::from_utf8_lossy(&buffer.lock().unwrap()).into_owned();
+
+        assert!(
+            logs.contains("删除 Agent 管理的 xray 配置派生文件失败"),
+            "清理失败必须 warn：{logs}"
+        );
+        assert!(
+            xray_config.is_dir(),
+            "失败的路径保持原样，不 panic 也不阻塞后续清理"
+        );
+        assert!(!backup.exists(), "一个路径删除失败不能中断其它受管文件清理");
+        assert!(!staging.exists());
+    }
+
+    /// 清理失败不能阻断撤销进入安全态：转发照停、缓存照清。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn revocation_cleanup_failure_still_enters_safe_state() {
+        let dir = TempDir::new();
+        let xray_config = dir.path().join("config.json");
+        std::fs::create_dir(&xray_config).unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_stop_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_config.display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let mut engines = test_engines(dir.path());
+        engines.apply(&[test_forward("revoked-native")]).await;
+        let local = test_local(dir.path());
+        state::save_desired(
+            dir.path(),
+            &state::DesiredLocalState {
+                version: 1,
+                forwards: vec![test_forward("cached-native")],
+                nodes: Vec::new(),
+                server_id: "srv-a".into(),
+                token_fingerprint: state::token_fingerprint("t"),
+            },
+        )
+        .unwrap();
+        state::save_applied(
+            dir.path(),
+            &state::AppliedConfig {
+                version: 1,
+                config_sha256: "x".into(),
+                fingerprint: "f".into(),
+                files: Vec::new(),
+                server_id: "srv-a".into(),
+                token_fingerprint: state::token_fingerprint("t"),
+                restart_pending: false,
+            },
+        )
+        .unwrap();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let nft_cleanup = engines.nftables_cleanup();
+        let xray = XrayControl::new();
+
+        stop_managed_services_for_revocation(
+            &cfg,
+            &mut engines,
+            &tc_manager,
+            &nft_cleanup,
+            &local,
+            &xray,
+        )
+        .await;
+
+        assert!(
+            engines.status_snapshot().is_empty(),
+            "清理失败也必须停掉全部转发"
+        );
+        assert!(
+            !state::desired_path(dir.path()).exists() && !state::applied_path(dir.path()).exists(),
+            "清理失败也必须清空缓存"
+        );
+        assert!(local.desired_snapshot().is_none());
+    }
+
+    /// 重新配对后拿到新期望态，必须能在清理过的磁盘上重新写出配置与备份。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn xray_config_is_rebuilt_after_revocation_cleanup() {
+        let dir = TempDir::new();
+        let xray_config = dir.path().join("config.json");
+        for path in [
+            xray_config.clone(),
+            with_suffix(&xray_config, ".bak"),
+            xray_staging_path(&xray_config),
+        ] {
+            std::fs::write(&path, "STALE").unwrap();
+        }
+        let cfg: Config = toml::from_str(&format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"new-token\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 0\n\
+             health_check_timeout_ms = 1000\n\
+             state_dir = \"{}\"\n",
+            xray_config.display(),
+            dir.path().display()
+        ))
+        .unwrap();
+
+        remove_managed_xray_files(&cfg);
+        assert!(
+            !xray_config.exists(),
+            "撤销清理后配置必须不存在，systemd 拉起 xray 也没有可用配置"
+        );
+
+        let first = desired_with_xray(1, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let mut engines = test_engines(dir.path());
+        let local = test_local(dir.path());
+        let outcome = apply_state(&first, &cfg, &mut engines, &local, false).await;
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert!(xray_config.is_file(), "重新应用必须能重建 xray 配置");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&read(&xray_config)).unwrap(),
+            first.xray
+        );
+        assert!(
+            !xray_staging_path(&xray_config).exists(),
+            "重建后不能残留校验暂存文件"
+        );
+
+        // 再次应用新版本：备份机制照常工作，说明清理没有破坏后续收敛。
+        let second = desired_with_xray(2, serde_json::json!({"inbounds": [{"port": 8443}]}));
+        let outcome = apply_state(&second, &cfg, &mut engines, &local, false).await;
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&read(&xray_config)).unwrap(),
+            second.xray
+        );
+        assert!(
+            with_suffix(&xray_config, ".bak").is_file(),
+            "后续应用必须重新生成备份"
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&read(&with_suffix(&xray_config, ".bak")))
+                .unwrap(),
+            first.xray
+        );
     }
 
     #[test]

@@ -55,6 +55,8 @@ fi
 
 HAVE_PYTHON=0
 if command -v python3 >/dev/null 2>&1; then HAVE_PYTHON=1; fi
+HAVE_SQLITE3=0
+if command -v sqlite3 >/dev/null 2>&1; then HAVE_SQLITE3=1; fi
 
 # 跨平台 sha256（Linux sha256sum / macOS shasum）
 sha256_file() {
@@ -113,6 +115,9 @@ case "$1" in
   status) echo "stub: active" ;;
   *) : ;;
 esac
+if [ -n "${PIERWAVE_TEST_SYSTEMCTL_HOOK:-}" ] && [ -x "${PIERWAVE_TEST_SYSTEMCTL_HOOK}" ]; then
+  "${PIERWAVE_TEST_SYSTEMCTL_HOOK}" "$@" || exit $?
+fi
 exit 0
 STUB
 chmod +x "${STUB_BIN}/systemctl"
@@ -259,6 +264,9 @@ run_installer_at() {
   PIERWAVE_AGENT_RELEASE_BASE="${RUN_AGENT_RELEASE_BASE:-file://${AGENT_RELEASE}}" \
   PIERWAVE_AGENT_LATEST_VERSION="${RUN_AGENT_LATEST_VERSION:-${AGENT_VERSION}}" \
   PIERWAVE_AGENT_TARGETS="x86_64-unknown-linux-musl aarch64-unknown-linux-musl" \
+  PIERWAVE_TEST_SQLITE3="${RUN_SQLITE3:-}" \
+  PIERWAVE_UPGRADE_BACKUP_KEEP="${RUN_UPGRADE_BACKUP_KEEP:-5}" \
+  PIERWAVE_TEST_SYSTEMCTL_HOOK="${RUN_SYSTEMCTL_HOOK:-}" \
   bash "${INSTALL_SH}" "$@"
 }
 
@@ -275,17 +283,34 @@ import socketserver
 import sys
 
 mode, portfile = sys.argv[1], sys.argv[2]
+statefile = sys.argv[3] if len(sys.argv) > 3 else ""
+
+
+def current_mode():
+    if statefile:
+        try:
+            with open(statefile) as fh:
+                value = fh.read().strip()
+            if value:
+                return value
+        except OSError:
+            pass
+    return mode
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        active_mode = current_mode()
         if self.path == "/api/v1/health":
-            self._send(200, "application/json", b'{"status":"ok","version":"0.2.0"}')
+            if active_mode == "unhealthy":
+                self._send(503, "application/json", b'{"status":"error"}')
+            else:
+                self._send(200, "application/json", b'{"status":"ok","version":"0.2.0"}')
         elif self.path == "/":
-            if mode == "ok":
+            if active_mode in ("ok", "unhealthy"):
                 self._send(200, "text/html; charset=utf-8",
                            b'<!doctype html><html><body><div id="root"></div></body></html>')
-            elif mode == "no-root":
+            elif active_mode == "no-root":
                 self._send(200, "text/html; charset=utf-8",
                            b'<!doctype html><html><body><div id="app"></div></body></html>')
             else:
@@ -317,12 +342,16 @@ with Server(("127.0.0.1", 0), Handler) as server:
 PY
 
 start_health_server() {
-  local mode="$1"
+  local mode="$1" statefile="${2:-}"
   local portfile="${SANDBOX}/health-${mode}.port"
   local i
   rm -f "${portfile}"
   HEALTH_SERVER_PID=""
-  python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" &
+  if [ -n "${statefile}" ]; then
+    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" "${statefile}" &
+  else
+    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" &
+  fi
   HEALTH_SERVER_PID=$!
   i=0
   while [ "${i}" -lt 100 ]; do
@@ -346,6 +375,84 @@ stop_health_server() {
 
 fail() { echo "  FAIL $*" >&2; exit 1; }
 pass() { echo "  ok $*"; }
+mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+
+# ---- 升级数据库备份 / 回滚用例的夹具 ----
+# 造一个真实 SQLite 数据库；leave_wal=1 时用 os._exit 模拟异常退出，
+# 让已提交的数据留在 pierwave.db-wal / -shm（用于验证停服复制的 WAL/SHM 处理）。
+make_upgrade_db() {
+  local db="$1" marker="$2" leave_wal="${3:-0}"
+  mkdir -p "$(dirname "${db}")"
+  python3 - "${db}" "${marker}" "${leave_wal}" <<'PY'
+import os
+import sqlite3
+import sys
+
+db, marker, leave_wal = sys.argv[1], sys.argv[2], sys.argv[3]
+conn = sqlite3.connect(db)
+conn.execute("PRAGMA journal_mode=WAL")
+conn.execute("PRAGMA wal_autocheckpoint=0")
+conn.execute("DROP TABLE IF EXISTS users")
+conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
+conn.execute("INSERT INTO users(name) VALUES (?)", (marker,))
+conn.commit()
+if leave_wal == "1":
+    os._exit(0)
+conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+conn.close()
+PY
+}
+
+sqlite_rows() {
+  python3 - "$1" "$2" <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+try:
+    rows = conn.execute(sys.argv[2]).fetchall()
+finally:
+    conn.close()
+for row in rows:
+    sys.stdout.write("|".join("" if value is None else str(value) for value in row) + "\n")
+PY
+}
+
+# 模拟新版本启动时的迁移：只在装了 newest-binary 时改写数据库，并把
+# health fixture 切成 unhealthy；回滚到旧二进制后自动恢复成 ok。
+make_migration_hook() {
+  local hook="$1" prefix="$2" statefile="$3" fail_new_restart="${4:-0}"
+  local fail_line=""
+  if [ "${fail_new_restart}" = "1" ]; then
+    fail_line="  exit 1"
+  fi
+  cat > "${hook}" <<HOOK
+#!/bin/sh
+[ "\${1:-}" = "restart" ] || exit 0
+if grep -q 'newest-binary' "${prefix}/usr/local/bin/pierwave-master" 2>/dev/null; then
+  printf 'unhealthy\n' > "${statefile}"
+  if [ -f "${prefix}/var/lib/pierwave/pierwave.db" ]; then
+    python3 - "${prefix}/var/lib/pierwave/pierwave.db" <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT)")
+conn.execute("INSERT INTO schema_migrations(name) VALUES ('upgrade-test-migration')")
+conn.execute("DELETE FROM users")
+conn.execute("INSERT INTO users(name) VALUES ('new-version-data')")
+conn.commit()
+conn.close()
+PY
+  fi
+${fail_line}
+else
+  printf 'ok\n' > "${statefile}"
+fi
+exit 0
+HOOK
+  chmod +x "${hook}"
+}
 
 echo "--- install：文件布局与权限 ---"
 run_installer install --admin-password "test-password-123" > "${SANDBOX}/install.log" 2>&1 \
@@ -697,6 +804,209 @@ grep -qi 'rolling back\|Rolled back' "${SANDBOX}/upgrade.log" || fail "回滚没
 grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
 pass "健康检查失败触发回滚（二进制 / 前端已还原）"
 
+echo "--- upgrade 成功：升级前数据库备份、版本元数据、权限与保留策略 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  BAK="$(fresh_prefix upgrade-db-backup)"
+  run_installer_at "${BAK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-backup" \
+    >/dev/null 2>&1 || fail "数据库备份用例的初始安装失败"
+  make_upgrade_db "${BAK}/var/lib/pierwave/pierwave.db" "pre-upgrade-data"
+  mkdir -p "${BAK}/opt/pierwave/backups"
+  mkdir -p "${BAK}/opt/pierwave/backups/upgrade-20200101-000000" \
+    "${BAK}/opt/pierwave/backups/upgrade-20200102-000000" \
+    "${BAK}/opt/pierwave/backups/upgrade-20200103-000000"
+  echo keep > "${BAK}/opt/pierwave/backups/keep-me.txt"
+  RUN_UPGRADE_BACKUP_KEEP=2 \
+    run_installer_at "${BAK}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+    > "${SANDBOX}/upgrade-db-backup.log" 2>&1 \
+    || { cat "${SANDBOX}/upgrade-db-backup.log"; fail "带数据库的 upgrade 成功路径失败"; }
+  [ "$("${BAK}/usr/local/bin/pierwave-master")" = "newest-binary" ] \
+    || fail "带数据库的 upgrade 没替换二进制"
+  grep -q 'Database backup: ' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 没有报告数据库备份路径"
+  grep -q 'Upgrade backups kept' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功后没有执行备份保留策略"
+  NEW_BAK="$(ls -d "${BAK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  [ -f "${NEW_BAK}/pierwave.db" ] || fail "没有生成升级前数据库备份"
+  [ -f "${NEW_BAK}/meta.txt" ] || fail "备份目录缺少 meta.txt"
+  grep -q 'from_version=0.1.0' "${NEW_BAK}/meta.txt" || fail "备份元数据没有记录旧版本"
+  grep -q 'to_version=v0.3.0' "${NEW_BAK}/meta.txt" || fail "备份元数据没有记录目标版本"
+  grep -q 'db_present=1' "${NEW_BAK}/meta.txt" || fail "备份元数据没有记录数据库状态"
+  if [ "${HAVE_SQLITE3}" = "1" ]; then
+    grep -q 'backup_method=sqlite3-backup' "${NEW_BAK}/meta.txt" \
+      || fail "有 sqlite3 时没有使用 .backup"
+  else
+    grep -q 'backup_method=file-copy' "${NEW_BAK}/meta.txt" \
+      || fail "没有 sqlite3 时没有记录 file-copy 备份"
+  fi
+  [ "$(sqlite_rows "${NEW_BAK}/pierwave.db" 'SELECT name FROM users')" = "pre-upgrade-data" ] \
+    || fail "备份数据库里不是升级前的数据"
+  [ "$(mode_of "${BAK}/opt/pierwave/backups")" = "700" ] || fail "备份根目录权限不是 700"
+  [ "$(mode_of "${NEW_BAK}")" = "700" ] || fail "备份目录权限不是 700"
+  [ "$(mode_of "${NEW_BAK}/pierwave.db")" = "600" ] || fail "备份数据库权限不是 600"
+  [ "$(mode_of "${NEW_BAK}/meta.txt")" = "600" ] || fail "备份元数据权限不是 600"
+  [ -d "${BAK}/opt/pierwave/backups/upgrade-20200103-000000" ] \
+    || fail "保留策略删掉了不该删的较新备份"
+  [ ! -e "${BAK}/opt/pierwave/backups/upgrade-20200101-000000" ] \
+    || fail "保留策略没有清理最旧备份（1）"
+  [ ! -e "${BAK}/opt/pierwave/backups/upgrade-20200102-000000" ] \
+    || fail "保留策略没有清理最旧备份（2）"
+  [ -f "${BAK}/opt/pierwave/backups/keep-me.txt" ] || fail "保留策略误删了非 upgrade-* 文件"
+  pass "upgrade 保留可恢复的升级前数据库备份，并只保留最近 N 个"
+else
+  echo "  SKIP 数据库备份 / 保留策略用例（缺少 python3）"
+fi
+
+echo "--- upgrade 失败回滚：新版本迁移后健康检查失败，恢复旧数据库并确认旧版本能启动 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  RBK="$(fresh_prefix upgrade-db-rollback)"
+  run_installer_at "${RBK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-rollback" \
+    >/dev/null 2>&1 || fail "迁移回滚用例的初始安装失败"
+  make_upgrade_db "${RBK}/var/lib/pierwave/pierwave.db" "old-data"
+  ROLLBACK_STATE="${SANDBOX}/rollback-health.state"
+  printf 'ok\n' > "${ROLLBACK_STATE}"
+  ROLLBACK_HOOK="${SANDBOX}/rollback-migration-hook.sh"
+  make_migration_hook "${ROLLBACK_HOOK}" "${RBK}" "${ROLLBACK_STATE}"
+  start_health_server "ok" "${ROLLBACK_STATE}" || fail "迁移回滚用例的 health fixture 启动失败"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${ROLLBACK_HOOK}" \
+       run_installer_at "${RBK}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+       > "${SANDBOX}/upgrade-db-rollback.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/upgrade-db-rollback.log"
+    fail "新版本迁移后健康检查失败，upgrade 居然成功"
+  fi
+  stop_health_server
+  grep -q 'rolling back' "${SANDBOX}/upgrade-db-rollback.log" \
+    || { cat "${SANDBOX}/upgrade-db-rollback.log"; fail "健康检查失败没有触发回滚"; }
+  grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-db-rollback.log" \
+    || { cat "${SANDBOX}/upgrade-db-rollback.log"; fail "回滚后没有确认旧版本重新健康"; }
+  [ "$("${RBK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
+  grep -q 'v0.1.0' "${RBK}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
+  [ "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "回滚后数据库不是升级前的数据（迁移未还原）"
+  [ -z "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "回滚后仍保留新版本的迁移表"
+  [ "$(mode_of "${RBK}/var/lib/pierwave/pierwave.db")" = "600" ] \
+    || fail "恢复后的数据库权限不是 600"
+  [ "$(mode_of "${RBK}/var/lib/pierwave")" = "700" ] || fail "数据目录权限不是 700"
+  RBAK="$(ls -d "${RBK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  [ "$(sqlite_rows "${RBAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "回滚用例没有保留升级前备份"
+  pass "新版本迁移改写数据库后健康检查失败，回滚恢复旧库并确认旧版本能启动"
+else
+  echo "  SKIP 迁移回滚用例（缺少 python3）"
+fi
+
+echo "--- upgrade 失败回滚：新版本启动（systemctl restart）失败时也恢复旧库 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  RFAIL="$(fresh_prefix upgrade-restart-failure)"
+  run_installer_at "${RFAIL}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-restart-fail" \
+    >/dev/null 2>&1 || fail "启动失败回滚用例的初始安装失败"
+  make_upgrade_db "${RFAIL}/var/lib/pierwave/pierwave.db" "old-data"
+  RFAIL_STATE="${SANDBOX}/restart-failure.state"
+  printf 'ok\n' > "${RFAIL_STATE}"
+  RFAIL_HOOK="${SANDBOX}/restart-failure-hook.sh"
+  make_migration_hook "${RFAIL_HOOK}" "${RFAIL}" "${RFAIL_STATE}" 1
+  if RUN_SYSTEMCTL_HOOK="${RFAIL_HOOK}" \
+     run_installer_at "${RFAIL}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+     > "${SANDBOX}/upgrade-restart-failure.log" 2>&1; then
+    cat "${SANDBOX}/upgrade-restart-failure.log"
+    fail "新版本启动失败时 upgrade 居然成功"
+  fi
+  grep -q 'rolling back' "${SANDBOX}/upgrade-restart-failure.log" \
+    || { cat "${SANDBOX}/upgrade-restart-failure.log"; fail "启动失败没有触发回滚"; }
+  grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-restart-failure.log" \
+    || { cat "${SANDBOX}/upgrade-restart-failure.log"; fail "启动失败回滚后旧版本没有恢复健康"; }
+  [ "$("${RFAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "启动失败回滚后二进制不是旧版本"
+  [ "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "启动失败回滚后数据库不是旧数据"
+  [ -z "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "启动失败回滚后仍保留迁移表"
+  pass "新版本 systemctl restart 失败也触发回滚并保留旧库"
+else
+  echo "  SKIP 启动失败回滚用例（缺少 python3）"
+fi
+
+echo "--- sqlite3 不可用：停服复制数据库（含 WAL/SHM），失败回滚完整恢复 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  FALLBACK="$(fresh_prefix upgrade-no-sqlite3)"
+  run_installer_at "${FALLBACK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-no-sqlite3" \
+    >/dev/null 2>&1 || fail "无 sqlite3 用例的初始安装失败"
+  FALLBACK_DB="${FALLBACK}/var/lib/pierwave/pierwave.db"
+  make_upgrade_db "${FALLBACK_DB}" "old-data" 1
+  if [ ! -f "${FALLBACK_DB}-wal" ] || [ ! -f "${FALLBACK_DB}-shm" ]; then
+    fail "测试夹具没有留下 WAL/SHM（无法覆盖停服复制路径）"
+  fi
+  FALLBACK_STATE="${SANDBOX}/fallback-health.state"
+  printf 'ok\n' > "${FALLBACK_STATE}"
+  FALLBACK_HOOK="${SANDBOX}/fallback-migration-hook.sh"
+  make_migration_hook "${FALLBACK_HOOK}" "${FALLBACK}" "${FALLBACK_STATE}"
+  start_health_server "ok" "${FALLBACK_STATE}" || fail "无 sqlite3 用例的 health fixture 启动失败"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SQLITE3="/nonexistent/sqlite3" \
+     RUN_SYSTEMCTL_HOOK="${FALLBACK_HOOK}" \
+       run_installer_at "${FALLBACK}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+       > "${SANDBOX}/upgrade-no-sqlite3.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/upgrade-no-sqlite3.log"
+    fail "无 sqlite3 时升级失败路径居然成功"
+  fi
+  stop_health_server
+  grep -q 'method: file-copy' "${SANDBOX}/upgrade-no-sqlite3.log" \
+    || { cat "${SANDBOX}/upgrade-no-sqlite3.log"; fail "无 sqlite3 时没有走停服复制备份"; }
+  FBAK="$(ls -d "${FALLBACK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  grep -q 'backup_method=file-copy' "${FBAK}/meta.txt" || fail "meta 没有记录 file-copy"
+  grep -q 'wal_present=1' "${FBAK}/meta.txt" || fail "meta 没有记录 WAL"
+  grep -q 'shm_present=1' "${FBAK}/meta.txt" || fail "meta 没有记录 SHM"
+  [ -f "${FBAK}/pierwave.db" ] && [ -f "${FBAK}/pierwave.db-wal" ] && [ -f "${FBAK}/pierwave.db-shm" ] \
+    || fail "停服备份没有同时保存 db / WAL / SHM"
+  [ "$(mode_of "${FBAK}/pierwave.db")" = "600" ] || fail "WAL 模式备份数据库权限不是 600"
+  [ "$(mode_of "${FBAK}/pierwave.db-wal")" = "600" ] || fail "备份 WAL 权限不是 600"
+  [ "$("${FALLBACK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
+  [ "$(sqlite_rows "${FALLBACK_DB}" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "无 sqlite3 回滚后数据库不是升级前的数据"
+  [ -z "$(sqlite_rows "${FALLBACK_DB}" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "无 sqlite3 回滚后仍保留迁移表"
+  pass "无 sqlite3 时停服复制 db+WAL+SHM，失败回滚恢复旧库"
+else
+  echo "  SKIP 无 sqlite3 / WAL 用例（缺少 python3）"
+fi
+
+echo "--- 数据库备份失败：拒绝升级，安装与数据库保持不变 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  BFAIL="$(fresh_prefix upgrade-backup-fail)"
+  run_installer_at "${BFAIL}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-backup-fail" \
+    >/dev/null 2>&1 || fail "备份失败用例的初始安装失败"
+  make_upgrade_db "${BFAIL}/var/lib/pierwave/pierwave.db" "must-survive"
+  : > "${BFAIL}/opt/pierwave/backups"
+  : > "${SYSTEMCTL_LOG}"
+  if run_installer_at "${BFAIL}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+     > "${SANDBOX}/upgrade-backup-fail.log" 2>&1; then
+    cat "${SANDBOX}/upgrade-backup-fail.log"
+    fail "数据库备份失败时 upgrade 居然继续"
+  fi
+  grep -q 'Database backup failed' "${SANDBOX}/upgrade-backup-fail.log" \
+    || { cat "${SANDBOX}/upgrade-backup-fail.log"; fail "备份失败没有明确报错"; }
+  grep -qi 'not changed\|未改动' "${SANDBOX}/upgrade-backup-fail.log" \
+    || fail "备份失败没有说明安装保持不变"
+  [ "$("${BFAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "备份失败后二进制被替换"
+  grep -q 'v0.1.0' "${BFAIL}/opt/pierwave/web/dist/index.html" || fail "备份失败后前端被替换"
+  [ "$(sqlite_rows "${BFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "must-survive" ] \
+    || fail "备份失败后数据库被改动"
+  [ ! -e "${BFAIL}/usr/local/bin/pierwave-master.bak" ] || fail "备份失败后仍创建了 .bak"
+  if grep -Eq '^(restart|stop) pierwave-master' "${SYSTEMCTL_LOG}"; then
+    fail "备份失败时仍然重启/停止了服务"
+  fi
+  pass "数据库备份失败时拒绝升级，现有安装与数据库保持不变"
+else
+  echo "  SKIP 备份失败用例（缺少 python3）"
+fi
+
 echo "--- uninstall：默认保留数据目录 ---"
 mkdir -p "${PREFIX}/var/lib/pierwave"
 echo "keep-me" > "${PREFIX}/var/lib/pierwave/pierwave.db"
@@ -749,6 +1059,17 @@ mkdir -p "${PREFIX}/var/lib/pierwave" && echo x > "${PREFIX}/var/lib/pierwave/pi
 run_installer uninstall --purge >/dev/null 2>&1 || fail "uninstall --purge 失败"
 [ ! -d "${PREFIX}/var/lib/pierwave" ] || fail "--purge 没有删数据目录"
 pass "--purge 删除数据目录"
+
+echo "--- uninstall：默认保留升级备份，--purge 才删除 ---"
+UB="$(fresh_prefix uninstall-backups)"
+mkdir -p "${UB}/opt/pierwave/backups/upgrade-keepme"
+echo keep > "${UB}/opt/pierwave/backups/upgrade-keepme/pierwave.db"
+run_installer_at "${UB}" "${OPENSSL_BIN}" uninstall >/dev/null 2>&1 || fail "uninstall（保留备份用例）失败"
+[ -d "${UB}/opt/pierwave/backups/upgrade-keepme" ] || fail "普通 uninstall 误删了升级备份"
+run_installer_at "${UB}" "${OPENSSL_BIN}" uninstall --purge >/dev/null 2>&1 \
+  || fail "uninstall --purge（保留备份用例）失败"
+[ ! -e "${UB}/opt/pierwave/backups" ] || fail "uninstall --purge 没有删除升级备份"
+pass "uninstall 默认保留升级备份，--purge 才删除"
 
 echo "--- 安全护栏：前缀外的路径必须被拒绝 ---"
 if PIERWAVE_PREFIX="/" PIERWAVE_TEST_MODE=1 PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
