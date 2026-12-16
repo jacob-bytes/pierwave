@@ -670,13 +670,13 @@ export default function UsersPage() {
         <TableCell sticky="left" className="px-4">
           {renderUserIdentity(user)}
         </TableCell>
-        <TableCell className="px-4">
+        <TableCell className="hidden px-4 xl:table-cell">
           {renderUserRole(user)}
         </TableCell>
         <TableCell className="px-4">
           {renderUserStatus(user)}
         </TableCell>
-        <TableCell className="px-4">
+        <TableCell className="hidden px-4 xl:table-cell">
           {renderUserSubscription(user)}
         </TableCell>
         <TableCell className="px-4">
@@ -685,7 +685,7 @@ export default function UsersPage() {
         <TableCell className="px-4 text-right">
           {renderUserTraffic(user)}
         </TableCell>
-        <TableCell className="px-4">
+        <TableCell className="hidden px-4 xl:table-cell">
           {renderUserCreated(user)}
         </TableCell>
         <TableCell sticky="right" className="px-4">
@@ -809,7 +809,7 @@ export default function UsersPage() {
           ) : null}
           {isDesktop && !loadingPage ? (
           <div>
-          <Table className="min-w-[1040px]">
+          <Table className="min-w-0 xl:min-w-[1040px]">
             <TableCaption className="sr-only">{t("users.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -838,6 +838,9 @@ export default function UsersPage() {
                     className={cn(
                       "h-9 px-4 text-xs font-medium tracking-wide text-muted-foreground",
                       numeric && "text-right",
+                      // 1024 侧栏展开后约 736px：角色 / 订阅 / 创建时间收起到
+                      // xl（1440）再显示，保证用户、状态、套餐、流量与操作可见。
+                      [1, 3, 6].includes(index) && "hidden xl:table-cell",
                     )}
                   >
                     <span className="block">{label}</span>

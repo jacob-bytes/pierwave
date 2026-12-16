@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +37,7 @@ import {
   templatePath,
 } from "@/lib/myChains";
 import { useCreateChain } from "@/lib/queries";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -158,14 +160,20 @@ export function ChainFromTemplateDialog({
     });
   }
 
+  const dirty =
+    templateId !== (templates[0]?.id ?? "") ||
+    entryPort !== "" ||
+    targetHost !== "" ||
+    targetPort !== "";
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       {/*
         640px 固定宽度：服务器序列 / 端口范围要放得下，但不能再被内容撑开。
         `overflow-hidden` + 每一行 `min-w-0` 是一对：grid 子项的自动最小尺寸
@@ -329,7 +337,7 @@ export function ChainFromTemplateDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -346,6 +354,11 @@ export function ChainFromTemplateDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

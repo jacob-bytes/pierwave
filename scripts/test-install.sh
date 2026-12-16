@@ -490,6 +490,49 @@ grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的
 grep -q 'xray found' "${SANDBOX}/install.log" || fail "没有检测到已安装的 xray"
 pass "install 布局正确（binary / env 0600 / unit / web / agent dist / xray）"
 
+echo "--- --admin-password：全新安装少于 8 个字符必须拒绝且不落盘 ---"
+SHORT_PW_PREFIX="$(fresh_prefix admin-password-short)"
+if run_installer_at "${SHORT_PW_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "1234567" > "${SANDBOX}/admin-password-short.log" 2>&1; then
+  cat "${SANDBOX}/admin-password-short.log"
+  fail "全新安装接受了 7 个字符的 --admin-password"
+fi
+grep -q 'Initial admin password must be at least 8 characters' "${SANDBOX}/admin-password-short.log" \
+  || fail "全新安装拒绝短密码时没有说明至少 8 个字符：$(tail -20 "${SANDBOX}/admin-password-short.log")"
+grep -q '至少需要 8 个字符' "${SANDBOX}/admin-password-short.log" \
+  || fail "全新安装拒绝短密码时没有中文提示"
+[ ! -e "${SHORT_PW_PREFIX}/usr/local/bin/pierwave-master" ] \
+  || fail "短密码拒绝之前已经安装了二进制"
+[ ! -e "${SHORT_PW_PREFIX}/etc/pierwave/pierwave.env" ] \
+  || fail "短密码被写进了 env 文件"
+[ ! -e "${SHORT_PW_PREFIX}/var/lib/pierwave/pierwave.db" ] \
+  || fail "短密码拒绝时不应创建数据库"
+# 7 个中文字符是 21 字节，但按字符数仍不足 8，必须与 master 的字符计数一致。
+if run_installer_at "${SHORT_PW_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "密码只有七个字" > "${SANDBOX}/admin-password-short-cjk.log" 2>&1; then
+  fail "按字节数通过、按字符数不足 8 的密码被接受"
+fi
+grep -q 'Initial admin password must be at least 8 characters' "${SANDBOX}/admin-password-short-cjk.log" \
+  || fail "7 个中文字符的密码没有被按字符数拒绝"
+pass "全新安装拒绝 7 字符（含多字节）--admin-password，且不改动安装"
+
+echo "--- 已有 env 时 --admin-password 被忽略：无效值不保留也不覆盖旧密码 ---"
+EXIST_ENV_PREFIX="$(fresh_prefix admin-password-existing-env)"
+run_installer_at "${EXIST_ENV_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "valid-original-pw" >/dev/null 2>&1 \
+  || fail "已有 env 短密码用例的初始安装失败"
+run_installer_at "${EXIST_ENV_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "short" > "${SANDBOX}/admin-password-existing-env.log" 2>&1 \
+  || { cat "${SANDBOX}/admin-password-existing-env.log"; fail "已有 env 时短 --admin-password 不该阻断重装"; }
+grep -q 'shorter than 8 characters and is not kept' "${SANDBOX}/admin-password-existing-env.log" \
+  || fail "已有 env 时没有提示无效 --admin-password 未被保留"
+grep -q 'PIERWAVE_ADMIN_PASSWORD=valid-original-pw' "${EXIST_ENV_PREFIX}/etc/pierwave/pierwave.env" \
+  || fail "已有 env 的有效密码被短密码覆盖"
+if grep -q 'PIERWAVE_ADMIN_PASSWORD=short$' "${EXIST_ENV_PREFIX}/etc/pierwave/pierwave.env"; then
+  fail "无效的 --admin-password 被写进了 env"
+fi
+pass "已有 env 时无效 --admin-password 被忽略且不落盘"
+
 echo "--- 清单文件名：./ 前缀 / 无前缀 / * 标记都能安装 ---"
 # 夹具本身必须保持 release.yml 的 `sha256sum ./*` 形态（带 `./`），
 # 否则整个测试又会在「只支持无前缀」的回归上装绿。
@@ -1100,6 +1143,28 @@ fi
 grep -q 'Ignoring --admin-password' "${SANDBOX}/reinstall-explicit.log" \
   || fail "已有数据时没有说明 --admin-password 不会重置密码"
 pass "已有数据重装只提示使用已有管理员，不再打印一次性密码"
+
+echo "--- 已有数据重装：短 --admin-password 被忽略，env 不保留无效密码 ---"
+SHORT_REINSTALL="$(fresh_prefix reinstall-short-password)"
+run_installer_at "${SHORT_REINSTALL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "original-admin-pw" >/dev/null 2>&1 \
+  || fail "重装短密码用例的初始安装失败"
+printf 'existing-database\n' > "${SHORT_REINSTALL}/var/lib/pierwave/pierwave.db"
+run_installer_at "${SHORT_REINSTALL}" "${OPENSSL_BIN}" uninstall >/dev/null 2>&1 \
+  || fail "重装短密码用例的卸载失败"
+run_installer_at "${SHORT_REINSTALL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+  --admin-password "1234567" > "${SANDBOX}/reinstall-short-password.log" 2>&1 \
+  || { cat "${SANDBOX}/reinstall-short-password.log"; fail "已有数据重装被短 --admin-password 阻断"; }
+grep -q 'shorter than 8 characters and is not kept' "${SANDBOX}/reinstall-short-password.log" \
+  || fail "已有数据重装没有提示无效 --admin-password 未被保留"
+ENV_PW="$(sed -n 's/^PIERWAVE_ADMIN_PASSWORD=//p' "${SHORT_REINSTALL}/etc/pierwave/pierwave.env")"
+[ -n "${ENV_PW}" ] || fail "重装后的 env 没有管理员密码行"
+[ "${#ENV_PW}" -ge 8 ] || fail "重装后的 env 保留了不足 8 位的密码（长度 ${#ENV_PW}）"
+[ "${ENV_PW}" != "1234567" ] || fail "重装后的 env 保留了无效的 --admin-password"
+if grep -q 'Generated admin password' "${SANDBOX}/reinstall-short-password.log"; then
+  fail "已有数据时不应打印不会生效的密码"
+fi
+pass "已有数据重装忽略短密码，env 写入合法随机占位且不打印"
 
 echo "--- 已有安装 / 数据库上重跑 install：先快照旧 DB 与配置，成功后保留 install-* 快照 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then

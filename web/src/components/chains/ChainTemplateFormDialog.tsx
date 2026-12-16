@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
@@ -99,6 +101,12 @@ export function ChainTemplateFormDialog({
     initialGroups(template),
   );
   const [error, setError] = useState<string | null>(null);
+  const [initialSnapshot] = useState(() =>
+    JSON.stringify({ name, engine, security, protocol, enabled, groups }),
+  );
+  const dirty =
+    JSON.stringify({ name, engine, security, protocol, enabled, groups }) !==
+    initialSnapshot;
 
   function patchGroup(index: number, patch: Partial<GroupDraft>) {
     setGroups((current) =>
@@ -181,14 +189,15 @@ export function ChainTemplateFormDialog({
     }
   }
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
@@ -439,7 +448,7 @@ export function ChainTemplateFormDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -454,6 +463,11 @@ export function ChainTemplateFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

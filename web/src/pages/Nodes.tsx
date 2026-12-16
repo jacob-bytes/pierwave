@@ -228,17 +228,23 @@ function EmptyRow({ onCreate }: { onCreate: () => void }) {
 function NodeEnabledSwitch({
   serverId,
   node,
+  showLabel = true,
 }: {
   serverId: string;
   node: Node;
+  showLabel?: boolean;
 }) {
   const update = useUpdateNode(serverId);
   const enabled = Boolean(node.enabled);
 
   return (
-    <div className="flex items-center gap-2">
+    <div
+      data-slot="node-enabled-switch"
+      className="inline-flex w-auto shrink-0 items-center gap-2"
+    >
       <Switch
         size="sm"
+        className="shrink-0"
         checked={enabled}
         disabled={update.isPending}
         aria-label={t("nodes.toggleAria", {
@@ -267,9 +273,11 @@ function NodeEnabledSwitch({
           );
         }}
       />
-      <span className="text-xs text-muted-foreground">
-        {enabled ? t("common.enabled") : t("common.disabled")}
-      </span>
+      {showLabel ? (
+        <span className="text-xs text-muted-foreground">
+          {enabled ? t("common.enabled") : t("common.disabled")}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -497,7 +505,6 @@ export default function NodesPage() {
         title={node.name}
         subtitle={nodeCardMeta(node)}
         subtitleMono={false}
-        badge={<NodeEnabledSwitch serverId={serverId} node={node} />}
         actions={
           <>
             <NodeTcpingAction
@@ -509,6 +516,16 @@ export default function NodesPage() {
           </>
         }
         fields={[
+          {
+            label: t("nodes.columns.enabled"),
+            value: (
+              <NodeEnabledSwitch
+                serverId={serverId}
+                node={node}
+                showLabel={false}
+              />
+            ),
+          },
           ...(realityIssue
             ? [
                 {
@@ -773,7 +790,7 @@ export default function NodesPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(nodes.isPending && "hidden")}>
-          <Table className="min-w-[900px]">
+          <Table className="min-w-0 xl:min-w-[900px]">
             <TableCaption className="sr-only">{t("nodes.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -803,6 +820,10 @@ export default function NodesPage() {
                       "h-9 px-4 text-xs font-medium tracking-wide text-muted-foreground",
                       // 端口与 7 天流量是数值列：与数字同侧右对齐。
                       (index === 2 || index === 3) && "text-right",
+                      // 1024 侧栏展开后只有约 736px：端口 / 流量 / 更新时间是
+                      // 次要列，xl（1440）起恢复显示；390 仍走移动卡片。
+                      (index === 2 || index === 3 || index === 5) &&
+                        "hidden xl:table-cell",
                     )}
                   >
                     {label}
@@ -847,8 +868,9 @@ export default function NodesPage() {
                 items.map((node) => (
                   <TableRow key={node.id}>
                     <TableCell sticky="left" className="max-w-72 px-4">
-                      {/* 40px 基线：名称 / 标签 / 探针同一行；问题标记另起一行，
-                          不再和名称抢宽度（长标记曾把 1024 下的名称挤到几像素）。 */}
+                      {/* 40px 基线：名称 / 标签 / 探针同一行；SS 方法 / 限速徽标
+                          与问题标记各自另起一行，不再和名称抢宽度（长徽标曾把
+                          名称挤到几像素，SS 方法徽标是最长的一枚）。 */}
                       <div className="flex min-w-0 items-center gap-1.5">
                         <div
                           data-slot="node-name"
@@ -857,8 +879,6 @@ export default function NodesPage() {
                         >
                           {node.name}
                         </div>
-                        <SsMethodBadge node={node} />
-                        <SpeedLimitBadge kbps={node.bandwidth_kbps} />
                         <span className="hidden shrink-0 truncate font-mono type-micro text-muted-foreground md:inline">
                           {node.tag}
                         </span>
@@ -869,6 +889,17 @@ export default function NodesPage() {
                           className="shrink-0"
                         />
                       </div>
+                      {node.protocol === "shadowsocks" ||
+                      node.protocol === "ss" ||
+                      isSpeedLimited(node.bandwidth_kbps) ? (
+                        <div
+                          data-slot="node-meta-row"
+                          className="mt-1 flex min-w-0 flex-wrap items-center gap-1"
+                        >
+                          <SsMethodBadge node={node} />
+                          <SpeedLimitBadge kbps={node.bandwidth_kbps} />
+                        </div>
+                      ) : null}
                       {visibleNodeProblems(node).length > 0 ||
                       realityPrivateKeyIssue(node) ? (
                         <div
@@ -917,7 +948,7 @@ export default function NodesPage() {
                         )}
                       </Badge>
                     </TableCell>
-                    <TableCell className="px-4 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    <TableCell className="hidden px-4 text-right font-mono text-xs tabular-nums text-muted-foreground xl:table-cell">
                       <span
                         title={
                           node.public_port == null
@@ -928,7 +959,7 @@ export default function NodesPage() {
                         {portPairLabel(node.port, node.public_port)}
                       </span>
                     </TableCell>
-                    <TableCell className="px-4 text-right">
+                    <TableCell className="hidden px-4 text-right xl:table-cell">
                       <NodeTrafficCell
                         node={node}
                         traffic={trafficByNode.get(node.id)}
@@ -940,7 +971,7 @@ export default function NodesPage() {
                     <TableCell className="px-4">
                       <NodeEnabledSwitch serverId={serverId} node={node} />
                     </TableCell>
-                    <TableCell className="px-4 text-xs text-muted-foreground">
+                    <TableCell className="hidden px-4 text-xs text-muted-foreground xl:table-cell">
                       <span title={formatAbsoluteTime(nodeChangedAt(node))}>
                         {formatRelativeTime(nodeChangedAt(node))}
                       </span>

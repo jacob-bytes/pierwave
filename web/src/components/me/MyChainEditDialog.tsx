@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +37,7 @@ import {
   planChainEdit,
 } from "@/lib/myChains";
 import { useUpdateMyChain } from "@/lib/queries";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -61,6 +63,8 @@ export function MyChainEditDialog({
   >({});
   const [error, setError] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false);
+  const [initialSnapshot] = useState(() => JSON.stringify(fields));
+  const dirty = JSON.stringify(fields) !== initialSnapshot;
 
   function submit(force = false) {
     // 与 `chainEditError` 同一套规则，但按字段拆开：FormField 才能把错误
@@ -120,16 +124,17 @@ export function MyChainEditDialog({
     );
   }
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending: update.isPending || confirmDisable,
+    onOpenChange,
+  });
+
   const confirm = chainDisableConfirm();
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && (update.isPending || confirmDisable)) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("me.chains.editTitle")}</DialogTitle>
@@ -253,7 +258,7 @@ export function MyChainEditDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={update.isPending}
           >
             {t("common.cancel")}
@@ -304,6 +309,11 @@ export function MyChainEditDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

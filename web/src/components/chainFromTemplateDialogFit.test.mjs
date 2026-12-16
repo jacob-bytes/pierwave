@@ -116,6 +116,9 @@ test("the template select trigger fills the row and can shrink", () => {
 test("the footer keeps both actions inside the dialog", () => {
   const source = read(DIALOG);
   assert.match(source, /<DialogFooter className="min-w-0">/);
-  assert.match(source, /type="button"[\s\S]*?onClick=\{\(\) => onOpenChange\(false\)\}/);
+  assert.match(
+    source,
+    /type="button"[\s\S]*?onClick=\{\(\) => unsavedGuard\.handleOpenChange\(false\)\}/,
+  );
   assert.match(source, /type="submit"[\s\S]*?form="chain-from-template-form"/);
 });

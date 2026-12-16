@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,6 +41,7 @@ import {
 import { useCreateForward, useUpdateForward } from "@/lib/queries";
 import { forwardFormSchema, type ForwardFormValues } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { useI18n } from "@/i18n";
 
 interface ForwardFormDialogProps {
@@ -173,14 +175,15 @@ export function ForwardFormDialog({
     }
   });
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
           <DialogTitle>
@@ -487,7 +490,7 @@ export function ForwardFormDialog({
         <DialogFooter className="mx-0 mb-0 rounded-none border-border px-4 py-3 sm:px-6">
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -502,6 +505,11 @@ export function ForwardFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

@@ -953,7 +953,11 @@ export interface CreateServerInput {
 }
 
 export interface UpdateServerInput {
-  /** P4：只允许改「是否允许下发升级」；其余字段后端暂未开放。 */
+  /** 服务器名称；空串 / 纯空白被后端拒绝，最多 64 个字符。 */
+  name?: string;
+  /** 服务器地址；空串 / 纯空白被后端拒绝。 */
+  address?: string;
+  /** 是否允许向这台服务器下发 Agent 升级。 */
   allow_agent_upgrade?: boolean;
   /** ISO 3166-1 alpha-2；空串 = 清空。 */
   country_code?: string;
@@ -4474,6 +4478,11 @@ export const api = {
   markOrderPaid: (id: string) =>
     request<{ order: Order }>(
       `/api/v1/orders/${encodeURIComponent(id)}/mark-paid`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  cancelOrder: (id: string) =>
+    request<{ order: Order; already_cancelled?: boolean }>(
+      `/api/v1/orders/${encodeURIComponent(id)}/cancel`,
       { method: "POST", body: JSON.stringify({}) },
     ),
   fulfillOrder: (id: string) =>

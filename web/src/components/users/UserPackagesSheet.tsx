@@ -14,6 +14,7 @@ import {
   UnlinkIcon,
 } from "lucide-react";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { PackageStatusBadge } from "@/components/packages/PackageStatusBadge";
 import { UsageBar } from "@/components/UsageBar";
 import {
@@ -88,6 +89,7 @@ import {
   toDateInputValue,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface UserPackagesSheetProps {
@@ -382,8 +384,15 @@ function EditUserPackageDialog({
     }
   });
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending: update.isPending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("users.packagesSheet.edit.title")}</DialogTitle>
@@ -451,7 +460,7 @@ function EditUserPackageDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={update.isPending}
           >
             {t("common.cancel")}
@@ -468,6 +477,11 @@ function EditUserPackageDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

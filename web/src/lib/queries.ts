@@ -3054,6 +3054,16 @@ export function useMarkOrderPaid() {
   });
 }
 
+/** 管理端取消 pending 订单：与会员自助取消共用状态机语义。 */
+export function useCancelOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Order, Error, string>({
+    mutationFn: async (id) => (await api.cancelOrder(id)).order,
+    onSuccess: () => invalidateOrderViews(queryClient),
+  });
+}
+
 /** 开通套餐：立即给用户增加一张套餐实例。 */
 export function useFulfillOrder() {
   const queryClient = useQueryClient();

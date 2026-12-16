@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRoundIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,6 +22,7 @@ import {
   changePasswordSchema,
   type ChangePasswordValues,
 } from "@/lib/schemas";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface ChangePasswordDialogProps {
@@ -86,15 +88,19 @@ export function ChangePasswordDialog({
     }
   });
 
+  function closeDialog(next: boolean) {
+    if (!next) form.reset();
+    onOpenChange(next);
+  }
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending: changePassword.isPending,
+    onOpenChange: closeDialog,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && changePassword.isPending) return;
-        if (!next) form.reset();
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -166,7 +172,7 @@ export function ChangePasswordDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={changePassword.isPending}
           >
             {t("common.cancel")}
@@ -185,6 +191,11 @@ export function ChangePasswordDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

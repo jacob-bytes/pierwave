@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link } from "react-router-dom";
 import { Loader2Icon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,12 +44,14 @@ import {
   isNodeSecurity,
   isNodeTransport,
   nodeCombo,
+  nodeSni,
   nodeSummary,
   NODE_PROTOCOLS,
   protocolLabel,
   securityLabel,
   transportLabel,
   withNodeStream,
+  withNodeSni,
   type NodeProtocol,
   type NodeSecurity,
   type NodeTransport,
@@ -74,6 +76,7 @@ import {
 } from "@/lib/shadowsocks";
 import { kbpsToMbpsInput, mbpsInputToKbps } from "@/lib/speed";
 import { joinList, splitList } from "@/lib/subscriptionTemplates";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface NodeFormDialogProps {
@@ -103,6 +106,16 @@ export function NodeFormDialog({
 
   const initial = useMemo(() => nodeCombo(node), [node]);
   const initialSs = ssSettings(node);
+  // 创建态也基于同一份骨架：SNI 字段的初值必须匹配 JSON 预览，不能一方是
+  // www.example.com、另一方是空串（保存时空串会把 serverNames 清掉）。
+  const initialConfig = useMemo(() => {
+    if (isEdit && node) return node.config ?? {};
+    return buildConfigSkeleton(
+      isNodeProtocol(initial.protocol) ? initial.protocol : "vless",
+      isNodeTransport(initial.transport) ? initial.transport : "tcp",
+      isNodeSecurity(initial.security) ? initial.security : "none",
+    );
+  }, [isEdit, node, initial]);
   const schema = useMemo(
     () =>
       nodeFormSchema(translate, {
@@ -123,6 +136,7 @@ export function NodeFormDialog({
       protocol: initial.protocol,
       transport: initial.transport,
       security: initial.security,
+      sni: nodeSni(initialConfig, initial.security),
       cert_id: node?.cert_id ?? "",
       port: node ? String(node.port) : "443",
       public_port:
@@ -142,17 +156,20 @@ export function NodeFormDialog({
     if (form.formState.isSubmitted) void form.trigger();
   }, [translate, form]);
 
-  const [configText, setConfigText] = useState(() =>
-    isEdit && node
-      ? formatJsonObject(node.config ?? {})
-      : formatJsonObject(
-          buildConfigSkeleton(
-            isNodeProtocol(initial.protocol) ? initial.protocol : "vless",
-            isNodeTransport(initial.transport) ? initial.transport : "tcp",
-            isNodeSecurity(initial.security) ? initial.security : "none",
-          ),
-        ),
+  // 证书在另一个窗口上传后，回到本窗口时刷新证书列表；表单草稿留在当前窗口。
+  const certificatesRefetch = certificates.refetch;
+  useEffect(() => {
+    if (!open) return;
+    const refresh = () => void certificatesRefetch();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [open, certificatesRefetch]);
+
+  const initialConfigText = useMemo(
+    () => formatJsonObject(initialConfig),
+    [initialConfig],
   );
+  const [configText, setConfigText] = useState(() => initialConfigText);
   // 编辑态永远保留用户已有 config；新建态只有在用户手改后才停止自动跟随联动。
   const [configDirty, setConfigDirty] = useState(isEdit);
 
@@ -165,6 +182,12 @@ export function NodeFormDialog({
   const protocol = form.watch("protocol");
   const transport = form.watch("transport");
   const security = form.watch("security");
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty || configText !== initialConfigText,
+    pending,
+    onOpenChange,
+  });
 
   const certItems = certificates.data ?? [];
   const noCertificates = certificates.isSuccess && certItems.length === 0;
@@ -255,6 +278,16 @@ export function NodeFormDialog({
     syncSsToConfig({ ...ssValues(), [key]: value });
   }
 
+  /** SNI 字段改动后立即写回 JSON：TLS → serverName，REALITY → serverNames[0]。 */
+  function updateSniField(value: string) {
+    form.setValue("sni", value, { shouldValidate: true });
+    const config = parseJsonConfig(configText, translate);
+    if (!config.ok) return;
+    setConfigText(
+      formatJsonObject(withNodeSni(config.value, security, value)),
+    );
+  }
+
   /** 切走 SS 时把专有字段清掉，避免 vless 等协议残留 settings.password。 */
   function clearSsFields() {
     form.setValue("ss_method", SS_DEFAULT_METHOD);
@@ -319,9 +352,11 @@ export function NodeFormDialog({
     }
     if (!isEdit) {
       if (configDirty) return;
+      const skeleton = skeletonFor(nextProtocol, nextTransport, nextSecurity);
       setConfigText(
-        formatJsonObject(skeletonFor(nextProtocol, nextTransport, nextSecurity)),
+        formatJsonObject(skeleton),
       );
+      form.setValue("sni", nodeSni(skeleton, nextSecurity));
       return;
     }
     const config = parseJsonConfig(configText, translate);
@@ -341,6 +376,7 @@ export function NodeFormDialog({
       }
     }
     setConfigText(formatJsonObject(next));
+    form.setValue("sni", nodeSni(next, nextSecurity));
   }
 
   function handleProtocolChange(nextValue: string) {
@@ -405,6 +441,10 @@ export function NodeFormDialog({
         skeletonFor(protocol, transport, security),
       ),
     );
+    form.setValue(
+      "sni",
+      nodeSni(skeletonFor(protocol, transport, security), security),
+    );
     setConfigDirty(false);
   }
 
@@ -412,9 +452,10 @@ export function NodeFormDialog({
   function handleConfigTextChange(text: string) {
     setConfigText(text);
     setConfigDirty(true);
-    if (!isSs) return;
     const config = parseJsonConfig(text, translate);
     if (!config.ok) return;
+    form.setValue("sni", nodeSni(config.value, security));
+    if (!isSs) return;
     const settings = ssSettings({ config: config.value });
     form.setValue("ss_method", settings.method);
     form.setValue("ss_password", settings.password);
@@ -465,6 +506,10 @@ export function NodeFormDialog({
             network: values.ss_network,
           })
         : stripSsSettings(check.value);
+    const configWithSni =
+      values.security === "tls" || values.security === "reality"
+        ? withNodeSni(config, values.security, values.sni)
+        : config;
 
     try {
       if (isEdit && node) {
@@ -475,7 +520,7 @@ export function NodeFormDialog({
             port,
             public_port: publicPort,
             enabled: values.enabled,
-            config,
+            config: configWithSni,
             bandwidth_kbps: bandwidthKbps,
             tags: splitList(values.tags),
             region: values.region.trim() === "" ? null : values.region.trim(),
@@ -498,7 +543,7 @@ export function NodeFormDialog({
           security: values.security,
           port,
           public_port: publicPort,
-          config,
+          config: configWithSni,
           enabled: values.enabled,
           bandwidth_kbps: bandwidthKbps,
           tags: splitList(values.tags),
@@ -519,10 +564,7 @@ export function NodeFormDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
+      onOpenChange={unsavedGuard.handleOpenChange}
     >
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
@@ -835,6 +877,42 @@ export function NodeFormDialog({
                 </>
               ) : null}
 
+              {security === "tls" || security === "reality" ? (
+                <FormField
+                  label={t("nodes.form.sni")}
+                  htmlFor="node-sni"
+                  error={form.formState.errors.sni?.message}
+                >
+                  <Controller
+                    control={form.control}
+                    name="sni"
+                    render={({ field }) => (
+                      <Input
+                        id="node-sni"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="www.example.com"
+                        className="font-mono"
+                        disabled={pending}
+                        aria-invalid={Boolean(form.formState.errors.sni)}
+                        aria-describedby={
+                          form.formState.errors.sni
+                            ? "node-sni-error"
+                            : undefined
+                        }
+                        value={field.value}
+                        onChange={(event) =>
+                          updateSniField(event.target.value)
+                        }
+                        onBlur={field.onBlur}
+                        name={field.name}
+                        ref={field.ref}
+                      />
+                    )}
+                  />
+                </FormField>
+              ) : null}
+
               <FormField
                 label={t("nodes.form.bandwidth")}
                 htmlFor="node-bandwidth"
@@ -975,12 +1053,15 @@ export function NodeFormDialog({
                     {noCertificates ? (
                       <p className="text-xs text-muted-foreground">
                         {t("nodes.form.certEmptyPrefix")}
-                        <Link
-                          to="/settings?tab=certificates"
+                        <a
+                          href="/settings?tab=certificates"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-slot="cert-new-window-link"
                           className="font-medium text-primary underline-offset-4 hover:underline"
                         >
                           {t("nodes.form.certEmptyLink")}
-                        </Link>
+                        </a>
                         {t("nodes.form.certEmptySuffix")}
                       </p>
                     ) : null}
@@ -1125,6 +1206,11 @@ export function NodeFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

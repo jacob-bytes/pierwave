@@ -15,11 +15,13 @@ user credentials / private key contents are not duplicated on disk.
 |---|---|---|
 | `xray-applied.json` | `version`、`config_sha256`、`fingerprint`、受管文件路径与内容哈希、`server_id`、`token_fingerprint`、`restart_pending` | 判断「配置没变且进程健康，不要重启 xray」；记录待重启状态 |
 | `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes`、`server_id`、`token_fingerprint` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速；身份不匹配则丢弃 |
+| `traffic-state.json` | `boot_id`、`seq`、pending 报告（`deltas`、`reset`、对应快照）、冻结队列、已确认基线、token 指纹、`server_id` | 进程重启 / 升级后重发未确认流量并延续基线；ack 后清理 pending |
 
 | File | Contents | Purpose |
 |---|---|---|
 | `xray-applied.json` | `version`, `config_sha256`, `fingerprint`, managed-file paths + content hashes, `server_id`, `token_fingerprint`, `restart_pending` | Skip needless xray restarts when the config and process are healthy; remember a pending restart |
 | `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes`, `server_id`, `token_fingerprint` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable; discard on identity mismatch |
+| `traffic-state.json` | `boot_id`, `seq`, pending report (`deltas`, `reset`, snapshot), frozen queue, acknowledged baseline, token fingerprint, `server_id` | Replay unacknowledged traffic and continue the baseline after a process restart / upgrade; the pending entry is cleared on ack |
 
 `fingerprint` 覆盖 xray 配置与全部受管文件（按路径排序后计算，模式也参与）。
 启动时先校验磁盘上的 xray 配置与受管文件哈希；被手工改过或删掉时整份缓存失效，
@@ -395,28 +397,38 @@ not a dispatch gate.
 - 注册 Ack 的 `protocol_version >= 35` 才启用确认模式；
 - 收到待应用的期望态、可能重启 xray 之前：调用 `freeze` 冻结当前累计计数。
   没有 pending 时直接暂存并**立即** `ws.send` + flush，然后才执行 apply/restart；
-  已有 pending 等 ack 时不覆盖它，而是把快照排进内存 frozen 队列，等 pending
-  ack 后按顺序生成后续 `seq`——此前即使 xray 重启、计数归零，这段增量也不会丢；
+  已有 pending 等 ack 时不覆盖它，而是把快照排进 frozen 队列，等 pending
+  ack 后按顺序生成后续 `seq`——即使 xray 重启、计数归零，这段增量也不会丢；
 - 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`，也不重复发送；
   冻结队列中的快照在前一份被确认前不占用新 `seq`；
 - 发送后保留 pending；未确认期间不重新采样，新快照不能混进同一个 `seq`；
 - 只有 `boot_id` 与本地一致、`seq` 与 pending 一致的 `TrafficAck` 才 ack；
   错误或过期的 `seq` 直接忽略，pending 保持不变；匹配 ack 后若冻结队列非空，
   立即生成并发送下一份报告，不等下一个 60s 采样周期；
-- 主控落库失败/事务回滚不会发 ack。断线或确认写失败时 Agent 保留 pending，
-  重连后重发同一个 `seq`；主控按 `(server_id, boot_id, seq)` 幂等去重；
+- 主控落库失败/事务回滚不会发 ack。断线、确认写失败或**进程退出/重启**时
+  Agent 保留磁盘上的 pending 与冻结队列，重启后用**同一个 `boot_id` / `seq`**
+  重发同一份增量；主控按 `(server_id, boot_id, seq)` 幂等去重，不会重复计费；
+- **持久化**：`state_dir/traffic-state.json`（0600、原子写）记录 `boot_id`、
+  `seq`、`deltas`、`reset`、pending 对应快照、frozen 队列与**已确认基线**
+  （`baseline_established` / `last`），并绑定 token 指纹与注册 Ack 的
+  `server_id`。启动时先加载它；同一 token/server 下沿用原 `boot_id` / `seq` /
+  基线继续采样，不再「新进程首轮只建基线」。`TrafficAck` 提交后 pending 从
+  文件移除并写回新基线；换 token、换服务器或主控撤销时丢弃文件。文件损坏、
+  版本不认识、语义不一致或身份不匹配时只 `warn` 并降级为「没有基线」：
+  重新生成 `boot_id`，下一轮采样只建立基线、不报历史累计值。state_dir 写失败
+  只 `warn`，上报继续；
 - 主控协议 < 35（旧主控）没有确认消息：保持旧行为，`ws.send` 成功即 ack，
   并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
 - 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
 - Agent 自升级退出当前进程前：先 `freeze` 当前计数，再补发 pending 并排空
-  冻结队列，在上限 2 秒内等待匹配的 `TrafficAck`；等不到、冻结队列来不及发完，
-  或升级在断线/重连退避期间完成而直接退场时，仍会随进程退出丢失（见「仍存风险」）。
-- 新进程的第一次成功采样仍只建立基线、不报历史累计值。
-- 主控的 `traffic_reports` 回执只保留 24 小时；正常重连 / ack 丢失后的重发
-  在窗口内仍被去重，超过窗口才重放已提交的同一个 `seq` 时回执已被清理，可能
-  重复入账一次。未提交过的报告（包括主控长期停机后重连的首次发送）没有回执，
-  首次处理正常计费；Agent 重启不会重发旧 `seq`（pending 只在内存，新进程首轮
-  只建基线）。详见 [METERING.md](METERING.md) 与 [RETENTION.md](RETENTION.md)。
+  冻结队列，在上限 2 秒内等待匹配的 `TrafficAck`。等不到时不再丢失：pending
+  与冻结队列已持久化，新进程启动后用同一个 `boot_id` / `seq` 重发（旧主控仍按
+  发送成功即 ack 的语义）；
+- 主控的 `traffic_reports` 回执只保留 24 小时。正常重连 / 重启后的重发在
+  窗口内仍被去重；如果主控其实已提交但 ack 丢失，且 Agent 超过 24 小时才
+  重发同一个 `(server_id, boot_id, seq)`，回执已被清理时仍可能重复入账一次。
+  这是既有回执保留策略的残余，详见 [METERING.md](METERING.md) 与
+  [RETENTION.md](RETENTION.md)。
 
 Since protocol 35 a sampled delta is staged as an unacknowledged report with a
 `seq`. A successful `ws.send` only means the frame reached the socket, not that
@@ -428,10 +440,10 @@ after the transaction commits, and only a matching ack advances the baseline.
 - Before applying a desired state that may restart xray, the Agent calls `freeze`
   to snapshot the current counters. With no pending report the snapshot is staged
   and **immediately** sent (`ws.send` + flush) before apply/restart; with a pending
-  report awaiting ack it is appended to the in-memory frozen queue instead of
-  overwriting pending, and after the pending ack the frozen snapshots become later
-  `seq` reports in order, so even an xray restart that resets counters does not
-  lose that delta.
+  report awaiting ack it is appended to the frozen queue instead of overwriting
+  pending, and after the pending ack the frozen snapshots become later `seq`
+  reports in order, so even an xray restart that resets counters does not lose
+  that delta.
 - While `awaiting_ack` is set, pending is neither overwritten nor resampled, and
   the same `seq` is not sent again. Frozen snapshots take no new `seq` until the
   previous report is acknowledged.
@@ -442,10 +454,23 @@ after the transaction commits, and only a matching ack advances the baseline.
   leaves pending untouched. After a matching ack, a non-empty frozen queue is
   immediately turned into the next report and sent without waiting for the next
   60s sampling tick.
-- A failed write or rolled-back transaction produces no ack. If the connection
-  or the ack write fails, the Agent keeps the pending report and resends the
-  same `seq` after reconnecting; the master deduplicates by
-  `(server_id, boot_id, seq)`.
+- A failed write or rolled-back transaction produces no ack. On a disconnect, a
+  failed ack write, or a **process exit / restart**, the Agent keeps the pending
+  report and frozen queue on disk and replays the same delta with the **same
+  `boot_id` / `seq`** after restart; the master deduplicates by
+  `(server_id, boot_id, seq)`, so nothing is billed twice.
+- **Persistence**: `state_dir/traffic-state.json` (0600, atomic write) stores
+  `boot_id`, `seq`, `deltas`, `reset`, the pending snapshot, the frozen queue and
+  the **acknowledged baseline** (`baseline_established` / `last`), bound to the
+  token fingerprint and the registration-ack `server_id`. It is loaded at startup:
+  with the same token/server the original `boot_id` / `seq` / baseline continue,
+  so a new process no longer merely establishes a baseline. A committed
+  `TrafficAck` removes pending from the file and persists the new baseline; a
+  token change, server change or master revocation discards the file. A corrupt,
+  unknown-version, inconsistent or foreign file only logs a warning and degrades
+  to “no baseline”: a fresh `boot_id` is generated and the next sample only
+  establishes the baseline without reporting historical counters. A state_dir
+  write failure only warns; reporting continues.
 - An old master (< 35) has no ack message: the Agent keeps the old behavior
   (advance on a successful send) and logs a warning, otherwise pending would
   never clear and sampling would stall.
@@ -453,19 +478,16 @@ after the transaction commits, and only a matching ack advances the baseline.
   the existing reconnect path.
 - Before self-upgrade exits the current process it calls `freeze`, resends pending,
   drains the frozen queue and waits up to 2 seconds in total for the matching
-  `TrafficAck`; if none arrives, the queue does not drain, or the upgrade completes
-  while disconnected / in reconnect backoff and the loop exits directly, the
-  remaining reports still die with the process (see residual risks).
-- The first successful sample of a new process still only establishes the
-  baseline and never re-reports historical counters.
+  `TrafficAck`. Reaching the deadline no longer loses data: pending and the frozen
+  queue are persisted, and the new process replays the same `boot_id` / `seq`
+  (an old master still advances on send).
 - The master keeps `traffic_reports` receipts for only 24 hours. Resends after a
-  normal reconnect or lost ack inside that window are still deduplicated;
-  replaying a committed `seq` after the window finds the receipt pruned and may
-  bill the report once more. A report that never committed (including the first
-  send after a long master outage) has no receipt and is billed once normally.
-  An Agent restart never resends an old `seq` (pending is memory-only and the new
-  process's first sample only establishes the baseline). See
-  [METERING.md](METERING.md) and [RETENTION.md](RETENTION.md).
+  normal reconnect or restart inside that window are still deduplicated; if the
+  master actually committed the report but the ack was lost, and the Agent takes
+  more than 24 hours to replay the same `(server_id, boot_id, seq)`, the pruned
+  receipt may bill it once more. That is the residual of the existing receipt
+  retention policy; see [METERING.md](METERING.md) and
+  [RETENTION.md](RETENTION.md).
 
 ## 自升级重试、unit 与 config 迁移 / Self-upgrade retries, unit and config migration
 
@@ -493,8 +515,12 @@ after the transaction commits, and only a matching ack advances the baseline.
 - 撤销 / 停服 / 退出会让调度器停止：不再开始新尝试，正在等待网络下载的尝试会被
   取消（此时尚未落盘）；校验通过后的同步落盘、注册看门狗、替换与重启前还会
   检查共享 `stop` 标志，命中就清理暂存、取消看门狗，必要时还原旧二进制并退出，
-  避免停服后的升级继续覆盖二进制。`run_restart` 命令本身执行期间仍不可打断。
-  后台任务不阻止进程退出，主循环也不 join 它。
+  避免停服后的升级继续覆盖二进制。升级重启命令通过
+  `run_program_until_stopped` 每 10ms 检查共享 `stop` 并受
+  `restart_timeout_secs` 超时约束：stop/超时会杀掉子进程；重启命令执行中或之后
+  收到 stop 还会取消看门狗、还原旧二进制并清理暂存。残留窗口：`systemctl`
+  已交给 PID1 的 restart job 不能撤回，且服务可能先被 systemd 停掉而来不及
+  完成回滚。后台任务不阻止进程退出，主循环也不 join 它。
 - 没有 `agent_upgrade` 计划时行为与之前一致。
 
 自升级只替换二进制，新版本启动时会做一次幂等的安装模板迁移：
@@ -546,9 +572,14 @@ loop no longer awaits an attempt:
   written to disk at that point). After verification, the synchronous stage / backup
   / watchdog-registration / replace / pre-restart checkpoints also read the shared
   `stop` flag and clean up staging, cancel the watchdog, and if needed restore the
-  old binary before returning; a blocking `run_restart` command itself is still not
-  interruptible. The background task never blocks process exit and the main loop
-  does not join it.
+  old binary before returning. The upgrade restart command is now bounded by
+  `restart_timeout_secs` and polls the shared `stop` flag every 10ms through
+  `run_program_until_stopped`: stop or timeout kills the child; a stop during or
+  after the restart command also cancels the watchdog, restores the old binary and
+  cleans staging. Residual window: a `systemctl` restart job already handed to
+  PID1 cannot be withdrawn, and systemd may stop the service before the rollback
+  runs. The background task never blocks process exit and the main loop does not
+  join it.
 - Without an `agent_upgrade` plan the behavior is unchanged.
 
 Since a self-upgrade replaces only the binary, a new version performs one idempotent
@@ -598,7 +629,16 @@ whenever the master installer template changes.
   并在健康后重置、真实撤销停用后不再拉起。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
   之后 5 分钟退避、成功或目标变化后的行为；下载期间置位 stop 后，校验通过也
-  会在落盘前检查点退出，不写 pending / 暂存 / 备份。
+  会在落盘前检查点退出，不写 pending / 暂存 / 备份；restart 命令卡住会按
+  `restart_timeout` 超时杀掉；重启命令执行中置位 stop 会终止命令、取消看门狗
+  并把旧二进制还原。
+- `traffic` 持久化：重启后恢复同一个 `boot_id` / `seq` 重发、ack 清理 pending
+  并推进基线且不重复计费、损坏 / 语义不一致 / 换 token 降级为首轮只建基线、
+  Ack 绑定换服务器丢弃旧 pending、冻结队列跨进程按序续报。
+- `nftables` / `realm` 超时：`run_nft_capture` 超时按时返回并杀掉 nft 子进程；
+  realm 计数同步超时保留上次 `traffic_in/out`，60s 退避窗口内不再 spawn nft。
+- `tunnel::supervisor`：UDP/QUIC 中继的 payload 字节按正确方向计入
+  `traffic_in/out`，入口 / 出口端点各计本端，多跳不重复；原有 TCP 计数不变。
 - `install_migrate`：旧默认 unit 刷新 / 当前模板保持 / 手改 unit 保留；config
   只补缺失字段、保留已有值与注释、表前插入、非法 TOML 拒绝、重复迁移幂等。
 
@@ -642,7 +682,20 @@ whenever the master installer template changes.
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
   first-30s / then-5min backoff and success/target-change behavior; a stop set
   during download is still observed at the pre-write checkpoint after verification,
-  leaving binary, pending marker, staging and backup untouched.
+  leaving binary, pending marker, staging and backup untouched; a hung restart
+  command is killed at `restart_timeout`; a stop set while the restart command is
+  running kills it, cancels the watchdog and restores the old binary.
+- `traffic` persistence: restart replays the same `boot_id` / `seq`, ack clears
+  pending and advances the baseline without double billing, corrupt /
+  inconsistent / foreign-token state degrades to a fresh baseline, ack binding
+  discards pending from another server, and the frozen queue survives a restart
+  in order.
+- `nftables` / `realm` timeouts: `run_nft_capture` returns on time and kills the
+  nft child; a realm counter sync timeout keeps the last `traffic_in/out` and
+  spawns no nft inside the 60s backoff window.
+- `tunnel::supervisor`: UDP/QUIC relay payload bytes feed `traffic_in/out` in
+  the right direction, each entry/exit endpoint counts only its own side, and a
+  multi-hop chain does not double count; existing TCP accounting is unchanged.
 - `install_migrate`: legacy default unit refresh, current template kept, customized
   unit preserved; config only adds missing fields, keeps existing values and
   comments, inserts before tables, rejects invalid TOML, and migration is idempotent.
@@ -659,19 +712,22 @@ whenever the master installer template changes.
   也为空，只能用 `systemctl is-active xray` 做进程级确认，无法证明新配置已被加载。
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
   的本机用户仍可看到这些参数。
-- 流量 pending 与冻结队列都只在内存里：Agent 进程重启后按「首次采样只建基线」
-  处理，上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。应用与
-  升级退出前会尽量 `freeze`（等 ack 时排进 frozen 队列，不覆盖 pending），
-  自升级退出前会在上限 2 秒内依次发送 pending / 冻结队列并等 ack。剩余窗口：
-  主控 2 秒内不确认、冻结队列来不及发完，或升级在断线 / 重连退避期间完成而
-  直接退场（没有连接可发）时，最多丢一个采样周期（默认 60s）加上队列里尚未
-  确认的字节；连接断开/重连（同进程）则保留 pending 并用同一个 `seq` 重发。
-  若主控已提交但 ack 在等待窗口之后才到，仍按 24 小时回执窗口去重。
-- 后台升级任务在网络下载 await 点被取消之外，校验通过后的同步阶段现在会在
+- 流量 pending、冻结队列与已确认基线持久化在 `state_dir/traffic-state.json`
+  （0600）。同 token/server 重启后用同一个 `boot_id` / `seq` 重发；ack 后清理
+  pending 并写回基线；换 token / 服务器丢弃。文件损坏、语义不一致或身份不匹配
+  时降级为重新建立基线，这段未确认增量会丢但不会重复计费；state_dir 写失败
+  只 warn，进程（尤其升级退出）仍可能丢掉尚未落盘的 pending。若主控已提交但
+  ack 丢失，且超过 24 小时回执保留期才重发同一个 `seq`，仍可能按既有回执策略
+  重复入账一次。连接断开 / 重连与应用 / 升级退出不再依赖内存：退出前 2 秒
+  等待只是尽快拿到 ack，超时也不丢。
+- 后台升级任务在网络下载 await 点被取消之外，校验通过后的同步阶段会在
   落盘前、暂存后、备份后/替换前、看门狗注册后、rename 后/重启前检查共享 `stop`
-  标志（命中则清理暂存、取消看门狗、必要时还原旧二进制）。剩余窗口是
-  `run_restart` 命令本身阻塞执行期间（无法打断）以及检查点与紧邻同步操作
-  之间的极短竞态；主循环此后不会再调度新尝试。
+  标志（命中则清理暂存、取消看门狗、必要时还原旧二进制）。重启命令现在由
+  `run_program_until_stopped` 轮询 stop 并受 `restart_timeout_secs` 超时约束
+  （超时 / stop 杀子进程）；stop 发生在重启命令执行中或之后会取消看门狗并
+  还原旧二进制。剩余窗口：`systemctl` 已提交给 PID1 的 restart job 无法撤回，
+  systemd 可能先停掉本进程而来不及回滚；以及检查点与紧邻同步操作之间的极短
+  竞态；主循环此后不会再调度新尝试。
 - 启动看门狗按 `xray_config_path` 上的非空文件判断「已有受管配置」：该路径若
   被运维放入一个不属于 Agent 的非空文件也会被视为可恢复配置。全新主机没有
   该文件也没有有效缓存时仍保持关闭，不会在首次 apply 前拉起无关 xray。
@@ -691,27 +747,28 @@ whenever the master installer template changes.
   process via `systemctl is-active xray`, which cannot prove the new config loaded.
 - `desired-state.json` stores tunnel `hop_secret` values and forward targets at 0600;
   local users able to read that file can still see them.
-- Pending traffic reports and the frozen queue live in memory only: after an Agent
-  process restart the first sample just establishes the baseline, so deltas
-  collected but not acknowledged before the restart are not re-reported (same
-  billing semantics as before). Before apply and before a self-upgrade exit the
-  Agent calls `freeze`; while a pending report awaits ack the new snapshot goes to
-  the frozen queue without overwriting pending. Before self-upgrade exits it sends
-  pending and drains the frozen queue while waiting up to 2 seconds in total for
-  acks. Residual window: if the master does not ack within 2 seconds, the queue
-  does not drain, or the upgrade completes while disconnected / in reconnect
-  backoff and the loop exits directly with no connection to send on, at most one
-  sampling interval (default 60s) plus the still-unacknowledged queued bytes can be
-  lost. A disconnect/reconnect in the same process keeps pending and resends the
-  same `seq`. If the master committed but the ack arrives after the wait window,
-  the 24-hour receipt window still deduplicates it.
+- Pending traffic reports, the frozen queue and the acknowledged baseline are
+  persisted in `state_dir/traffic-state.json` (0600). After a restart with the
+  same token/server the same `boot_id` / `seq` is replayed; ack clears pending and
+  writes the new baseline; a token/server change discards the file. A corrupt,
+  inconsistent or foreign file degrades to re-establishing the baseline: that
+  unacknowledged delta is lost but never double billed; a state_dir write failure
+  only warns, so pending may still be lost if it never reached disk (for example
+  on an upgrade exit). If the master committed but the ack was lost and the Agent
+  replays the same `seq` after the 24-hour receipt retention window, it may be
+  billed once more under the existing receipt policy. Disconnects and
+  apply/upgrade exits no longer rely on memory: the 2-second wait before exit is
+  only a best-effort chance to receive the ack; a timeout loses nothing.
 - Besides cancellation at network download await points, the post-verification
-  synchronous phase now checks the shared `stop` flag before writing to disk,
-  after staging, after backup / before replace, after watchdog registration, and
-  after rename / before restart. On stop it cleans staging, cancels the watchdog
-  and, when needed, restores the old binary. The remaining window is the blocking
-  `run_restart` command itself and the tiny race between a checkpoint and its
-  immediately following synchronous operation; the main loop schedules no further
+  synchronous phase checks the shared `stop` flag before writing to disk, after
+  staging, after backup / before replace, after watchdog registration, and after
+  rename / before restart. The restart command is now polled by
+  `run_program_until_stopped` and bounded by `restart_timeout_secs` (stop or
+  timeout kills the child); a stop during or after the restart command cancels
+  the watchdog and restores the old binary. Remaining windows: a `systemctl`
+  restart job already submitted to PID1 cannot be withdrawn, systemd may stop this
+  process before the rollback runs, and the tiny race between a checkpoint and its
+  immediately following synchronous operation. The main loop schedules no further
   attempts afterwards.
 - Startup treats any non-empty file at `xray_config_path` as the managed config:
   an unrelated operator file placed at that exact path would also enable the

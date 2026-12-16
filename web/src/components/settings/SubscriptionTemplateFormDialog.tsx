@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -60,6 +61,7 @@ import {
   type TemplateProtocol,
 } from "@/lib/subscriptionTemplates";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface SubscriptionTemplateFormDialogProps {
@@ -558,6 +560,8 @@ export function SubscriptionTemplateFormDialog({
         ? structuredCloneDraft(initialDraft)
         : emptyTemplateDraft();
   const [draft, setDraft] = useState<TemplateDraft>(freshDraft);
+  const [initialSnapshot] = useState(() => JSON.stringify(draft));
+  const dirty = JSON.stringify(draft) !== initialSnapshot;
   const [error, setError] = useState<string | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -597,6 +601,13 @@ export function SubscriptionTemplateFormDialog({
       window.removeEventListener("pointercancel", finish);
     };
   }, [draggingIndex]);
+
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending,
+    onOpenChange: close,
+  });
 
   function close(next: boolean) {
     if (!next && pending) return;
@@ -652,7 +663,7 @@ export function SubscriptionTemplateFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -746,7 +757,7 @@ export function SubscriptionTemplateFormDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => close(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -763,6 +774,11 @@ export function SubscriptionTemplateFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

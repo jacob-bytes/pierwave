@@ -2063,6 +2063,41 @@ mod tests {
             "没传的字段不应被清空"
         );
 
+        // 地址也能单独 PATCH；改名不影响地址，改地址不影响名称。
+        let (status, patched) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"address":"2.3.4.5"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(patched["server"]["address"], "2.3.4.5");
+        assert_eq!(patched["server"]["name"], "hk-2", "改名后的名称应保留");
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"address":"   "}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "server.address_required");
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"name": "x".repeat(65)}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "server.name_too_long");
+
         let (status, _) = send(
             &app,
             &cookie,

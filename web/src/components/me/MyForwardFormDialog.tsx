@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckIcon, CopyIcon, InfoIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,7 @@ import {
   type MyForwardFormValues,
 } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { useI18n } from "@/i18n";
 
 interface MyForwardFormDialogProps {
@@ -148,14 +150,15 @@ export function MyForwardFormDialog({
     }
   }
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: !created && form.formState.isDirty,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
@@ -401,7 +404,7 @@ export function MyForwardFormDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={() => unsavedGuard.handleOpenChange(false)}
                 disabled={pending}
               >
                 {t("common.cancel")}
@@ -420,6 +423,11 @@ export function MyForwardFormDialog({
           </>
         )}
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,6 +22,7 @@ import {
   resetPasswordSchema,
   type ResetPasswordValues,
 } from "@/lib/schemas";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface ResetPasswordDialogProps {
@@ -63,8 +65,15 @@ export function ResetPasswordDialog({
     }
   });
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending: updateUser.isPending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t("users.resetPassword.title")}</DialogTitle>
@@ -97,7 +106,7 @@ export function ResetPasswordDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={updateUser.isPending}
           >
             {t("common.cancel")}
@@ -116,6 +125,11 @@ export function ResetPasswordDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

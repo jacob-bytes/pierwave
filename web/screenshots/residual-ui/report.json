@@ -1,0 +1,393 @@
+{
+  "base": "http://127.0.0.1:8798",
+  "generatedAt": "2026-12-16T15:43:09.061Z",
+  "tables": [
+    {
+      "width": 1024,
+      "key": "servers",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "nodes",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "users",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "packages",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "orders",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "audit",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "rules",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1024,
+      "key": "certificates",
+      "viewport": 1024,
+      "docScrollWidth": 1024,
+      "tables": [
+        {
+          "clientWidth": 736,
+          "scrollWidth": 736,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "servers",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "nodes",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "users",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "packages",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "orders",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "audit",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "rules",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 1440,
+      "key": "certificates",
+      "viewport": 1440,
+      "docScrollWidth": 1440,
+      "tables": [
+        {
+          "clientWidth": 1152,
+          "scrollWidth": 1152,
+          "overflowing": false
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 390,
+      "key": "servers",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 23
+    },
+    {
+      "width": 390,
+      "key": "nodes",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 3
+    },
+    {
+      "width": 390,
+      "key": "users",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 9
+    },
+    {
+      "width": 390,
+      "key": "packages",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 9
+    },
+    {
+      "width": 390,
+      "key": "orders",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 1
+    },
+    {
+      "width": 390,
+      "key": "audit",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [],
+      "mobileCards": 50
+    },
+    {
+      "width": 390,
+      "key": "rules",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [
+        {
+          "clientWidth": 342,
+          "scrollWidth": 685,
+          "overflowing": true
+        }
+      ],
+      "mobileCards": 0
+    },
+    {
+      "width": 390,
+      "key": "certificates",
+      "viewport": 390,
+      "docScrollWidth": 390,
+      "tables": [
+        {
+          "clientWidth": 342,
+          "scrollWidth": 616,
+          "overflowing": true
+        }
+      ],
+      "mobileCards": 0
+    }
+  ],
+  "dialogs": {
+    "serverEditValidation": true,
+    "serverEditUnsaved": true,
+    "nodeSni_residual-reality": {
+      "initial": "old.example.com",
+      "written": "new.example.com"
+    },
+    "nodeSni_residual-tls": {
+      "initial": "old-tls.example.com",
+      "written": "new.example.com"
+    },
+    "certificateNewWindow": true,
+    "serverCreateUnsaved": true,
+    "tokenCloseConfirm": true,
+    "orderCancelButton": true,
+    "orderCancelConfirm": true
+  },
+  "nodes": {
+    "mobile": {
+      "switchSizes": [
+        {
+          "width": 24,
+          "height": 14
+        },
+        {
+          "width": 24,
+          "height": 14
+        },
+        {
+          "width": 24,
+          "height": 14
+        }
+      ],
+      "ssCardFound": true,
+      "ssTitleWidth": 196,
+      "cardOverflow": false
+    },
+    "desktop": [
+      {
+        "name": "residual-reality",
+        "width": 198
+      },
+      {
+        "name": "residual-shadowsocks-用于移动端与名称列布局验证",
+        "width": 154
+      }
+    ]
+  },
+  "shots": [
+    "tables-1024-servers",
+    "tables-1024-nodes",
+    "tables-1024-users",
+    "tables-1024-packages",
+    "tables-1024-orders",
+    "tables-1024-audit",
+    "tables-1024-rules",
+    "tables-1024-certificates",
+    "tables-1440-servers",
+    "tables-1440-nodes",
+    "tables-1440-users",
+    "tables-1440-packages",
+    "tables-1440-orders",
+    "tables-1440-audit",
+    "tables-1440-rules",
+    "tables-1440-certificates",
+    "tables-390-servers",
+    "tables-390-nodes",
+    "tables-390-users",
+    "tables-390-packages",
+    "tables-390-orders",
+    "tables-390-audit",
+    "tables-390-rules",
+    "tables-390-certificates",
+    "nodes-390-light",
+    "nodes-390-ss-light",
+    "nodes-1440-light",
+    "server-edit-1024-light",
+    "server-edit-validation-1024-light",
+    "server-edit-unsaved-1024-light",
+    "node-form-sni-reality-1024-light",
+    "node-form-sni-tls-1024-light",
+    "certificate-new-window-original-form-1024-light",
+    "server-create-unsaved-1024-light",
+    "token-close-confirm-1024-light",
+    "orders-cancel-1024-light",
+    "orders-cancel-confirm-1024-light"
+  ]
+}

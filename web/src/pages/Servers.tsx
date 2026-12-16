@@ -178,7 +178,9 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { CountrySelect } from "@/components/common/CountrySelect";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { FormField } from "@/components/FormField";
 
 const COLUMN_COUNT = SERVER_TABLE_COLUMN_KEYS.length;
@@ -1013,6 +1015,7 @@ export default function ServersPage() {
   const [groupFilter, setGroupFilter] = useState(GROUP_FILTER_ALL);
   const [xrayMode, setXrayMode] = useState("external");
   const [copied, setCopied] = useState<"token" | "command" | null>(null);
+  const [tokenCopied, setTokenCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // P5：批量升级的多选与弹窗状态。selection 可能短暂保留已失效的 id，
@@ -1276,6 +1279,27 @@ export default function ServersPage() {
     { label: t("servers.createDialog.name"), value: name },
     { label: t("servers.createDialog.address"), value: address },
   ]);
+  const createDirty =
+    name !== "" ||
+    address !== "" ||
+    country !== "" ||
+    group !== "" ||
+    portStart !== "" ||
+    portEnd !== "" ||
+    portAllow.length > 0 ||
+    xrayMode !== "external" ||
+    JSON.stringify(billing) !== JSON.stringify(EMPTY_BILLING_FORM);
+  const createGuard = useUnsavedChangesGuard({
+    open: createOpen,
+    dirty: createDirty,
+    pending: create.isPending,
+    onOpenChange: handleCreateOpenChange,
+  });
+  const tokenGuard = useUnsavedChangesGuard({
+    open: tokenOpen,
+    dirty: Boolean(created) && !tokenCopied,
+    onOpenChange: handleTokenOpenChange,
+  });
 
   /**
    * 名称前的国家旗帜。
@@ -1604,7 +1628,7 @@ export default function ServersPage() {
         <TableCell className="px-2">
           <XrayStatus server={server} />
         </TableCell>
-        <TableCell className="px-2 text-[13px] text-muted-foreground">
+        <TableCell className="hidden px-2 text-[13px] text-muted-foreground xl:table-cell">
           <HeartbeatText healthAt={server.health_at} />
         </TableCell>
         <TableCell className="hidden px-2 xl:table-cell">
@@ -1774,7 +1798,21 @@ export default function ServersPage() {
 
   function handleCreateOpenChange(open: boolean) {
     setCreateOpen(open);
-    if (!open) create.reset();
+    if (!open) {
+      create.reset();
+      // 用户确认放弃 / 取消后清空草稿：重新打开「添加服务器」时不应残留
+      // 上一次已放弃的输入（成功创建后的重置在 onSuccess 里已经做）。
+      setName("");
+      setAddress("");
+      setCountry("");
+      setGroup("");
+      setPortStart("");
+      setPortEnd("");
+      setPortAllow([]);
+      setXrayMode("external");
+      setBilling(EMPTY_BILLING_FORM);
+      setBillingErrors({});
+    }
   }
 
   function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -1827,6 +1865,7 @@ export default function ServersPage() {
           setBilling(EMPTY_BILLING_FORM);
           setBillingErrors({});
           setCreated(data);
+          setTokenCopied(false);
           setTokenOpen(true);
           toast.success(t("servers.createdToast", { name: data.server.name }));
         },
@@ -1862,6 +1901,7 @@ export default function ServersPage() {
     }
 
     setCopied(field);
+    if (created) setTokenCopied(true);
     toast.success(t("servers.tokenDialog.copiedLabel", { label }));
     if (copyTimer.current) clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(null), 1_500);
@@ -2070,7 +2110,7 @@ export default function ServersPage() {
                 className: column.skeletonClassName,
                 widthClassName: column.skeletonWidth,
               }))}
-              tableClassName="min-w-[780px] xl:min-w-[1100px]"
+              tableClassName="min-w-0 xl:min-w-[1100px]"
             />
           ) : null}
           {servers.isPending && !isDesktop ? (
@@ -2082,7 +2122,7 @@ export default function ServersPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(servers.isPending && "hidden")}>
-          <Table className="min-w-[780px] xl:min-w-[1100px]">
+          <Table className="min-w-0 xl:min-w-[1100px]">
             <TableCaption className="sr-only">{t("servers.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -2228,7 +2268,7 @@ export default function ServersPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={handleCreateOpenChange}>
+      <Dialog open={createOpen} onOpenChange={createGuard.handleOpenChange}>
         <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
           <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
             <DialogTitle>{t("servers.createDialog.title")}</DialogTitle>
@@ -2374,7 +2414,7 @@ export default function ServersPage() {
             ) : null}
             <Button
               variant="outline"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => createGuard.handleOpenChange(false)}
               disabled={create.isPending}
             >
               {t("common.cancel")}
@@ -2395,9 +2435,14 @@ export default function ServersPage() {
             </Button>
           </DialogFooter>
         </DialogContent>
+        <UnsavedChangesAlert
+          open={createGuard.confirmOpen}
+          onOpenChange={createGuard.setConfirmOpen}
+          onDiscard={createGuard.discard}
+        />
       </Dialog>
 
-      <Dialog open={tokenOpen} onOpenChange={handleTokenOpenChange}>
+      <Dialog open={tokenOpen} onOpenChange={tokenGuard.handleOpenChange}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -2512,11 +2557,20 @@ export default function ServersPage() {
                 {t("servers.tokenDialog.copyCommand")}
               </Button>
             ) : null}
-            <Button onClick={() => setTokenOpen(false)}>
+            <Button onClick={() => handleTokenOpenChange(false)}>
               {t("servers.tokenDialog.saved")}
             </Button>
           </DialogFooter>
         </DialogContent>
+        <UnsavedChangesAlert
+          open={tokenGuard.confirmOpen}
+          onOpenChange={tokenGuard.setConfirmOpen}
+          onDiscard={tokenGuard.discard}
+          title={t("servers.tokenDialog.closeTitle")}
+          description={t("servers.tokenDialog.closeDesc")}
+          confirmLabel={t("servers.tokenDialog.closeConfirm")}
+          cancelLabel={t("servers.tokenDialog.closeKeep")}
+        />
       </Dialog>
 
       {editServer ? (

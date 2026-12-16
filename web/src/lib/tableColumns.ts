@@ -99,8 +99,10 @@ export function serverTableColumns(t: TFunction): ServerTableColumn[] {
     {
       key: "heartbeat",
       label: t("servers.detail.lastHeartbeat"),
-      headClassName: "",
-      skeletonClassName: "w-28",
+      // 1024（lg）侧栏展开后只有约 736px：最后心跳是次要列，xl 起再显示，
+      // 让名称 / 地址 / 状态 / 操作在 1024 不出现卡片内横向滚动。
+      headClassName: "hidden xl:table-cell",
+      skeletonClassName: "hidden xl:table-cell w-28",
       skeletonWidth: "w-16",
     },
     {

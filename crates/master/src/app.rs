@@ -501,6 +501,10 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/orders/{id}/mark-paid",
             post(routes::store::mark_paid),
         )
+        .route(
+            "/api/v1/orders/{id}/cancel",
+            post(routes::store::cancel_order),
+        )
         .route("/api/v1/orders/{id}/fulfill", post(routes::store::fulfill))
         .route(
             "/api/v1/redeem-codes",

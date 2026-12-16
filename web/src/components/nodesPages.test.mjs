@@ -103,7 +103,7 @@ test("Nodes renders mobile cards instead of the table at narrow widths", () => {
     );
   }
   assert.ok(
-    !/<Table[^>]*className="[^"]*hidden[^"]*"/.test(source),
+    !/<Table(?:\s|>)[^>]*className="[^"]*hidden[^"]*"/.test(source),
     "the table is not merely hidden with CSS",
   );
 });

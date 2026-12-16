@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { MeNodeTargetPicker } from "@/components/me/MeNodeTargetPicker";
 import { StatusDot } from "@/components/me/StatusDot";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import {
   templatePath,
 } from "@/lib/myChains";
 import { useCreateMyChain } from "@/lib/queries";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -71,6 +73,12 @@ export function MyChainFormDialog({
     Partial<Record<"template" | "entryPort" | "targetHost" | "targetPort", string>>
   >({});
   const [error, setError] = useState<string | null>(null);
+  const [initialSnapshot] = useState(() =>
+    JSON.stringify({ templateId, entryPort, targetHost, targetPort }),
+  );
+  const dirty =
+    JSON.stringify({ templateId, entryPort, targetHost, targetPort }) !==
+    initialSnapshot;
 
   const template = templates.find((item) => item.id === templateId);
   const entryServer =
@@ -179,14 +187,15 @@ export function MyChainFormDialog({
     );
   }
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending: create.isPending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && create.isPending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       {/*
         640px 固定宽度：模板路径 / 状态小字要放得下，但不能再被内容撑开。
         `overflow-hidden` + 每一行 `min-w-0` 是一对：grid 子项的自动最小尺寸
@@ -395,7 +404,7 @@ export function MyChainFormDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={create.isPending}
           >
             {t("common.cancel")}
@@ -408,6 +417,11 @@ export function MyChainFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

@@ -63,8 +63,13 @@ const BACKEND_ACTIONS = [
   "package.create",
   "package.delete",
   "package.update",
+  "package.store_update",
   "package_instance.batch_renew",
   "password.change",
+  "order.cancel",
+  "order.mark_paid",
+  "order.fulfill",
+  "redeem_code.create",
   "routing_rule.create",
   "routing_rule.delete",
   "routing_rule.update",
@@ -76,6 +81,8 @@ const BACKEND_ACTIONS = [
   "server.token_rotated",
   "server.update",
   "settings.update",
+  "settings.public_status_servers",
+  "settings.reset_subscription_secret",
   "subscription_template.create",
   "subscription_template.delete",
   "subscription_template.update",
@@ -300,4 +307,32 @@ test("every backend audit action belongs to exactly one visible group", () => {
   assert.equal(auditCategoryForAction("routing_rule.create"), "resource");
   assert.equal(auditCategoryForAction("subscription_template.create"), "system");
   assert.equal(auditCategoryForAction("mystery.action"), null);
+});
+
+test("the seven store/settings actions have localized labels", () => {
+  const expected = {
+    "order.cancel": ["取消订单", "Cancel order"],
+    "order.mark_paid": ["订单标记已支付", "Mark order as paid"],
+    "order.fulfill": ["订单开通套餐", "Activate order package"],
+    "package.store_update": ["修改套餐商店设置", "Update store settings"],
+    "redeem_code.create": ["生成兑换码", "Generate redeem code"],
+    "settings.public_status_servers": [
+      "修改公开状态页服务器",
+      "Update public status servers",
+    ],
+    "settings.reset_subscription_secret": [
+      "重置订阅密钥",
+      "Reset subscription secret",
+    ],
+  };
+  withLocale("zh-CN", () => {
+    for (const [action, [zhLabel]] of Object.entries(expected)) {
+      assert.equal(auditActionLabel(action), zhLabel, action);
+    }
+  });
+  withLocale("en", () => {
+    for (const [action, [, enLabel]] of Object.entries(expected)) {
+      assert.equal(auditActionLabel(action), enLabel, action);
+    }
+  });
 });

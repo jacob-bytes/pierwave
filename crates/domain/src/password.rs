@@ -78,4 +78,13 @@ mod tests {
         assert_eq!(sha256_hex("abc").len(), 64);
         assert_eq!(sha256_hex("abc"), sha256_hex("abc"));
     }
+
+    #[test]
+    fn minimum_length_counts_characters_not_bytes() {
+        // 7 个中文字符是 21 字节，但不能按字节数通过；8 个字符才是边界。
+        assert!(validate_length("密码只有七个字").is_err());
+        assert!(validate_length("密码只有八个字符").is_ok());
+        assert!(validate_length("12345678").is_ok());
+        assert!(validate_length("1234567").is_err());
+    }
 }

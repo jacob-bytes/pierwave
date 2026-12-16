@@ -25,6 +25,7 @@ import {
   isNodeProtocol,
   isNodeSecurity,
   isNodeTransport,
+  isValidSni,
 } from "@/lib/protocols";
 import { PROTOCOL_MODES } from "@/lib/protocolMode";
 import { proxyProtocolAvailable } from "@/lib/proxyProtocol";
@@ -475,6 +476,14 @@ export function nodeFormSchema(
       protocol: z.string(),
       transport: z.string(),
       security: z.string(),
+      /** TLS serverName / REALITY serverNames[0]；空串保持未填写。 */
+      sni: z
+        .string()
+        .trim()
+        .refine(
+          (value) => value === "" || isValidSni(value),
+          t("validation.sniInvalid"),
+        ),
       /** 只有 `security = "tls"` 时才有意义；其它安全层提交时必须省略。 */
       cert_id: z.string(),
       port: z.string().refine((value) => {

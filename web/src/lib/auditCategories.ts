@@ -33,7 +33,14 @@ export const AUDIT_CATEGORY_GROUPS: readonly AuditCategoryGroup[] = [
   {
     value: "account",
     labelKey: "audit.category.account",
-    prefixes: ["user.", "user_package.", "package.", "package_instance."],
+    prefixes: [
+      "user.",
+      "user_package.",
+      "package.",
+      "package_instance.",
+      "order.",
+      "redeem_code.",
+    ],
   },
   {
     value: "resource",

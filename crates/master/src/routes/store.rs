@@ -139,6 +139,47 @@ pub async fn mark_paid(
     }
 }
 
+/// 管理端：`POST /api/v1/orders/{id}/cancel`（pending → cancelled）。
+///
+/// 与用户端取消共用 `CancelOrderOutcome` 的状态机语义：已 cancelled 幂等
+/// 返回当前订单且不重复写审计；paid / fulfilled 返回 409；不存在返回 404。
+pub async fn cancel_order(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    match store_repo::cancel_order(&state.db.pool, &id, repo::now()).await? {
+        store_repo::CancelOrderOutcome::Cancelled(order) => {
+            crate::audit::record(
+                &state,
+                &user.0,
+                "order.cancel",
+                &order.id,
+                json!({
+                    "user_id": &order.user_id,
+                    "package_id": &order.package_id,
+                    "amount_cents": order.amount_cents,
+                    "from": "pending",
+                    "to": "cancelled",
+                    "by": "admin",
+                }),
+            )
+            .await;
+            Ok(Json(json!({ "order": order, "already_cancelled": false })))
+        }
+        store_repo::CancelOrderOutcome::AlreadyCancelled(order) => {
+            Ok(Json(json!({ "order": order, "already_cancelled": true })))
+        }
+        store_repo::CancelOrderOutcome::NotFound => Err(AppError::not_found(
+            "order.not_found",
+            Some(json!({ "id": id })),
+            "订单不存在 / Order not found",
+        )),
+        store_repo::CancelOrderOutcome::Conflict(order) => Err(order_conflict(&order, "pending")),
+    }
+}
+
 /// 管理端：`POST /api/v1/orders/{id}/fulfill`（paid → fulfilled）。
 ///
 /// 幂等：已 fulfilled 时直接返回既有套餐实例，`already_fulfilled=true`，
@@ -987,6 +1028,123 @@ mod tests {
             Some(&ctx.alice_cookie),
             Method::POST,
             "/api/v1/me/store/orders/missing/cancel",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "order.not_found");
+    }
+
+    #[tokio::test]
+    async fn admin_can_cancel_a_pending_order_with_member_semantics_and_audit() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 普通用户不能调用管理端取消（统一 403 / 无权限错误）。
+        let (status, _) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        // 管理端取消：pending → cancelled，并写入 cancelled_at。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "cancelled");
+        assert_eq!(body["already_cancelled"], false);
+        let cancelled_at = body["order"]["cancelled_at"].as_i64().unwrap();
+        assert!(cancelled_at > 0);
+
+        // 重复取消：幂等 200，cancelled_at 不变，且不重复写审计。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["cancelled_at"], cancelled_at);
+        assert_eq!(body["already_cancelled"], true);
+        let entries = repo::audit::list(&ctx.state.db.pool, 50).await.unwrap();
+        let cancel_entries: Vec<_> = entries
+            .iter()
+            .filter(|entry| {
+                entry.action == "order.cancel" && entry.target.as_deref() == Some(order_id.as_str())
+            })
+            .collect();
+        assert_eq!(cancel_entries.len(), 1, "管理端重复取消不得重复写审计");
+        let detail = cancel_entries[0]
+            .detail
+            .as_ref()
+            .expect("审计 detail 应存在");
+        assert_eq!(detail["by"], "admin");
+        assert_eq!(detail["from"], "pending");
+        assert_eq!(detail["to"], "cancelled");
+
+        // 取消释放 pending 唯一索引：用户可再次对同套餐下单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "pending");
+
+        // paid 之后管理端也不能取消（409 order.status_conflict）。
+        let next_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{next_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{next_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.status_conflict");
+        assert_eq!(body["params"]["current_status"], "paid");
+
+        // 不存在的订单 404 order.not_found。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/orders/missing/cancel",
             None,
         )
         .await;

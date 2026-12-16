@@ -18,11 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { CountrySelect } from "@/components/common/CountrySelect";
+import { FormField } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { BillingFields } from "@/components/servers/BillingFields";
 import { NicField } from "@/components/servers/NicField";
 import { PortPolicyFields } from "@/components/servers/PortPolicyFields";
 import { displayAgentVersion } from "@/lib/agentUpgrade";
-import type { Server } from "@/lib/api";
+import { ApiError, type Server } from "@/lib/api";
 import { isCountryCode } from "@/lib/country";
 import { errorText, isNotFound } from "@/lib/errors";
 import { nicLabel, nicState } from "@/lib/nic";
@@ -44,6 +46,7 @@ import {
   GROUP_NAME_MAX_LENGTH,
   normalizeGroupName,
 } from "@/lib/serverGroups";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t } from "@/i18n";
 
 
@@ -67,6 +70,10 @@ export function ServerEditDialog({
 
   const updateServer = useUpdateServer();
   // Dialog 只在选中服务器时挂载，初始值就是最新值；不跟随轮询覆盖未保存的修改。
+  const [name, setName] = useState(() => server.name);
+  const [address, setAddress] = useState(() => server.address);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [allowUpgrade, setAllowUpgrade] = useState(() =>
     Boolean(server.allow_agent_upgrade),
   );
@@ -123,9 +130,46 @@ export function ServerEditDialog({
   };
   const [error, setError] = useState<string | null>(null);
 
+  const dirty =
+    name !== server.name ||
+    address !== server.address ||
+    allowUpgrade !== Boolean(server.allow_agent_upgrade) ||
+    countryCode !== (server.country_code ?? "") ||
+    groupName !== (normalizeGroupName(server.group_name) ?? "") ||
+    nicName !== nicLabel(server.nic_name) ||
+    portStart !== (server.port_start == null ? "" : String(server.port_start)) ||
+    portEnd !== (server.port_end == null ? "" : String(server.port_end)) ||
+    JSON.stringify(portAllow) !==
+      JSON.stringify(normalizePortPolicy(server).allow) ||
+    internalAddress !== (server.internal_address ?? "") ||
+    JSON.stringify(billing) !== JSON.stringify(billingFormFromServer(server));
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty,
+    pending: updateServer.isPending,
+    onOpenChange,
+  });
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (updateServer.isPending) return;
+
+    const trimmedName = name.trim();
+    const trimmedAddress = address.trim();
+    if (!trimmedName) {
+      setNameError(t("servers.editDialog.nameRequired"));
+      return;
+    }
+    if (Array.from(trimmedName).length > 64) {
+      setNameError(t("servers.editDialog.nameTooLong"));
+      return;
+    }
+    if (!trimmedAddress) {
+      setAddressError(t("servers.editDialog.addressRequired"));
+      return;
+    }
+    setNameError(null);
+    setAddressError(null);
 
     const normalizedCountry = countryCode.trim().toUpperCase();
     if (normalizedCountry && !isCountryCode(normalizedCountry)) {
@@ -152,6 +196,8 @@ export function ServerEditDialog({
       await updateServer.mutateAsync({
         id: server.id,
         input: {
+          name: trimmedName,
+          address: trimmedAddress,
           allow_agent_upgrade: allowUpgrade,
           country_code: normalizedCountry,
           // 后端把空串当作「清空分组」；null 可能被当成「不改该字段」。
@@ -172,6 +218,25 @@ export function ServerEditDialog({
       toast.success(t("servers.editDialog.saved"));
       onOpenChange(false);
     } catch (submitError) {
+      const code = submitError instanceof ApiError ? submitError.code : undefined;
+      if (
+        code === "server.name_required" ||
+        code === "server.name_address_required"
+      ) {
+        setNameError(t("servers.editDialog.nameRequired"));
+        if (code === "server.name_address_required") {
+          setAddressError(t("servers.editDialog.addressRequired"));
+        }
+        return;
+      }
+      if (code === "server.name_too_long") {
+        setNameError(t("servers.editDialog.nameTooLong"));
+        return;
+      }
+      if (code === "server.address_required") {
+        setAddressError(t("servers.editDialog.addressRequired"));
+        return;
+      }
       // 后端权威校验：错误码映射回对应字段，行内显示，不再重复 toast。
       const field = billingFieldForError(submitError);
       if (field) {
@@ -191,10 +256,7 @@ export function ServerEditDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && updateServer.isPending) return;
-        onOpenChange(next);
-      }}
+      onOpenChange={unsavedGuard.handleOpenChange}
     >
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
@@ -213,6 +275,7 @@ export function ServerEditDialog({
           id="server-settings-form"
           className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
           onSubmit={handleSubmit}
+          noValidate
         >
           <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
@@ -224,6 +287,49 @@ export function ServerEditDialog({
                 t("servers.upgradeDialog.notReported")}
             </span>
           </div>
+
+          <FormField
+            label={t("servers.createDialog.name")}
+            htmlFor="server-edit-name"
+            required
+            error={nameError ?? undefined}
+          >
+            <Input
+              id="server-edit-name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError(null);
+              }}
+              placeholder="hk-1"
+              autoComplete="off"
+              maxLength={64}
+              required
+              disabled={updateServer.isPending}
+              aria-invalid={Boolean(nameError)}
+            />
+          </FormField>
+
+          <FormField
+            label={t("servers.createDialog.address")}
+            htmlFor="server-edit-address"
+            required
+            error={addressError ?? undefined}
+          >
+            <Input
+              id="server-edit-address"
+              value={address}
+              onChange={(event) => {
+                setAddress(event.target.value);
+                setAddressError(null);
+              }}
+              placeholder={t("servers.createDialog.addressPlaceholder")}
+              autoComplete="off"
+              required
+              disabled={updateServer.isPending}
+              aria-invalid={Boolean(addressError)}
+            />
+          </FormField>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="server-country" className="text-sm">
@@ -358,6 +464,11 @@ export function ServerEditDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

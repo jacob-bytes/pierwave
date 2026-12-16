@@ -65,10 +65,11 @@
 
 **回执保留 24 小时的边界**：`(server_id, boot_id, seq)` 仍是唯一幂等键，
 正常断线重连或 `TrafficAck` 丢失后的重发只要在 24 小时内，重复项会被回执
-直接丢弃；Agent 的 pending 报告只在内存里，Agent 重启后新进程首轮只建基线，
-不会重发旧 `seq`。但如果主控已经提交某份报告、`TrafficAck` 丢失，而 Agent
-超过 24 小时之后才重连重放同一个 `seq`，对应回执已被清理，这份报告会再入账
-一次。从未提交过的报告（包括主控长时间停机期间 Agent 离线、重连后的首次发送）
+直接丢弃；Agent 的未确认 pending 持久化在 `state_dir/traffic-state.json`，
+重启后用同一个 `boot_id` / `seq` 重发，`TrafficAck` 成功后即清理，不会重复
+计费。但如果主控已经提交某份报告、`TrafficAck` 丢失，而 Agent 超过 24 小时
+之后才重连重放同一个 `seq`，对应回执已被清理，这份报告会再入账一次。
+从未提交过的报告（包括主控长时间停机期间 Agent 离线、重连后的首次发送）
 没有回执，首次处理正常计费，不受保留期影响。这是 24 小时保留期的已知边界，
 详见 [METERING.md](METERING.md) §3。
 
@@ -264,16 +265,16 @@ the live database file itself does not shrink without VACUUM.
 
 **Boundary of the 24-hour receipt window:** `(server_id, boot_id, seq)` remains
 the idempotency key. Within 24 hours, a resend after a normal disconnect or a
-lost `TrafficAck` is discarded through the receipt, and an Agent pending report
-lives only in memory: after an Agent restart the new process's first sample only
-establishes a baseline and never resends an old `seq`. If the master committed a
-report, the `TrafficAck` was lost, and the Agent reconnects and replays the same
-`seq` more than 24 hours later, the receipt has been pruned and that report is
-billed a second time. A report that was never committed (including an Agent that
-was offline during a long master outage and sends for the first time after
-reconnecting) has no receipt and is billed once normally, independent of the
-retention window. This is the known boundary of the 24-hour window; see
-[METERING.md](METERING.md) §3 for details.
+lost `TrafficAck` is discarded through the receipt; an Agent's unacknowledged
+pending persists in `state_dir/traffic-state.json`, is replayed after a restart
+with the same `boot_id` / `seq`, and is cleared once acknowledged. If the master
+committed a report, the `TrafficAck` was lost, and the Agent reconnects and
+replays the same `seq` more than 24 hours later, the receipt has been pruned and
+that report is billed a second time. A report that was never committed
+(including an Agent that was offline during a long master outage and sends for
+the first time after reconnecting) has no receipt and is billed once normally,
+independent of the retention window. This is the known boundary of the 24-hour
+window; see [METERING.md](METERING.md) §3 for details.
 
 ### 3. Indexes
 

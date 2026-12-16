@@ -329,19 +329,19 @@ export default function PackagesPage() {
         <TableCell className="px-4 text-right font-mono text-[13px] tabular-nums text-muted-foreground">
           {formatBytes(item.quota_bytes)}
         </TableCell>
-        <TableCell className="px-4 text-right text-[13px] tabular-nums text-muted-foreground">
+        <TableCell className="hidden px-4 text-right text-[13px] tabular-nums text-muted-foreground xl:table-cell">
           {renderPackagePeriod(item)}
         </TableCell>
-        <TableCell className="px-4">
+        <TableCell className="hidden px-4 xl:table-cell">
           {renderPackageDirection(item)}
         </TableCell>
-        <TableCell className="px-4 text-right font-mono text-[13px] tabular-nums text-muted-foreground">
+        <TableCell className="hidden px-4 text-right font-mono text-[13px] tabular-nums text-muted-foreground xl:table-cell">
           ×{item.node_ratio}
         </TableCell>
         <TableCell className="px-4">
           <NodeScopeBadge item={item} />
         </TableCell>
-        <TableCell className="px-4">
+        <TableCell className="hidden px-4 xl:table-cell">
           {renderPackageUserCount(item)}
         </TableCell>
         <TableCell className="px-4">{renderPackageStore(item)}</TableCell>
@@ -459,7 +459,7 @@ export default function PackagesPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(packages.isPending && "hidden")}>
-          <Table className="min-w-[960px]">
+          <Table className="min-w-0 xl:min-w-[960px]">
             <TableCaption className="sr-only">{t("packages.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -487,6 +487,10 @@ export default function PackagesPage() {
                       "h-9 px-4 text-xs font-[550] tracking-wide text-muted-foreground",
                       // 额度 / 周期 / 倍率是数值列：表头与数字同侧右对齐。
                       [1, 2, 4].includes(index) && "text-right",
+                      // 1024 侧栏展开后仅约 736px：周期 / 方向 / 倍率 / 在用人数
+                      // 是次要列，xl 起恢复；名称、额度、范围、商店与操作保留。
+                      // 英文表头更长，周期也一起收起，避免英文版溢出。
+                      [2, 3, 4, 6].includes(index) && "hidden xl:table-cell",
                     )}
                   >
                     {label}

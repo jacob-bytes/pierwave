@@ -57,6 +57,7 @@ import {
   type OrderStatus,
 } from "@/lib/store";
 import {
+  useCancelOrder,
   useFulfillOrder,
   useMarkOrderPaid,
   useOrders,
@@ -91,9 +92,10 @@ export default function OrdersPage() {
   );
   const markPaid = useMarkOrderPaid();
   const fulfill = useFulfillOrder();
+  const cancelOrder = useCancelOrder();
   const [confirm, setConfirm] = useState<{
     order: Order;
-    action: "mark-paid" | "fulfill";
+    action: "mark-paid" | "fulfill" | "cancel";
   } | null>(null);
 
   const items = orders.data ?? [];
@@ -101,7 +103,8 @@ export default function OrdersPage() {
   const isEmpty =
     orders.data !== undefined && !orders.isError && items.length === 0;
   const filtered = statusFilter !== "all";
-  const pending = markPaid.isPending || fulfill.isPending;
+  const pending =
+    markPaid.isPending || fulfill.isPending || cancelOrder.isPending;
   const errorMessage = errorText(orders.error, t("orders.loadError"));
 
   const actionFor = (order: Order) => orderAction(order.status);
@@ -123,6 +126,19 @@ export default function OrdersPage() {
       return;
     }
 
+    if (action === "cancel") {
+      cancelOrder.mutate(order.id, {
+        onSuccess: () => {
+          toast.success(t("orders.cancelSuccess"));
+          setConfirm(null);
+        },
+        onError: (error) => {
+          toast.error(errorText(error, t("orders.cancelError")));
+        },
+      });
+      return;
+    }
+
     fulfill.mutate(order.id, {
       onSuccess: () => {
         toast.success(t("orders.fulfillSuccess"));
@@ -138,14 +154,24 @@ export default function OrdersPage() {
     const action = actionFor(order);
     if (action === "mark-paid") {
       return (
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={pending}
-          onClick={() => setConfirm({ order, action })}
-        >
-          {t("orders.markPaid")}
-        </Button>
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={pending}
+            onClick={() => setConfirm({ order, action })}
+          >
+            {t("orders.markPaid")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={pending}
+            onClick={() => setConfirm({ order, action: "cancel" })}
+          >
+            {t("orders.cancel")}
+          </Button>
+        </div>
       );
     }
     if (action === "fulfill") {
@@ -218,7 +244,7 @@ export default function OrdersPage() {
         <TableCell className="px-4">
           <OrderStatusBadge status={order.status} />
         </TableCell>
-        <TableCell className="px-4">{renderTime(order)}</TableCell>
+        <TableCell className="hidden px-4 xl:table-cell">{renderTime(order)}</TableCell>
         <TableCell sticky="right" className="px-4">
           {renderActions(order)}
         </TableCell>
@@ -333,7 +359,7 @@ export default function OrdersPage() {
           ) : null}
           {isDesktop ? (
             <div className={cn(orders.isPending && "hidden")}>
-              <Table className="min-w-[760px]">
+              <Table className="min-w-0 xl:min-w-[760px]">
                 <TableCaption className="sr-only">
                   {t("orders.tableCaption")}
                 </TableCaption>
@@ -359,6 +385,9 @@ export default function OrdersPage() {
                         className={cn(
                           "h-9 px-4 text-xs font-[550] tracking-wide text-muted-foreground",
                           index === 2 && "text-right",
+                          // 1024 侧栏展开后约 736px：时间列次要，xl（1440）恢复；
+                          // 用户、套餐、金额、状态与操作（含取消）始终可见。
+                          index === 4 && "hidden xl:table-cell",
                         )}
                       >
                         {label}
@@ -455,12 +484,16 @@ export default function OrdersPage() {
                       ? orderPackageName(confirm.order)
                       : "—",
                   })
-                : t("orders.markPaidTitle")}
+                : confirm?.action === "cancel"
+                  ? t("orders.cancelTitle")
+                  : t("orders.markPaidTitle")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.action === "fulfill"
                 ? t("orders.fulfillDesc")
-                : t("orders.markPaidDesc")}
+                : confirm?.action === "cancel"
+                  ? t("orders.cancelDesc")
+                  : t("orders.markPaidDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -479,7 +512,9 @@ export default function OrdersPage() {
                 ? t("common.saving")
                 : confirm?.action === "fulfill"
                   ? t("orders.fulfill")
-                  : t("orders.markPaid")}
+                  : confirm?.action === "cancel"
+                    ? t("orders.cancel")
+                    : t("orders.markPaid")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

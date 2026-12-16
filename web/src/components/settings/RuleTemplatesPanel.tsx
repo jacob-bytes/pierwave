@@ -155,7 +155,7 @@ export function RuleTemplatesPanel() {
             <SkeletonTable rows={4} columns={COLUMN_COUNT} />
           ) : null}
           <Table
-            className={cn("min-w-[760px]", templates.isPending && "hidden")}
+            className={cn("min-w-0 xl:min-w-[760px]", templates.isPending && "hidden")}
           >
             <TableCaption className="sr-only">
               {t("rules.tableCaption")}

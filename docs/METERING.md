@@ -32,31 +32,50 @@ xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>" -reset=false
 
 输出是 `{"stat":[{"name":"user>>>a@b>>>traffic>>>uplink","value":"123"}, ...]}`。
 
-- 内存里保留 `last: HashMap<email, (up, down)>`；
-- **新进程第一次成功采样只建立基线、不上报任何 delta**：Xray 的累计计数自它启动以来
-  一直存在，Agent 重启后首轮直接算 `now - last` 会把整段历史当成增量（主控的
-  `boot_id` 已换，去重键挡不住）。空快照同样算「基线已建立」，不能下一轮又退回首轮
-  语义；
+- 已确认基线 `last: HashMap<email, (up, down)>` 默认在内存里，也随 pending 一起
+  持久化到 `state_dir/traffic-state.json`（0600；含 `boot_id`、`seq`、`deltas`、
+  `reset`、pending 快照、冻结队列与 `baseline_established` / `last`，并绑定
+  token 指纹和注册 Ack 的 `server_id`）；
+- **没有可用持久状态（全新安装 / 文件损坏 / 换 token / 换服务器）的新进程，
+  第一次成功采样只建立基线、不上报任何 delta**：Xray 的累计计数自它启动以来
+  一直存在，没有基线时直接算 `now - last` 会把整段历史当成增量（新进程的
+  `boot_id` 会换，去重键挡不住）。同 token/server 的 Agent 重启会恢复基线与
+  `boot_id` / `seq`，从已确认基线继续差分；空快照同样算「基线已建立」，
+  不能下一轮又退回首轮语义；
 - 基线建立后才第一次出现的 email（例如首次空快照后出现的用户）：无法区分「新建用户」
   与「对齐时快照漏掉的存量用户」，按不重复计费优先，只对齐该 email 的基线、不上报
   累计值，从下一轮起正常差分；
+- pending / 冻结队列随持久化状态恢复：重启后用**同一个 `boot_id` / `seq`** 重发
+  同一份增量（主控按 `(server_id, boot_id, seq)` 去重）；`TrafficAck` 提交后
+  pending 从文件清掉并写回新基线。换 token / 服务器或主控撤销时丢弃该文件；
 - `delta = now - last`；**若 `now < last` 说明 Xray 重启过，计数器归零** → `delta = now` 并记一次 warn；
 - 只上报 delta 非零的项，`TrafficReport { seq, boot_id, deltas }` 走已有的 WS 通道；
 - 失败不 panic：命令失败/输出不是 JSON → 记 warn，跳过本轮，不覆盖已有基线；
   若首次采样就失败，下一轮成功时仍按「只建立基线」处理。
 
-English: the first successful sample in a new Agent process only aligns the
-baseline and reports no deltas. Xray's counters keep accumulating across
-Agent restarts, so treating the first `now` as a delta would bill the whole
-history again, and the master cannot catch it because its dedup key
-`(server_id, boot_id, seq)` uses the new process's fresh `boot_id`. An empty
-snapshot also counts as an established baseline, so the next round cannot
-fall back to first-sample semantics. An email first seen after the baseline
-may be a newly created user or a pre-existing user missing from the
-alignment snapshot; to avoid double billing it only aligns its own baseline
-and reports nothing, then diffs normally from the following round. A failed
-sample never overwrites the baseline; if the first sample fails, the next
-successful one still only aligns the baseline.
+English: the acknowledged baseline (`last`) lives in memory and is also persisted
+together with pending in `state_dir/traffic-state.json` (0600; `boot_id`, `seq`,
+`deltas`, `reset`, pending snapshot, frozen queue, `baseline_established` /
+`last`, bound to the token fingerprint and the registration-ack `server_id`). A
+new process with **no usable persisted state** (fresh install, corrupt file,
+token change, server change) only aligns the baseline on its first successful
+sample and reports no deltas: Xray's counters keep accumulating across Agent
+restarts, so treating the first `now` as a delta would bill the whole history
+again, and the master cannot catch it because its dedup key
+`(server_id, boot_id, seq)` would use a fresh `boot_id`. A restart with the
+same token/server restores the baseline and the same `boot_id` / `seq` and
+continues diffing from the acknowledged baseline. An empty snapshot also counts
+as an established baseline, so the next round cannot fall back to first-sample
+semantics. An email first seen after the baseline may be a newly created user
+or a pre-existing user missing from the alignment snapshot; to avoid double
+billing it only aligns its own baseline and reports nothing, then diffs
+normally from the following round. A failed sample never overwrites the
+baseline; if the first sample fails, the next successful one still only aligns
+the baseline. Pending / frozen snapshots are restored after restart and replayed
+with the same `boot_id` / `seq` (the master deduplicates by
+`(server_id, boot_id, seq)`); a committed `TrafficAck` clears pending from the
+file and persists the new baseline. A token/server change or master revocation
+discards the file.
 
 ### 协议 35：上报确认 / Protocol 35: report acknowledgement
 
@@ -135,8 +154,10 @@ later delta sees what an earlier one just wrote.
 重发只要在 24 小时内，仍按 `(server_id, boot_id, seq)` 去重；主控已提交但
 确认丢失、超过 24 小时之后才重连重放同一个 `seq` 时，回执已被清理，这份报告
 可能重复入账一次。从未提交过的报告（包括主控长时间停机后重连的首次发送）
-没有回执，首次处理正常计费，不受保留期影响；Agent 重启不会重发旧 `seq`
-（pending 只在内存，新进程首轮只建基线）。
+没有回执，首次处理正常计费，不受保留期影响。Agent 重启会用同一个
+`boot_id` / `seq` 重发**未确认**的 pending（持久化在 `traffic-state.json`），
+ack 成功后 pending 即被清理；若主控其实已提交但 ack 丢失，且超过 24 小时才
+重发该 `seq`，仍会落入上面的回执过期重复入账窗口。
 
 English: `traffic_reports` receipts are kept for **24 hours** (see
 [RETENTION.md](RETENTION.md) §2). A resend after a normal reconnect or a lost
@@ -146,8 +167,10 @@ lost, and the same `seq` is replayed more than 24 hours later, the receipt has
 been pruned and the report may be billed once more. A report that never
 committed (including the first send after a long master outage) has no receipt
 and is billed once normally, independent of the retention window. An Agent
-restart never resends an old `seq` because pending is memory-only and the new
-process's first sample only establishes the baseline.
+restart replays the **unacknowledged** pending with the same `boot_id` / `seq`
+(persisted in `traffic-state.json`); a successful ack clears pending. If the
+master actually committed but the ack was lost and the `seq` is replayed more
+than 24 hours later, the receipt-pruned double-billing window above applies.
 
 节点切片的历史身份：迁移 0075 之前只按 `(server_id, node_tag)` 定位，节点删除后
 同 tag 重建会让旧流量 JOIN 到新节点。`node_id` 记录的是**上报发生时**的节点 id，
@@ -260,8 +283,14 @@ delta = current                           // current < last：计数器重置
   各自在 `copy_bidirectional` 的字节流上累计 TCP payload：`traffic_in` 为客户端
   → 目标（上行），`traffic_out` 为目标 → 客户端（下行）。一条多跳链的每条规则
   只统计自己经过的那一段，链计费只采样链入口组的 forward id，所以即使多跳都在
-  同一台 Agent 上也不会重复计费。UDP/QUIC 中继走独立计数器（`datagrams_in/out`），
-  不计入 TCP 的 `traffic_in/out`。连接或目标断开后累计值保留到下一次心跳采样。
+  同一台 Agent 上也不会重复计费。**UDP/QUIC 中继**同样计入该端点的
+  `traffic_in/out`：方向与 TCP 一致（`traffic_in` = 客户端 → 目标，
+  `traffic_out` = 目标 → 客户端），只累计成功转发的 UDP **payload** 字节
+  （不含 QUIC/UDP/隧道封装；被白名单/会话上限拒绝或发送失败的数据报不计）。
+  入口 Dialer / 中间跳 / 出口 Listener 每个端点只汇总自己本端的那一份，
+  同一数据报在链的每一跳只被本端计一次；主控只按链入口 forward 计费，
+  因此多跳链路不会重复计费。TCP 与 UDP 同时启用时两者在同一端点内累加。
+  连接或目标断开后累计值保留到下一次心跳采样。
 - **realm**：realm 本身没有字节计数 API。Agent 在 `nft` 可用且有 `CAP_NET_ADMIN`
   时使用独立的 generation 表（`inet pierwave_realm_g<规则哈希>_<随机后缀>`；
   旧版固定表 `inet pierwave_realm` 会在启动后首次同步时先读后删迁移）：input
@@ -279,15 +308,34 @@ delta = current                           // current < last：计数器重置
   不是 TCP payload。realm 未安装或没有数据面时状态文案保持稳定，但
   `target_ok = false`（不是 `null`），这样主控的 `target_fail_count` 才能把
   链路正确判为降级。
+- **realm 同端口边界 / same-port boundary**：nft 计数只能按「本机地址 + 端口 +
+  协议」匹配，无法直接识别进程或 socket。realm 正常独占自己的监听端口，但
+  以下情况仍可能把同端口的无关流量算进来：未指定 `listen_host`（绑定
+  `0.0.0.0`/`::`）时 input 规则匹配所有本机地址，若另一进程用
+  `SO_REUSEPORT` 或在别的本机地址上监听同端口，其流量也被计入；output 规则
+  按**本地源端口**匹配，同机其它进程恰好用这个本地端口主动出站也会被计入。
+  Agent 已按 rule id 哈希标签归属（删 A 建 B 不继承旧累计值），并在规则
+  指定 `listen_host` 时只匹配该地址。缓解：为每条 realm 规则显式填
+  `listen_host`（具体公网/内网地址），并尽量避免使用临时端口范围作为监听端口。
+  完全按进程/socket 隔离需要「内部端口 + 自带字节计数的代理」或 eBPF/conntrack
+  的 socket 级归属，会改动 realm 的 TCP/UDP/TLS/transport 数据面与故障面，
+  当前**未做**，保留为已知残余；不要在数据面冒险。
 
 English: each tunnel endpoint (entry Dialer / middle-hop Listener / exit Listener)
 accumulates TCP payload on its own `copy_bidirectional` byte stream: `traffic_in`
 is client → target (uplink) and `traffic_out` is target → client (downlink).
 Every rule of a multi-hop chain counts only its own segment, and chain billing
 reads only the entry group's forward id, so even a chain whose hops all live on
-one Agent is never double billed. The UDP/QUIC relay keeps separate
-`datagrams_in/out` counters and never feeds the TCP `traffic_in/out`. Cumulative
-bytes survive connection and target disconnects until the next heartbeat sample.
+one Agent is never double billed. The **UDP/QUIC relay** also feeds that
+endpoint's `traffic_in/out` with the same direction convention (`traffic_in` =
+client → target, `traffic_out` = target → client). Only successfully forwarded
+UDP **payload** bytes are counted (no QUIC/UDP/tunnel headers; datagrams
+rejected by the allowlist or session limit, or whose forward failed, are not
+billed). Each entry Dialer / middle-hop / exit Listener counts only its own
+local side, so one datagram is counted once per endpoint; the master bills only
+the chain entry forward, hence a multi-hop chain never double bills. TCP and UDP
+add up within the same endpoint when both are enabled. Cumulative bytes survive
+connection and target disconnects until the next heartbeat sample.
 Realm exposes no byte counter API. When `nft` is available with
 `CAP_NET_ADMIN`, the Agent uses a dedicated generation table
 (`inet pierwave_realm_g<rules hash>_<random suffix>`; the legacy fixed
@@ -310,7 +358,23 @@ privileges `traffic_in/out` stays `null` when no counter has ever been read
 are kept if they were already read. These are IP-layer bytes including headers
 and retransmits, not TCP payload. When realm is not installed or has no data
 plane, the status text stays stable but `target_ok` is `false` (not `null`), so
-the master's `target_fail_count` can degrade the chain correctly.
+the master's `target_fail_count` can degrade the chain correctly. **Realm
+same-port boundary**: nft counters match local address + port + protocol and
+cannot identify a process or socket. Realm normally owns its listen port, but
+two cases can still pull in same-port unrelated traffic: an unspecified
+`listen_host` (bind `0.0.0.0` / `::`) makes the input rule match every local
+address, so another process using `SO_REUSEPORT` or listening on the same port
+on a different local address is counted too; and output rules match the local
+**source port**, so an unrelated local process that happens to originate from
+that port is counted as well. Counters are attributed by the rule-id hash tag
+(deleting A and creating B does not inherit old totals), and a rule with an
+explicit `listen_host` matches only that address. Mitigation: set a concrete
+`listen_host` (a specific public/private address) on every realm rule and avoid
+ephemeral-range ports as listen ports. Full per-process / per-socket isolation
+would need an internal-port proxy that counts its own bytes, or eBPF/conntrack
+socket-level attribution; both would change realm's TCP/UDP/TLS/transport data
+plane and failure modes, so they are **not implemented** and remain a known
+residual rather than a risky data-plane change.
 
 ### 为什么日表要同时留 `bytes` 与 `weighted`
 

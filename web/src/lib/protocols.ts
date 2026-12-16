@@ -422,3 +422,113 @@ export function withNodeStream(
   }
   return next;
 }
+
+/** SNI / 主机名是否是 IP 字面量（IPv4 或带方括号的 IPv6）。 */
+export function isIpLiteral(raw: string): boolean {
+  const trimmed = raw.trim();
+  const bare =
+    trimmed.startsWith("[") && trimmed.endsWith("]")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  const ipv4 = bare.split(".");
+  if (ipv4.length === 4 && ipv4.every((part) => /^\d{1,3}$/.test(part))) {
+    return ipv4.every((part) => Number(part) <= 255);
+  }
+  if (bare.includes(":")) {
+    try {
+      new URL(`http://[${bare}]/`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * TLS / REALITY 的 SNI 必须是合法 DNS 主机名：不能是 IP、通配符或带首尾空白。
+ * 与后端 `hop_transport::is_valid_dns_name` 使用同一口径。
+ */
+export function isValidSni(raw: string): boolean {
+  if (raw.trim() !== raw || raw === "" || raw.length > 253) return false;
+  if (raw.endsWith(".") || raw.includes("*") || isIpLiteral(raw)) return false;
+  return raw.split(".").every(
+    (label) =>
+      label.length >= 1 &&
+      label.length <= 63 &&
+      /^[A-Za-z0-9-]+$/.test(label) &&
+      !label.startsWith("-") &&
+      !label.endsWith("-"),
+  );
+}
+
+/**
+ * 从节点 config 读取当前 SNI：
+ * - TLS 写 `tlsSettings.serverName`；
+ * - REALITY 写 `realitySettings.serverNames[0]`。
+ * 同时兼容历史的 `stream` 写法。
+ */
+export function nodeSni(config: unknown, security?: string | null): string {
+  const record = asRecord(config);
+  const stream =
+    asRecord(record?.streamSettings) ?? asRecord(record?.stream);
+  const kind =
+    security ?? (typeof stream?.security === "string" ? stream.security : "");
+  if (kind === "tls") {
+    const tls = asRecord(stream?.tlsSettings);
+    return typeof tls?.serverName === "string" ? tls.serverName.trim() : "";
+  }
+  if (kind === "reality") {
+    const reality = asRecord(stream?.realitySettings);
+    const names = reality?.serverNames;
+    if (Array.isArray(names) && typeof names[0] === "string") {
+      return names[0].trim();
+    }
+    return typeof reality?.serverName === "string"
+      ? reality.serverName.trim()
+      : "";
+  }
+  return "";
+}
+
+/**
+ * 把表单 SNI 写回节点 config（TLS → serverName，REALITY → serverNames[0]）。
+ *
+ * REALITY 的 serverNames 可以有多项：只改第一项（订阅使用 `serverNames[0]`），
+ * 其余保留，避免编辑一个 SNI 把运维手写的备选域名全部清掉。
+ */
+export function withNodeSni(
+  config: Record<string, unknown>,
+  security: string,
+  sni: string,
+): Record<string, unknown> {
+  const next = structuredClone(config);
+  if (security !== "tls" && security !== "reality") return next;
+  const stream =
+    asRecord(next.streamSettings) ?? asRecord(next.stream) ?? {};
+  if (!asRecord(next.streamSettings) && !asRecord(next.stream)) {
+    next.streamSettings = stream;
+  }
+  const trimmed = sni.trim();
+  if (security === "tls") {
+    const tls = asRecord(stream.tlsSettings) ?? {};
+    tls.serverName = trimmed;
+    stream.tlsSettings = tls;
+  } else {
+    const reality = asRecord(stream.realitySettings) ?? {};
+    const existing = Array.isArray(reality.serverNames)
+      ? reality.serverNames.filter(
+          (name): name is string => typeof name === "string",
+        )
+      : [];
+    if (trimmed) {
+      if (existing.length > 0) existing[0] = trimmed;
+      else existing.push(trimmed);
+    } else if (existing.length > 0) {
+      existing.shift();
+    }
+    reality.serverNames = existing;
+    stream.realitySettings = reality;
+  }
+  return next;
+}

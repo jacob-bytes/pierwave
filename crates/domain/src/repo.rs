@@ -14646,6 +14646,47 @@ pub mod store {
         Ok(CancelOrderOutcome::Cancelled(updated))
     }
 
+    /// 管理端取消：`pending -> cancelled`，与用户自助取消共用状态机语义。
+    ///
+    /// 不校验归属（管理端能看到全部订单）；已 cancelled 幂等返回当前订单，
+    /// paid / fulfilled 返回 `Conflict`，不存在返回 `NotFound`。
+    pub async fn cancel_order(
+        pool: &SqlitePool,
+        id: &str,
+        at: i64,
+    ) -> anyhow::Result<CancelOrderOutcome> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(CancelOrderOutcome::NotFound);
+        };
+        match order.status.as_str() {
+            "pending" => {}
+            "cancelled" => return Ok(CancelOrderOutcome::AlreadyCancelled(order)),
+            _ => return Ok(CancelOrderOutcome::Conflict(order)),
+        }
+        let updated_rows = sqlx::query(
+            "UPDATE orders SET status = 'cancelled', cancelled_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(at)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if updated_rows.rows_affected() != 1 {
+            anyhow::bail!("订单取消状态更新失败：{id}");
+        }
+        let updated = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(CancelOrderOutcome::Cancelled(updated))
+    }
+
     /// paid → fulfilled：创建套餐实例并写入 `assigned_package_instance_id`。
     ///
     /// 已 fulfilled 的订单直接返回既有实例（幂等）；pending / cancelled 返回

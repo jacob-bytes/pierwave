@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { RuleTemplateBindingField } from "@/components/rules/RuleTemplateBindingField";
 import {
   Alert,
@@ -58,6 +59,7 @@ import {
   type UserFormMode,
   type UserFormValues,
 } from "@/lib/schemas";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /** Radix Select 不接受空字符串 value：「不绑定套餐」用哨兵值。 */
@@ -202,14 +204,15 @@ export function UserFormDialog({
     }
   });
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -440,7 +443,7 @@ export function UserFormDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={() => unsavedGuard.handleOpenChange(false)}
                 disabled={pending}
               >
                 {t("common.cancel")}
@@ -459,6 +462,11 @@ export function UserFormDialog({
           )}
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

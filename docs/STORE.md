@@ -122,17 +122,33 @@ Returns `{ "items": [Order...] }`, newest first. `status` is optional; invalid v
 return `400 order.status_invalid`.
 
 已取消订单仍会出现在管理端列表（可用 `?status=cancelled` 筛选），行内只读。
-本版本**不提供**管理端取消接口：取消是用户在支付前的自助动作，管理员侧只有
-「标记已支付 / 开通套餐」两个正向操作；已支付 / 已开通订单不允许任何一方取消，
-避免出现"退款但套餐仍在"的半状态。
+管理员也可以取消仍为 `pending` 的订单（见 2.3）；已支付 / 已开通订单不允许任何
+一方取消，避免出现"退款但套餐仍在"的半状态。
 
-Cancelled orders stay visible in the admin list (filter with `?status=cancelled`) and
-are read-only. This version deliberately has **no admin cancel endpoint**:
-cancellation is a pre-payment self-service action, admins only mark paid or fulfill,
-and paid/fulfilled orders cannot be cancelled by either side (which would leave a
-half-state where the instance exists but the order is cancelled).
+Cancelled orders stay visible in the admin list (filter with `?status=cancelled`).
+An administrator may also cancel a `pending` order (see 2.3); paid/fulfilled orders
+cannot be cancelled by either side (which would leave a half-state where the
+instance exists but the order is cancelled).
 
-### 2.3 `POST /api/v1/orders/{id}/mark-paid`
+### 2.3 `POST /api/v1/orders/{id}/cancel`
+
+管理员取消 **pending** 订单，与会员自助取消共用同一状态机与审计动作：
+`pending → cancelled`，写入 `cancelled_at`。请求体可为空 JSON。
+
+- 成功返回 `{ "order": Order, "already_cancelled": false }`。
+- 已 `cancelled` → 幂等 `200`，返回当前订单 + `already_cancelled: true`，不改
+  `cancelled_at`，不重复写审计。
+- `paid` / `fulfilled` → `409 order.status_conflict`（`required_status = "pending"`）。
+- 不存在 → `404 order.not_found`；非管理员 → `403`。
+- 取消只释放 pending 唯一索引，不动套餐实例 / 订阅 / 兑换码；审计动作仍是
+  `order.cancel`（target = 订单 id，detail 增加 `"by": "admin"`）。
+
+Cancels a **pending** order as an administrator, sharing the member cancel state
+machine and audit action. Already-cancelled orders are idempotent; paid/fulfilled
+orders return `409 order.status_conflict`; missing orders return `404 order.not_found`.
+The audit entry is still `order.cancel` with `"by": "admin"` in its detail.
+
+### 2.4 `POST /api/v1/orders/{id}/mark-paid`
 
 严格 `pending → paid`，写入 `paid_at`，返回 `{ "order": Order }`。
 
@@ -143,7 +159,7 @@ half-state where the instance exists but the order is cancelled).
 Strict `pending → paid`. Not idempotent: a second call returns 409. Only fulfill is
 idempotent.
 
-### 2.4 `POST /api/v1/orders/{id}/fulfill`
+### 2.5 `POST /api/v1/orders/{id}/fulfill`
 
 严格 `paid → fulfilled`：
 
@@ -174,7 +190,7 @@ idempotent.
 Expiry follows manual binding: `period_days` ends at 23:59:59 UTC+8 on the computed
 day; `null` means never expires.
 
-### 2.5 `POST /api/v1/redeem-codes`
+### 2.6 `POST /api/v1/redeem-codes`
 
 ```json
 { "package_id": "…", "count": 10, "expires_at": 1799999999 }
@@ -199,7 +215,7 @@ day; `null` means never expires.
 
 Plaintext codes are returned only in this response and never written to audit logs.
 
-### 2.6 `GET /api/v1/redeem-codes?package_id=&unused=`
+### 2.7 `GET /api/v1/redeem-codes?package_id=&unused=`
 
 返回 `{ "items": [RedeemCode...] }`，按 `created_at DESC`（同秒用 rowid 倒序兜底）。
 

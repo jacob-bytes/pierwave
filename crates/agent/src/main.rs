@@ -292,6 +292,7 @@ impl LocalState {
         for path in [
             state::desired_path(&self.state_dir),
             state::applied_path(&self.state_dir),
+            traffic::state_path(&self.state_dir),
         ] {
             if let Err(error) = std::fs::remove_file(&path) {
                 if error.kind() != std::io::ErrorKind::NotFound {
@@ -382,6 +383,7 @@ impl LocalState {
         for path in [
             state::desired_path(&self.state_dir),
             state::applied_path(&self.state_dir),
+            traffic::state_path(&self.state_dir),
         ] {
             if let Err(error) = std::fs::remove_file(&path) {
                 if error.kind() != std::io::ErrorKind::NotFound {
@@ -992,6 +994,14 @@ async fn main() -> Result<()> {
     // boot_id / 流量 seq / 采样基线都放在重连循环外：进程级身份不变，
     // 重连后既不会换 id，也不会把已经上报过的累计流量再报一遍。
     let local = LocalState::load(&cfg);
+    // 流量待确认状态（pending / 冻结队列 / 已确认基线 / boot_id）跨进程恢复。
+    // 文件绑定 token 指纹，换 token 时丢弃；换服务器时在注册 Ack 处
+    // `bind_server` / `reset` 再丢弃，绝不把旧服务器的增量报给新服务器。
+    let mut sampler = TrafficSampler::load(
+        Path::new(&cfg.state_dir),
+        &state::token_fingerprint(&cfg.token),
+    );
+    let boot_id = sampler.boot_id().to_string();
     let xray = Arc::new(XrayControl::new());
     // 进程重启（尤其主控不可达）时不能等首份期望态才启用看门狗：
     // 本地有效缓存或 Agent 管理路径上的 xray 配置仍在，就说明这台主机已纳管。
@@ -1002,7 +1012,7 @@ async fn main() -> Result<()> {
         );
     }
     let context = AgentContext {
-        boot_id: uuid::Uuid::new_v4().to_string(),
+        boot_id,
         system_info,
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local,
@@ -1028,7 +1038,6 @@ async fn main() -> Result<()> {
             run_xray_watchdog(watchdog_cfg, control).await;
         });
     }
-    let mut sampler = TrafficSampler::new();
     let mut backoff = 1u64;
     // 探测任务跨重连常驻：每轮结果写进缓存，心跳只读缓存，不阻塞发送。
     let probe_cache = probe::spawn(
@@ -1724,6 +1733,10 @@ async fn run_once(
                         // 离线恢复阶段可能已经按旧缓存起了监听；Ack 里的服务器身份
                         // 与缓存不一致时必须立刻停掉，等新期望态重新收敛。
                         if context.local.confirm_server(&ack.server_id) {
+                            // 流量待确认状态同样绑定服务器身份：旧服务器的
+                            // pending 绝不能发给新服务器（否则会按新服务器的
+                            // 用户重复/错账）。文件与内存一起清掉。
+                            sampler.reset();
                             forwards.apply(&[]).await;
                             if let Err(error) = tc_manager
                                 .lock()
@@ -1755,6 +1768,13 @@ async fn run_once(
                                 error = %e,
                                 "写入 upgrade-ok 失败，看门狗可能回滚本次升级"
                             ),
+                        }
+                        // 持久化的流量状态只有在服务器身份一致时才能重发。
+                        if !sampler.bind_server(&ack.server_id) {
+                            tracing::warn!(
+                                server_id = %ack.server_id,
+                                "已丢弃其它服务器留下的流量待确认状态 / discarded pending traffic state left by another server"
+                            );
                         }
                         // 注册 Ack 带来主控协议版本：>=35 才启用流量确认模式。
                         traffic_ack_required = requires_traffic_ack(ack.protocol_version);
@@ -2004,7 +2024,7 @@ async fn run_once(
                         .await
                     {
                         tracing::warn!(
-                            "升级退出前未等到流量确认，未确认报告将随进程退出丢失 / traffic ack not received before upgrade exit; unacknowledged report is lost"
+                            "升级退出前未等到流量确认；未确认报告已持久化，新进程会用同一 boot_id/seq 重发 / traffic ack not received before upgrade exit; the unacknowledged report is persisted and the new process will replay the same boot_id/seq"
                         );
                     }
                     exit_after_upgrade(tc_manager, &version);
@@ -2241,6 +2261,7 @@ async fn run_agent_upgrade(
         current_exe,
         state_dir: PathBuf::from(&cfg.upgrade_state_dir),
         restart_command: cfg.upgrade_restart_command.clone(),
+        restart_timeout: Duration::from_secs(cfg.restart_timeout_secs.max(1)),
         public_key: pierwave_common::release::embedded_public_key().to_string(),
         watchdog,
         stop: Some(stop),
@@ -2274,6 +2295,7 @@ fn harden_existing_secret_files(cfg: &Config, config_path: &Path) {
         // A4/A6 的状态缓存：前者只有哈希，后者含隧道 hop_secret 与转发目标。
         state::applied_path(state_dir),
         state::desired_path(state_dir),
+        traffic::state_path(state_dir),
     ];
     for path in paths {
         if let Err(error) = fs_security::ensure_private_file(&path) {
@@ -3230,7 +3252,7 @@ pub(crate) fn run_program(command: &str, extra_arg: Option<&Path>) -> Result<Out
 }
 
 /// 带超时的命令执行：超时后杀掉子进程并返回错误。
-fn run_program_bounded(
+pub(crate) fn run_program_bounded(
     command: &str,
     extra_arg: Option<&Path>,
     timeout: Duration,
@@ -3238,11 +3260,55 @@ fn run_program_bounded(
     run_program_with_timeout(command, extra_arg, Some(timeout))
 }
 
+/// 命令等待结果（只有升级重启需要区分被 stop 杀掉 / 超时）。
+enum ProgramWait {
+    Exited(Output),
+    TimedOut { limit: Duration },
+    Stopped,
+}
+
+/// 升级 worker 的 restart 命令：共享 stop 置位（撤销 / 停服）时立即杀掉
+/// 子进程并返回错误，而不是阻塞到 `systemctl restart` 自己退出。
+pub(crate) fn run_program_until_stopped(
+    command: &str,
+    stop: &AtomicBool,
+    timeout: Duration,
+) -> Result<Output> {
+    match run_program_wait(command, None, Some(timeout), Some(stop))? {
+        ProgramWait::Exited(output) => Ok(output),
+        ProgramWait::TimedOut { limit } => bail!(
+            "`{command}` 超时（{}ms），已终止 / command timed out after {}ms and was killed",
+            limit.as_millis(),
+            limit.as_millis()
+        ),
+        ProgramWait::Stopped => bail!(
+            "`{command}` 在撤销/停服停止标志后被杀掉 / command killed after the stop flag was set"
+        ),
+    }
+}
+
 fn run_program_with_timeout(
     command: &str,
     extra_arg: Option<&Path>,
     timeout: Option<Duration>,
 ) -> Result<Output> {
+    match run_program_wait(command, extra_arg, timeout, None)? {
+        ProgramWait::Exited(output) => Ok(output),
+        ProgramWait::TimedOut { limit } => bail!(
+            "`{command}` 超时（{}ms），已终止 / command timed out after {}ms and was killed",
+            limit.as_millis(),
+            limit.as_millis()
+        ),
+        ProgramWait::Stopped => unreachable!("没有 stop 标志时不可能被 stop 终止"),
+    }
+}
+
+fn run_program_wait(
+    command: &str,
+    extra_arg: Option<&Path>,
+    timeout: Option<Duration>,
+    stop: Option<&AtomicBool>,
+) -> Result<ProgramWait> {
     use std::io::Read;
     use std::process::Stdio;
 
@@ -3250,6 +3316,9 @@ fn run_program_with_timeout(
     let Some(program) = parts.next() else {
         anyhow::bail!("命令为空");
     };
+    if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
+        return Ok(ProgramWait::Stopped);
+    }
     let mut cmd = std::process::Command::new(program);
     cmd.args(parts);
     if let Some(arg) = extra_arg {
@@ -3293,17 +3362,20 @@ fn run_program_with_timeout(
                 return Err(anyhow::Error::new(error).context(format!("等待 `{command}` 退出失败")));
             }
         }
+        if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            // 不 join 读线程：子进程可能留下继承管道的孙进程，阻塞等待
+            // 会把「有 stop」变成事实上的无限等待。句柄随线程结束时回收。
+            return Ok(ProgramWait::Stopped);
+        }
         if let Some((deadline, limit)) = deadline {
             if Instant::now() >= deadline {
                 let _ = child.kill();
                 let _ = child.wait();
                 // 不 join 读线程：子进程可能留下继承管道的孙进程，阻塞等待
                 // 会把「有超时」变成事实上的无限等待。句柄随线程结束时回收。
-                return Err(anyhow::anyhow!(
-                    "`{command}` 超时（{}ms），已终止 / command timed out after {}ms and was killed",
-                    limit.as_millis(),
-                    limit.as_millis()
-                ));
+                return Ok(ProgramWait::TimedOut { limit });
             }
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -3315,11 +3387,11 @@ fn run_program_with_timeout(
     let stderr = stderr_reader
         .and_then(|handle| handle.join().ok())
         .unwrap_or_default();
-    Ok(Output {
+    Ok(ProgramWait::Exited(Output {
         status,
         stdout,
         stderr,
-    })
+    }))
 }
 
 /// 合并 stdout/stderr，去 ANSI 后截断到 2KB。

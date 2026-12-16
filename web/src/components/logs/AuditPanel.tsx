@@ -756,7 +756,7 @@ export function AuditPanel() {
             <SkeletonTable rows={5} columns={COLUMN_COUNT} />
           ) : null}
           <Table
-            className={cn("min-w-[980px]", audit.isPending && "hidden")}
+            className={cn("min-w-0 xl:min-w-[980px]", audit.isPending && "hidden")}
           >
             <TableCaption className="sr-only">
               {t("audit.tableCaption")}
@@ -775,7 +775,7 @@ export function AuditPanel() {
                 <TableHead className={HEAD_CLASS}>
                   {t("audit.columns.target")}
                 </TableHead>
-                <TableHead className={HEAD_CLASS}>
+                <TableHead className={cn(HEAD_CLASS, "hidden xl:table-cell")}>
                   {t("audit.columns.summary")}
                 </TableHead>
                 <TableHead sticky="right" className={cn(HEAD_CLASS, "text-right")}>
@@ -833,7 +833,7 @@ export function AuditPanel() {
                           {target.label}
                         </span>
                       </TableCell>
-                      <TableCell className="px-4 py-2.5">
+                      <TableCell className="hidden px-4 py-2.5 xl:table-cell">
                         <SummaryCell
                           action={entry.action}
                           detail={entry.detail}

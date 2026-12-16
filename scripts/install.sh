@@ -862,6 +862,28 @@ function database_has_users() {
   return 0
 }
 
+function admin_password_length() {
+  local value="$1"
+  if command -v wc >/dev/null 2>&1; then
+    printf '%s' "${value}" | wc -m | tr -d '[:space:]'
+  else
+    printf '%s' "${#value}"
+  fi
+}
+
+function admin_password_is_valid() {
+  local length
+  length="$(admin_password_length "${1:-}")"
+  case "${length}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "${length}" -ge 8 ]
+}
+
+function random_admin_password() {
+  head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20
+}
+
 # 与验签 / OpenSSL 一样提供测试覆盖点：只有 PIERWAVE_TEST_MODE=1 时才接受
 # PIERWAVE_TEST_SQLITE3，用来模拟「主机上没有 sqlite3」的降级路径。
 function find_sqlite3() {
@@ -1265,6 +1287,18 @@ function do_install() {
   require_root
   require_systemd
 
+  # 初始管理员密码必须与 master 启动参数 / HTTP 建用户保持同一规则（>= 8 字符）。
+  # 已有数据或已有 env 时这个 --admin-password 本来就会被忽略：只告警、不保留
+  # 这个无效值；全新安装则必须在下载与改动任何文件之前就拒绝。
+  if [ -n "${ADMIN_PASSWORD}" ] && ! admin_password_is_valid "${ADMIN_PASSWORD}"; then
+    if [ -f "${ENV_FILE}" ] || database_has_users; then
+      log_warn "Ignoring --admin-password: it is shorter than 8 characters and is not kept. The existing administrator password is unchanged. / 已忽略 --admin-password：少于 8 个字符，不会保留该无效密码；已有管理员密码保持不变。"
+      ADMIN_PASSWORD=""
+    else
+      die "Initial admin password must be at least 8 characters (--admin-password). / 初始管理员密码至少需要 8 个字符（--admin-password）。"
+    fi
+  fi
+
   # 重新 install 会覆盖已有二进制 / 前端 / 配置 / 数据库，必须先确认是不是
   # 已有安装：是的话先做完整快照（至少数据库 + 配置，另有二进制 / 前端 /
   # Agent 分发 / unit 的工作快照），之后任何失败都回滚。全新安装保持原行为。
@@ -1359,14 +1393,17 @@ function do_install() {
       existing_data=1
     fi
     if [ -z "${password}" ]; then
-      password="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20)"
+      password="$(random_admin_password)"
     fi
     if [ "${existing_data}" = "1" ]; then
       log_warn "Existing data found at ${DATA_DIR}; the database already contains users, so no new admin account was created."
       log_warn "  Use the existing administrator account. PIERWAVE_ADMIN_PASSWORD only applies when the database is first created; install/upgrade never resets an existing admin password."
       log_warn "  已有数据：不会创建或重置管理员账号，请使用已有管理员；如已遗失，可用其他管理员在面板「用户」中重置，或恢复含已知密码的数据库备份。"
       if [ -n "${ADMIN_PASSWORD}" ]; then
-        log_warn "  Ignoring --admin-password for the existing database; it does not reset the admin password. / 已有数据库不会使用 --admin-password 重置密码。"
+        # 这个值不会生效，也不应留在 env 里（可能不足 8 位，日后全新初始化会被
+        # master 拒绝）。写一个静默的合法随机值，保证 env 里没有无效密码。
+        password="$(random_admin_password)"
+        log_warn "  Ignoring --admin-password for the existing database; it does not reset the admin password and is not kept. / 已有数据库不会使用 --admin-password，也不会保留这个值。"
       fi
     elif [ -z "${ADMIN_PASSWORD}" ]; then
       log_warn "Generated admin password (shown once): ${password}"
@@ -1759,8 +1796,8 @@ Options / 选项:
   --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
                          监听端口（默认 ${DEFAULT_PORT}；upgrade/status 省略时读取已配置端口）
   --bind <addr>          Listen address (default: ${DEFAULT_BIND}) / 监听地址（默认 ${DEFAULT_BIND}）
-  --admin-password <pw>  Initial admin password (default: random, printed once for a new database)
-                         首次建库时的管理员密码（默认随机，仅新库打印一次）
+  --admin-password <pw>  Initial admin password, at least 8 characters (default: random, printed once for a new database)
+                         首次建库时的管理员密码，至少 8 个字符（默认随机，仅新库打印一次）
   --purge                With uninstall: also delete ${DATA_DIR} and ${BACKUP_ROOT}
                          与 uninstall 同用：同时删除 ${DATA_DIR} 与 ${BACKUP_ROOT}
   -h, --help             Show this help / 显示本帮助

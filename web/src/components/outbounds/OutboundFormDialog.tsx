@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ import {
 import { useCreateOutbound, useUpdateOutbound } from "@/lib/queries";
 import { outboundFormSchema, type OutboundFormValues } from "@/lib/schemas";
 import { useI18n } from "@/i18n";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 
 interface OutboundFormDialogProps {
   open: boolean;
@@ -80,9 +82,10 @@ export function OutboundFormDialog({
   }, [t, form]);
 
   // 新建时故意留空：协议示例只作为 placeholder，绝不自动填充成真实配置。
-  const [configText, setConfigText] = useState(() =>
-    isEdit && outbound ? formatJsonObject(outbound.config ?? {}) : "",
-  );
+  const initialConfigText = isEdit && outbound
+    ? formatJsonObject(outbound.config ?? {})
+    : "";
+  const [configText, setConfigText] = useState(() => initialConfigText);
 
   const parsed = useMemo(
     () => parseJsonConfig(configText, t),
@@ -133,14 +136,15 @@ export function OutboundFormDialog({
     }
   });
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty || configText !== initialConfigText,
+    pending,
+    onOpenChange,
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
@@ -288,7 +292,7 @@ export function OutboundFormDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -307,6 +311,11 @@ export function OutboundFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

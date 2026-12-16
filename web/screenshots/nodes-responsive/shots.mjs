@@ -82,17 +82,38 @@ async function seed() {
       port: 443,
       region: "HK",
       tags: ["香港", "直连"],
-      config: {},
+      config: {
+        settings: { clients: [], decryption: "none" },
+        streamSettings: {
+          network: "tcp",
+          security: "reality",
+          realitySettings: {
+            show: false,
+            dest: "www.example.com:443",
+            xver: 0,
+            serverNames: ["www.example.com"],
+            privateKey: "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
+            shortIds: ["abcd1234"],
+          },
+        },
+      },
     },
     {
       name: "jp-ws",
-      protocol: "trojan",
+      protocol: "vless",
       transport: "ws",
       security: "none",
       port: 8443,
       region: "JP",
       tags: ["日本", "中转"],
-      config: {},
+      config: {
+        settings: { clients: [], decryption: "none" },
+        streamSettings: {
+          network: "ws",
+          security: "none",
+          wsSettings: { path: "/ws" },
+        },
+      },
     },
     {
       name: "sg-trojan",
@@ -103,6 +124,25 @@ async function seed() {
       region: "SG",
       tags: ["新加坡"],
       config: {},
+    },
+    {
+      // SS 节点带长名称 / 长方法徽标：验证 390 卡片标题与 1440 名称列
+      // 不被 SS 方法徽标挤成几像素，也要看到开关保持正常的小尺寸。
+      name: "hk-shadowsocks-long-name-用于移动端与名称列布局验证",
+      protocol: "shadowsocks",
+      transport: "tcp",
+      security: "none",
+      port: 18443,
+      region: "HK",
+      tags: ["香港", "移动端"],
+      config: {
+        settings: {
+          method: "2022-blake3-chacha20-poly1305",
+          password: Buffer.alloc(32, 7).toString("base64"),
+          network: "tcp",
+        },
+        stream: { network: "tcp", security: "none" },
+      },
     },
   ];
   const existingNodes = await api(cookie, `/api/v1/servers/${hk.id}/nodes`);
@@ -213,11 +253,20 @@ async function capture({ pageName, path, theme, width, expectTable }) {
         lastCellPosition: lastCell ? getComputedStyle(lastCell).position : null,
       },
       moreToggles: moreToggles.map((item) => item.textContent.trim()),
+      switchWidths: [...document.querySelectorAll('[data-slot="switch"]')].map(
+        (item) => Math.round(item.getBoundingClientRect().width),
+      ),
       hasConfigV3: document.body.textContent.includes("配置 v3"),
     };
   });
 
   assert(metrics.pageHeader, `${pageName}/${theme}/${width}: PageHeader 存在`);
+  for (const switchWidth of metrics.switchWidths) {
+    assert(
+      switchWidth > 0 && switchWidth <= 40,
+      `${pageName}/${theme}/${width}: 节点开关不能被拉成长条（实测 ${switchWidth}px）`,
+    );
+  }
   assert(
     metrics.scrollWidth <= width + 1,
     `${pageName}/${theme}/${width}: 页面无横向滚动 (${metrics.scrollWidth} <= ${width + 1})`,
@@ -323,7 +372,8 @@ for (const theme of ["dark", "light"]) {
   await context.close();
 }
 
-// 1024：桌面表格开始横向滚动，滚动提示必须出现在可见区域内（复用 table.tsx）。
+// 1024：节点表不再在卡片内横向滚动（端口 / 流量 / 更新时间在 xl 以下收起），
+// 因此旧的「必须出现滚动提示」断言已过时：改为断言不溢出且提示不出现。
 {
   const context = await browser.newContext({
     viewport: { width: 1024, height: 900 },
@@ -343,20 +393,21 @@ for (const theme of ["dark", "light"]) {
     waitUntil: "networkidle",
   });
   await page.waitForTimeout(300);
-  const hint = await page.evaluate(() => {
+  const geometry = await page.evaluate(() => {
+    const container = document.querySelector('[data-slot="table-container"]');
     const node = document.querySelector('[data-slot="table-scroll-hint"]');
-    if (!node) return null;
-    const rect = node.getBoundingClientRect();
     return {
-      text: node.textContent.trim(),
-      left: rect.left,
-      right: rect.right,
+      clientWidth: container?.clientWidth ?? 0,
+      scrollWidth: container?.scrollWidth ?? 0,
+      hintVisible: Boolean(node && node.getBoundingClientRect().width > 0),
       viewport: window.innerWidth,
-      visible: rect.width > 0 && rect.right <= window.innerWidth + 1,
     };
   });
-  assert(Boolean(hint), "1024: 表格溢出时显示滚动提示");
-  assert(hint.visible, `1024: 滚动提示在可见区域内 (${hint.left}-${hint.right} / ${hint.viewport})`);
+  assert(
+    geometry.scrollWidth <= geometry.clientWidth + 1,
+    `1024: 节点表格不应再横向滚动 (${geometry.scrollWidth} > ${geometry.clientWidth})`,
+  );
+  assert(!geometry.hintVisible, "1024: 不溢出时不应显示滚动提示");
   const file = `${OUT}/nodes-dark-1024.png`;
   await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
   report.shots.push({
@@ -364,7 +415,7 @@ for (const theme of ["dark", "light"]) {
     theme: "dark",
     width: 1024,
     file,
-    scrollHint: hint,
+    table: geometry,
   });
   await context.close();
 }

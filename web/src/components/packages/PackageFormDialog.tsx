@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { RuleTemplateBindingField } from "@/components/rules/RuleTemplateBindingField";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,7 @@ import {
   centsToPriceYuanInput,
   priceYuanToCents,
 } from "@/lib/store";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 interface PackageFormDialogProps {
@@ -178,6 +180,13 @@ export function PackageFormDialog({
     if (form.formState.isSubmitted) void form.trigger();
   }, [translate, form]);
 
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: form.formState.isDirty,
+    pending,
+    onOpenChange,
+  });
+
   const nodeScope = form.watch("node_scope");
   const selectedNodeIds = form.watch("node_ids");
   const nodeScopeError =
@@ -292,13 +301,7 @@ export function PackageFormDialog({
   });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && pending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
         <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
           <DialogTitle>
@@ -698,7 +701,7 @@ export function PackageFormDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => unsavedGuard.handleOpenChange(false)}
             disabled={pending}
           >
             {t("common.cancel")}
@@ -713,6 +716,11 @@ export function PackageFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </Dialog>
   );
 }

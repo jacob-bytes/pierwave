@@ -7,13 +7,17 @@ import {
   combinationSupported,
   generateRealityPrivateKey,
   isCombinationAllowed,
+  isIpLiteral,
+  isValidSni,
   isValidRealityPrivateKey,
   nodeCombo,
+  nodeSni,
   NODE_PROTOCOLS,
   NODE_SECURITIES,
   NODE_TRANSPORTS,
   PROTOCOL_MATRIX,
   realityPrivateKeyIssue,
+  withNodeSni,
   withNodeStream,
 } from "./protocols.ts";
 
@@ -283,4 +287,97 @@ test("switching a legacy trojan+REALITY node away from REALITY keeps its REALITY
     withNodeStream(viaTls, "tcp", "reality").streamSettings.realitySettings,
     realitySettings,
   );
+});
+
+test("SNI validation matches the backend DNS-name rules", () => {
+  for (const good of [
+    "www.example.com",
+    "hop1.example.com",
+    "a-b.example.com",
+    "localhost",
+  ]) {
+    assert.equal(isValidSni(good), true, good);
+  }
+  for (const bad of [
+    "",
+    " example.com",
+    "example.com ",
+    "example..com",
+    "example.com.",
+    "-a.com",
+    "a-.com",
+    "a_b.com",
+    "*.example.com",
+    "1.2.3.4",
+    "2001:db8::1",
+  ]) {
+    assert.equal(isValidSni(bad), false, bad);
+  }
+  assert.equal(isIpLiteral("1.2.3.4"), true);
+  assert.equal(isIpLiteral("[2001:db8::1]"), true);
+  assert.equal(isIpLiteral("hop1.example.com"), false);
+});
+
+test("TLS SNI lives in tlsSettings.serverName and round-trips through the form helper", () => {
+  const skeleton = buildConfigSkeleton("trojan", "tcp", "tls");
+  assert.equal(nodeSni(skeleton, "tls"), "");
+
+  const withSni = withNodeSni(skeleton, "tls", "  edge.example.com ");
+  assert.equal(withSni.streamSettings.tlsSettings.serverName, "edge.example.com");
+  assert.equal(nodeSni(withSni, "tls"), "edge.example.com");
+  // 其它 TLS 参数不受影响。
+  assert.deepEqual(
+    withSni.streamSettings.tlsSettings,
+    { ...skeleton.streamSettings.tlsSettings, serverName: "edge.example.com" },
+  );
+  // 输入对象不能被就地修改（表单会同时保留旧文本做 dirty 判断）。
+  assert.equal(skeleton.streamSettings.tlsSettings.serverName, "");
+});
+
+test("REALITY SNI writes serverNames[0], keeps extra names and feeds subscriptions", () => {
+  const skeleton = buildConfigSkeleton("vless", "tcp", "reality");
+  const current = withNodeSni(skeleton, "reality", "reality.example.com");
+  assert.deepEqual(current.streamSettings.realitySettings.serverNames, [
+    "reality.example.com",
+  ]);
+  assert.equal(nodeSni(current, "reality"), "reality.example.com");
+
+  // 多域名时只改第一项，其余保留；订阅读取的正是 serverNames[0]。
+  const multi = structuredClone(current);
+  multi.streamSettings.realitySettings.serverNames = [
+    "reality.example.com",
+    "backup.example.com",
+  ];
+  const updated = withNodeSni(multi, "reality", "cdn.example.com");
+  assert.deepEqual(updated.streamSettings.realitySettings.serverNames, [
+    "cdn.example.com",
+    "backup.example.com",
+  ]);
+  assert.deepEqual(
+    structuredClone(updated.streamSettings.realitySettings).privateKey,
+    skeleton.streamSettings.realitySettings.privateKey,
+    "Private key / shortIds / dest must be preserved",
+  );
+  assert.deepEqual(updated.streamSettings.realitySettings.shortIds, [""]);
+});
+
+test("legacy stream spelling is supported and unknown security is a no-op", () => {
+  const legacy = {
+    settings: { clients: [] },
+    stream: {
+      network: "tcp",
+      security: "tls",
+      tlsSettings: { serverName: "old.example.com", fingerprint: "chrome" },
+    },
+  };
+  assert.equal(nodeSni(legacy, "tls"), "old.example.com");
+  const next = withNodeSni(legacy, "tls", "new.example.com");
+  assert.equal(next.stream.tlsSettings.serverName, "new.example.com");
+  assert.equal(next.stream.tlsSettings.fingerprint, "chrome");
+  assert.equal(next.streamSettings, undefined);
+  assert.equal(nodeSni(next, "tls"), "new.example.com");
+
+  const plain = { settings: {} };
+  assert.deepEqual(withNodeSni(plain, "none", "x.example.com"), plain);
+  assert.equal(nodeSni(plain, "none"), "");
 });

@@ -162,7 +162,7 @@ export function CertificatesPanel() {
           ) : null}
           <Table
             className={cn(
-              "min-w-[820px]",
+              "min-w-0 xl:min-w-[820px]",
               certificates.isPending && "hidden",
             )}
           >
