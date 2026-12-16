@@ -1,0 +1,270 @@
+# 真实 Xray 验证 / Real Xray verification
+
+验证脚本：`scripts/verify-xray.sh`
+验证辅助程序：`crates/domain/examples/verify_xray_matrix.rs`
+
+## 中文
+
+`scripts/verify-xray.sh` 不再手写服务端 / 客户端配置：它调用真实领域层生成器
+`xray::build_config_checked_with_certs` 生成服务端配置，调用真实订阅渲染器
+（`subscribe::find_exporter("uri")` / `find_exporter("v2ray")`）产出客户端链接，
+再从这些链接解析出真实 Xray 客户端配置，最后启动真实 Xray 做端到端握手。
+
+### 用法
+
+```bash
+# 基础单组合（VLESS + TCP + REALITY，含用户级统计计数器检查）
+./scripts/verify-xray.sh
+make verify-xray                      # 先 cargo build --release -p pierwave-master，再跑上面这条
+
+# 28 种 protocol × transport × security 的矩阵
+HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
+  ALL_PROXY=http://127.0.0.1:7890 ./scripts/verify-xray.sh --matrix
+
+# 指定已有 Xray（可固定版本）
+./scripts/verify-xray.sh --matrix --xray-bin /path/to/xray
+
+# 只校验一份已有配置
+./scripts/verify-xray.sh --test-only /path/to/config.json
+```
+
+`--matrix` 可单独运行，不依赖基础模式。`--xray-bin PATH`、`--test-only PATH` 的旧用法保持不变。
+脚本自动读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`（curl 的默认行为）下载 Xray；
+如本机 PATH 里已有 `xray` 就直接使用它。临时 Xray 二进制、配置、日志都在 `mktemp`
+目录里，退出时清理；所有端口都是 127.0.0.1 上的随机高位端口，进程由 trap 统一 kill。
+
+退出码：`0` = 全部 PASS（允许明确记录的 SKIP）；`1` = 有 FAIL 或基础设施错误；`2` = 参数错误。
+
+环境变量：
+
+| 变量 | 作用 |
+|---|---|
+| `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` | 下载 Xray 时使用（curl 自动读取） |
+| `VERIFY_XRAY_REALITY_DEST` | REALITY 的 `dest`，默认 `www.microsoft.com:443` |
+| `VERIFY_XRAY_REALITY_SNI` | REALITY 的 `serverNames`/SNI，默认取 `dest` 的主机部分 |
+| `VERIFY_XRAY_HELPER_BIN` | 跳过构建，直接用已有的 `verify_xray_matrix` 二进制 |
+| `CARGO`、`CARGO_HOME`、`CARGO_TARGET_DIR` | 构建 example 时使用；仓库内有 `.cargo-home` 且未设置 `CARGO_HOME` 时自动用它 |
+
+前置条件：矩阵和基础模式会执行
+`cargo build --example verify_xray_matrix -p pierwave-domain`，所以需要仓库源码树和 Rust
+工具链（`CARGO_HOME` 按上一段处理）。矩阵还需要 `python3`（本机 HTTP 回显目标）；
+REALITY 探测优先用 `openssl s_client -tls1_3 -alpn h2`，没有 openssl 时退回
+`curl --noproxy '*' --http2`。需要 Xray 26.2.6+：旧版客户端字段已被 Xray 26 移除/改名。
+
+### 每个矩阵组合做什么
+
+1. `verify_xray_matrix combos` 直接按 `xray::combination_supported` 打印当前 28 种组合
+   （vless 11 + vmess 10 + trojan 6 + shadowsocks 1）。
+2. helper 按协议的 settings / 传输层 / 安全层构造节点片段，调用
+   `xray::build_config_checked_with_certs(&ServerPlan)`；warnings 必须为空，并校验
+   inbound 的 protocol/port/network/security 与请求一致、TLS 证书路径已写入、
+   REALITY 的 privateKey/serverNames/shortIds 已写入。
+3. helper 用 `SubNode::from_node` 走真实订阅视图，渲染 `uri` 与 `v2ray` 两种导出器；
+   逐组合校验两边都恰好有一个有效节点、v2ray 的 base64 解码等于 uri，然后**从渲染后的
+   链接文本**解析并构造两份 Xray 客户端配置。矩阵按组合序号交替实跑 `uri` / `v2ray`
+   两种链接（两者都会被 `xray -test`）。
+4. 脚本对 server / client-uri / client-v2ray 三份配置执行 `xray run -test`，然后起真实
+   Xray 服务端、等 inbound 与 API 监听、起真实客户端 socks、等 socks 监听；通过
+   SOCKS 访问本机 `http://127.0.0.1:<target>/echo.txt`，要求 HTTP 200 且响应体逐字节
+   等于预置文本，再 kill 服务端与客户端进入下一组合。
+5. TLS：`xray tls cert --domain=localhost --file=...` 真实生成证书/私钥；REALITY：
+   `xray x25519` 真实生成 keypair，私钥交给生成器，公钥由领域的
+   `reality::public_key_from_private` 反推进订阅链接。
+
+测试专用的透明适配（不改变「生成器 / 订阅」这条真实链路）：
+
+- 生成器默认不写 `listen`；helper 把节点 inbound 的 `listen` 设为 `127.0.0.1`，并把
+  固定的 API 端口 10085 改成每个组合的空闲端口。
+- `--allow-local-target`（仅矩阵使用）移除生成器内置的私网拦截路由规则，并给
+  `direct` freedom 出站加 `finalRules: [{"action":"allow"}]`：Xray 26 的 freedom 出站
+  默认还会再拦一次回环目标。否则无法用本机 HTTP 目标做回显。
+- Xray 26 移除了客户端 TLS 的 `allowInsecure`，改为
+  `pinnedPeerCertSha256`；helper 用 `xray tls hash --cert` 算出生成证书的 SHA-256 并在
+  客户端配置里 pin 它（自签测试证书，只用于验证）。
+- Xray 26 把 REALITY 客户端公钥字段从 `publicKey` 改名为 `password`；客户端配置同时
+  写两者，兼容 26 与旧版。订阅链接本身仍用标准 `pbk` 参数（领域订阅的既有输出）。
+- Shadowsocks 的服务器主密钥与每用户密钥都走领域层真实的 SS2022 派生
+  （`credentials::ss2022_user_key_len`）。
+
+### 本次实测结果（2026-12-16）
+
+- 平台：macOS arm64。
+- 真实 Xray：`Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 darwin/arm64)`
+  （脚本启动时打印 `真实 Xray：$(xray version | head -1)`，矩阵汇总标题也带同一版本）。
+- 命令：带三个代理环境变量执行 `./scripts/verify-xray.sh --matrix`（脚本经代理从
+  GitHub releases 下载对应平台的最新资源 `Xray-macos-arm64-v8a.zip`）；开发中另用
+  `--xray-bin` 指向手动下载的同一 v26.11.9 二进制复跑过一次。
+- 结果：**PASS=28，SKIP=0，FAIL=0**，退出码 0。每个 PASS 都完成了真实 Xray
+  服务端 + 客户端握手、SOCKS 访问本机目标得到 HTTP 200、回显 29 字节，并且该组合的
+  uri 与 v2ray 订阅都成功解析出节点。两种订阅格式各实跑 14 个组合。
+
+| protocol | transport | security | result |
+|---|---|---|---|
+| vless | tcp | none | PASS |
+| vless | tcp | tls | PASS |
+| vless | tcp | reality | PASS |
+| vless | ws | none | PASS |
+| vless | ws | tls | PASS |
+| vless | grpc | none | PASS |
+| vless | grpc | tls | PASS |
+| vless | httpupgrade | none | PASS |
+| vless | httpupgrade | tls | PASS |
+| vless | xhttp | none | PASS |
+| vless | xhttp | tls | PASS |
+| vmess | tcp | none | PASS |
+| vmess | tcp | tls | PASS |
+| vmess | ws | none | PASS |
+| vmess | ws | tls | PASS |
+| vmess | grpc | none | PASS |
+| vmess | grpc | tls | PASS |
+| vmess | httpupgrade | none | PASS |
+| vmess | httpupgrade | tls | PASS |
+| vmess | xhttp | none | PASS |
+| vmess | xhttp | tls | PASS |
+| trojan | tcp | none | PASS |
+| trojan | tcp | tls | PASS |
+| trojan | ws | tls | PASS |
+| trojan | grpc | tls | PASS |
+| trojan | httpupgrade | tls | PASS |
+| trojan | xhttp | tls | PASS |
+| shadowsocks | tcp | none | PASS |
+
+### SKIP 规则 / FAIL 规则
+
+当前环境没有 SKIP。脚本不会把没验证的组合写成 PASS：
+
+- 起矩阵前会用 `openssl s_client -tls1_3 -alpn h2`（或 curl 回退）探测
+  `VERIFY_XRAY_REALITY_DEST`。探测失败时，仅 `security=reality` 的组合记为
+  `SKIP`，原因写明「REALITY 目标 … 无法直连（需要 TLS1.3+HTTP/2 出口），未验证该组合」，
+  其余 27 个组合照常实测。
+- 生成器 warnings 非空、`xray -test` 失败、服务端/客户端未监听、SOCKS 请求失败、
+  非 200 或回显不一致，都记 `FAIL` 并以退出码 1 结束。
+- 矩阵末尾打印完整 28 行结果表（protocol / transport / security / result / detail）
+  和 `PASS=x SKIP=y FAIL=z / 共 N` 汇总。
+
+另外用 `VERIFY_XRAY_REALITY_DEST=127.0.0.1:1 ./scripts/verify-xray.sh --matrix --xray-bin ...`
+复验过 SKIP 路径：结果为 `PASS=27 SKIP=1 FAIL=0`、退出码 0，SKIP 行明确写出目标不可直连。
+
+其它已知边界：本机 HTTP 目标检查依赖测试夹具移除私网拦截（见上）；TLS 是自签测试
+证书并用 pin 校验，不是公网 CA 证书；REALITY 与基础模式的外网 204 检查需要直连出口。
+
+### 回归检查
+
+```bash
+bash -n scripts/verify-xray.sh
+CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --example verify_xray_matrix
+CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib xray::       # 49 passed
+CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib subscribe::  # 81 passed
+CARGO_HOME=$PWD/.cargo-home cargo clippy -p pierwave-domain --example verify_xray_matrix -- -D warnings
+```
+
+`--test-only`（合法配置 exit 0、非法 JSON exit 1）与基础模式（含 StatsService 的
+user 计数器）也已用 Xray 26.11.9 复跑通过。
+
+## English
+
+`scripts/verify-xray.sh` no longer hand-writes server/client configs. It calls the real
+domain generator `xray::build_config_checked_with_certs`, renders real subscriptions with
+`subscribe::find_exporter("uri")` and `find_exporter("v2ray")`, builds real Xray client
+configs from those rendered links, and then starts real Xray for an end-to-end handshake.
+
+### Usage
+
+```bash
+./scripts/verify-xray.sh                         # base single combo (VLESS/TCP/REALITY + stats)
+make verify-xray                                 # builds release master, then runs the base combo
+HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
+  ALL_PROXY=http://127.0.0.1:7890 ./scripts/verify-xray.sh --matrix
+./scripts/verify-xray.sh --matrix --xray-bin /path/to/xray
+./scripts/verify-xray.sh --test-only /path/to/config.json
+```
+
+`--matrix` runs standalone. The old `--test-only` / `--xray-bin` and the base single-combo
+mode are preserved. Xray is downloaded from GitHub with curl, which honours
+`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`; an `xray` already on PATH is used directly. All
+temporary files and processes live in a `mktemp` directory and are cleaned up by a trap;
+every listener is on a random high port bound to 127.0.0.1.
+
+Exit codes: `0` = all PASS (explicit SKIPs allowed); `1` = any FAIL or infrastructure
+error; `2` = bad arguments.
+
+Environment: `VERIFY_XRAY_REALITY_DEST` (default `www.microsoft.com:443`),
+`VERIFY_XRAY_REALITY_SNI`, `VERIFY_XRAY_HELPER_BIN`, `CARGO`, `CARGO_HOME`,
+`CARGO_TARGET_DIR`. The script builds the helper with
+`cargo build --example verify_xray_matrix -p pierwave-domain`; when `CARGO_HOME` is unset
+and the repository has `.cargo-home`, that local cache is used. Requirements: Rust/cargo
+plus the source tree for the helper example, `python3` for the matrix HTTP echo target,
+and Xray 26.2.6+ (26 renamed the REALITY client key field to `password` and removed the
+client `allowInsecure` option). REALITY reachability is probed with
+`openssl s_client -tls1_3 -alpn h2` (falling back to `curl --noproxy '*' --http2`).
+
+### What one matrix case does
+
+1. `verify_xray_matrix combos` prints the 28 combinations directly from
+   `xray::combination_supported` (vless 11 + vmess 10 + trojan 6 + shadowsocks 1).
+2. The helper builds a node fragment and calls the real generator. Generation warnings
+   must be empty; the generated inbound protocol/port/network/security, bound TLS cert
+   paths, and REALITY privateKey/serverNames/shortIds are asserted against the request.
+3. The helper runs `SubNode::from_node`, renders both the `uri` and `v2ray` exporters,
+   asserts each has exactly one valid node and that the base64 `v2ray` payload decodes to
+   the same link as `uri`, then parses the **rendered link text** into two real Xray
+   client configs. The matrix alternates which format is actually exercised; both are
+   validated with `xray -test` for every combination.
+4. The script runs `xray run -test` on server / client-uri / client-v2ray, starts the real
+   server inbound and API listener, starts the real client socks listener, requests the
+   local `http://127.0.0.1:<target>/echo.txt` through SOCKS, requires HTTP 200 and a
+   byte-exact body echo, then kills that case's client and server.
+5. TLS certificates/keys come from `xray tls cert --domain=localhost`; REALITY key pairs
+   come from `xray x25519`, with the public key derived by
+   `reality::public_key_from_private` for the subscription link.
+
+Test-only, explicitly documented fixture adaptations (they do not change the generated
+inbound shape): bind the generated inbound `listen` to 127.0.0.1 and move the fixed API
+port 10085 to a free port; `--allow-local-target` (matrix only) removes the generated
+private-network block route and adds `finalRules: [{"action":"allow"}]` to the `direct`
+freedom outbound because Xray 26's freedom outbound also blocks loopback targets by
+default; TLS client configs pin the generated certificate SHA-256 (`xray tls hash`)
+because Xray 26 removed `allowInsecure`; REALITY client configs write both `password`
+(Xray 26) and `publicKey` (older), both from the subscription's standard `pbk` parameter.
+Shadowsocks server/user keys use the real `credentials::ss2022_user_key_len` derivation.
+
+### Result (2026-12-16)
+
+macOS arm64, real Xray
+`Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 darwin/arm64)`.
+The script prints this via `$(xray version | head -1)` and repeats it in the matrix
+summary header. `./scripts/verify-xray.sh --matrix` downloaded the platform asset
+`Xray-macos-arm64-v8a.zip` through the proxy env vars; a second run used `--xray-bin`
+with the same v26.11.9 binary.
+
+**PASS=28, SKIP=0, FAIL=0, exit code 0.** Every PASS has a real Xray server/client
+handshake, an HTTP 200 over SOCKS to the local target with a 29-byte exact echo, and
+both uri and v2ray subscriptions parsed for that combination (14 cases actually ran
+each format). The full 28-row table is identical to the Chinese section above.
+
+### SKIP / FAIL rules
+
+No combinations were skipped in this environment. The script never reports an
+unverified case as PASS:
+
+- Before the loop, `VERIFY_XRAY_REALITY_DEST` is probed for direct TLS 1.3 + HTTP/2
+  (openssl, with a curl fallback). If the probe fails, only `security=reality`
+  combinations are recorded `SKIP` with the explicit reason that the REALITY target is
+  not directly reachable, and the other 27 still run.
+- Non-empty generator warnings, `xray -test` failures, listener timeouts, SOCKS errors,
+  non-200 HTTP codes, or mismatched echo bodies are `FAIL` and yield exit code 1.
+- The matrix prints all 28 rows (protocol / transport / security / result / detail) plus
+  a `PASS=x SKIP=y FAIL=z / of N` summary.
+
+The SKIP path was also verified with
+`VERIFY_XRAY_REALITY_DEST=127.0.0.1:1 ./scripts/verify-xray.sh --matrix --xray-bin ...`:
+`PASS=27 SKIP=1 FAIL=0`, exit code 0, with the SKIP row naming the unreachable target.
+
+Known boundaries: the local HTTP target needs the documented loopback fixture
+adaptation; TLS uses a self-signed generated test certificate pinned by SHA-256; REALITY
+and the base mode's external 204 check need a direct internet path.
+
+Regression commands are in the Chinese section above (`bash -n`, example tests 3 passed,
+domain xray tests 49 passed, subscribe tests 81 passed, targeted clippy clean; `--test-only`
+valid exit 0 / invalid exit 1 and the base mode with StatsService user counters also
+passed on Xray 26.11.9).
