@@ -106,6 +106,15 @@ impl Enforcer {
         self.mark(server_id, Vec::new(), true);
     }
 
+    /// 测试用：该服务器是否仍有待重试的脏标记。
+    #[cfg(test)]
+    pub(crate) fn has_pending(&self, server_id: &str) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains_key(server_id)
+    }
+
     fn mark(&self, server_id: &str, candidates: Vec<RemovalCandidate>, force: bool) {
         if !self.enabled || (candidates.is_empty() && !force) {
             return;

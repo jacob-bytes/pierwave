@@ -392,9 +392,10 @@ export function withNodeStream(
 
   if (security === "none") {
     delete stream.tlsSettings;
-    delete stream.realitySettings;
+    // 保留 realitySettings：编辑旧节点切换协议 / 安全层时，私钥、域名、目标
+    // 等已有值不能丢；之后选回 REALITY 必须复用原值，而不是生成占位骨架。
   } else if (security === "tls") {
-    delete stream.realitySettings;
+    // 同理会保留 realitySettings，方便从 REALITY → TLS → REALITY 回来时恢复。
     if (!asRecord(stream.tlsSettings)) stream.tlsSettings = { serverName: "" };
   } else {
     delete stream.tlsSettings;

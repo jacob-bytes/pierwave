@@ -521,7 +521,11 @@ export default function NodesPage() {
             ? [
                 {
                   label: t("nodes.issues.label"),
-                  value: <NodeProblemBadges node={node} />,
+                  value: (
+                    <span className="flex flex-wrap justify-end gap-1">
+                      <NodeProblemBadges node={node} />
+                    </span>
+                  ),
                 },
               ]
             : []),
@@ -843,19 +847,18 @@ export default function NodesPage() {
                 items.map((node) => (
                   <TableRow key={node.id}>
                     <TableCell sticky="left" className="max-w-72 px-4">
-                      {/* 40px 基线：名称 / 标签 / 徽标 / 探测按钮同一行；
-                          地区与额外标签收进 title，不再各占一行。 */}
+                      {/* 40px 基线：名称 / 标签 / 探针同一行；问题标记另起一行，
+                          不再和名称抢宽度（长标记曾把 1024 下的名称挤到几像素）。 */}
                       <div className="flex min-w-0 items-center gap-1.5">
                         <div
-                          className="min-w-0 shrink truncate font-medium"
+                          data-slot="node-name"
+                          className="min-w-0 flex-1 truncate font-medium"
                           title={nodeMetaTitle(node)}
                         >
                           {node.name}
                         </div>
                         <SsMethodBadge node={node} />
                         <SpeedLimitBadge kbps={node.bandwidth_kbps} />
-                        <NodeRealityIssueBadge node={node} />
-                        <NodeProblemBadges node={node} />
                         <span className="hidden shrink-0 truncate font-mono type-micro text-muted-foreground md:inline">
                           {node.tag}
                         </span>
@@ -866,6 +869,16 @@ export default function NodesPage() {
                           className="shrink-0"
                         />
                       </div>
+                      {visibleNodeProblems(node).length > 0 ||
+                      realityPrivateKeyIssue(node) ? (
+                        <div
+                          data-slot="node-issue-row"
+                          className="mt-1 flex min-w-0 flex-wrap items-center gap-1"
+                        >
+                          <NodeRealityIssueBadge node={node} />
+                          <NodeProblemBadges node={node} />
+                        </div>
+                      ) : null}
                       {/* 移动端行内空间不足：tag / 地区 / 额外标签与探测结果放到下一行，
                           md 以上收进同一行或 title，保持 40px 行高。 */}
                       <div className="mt-0.5 flex items-center gap-1 font-mono type-micro text-muted-foreground md:hidden">

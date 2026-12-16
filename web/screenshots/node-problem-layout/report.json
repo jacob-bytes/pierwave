@@ -1,0 +1,238 @@
+{
+  "base": "http://127.0.0.1:8798",
+  "generatedAt": "2026-12-16T12:45:52.809Z",
+  "screenshots": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark",
+      "file": "web/screenshots/node-problem-layout/node-problem-1440-dark.png"
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "theme": "dark",
+      "file": "web/screenshots/node-problem-layout/node-problem-1024-dark.png"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "file": "web/screenshots/node-problem-layout/node-problem-390-dark.png"
+    },
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light",
+      "file": "web/screenshots/node-problem-layout/node-problem-1440-light.png"
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "theme": "light",
+      "file": "web/screenshots/node-problem-layout/node-problem-1024-light.png"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "file": "web/screenshots/node-problem-layout/node-problem-390-light.png"
+    }
+  ],
+  "measurements": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark",
+      "viewport": 1440,
+      "scrollWidth": 1440,
+      "names": [
+        {
+          "text": "hk-origin-01",
+          "width": 221,
+          "height": 22,
+          "issueTop": null,
+          "nameBottom": 344,
+          "tagCount": 0
+        },
+        {
+          "text": "香港-旧 SOCKS 节点",
+          "width": 221,
+          "height": 22,
+          "issueTop": 392,
+          "nameBottom": 386,
+          "tagCount": 1
+        },
+        {
+          "text": "东京-旧 TLS 节点",
+          "width": 221,
+          "height": 22,
+          "issueTop": 457,
+          "nameBottom": 451,
+          "tagCount": 1
+        }
+      ],
+      "cardCount": 0,
+      "cardProblems": [],
+      "cardTexts": [],
+      "issueRows": 2,
+      "tableExists": true
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "theme": "dark",
+      "viewport": 1024,
+      "scrollWidth": 1024,
+      "names": [
+        {
+          "text": "hk-origin-01",
+          "width": 134,
+          "height": 22,
+          "issueTop": null,
+          "nameBottom": 380,
+          "tagCount": 0
+        },
+        {
+          "text": "香港-旧 SOCKS 节点",
+          "width": 134,
+          "height": 22,
+          "issueTop": 428,
+          "nameBottom": 421,
+          "tagCount": 1
+        },
+        {
+          "text": "东京-旧 TLS 节点",
+          "width": 134,
+          "height": 22,
+          "issueTop": 493,
+          "nameBottom": 486,
+          "tagCount": 1
+        }
+      ],
+      "cardCount": 0,
+      "cardProblems": [],
+      "cardTexts": [],
+      "issueRows": 2,
+      "tableExists": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "viewport": 390,
+      "scrollWidth": 390,
+      "names": [],
+      "cardCount": 3,
+      "cardProblems": [
+        0,
+        1,
+        1
+      ],
+      "cardTexts": [
+        "hk-origin-01vless-5155a610 · HK · 香港 · 直连启用协议VLESS · TCP · NONE更多",
+        "香港-旧 SOCKS 节点vless-650b2f7f · HK · legacy-socks启用节点问题不支持该组合，已跳过协议SOCKS · TCP · NONE更多",
+        "东京-旧 TLS 节点vless-2e8b2133 · JP · legacy-tls启用节点问题TLS 缺少证书，已跳过协议TROJAN · WS · TLS更多"
+      ],
+      "issueRows": 0,
+      "tableExists": false
+    },
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light",
+      "viewport": 1440,
+      "scrollWidth": 1440,
+      "names": [
+        {
+          "text": "hk-origin-01",
+          "width": 221,
+          "height": 22,
+          "issueTop": null,
+          "nameBottom": 344,
+          "tagCount": 0
+        },
+        {
+          "text": "香港-旧 SOCKS 节点",
+          "width": 221,
+          "height": 22,
+          "issueTop": 392,
+          "nameBottom": 386,
+          "tagCount": 1
+        },
+        {
+          "text": "东京-旧 TLS 节点",
+          "width": 221,
+          "height": 22,
+          "issueTop": 457,
+          "nameBottom": 451,
+          "tagCount": 1
+        }
+      ],
+      "cardCount": 0,
+      "cardProblems": [],
+      "cardTexts": [],
+      "issueRows": 2,
+      "tableExists": true
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "theme": "light",
+      "viewport": 1024,
+      "scrollWidth": 1024,
+      "names": [
+        {
+          "text": "hk-origin-01",
+          "width": 134,
+          "height": 22,
+          "issueTop": null,
+          "nameBottom": 380,
+          "tagCount": 0
+        },
+        {
+          "text": "香港-旧 SOCKS 节点",
+          "width": 134,
+          "height": 22,
+          "issueTop": 428,
+          "nameBottom": 421,
+          "tagCount": 1
+        },
+        {
+          "text": "东京-旧 TLS 节点",
+          "width": 134,
+          "height": 22,
+          "issueTop": 493,
+          "nameBottom": 486,
+          "tagCount": 1
+        }
+      ],
+      "cardCount": 0,
+      "cardProblems": [],
+      "cardTexts": [],
+      "issueRows": 2,
+      "tableExists": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "viewport": 390,
+      "scrollWidth": 390,
+      "names": [],
+      "cardCount": 3,
+      "cardProblems": [
+        0,
+        1,
+        1
+      ],
+      "cardTexts": [
+        "hk-origin-01vless-5155a610 · HK · 香港 · 直连启用协议VLESS · TCP · NONE更多",
+        "香港-旧 SOCKS 节点vless-650b2f7f · HK · legacy-socks启用节点问题不支持该组合，已跳过协议SOCKS · TCP · NONE更多",
+        "东京-旧 TLS 节点vless-2e8b2133 · JP · legacy-tls启用节点问题TLS 缺少证书，已跳过协议TROJAN · WS · TLS更多"
+      ],
+      "issueRows": 0,
+      "tableExists": false
+    }
+  ]
+}

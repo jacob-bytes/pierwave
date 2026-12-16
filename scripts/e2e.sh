@@ -93,7 +93,7 @@ SH
 chmod 755 "$WORK/fake-stats.sh"
 
 V=$(curl -sf -b "$WORK/cookie" -X POST "$BASE/api/v1/servers/$SERVER_ID/apply" | jget '["config_version"]')
-[ "$V" = "1" ] || { echo "FAIL: apply 后版本应为 1，实际 $V"; exit 1; }
+[ "$V" = "3" ] || { echo "FAIL: 两次建节点已各自应用，再 apply 后版本应为 3，实际 $V"; exit 1; }
 echo "ok apply v1（Agent 离线，广播丢弃）"
 
 cat > "$WORK/agent.toml" <<TOML

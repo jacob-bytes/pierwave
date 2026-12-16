@@ -146,11 +146,18 @@ sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # also deletes the data directory
 ```
 
-`upgrade` backs up the database consistently to `/opt/pierwave/backups/upgrade-<timestamp>/` before
-starting the new version and keeps the latest 5 backups (`PIERWAVE_UPGRADE_BACKUP_KEEP`). If the new
-version fails its health check, the installer stops the service, restores the binary, frontend,
-Agent distribution, unit and the pre-upgrade database (including WAL/SHM), and verifies the previous
-version is healthy. A failed pre-upgrade backup aborts the upgrade without changing the installation.
+`upgrade` snapshots the database consistently in `/opt/pierwave/backups/upgrade-<timestamp>/` before
+starting the new version. Successful upgrades keep the latest 5 snapshots
+(`PIERWAVE_UPGRADE_BACKUP_KEEP`; non-numeric, zero or negative values warn and fall back to 5). If
+the new version fails, the installer stops the service, saves the post-migration database as
+`<snapshot>/migrated.db`, restores the binary, frontend, Agent distribution, unit and the
+pre-upgrade database (including WAL/SHM), and verifies the previous version is healthy. The
+rollback output prints the migrated database path and warns that writes made after the snapshot are
+lost. A failed snapshot aborts the upgrade without changing the installation. Re-running `install`
+on an existing installation also snapshots the database and existing config under
+`/opt/pierwave/backups/install-<timestamp>/` and rolls back on failure; `install-*` snapshots are
+not auto-pruned (delete them manually or with `uninstall --purge`), and fresh installs create no
+snapshot.
 
 Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); `geoip.dat` / `geosite.dat` are not required. `sudo scripts/install.sh install --with-xray` installs the official binary on the master host (verified against the published `.dgst` SHA2-256) without creating an xray service. If the Agent distribution could not be downloaded during master install, the installer warns that panel enrollment will return 502 until you fix it; see [docs/DEPLOY.md](docs/DEPLOY.md) for mirrors and `PIERWAVE_AGENT_VERSION`.
 
@@ -159,12 +166,13 @@ Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); 
 Create a server in the panel, copy the one-time command and run it on the target host:
 
 ```bash
-(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://<master>/api/agent/install.sh?token=<token> -o "$TMP" && sudo bash "$TMP")
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "https://<master>/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")
 ```
 
 The command downloads the script into a `mktemp` file (0600) and removes it on exit, Ctrl-C or a
 dropped connection (HUP). A failed download exits non-zero and never runs an empty script, and the
-token never sits at a predictable path.
+token never sits at a predictable path. The URL is double-quoted so the same command pastes cleanly
+into both bash and zsh (zsh does not expand the `?` inside quotes).
 
 The installer picks the architecture, downloads the agent, writes `/etc/pierwave-agent/config.toml` (0600),
 installs a systemd unit and starts it. The generated script also accepts `install` / `upgrade` / `uninstall`;

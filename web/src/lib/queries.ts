@@ -2170,8 +2170,8 @@ export function useUpdateNode(serverId: string) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.certificates,
       });
-      // 启停会立刻下发新版本；版本徽标、apply 失败提示与服务器节点统计
-      // 都在 servers 缓存里，必须一起失效。
+      // 所有节点编辑（含启停）都会立刻下发新版本；版本徽标、apply 失败提示
+      // 与服务器节点统计都在 servers 缓存里，必须一起失效。
       void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
   });

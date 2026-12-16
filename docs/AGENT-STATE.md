@@ -137,17 +137,20 @@ apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗
 | `xray_watchdog_enabled` | `true` | 是否允许看门狗自动拉起 xray；`false` = 显式关闭 / allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
 
-看门狗**只在首次成功应用配置后才启用**：进程启动时内部开关为 false，刚纳管、
-节点还没建、或 apply 失败回滚时都不会去重启 xray；第一次 apply 成功后置 true，
-之后才按周期接管。连续不健康 / 重启失败按 `5s → 30s → 5min` 退避，任何一次
-健康检查通过后重置回正常周期。
+启动时如果本地已应用缓存有效，或 Agent 管理路径 `xray_config_path` 上已有非空
+配置，就**直接启用**看门狗：Agent 进程重启（尤其主控不可达）后 xray 被杀，下一个
+周期会按磁盘上的受管配置重启，不必等首份期望态。全新 Agent（没有缓存、没有
+受管配置，或配置为空）时内部开关保持 false，刚纳管、节点还没建、或 apply 失败
+回滚时都不会去重启 xray；第一次 apply 成功后置 true。连续不健康 / 重启失败按
+`5s → 30s → 5min` 退避，任何一次健康检查通过后重置回正常周期。
 
 检查沿用 `stats_query_command`（为空时退回 `systemctl is-active xray`）。不健康时
 直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
 不写配置、不改指纹，也不回滚——磁盘上的配置已经是上次成功应用的版本。看门狗与
 `apply_state` 共用一把异步锁，不会同时 restart；主控撤销服务器时先关闭看门狗并
-等锁，再停 xray，因此撤销后不会被看门狗重新拉起。测试可把间隔调到几十毫秒并注入
-假的健康 / 重启脚本。
+等锁，再停 xray、删除受管配置并清空缓存，因此撤销后不会被看门狗重新拉起；
+即便随后进程重启，启动判定也因无缓存/无配置而为 false。测试可把间隔调到几十
+毫秒并注入假的健康 / 重启脚本。
 
 **有意停机**：看门狗只看 xray 是否健康，不区分「崩溃」和运维手动
 `systemctl stop xray`。需要维护窗口时显式设置 `xray_watchdog_enabled = false`
@@ -165,12 +168,15 @@ independent watchdog, checking xray every 15 seconds by default:
 | `xray_watchdog_enabled` | `true` | Allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | Check interval in ms; `0` disables |
 
-The watchdog is **enabled only after the first successful config apply**: the
-in-process switch starts false, so a freshly managed server with no nodes yet, or
-an apply that failed and rolled back, never triggers a restart; the first
-successful apply flips it to true and periodic supervision takes over from there.
-Consecutive unhealthy checks / failed restarts back off `5s → 30s → 5min`; any
-healthy probe resets the normal interval.
+At startup the watchdog is **enabled immediately** when a valid applied cache
+exists or a non-empty config exists at the Agent-managed `xray_config_path`: after
+an Agent process restart (especially while the master is unreachable) a killed
+xray is restarted on the next cycle from the managed config on disk, without
+waiting for desired state. A fresh Agent (no cache, no managed config, or an empty
+file) keeps the in-process switch false, so a freshly managed server with no nodes
+yet, or an apply that failed and rolled back, never triggers a restart; the first
+successful apply flips it to true. Consecutive unhealthy checks / failed restarts
+back off `5s → 30s → 5min`; any healthy probe resets the normal interval.
 
 The check reuses `stats_query_command` (falling back to
 `systemctl is-active xray` when empty). When unhealthy it runs the existing
@@ -178,9 +184,10 @@ The check reuses `stats_query_command` (falling back to
 write config, change the fingerprint or roll back: the file on disk is already the
 last successfully applied one. The watchdog and `apply_state` share one async lock
 so they never restart concurrently; on master revocation the agent disables the
-watchdog and waits for the lock before stopping xray, so the service is not brought
-back after revocation. Tests can shorten the interval and inject fake health /
-restart scripts.
+watchdog, waits for the lock, stops xray, removes managed config and clears caches,
+so the service is not brought back after revocation and the startup decision stays
+false even if the process restarts later. Tests can shorten the interval and inject
+fake health / restart scripts.
 
 **Intentional downtime**: the watchdog only asks whether xray is healthy and cannot
 distinguish a crash from an operator running `systemctl stop xray`. Set
@@ -386,20 +393,24 @@ not a dispatch gate.
 `TrafficAck { boot_id, seq }`；Agent 收到匹配的确认才推进采样基线。
 
 - 注册 Ack 的 `protocol_version >= 35` 才启用确认模式；
-- 收到待应用的期望态、可能重启 xray 之前：先采样冻结 pending，并**立即**
-  `ws.send` + flush，然后才执行 apply/restart；不能等下一个 60s 采样周期，
-  否则连续两次应用或升级退出前这段增量会丢；
+- 收到待应用的期望态、可能重启 xray 之前：调用 `freeze` 冻结当前累计计数。
+  没有 pending 时直接暂存并**立即** `ws.send` + flush，然后才执行 apply/restart；
+  已有 pending 等 ack 时不覆盖它，而是把快照排进内存 frozen 队列，等 pending
+  ack 后按顺序生成后续 `seq`——此前即使 xray 重启、计数归零，这段增量也不会丢；
 - 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`，也不重复发送；
+  冻结队列中的快照在前一份被确认前不占用新 `seq`；
 - 发送后保留 pending；未确认期间不重新采样，新快照不能混进同一个 `seq`；
 - 只有 `boot_id` 与本地一致、`seq` 与 pending 一致的 `TrafficAck` 才 ack；
-  错误或过期的 `seq` 直接忽略，pending 保持不变；
+  错误或过期的 `seq` 直接忽略，pending 保持不变；匹配 ack 后若冻结队列非空，
+  立即生成并发送下一份报告，不等下一个 60s 采样周期；
 - 主控落库失败/事务回滚不会发 ack。断线或确认写失败时 Agent 保留 pending，
   重连后重发同一个 `seq`；主控按 `(server_id, boot_id, seq)` 幂等去重；
 - 主控协议 < 35（旧主控）没有确认消息：保持旧行为，`ws.send` 成功即 ack，
   并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
 - 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
-- Agent 自升级退出当前进程前：先补发 pending，再在上限 2 秒内等待匹配的
-  `TrafficAck`；等不到仍会随进程退出丢失（见「仍存风险」）。
+- Agent 自升级退出当前进程前：先 `freeze` 当前计数，再补发 pending 并排空
+  冻结队列，在上限 2 秒内等待匹配的 `TrafficAck`；等不到、冻结队列来不及发完，
+  或升级在断线/重连退避期间完成而直接退场时，仍会随进程退出丢失（见「仍存风险」）。
 - 新进程的第一次成功采样仍只建立基线、不报历史累计值。
 - 主控的 `traffic_reports` 回执只保留 24 小时；正常重连 / ack 丢失后的重发
   在窗口内仍被去重，超过窗口才重放已提交的同一个 `seq` 时回执已被清理，可能
@@ -414,17 +425,23 @@ after the transaction commits, and only a matching ack advances the baseline.
 
 - Acknowledgement mode is enabled only when the registration `Ack` reports
   `protocol_version >= 35`.
-- Before applying a desired state that may restart xray, the Agent samples and
-  freezes the pending report and **immediately** sends it (`ws.send` + flush)
-  before running apply/restart. It never waits for the next 60s sampling tick,
-  which would lose the delta across consecutive applies or an upgrade exit.
+- Before applying a desired state that may restart xray, the Agent calls `freeze`
+  to snapshot the current counters. With no pending report the snapshot is staged
+  and **immediately** sent (`ws.send` + flush) before apply/restart; with a pending
+  report awaiting ack it is appended to the in-memory frozen queue instead of
+  overwriting pending, and after the pending ack the frozen snapshots become later
+  `seq` reports in order, so even an xray restart that resets counters does not
+  lose that delta.
 - While `awaiting_ack` is set, pending is neither overwritten nor resampled, and
-  the same `seq` is not sent again.
+  the same `seq` is not sent again. Frozen snapshots take no new `seq` until the
+  previous report is acknowledged.
 - A sent report stays pending; no new sample is taken while it is unacknowledged,
   so a newer snapshot can never be merged into the same `seq`.
 - Only an ack whose `boot_id` matches the local one and whose `seq` matches the
   pending report advances the baseline. A wrong or stale `seq` is ignored and
-  leaves pending untouched.
+  leaves pending untouched. After a matching ack, a non-empty frozen queue is
+  immediately turned into the next report and sent without waiting for the next
+  60s sampling tick.
 - A failed write or rolled-back transaction produces no ack. If the connection
   or the ack write fails, the Agent keeps the pending report and resends the
   same `seq` after reconnecting; the master deduplicates by
@@ -434,9 +451,11 @@ after the transaction commits, and only a matching ack advances the baseline.
   never clear and sampling would stall.
 - A missing ack never advances or drops pending; the Agent waits or resends on
   the existing reconnect path.
-- Before self-upgrade exits the current process it resends pending and waits up to
-  2 seconds for the matching `TrafficAck`; if none arrives, the report still dies
-  with the process (see residual risks).
+- Before self-upgrade exits the current process it calls `freeze`, resends pending,
+  drains the frozen queue and waits up to 2 seconds in total for the matching
+  `TrafficAck`; if none arrives, the queue does not drain, or the upgrade completes
+  while disconnected / in reconnect backoff and the loop exits directly, the
+  remaining reports still die with the process (see residual risks).
 - The first successful sample of a new process still only establishes the
   baseline and never re-reports historical counters.
 - The master keeps `traffic_reports` receipts for only 24 hours. Resends after a
@@ -468,11 +487,14 @@ after the transaction commits, and only a matching ack advances the baseline.
   并发下载；退避窗口内的期望态重放不发起下载、不打日志（仅 debug）。状态只在
   进程内保存，重连保留；进程重启后由主控重发的期望态恢复计划。
 - `ApplyResult` 只反映配置收敛结果，不再回传升级错误；升级失败只进日志并在后台
-  按退避重试。升级成功时后台任务通知主循环，主循环按原有流程补发 pending 流量
-  （协议 35+ 等确认，最多 2 秒）、清理自己的 qdisc 后退出，由 systemd 拉起新
-  版本重新收敛。
+  按退避重试。升级成功时后台任务通知主循环，主循环先 `freeze` 当前流量、补发
+  pending 并排空冻结队列（协议 35+ 等确认，总上限 2 秒）、清理自己的 qdisc 后
+  退出，由 systemd 拉起新版本重新收敛。
 - 撤销 / 停服 / 退出会让调度器停止：不再开始新尝试，正在等待网络下载的尝试会被
-  取消（此时尚未落盘）；后台任务不阻止进程退出，主循环也不 join 它。
+  取消（此时尚未落盘）；校验通过后的同步落盘、注册看门狗、替换与重启前还会
+  检查共享 `stop` 标志，命中就清理暂存、取消看门狗，必要时还原旧二进制并退出，
+  避免停服后的升级继续覆盖二进制。`run_restart` 命令本身执行期间仍不可打断。
+  后台任务不阻止进程退出，主循环也不 join 它。
 - 没有 `agent_upgrade` 计划时行为与之前一致。
 
 自升级只替换二进制，新版本启动时会做一次幂等的安装模板迁移：
@@ -515,13 +537,18 @@ loop no longer awaits an attempt:
   restart the master's desired-state replay restores the plan.
 - `ApplyResult` only reports the config convergence result and no longer carries
   upgrade errors; a failed upgrade is logged and retried in the background. On
-  success the worker notifies the main loop, which resends pending traffic (waiting
-  up to 2 seconds for the protocol-35 ack), clears its own qdisc and exits exactly
-  as before so systemd starts the new binary.
+  success the worker notifies the main loop, which calls `freeze`, resends pending
+  and drains the frozen queue (waiting up to 2 seconds in total for the
+  protocol-35 ack), clears its own qdisc and exits exactly as before so systemd
+  starts the new binary.
 - Revocation / shutdown / exit stops the scheduler: no new attempt starts and an
   in-flight attempt waiting on the network download is cancelled (nothing has been
-  written to disk at that point). The background task never blocks process exit and
-  the main loop does not join it.
+  written to disk at that point). After verification, the synchronous stage / backup
+  / watchdog-registration / replace / pre-restart checkpoints also read the shared
+  `stop` flag and clean up staging, cancel the watchdog, and if needed restore the
+  old binary before returning; a blocking `run_restart` command itself is still not
+  interruptible. The background task never blocks process exit and the main loop
+  does not join it.
 - Without an `agent_upgrade` plan the behavior is unchanged.
 
 Since a self-upgrade replaces only the binary, a new version performs one idempotent
@@ -548,7 +575,9 @@ whenever the master installer template changes.
 
 - `state`：指纹稳定性/敏感性、缓存往返、磁盘漂移检测、损坏缓存回退、0600/0700。
 - `traffic`：pending/ack、协议 35 确认前不推进/确认后推进、错误 seq 忽略、
-  旧主控发送成功即 ack、重连重发同一个 `seq`、失败查询不覆盖基线、首轮只建基线。
+  旧主控发送成功即 ack、重连重发同一个 `seq`、失败查询不覆盖基线、首轮只建基线；
+  等 ack 时 `freeze` 只入冻结队列不覆盖 pending、ack 后按顺序生成后续 seq、
+  重复快照去重、采样失败不丢冻结队列、无 pending 时 freeze 直接暂存待发。
 - `tunnel::tests`：v2 同秒不同 nonce 两条连接都成功、同 nonce 重放被拒、
   v1 旧客户端仍可握手、v2 客户端对 v1 服务端回退一次、v1 跨秒重试与重试上限。
 - `tunnel::handshake`：v1/v2 proof 向量、同秒 nonce 唯一性、v2 缺 nonce
@@ -564,10 +593,12 @@ whenever the master installer template changes.
   重复；撤销 / 停服会取消正在阻塞的下载且不再开始新尝试；
   接收期望态时冻结的流量立即发送且**先于** apply/restart、等待 ack 时不覆盖
   pending、发送失败保留 pending 并复用同一 seq、连续两次应用不丢增量；
-  首次成功 apply 前看门狗不重启、启用后自愈、退避 5s/30s/5min 并在健康后重置、
-  撤销停用后不再拉起。
+  启动时有有效缓存或受管配置即启用看门狗（xray 被杀会被拉起）、全新 Agent
+  无配置不启用、首次成功 apply 前看门狗不重启、启用后自愈、退避 5s/30s/5min
+  并在健康后重置、真实撤销停用后不再拉起。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
-  之后 5 分钟退避、成功或目标变化后的行为。
+  之后 5 分钟退避、成功或目标变化后的行为；下载期间置位 stop 后，校验通过也
+  会在落盘前检查点退出，不写 pending / 暂存 / 备份。
 - `install_migrate`：旧默认 unit 刷新 / 当前模板保持 / 手改 unit 保留；config
   只补缺失字段、保留已有值与注释、表前插入、非法 TOML 拒绝、重复迁移幂等。
 
@@ -576,7 +607,10 @@ whenever the master installer template changes.
 - `traffic`: pending/ack, no advance before the protocol-35 ack and advance
   after it, wrong `seq` ignored, old master advances on send, reconnect replays
   the same `seq`, failed queries never move the baseline, first sample only
-  establishes the baseline.
+  establishes the baseline; freezing while awaiting ack queues snapshots without
+  overwriting pending, later `seq` reports are produced in order after the ack,
+  duplicate snapshots are skipped, a failed sample keeps the frozen queue, and
+  freezing with no pending stages a report for immediate send.
 - `tunnel::tests`: two same-second v2 connections with distinct nonces both
   succeed, the same nonce is rejected as replay, v1 clients still handshake, a v2
   client falls back once to a v1 server, and the v1 cross-second retry and retry
@@ -601,10 +635,14 @@ whenever the master installer template changes.
   delivery is sent immediately and **before** apply/restart, awaiting_ack never overwrites
   pending, a failed send keeps pending with the same seq, and two consecutive
   applies lose no delta; the watchdog does not restart before the first successful
-  apply, self-heals once enabled, backs off 5s/30s/5min and resets after a healthy
-  probe, and stays off after revocation.
+  apply, is enabled at startup when a valid cache or managed config exists (a
+  killed xray is brought back), stays off for a fresh Agent with no config,
+  self-heals once enabled, backs off 5s/30s/5min and resets after a healthy probe,
+  and stays off after a real revocation.
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
-  first-30s / then-5min backoff and success/target-change behavior.
+  first-30s / then-5min backoff and success/target-change behavior; a stop set
+  during download is still observed at the pre-write checkpoint after verification,
+  leaving binary, pending marker, staging and backup untouched.
 - `install_migrate`: legacy default unit refresh, current template kept, customized
   unit preserved; config only adds missing fields, keeps existing values and
   comments, inserts before tables, rejects invalid TOML, and migration is idempotent.
@@ -621,17 +659,22 @@ whenever the master installer template changes.
   也为空，只能用 `systemctl is-active xray` 做进程级确认，无法证明新配置已被加载。
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
   的本机用户仍可看到这些参数。
-- 流量 pending 报告只在内存里：Agent 进程重启后按「首次采样只建基线」处理，
-  上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。自升级退出前会
-  先补发 pending 并在上限 2 秒内等 ack，等不到仍会丢；连接断开/重连（同进程）
-  则保留 pending 并用同一个 `seq` 重发。若主控已提交但 ack 在等待窗口之后才到，
-  仍按 24 小时回执窗口去重。
-- 后台升级任务只在网络下载的 await 点响应停止：撤销 / 停服若恰好发生在校验
-  通过后的同步落盘 → 看门狗注册 → 替换 → 重启阶段，这次已越过下载阶段的尝试
-  仍会走完；窗口很短，但本轮未消除。主循环此后不会再调度新尝试。
-- 缓存完好但 xray 在 Agent 停机期间已经崩溃时，启动阶段仍不会主动重启它
-  （避免误判打断健康连接）；但连上主控收到第一份期望态后，跳过 restart 前的
-  健康检查会发现它并走重启 + 回滚逻辑。主控一直不可达时仍要等人工重启。
+- 流量 pending 与冻结队列都只在内存里：Agent 进程重启后按「首次采样只建基线」
+  处理，上次确认之后、重启之前的增量不会补报（与既有计费口径一致）。应用与
+  升级退出前会尽量 `freeze`（等 ack 时排进 frozen 队列，不覆盖 pending），
+  自升级退出前会在上限 2 秒内依次发送 pending / 冻结队列并等 ack。剩余窗口：
+  主控 2 秒内不确认、冻结队列来不及发完，或升级在断线 / 重连退避期间完成而
+  直接退场（没有连接可发）时，最多丢一个采样周期（默认 60s）加上队列里尚未
+  确认的字节；连接断开/重连（同进程）则保留 pending 并用同一个 `seq` 重发。
+  若主控已提交但 ack 在等待窗口之后才到，仍按 24 小时回执窗口去重。
+- 后台升级任务在网络下载 await 点被取消之外，校验通过后的同步阶段现在会在
+  落盘前、暂存后、备份后/替换前、看门狗注册后、rename 后/重启前检查共享 `stop`
+  标志（命中则清理暂存、取消看门狗、必要时还原旧二进制）。剩余窗口是
+  `run_restart` 命令本身阻塞执行期间（无法打断）以及检查点与紧邻同步操作
+  之间的极短竞态；主循环此后不会再调度新尝试。
+- 启动看门狗按 `xray_config_path` 上的非空文件判断「已有受管配置」：该路径若
+  被运维放入一个不属于 Agent 的非空文件也会被视为可恢复配置。全新主机没有
+  该文件也没有有效缓存时仍保持关闭，不会在首次 apply 前拉起无关 xray。
 - tc 安全阀在断线 30 秒后仍会删除限速规则（原有设计），离线恢复只保证转发 /
   隧道 / DNAT 端口不断。
 
@@ -648,23 +691,31 @@ whenever the master installer template changes.
   process via `systemctl is-active xray`, which cannot prove the new config loaded.
 - `desired-state.json` stores tunnel `hop_secret` values and forward targets at 0600;
   local users able to read that file can still see them.
-- Pending traffic reports live in memory only: after an Agent process restart the
-  first sample just establishes the baseline, so deltas collected but not yet
-  acknowledged before the restart are not re-reported (same billing semantics as
-  before). Before a self-upgrade exit the Agent resends pending and waits up to
-  2 seconds for an ack; a slower ack is still lost. A disconnect/reconnect in the
-  same process keeps pending and resends the same `seq`. If the master committed
-  but the ack arrives after the wait window, the 24-hour receipt window still
-  deduplicates it.
-- The background upgrade task only observes `stop` at the network await points: if a
-  revocation / shutdown happens to land in the synchronous verify → stage → watchdog
-  → replace → restart phase after the last download, that attempt still completes.
-  The window is short but not eliminated by this change; the main loop schedules no
-  further attempts afterwards.
-- If the cache is intact but xray crashed while the Agent was down, startup still
-  does not proactively restart it (to avoid interrupting healthy connections on a
-  false positive). Once the master connection delivers the first desired state, the
-  pre-skip health check detects it and takes the restart + rollback path. If the
-  master stays unreachable, an operator restart is still required.
+- Pending traffic reports and the frozen queue live in memory only: after an Agent
+  process restart the first sample just establishes the baseline, so deltas
+  collected but not acknowledged before the restart are not re-reported (same
+  billing semantics as before). Before apply and before a self-upgrade exit the
+  Agent calls `freeze`; while a pending report awaits ack the new snapshot goes to
+  the frozen queue without overwriting pending. Before self-upgrade exits it sends
+  pending and drains the frozen queue while waiting up to 2 seconds in total for
+  acks. Residual window: if the master does not ack within 2 seconds, the queue
+  does not drain, or the upgrade completes while disconnected / in reconnect
+  backoff and the loop exits directly with no connection to send on, at most one
+  sampling interval (default 60s) plus the still-unacknowledged queued bytes can be
+  lost. A disconnect/reconnect in the same process keeps pending and resends the
+  same `seq`. If the master committed but the ack arrives after the wait window,
+  the 24-hour receipt window still deduplicates it.
+- Besides cancellation at network download await points, the post-verification
+  synchronous phase now checks the shared `stop` flag before writing to disk,
+  after staging, after backup / before replace, after watchdog registration, and
+  after rename / before restart. On stop it cleans staging, cancels the watchdog
+  and, when needed, restores the old binary. The remaining window is the blocking
+  `run_restart` command itself and the tiny race between a checkpoint and its
+  immediately following synchronous operation; the main loop schedules no further
+  attempts afterwards.
+- Startup treats any non-empty file at `xray_config_path` as the managed config:
+  an unrelated operator file placed at that exact path would also enable the
+  watchdog. A fresh host with no such file and no valid cache keeps it disabled,
+  so no unrelated xray is started before the first apply.
 - The tc safety valve still removes limits 30s after contact is lost (pre-existing
   design); offline restore only guarantees forwards / tunnels / DNAT stay up.

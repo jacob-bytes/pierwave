@@ -286,7 +286,7 @@ export function NodeFormDialog({
       : skeleton;
   }
 
-  /** 安全层离开 TLS 时清空证书绑定；TLS 与非 TLS 之间切换都要提示重新应用。 */
+  /** 安全层离开 TLS 时清空证书绑定；TLS 与非 TLS 之间切换给保存即生效的提示。 */
   function noteSecurityChange(previous: string, next: string) {
     if (next === "tls") {
       setSecurityChangeNotice(false);
@@ -300,7 +300,9 @@ export function NodeFormDialog({
    * 三件套改动后同步右侧 JSON。
    *
    * 新建态沿用「用户没手改过才自动生成骨架」；编辑态必须把新传输 / 安全层
-   * 写回片段（保留证书、路径等），否则保存后面板说支持、Agent 仍拿旧组合。
+   * 写回片段（保留证书、REALITY 私钥/域名/目标、路径等），否则保存后面板
+   * 说支持、Agent 仍拿旧组合。切换协议不会丢掉停用的 REALITY 设置，选回
+   * REALITY 时复用原值而不是重新生成占位骨架。
    */
   function updateConfigForCombo(
     nextProtocol: string,

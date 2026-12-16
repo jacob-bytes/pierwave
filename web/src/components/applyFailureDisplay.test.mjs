@@ -52,8 +52,12 @@ test("invalid REALITY private keys are visible on node rows and mobile cards", (
   assert.match(NODES, /data-slot="node-reality-issue"/);
   assert.match(NODES, /nodes\.issues\.realityPrivateKeyInvalid/);
   assert.match(NODES, /nodes\.issues\.realityPrivateKeyMissing/);
-  // 桌面行内（名称行）与窄屏卡片字段都渲染徽标。
+  // 桌面行把问题徽标放在名称下方的独立可换行区域，避免挤占名称宽度。
   assert.match(
+    NODES,
+    /data-slot="node-issue-row"[\s\S]{0,400}<NodeRealityIssueBadge node=\{node\} \/>/,
+  );
+  assert.doesNotMatch(
     NODES,
     /<SpeedLimitBadge kbps=\{node\.bandwidth_kbps\} \/>\s*<NodeRealityIssueBadge node=\{node\} \/>/,
   );

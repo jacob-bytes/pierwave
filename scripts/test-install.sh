@@ -421,7 +421,7 @@ PY
 # 模拟新版本启动时的迁移：只在装了 newest-binary 时改写数据库，并把
 # health fixture 切成 unhealthy；回滚到旧二进制后自动恢复成 ok。
 make_migration_hook() {
-  local hook="$1" prefix="$2" statefile="$3" fail_new_restart="${4:-0}"
+  local hook="$1" prefix="$2" statefile="$3" fail_new_restart="${4:-0}" mutate_env="${5:-}"
   local fail_line=""
   if [ "${fail_new_restart}" = "1" ]; then
     fail_line="  exit 1"
@@ -444,6 +444,9 @@ conn.execute("INSERT INTO users(name) VALUES ('new-version-data')")
 conn.commit()
 conn.close()
 PY
+  fi
+  if [ -n "${mutate_env}" ]; then
+    printf 'PIERWAVE_ADMIN_PASSWORD=changed-by-new-version\n' > "${mutate_env}"
   fi
 ${fail_line}
 else
@@ -825,8 +828,13 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || fail "upgrade 没有报告数据库备份路径"
   grep -q 'Upgrade backups kept' "${SANDBOX}/upgrade-db-backup.log" \
     || fail "upgrade 成功后没有执行备份保留策略"
+  grep -q 'Pre-upgrade database snapshot kept' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功提示没有说明保留升级前快照的策略"
+  grep -q 'discards later writes\|快照之后的写入' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功提示没有说明快照与后续写入的关系"
   NEW_BAK="$(ls -d "${BAK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
   [ -f "${NEW_BAK}/pierwave.db" ] || fail "没有生成升级前数据库备份"
+  [ ! -e "${NEW_BAK}/migrated.db" ] || fail "成功升级不应生成回滚专用的 migrated.db"
   [ -f "${NEW_BAK}/meta.txt" ] || fail "备份目录缺少 meta.txt"
   grep -q 'from_version=0.1.0' "${NEW_BAK}/meta.txt" || fail "备份元数据没有记录旧版本"
   grep -q 'to_version=v0.3.0' "${NEW_BAK}/meta.txt" || fail "备份元数据没有记录目标版本"
@@ -855,6 +863,30 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
 else
   echo "  SKIP 数据库备份 / 保留策略用例（缺少 python3）"
 fi
+
+echo "--- KEEP 非法值 / 0 / 负数：告警后回落 5，仍正常清理而不报算术错误 ---"
+KEEP_INDEX=0
+for KEEP_VALUE in "abc" "0" "-1" "000"; do
+  KEEP_INDEX=$((KEEP_INDEX + 1))
+  KP="$(fresh_prefix "keep-invalid-${KEEP_INDEX}")"
+  run_installer_at "${KP}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-keep-invalid" \
+    >/dev/null 2>&1 || fail "KEEP 非法值用例的初始安装失败（${KEEP_VALUE}）"
+  for n in 1 2 3 4 5 6; do
+    mkdir -p "${KP}/opt/pierwave/backups/upgrade-2020010${n}-000000"
+  done
+  RUN_UPGRADE_BACKUP_KEEP="${KEEP_VALUE}" \
+    run_installer_at "${KP}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+    > "${SANDBOX}/keep-invalid-${KEEP_INDEX}.log" 2>&1 \
+    || { cat "${SANDBOX}/keep-invalid-${KEEP_INDEX}.log"; fail "KEEP=${KEEP_VALUE} 时 upgrade 失败"; }
+  grep -q 'PIERWAVE_UPGRADE_BACKUP_KEEP' "${SANDBOX}/keep-invalid-${KEEP_INDEX}.log" \
+    || fail "KEEP=${KEEP_VALUE} 没有告警"
+  if grep -q 'integer expression expected' "${SANDBOX}/keep-invalid-${KEEP_INDEX}.log"; then
+    fail "KEEP=${KEEP_VALUE} 触发了算术错误：$(cat "${SANDBOX}/keep-invalid-${KEEP_INDEX}.log")"
+  fi
+  KEPT="$(ls -d "${KP}"/opt/pierwave/backups/upgrade-* 2>/dev/null | wc -l | tr -d ' ')"
+  [ "${KEPT}" = "5" ] || fail "KEEP=${KEEP_VALUE} 未回落到 5（实际保留 ${KEPT} 个）"
+done
+pass "KEEP 非数字 / 0 / 负数 / 全零告警后回落 5，并继续按 5 清理"
 
 echo "--- upgrade 失败回滚：新版本迁移后健康检查失败，恢复旧数据库并确认旧版本能启动 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
@@ -894,6 +926,19 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   RBAK="$(ls -d "${RBK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
   [ "$(sqlite_rows "${RBAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
     || fail "回滚用例没有保留升级前备份"
+  [ -f "${RBAK}/migrated.db" ] || fail "回滚没有保留迁移后的数据库 migrated.db"
+  [ "$(sqlite_rows "${RBAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "migrated.db 不是迁移后（回滚前）的数据"
+  [ -n "$(sqlite_rows "${RBAK}/migrated.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "migrated.db 没有保留新版本的迁移表"
+  [ "$(mode_of "${RBAK}/migrated.db")" = "600" ] || fail "migrated.db 权限不是 600"
+  grep -q "${RBAK}/migrated.db" "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "回滚提示没有给出 migrated.db 的路径"
+  grep -q '快照之后的写入会丢失' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "回滚提示没有说明快照之后的写入会丢失（中文）"
+  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "回滚提示没有说明快照之后的写入会丢失（英文）"
   pass "新版本迁移改写数据库后健康检查失败，回滚恢复旧库并确认旧版本能启动"
 else
   echo "  SKIP 迁移回滚用例（缺少 python3）"
@@ -972,6 +1017,9 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ -z "$(sqlite_rows "${FALLBACK_DB}" \
       "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
     || fail "无 sqlite3 回滚后仍保留迁移表"
+  [ -f "${FBAK}/migrated.db" ] || fail "无 sqlite3 回滚没有保留 migrated.db"
+  [ "$(sqlite_rows "${FBAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "无 sqlite3 回滚的 migrated.db 未包含迁移后的数据（WAL/SHM 没复制全？）"
   pass "无 sqlite3 时停服复制 db+WAL+SHM，失败回滚恢复旧库"
 else
   echo "  SKIP 无 sqlite3 / WAL 用例（缺少 python3）"
@@ -1053,6 +1101,149 @@ grep -q 'Ignoring --admin-password' "${SANDBOX}/reinstall-explicit.log" \
   || fail "已有数据时没有说明 --admin-password 不会重置密码"
 pass "已有数据重装只提示使用已有管理员，不再打印一次性密码"
 
+echo "--- 已有安装 / 数据库上重跑 install：先快照旧 DB 与配置，成功后保留 install-* 快照 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  ISNAP="$(fresh_prefix install-existing-snapshot)"
+  run_installer_at "${ISNAP}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "install-orig-pw" \
+    >/dev/null 2>&1 || fail "install 快照用例的初始安装失败"
+  make_upgrade_db "${ISNAP}/var/lib/pierwave/pierwave.db" "install-old-data"
+  cp -f "${ISNAP}/etc/pierwave/pierwave.env" "${SANDBOX}/install-existing-env.before"
+  run_installer_at "${ISNAP}" "${OPENSSL_BIN}" install --version v0.3.0 --admin-password "install-ignored-pw" \
+    > "${SANDBOX}/install-existing-snapshot.log" 2>&1 \
+    || { cat "${SANDBOX}/install-existing-snapshot.log"; fail "已有安装上重跑 install 失败"; }
+  [ "$("${ISNAP}/usr/local/bin/pierwave-master")" = "newest-binary" ] \
+    || fail "已有安装重跑 install 没有更新二进制"
+  grep -q 'PIERWAVE_ADMIN_PASSWORD=install-orig-pw' "${ISNAP}/etc/pierwave/pierwave.env" \
+    || fail "已有安装重跑 install 覆盖了已有密码"
+  if grep -q 'install-ignored-pw' "${ISNAP}/etc/pierwave/pierwave.env"; then
+    fail "已有安装重跑 install 使用了新的 --admin-password"
+  fi
+  grep -q 'Existing installation detected' "${SANDBOX}/install-existing-snapshot.log" \
+    || fail "已有安装重跑 install 没有报告检测到已有安装"
+  grep -q 'Install snapshot: ' "${SANDBOX}/install-existing-snapshot.log" \
+    || fail "已有安装重跑 install 没有报告快照路径"
+  grep -q 'Install snapshot kept at' "${SANDBOX}/install-existing-snapshot.log" \
+    || fail "已有安装重跑 install 成功后没有说明快照保留策略"
+  ISNAP_DIR="$(ls -d "${ISNAP}"/opt/pierwave/backups/install-* | LC_ALL=C sort | tail -1)"
+  [ -f "${ISNAP_DIR}/pierwave.db" ] || fail "install-* 快照里没有旧数据库"
+  [ "$(sqlite_rows "${ISNAP_DIR}/pierwave.db" 'SELECT name FROM users')" = "install-old-data" ] \
+    || fail "install-* 快照里的数据库不是重装前的数据"
+  [ -f "${ISNAP_DIR}/pierwave.env" ] || fail "install-* 快照里没有旧配置"
+  cmp -s "${ISNAP_DIR}/pierwave.env" "${SANDBOX}/install-existing-env.before" \
+    || fail "install-* 快照里的配置与原配置不一致"
+  grep -q 'operation=install' "${ISNAP_DIR}/meta.txt" || fail "meta 没有记录 operation=install"
+  grep -q 'config_present=1' "${ISNAP_DIR}/meta.txt" || fail "meta 没有记录配置快照"
+  grep -q 'from_version=0.1.0' "${ISNAP_DIR}/meta.txt" || fail "meta 没有记录重装前版本"
+  [ "$(mode_of "${ISNAP_DIR}/pierwave.db")" = "600" ] || fail "install 快照数据库权限不是 600"
+  [ "$(mode_of "${ISNAP_DIR}/pierwave.env")" = "600" ] || fail "install 快照配置权限不是 600"
+  pass "已有安装重跑 install 前快照旧 DB 与配置，成功后保留 install-* 快照"
+else
+  echo "  SKIP 已有安装重跑 install 快照用例（缺少 python3）"
+fi
+
+echo "--- 已有安装上 install 快照失败：拒绝安装，现有安装与数据库保持不变 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  IFAIL="$(fresh_prefix install-existing-snapshot-fail)"
+  run_installer_at "${IFAIL}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "install-fail-pw" \
+    >/dev/null 2>&1 || fail "install 快照失败用例的初始安装失败"
+  make_upgrade_db "${IFAIL}/var/lib/pierwave/pierwave.db" "must-survive-install"
+  cp -f "${IFAIL}/etc/pierwave/pierwave.env" "${SANDBOX}/install-fail-env.before"
+  : > "${IFAIL}/opt/pierwave/backups"
+  if run_installer_at "${IFAIL}" "${OPENSSL_BIN}" install --version v0.3.0 \
+     > "${SANDBOX}/install-snapshot-fail.log" 2>&1; then
+    cat "${SANDBOX}/install-snapshot-fail.log"
+    fail "install 快照失败时居然继续"
+  fi
+  grep -q 'Install aborted' "${SANDBOX}/install-snapshot-fail.log" \
+    || { cat "${SANDBOX}/install-snapshot-fail.log"; fail "install 快照失败没有明确拒绝"; }
+  grep -qi 'not changed\|未改动' "${SANDBOX}/install-snapshot-fail.log" \
+    || fail "install 快照失败没有说明现有安装未改动"
+  [ "$("${IFAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+    || fail "install 快照失败后二进制被替换"
+  grep -q 'v0.1.0' "${IFAIL}/opt/pierwave/web/dist/index.html" \
+    || fail "install 快照失败后前端被替换"
+  cmp -s "${IFAIL}/etc/pierwave/pierwave.env" "${SANDBOX}/install-fail-env.before" \
+    || fail "install 快照失败后配置被改动"
+  [ "$(sqlite_rows "${IFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "must-survive-install" ] \
+    || fail "install 快照失败后数据库被改动"
+  pass "已有安装上 install 快照失败会拒绝安装，现有二进制 / 配置 / 数据库保持不变"
+else
+  echo "  SKIP install 快照失败用例（缺少 python3）"
+fi
+
+echo "--- 已有 DB 重跑 install 失败：回滚二进制 / 配置 / 数据库，并保留 migrated.db ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  IRBK="$(fresh_prefix install-existing-rollback)"
+  run_installer_at "${IRBK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "install-rb-pw" \
+    >/dev/null 2>&1 || fail "install 回滚用例的初始安装失败"
+  make_upgrade_db "${IRBK}/var/lib/pierwave/pierwave.db" "old-install-data"
+  cp -f "${IRBK}/etc/pierwave/pierwave.env" "${SANDBOX}/install-rollback-env.before"
+  IRBK_STATE="${SANDBOX}/install-rollback-health.state"
+  printf 'ok\n' > "${IRBK_STATE}"
+  IRBK_HOOK="${SANDBOX}/install-rollback-hook.sh"
+  make_migration_hook "${IRBK_HOOK}" "${IRBK}" "${IRBK_STATE}" 0 "${IRBK}/etc/pierwave/pierwave.env"
+  start_health_server "ok" "${IRBK_STATE}" || fail "install 回滚用例的 health fixture 启动失败"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${IRBK_HOOK}" \
+       run_installer_at "${IRBK}" "${OPENSSL_BIN}" install --version v0.3.0 \
+       > "${SANDBOX}/install-existing-rollback.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/install-existing-rollback.log"
+    fail "已有 DB 重跑 install 健康检查失败时居然成功"
+  fi
+  stop_health_server
+  grep -q 'rolling back' "${SANDBOX}/install-existing-rollback.log" \
+    || { cat "${SANDBOX}/install-existing-rollback.log"; fail "已有 DB 重跑 install 失败没有触发回滚"; }
+  grep -q 'Rolled back to the previous installation' "${SANDBOX}/install-existing-rollback.log" \
+    || { cat "${SANDBOX}/install-existing-rollback.log"; fail "已有 DB 重跑 install 回滚后旧版本没有恢复健康"; }
+  [ "$("${IRBK}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+    || fail "install 回滚后二进制不是旧版本"
+  grep -q 'v0.1.0' "${IRBK}/opt/pierwave/web/dist/index.html" \
+    || fail "install 回滚后前端不是旧版本"
+  cmp -s "${IRBK}/etc/pierwave/pierwave.env" "${SANDBOX}/install-rollback-env.before" \
+    || fail "install 回滚后配置没有恢复为旧版本"
+  [ "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || fail "install 回滚后数据库不是重装前的数据"
+  [ -z "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "install 回滚后仍保留新版本的迁移表"
+  IRBK_DIR="$(ls -d "${IRBK}"/opt/pierwave/backups/install-* | LC_ALL=C sort | tail -1)"
+  [ -f "${IRBK_DIR}/pierwave.db" ] || fail "install 回滚没有保留重装前数据库快照"
+  [ "$(sqlite_rows "${IRBK_DIR}/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || fail "install 回滚快照里的数据库不是重装前数据"
+  [ -f "${IRBK_DIR}/pierwave.env" ] || fail "install 回滚没有保留原配置快照"
+  cmp -s "${IRBK_DIR}/pierwave.env" "${SANDBOX}/install-rollback-env.before" \
+    || fail "install 回滚快照里的配置不是原配置"
+  [ -f "${IRBK_DIR}/migrated.db" ] || fail "install 回滚没有保留迁移后的数据库"
+  [ "$(sqlite_rows "${IRBK_DIR}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "install 回滚的 migrated.db 不是迁移后（回滚前）的数据"
+  [ -n "$(sqlite_rows "${IRBK_DIR}/migrated.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "install 回滚的 migrated.db 没有保留迁移表"
+  [ "$(mode_of "${IRBK_DIR}/migrated.db")" = "600" ] || fail "install migrated.db 权限不是 600"
+  grep -q "${IRBK_DIR}/migrated.db" "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 回滚提示没有给出 migrated.db 路径"
+  grep -q '快照之后的写入会丢失' "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 回滚提示没有说明快照之后的写入会丢失"
+  pass "已有 DB 重跑 install 失败会回滚二进制 / 配置 / 数据库，并保留 migrated.db"
+else
+  echo "  SKIP 已有 DB 重跑 install 回滚用例（缺少 python3）"
+fi
+
+echo "--- 全新 install 不创建 install-* 快照 ---"
+FRESH_SNAP="$(fresh_prefix fresh-no-snapshot)"
+run_installer_at "${FRESH_SNAP}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-fresh-no-snap" \
+  > "${SANDBOX}/fresh-no-snapshot.log" 2>&1 \
+  || { cat "${SANDBOX}/fresh-no-snapshot.log"; fail "全新安装（无快照用例）失败"; }
+if [ -e "${FRESH_SNAP}/opt/pierwave/backups" ]; then
+  fail "全新安装不应创建 install-* 快照或备份目录"
+fi
+if grep -q 'Install snapshot' "${SANDBOX}/fresh-no-snapshot.log"; then
+  fail "全新安装不应报告 install 快照"
+fi
+pass "全新安装不创建快照，布局与行为保持不变"
+
 echo "--- uninstall --purge：连数据一起删 ---"
 run_installer install --admin-password "test-password-123" >/dev/null 2>&1
 mkdir -p "${PREFIX}/var/lib/pierwave" && echo x > "${PREFIX}/var/lib/pierwave/pierwave.db"
@@ -1072,6 +1263,31 @@ run_installer_at "${UB}" "${OPENSSL_BIN}" uninstall --purge >/dev/null 2>&1 \
 pass "uninstall 默认保留升级备份，--purge 才删除"
 
 echo "--- 安全护栏：前缀外的路径必须被拒绝 ---"
+echo "--- --help 与非 root 提示：中英双语 + 安全下载命令 ---"
+HELP_TEXT="$(bash "${INSTALL_SH}" --help)"
+printf '%s' "${HELP_TEXT}" | grep -q 'Safe download and install' \
+  || fail "--help 缺少英文安全下载命令说明"
+printf '%s' "${HELP_TEXT}" | grep -q '安全下载并安装' \
+  || fail "--help 缺少中文安全下载命令说明"
+printf '%s' "${HELP_TEXT}" | grep -q 'mktemp' \
+  || fail "--help 的安全下载命令没有使用 mktemp"
+printf '%s' "${HELP_TEXT}" | grep -q 'PIERWAVE_UPGRADE_BACKUP_KEEP' \
+  || fail "--help 没有说明 PIERWAVE_UPGRADE_BACKUP_KEEP"
+if printf '%s' "${HELP_TEXT}" | grep -Eq 'curl[^|]*\|[^|]*(sudo[[:space:]]+)?bash'; then
+  fail "--help 仍包含不安全的 curl | bash 下载命令"
+fi
+if [ "$(id -u)" -ne 0 ]; then
+  if PIERWAVE_PREFIX="${SANDBOX}/nonroot-prefix" bash "${INSTALL_SH}" install \
+     > "${SANDBOX}/nonroot.log" 2>&1; then
+    fail "非 root 运行 install 居然成功"
+  fi
+  grep -q 'must run as root' "${SANDBOX}/nonroot.log" || fail "非 root 提示缺少英文"
+  grep -q '需要 root 权限' "${SANDBOX}/nonroot.log" || fail "非 root 提示缺少中文"
+  grep -q 'mktemp' "${SANDBOX}/nonroot.log" || fail "非 root 提示没有给出安全下载命令"
+  grep -q '安全下载' "${SANDBOX}/nonroot.log" || fail "非 root 提示缺少中文安全命令说明"
+fi
+pass "--help / 非 root 提示为中英双语并给出安全下载命令（非 root 用例按当前用户条件执行）"
+
 if PIERWAVE_PREFIX="/" PIERWAVE_TEST_MODE=1 PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
    bash "${INSTALL_SH}" uninstall --purge > "${SANDBOX}/danger.log" 2>&1; then
   fail "PREFIX=/ 时居然执行了 uninstall"

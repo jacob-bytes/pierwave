@@ -217,7 +217,7 @@ const en = {
     passwordPlaceholder: "Enter your password",
     submit: "Sign in",
     submitting: "Signing in…",
-    hint: "The initial administrator password is printed in the server log. A forgotten password cannot be recovered: another administrator can reset it on the Users page; a sole administrator must change PIERWAVE_ADMIN_PASSWORD (used only when the database is first created) and reinitialize the database.",
+    hint: "The administrator password is printed once in the first install output. You can also set PIERWAVE_ADMIN_PASSWORD before the database is first created, or pass --admin-password to the installer. A forgotten password cannot be recovered: another administrator can reset it on the Users page; a sole administrator must reinitialize the database with a new password.",
     failed: "Sign-in failed. Check your network and try again.",
     statusLink: "View service status",
     pageTitle: "Sign in",
@@ -3526,7 +3526,7 @@ const en = {
     backServers: "Servers",
     unknownServer: "Unknown server",
     subtitle:
-      "Enable and disable apply immediately; other changes take effect after Apply config.",
+      "Saving applies changes automatically; use Apply config to deliver the current state again manually.",
     add: "Add node",
     apply: "Apply config",
     applying: "Delivering…",
@@ -3566,7 +3566,7 @@ const en = {
     },
     emptyTitle: "No nodes yet",
     emptyDesc:
-      "Add your first node and apply the config before Xray opens an inbound on this server.",
+      "Add your first node to open an inbound for Xray on this server.",
     emptyAction: "Add first node",
     loadFailed: "Node list failed to load",
     loadError: "Could not load the node list. Check your network and try again.",
@@ -3597,12 +3597,12 @@ const en = {
       label: "Speed limit",
       badge: "Limit {mbps}M",
       badgeTitle:
-        "Downstream bandwidth cap {mbps} Mbps: exact tc rate limit, downstream only; apply the config again after changes",
+        "Downstream bandwidth cap {mbps} Mbps: exact tc rate limit, downstream only; applied immediately after saving",
     },
     deleteDialog: {
       title: "Delete node",
-      desc: "Delete “{name}”? Apply the config again for the change to take effect on the server.",
-      success: "Node deleted; remember to apply the config again",
+      desc: "Delete “{name}”? This takes effect immediately and the server stops listening on the node.",
+      success: "Node deleted and applied immediately",
       error: "Could not delete the node. Please try again.",
       action: "Delete",
     },
@@ -3634,9 +3634,9 @@ const en = {
       createTitle: "New node",
       editTitle: "Edit node",
       editDesc:
-        "Protocol, transport and security cannot be changed after creation; name, port, enabled state and config can.",
+        "Protocol, transport, security, port and config can all be changed; saving applies immediately.",
       createDesc:
-        "Protocol, transport and security determine the subscription link format and cannot be changed after creation.",
+        "Saving applies to the server immediately; protocol, transport and security can still be changed later.",
       name: "Name",
       namePlaceholder: "hk-reality",
       protocol: "Protocol",
@@ -3648,7 +3648,7 @@ const en = {
       bandwidth: "Bandwidth limit (Mbps)",
       bandwidthPlaceholder: "e.g. 100 (blank or 0 = unlimited)",
       bandwidthHint:
-        "Downstream only (exact tc rate limit; uploads are unaffected). Apply the config again for changes to take effect. 0 or blank means unlimited.",
+        "Downstream only (exact tc rate limit; uploads are unaffected); applied immediately after saving. 0 or blank means unlimited.",
       bandwidthRange: "Bandwidth limit must be between 0 and 10000 Mbps",
       tags: "Tags",
       tagsHint:
@@ -3670,7 +3670,7 @@ const en = {
       certLoadError:
         "Could not load certificates. Make sure the controller is reachable and try again.",
       certChangeHint:
-        "After changing the certificate, apply the config again to deliver it",
+        "Saving a certificate change applies it immediately",
       certLoading: "Loading certificates…",
       certEmpty: "No certificates",
       certPlaceholder: "Select a certificate",
@@ -3680,7 +3680,7 @@ const en = {
       certEmptyLink: "Upload one on the Certificates page",
       certEmptySuffix: " and come back to bind it.",
       securityChanged:
-        "Security changed from TLS to {security}; the certificate binding was cleared. Apply the config again.",
+        "Security changed from TLS to {security}; the certificate binding was cleared. Saving applies immediately.",
       enabled: "Enabled",
       enabledHint:
         "Disabled nodes are kept but are not written into the delivered config.",
@@ -3692,7 +3692,7 @@ const en = {
       configDirty: "Edited",
       configValid: "Valid JSON · {n} lines",
       configEditHint:
-        "This is the node's saved config; apply the config again after editing.",
+        "This is the node's saved config; saving after editing applies immediately.",
       configDirtyHint:
         "The config has been edited manually, so switching protocol or security will not overwrite it. You can regenerate the skeleton.",
       configAutoHint:

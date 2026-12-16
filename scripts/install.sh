@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # PierWave master one-click installer (systemd mode).
 #
-#   curl -fsSL .../install.sh -o /tmp/pierwave-install.sh && sudo bash /tmp/pierwave-install.sh install
+#   (umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/install.sh -o "$TMP" && sudo bash "$TMP" install)
 #   ./install.sh upgrade --version v0.6.0
 #
 # Everything this script creates is removed by `uninstall`, except the data directory
 # (kept unless you pass --purge) and an Xray binary installed via --with-xray.
 set -euo pipefail
+
+# 保存调用参数，供 require_root 提示“用 sudo 重跑”时带上原命令/选项。
+ORIGINAL_ARGS=("$@")
 
 # ---------------------------------------------------------------- constants
 # 所有系统路径都挂在 PREFIX 下（默认空 = 真实系统路径）。
@@ -31,6 +34,7 @@ readonly BACKUP_ROOT="${OPT_DIR}/backups"
 readonly XRAY_BIN_PATH="${BIN_DIR}/xray"
 readonly SYSTEMCTL="${PIERWAVE_SYSTEMCTL:-systemctl}"
 readonly REPO="jacob-bytes/pierwave"
+readonly INSTALL_URL="https://raw.githubusercontent.com/${REPO}/main/scripts/install.sh"
 # 发布产物下载根；测试时指向本地目录（curl 支持 file://）
 readonly RELEASE_BASE="${PIERWAVE_RELEASE_BASE:-https://github.com/${REPO}/releases/download}"
 readonly RELEASE_PUBKEY="7jv3o9IbYpCPIrQyVEyxDph66U8A0Q0NspkoK1cY/RE="
@@ -52,7 +56,7 @@ readonly XRAY_LATEST_BASE="${PIERWAVE_XRAY_LATEST_BASE:-https://github.com/${XRA
 # 配置格式是我们与 realm 之间的隐式契约，跟 latest 会在某天悄悄失效。
 readonly REALM_VERSION="v2.9.6"
 readonly REALM_DIR="${PREFIX}/usr/lib/pierwave/bin"
-# 哈希直接内联：install.sh 常被 curl | bash 单独执行，此时仓库里的
+# 哈希直接内联：install.sh 常被下载为单文件脚本后执行，此时仓库里的
 # realm-checksums.txt 并不存在；内联值才是真正的信任锚点。
 readonly REALM_SHA256_X86_64="b1cc335547bea8bb2a88178bef12ec7f2363e36200e7ea1d4e1e67627929bf65"
 readonly REALM_SHA256_AARCH64="f4c0318dd86854da483dcb7645b4f39cae2cc3f91c688fef969d53220b949488"
@@ -79,6 +83,22 @@ UPGRADE_BACKUP_WAL_PRESENT=0
 UPGRADE_BACKUP_SHM_PRESENT=0
 UPGRADE_PREV_VERSION=""
 UPGRADE_TARGET_VERSION=""
+INSTALL_STATE="idle"
+INSTALL_WAS_EXISTING=0
+INSTALL_HAD_BINARY=0
+INSTALL_PREV_VERSION=""
+INSTALL_BACKUP_DIR=""
+INSTALL_BACKUP_DB_PRESENT=0
+INSTALL_BACKUP_WAL_PRESENT=0
+INSTALL_BACKUP_SHM_PRESENT=0
+INSTALL_BACKUP_CONFIG_PRESENT=0
+BACKUP_DIR=""
+BACKUP_DB_PRESENT=0
+BACKUP_WAL_PRESENT=0
+BACKUP_SHM_PRESENT=0
+BACKUP_CONFIG_PRESENT=0
+ROLLBACK_MIGRATED_SAVED=0
+ROLLBACK_MIGRATED_PATH=""
 
 # ---------------------------------------------------------------- logging
 function cleanup_work() {
@@ -92,6 +112,9 @@ function on_exit() {
   if [ "${UPGRADE_STATE:-idle}" = "applying" ]; then
     rollback_upgrade || true
   fi
+  if [ "${INSTALL_STATE:-idle}" = "applying" ]; then
+    rollback_install || true
+  fi
   cleanup_work
 }
 trap on_exit EXIT
@@ -103,11 +126,22 @@ function log_error() { printf '\033[31mERROR\033[0m %s\n' "$*" >&2; }
 function die()       { log_error "$*"; exit 1; }
 
 # ---------------------------------------------------------------- helpers
+function safe_install_command() {
+  cat <<EOF
+(umask 077; TMP=\$(mktemp) || exit 1; trap 'rm -f "\$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "${INSTALL_URL}" -o "\$TMP" && sudo bash "\$TMP" install)
+EOF
+}
+
 function require_root() {
   # 测试模式全部落在临时前缀里，不需要也不应该用 root 跑
   [ "${TEST_MODE}" = "1" ] && return 0
   if [ "$(id -u)" -ne 0 ]; then
-    die "This script must run as root. Try: sudo bash $0 $*"
+    log_error "This script must run as root. / 此脚本需要 root 权限。"
+    local redo="sudo bash $(printf '%q ' "$0" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"})"
+    log_error "Re-run the downloaded script with sudo: ${redo%/} / 请用 sudo 重新运行已下载的脚本：${redo%/}"
+    log_error "Or download it safely and run it / 或安全下载后运行："
+    safe_install_command >&2
+    exit 1
   fi
 }
 
@@ -710,7 +744,7 @@ function report_runtime() {
         fi
       elif [ "${web_ok}" = "0" ]; then
         log_error "  / did not return panel HTML containing <div id=\"root\"> (expected ${WEB_DIR}/index.html). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（应为 ${WEB_DIR}/index.html）。"
-        log_error "  Reinstall the web package: run 'install' again or pass --web-archive / 请重新运行 install，或用 --web-archive 指定前端包。"
+        log_error "  The web package is missing or not being served. Use a release that ships pierwave-web-<tag>.tar.gz, or pass a verified --web-archive. Re-running install/upgrade on an existing installation snapshots it first and rolls back on failure. / 前端包缺失或未正确提供：请使用包含 pierwave-web-<tag>.tar.gz 的发布，或用 --web-archive 指定官方前端包（仍需验签）；对已有安装重新执行 install/upgrade 会先做快照，失败时自动回滚。"
       fi
     fi
     log_error "Inspect logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager"
@@ -851,10 +885,10 @@ function find_sqlite3() {
   command -v sqlite3 2>/dev/null || return 1
 }
 
-function create_upgrade_backup_dir() {
-  local stamp dir
+function create_backup_dir() {
+  local kind="$1" stamp dir
   stamp="$(date +%Y%m%d-%H%M%S)"
-  dir="${BACKUP_ROOT}/upgrade-${stamp}"
+  dir="${BACKUP_ROOT}/${kind}-${stamp}"
   if [ -e "${dir}" ]; then
     dir="${dir}-$$"
   fi
@@ -870,23 +904,26 @@ function create_upgrade_backup_dir() {
     return 1
   fi
   chmod 0700 "${dir}" 2>/dev/null || true
-  UPGRADE_BACKUP_DIR="${dir}"
+  BACKUP_DIR="${dir}"
   return 0
 }
 
-function write_upgrade_backup_meta() {
+function write_backup_meta() {
   local dir="$1" method="$2" db_present="$3" wal_present="${4:-0}" shm_present="${5:-0}"
+  local kind="${6:-upgrade}" prev="${7:-unknown}" target="${8:-unknown}" config_present="${9:-0}"
   local meta="${dir}/meta.txt"
   if ! (
     umask 077
     {
+      printf 'operation=%s\n' "${kind}"
       printf 'created_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      printf 'from_version=%s\n' "${UPGRADE_PREV_VERSION:-unknown}"
-      printf 'to_version=%s\n' "${UPGRADE_TARGET_VERSION:-unknown}"
+      printf 'from_version=%s\n' "${prev}"
+      printf 'to_version=%s\n' "${target}"
       printf 'db_present=%s\n' "${db_present}"
       printf 'backup_method=%s\n' "${method}"
       printf 'wal_present=%s\n' "${wal_present}"
       printf 'shm_present=%s\n' "${shm_present}"
+      printf 'config_present=%s\n' "${config_present}"
     } > "${meta}"
   ); then
     log_error "Database backup failed: cannot write ${meta}. / 数据库备份失败：无法写入 ${meta}。"
@@ -896,51 +933,77 @@ function write_upgrade_backup_meta() {
   return 0
 }
 
-# 升级前数据库备份（一致性）：
+# 一致性数据库快照（升级前 / 已有安装重装前都用它）：
 #   - 有 sqlite3：在线 `.backup`，结果是一个自包含快照，WAL 内容已合并进去；
 #   - 没有 sqlite3：先停服再复制 pierwave.db，并连同 pierwave.db-wal /
 #     pierwave.db-shm 一起保存，恢复时三者一起还原。
-# 备份目录固定为 /opt/pierwave/backups/upgrade-<时间戳>，权限 0700；数据库
-# 与元数据文件 0600。返回非 0 时调用方必须拒绝升级（安装保持原样）。
-function backup_database_for_upgrade() {
+# `kind` 决定目录前缀（upgrade-<时间戳> / install-<时间戳>）；目录 0700，数据库、
+# 配置与元数据 0600。返回非 0 时调用方必须拒绝操作（安装保持原样）。
+# `allow_copy_fallback=1` 用于 install：已有库无法被 sqlite3 读取时仍做停服原始
+# 文件快照（保留原样字节），不把「旧库本来就有问题」误判为无法重装。
+function backup_database_snapshot() {
+  local kind="$1" prev="${2:-unknown}" target="${3:-unknown}"
+  local allow_copy_fallback="${4:-0}" config_file="${5:-}"
   local db="${DATA_DIR}/pierwave.db"
-  local sqlite3_bin="" dir method="none" db_present=0 wal_present=0 shm_present=0
-  local stopped=0 suffix check
+  local sqlite3_bin="" dir method="none" db_present=0 wal_present=0 shm_present=0 config_present=0
+  local stopped=0 suffix check use_copy=0
 
-  UPGRADE_BACKUP_DIR=""
-  UPGRADE_BACKUP_DB_PRESENT=0
-  UPGRADE_BACKUP_WAL_PRESENT=0
-  UPGRADE_BACKUP_SHM_PRESENT=0
+  BACKUP_DIR=""
+  BACKUP_DB_PRESENT=0
+  BACKUP_WAL_PRESENT=0
+  BACKUP_SHM_PRESENT=0
+  BACKUP_CONFIG_PRESENT=0
 
-  if ! create_upgrade_backup_dir; then
+  if ! create_backup_dir "${kind}"; then
     return 1
   fi
-  dir="${UPGRADE_BACKUP_DIR}"
+  dir="${BACKUP_DIR}"
+
+  if [ -n "${config_file}" ] && [ -f "${config_file}" ]; then
+    if ! install -m 0600 "${config_file}" "${dir}/pierwave.env"; then
+      log_error "Database backup failed: cannot snapshot ${config_file}. / 数据库备份失败：无法保存配置 ${config_file}。"
+      rm -rf "${dir}"
+      BACKUP_DIR=""
+      return 1
+    fi
+    config_present=1
+  fi
 
   if [ -e "${db}" ]; then
     db_present=1
+    use_copy=1
     if sqlite3_bin="$(find_sqlite3)"; then
-      if ! "${sqlite3_bin}" "${db}" ".timeout 5000" ".backup '${dir}/pierwave.db'"; then
+      if "${sqlite3_bin}" "${db}" ".timeout 5000" ".backup '${dir}/pierwave.db'"; then
+        chmod 0600 "${dir}/pierwave.db" 2>/dev/null || true
+        check="$("${sqlite3_bin}" "${dir}/pierwave.db" 'PRAGMA quick_check;' 2>/dev/null || true)"
+        if [ "${check}" = "ok" ]; then
+          method="sqlite3-backup"
+          use_copy=0
+        elif [ "${allow_copy_fallback}" = "1" ]; then
+          log_warn "Database backup: sqlite3 snapshot failed PRAGMA quick_check (${check:-no result}); falling back to a stopped-service file copy. / 数据库备份：sqlite3 快照未通过 PRAGMA quick_check（${check:-无结果}），改用停服文件复制。"
+          rm -f "${dir}/pierwave.db"
+        else
+          log_error "Database backup failed: snapshot failed PRAGMA quick_check (${check:-no result}). / 数据库备份失败：快照未通过 PRAGMA quick_check（${check:-无结果}）。"
+          rm -rf "${dir}"
+          BACKUP_DIR=""
+          return 1
+        fi
+      elif [ "${allow_copy_fallback}" = "1" ]; then
+        log_warn "Database backup: sqlite3 .backup did not complete; falling back to a stopped-service file copy. / 数据库备份：sqlite3 .backup 未完成，改用停服文件复制。"
+        rm -f "${dir}/pierwave.db"
+      else
         log_error "Database backup failed: sqlite3 .backup of ${db} did not complete. / 数据库备份失败：sqlite3 .backup 未完成。"
         rm -rf "${dir}"
-        UPGRADE_BACKUP_DIR=""
+        BACKUP_DIR=""
         return 1
       fi
-      chmod 0600 "${dir}/pierwave.db" 2>/dev/null || true
-      check="$("${sqlite3_bin}" "${dir}/pierwave.db" 'PRAGMA quick_check;' 2>/dev/null || true)"
-      if [ "${check}" != "ok" ]; then
-        log_error "Database backup failed: snapshot failed PRAGMA quick_check (${check:-no result}). / 数据库备份失败：快照未通过 PRAGMA quick_check（${check:-无结果}）。"
-        rm -rf "${dir}"
-        UPGRADE_BACKUP_DIR=""
-        return 1
-      fi
-      method="sqlite3-backup"
-    else
-      # 没有 sqlite3 时，停服后复制主库与 WAL/SHM，三者属于同一个一致时点。
+    fi
+    if [ "${use_copy}" = "1" ]; then
+      # 停服后复制主库与 WAL/SHM，三者属于同一个一致时点。
       if ! "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1; then
         log_error "Database backup failed: cannot stop ${SERVICE_NAME} before copying ${db}. / 数据库备份失败：无法停止 ${SERVICE_NAME} 以复制数据库。"
         rm -rf "${dir}"
-        UPGRADE_BACKUP_DIR=""
+        BACKUP_DIR=""
         return 1
       fi
       stopped=1
@@ -948,7 +1011,7 @@ function backup_database_for_upgrade() {
         log_error "Database backup failed: cannot copy ${db}. / 数据库备份失败：无法复制 ${db}。"
         "${SYSTEMCTL}" start "${SERVICE_NAME}" >/dev/null 2>&1 || true
         rm -rf "${dir}"
-        UPGRADE_BACKUP_DIR=""
+        BACKUP_DIR=""
         return 1
       fi
       chmod 0600 "${dir}/pierwave.db" 2>/dev/null || true
@@ -965,7 +1028,7 @@ function backup_database_for_upgrade() {
           log_error "Database backup failed: cannot copy ${db}${suffix}. / 数据库备份失败：无法复制 ${db}${suffix}。"
           "${SYSTEMCTL}" start "${SERVICE_NAME}" >/dev/null 2>&1 || true
           rm -rf "${dir}"
-          UPGRADE_BACKUP_DIR=""
+          BACKUP_DIR=""
           return 1
         fi
         chmod 0600 "${dir}/pierwave.db${suffix}" 2>/dev/null || true
@@ -974,44 +1037,127 @@ function backup_database_for_upgrade() {
     fi
   fi
 
-  if ! write_upgrade_backup_meta "${dir}" "${method}" "${db_present}" "${wal_present}" "${shm_present}"; then
+  if ! write_backup_meta "${dir}" "${method}" "${db_present}" "${wal_present}" "${shm_present}" \
+       "${kind}" "${prev}" "${target}" "${config_present}"; then
     if [ "${stopped}" = "1" ]; then
       "${SYSTEMCTL}" start "${SERVICE_NAME}" >/dev/null 2>&1 || true
     fi
     rm -rf "${dir}"
-    UPGRADE_BACKUP_DIR=""
+    BACKUP_DIR=""
     return 1
   fi
 
-  UPGRADE_BACKUP_DB_PRESENT="${db_present}"
-  UPGRADE_BACKUP_WAL_PRESENT="${wal_present}"
-  UPGRADE_BACKUP_SHM_PRESENT="${shm_present}"
-  if [ "${db_present}" = "1" ]; then
-    log_ok "Database backup: ${dir} (upgrade ${UPGRADE_PREV_VERSION:-unknown} -> ${UPGRADE_TARGET_VERSION:-unknown}, method: ${method})"
+  BACKUP_DB_PRESENT="${db_present}"
+  BACKUP_WAL_PRESENT="${wal_present}"
+  BACKUP_SHM_PRESENT="${shm_present}"
+  BACKUP_CONFIG_PRESENT="${config_present}"
+  if [ "${kind}" = "upgrade" ]; then
+    if [ "${db_present}" = "1" ]; then
+      log_ok "Database backup: ${dir} (upgrade ${prev} -> ${target}, method: ${method}) / 数据库备份：${dir}（升级 ${prev} -> ${target}，方式：${method}）"
+    else
+      log_warn "No database at ${db}; recorded the pre-upgrade state at ${dir} (${prev} -> ${target}). / 未发现数据库，已在 ${dir} 记录升级前状态（${prev} -> ${target}）。"
+    fi
   else
-    log_warn "No database at ${db}; recorded the pre-upgrade state at ${dir} (${UPGRADE_PREV_VERSION:-unknown} -> ${UPGRADE_TARGET_VERSION:-unknown}). / 未发现数据库，已记录升级前状态。"
+    if [ "${db_present}" = "1" ]; then
+      log_ok "Install snapshot: ${dir} (install ${prev} -> ${target}, method: ${method}, config: ${config_present}) / 安装快照：${dir}（安装 ${prev} -> ${target}，方式：${method}，配置：${config_present}）"
+    else
+      log_warn "No database at ${db}; recorded the pre-install state at ${dir} (install ${prev} -> ${target}, config: ${config_present}). / 未发现数据库，已在 ${dir} 记录安装前状态（安装 ${prev} -> ${target}，配置：${config_present}）。"
+    fi
   fi
   return 0
 }
 
-function restore_database_from_backup() {
+function backup_database_for_upgrade() {
+  if ! backup_database_snapshot "upgrade" "${UPGRADE_PREV_VERSION:-unknown}" "${UPGRADE_TARGET_VERSION:-unknown}" 0; then
+    return 1
+  fi
+  UPGRADE_BACKUP_DIR="${BACKUP_DIR}"
+  UPGRADE_BACKUP_DB_PRESENT="${BACKUP_DB_PRESENT}"
+  UPGRADE_BACKUP_WAL_PRESENT="${BACKUP_WAL_PRESENT}"
+  UPGRADE_BACKUP_SHM_PRESENT="${BACKUP_SHM_PRESENT}"
+  return 0
+}
+
+# 回滚会丢掉「升级/安装前快照之后」的所有写入。恢复旧快照前，先把当前（通常是
+# 已经跑过迁移的）数据库另存为 <备份目录>/migrated.db，供人工取证或补写数据：
+#   - 有 sqlite3：`.backup` 得到一个自包含文件；
+#   - 没有 sqlite3（或快照失败）：停服状态下按原始字节复制 db + WAL/SHM，
+#     文件名同样改成 migrated.db / migrated.db-wal / migrated.db-shm。
+function save_post_failure_database() {
+  local dir="$1"
   local db="${DATA_DIR}/pierwave.db"
-  local dir="${UPGRADE_BACKUP_DIR:-}"
+  local target="${dir}/migrated.db"
+  local sqlite3_bin="" check suffix
+
+  ROLLBACK_MIGRATED_SAVED=0
+  ROLLBACK_MIGRATED_PATH=""
+
+  [ -n "${dir}" ] && [ -d "${dir}" ] || return 0
+  [ -e "${db}" ] || return 0
+  assert_confined "${target}"
+  rm -f "${target}" "${target}-wal" "${target}-shm"
+
+  if sqlite3_bin="$(find_sqlite3)"; then
+    if "${sqlite3_bin}" "${db}" ".timeout 5000" ".backup '${target}'" 2>/dev/null; then
+      chmod 0600 "${target}" 2>/dev/null || true
+      check="$("${sqlite3_bin}" "${target}" 'PRAGMA quick_check;' 2>/dev/null || true)"
+      if [ "${check}" = "ok" ]; then
+        ROLLBACK_MIGRATED_SAVED=1
+        ROLLBACK_MIGRATED_PATH="${target}"
+        return 0
+      fi
+    fi
+    rm -f "${target}" "${target}-wal" "${target}-shm"
+  fi
+
+  if ! cp -f "${db}" "${target}"; then
+    log_error "Could not preserve the database left by the failed upgrade/install at ${target}. / 无法把失败升级/安装后的数据库保留到 ${target}。"
+    rm -f "${target}" "${target}-wal" "${target}-shm"
+    return 0
+  fi
+  chmod 0600 "${target}" 2>/dev/null || true
+  for suffix in -wal -shm; do
+    if [ -f "${db}${suffix}" ]; then
+      if ! cp -f "${db}${suffix}" "${target}${suffix}"; then
+        log_error "Could not preserve ${db}${suffix} at ${target}${suffix}. / 无法把 ${db}${suffix} 保留到 ${target}${suffix}。"
+        rm -f "${target}" "${target}-wal" "${target}-shm"
+        return 0
+      fi
+      chmod 0600 "${target}${suffix}" 2>/dev/null || true
+    fi
+  done
+  ROLLBACK_MIGRATED_SAVED=1
+  ROLLBACK_MIGRATED_PATH="${target}"
+  return 0
+}
+
+function restore_database_from_backup() {
+  local dir="${1:-${UPGRADE_BACKUP_DIR:-}}"
+  local db_present="${2:-${UPGRADE_BACKUP_DB_PRESENT:-0}}"
+  local kind="${3:-upgrade}"
+  local db="${DATA_DIR}/pierwave.db"
   local tmp="${db}.restore.$$" suffix
+  local phase_en="upgrade" phase_zh="升级"
+  if [ "${kind}" = "install" ]; then
+    phase_en="install"
+    phase_zh="安装"
+  fi
 
   if [ -z "${dir}" ] || [ ! -d "${dir}" ]; then
-    log_error "Cannot restore the pre-upgrade database: no backup directory was recorded. / 无法恢复升级前数据库：没有备份目录记录。"
+    log_error "Cannot restore the pre-${phase_en} database: no backup directory was recorded. / 无法恢复${phase_zh}前数据库：没有备份目录记录。"
     return 1
   fi
 
-  if [ "${UPGRADE_BACKUP_DB_PRESENT:-0}" != "1" ]; then
-    # 升级前根本没有数据库：把新版本可能创建出来的库一起清掉，回到升级前状态。
+  save_post_failure_database "${dir}"
+
+  if [ "${db_present}" != "1" ]; then
+    # 之前根本没有数据库：把新版本可能创建出来的库一起清掉，回到操作前状态。
     rm -f "${db}" "${db}-wal" "${db}-shm" || return 1
-    log_ok "No database existed before the upgrade; removed database files created by the failed upgrade"
+    log_ok "No database existed before the ${phase_en}; removed database files created by the failed ${phase_en}. / ${phase_zh}前不存在数据库；已移除失败${phase_zh}期间创建的数据库文件。"
     return 0
   fi
   if [ ! -f "${dir}/pierwave.db" ]; then
-    log_error "Cannot restore the pre-upgrade database: ${dir}/pierwave.db is missing. / 无法恢复升级前数据库：备份文件缺失。"
+    log_error "Cannot restore the pre-${phase_en} database: ${dir}/pierwave.db is missing. / 无法恢复${phase_zh}前数据库：备份文件缺失。"
     return 1
   fi
 
@@ -1047,7 +1193,7 @@ function restore_database_from_backup() {
       fi
     fi
   done
-  log_ok "Restored pre-upgrade database from ${dir} (db + WAL/SHM when captured)"
+  log_ok "Restored pre-${phase_en} database from ${dir} (db + WAL/SHM when captured) / 已从 ${dir} 恢复${phase_zh}前数据库（含捕获的 WAL/SHM）。"
   return 0
 }
 
@@ -1055,15 +1201,30 @@ function backup_keep_count() {
   local keep="${PIERWAVE_UPGRADE_BACKUP_KEEP:-5}"
   case "${keep}" in
     ''|*[!0-9]*)
-      log_warn "Invalid PIERWAVE_UPGRADE_BACKUP_KEEP='${keep}'; using 5. / 非法值，改用默认 5。"
-      keep=5
+      # 必须写到 stderr：调用方用 $(backup_keep_count) 捕获 stdout，告警混进去
+      # 会让 keep 变成多行文本，后续整数比较报错并跳过清理。
+      log_warn "Invalid PIERWAVE_UPGRADE_BACKUP_KEEP='${keep}'; using 5. / 非法值，改用默认 5。" >&2
+      printf '5'
+      return 0
       ;;
   esac
-  if [ "${keep}" -lt 1 ]; then
-    log_warn "PIERWAVE_UPGRADE_BACKUP_KEEP must be >= 1; using 5. / 必须为不小于 1 的整数，改用 5。"
-    keep=5
+  # 去掉前导 0 后再判断：0 / 00 / 000 都算非正数；同时避免把 08 当成非法数字。
+  keep="$(printf '%s' "${keep}" | sed 's/^0*//')"
+  if [ -z "${keep}" ]; then
+    log_warn "PIERWAVE_UPGRADE_BACKUP_KEEP must be a positive integer >= 1; using 5. / 必须为不小于 1 的正整数，改用 5。" >&2
+    printf '5'
+    return 0
   fi
   printf '%s' "${keep}"
+}
+
+function decimal_le() {
+  local a="$1" b="$2"
+  if [ "${#a}" -lt "${#b}" ]; then return 0; fi
+  if [ "${#a}" -gt "${#b}" ]; then return 1; fi
+  if [ "${a}" = "${b}" ]; then return 0; fi
+  if [[ "${a}" < "${b}" ]]; then return 0; fi
+  return 1
 }
 
 function prune_upgrade_backups() {
@@ -1075,8 +1236,10 @@ function prune_upgrade_backups() {
     backups+=("${dir}")
   done
   count="${#backups[@]}"
-  if [ "${count}" -le "${keep}" ]; then
-    log_ok "Upgrade backups kept: ${count} in ${BACKUP_ROOT} (limit ${keep})"
+  # 不用 `[ count -le keep ]`：超大（但仍全是数字）的 KEEP 会让 test 报
+  # "integer expression expected" 并转而走减法，导致按负数误删全部备份。
+  if decimal_le "${count}" "${keep}"; then
+    log_ok "Upgrade backups kept: ${count} in ${BACKUP_ROOT} (limit ${keep}) / 已保留升级备份 ${count} 个（目录 ${BACKUP_ROOT}，上限 ${keep}）。"
     return 0
   fi
   to_remove=$((count - keep))
@@ -1089,19 +1252,39 @@ function prune_upgrade_backups() {
     fi
     assert_confined "${old}"
     if rm -rf "${old}"; then
-      log_info "Removed old upgrade backup: ${old}"
+      log_info "Removed old upgrade backup: ${old} / 已删除旧升级备份：${old}"
     else
-      log_warn "Could not remove old upgrade backup: ${old}"
+      log_warn "Could not remove old upgrade backup: ${old} / 无法删除旧升级备份：${old}"
     fi
   done <<< "${sorted}"
-  log_ok "Upgrade backups kept: ${keep} newest in ${BACKUP_ROOT} (limit ${keep})"
+  log_ok "Upgrade backups kept: ${keep} newest in ${BACKUP_ROOT} (limit ${keep}) / 已保留最近 ${keep} 个升级备份（目录 ${BACKUP_ROOT}，上限 ${keep}）。"
   return 0
 }
 
 function do_install() {
   require_root
   require_systemd
-  ensure_layout
+
+  # 重新 install 会覆盖已有二进制 / 前端 / 配置 / 数据库，必须先确认是不是
+  # 已有安装：是的话先做完整快照（至少数据库 + 配置，另有二进制 / 前端 /
+  # Agent 分发 / unit 的工作快照），之后任何失败都回滚。全新安装保持原行为。
+  local was_existing=0
+  if [ -x "${BIN_PATH}" ] || [ -f "${ENV_FILE}" ] || [ -e "${DATA_DIR}/pierwave.db" ] \
+     || [ -d "${WEB_DIR}" ] || [ -d "${AGENT_DIST_DIR}" ] || [ -f "${UNIT_PATH}" ]; then
+    was_existing=1
+  fi
+  INSTALL_WAS_EXISTING="${was_existing}"
+  INSTALL_HAD_BINARY=0
+  if [ -x "${BIN_PATH}" ]; then
+    INSTALL_HAD_BINARY=1
+  fi
+  INSTALL_STATE="idle"
+  INSTALL_BACKUP_DIR=""
+  INSTALL_BACKUP_DB_PRESENT=0
+  INSTALL_BACKUP_WAL_PRESENT=0
+  INSTALL_BACKUP_SHM_PRESENT=0
+  INSTALL_BACKUP_CONFIG_PRESENT=0
+  INSTALL_PREV_VERSION=""
 
   local version="${VERSION}"
   if [ -z "${version}" ]; then
@@ -1124,6 +1307,45 @@ function do_install() {
   # 先把前端与 Agent 分发目录也下载验签到工作目录，全部成功再改动安装。
   fetch_web "${version}" "${work}" "${sumfile}"
   fetch_agent_dist "${work}"
+  ensure_layout
+
+  if [ "${was_existing}" = "1" ]; then
+    INSTALL_PREV_VERSION="$(installed_version || true)"
+    INSTALL_PREV_VERSION="${INSTALL_PREV_VERSION:-unknown}"
+
+    if [ -x "${BIN_PATH}" ]; then
+      cp -f "${BIN_PATH}" "${work}/binary.bak" \
+        || die "Could not snapshot ${BIN_PATH}; refusing to install over the existing installation. / 无法保存现有二进制快照，拒绝覆盖已有安装。"
+    fi
+    if [ -d "${WEB_DIR}" ]; then
+      cp -R "${WEB_DIR}" "${work}/web.bak" \
+        || die "Could not snapshot ${WEB_DIR}; refusing to install over the existing installation. / 无法保存现有前端快照，拒绝覆盖已有安装。"
+    fi
+    if [ -d "${AGENT_DIST_DIR}" ]; then
+      cp -R "${AGENT_DIST_DIR}" "${work}/agent-dist.bak" \
+        || die "Could not snapshot ${AGENT_DIST_DIR}; refusing to install over the existing installation. / 无法保存现有 Agent 分发快照，拒绝覆盖已有安装。"
+    fi
+    if [ -f "${UNIT_PATH}" ]; then
+      cp -f "${UNIT_PATH}" "${work}/unit.bak" \
+        || die "Could not snapshot ${UNIT_PATH}; refusing to install over the existing installation. / 无法保存现有 systemd unit 快照，拒绝覆盖已有安装。"
+    fi
+    if [ -f "${ENV_FILE}" ]; then
+      cp -f "${ENV_FILE}" "${work}/env.bak" \
+        || die "Could not snapshot ${ENV_FILE}; refusing to install over the existing installation. / 无法保存现有配置快照，拒绝覆盖已有安装。"
+    fi
+
+    # 持久快照：数据库（一致性）+ 现有配置。失败则拒绝安装，现有安装未改动。
+    if ! backup_database_snapshot "install" "${INSTALL_PREV_VERSION}" "${version}" 1 "${ENV_FILE}"; then
+      die "Install aborted: the pre-install snapshot failed; the existing installation was not changed. / 安装中止：安装前快照失败，现有安装未改动。"
+    fi
+    INSTALL_BACKUP_DIR="${BACKUP_DIR}"
+    INSTALL_BACKUP_DB_PRESENT="${BACKUP_DB_PRESENT}"
+    INSTALL_BACKUP_WAL_PRESENT="${BACKUP_WAL_PRESENT}"
+    INSTALL_BACKUP_SHM_PRESENT="${BACKUP_SHM_PRESENT}"
+    INSTALL_BACKUP_CONFIG_PRESENT="${BACKUP_CONFIG_PRESENT}"
+    log_info "Existing installation detected; rollback snapshot ready at ${INSTALL_BACKUP_DIR}. / 检测到已有安装，回滚快照已就绪：${INSTALL_BACKUP_DIR}。"
+    INSTALL_STATE="applying"
+  fi
 
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
   log_ok "Installed ${BIN_PATH} (${version})"
@@ -1163,6 +1385,10 @@ function do_install() {
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
   if ! report_runtime; then
     die "Installation failed: the service did not become healthy (see errors above). / 安装失败：服务未能通过健康检查（见上方错误）。"
+  fi
+  INSTALL_STATE="done"
+  if [ "${was_existing}" = "1" ]; then
+    log_ok "Install snapshot kept at ${INSTALL_BACKUP_DIR} (previous database/config; not auto-pruned; remove manually or with uninstall --purge) / 安装快照保留在 ${INSTALL_BACKUP_DIR}（旧数据库与配置；不会自动清理，可手动删除或用 uninstall --purge）。"
   fi
 }
 
@@ -1229,7 +1455,7 @@ function do_upgrade() {
   # 从这里开始会替换 / 删除已安装内容；之后的任何异常退出都由 on_exit 触发回滚。
   UPGRADE_STATE="applying"
   cp -f "${BIN_PATH}" "${BIN_PATH}.bak"
-  log_ok "Kept previous binary at ${BIN_PATH}.bak"
+  log_ok "Kept previous binary at ${BIN_PATH}.bak / 已保留旧二进制：${BIN_PATH}.bak"
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
   if [ -n "${WEB_STAGE}" ]; then
     install_web_tree "${WEB_STAGE}"
@@ -1240,9 +1466,9 @@ function do_upgrade() {
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
   if report_runtime; then
     UPGRADE_STATE="done"
-    log_ok "Upgrade finished: ${version}"
+    log_ok "Upgrade finished: ${version} / 升级完成：${version}"
     if [ -n "${UPGRADE_BACKUP_DIR}" ]; then
-      log_ok "Database backup kept at ${UPGRADE_BACKUP_DIR} (upgrade ${current:-unknown} -> ${version})"
+      log_ok "Pre-upgrade database snapshot kept at ${UPGRADE_BACKUP_DIR} (upgrade ${current:-unknown} -> ${version}); rollback restores this snapshot and discards later writes. Older upgrade-* snapshots are pruned by PIERWAVE_UPGRADE_BACKUP_KEEP (default 5). / 升级前数据库快照保留在 ${UPGRADE_BACKUP_DIR}（升级 ${current:-unknown} -> ${version}）；回滚会恢复该快照并丢弃快照之后的写入。更旧的 upgrade-* 快照按 PIERWAVE_UPGRADE_BACKUP_KEEP（默认 5）清理。"
     fi
     prune_upgrade_backups
   else
@@ -1299,20 +1525,146 @@ function rollback_upgrade() {
   fi
   "${SYSTEMCTL}" daemon-reload >/dev/null 2>&1 || true
 
-  if ! restore_database_from_backup; then
+  local db_restored=0
+  if restore_database_from_backup "${UPGRADE_BACKUP_DIR:-}" "${UPGRADE_BACKUP_DB_PRESENT:-0}" "upgrade"; then
+    db_restored=1
+  else
     log_error "Could not restore the pre-upgrade database from ${UPGRADE_BACKUP_DIR:-unknown}. / 无法恢复升级前数据库。"
+  fi
+  if [ "${db_restored}" = "1" ]; then
+    if [ "${UPGRADE_BACKUP_DB_PRESENT:-0}" = "1" ]; then
+      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+        log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
+      else
+        log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失。"
+      fi
+    else
+      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+        log_warn "No database existed before the upgrade; the database created by the failed upgrade was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-upgrade snapshot are lost. / 升级前不存在数据库；失败升级创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；升级前快照之后的写入会丢失。"
+      else
+        log_warn "No database existed before the upgrade; the database created by the failed upgrade was removed. / 升级前不存在数据库；失败升级创建的数据库已移除。"
+      fi
+    fi
   fi
 
   if ! "${SYSTEMCTL}" restart "${SERVICE_NAME}"; then
     log_error "Could not restart ${SERVICE_NAME} with the previous version. / 无法用旧版本重启服务。"
   fi
   if report_runtime; then
-    log_warn "Rolled back to ${UPGRADE_PREV_VERSION:-the previous version}"
+    log_warn "Rolled back to ${UPGRADE_PREV_VERSION:-the previous version} / 已回滚到 ${UPGRADE_PREV_VERSION:-上一版本}"
     UPGRADE_STATE="rolled-back"
   else
     log_error "Rollback also failed; manual attention required. / 回滚也失败，需要人工处理。"
     log_error "Pre-upgrade database backup: ${UPGRADE_BACKUP_DIR:-none}. / 升级前数据库备份：${UPGRADE_BACKUP_DIR:-none}。"
+    if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+      log_error "Post-migration database kept at: ${ROLLBACK_MIGRATED_PATH}. / 迁移后的数据库已保留在：${ROLLBACK_MIGRATED_PATH}。"
+    fi
     UPGRADE_STATE="rollback-failed"
+  fi
+}
+
+function rollback_install() {
+  local work="${WORK_DIR:-}"
+  case "${INSTALL_STATE:-idle}" in
+    applying|rolling-back) ;;
+    *) return 0 ;;
+  esac
+  INSTALL_STATE="rolling-back"
+  log_error "Installation did not become healthy or the install failed; rolling back the previous installation / 新安装未通过健康检查或安装失败，正在回滚到原有安装"
+
+  "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1 || true
+
+  if [ -n "${work}" ] && [ -f "${work}/binary.bak" ]; then
+    install -m 0755 "${work}/binary.bak" "${BIN_PATH}" \
+      || log_error "Could not restore ${BIN_PATH} from snapshot. / 无法从快照恢复二进制。"
+  elif [ "${INSTALL_HAD_BINARY:-0}" = "1" ]; then
+    log_error "No previous binary snapshot found; ${BIN_PATH} may still be the new version. / 没有旧二进制快照。"
+  else
+    rm -f "${BIN_PATH}" "${BIN_PATH}.bak"
+  fi
+
+  assert_confined "${WEB_DIR}"
+  if [ -n "${work}" ] && [ -d "${work}/web.bak" ]; then
+    rm -rf "${WEB_DIR}"
+    cp -R "${work}/web.bak" "${WEB_DIR}" \
+      && chmod -R u+rwX,go+rX "${WEB_DIR}" \
+      || log_error "Could not restore ${WEB_DIR}. / 无法恢复前端。"
+  else
+    rm -rf "${WEB_DIR}"
+    rmdir "${WEB_ROOT}" 2>/dev/null || true
+  fi
+  assert_confined "${AGENT_DIST_DIR}"
+  if [ -n "${work}" ] && [ -d "${work}/agent-dist.bak" ]; then
+    rm -rf "${AGENT_DIST_DIR}"
+    cp -R "${work}/agent-dist.bak" "${AGENT_DIST_DIR}" \
+      && chmod -R u+rwX,go+rX "${AGENT_DIST_DIR}" \
+      || log_error "Could not restore ${AGENT_DIST_DIR}. / 无法恢复 Agent 分发目录。"
+  else
+    rm -rf "${AGENT_DIST_DIR}"
+  fi
+  if [ -n "${work}" ] && [ -f "${work}/unit.bak" ]; then
+    cp -f "${work}/unit.bak" "${UNIT_PATH}" \
+      || log_error "Could not restore ${UNIT_PATH}. / 无法恢复 systemd unit。"
+  else
+    rm -f "${UNIT_PATH}"
+  fi
+
+  if [ "${INSTALL_BACKUP_CONFIG_PRESENT:-0}" = "1" ]; then
+    if [ -n "${work}" ] && [ -f "${work}/env.bak" ]; then
+      install -m 0600 "${work}/env.bak" "${ENV_FILE}" \
+        || log_error "Could not restore ${ENV_FILE} from snapshot. / 无法从快照恢复配置 ${ENV_FILE}。"
+    elif [ -n "${INSTALL_BACKUP_DIR:-}" ] && [ -f "${INSTALL_BACKUP_DIR}/pierwave.env" ]; then
+      install -m 0600 "${INSTALL_BACKUP_DIR}/pierwave.env" "${ENV_FILE}" \
+        || log_error "Could not restore ${ENV_FILE} from snapshot. / 无法从快照恢复配置 ${ENV_FILE}。"
+    else
+      log_error "Cannot restore ${ENV_FILE}: the configuration snapshot is missing. / 无法恢复配置 ${ENV_FILE}：配置快照缺失。"
+    fi
+  else
+    rm -f "${ENV_FILE}"
+  fi
+  "${SYSTEMCTL}" daemon-reload >/dev/null 2>&1 || true
+
+  local db_restored=0
+  if restore_database_from_backup "${INSTALL_BACKUP_DIR:-}" "${INSTALL_BACKUP_DB_PRESENT:-0}" "install"; then
+    db_restored=1
+  else
+    log_error "Could not restore the pre-install database from ${INSTALL_BACKUP_DIR:-unknown}. / 无法恢复安装前数据库。"
+  fi
+  if [ "${db_restored}" = "1" ]; then
+    if [ "${INSTALL_BACKUP_DB_PRESENT:-0}" = "1" ]; then
+      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+        log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
+      else
+        log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失。"
+      fi
+    else
+      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+        log_warn "No database existed before the install; the database created by the failed install was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-install snapshot are lost. / 安装前不存在数据库；失败安装创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；安装前快照之后的写入会丢失。"
+      else
+        log_warn "No database existed before the install; the database created by the failed install was removed. / 安装前不存在数据库；失败安装创建的数据库已移除。"
+      fi
+    fi
+  fi
+
+  if [ "${INSTALL_HAD_BINARY:-0}" = "1" ]; then
+    if ! "${SYSTEMCTL}" restart "${SERVICE_NAME}"; then
+      log_error "Could not restart ${SERVICE_NAME} with the previous installation. / 无法用原有安装重启服务。"
+    fi
+    if report_runtime; then
+      log_warn "Rolled back to the previous installation${INSTALL_PREV_VERSION:+ (${INSTALL_PREV_VERSION})} / 已回滚到原有安装${INSTALL_PREV_VERSION:+（${INSTALL_PREV_VERSION}）}"
+      INSTALL_STATE="rolled-back"
+    else
+      log_error "Rollback also failed; manual attention required. / 回滚也失败，需要人工处理。"
+      log_error "Pre-install snapshot: ${INSTALL_BACKUP_DIR:-none}. / 安装前快照：${INSTALL_BACKUP_DIR:-none}。"
+      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+        log_error "Post-migration database kept at: ${ROLLBACK_MIGRATED_PATH}. / 迁移后的数据库已保留在：${ROLLBACK_MIGRATED_PATH}。"
+      fi
+      INSTALL_STATE="rollback-failed"
+    fi
+  else
+    "${SYSTEMCTL}" disable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
+    log_warn "Restored the pre-install state (there was no previous binary to restart). / 已恢复安装前状态（此前没有可重启的旧二进制）。"
+    INSTALL_STATE="rolled-back"
   fi
 }
 
@@ -1361,11 +1713,11 @@ function do_uninstall() {
     rm -rf "${DATA_DIR}"
     rm -rf "${BACKUP_ROOT}"
     rmdir "${OPT_DIR}" 2>/dev/null || true
-    log_warn "Data directory and upgrade backups removed (--purge) / 数据目录与升级备份已删除（--purge）"
+    log_warn "Data directory and upgrade/install snapshots removed (--purge) / 数据目录与升级/安装快照已删除（--purge）"
   else
-    log_info "Data kept at ${DATA_DIR} (use --purge to delete it)"
+    log_info "Data kept at ${DATA_DIR} (use --purge to delete it) / 数据保留在 ${DATA_DIR}（加 --purge 才会删除）"
     if [ -d "${BACKUP_ROOT}" ]; then
-      log_info "Upgrade backups kept at ${BACKUP_ROOT} (use --purge to delete them)"
+      log_info "Upgrade/install snapshots kept at ${BACKUP_ROOT} (use --purge to delete them) / 升级/安装快照保留在 ${BACKUP_ROOT}（加 --purge 才会删除）"
     fi
   fi
 }
@@ -1374,38 +1726,58 @@ function do_logs() { journalctl -u "${SERVICE_NAME}" -n 200 --no-pager; }
 
 function usage() {
   cat <<USAGE
-PierWave master installer (systemd)
+PierWave master installer (systemd) / PierWave 主控安装器（systemd）
 
-Usage: ${0##*/} <command> [options]
+Usage / 用法:
+  ${0##*/} <command> [options] / ${0##*/} <命令> [选项]
 
-Commands:
-  install      Install or repair the installation (keeps existing config and data)
-  upgrade      Upgrade to a newer release (downgrades are refused)
-  start        Start the service
-  stop         Stop the service
-  restart      Restart the service
-  status       Show service state, version, paths and health
+Safe download and install / 安全下载并安装:
+  (umask 077; TMP=\$(mktemp) || exit 1; trap 'rm -f "\$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "${INSTALL_URL}" -o "\$TMP" && sudo bash "\$TMP" install)
+
+Commands / 命令:
+  install      Install or repair the installation (keeps existing config and data; an
+               existing installation is snapshotted first and rolled back on failure)
+               安装或修复现有安装（保留已有配置与数据；已有安装会先做快照，失败时回滚）
+  upgrade      Upgrade to a newer release (downgrades are refused; failed upgrades roll back)
+               升级到更新版本（拒绝降级；失败会回滚）
+  start        Start the service / 启动服务
+  stop         Stop the service / 停止服务
+  restart      Restart the service / 重启服务
+  status       Show service state, version, paths and health / 显示服务状态、版本、路径与健康检查
   uninstall    Remove binary, config and unit (data kept unless --purge)
-  logs         Show recent service logs
+               移除二进制、配置与 unit（数据默认保留，--purge 才删除）
+  logs         Show recent service logs / 显示最近的服务日志
 
-Options:
-  --version <vX.Y.Z>     Target release (default: latest)
+Options / 选项:
+  --version <vX.Y.Z>     Target release (default: latest) / 目标版本（默认 latest）
   --agent-version <tag>  Agent release to bundle for panel enrollment (default: latest; env PIERWAVE_AGENT_VERSION)
+                         Agent 发布标签（用于面板纳管；默认 latest；环境变量 PIERWAVE_AGENT_VERSION）
   --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE)
+                         使用本地官方前端包（仍需验签；环境变量 PIERWAVE_WEB_ARCHIVE）
   --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
+                         缺少 xray 时下载官方 Xray-core（校验 sha256；环境变量 PIERWAVE_WITH_XRAY=1）
   --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
-  --bind <addr>          Listen address (default: ${DEFAULT_BIND})
+                         监听端口（默认 ${DEFAULT_PORT}；upgrade/status 省略时读取已配置端口）
+  --bind <addr>          Listen address (default: ${DEFAULT_BIND}) / 监听地址（默认 ${DEFAULT_BIND}）
   --admin-password <pw>  Initial admin password (default: random, printed once for a new database)
+                         首次建库时的管理员密码（默认随机，仅新库打印一次）
   --purge                With uninstall: also delete ${DATA_DIR} and ${BACKUP_ROOT}
-  -h, --help             Show this help
+                         与 uninstall 同用：同时删除 ${DATA_DIR} 与 ${BACKUP_ROOT}
+  -h, --help             Show this help / 显示本帮助
 
-Environment:
+Environment / 环境变量:
   PIERWAVE_RELEASE_BASE        Release download base (file:// mirror works offline)
+                               发布下载根（file:// 镜像可离线）
   PIERWAVE_AGENT_VERSION       Agent release tag to bundle (default: GitHub latest)
-  PIERWAVE_AGENT_RELEASE_BASE  Agent release download base
+                               要打包的 Agent 发布标签（默认 GitHub latest）
+  PIERWAVE_AGENT_RELEASE_BASE  Agent release download base / Agent 发布下载根
   PIERWAVE_WEB_ARCHIVE         Local web package (verified against the signed manifest)
+                               本地前端包（按签名清单校验）
   PIERWAVE_XRAY_VERSION        Xray-core tag for --with-xray (default: latest)
-  PIERWAVE_UPGRADE_BACKUP_KEEP Upgrade database backups to keep in ${BACKUP_ROOT} (default: 5)
+                               --with-xray 的 Xray-core 标签（默认 latest）
+  PIERWAVE_UPGRADE_BACKUP_KEEP Upgrade snapshots to keep in ${BACKUP_ROOT} (default: 5)
+                               Non-numeric, zero and negative values warn and fall back to 5.
+                               升级成功后保留的 upgrade-* 快照数量（默认 5）；非数字、0、负数告警并回落 5。
 USAGE
 }
 

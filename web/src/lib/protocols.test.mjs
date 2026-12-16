@@ -232,3 +232,55 @@ test("legacy combinations are not supported, and editing rewrites the fragment",
   assert.equal(typeof next.streamSettings.tlsSettings, "object");
   assert.deepEqual(next.settings, legacy.settings, "settings 不能被顺手改丢");
 });
+
+test("switching a legacy trojan+REALITY node away from REALITY keeps its REALITY config", () => {
+  // 存量 trojan+REALITY 改协议后默认安全层落到 none；旧 REALITY 私钥 / 域名 /
+  // 目标必须留在片段里，选回 REALITY 时不能再生成占位骨架。
+  const realitySettings = {
+    show: true,
+    dest: "target.example.com:443",
+    xver: 1,
+    serverNames: ["cdn.example.com"],
+    privateKey: RFC7748_PRIVATE_KEY,
+    shortIds: ["abcd1234", "ef"],
+    fingerprint: "chrome",
+  };
+  const legacy = {
+    settings: { clients: [] },
+    stream: {
+      network: "tcp",
+      security: "reality",
+      realitySettings,
+      tcpSettings: { header: { type: "none" } },
+    },
+  };
+
+  const afterProtocolChange = withNodeStream(legacy, "tcp", "none");
+  assert.equal(afterProtocolChange.stream, undefined, "旧 stream 迁移到 streamSettings");
+  assert.equal(afterProtocolChange.streamSettings.network, "tcp");
+  assert.equal(afterProtocolChange.streamSettings.security, "none");
+  assert.deepEqual(
+    afterProtocolChange.streamSettings.realitySettings,
+    realitySettings,
+    "改协议 / 安全层不能删除已有 REALITY 设置",
+  );
+
+  const backToReality = withNodeStream(afterProtocolChange, "tcp", "reality");
+  assert.deepEqual(
+    backToReality.streamSettings.realitySettings,
+    realitySettings,
+    "选回 REALITY 必须复用原私钥 / 域名 / 目标，而不是占位值",
+  );
+  assert.equal(backToReality.streamSettings.realitySettings.privateKey, RFC7748_PRIVATE_KEY);
+  assert.notDeepEqual(backToReality.streamSettings.realitySettings.serverNames, [
+    "www.example.com",
+  ]);
+
+  // 经过 TLS 来回也一样保留。
+  const viaTls = withNodeStream(afterProtocolChange, "tcp", "tls");
+  assert.deepEqual(viaTls.streamSettings.realitySettings, realitySettings);
+  assert.deepEqual(
+    withNodeStream(viaTls, "tcp", "reality").streamSettings.realitySettings,
+    realitySettings,
+  );
+});

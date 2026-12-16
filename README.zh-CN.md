@@ -140,10 +140,14 @@ sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
 
-`upgrade` 在启动新版本前把数据库一致性备份到 `/opt/pierwave/backups/upgrade-<时间戳>/`，默认保留
-最近 5 个（`PIERWAVE_UPGRADE_BACKUP_KEEP`）。新版本健康检查失败时，安装器会先停服，再还原二进制、
-前端、Agent 分发目录、unit 与升级前数据库（含 WAL/SHM），并确认旧版本重新健康；升级前备份失败则
-直接拒绝升级，现有安装与数据库保持不变。
+`upgrade` 在启动新版本前把数据库一致性快照保存到 `/opt/pierwave/backups/upgrade-<时间戳>/`，默认
+保留最近 5 个（`PIERWAVE_UPGRADE_BACKUP_KEEP`；非数字、0、负数告警并回落 5）。新版本健康检查失败
+时，安装器会先停服，把迁移后的数据库另存为 `<快照>/migrated.db`，再还原二进制、前端、Agent 分发
+目录、unit 与升级前数据库（含 WAL/SHM），并确认旧版本重新健康；回滚提示会给出 `migrated.db`
+路径并明确说明升级前快照之后的写入会丢失。快照失败则直接拒绝升级，现有安装与数据库保持不变。
+已有安装上重新 `install` 也会先把数据库与现有配置快照到
+`/opt/pierwave/backups/install-<时间戳>/`，失败时回滚；`install-*` 快照不参与自动清理（需手动删除
+或 `uninstall --purge`），全新安装不创建快照。
 
 每台运行 Agent 的主机都需要 Xray-core（PATH 中的 `xray` 与运行中的 `xray` 服务）；
 不需要 `geoip.dat` / `geosite.dat`。`sudo scripts/install.sh install --with-xray` 会在主控同机
@@ -157,11 +161,12 @@ Agent 分发下载失败，会明确警告面板纳管将返回 502；镜像与 
 在面板「服务器 → 添加」复制一次性命令，到目标主机执行：
 
 ```bash
-(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://<主控地址>/api/agent/install.sh?token=<token> -o "$TMP" && sudo bash "$TMP")
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "https://<主控地址>/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")
 ```
 
 命令用 `mktemp` 把脚本下载到 0600 临时文件，退出、Ctrl-C 或断线（HUP）时删除。下载失败会以非 0
-退出，不会执行空脚本；带 token 的脚本也不会留在可预测路径上。
+退出，不会执行空脚本；带 token 的脚本也不会留在可预测路径上。URL 用双引号包住，整条命令在
+bash / zsh 里都能直接粘贴执行（zsh 不会展开引号里的 `?`）。
 
 脚本按架构下载 Agent、写 `/etc/pierwave-agent/config.toml`（0600）、装 systemd 并启动。
 生成脚本同样支持 `install` / `upgrade` / `uninstall`；升级与卸载读取本机配置里的

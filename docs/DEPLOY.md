@@ -182,7 +182,7 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 |---|---|
 | `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
-| `/opt/pierwave/backups` | 升级前数据库一致性备份（`upgrade-<时间戳>/`，见下） |
+| `/opt/pierwave/backups` | 升级前 / 已有安装重装前的数据库一致性快照与配置（`upgrade-<时间戳>/`、`install-<时间戳>/`，见下） |
 | `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
 | `/var/lib/pierwave` | 数据目录（保留，除非 `uninstall --purge`） |
 
@@ -193,7 +193,8 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
 非 0 退出并提示如何补装前端。`upgrade` 健康检查失败时会回滚二进制、前端、Agent 分发目录
-与 unit，并恢复升级前数据库（见下）。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+与 unit，并恢复升级前数据库（见下）。已有安装上的 `install` 也会先快照再改动，失败时同样
+回滚。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
 
 **升级前数据库备份 / 失败回滚：** `upgrade` 在启动新版本（以及任何数据库迁移）之前，把
 `/var/lib/pierwave/pierwave.db` 一致性备份到 `/opt/pierwave/backups/upgrade-<时间戳>/`：
@@ -201,10 +202,25 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 `pierwave.db` 与 `pierwave.db-wal` / `pierwave.db-shm`。备份目录 0700，数据库与 `meta.txt`
 （记录升级前后版本、备份方式与是否包含 WAL/SHM）均为 0600。**备份失败会直接拒绝升级**，
 现有安装与数据库保持不变；若已因无 `sqlite3` 停服，会先重新启动旧服务。
-新版本健康检查失败或升级过程中出错时，先停服，再还原二进制、前端、Agent 分发目录、unit
-与升级前数据库（含 WAL/SHM，恢复后 0600），随后重启并确认旧版本重新通过健康检查。
-升级成功后按 `PIERWAVE_UPGRADE_BACKUP_KEEP`（默认保留最近 5 个）清理旧的 `upgrade-*` 备份；
-回滚失败的备份会保留下来供人工恢复。
+新版本健康检查失败或升级过程中出错时，先停服，把当前（已完成迁移）的数据库另存为
+`<备份目录>/migrated.db`（没有 `sqlite3` 时按原始字节同时保存 `migrated.db-wal` /
+`migrated.db-shm`，均为 0600），再还原二进制、前端、Agent 分发目录、unit 与升级前数据库
+（含 WAL/SHM，恢复后 0600），随后重启并确认旧版本重新通过健康检查。**回滚提示会给出
+`migrated.db` 的路径并明确说明：升级前快照之后的写入会丢失**——回滚恢复的是升级前的库，
+迁移后的库只保留供取证/人工恢复，不会自动合并回去。
+升级成功后继续保留升级前快照（只有 `pierwave.db`，不会生成 `migrated.db`），并按
+`PIERWAVE_UPGRADE_BACKUP_KEEP`（默认保留最近 5 个；非数字、`0`、负数会告警并回落 5，
+清理不会因此跳过）清理旧的 `upgrade-*` 快照；回滚失败的备份会保留下来供人工恢复。
+
+**已有安装上重新 `install`：** 检测到已有二进制 / 配置 / 数据库 / 前端 / Agent 分发 /
+unit 时，`install` 会先在 `/opt/pierwave/backups/install-<时间戳>/` 保存数据库一致性快照
+（`pierwave.db`）与现有配置（`pierwave.env`，0600），并把二进制、前端、Agent 分发目录与
+unit 快照放进工作目录；全部下载、验签和快照都成功后才改动安装。任何健康检查失败或安装
+错误都会回滚到原有安装（还原二进制 / 前端 / Agent 分发 / unit，至少恢复数据库与配置），
+回滚同样会把当前数据库另存为 `install-<时间戳>/migrated.db` 并提示快照之后的写入会丢失。
+快照失败会拒绝安装，现有安装保持不变。`install-*` 快照不参与
+`PIERWAVE_UPGRADE_BACKUP_KEEP` 的自动清理，会保留到人工删除或 `uninstall --purge`。
+全新安装不创建快照，布局与行为不变。
 
 **端口与重装：** `upgrade` / `status` / `restart` 不带 `--port` 时从
 `/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR`（或 systemd unit 的
@@ -244,7 +260,7 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 **升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
 升级前先备份数据库；健康检查失败或升级出错时全部回滚（含数据库与 WAL/SHM）。`uninstall`
 移除二进制、配置、unit、前端与 Agent 分发目录，保留数据目录与 `/opt/pierwave/backups`
-除非加 `--purge`（此时数据目录与升级备份一起删除）；`--with-xray` 安装的 xray 不会被卸载。
+除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；`--with-xray` 安装的 xray 不会被卸载。
 
 > **English.** `install` downloads and verifies the master binary, the
 > `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
@@ -254,7 +270,8 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
 > when the web bundle is missing; if the API itself is down the error says so instead of
 > suggesting a frontend reinstall; an existing frontend is kept when an older release has no web
-> bundle. Offline mirrors can use `PIERWAVE_RELEASE_BASE=file:///...` or
+> bundle. An install over an existing installation snapshots first and rolls back on failure
+> (see below). Offline mirrors can use `PIERWAVE_RELEASE_BASE=file:///...` or
 > `--web-archive`/`PIERWAVE_WEB_ARCHIVE` (still verified against the signed manifest). The Agent
 > distribution defaults to the latest `pierwave-agent` release for both architectures and is
 > signature-verified; `PIERWAVE_AGENT_VERSION` / `--agent-version` pin the tag. Download failures
@@ -275,10 +292,24 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > A failed backup aborts the upgrade with the installation unchanged; on health-check failure
 > (or any error once the upgrade starts applying) the installer stops the service, restores the
 > binary, frontend, Agent distribution, unit and the pre-upgrade database (including WAL/SHM),
-> then restarts and verifies the previous version is healthy. Successful upgrades keep the most
-> recent N backups (`PIERWAVE_UPGRADE_BACKUP_KEEP`, default 5). `uninstall` removes the program
+> then restarts and verifies the previous version is healthy. Before restoring, the current
+> (post-migration) database is saved as `<backup-dir>/migrated.db` (with `-wal` / `-shm` copies
+> on the file-copy path, all 0600); the rollback output prints that path and states explicitly
+> that **writes made after the pre-upgrade snapshot are lost**. The migrated database is kept
+> for inspection/recovery only and is not merged back. Successful upgrades keep the pre-upgrade
+> snapshot (no `migrated.db` is created) and prune older `upgrade-*` snapshots using
+> `PIERWAVE_UPGRADE_BACKUP_KEEP` (default 5; non-numeric, zero or negative values warn and
+> fall back to 5, and pruning still runs).
+> Re-running `install` over an existing installation/database first snapshots the database and
+> existing `pierwave.env` under `/opt/pierwave/backups/install-<timestamp>/` and snapshots the
+> binary, frontend, Agent distribution and unit in its work directory. Any install/health
+> failure rolls all of them back (including the same `migrated.db` preservation and
+> “writes after the snapshot are lost” notice). A failed snapshot aborts the install with the
+> existing installation unchanged. `install-*` snapshots are not auto-pruned and remain until
+> removed manually or with `uninstall --purge`; a fresh install creates no snapshot.
+> `uninstall` removes the program
 > files but keeps the data directory and `/opt/pierwave/backups` unless `--purge` (which also
-> deletes upgrade backups), and leaves an xray binary installed by `--with-xray` in place.
+> deletes upgrade/install snapshots), and leaves an xray binary installed by `--with-xray` in place.
 > Without `--port`, `upgrade` / `status` / `restart` read the port from
 > `PIERWAVE_ADDR` in `/etc/pierwave/pierwave.env` or from the unit's
 > `Environment=` / `EnvironmentFile=` (falling back to 8787); an explicit `--port` wins.
@@ -350,7 +381,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
 | `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
-| `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 备份数量（正整数，非法值回落 5）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` backups kept after a successful `install.sh upgrade` (positive integer; invalid values fall back to 5); used only by the installer |
+| `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 快照数量（正整数；非数字、0、负数告警并回落 5，仍继续清理）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` snapshots kept after a successful `install.sh upgrade` (positive integer; non-numeric, zero and negative values warn and fall back to 5; pruning still runs); used only by the installer |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
 | `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` | `99` | 链可用率告警阈值（百分比 0–100）/ Chain availability alert threshold (percent, 0–100) |
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
@@ -462,11 +493,11 @@ only one request rebuilds it (single-flight); waiters share that result and get
 面板「服务器 → 添加」生成 token 后会给出一条命令，形如：
 
 ```bash
-(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… -o "$TMP" && sudo bash "$TMP")
+(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "https://panel.example.com/api/agent/install.sh?token=…" -o "$TMP" && sudo bash "$TMP")
 ```
 
 先下载再执行：`curl` 返回 400 / 连接失败时整条命令非 0，且不会把空输入交给
-`bash`（旧写法 `curl … | sudo bash` 会以 0 退出，安装失败被吞掉）。命令用 `mktemp`
+`bash`（旧写法把下载结果直接通过管道交给 sudo bash，会以 0 退出并吞掉安装失败）。命令用 `mktemp`
 创建权限 0600 的临时文件，正常退出、Ctrl-C 或断线（HUP）时由 `trap` 清理，带 token
 的脚本不会落在可预测路径上。
 
@@ -669,13 +700,41 @@ xray 的启用状态；需要禁止开机自启时由运维自行管理（见
 明文 token，也不依赖当前面板 base：
 
 ```sh
-TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); case "$MASTER" in https://*) CURL_PROTO="--proto =https --tlsv1.2";; *) CURL_PROTO="";; esac; (umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl $CURL_PROTO -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" upgrade)
+TOKEN=$(sed -n 's/^token[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(sed -n 's/^master_url[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' /etc/pierwave-agent/config.toml); MASTER=$(printf '%s' "$MASTER" | sed 's#/*$##'); (umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; set --; case "$MASTER" in https://*) set -- --proto '=https' --tlsv1.2;; esac; curl "$@" -fsSL "$MASTER/api/agent/install.sh?token=$TOKEN" -o "$TMP" && sh "$TMP" upgrade)
 ```
 
 `uninstall` 使用同一条命令、把最后的 `upgrade` 换成 `uninstall`。两者同样用 `mktemp`
 创建 0600 临时文件并由 `trap` 在退出 / Ctrl-C / 断线时清理。生成脚本自身也接受
 `install|upgrade|uninstall`，升级/卸载优先使用本机配置；配置缺失会明确报错。`stop` / `restart`
 操作 Agent 的 systemd 单元。`scripts/install.sh`（主控自身的安装器）与 Agent 脚本的子命令名一致。
+安装、升级、卸载三条命令都能直接粘贴进 `sh` / `bash` / `zsh`：curl 的协议参数通过
+`set --` + `"$@"` 显式传参（zsh 不会像 bash 那样按空格拆开未加引号的变量），安装命令里的
+URL 用双引号包住，避免 zsh 把 `?` 当作 glob。三条命令都保留 mktemp 0600 临时文件、trap
+清理与 curl / 脚本失败退出码。
+
+> All three commands (install, upgrade, uninstall) paste cleanly into `sh`, `bash` and `zsh`.
+> The curl protocol flags are passed as explicit arguments via `set --` and `"$@"` (zsh does
+> not word-split an unquoted variable the way bash does), and the install URL is double-quoted
+> so zsh does not expand `?` as a glob. All three keep the 0600 `mktemp` file, the cleanup
+> `trap`, and the curl / script failure exit code.
+
+### 节点变更即时下发 / Node changes apply immediately
+
+新建、编辑（端口 / 协议 / 传输 / 安全层 / 名称 / config / 证书 / 带宽 / 标签 / 地区）、
+启停和删除节点，在写库成功后都会**先标脏再立即 apply**：成功时 `config_version` 立即 +1，
+新的期望态广播给 Agent，订阅（读当前库）与服务器实际监听保持一致。立即 apply 失败不回滚
+已保存的节点，脏标记保留给后台对账重试；「应用配置」按钮仍然保留，可随时手动再下发一次
+（每次 +1）。旧模型里只有停用/删除即时下发、端口/新建要等手动 apply 的差异已移除。
+
+> Creating, editing (port / protocol / transport / security / name / config / certificate /
+> bandwidth / tags / region), enabling, disabling and deleting a node all mark the server
+> dirty and attempt an immediate apply after the write succeeds: on success `config_version`
+> increments immediately and the new desired state is broadcast, so subscriptions (which read
+> the current database) match what the Agent listens on. A failed immediate apply does not
+> roll back the saved node; the dirty flag stays for the background reconciler to retry, and
+> the manual Apply config button remains available to deliver again on demand. The old split
+> where only disable/delete applied immediately and create/port edits waited for a manual
+> apply is gone.
 
 Agent 自升级只替换二进制；新版本启动时会补齐 `config.toml` 的新增字段，并在
 systemd unit 仍是已知默认模板时刷新 unit（手改过的 unit 保留并打印 warning

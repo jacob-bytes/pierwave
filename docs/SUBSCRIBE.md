@@ -31,6 +31,23 @@ Agent 侧只认 `nodes.port`，下发配置不受影响。
 > `SubNode::effective_port()`; with `public_port = NULL` the output is byte-identical to the
 > legacy output, locked by a golden test. The Agent still listens on `nodes.port` only.
 
+### 1.2 节点变更与下发一致 / Node changes and apply consistency
+
+订阅直接按数据库当前节点渲染，所以节点写入必须立即推进服务器的期望态：新建、编辑、
+启停、删除成功后都先标记脏再立即 apply，成功时 `config_version` 立刻 +1 并广播给
+Agent。这样不会出现「订阅里已经有新端口/新节点，但服务器仍在按旧版本监听」。立即
+apply 失败不回滚已保存的数据，脏标记留给后台对账重试；手动「应用配置」也仍可重复
+下发。历史不支持组合 / 缺 TLS 证书等会被 apply 跳过的节点，订阅同样过滤，口径见 §7.5。
+
+> Subscriptions render the current database rows, so node writes must advance the server's
+> desired state immediately: creating, editing, enabling, disabling and deleting all mark
+> the server dirty and apply right away; on success `config_version` bumps and the new
+> state is broadcast to the Agent. This prevents subscriptions from showing a new port or
+> node while the server still listens on the old version. A failed immediate apply does not
+> roll back the saved data; the dirty flag is retried by the background reconciler, and the
+> manual Apply config action remains available. Nodes skipped by apply (legacy combinations,
+> missing TLS certificates, etc.) are filtered from subscriptions too; see §7.5.
+
 ## 2. 凭据：每个 (user, node) 一个子账户
 
 妙妙屋的做法是「相同节点会创建独立子账户，流量、连接数和到期时间分别计算」。
