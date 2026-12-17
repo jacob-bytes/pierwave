@@ -3,6 +3,9 @@
 验证脚本：`scripts/verify-xray.sh`
 验证辅助程序：`crates/domain/examples/verify_xray_matrix.rs`
 
+真实 mihomo / sing-box 客户端矩阵（28 组合 × 两个客户端）见 `docs/VERIFY-CLIENTS.md`，
+入口是 `./scripts/verify-xray.sh --clients`。本页的 Xray 矩阵、基础模式与 `--test-only` 保持不变。
+
 ## 中文
 
 `scripts/verify-xray.sh` 不再手写服务端 / 客户端配置：它调用真实领域层生成器
@@ -162,6 +165,10 @@ CARGO_HOME=$PWD/.cargo-home cargo clippy -p pierwave-domain --example verify_xra
 user 计数器）也已用 Xray 26.11.9 复跑通过。
 
 ## English
+
+The real mihomo / sing-box client matrix (28 combos × both clients) lives in
+`docs/VERIFY-CLIENTS.md` and is entered with `./scripts/verify-xray.sh --clients`. The Xray
+matrix, base mode, and `--test-only` documented on this page are unchanged.
 
 `scripts/verify-xray.sh` no longer hand-writes server/client configs. It calls the real
 domain generator `xray::build_config_checked_with_certs`, renders real subscriptions with

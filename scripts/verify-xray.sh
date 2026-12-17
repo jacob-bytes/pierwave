@@ -4,6 +4,8 @@
 # 用法 / Usage:
 #   ./scripts/verify-xray.sh [--xray-bin PATH]             # 基础单组合（VLESS+TCP+REALITY + 统计）
 #   ./scripts/verify-xray.sh --matrix [--xray-bin PATH]    # 28 种 protocol×transport×security 矩阵
+#   ./scripts/verify-xray.sh --clients [--xray-bin PATH]   # 28 组合 × 真实 mihomo / sing-box 客户端
+#       [--mihomo-bin PATH] [--singbox-bin PATH]
 #   ./scripts/verify-xray.sh --test-only cfg.json          # 只校验一份已有配置
 #   ./scripts/verify-xray.sh --help
 #
@@ -30,12 +32,23 @@ TARGET_PID=""
 DOWNLOADED_XRAY=0
 FAILED=0
 MATRIX=0
+CLIENTS=0
 TEST_ONLY=""
 XRAY_BIN=""
 XRAY=""
 XRAY_VERSION=""
 HELPER_BIN=""
-SCRIPT_VERSION="2026-12-16.1"
+MIHOMO_BIN_FLAG=""
+SINGBOX_BIN_FLAG=""
+MIHOMO=""
+SINGBOX=""
+MIHOMO_VERSION=""
+SINGBOX_VERSION=""
+MIHOMO_HOME=""
+SINGBOX_HOME=""
+DOWNLOADED_MIHOMO=0
+DOWNLOADED_SINGBOX=0
+SCRIPT_VERSION="2026-12-17.1"
 
 CASE_REASON=""
 CASE_FMT=""
@@ -68,6 +81,9 @@ cleanup() {
   if [ "${DOWNLOADED_XRAY}" = "1" ]; then
     log "已删除临时下载的 Xray 二进制（系统原本没有安装 Xray）"
   fi
+  if [ "${DOWNLOADED_MIHOMO}" = "1" ] || [ "${DOWNLOADED_SINGBOX}" = "1" ]; then
+    log "已删除临时下载的 mihomo / sing-box 二进制与配置"
+  fi
   log "清理完成：未修改系统文件、未留下进程、未改动端口配置"
   exit "${code}"
 }
@@ -78,13 +94,21 @@ usage() {
 用法 / Usage:
   ./scripts/verify-xray.sh [--xray-bin PATH]           基础单组合验证（VLESS+TCP+REALITY+统计）
   ./scripts/verify-xray.sh --matrix [--xray-bin PATH]  28 种组合的真实 Xray 端到端矩阵
+  ./scripts/verify-xray.sh --clients [--xray-bin PATH] [--mihomo-bin PATH] [--singbox-bin PATH]
+                                                       28 组合 × 真实 mihomo / sing-box 客户端
   ./scripts/verify-xray.sh --test-only cfg.json        只校验一份已有配置
   ./scripts/verify-xray.sh --help
 
 矩阵每组合：真实生成器生成服务端配置 → 真实订阅渲染 uri/v2ray →
 从订阅链接构造真实 Xray 客户端 → 经 SOCKS 访问本机 HTTP 目标（200 + 回显）。
 Xray 26.2.6+ 的 TLS/REALITY 字段迁移已适配（pinnedPeerCertSha256 / password）。
-下载 Xray 使用 curl 的默认代理行为，自动读取 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY。
+下载依赖使用 curl 的默认代理行为，自动读取 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY。
+
+--clients 每组合：真实生成器生成服务端配置 → 真实订阅渲染 mihomo / singbox-full →
+mihomo -t / sing-box check 校验 → 起真实客户端 mixed 入站 → 经 SOCKS 访问本机目标
+（HTTP 200 + 回显）。原样订阅未通过的组合会再跑一次「候选修复夹具」诊断列，
+只用于定位节点/传输层问题，绝不把夹具结果算作订阅 PASS。
+mihomo / sing-box 不在 PATH 时按 latest release 下载到临时目录，退出时删除。
 EOF
 }
 
@@ -99,6 +123,14 @@ while [ $# -gt 0 ]; do
       XRAY_BIN="$2"; shift 2 ;;
     --matrix)
       MATRIX=1; shift ;;
+    --clients)
+      CLIENTS=1; shift ;;
+    --mihomo-bin)
+      [ $# -ge 2 ] || { echo "--mihomo-bin 需要路径" >&2; exit 2; }
+      MIHOMO_BIN_FLAG="$2"; shift 2 ;;
+    --singbox-bin)
+      [ $# -ge 2 ] || { echo "--singbox-bin 需要路径" >&2; exit 2; }
+      SINGBOX_BIN_FLAG="$2"; shift 2 ;;
     -h|--help)
       usage; exit 0 ;;
     *)
@@ -107,6 +139,14 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "${TEST_ONLY}" ] && [ "${MATRIX}" = "1" ]; then
   echo "--test-only 与 --matrix 不能同时使用" >&2
+  exit 2
+fi
+if [ "${CLIENTS}" = "1" ] && { [ -n "${TEST_ONLY}" ] || [ "${MATRIX}" = "1" ]; }; then
+  echo "--clients 不能与 --matrix / --test-only 同时使用" >&2
+  exit 2
+fi
+if [ "${CLIENTS}" != "1" ] && { [ -n "${MIHOMO_BIN_FLAG}" ] || [ -n "${SINGBOX_BIN_FLAG}" ]; }; then
+  echo "--mihomo-bin / --singbox-bin 只能与 --clients 一起使用" >&2
   exit 2
 fi
 
@@ -159,6 +199,113 @@ find_xray() {
   ok "已下载：$("${XRAY}" version 2>/dev/null | head -1)"
 }
 
+github_latest_release_asset() {
+  local repo="$1" pattern="$2" meta="$3"
+  if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 60 \
+      "https://api.github.com/repos/${repo}/releases/latest" -o "${meta}"; then
+    return 1
+  fi
+  python3 - "${meta}" "${pattern}" <<'PY'
+import json
+import re
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as handle:
+    release = json.load(handle)
+pattern = re.compile(sys.argv[2])
+for asset in release.get("assets", []):
+    if pattern.fullmatch(asset.get("name", "")):
+        print(asset.get("browser_download_url", ""))
+        break
+PY
+}
+
+find_mihomo() {
+  if [ -n "${MIHOMO_BIN_FLAG}" ]; then
+    if [ ! -x "${MIHOMO_BIN_FLAG}" ]; then bad "指定的 mihomo 不可执行：${MIHOMO_BIN_FLAG}"; return 1; fi
+    MIHOMO="${MIHOMO_BIN_FLAG}"
+    ok "使用指定的 mihomo：${MIHOMO}"
+  elif command -v mihomo >/dev/null 2>&1; then
+    MIHOMO="$(command -v mihomo)"
+    ok "使用系统已安装的 mihomo：${MIHOMO}"
+  else
+    local pattern
+    case "$(uname -s)/$(uname -m)" in
+      Darwin/arm64) pattern='mihomo-darwin-arm64-v[0-9][0-9.]*\.gz' ;;
+      Darwin/x86_64) pattern='mihomo-darwin-amd64-v[0-9][0-9.]*\.gz' ;;
+      Linux/x86_64) pattern='mihomo-linux-amd64-v[0-9][0-9.]*\.gz' ;;
+      Linux/aarch64|Linux/arm64) pattern='mihomo-linux-arm64-v[0-9][0-9.]*\.gz' ;;
+      *) bad "不支持的平台：$(uname -s)/$(uname -m)"; return 1 ;;
+    esac
+    log "系统没有 mihomo，临时下载 latest release（${pattern}）"
+    local url=""
+    if ! url="$(github_latest_release_asset MetaCubeX/mihomo "${pattern}" "${WORK}/mihomo-release.json")" || [ -z "${url}" ]; then
+      bad "无法从 GitHub 解析 mihomo latest release 资源（给代理环境变量或 --mihomo-bin）"; return 1
+    fi
+    log "下载：${url}"
+    if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "${url}" -o "${WORK}/mihomo.gz"; then
+      bad "mihomo 下载失败"; return 1
+    fi
+    if command -v gunzip >/dev/null 2>&1; then
+      gunzip -c "${WORK}/mihomo.gz" > "${WORK}/mihomo"
+    else
+      python3 -c 'import gzip,shutil,sys; shutil.copyfileobj(gzip.open(sys.argv[1]), open(sys.argv[2],"wb"))' \
+        "${WORK}/mihomo.gz" "${WORK}/mihomo"
+    fi
+    chmod +x "${WORK}/mihomo"
+    MIHOMO="${WORK}/mihomo"
+    DOWNLOADED_MIHOMO=1
+  fi
+  MIHOMO_VERSION="$("${MIHOMO}" -v 2>&1 | head -1 || true)"
+  if [ -z "${MIHOMO_VERSION}" ]; then MIHOMO_VERSION="未知版本 / unknown"; fi
+  ok "真实 mihomo：${MIHOMO_VERSION}"
+}
+
+find_singbox() {
+  if [ -n "${SINGBOX_BIN_FLAG}" ]; then
+    if [ ! -x "${SINGBOX_BIN_FLAG}" ]; then bad "指定的 sing-box 不可执行：${SINGBOX_BIN_FLAG}"; return 1; fi
+    SINGBOX="${SINGBOX_BIN_FLAG}"
+    ok "使用指定的 sing-box：${SINGBOX}"
+  elif command -v sing-box >/dev/null 2>&1; then
+    SINGBOX="$(command -v sing-box)"
+    ok "使用系统已安装的 sing-box：${SINGBOX}"
+  else
+    local pattern
+    case "$(uname -s)/$(uname -m)" in
+      Darwin/arm64) pattern='sing-box-[0-9][0-9.]*-darwin-arm64\.tar\.gz' ;;
+      Darwin/x86_64) pattern='sing-box-[0-9][0-9.]*-darwin-amd64\.tar\.gz' ;;
+      Linux/x86_64) pattern='sing-box-[0-9][0-9.]*-linux-amd64\.tar\.gz' ;;
+      Linux/aarch64|Linux/arm64) pattern='sing-box-[0-9][0-9.]*-linux-arm64\.tar\.gz' ;;
+      *) bad "不支持的平台：$(uname -s)/$(uname -m)"; return 1 ;;
+    esac
+    log "系统没有 sing-box，临时下载 latest release（${pattern}）"
+    local url=""
+    if ! url="$(github_latest_release_asset SagerNet/sing-box "${pattern}" "${WORK}/singbox-release.json")" || [ -z "${url}" ]; then
+      bad "无法从 GitHub 解析 sing-box latest release 资源（给代理环境变量或 --singbox-bin）"; return 1
+    fi
+    log "下载：${url}"
+    if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "${url}" -o "${WORK}/sing-box.tar.gz"; then
+      bad "sing-box 下载失败"; return 1
+    fi
+    mkdir -p "${WORK}/singbox-dist"
+    if ! tar -xzf "${WORK}/sing-box.tar.gz" -C "${WORK}/singbox-dist"; then
+      bad "sing-box 压缩包解压失败"; return 1
+    fi
+    local candidate
+    for candidate in "${WORK}"/singbox-dist/*/sing-box; do
+      if [ -x "${candidate}" ]; then SINGBOX="${candidate}"; break; fi
+    done
+    if [ -z "${SINGBOX:-}" ] || [ ! -x "${SINGBOX}" ]; then
+      bad "sing-box 压缩包里找不到 sing-box 可执行文件"; return 1
+    fi
+    chmod +x "${SINGBOX}"
+    DOWNLOADED_SINGBOX=1
+  fi
+  SINGBOX_VERSION="$("${SINGBOX}" version 2>/dev/null | head -1 || true)"
+  if [ -z "${SINGBOX_VERSION}" ]; then SINGBOX_VERSION="未知版本 / unknown"; fi
+  ok "真实 sing-box：${SINGBOX_VERSION}"
+}
+
 # coreutils 的 timeout 在 macOS 上不一定有，这里做一个可移植版本。
 run_with_timeout() {
   local secs="$1"; shift
@@ -197,6 +344,27 @@ pick_ports() {
     c="$(pick_port)" || return 1
     if [ "${a}" != "${b}" ] && [ "${a}" != "${c}" ] && [ "${b}" != "${c}" ]; then
       echo "${a} ${b} ${c}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# 取 count 个互不相同的空闲端口（空格分隔）。--clients 需要 server/api/2×mixed/socks。
+pick_many_ports() {
+  local count="$1" attempt i p ports ok
+  for attempt in $(seq 1 30); do
+    ports=""
+    ok=1
+    for i in $(seq 1 "${count}"); do
+      p="$(pick_port)" || { ok=0; break; }
+      case " ${ports} " in
+        *" ${p} "*) ok=0; break ;;
+      esac
+      ports="${ports} ${p}"
+    done
+    if [ "${ok}" = "1" ]; then
+      printf '%s\n' "${ports# }"
       return 0
     fi
   done
@@ -557,6 +725,515 @@ run_matrix() {
   fi
   return 0
 }
+
+# ---------- 真实 mihomo / sing-box 客户端矩阵 ----------
+
+# 从一份客户端日志里取最有信息量的一行（去掉 ANSI 颜色，截断）。
+client_log_error() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+
+try:
+    with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+except OSError:
+    text = ""
+lines = [re.sub(r"\x1b\[[0-9;]*m", "", line).strip() for line in text.splitlines()]
+lines = [line for line in lines if line]
+hits = [line for line in lines if ("level=error" in line or "level=fatal" in line
+                                  or "FATAL" in line or "ERROR" in line)]
+line = hits[-1] if hits else (lines[-1] if lines else "")
+print(line[:300])
+PY
+}
+
+client_curl_check() {
+  local port="$1" dir="$2" label="$3"
+  local response code body
+  if ! response="$(socks_curl -sS --max-time 15 --socks5-hostname "127.0.0.1:${port}" \
+      -w $'\n%{http_code}' "http://127.0.0.1:${MATRIX_TARGET_PORT}/echo.txt" \
+      2>"${dir}/curl-${label}.err")"; then
+    CASE_REASON="经 ${label} SOCKS 请求本机目标失败：$(head -n 1 "${dir}/curl-${label}.err" | cut -c1-220)"
+    return 1
+  fi
+  code="${response##*$'\n'}"
+  body="${response%$'\n'*}"
+  if [ "${code}" != "200" ]; then
+    CASE_REASON="经 ${label} SOCKS 访问本机目标得到 HTTP ${code}"
+    return 1
+  fi
+  if [ "${body}" != "${MATRIX_TARGET_BODY}" ]; then
+    CASE_REASON="经 ${label} 回显内容不一致（得到 ${#body} 字节）"
+    return 1
+  fi
+  return 0
+}
+
+run_mihomo_config() {
+  local dir="$1" port="$2" config="$3" label="$4"
+  if ! "${MIHOMO}" -d "${MIHOMO_HOME}" -t -f "${config}" >"${dir}/${label}-test.log" 2>&1; then
+    CASE_REASON="${label}: mihomo -t 失败：$(client_log_error "${dir}/${label}-test.log")"
+    return 1
+  fi
+  "${MIHOMO}" -d "${MIHOMO_HOME}" -f "${config}" >"${dir}/${label}.log" 2>&1 &
+  CLIENT_PID=$!
+  if ! wait_listen "${port}" 100; then
+    CASE_REASON="${label}: mihomo 未监听 127.0.0.1:${port}：$(client_log_error "${dir}/${label}.log")"
+    stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+    return 1
+  fi
+  if ! client_curl_check "${port}" "${dir}" "${label}"; then
+    CASE_REASON="${CASE_REASON}；$(client_log_error "${dir}/${label}.log")"
+    stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+    return 1
+  fi
+  stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+  return 0
+}
+
+run_singbox_config() {
+  local dir="$1" port="$2" config="$3" label="$4"
+  if ! "${SINGBOX}" check -c "${config}" -D "${SINGBOX_HOME}" >"${dir}/${label}-check.log" 2>&1; then
+    CASE_REASON="${label}: sing-box check 失败：$(client_log_error "${dir}/${label}-check.log")"
+    return 1
+  fi
+  "${SINGBOX}" run -c "${config}" -D "${SINGBOX_HOME}" >"${dir}/${label}.log" 2>&1 &
+  CLIENT_PID=$!
+  if ! wait_listen "${port}" 100; then
+    CASE_REASON="${label}: sing-box 未监听 127.0.0.1:${port}：$(client_log_error "${dir}/${label}.log")"
+    stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+    return 1
+  fi
+  if ! client_curl_check "${port}" "${dir}" "${label}"; then
+    CASE_REASON="${CASE_REASON}；$(client_log_error "${dir}/${label}.log")"
+    stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+    return 1
+  fi
+  stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+  return 0
+}
+
+# mihomo 客户端能力上的不支持（不是配置写错，也不等于订阅 bug）：
+#   * xhttp 只有 VLESS 出站实现（adapter/outbound/vless.go；vmess/trojan 无 xhttp）；
+#   * Trojan 出站固定走 TLS，没有 trojan + none 的明文模式。
+# 命中时记 SKIP 并写明原因，不算 PASS。
+mihomo_skip_reason() {
+  local proto="$1" transport="$2" security="$3"
+  if [ "${transport}" = "xhttp" ] && [ "${proto}" != "vless" ]; then
+    echo "SKIP: mihomo 仅 VLESS 支持 xhttp，${proto} 无 xhttp 出站（订阅仍写出了该节点）"
+    return 0
+  fi
+  if [ "${proto}" = "trojan" ] && [ "${security}" = "none" ]; then
+    echo "SKIP: mihomo 的 Trojan 出站固定走 TLS，不支持 trojan + none"
+    return 0
+  fi
+  echo ""
+  return 0
+}
+
+# 候选修复夹具（只在 strict 失败后运行，仅用于定位根因，不计入订阅 PASS）。
+# 加 mihomo 客户端字段：REALITY 的 support-x25519mlkem768、xhttp-opts.path、
+# httpupgrade 的 ws + ws-opts.v2ray-http-upgrade 编码。
+write_mihomo_diag_config() {
+  local dir="$1" transport="$2" security="$3" path=""
+  if [ "${transport}" = "xhttp" ] || [ "${transport}" = "httpupgrade" ]; then
+    if ! path="$(python3 - "${dir}/subscription.uri" <<'PY'
+import base64
+import json
+import sys
+import urllib.parse
+
+line = open(sys.argv[1], encoding="utf-8").read().strip().splitlines()[0]
+if line.startswith("vmess://"):
+    payload = line[len("vmess://"):]
+    payload += "=" * (-len(payload) % 4)
+    print(json.loads(base64.b64decode(payload)).get("path") or "/")
+else:
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(line).query)
+    print(query.get("path", ["/"])[0])
+PY
+    )"; then
+      CASE_REASON="无法从 subscription.uri 解析 ${transport} 的 path"
+      return 1
+    fi
+  fi
+  if ! python3 - "${dir}/client-mihomo.yaml" "${dir}/client-mihomo-fixture.yaml" \
+      "${transport}" "${security}" "${path}" <<'PY'
+import json
+import sys
+
+source, dest, transport, security, path = sys.argv[1:6]
+with open(source, "r", encoding="utf-8") as handle:
+    text = handle.read()
+if security == "reality":
+    marker = "    reality-opts:\n"
+    if marker not in text:
+        raise SystemExit("reality-opts missing")
+    text = text.replace(marker, marker + "      support-x25519mlkem768: true\n", 1)
+if transport == "xhttp":
+    marker = "    network: xhttp\n"
+    if marker not in text:
+        raise SystemExit("network xhttp missing")
+    text = text.replace(marker, marker + "    xhttp-opts:\n      path: " + json.dumps(path) + "\n", 1)
+if transport == "httpupgrade":
+    old = ("    network: httpupgrade\n    httpupgrade-opts:\n      path: "
+           + json.dumps(path) + "\n")
+    new = ("    network: ws\n    ws-opts:\n      path: " + json.dumps(path)
+           + "\n      v2ray-http-upgrade: true\n")
+    if old not in text:
+        raise SystemExit("httpupgrade block missing")
+    text = text.replace(old, new, 1)
+with open(dest, "w", encoding="utf-8") as handle:
+    handle.write(text)
+PY
+  then
+    CASE_REASON="mihomo 候选修复夹具生成失败"
+    return 1
+  fi
+  return 0
+}
+
+# 候选修复夹具：移除已删除的 geoip/geosite 规则字段、补 route.default_domain_resolver、
+# 去掉指向空 direct 出站的 DNS detour、shadowsocks 类型改成 sing-box 的 "shadowsocks"、
+# vmess+TLS 默认 security=auto 改成具体的 aes-128-gcm。同样只用于诊断，不算订阅 PASS。
+write_singbox_diag_config() {
+  local dir="$1"
+  if ! python3 - "${dir}/client-singbox-full.json" "${dir}/client-singbox-fixture.json" <<'PY'
+import json
+import sys
+
+source, dest = sys.argv[1:3]
+with open(source, "r", encoding="utf-8") as handle:
+    document = json.load(handle)
+route = document.setdefault("route", {})
+rules = route.get("rules")
+if isinstance(rules, list):
+    route["rules"] = [
+        rule for rule in rules
+        if not (isinstance(rule, dict) and ("geoip" in rule or "geosite" in rule))
+    ]
+servers = document.get("dns", {}).get("servers", [])
+if not route.get("default_domain_resolver"):
+    for server in servers:
+        if server.get("tag"):
+            route["default_domain_resolver"] = server["tag"]
+            break
+for server in servers:
+    if server.get("detour") == "direct":
+        server.pop("detour", None)
+for outbound in document.get("outbounds", []):
+    if not isinstance(outbound, dict):
+        continue
+    if outbound.get("type") == "ss":
+        outbound["type"] = "shadowsocks"
+    if outbound.get("type") == "vmess":
+        tls = outbound.get("tls")
+        if (isinstance(tls, dict) and tls.get("enabled")
+                and outbound.get("security", "auto") == "auto"):
+            outbound["security"] = "aes-128-gcm"
+with open(dest, "w", encoding="utf-8") as handle:
+    json.dump(document, handle, indent=2)
+    handle.write("\n")
+PY
+  then
+    CASE_REASON="sing-box 候选修复夹具生成失败"
+    return 1
+  fi
+  return 0
+}
+
+# mihomo 的 GEOIP 规则要 MMDB；mihomo 自己的下载不走 curl 的代理环境，
+# 这里用 curl（可走代理）预置到临时 -d 目录，纯基础设施，不改订阅。
+prepare_mihomo_geoip() {
+  MIHOMO_HOME="${WORK}/mihomo-home"
+  SINGBOX_HOME="${WORK}/singbox-home"
+  mkdir -p "${MIHOMO_HOME}" "${SINGBOX_HOME}"
+  local db="${WORK}/geoip.metadb"
+  if [ -n "${VERIFY_CLIENTS_GEOIP_MMDB:-}" ]; then
+    if [ -s "${VERIFY_CLIENTS_GEOIP_MMDB}" ]; then
+      cp "${VERIFY_CLIENTS_GEOIP_MMDB}" "${db}"
+    else
+      warn "VERIFY_CLIENTS_GEOIP_MMDB 不可读，改为下载 geoip.metadb"
+    fi
+  fi
+  if [ ! -s "${db}" ]; then
+    log "预置 mihomo 的 GeoIP 数据库 geoip.metadb（临时目录，退出时删除）"
+    local part="${WORK}/geoip.metadb.part"
+    if curl -fsSL --retry 2 --connect-timeout 15 --max-time 240 \
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" \
+        -o "${part}" && [ -s "${part}" ]; then
+      mv "${part}" "${db}"
+    else
+      rm -f "${part}"
+      warn "geoip.metadb 下载失败；mihomo -t 可能会因缺 MMDB 而失败（可设 VERIFY_CLIENTS_GEOIP_MMDB）"
+    fi
+  fi
+  if [ -s "${db}" ]; then
+    cp "${db}" "${MIHOMO_HOME}/geoip.metadb"
+    ok "mihomo GeoIP 数据库已预置"
+  fi
+}
+
+setup_clients_fixtures() {
+  local out="$1"
+  if ! command -v python3 >/dev/null 2>&1; then
+    bad "客户端矩阵需要 python3 启动本机 HTTP 目标"; return 1
+  fi
+  mkdir -p "${out}/www"
+  MATRIX_TARGET_BODY="pierwave-xray-clients-ok-${RANDOM}"
+  printf '%s' "${MATRIX_TARGET_BODY}" >"${out}/www/echo.txt"
+  if ! MATRIX_TARGET_PORT="$(pick_port)"; then bad "找不到空闲端口"; return 1; fi
+  python3 -m http.server "${MATRIX_TARGET_PORT}" --bind 127.0.0.1 --directory "${out}/www" \
+    >"${out}/target.log" 2>&1 &
+  TARGET_PID=$!
+  if ! wait_listen "${MATRIX_TARGET_PORT}" 50; then
+    bad "本机 HTTP 目标没起来"; sed -n '1,10p' "${out}/target.log"; return 1
+  fi
+  ok "本机 HTTP 目标：http://127.0.0.1:${MATRIX_TARGET_PORT}/echo.txt"
+
+  mkdir -p "${out}/tls"
+  if ! "${XRAY}" tls cert --domain=localhost --file="${out}/tls/verify" >"${out}/tls/cert.log" 2>&1; then
+    bad "xray tls cert 生成证书失败"; sed -n '1,20p' "${out}/tls/cert.log"; return 1
+  fi
+  MATRIX_TLS_CERT="${out}/tls/verify.crt"
+  MATRIX_TLS_KEY="${out}/tls/verify.key"
+  if [ ! -s "${MATRIX_TLS_CERT}" ] || [ ! -s "${MATRIX_TLS_KEY}" ]; then
+    bad "xray tls cert 没有写出证书/私钥文件"; return 1
+  fi
+  MATRIX_TLS_PIN="$("${XRAY}" tls hash --cert "${MATRIX_TLS_CERT}" 2>/dev/null \
+    | awk -F': *' '/SHA256/{print $2}' | tr -d '[:space:]' || true)"
+  if ! printf '%s' "${MATRIX_TLS_PIN}" | grep -Eq '^[0-9a-fA-F]{64}$'; then
+    bad "无法从 xray tls hash 解析证书的 SHA-256（需要 Xray 26.2.6+）"; return 1
+  fi
+  ok "TLS 证书由 xray tls cert 生成（domain=localhost）"
+
+  MATRIX_REALITY_OK=0
+  if reality_probe; then
+    MATRIX_REALITY_OK=1
+    ok "REALITY 目标可直连（TLS1.3 + HTTP/2）：${REALITY_DEST}"
+  else
+    warn "REALITY 目标不可直连：${REALITY_DEST}；REALITY 组合将记录 SKIP 而不是假装通过"
+  fi
+  return 0
+}
+
+run_clients() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    bad "客户端矩阵需要 python3"; return 1
+  fi
+  find_mihomo || return 1
+  find_singbox || return 1
+
+  local out="${WORK}/clients"
+  if ! setup_clients_fixtures "${out}"; then
+    stop_pid "${TARGET_PID}"; TARGET_PID=""
+    return 1
+  fi
+  prepare_mihomo_geoip
+
+  local combos_file="${out}/combos.txt"
+  if ! "${HELPER_BIN}" combos >"${combos_file}"; then
+    bad "读取组合矩阵失败"; stop_pid "${TARGET_PID}"; TARGET_PID=""; return 1
+  fi
+  local count
+  count="$(grep -c . "${combos_file}" || true)"
+  if [ "${count}" = "0" ]; then
+    bad "组合矩阵为空"; stop_pid "${TARGET_PID}"; TARGET_PID=""; return 1
+  fi
+  log "客户端矩阵：${count} 种组合 × mihomo / sing-box = $(( count * 2 )) 个用例"
+
+  local summary="${WORK}/clients-summary.tsv"
+  : >"${summary}"
+  local proto transport security
+  while read -r proto transport security; do
+    [ -n "${proto:-}" ] || continue
+    local slug="${proto}-${transport}-${security}"
+    local dir="${out}/cases/${slug}"
+    mkdir -p "${dir}"
+    local ports port_server port_api port_mihomo port_singbox port_socks
+    if ! ports="$(pick_many_ports 5)"; then
+      local msg="找不到 5 个互不相同的空闲端口"
+      bad "${slug}: ${msg}"
+      printf '%s\t%s\t%s\tmihomo\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${msg}" >>"${summary}"
+      printf '%s\t%s\t%s\tsingbox\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${msg}" >>"${summary}"
+      FAILED=1
+      continue
+    fi
+    read -r port_server port_api port_mihomo port_singbox port_socks <<<"${ports}"
+
+    if ! "${HELPER_BIN}" client-case \
+        --out-dir "${dir}" --protocol "${proto}" --transport "${transport}" --security "${security}" \
+        --server-address 127.0.0.1 --server-port "${port_server}" --socks-port "${port_socks}" --api-port "${port_api}" \
+        --mihomo-port "${port_mihomo}" --singbox-port "${port_singbox}" \
+        --user-id verify --secret "${MATRIX_SECRET}" --listen 127.0.0.1 --allow-local-target \
+        --tls-cert "${MATRIX_TLS_CERT}" --tls-key "${MATRIX_TLS_KEY}" --tls-pin "${MATRIX_TLS_PIN}" \
+        --reality-private-key "${PRIV}" --reality-dest "${REALITY_DEST}" --reality-sni "${REALITY_SNI}" \
+        --reality-short-id "${SID}" \
+        >"${dir}/helper.log" 2>&1; then
+      local helper_err="helper 生成失败：$(tail -n 1 "${dir}/helper.log" | tr '\t' ' ' | cut -c1-220)"
+      bad "${slug}: ${helper_err}"
+      printf '%s\t%s\t%s\tmihomo\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${helper_err}" >>"${summary}"
+      printf '%s\t%s\t%s\tsingbox\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${helper_err}" >>"${summary}"
+      FAILED=1
+      continue
+    fi
+
+    if ! "${XRAY}" run -test -c "${dir}/server.json" >"${dir}/test-server.log" 2>&1; then
+      local server_err="xray -test server.json 失败：$(tail -n 1 "${dir}/test-server.log" | tr '\t' ' ' | cut -c1-220)"
+      bad "${slug}: ${server_err}"
+      printf '%s\t%s\t%s\tmihomo\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      printf '%s\t%s\t%s\tsingbox\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      FAILED=1
+      continue
+    fi
+    "${XRAY}" run -c "${dir}/server.json" >"${dir}/server.log" 2>&1 &
+    SERVER_PID=$!
+    if ! wait_listen "${port_server}" 80; then
+      local server_err="服务端未监听 127.0.0.1:${port_server}：$(tail -n 1 "${dir}/server.log" | cut -c1-220)"
+      bad "${slug}: ${server_err}"
+      printf '%s\t%s\t%s\tmihomo\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      printf '%s\t%s\t%s\tsingbox\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      FAILED=1
+      stop_pid "${SERVER_PID}"; SERVER_PID=""
+      continue
+    fi
+    if ! wait_listen "${port_api}" 50; then
+      local server_err="Xray API 未监听 127.0.0.1:${port_api}"
+      bad "${slug}: ${server_err}"
+      printf '%s\t%s\t%s\tmihomo\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      printf '%s\t%s\t%s\tsingbox\tFAIL\tFAIL\t%s\n' "${proto}" "${transport}" "${security}" "${server_err}" >>"${summary}"
+      FAILED=1
+      stop_pid "${SERVER_PID}"; SERVER_PID=""
+      continue
+    fi
+
+    local mihomo_exported=0 singbox_exported=0 meta
+    if ! meta="$(python3 - "${dir}/clients.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    document = json.load(handle)
+print(1 if document["mihomo"]["exported"] else 0,
+      1 if document["singbox"]["exported"] else 0)
+PY
+    )"; then
+      meta="0 0"
+    fi
+    read -r mihomo_exported singbox_exported <<<"${meta}"
+
+    local result diag detail reason mihomo_skip
+    mihomo_skip="$(mihomo_skip_reason "${proto}" "${transport}" "${security}")"
+
+    # ---- mihomo（原样订阅） ----
+    if [ "${mihomo_exported}" != "1" ]; then
+      result="SKIP"; diag="SKIP"
+      detail="SKIP: mihomo 订阅导出器没有写出该节点"
+      warn "${slug} mihomo: ${detail}"
+    elif [ -n "${mihomo_skip}" ]; then
+      result="SKIP"; diag="SKIP"
+      detail="${mihomo_skip}"
+      warn "${slug} mihomo: ${detail}"
+    elif [ "${security}" = "reality" ] && [ "${MATRIX_REALITY_OK}" != "1" ]; then
+      result="SKIP"; diag="SKIP"
+      detail="SKIP: REALITY 目标 ${REALITY_DEST} 无法直连（需要 TLS1.3+HTTP/2 出口），未验证该组合"
+      warn "${slug} mihomo: ${detail}"
+    elif run_mihomo_config "${dir}" "${port_mihomo}" "${dir}/client-mihomo.yaml" "mihomo"; then
+      result="PASS"; diag="PASS"
+      detail="mihomo -t 通过；SOCKS→HTTP 200，回显 ${#MATRIX_TARGET_BODY} 字节"
+      ok "${slug} mihomo: ${detail}"
+    else
+      result="FAIL"; detail="${CASE_REASON:-未知失败}"
+      if write_mihomo_diag_config "${dir}" "${transport}" "${security}"; then
+        if run_mihomo_config "${dir}" "${port_mihomo}" "${dir}/client-mihomo-fixture.yaml" "mihomo-fixture"; then
+          diag="PASS"
+          detail="${detail}；候选修复夹具（补 reality ML-KEM 开关、xhttp path、httpupgrade ws 编码）实跑通过"
+        else
+          diag="FAIL"
+          detail="${detail}；候选修复夹具仍失败：${CASE_REASON}"
+        fi
+      else
+        diag="FAIL"
+        detail="${detail}；候选修复夹具生成失败：${CASE_REASON}"
+      fi
+      bad "${slug} mihomo: ${detail}"
+    fi
+    detail="$(printf '%s' "${detail}" | tr '\t\n' '  ')"
+    printf '%s\t%s\t%s\tmihomo\t%s\t%s\t%s\n' \
+      "${proto}" "${transport}" "${security}" "${result}" "${diag}" "${detail}" >>"${summary}"
+
+    # ---- sing-box（原样订阅） ----
+    if [ "${singbox_exported}" != "1" ]; then
+      result="SKIP"; diag="SKIP"
+      detail="SKIP: sing-box 导出器跳过该节点（不支持 ${transport} 传输层）"
+      warn "${slug} singbox: ${detail}"
+    elif [ "${security}" = "reality" ] && [ "${MATRIX_REALITY_OK}" != "1" ]; then
+      result="SKIP"; diag="SKIP"
+      detail="SKIP: REALITY 目标 ${REALITY_DEST} 无法直连（需要 TLS1.3+HTTP/2 出口），未验证该组合"
+      warn "${slug} singbox: ${detail}"
+    elif run_singbox_config "${dir}" "${port_singbox}" "${dir}/client-singbox-full.json" "singbox"; then
+      result="PASS"; diag="PASS"
+      detail="sing-box check 通过；SOCKS→HTTP 200，回显 ${#MATRIX_TARGET_BODY} 字节"
+      ok "${slug} singbox: ${detail}"
+    else
+      result="FAIL"; detail="${CASE_REASON:-未知失败}"
+      if write_singbox_diag_config "${dir}"; then
+        if run_singbox_config "${dir}" "${port_singbox}" "${dir}/client-singbox-fixture.json" "singbox-fixture"; then
+          diag="PASS"
+          detail="${detail}；候选修复夹具（去 geoip 规则 / 补 default_domain_resolver / 去 DNS direct detour / 修 vmess TLS security / 修 ss 类型）实跑通过"
+        else
+          diag="FAIL"
+          detail="${detail}；候选修复夹具仍失败：${CASE_REASON}"
+        fi
+      else
+        diag="FAIL"
+        detail="${detail}；候选修复夹具生成失败：${CASE_REASON}"
+      fi
+      bad "${slug} singbox: ${detail}"
+    fi
+    detail="$(printf '%s' "${detail}" | tr '\t\n' '  ')"
+    printf '%s\t%s\t%s\tsingbox\t%s\t%s\t%s\n' \
+      "${proto}" "${transport}" "${security}" "${result}" "${diag}" "${detail}" >>"${summary}"
+
+    stop_pid "${SERVER_PID}"; SERVER_PID=""
+    stop_pid "${CLIENT_PID}"; CLIENT_PID=""
+  done <"${combos_file}"
+
+  stop_pid "${TARGET_PID}"; TARGET_PID=""
+
+  echo
+  log "客户端矩阵结果（Xray ${XRAY_VERSION:-未知版本}；mihomo ${MIHOMO_VERSION}；sing-box ${SINGBOX_VERSION}）"
+  printf '  %-10s %-11s %-8s %-7s %-6s %-6s %s\n' protocol transport security client strict diag detail
+  awk -F '\t' '{ printf "  %-10s %-11s %-8s %-7s %-6s %-6s %s\n", $1, $2, $3, $4, $5, $6, $7 }' "${summary}"
+
+  local passed skipped failed client diag_passed diag_failed
+  for client in mihomo singbox; do
+    passed="$(awk -F '\t' -v c="${client}" '$4==c && $5=="PASS"{n++} END{print n+0}' "${summary}")"
+    skipped="$(awk -F '\t' -v c="${client}" '$4==c && $5=="SKIP"{n++} END{print n+0}' "${summary}")"
+    failed="$(awk -F '\t' -v c="${client}" '$4==c && $5=="FAIL"{n++} END{print n+0}' "${summary}")"
+    diag_passed="$(awk -F '\t' -v c="${client}" '$4==c && $6=="PASS"{n++} END{print n+0}' "${summary}")"
+    diag_failed="$(awk -F '\t' -v c="${client}" '$4==c && $6=="FAIL"{n++} END{print n+0}' "${summary}")"
+    echo
+    log "${client} 原样订阅：PASS=${passed} SKIP=${skipped} FAIL=${failed} / 共 ${count}"
+    log "${client} 候选修复夹具诊断（仅供定位）：PASS=${diag_passed} FAIL=${diag_failed}"
+    if [ "${failed}" -gt 0 ] || [ "${passed}" -eq 0 ]; then
+      FAILED=1
+    fi
+  done
+  return 0
+}
+
+if [ "${CLIENTS}" = "1" ]; then
+  run_clients
+  echo
+  if [ "${FAILED}" = "0" ]; then
+    printf '\033[32mPASS\033[0m 真实 mihomo / sing-box 客户端验证完成（详见上表）\n'
+  else
+    printf '\033[31mFAIL\033[0m 客户端矩阵有未通过项，详见上表与上面的日志\n'
+  fi
+  exit "${FAILED}"
+fi
 
 if [ "${MATRIX}" = "1" ]; then
   run_matrix

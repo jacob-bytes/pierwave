@@ -326,6 +326,13 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
   反斜杠、逗号、`]` 都不会破坏 YAML（含 flow 序列里的组内成员）。
 - **内容协商**：`?target=mihomo`，`Content-Type: text/yaml; charset=utf-8`。
   UA 嗅探保持旧行为（`mihomo` UA 仍选 `clash`），要完整配置需显式带 `?target=mihomo`。
+- **客户端能力跳过**：mihomo 1.19 的 xhttp 只有 VLESS 出站实现，trojan 出站固定走 TLS。
+  `clash` / `mihomo` / `stash` 导出会跳过 vmess/trojan + xhttp 与 trojan + none 节点并
+  记 warn；模板组里对这些节点的引用同步剪掉，被剪空的自动组也移除，不会留下悬空引用。
+  VLESS xhttp 写 `network: xhttp` + `xhttp-opts.path`（有 host 时还写 `xhttp-opts.host`）；
+  HTTPUpgrade 写成 mihomo 认识的 `network: ws` + `ws-opts.path` +
+  `v2ray-http-upgrade: true`（host 在 `ws-opts.headers.Host`）；REALITY 的 `reality-opts`
+  带 `support-x25519mlkem768: true`（Xray 26.9.8+ 要求 ClientHello 带 X25519MLKEM768）。
 
 > `?target=clash` has always been a minimal compatible skeleton: `mixed-port`, `allow-lan`,
 > `mode`, `log-level`, no `ipv6` / `dns`, with `PROXY` / `AUTO` / region groups.
@@ -345,6 +352,15 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > cannot break the YAML. `Content-Type` is `text/yaml; charset=utf-8`. UA sniffing keeps its
 > previous behaviour (`mihomo` UA → `clash`); request the complete config explicitly with
 > `?target=mihomo`.
+>
+> **Client-capability skips:** mihomo 1.19 implements xhttp only in the VLESS outbound and
+> its trojan outbound is always TLS, so `clash` / `mihomo` / `stash` exports skip
+> vmess/trojan + xhttp and trojan + none nodes with a warning. References to skipped nodes
+> are pruned from template groups and auto groups left empty are removed, so no group
+> points at a missing proxy. VLESS xhttp emits `network: xhttp` + `xhttp-opts.path` (plus
+> `xhttp-opts.host` when a host is set); HTTPUpgrade uses the mihomo spelling `network: ws`
+> + `ws-opts.path` + `v2ray-http-upgrade: true` (host in `ws-opts.headers.Host`);
+> REALITY's `reality-opts` includes `support-x25519mlkem768: true` for Xray 26.9.8+.
 
 ### 5.3 `singbox-full`：完整可运行配置 / Complete, runnable config
 
@@ -354,10 +370,10 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 | 顶层 | 内容 |
 |---|---|
 | `log` | `level: info`，`timestamp: true` |
-| `dns` | 两个 `type: https` 的 DoH server：国内走 `detour: direct`，其余走 `detour: selector`；`final: dns-remote` |
+| `dns` | 两个 `type: https` 的 DoH server：`dns-local` 不带 `detour`（sing-box 1.14 拒绝指向空 `direct` 出站的 detour），`dns-remote` 走 `detour: selector`；`final: dns-remote` |
 | `inbounds` | 一条 `mixed`：`127.0.0.1:7890` |
 | `outbounds` | 节点出站 + `AUTO`（`urltest`）+ `selector` + `direct` |
-| `route` | 规则模板映射出的 `rules`、`final`、`auto_detect_interface: true` |
+| `route` | 规则模板映射出的 `rules`、`final`、`auto_detect_interface: true`、`default_domain_resolver: dns-local` |
 
 关键约定：
 
@@ -374,14 +390,21 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
   UA 嗅探保持旧行为（`sing-box` UA 仍选 `singbox` 片段），要完整配置需显式带 `target`。
 - 兼容性边界：`?target=singbox` 片段为了保持逐字节兼容，仍保留 legacy `block` 出站
   （sing-box 1.13+ 会拒绝该字段）；新版本客户端请用 `singbox-full`。
+- **sing-box 1.14 合法性**：`route.default_domain_resolver` 指向 `dns-local`。完整配置
+  不输出已移除的 `geoip` 规则：默认 `GEOIP,CN,DIRECT` 被跳过，`MATCH` 仍落进
+  `route.final`；不引入远程 `rule_set` / `.srs` 下载，因此没有额外网络依赖，也不改变
+  `singbox` 片段给旧客户端的 geoip 语义和其它导出格式。需要按国家分流时请改用
+  `DOMAIN` / `IP-CIDR` 规则（或自行扩展为 `rule_set`）。节点表达同步修正：
+  Shadowsocks outbound 的 `type` 是 `shadowsocks`；vmess+TLS 用显式
+  `security: aes-128-gcm`（非 TLS 保留 `auto`）；xhttp 节点在两种 sing-box 导出里跳过。
 
 > `?target=singbox` only emits a fragment (`log.level` + `outbounds` + `route`);
 > `?target=singbox-full` completes it into a config that can be run directly with
 > `sing-box run -c`, targeting the sing-box 1.12+ config format: `log` (level + timestamp),
-> two `type: https` DoH servers (domestic via `detour: direct`, the rest via
+> two `type: https` DoH servers (`dns-local` has no `detour`; the rest use
 > `detour: selector`), a `mixed` inbound on `127.0.0.1:7890`, node outbounds plus `AUTO`
-> (urltest), `selector` and `direct`, and a `route` with the mapped rules, `final` and
-> `auto_detect_interface`.
+> (urltest), `selector` and `direct`, and a `route` with the mapped rules, `final`,
+> `auto_detect_interface` and `default_domain_resolver: dns-local`.
 >
 > Node outbounds reuse `singbox_outbound` and the grouping logic is shared, so `server`,
 > `server_port`, `uuid`, `password`, `method` and `tls.server_name` match the `proxies` of
@@ -397,6 +420,16 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > UA → the `singbox` fragment), so request the full config explicitly. Compatibility
 > boundary: the `singbox` fragment keeps its legacy `block` outbound for byte-for-byte
 > compatibility (rejected by sing-box 1.13+); use `singbox-full` with newer clients.
+>
+> **sing-box 1.14 validity:** `route.default_domain_resolver` points at `dns-local`.
+> The full config emits no removed `geoip` rules: the default `GEOIP,CN,DIRECT` is skipped
+> while `MATCH` still becomes `route.final`. No remote `rule_set` / `.srs` download is
+> introduced, so there is no extra network dependency and the legacy geoip semantics of
+> the `singbox` fragment (and every other export format) stay unchanged. Use `DOMAIN` /
+> `IP-CIDR` rules for country routing on sing-box (or extend to a `rule_set` yourself).
+> Node shapes are fixed too: the Shadowsocks outbound `type` is `shadowsocks`; vmess+TLS
+> uses an explicit `security: aes-128-gcm` (non-TLS keeps `auto`); xhttp nodes are skipped
+> by both sing-box exporters.
 
 ### 5.4 `surge-full`：四段齐全的完整 profile / Complete four-section profile
 
@@ -997,7 +1030,10 @@ trojan+REALITY 节点会被跳过并记 warn，不会生成一条客户端必然
 另外，TLS 节点没有可用证书（未绑定 `cert_id` 且片段里也没有显式证书，或绑定的
 证书已不存在）也会和 apply 一样被跳过，节点列表会显示「TLS 缺少证书，已跳过」。
 `httpupgrade` / `xhttp` 的 `path` / `host` 会从片段里读出并写进 URI 与支持该传输的
-导出器。
+导出器。在此之上，导出器还会按客户端能力跳过必然失败的节点：`clash` / `mihomo` /
+`stash` 跳过 vmess/trojan + xhttp 与 trojan + none，`singbox` / `singbox-full` 跳过
+xhttp（详见 §5.2 / §5.3）。URI / Surge 等其它格式仍按各自的表达能力处理，不受这条
+客户端限制影响；被跳过的节点会记 warn。
 
 `allowInsecure` 只存在于节点片段里供订阅使用：导出器把它变成 URI 的
 `allowInsecure=1`、Clash 的 `skip-cert-verify: true` / sing-box 的 `insecure: true`。
@@ -1009,7 +1045,10 @@ Subscriptions export only nodes inside the supported matrix in
 transports, SOCKS/HTTP protocols, non-tcp Shadowsocks and trojan+REALITY nodes are
 skipped with a warning instead of producing an unusable link. `httpupgrade` and
 `xhttp` read `path`/`host` from the fragment and carry them into the URI and the
-exporters that support the transport.
+exporters that support the transport. Exporters additionally skip combinations a client
+cannot make work: `clash` / `mihomo` / `stash` skip vmess/trojan + xhttp and trojan +
+none, while `singbox` / `singbox-full` skip xhttp (see §5.2 / §5.3). URI / Surge and
+other formats keep their own capability rules; every skipped node is logged as a warning.
 
 TLS nodes without a usable certificate (no bound `cert_id` and no explicit
 certificate in the fragment, or a bound certificate that no longer exists) are

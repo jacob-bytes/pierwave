@@ -662,13 +662,16 @@ fn render_clash_like(ctx: &SubContext<'_>, format: &str) -> String {
     out.push_str("mode: rule\n");
     out.push_str("log-level: info\n\n");
 
-    out.push_str(&clash_proxies_section(ctx.nodes));
+    let nodes = clash_render_nodes(ctx.nodes, format);
+    out.push_str(&clash_proxies_section(&nodes));
     out.push('\n');
 
-    let plan = templated_plan(ctx, format);
+    let plan = templated_plan(ctx, format)
+        .map(|plan| prune_plan_to_nodes(plan, &nodes))
+        .filter(|plan| !plan.is_empty());
     match &plan {
         Some(plan) => out.push_str(&clash_plan_groups(plan)),
-        None => out.push_str(&clash_groups(ctx.nodes)),
+        None => out.push_str(&clash_groups(&nodes)),
     }
     out.push_str("\nrules:\n");
     let rules = match &plan {
@@ -678,6 +681,71 @@ fn render_clash_like(ctx: &SubContext<'_>, format: &str) -> String {
     };
     push_clash_rules(&mut out, &rules);
     out
+}
+
+/// mihomo 的 Clash YAML 出站能力边界。
+///
+/// * `xhttp` 只有 VLESS 出站实现，vmess / trojan 写了也只会得到一条必然失败的节点；
+/// * trojan 出站固定走 TLS，没有明文 `trojan + none` 模式。
+///
+/// 这些限制与 [`singbox_outbound`] 的跳过逻辑一样，只影响导出，不参与
+/// `SubNode::from_node`（URI / Surge 等其它格式仍可按自己的表达能力处理）。
+fn clash_node_supported(node: &SubNode) -> bool {
+    if node.transport == "xhttp" && node.protocol != "vless" {
+        return false;
+    }
+    if node.protocol == "trojan" && node.security == "none" {
+        return false;
+    }
+    true
+}
+
+/// 过滤掉该 YAML 客户端表达不了的节点，并记录 warn 级别的跳过计数。
+fn clash_render_nodes(nodes: &[SubNode], format: &str) -> Vec<SubNode> {
+    let usable: Vec<SubNode> = nodes
+        .iter()
+        .filter(|node| clash_node_supported(node))
+        .cloned()
+        .collect();
+    let skipped = nodes.len() - usable.len();
+    if skipped > 0 {
+        tracing::warn!(
+            client = format,
+            skipped,
+            "该客户端无法表达这些节点，订阅跳过（xhttp 仅 VLESS、trojan 必须 TLS）"
+        );
+    }
+    usable
+}
+
+/// 模板计划是按全部节点算出来的；导出器跳过节点后必须同步剪掉组里的引用，
+/// 否则 mihomo 会因组里出现不存在的节点名而拒收整份配置。
+///
+/// 自动组被剪空后连同其名字一起从 `select.members` 移除；`select` 即使只剩
+/// `DIRECT` 也保留，规则永远有真实存在的落点。
+fn prune_plan_to_nodes(mut plan: GroupPlan, nodes: &[SubNode]) -> GroupPlan {
+    if plan.groups.is_empty() {
+        return plan;
+    }
+    let kept: std::collections::BTreeSet<&str> =
+        nodes.iter().map(|node| node.name.as_str()).collect();
+    for group in &mut plan.groups {
+        group
+            .node_members
+            .retain(|name| kept.contains(name.as_str()));
+    }
+    plan.groups
+        .retain(|group| !(group.kind.is_auto() && group.node_members.is_empty()));
+    let group_names: std::collections::BTreeSet<String> =
+        plan.groups.iter().map(|group| group.name.clone()).collect();
+    for group in &mut plan.groups {
+        group.members.retain(|member| {
+            member == "DIRECT"
+                || kept.contains(member.as_str())
+                || group_names.contains(member.as_str())
+        });
+    }
+    plan
 }
 
 /// 目标格式实际生效的模板计划。
@@ -784,6 +852,9 @@ fn clash_proxy(node: &SubNode) -> String {
             out.push_str("    reality-opts:\n");
             push_line(&mut out, "      public-key", node.param("public_key"));
             push_line(&mut out, "      short-id", node.param("short_id"));
+            // Xray 26.9.8+ 的 REALITY 会校验 ClientHello 里的 X25519MLKEM768；
+            // mihomo 需要显式打开这个 key share，否则握手被服务端拒绝。
+            out.push_str("      support-x25519mlkem768: true\n");
         }
     } else if node.protocol == "trojan" && is_tls(&node.security) {
         push_line(&mut out, "    sni", node.param("sni"));
@@ -837,8 +908,10 @@ fn clash_transport(out: &mut String, node: &SubNode) {
             }
         }
         "httpupgrade" => {
-            out.push_str("    network: httpupgrade\n");
-            out.push_str("    httpupgrade-opts:\n");
+            // mihomo 用 ws 的 `v2ray-http-upgrade` 表达 HTTPUpgrade；旧的
+            // `network: httpupgrade` + `httpupgrade-opts` 不是它能识别的配置。
+            out.push_str("    network: ws\n");
+            out.push_str("    ws-opts:\n");
             out.push_str(&format!(
                 "      path: {}\n",
                 yaml_string(node.param("path").unwrap_or("/"))
@@ -846,6 +919,18 @@ fn clash_transport(out: &mut String, node: &SubNode) {
             if let Some(host) = node.param("host") {
                 out.push_str("      headers:\n");
                 out.push_str(&format!("        Host: {}\n", yaml_string(host)));
+            }
+            out.push_str("      v2ray-http-upgrade: true\n");
+        }
+        "xhttp" => {
+            out.push_str("    network: xhttp\n");
+            out.push_str("    xhttp-opts:\n");
+            out.push_str(&format!(
+                "      path: {}\n",
+                yaml_string(node.param("path").unwrap_or("/"))
+            ));
+            if let Some(host) = node.param("host") {
+                out.push_str(&format!("      host: {}\n", yaml_string(host)));
             }
         }
         transport if transport != "tcp" && !transport.is_empty() => {
@@ -1192,6 +1277,7 @@ impl Exporter for MihomoExporter {
     }
 
     fn render(&self, ctx: &SubContext<'_>) -> anyhow::Result<String> {
+        let nodes = clash_render_nodes(ctx.nodes, self.id());
         let mut out = String::new();
         out.push_str("mixed-port: 7890\n");
         out.push_str("allow-lan: false\n");
@@ -1208,10 +1294,12 @@ impl Exporter for MihomoExporter {
         out.push_str("    - https://1.1.1.1/dns-query\n\n");
 
         // 与 clash 逐字段一致；节点名也来自同一个 `SubNode::name`（端点已去重）。
-        out.push_str(&clash_proxies_section(ctx.nodes));
+        out.push_str(&clash_proxies_section(&nodes));
         out.push('\n');
 
-        let plan = templated_plan(ctx, self.id());
+        let plan = templated_plan(ctx, self.id())
+            .map(|plan| prune_plan_to_nodes(plan, &nodes))
+            .filter(|plan| !plan.is_empty());
         match &plan {
             Some(plan) => out.push_str(&mihomo_plan_groups(plan)),
             None => {
@@ -1221,10 +1309,10 @@ impl Exporter for MihomoExporter {
                     yaml_string(MIHOMO_SELECT_GROUP)
                 ));
                 let mut select_members: Vec<&str> = Vec::new();
-                if !ctx.nodes.is_empty() {
+                if !nodes.is_empty() {
                     select_members.push(MIHOMO_AUTO_GROUP);
                 }
-                select_members.extend(node_names(ctx.nodes));
+                select_members.extend(node_names(&nodes));
                 push_mihomo_group_proxies(&mut out, &select_members);
 
                 out.push_str(&format!(
@@ -1232,7 +1320,7 @@ impl Exporter for MihomoExporter {
                     yaml_string(MIHOMO_AUTO_GROUP),
                     yaml_string(MIHOMO_TEST_URL)
                 ));
-                push_mihomo_group_proxies(&mut out, &node_names(ctx.nodes));
+                push_mihomo_group_proxies(&mut out, &node_names(&nodes));
             }
         }
         out.push('\n');
@@ -2405,8 +2493,14 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
         return None;
     }
 
+    let outbound_type = if node.protocol == "ss" {
+        // sing-box 的 outbound type 是 `shadowsocks`，不是内部简称 `ss`。
+        "shadowsocks"
+    } else {
+        node.protocol.as_str()
+    };
     let mut outbound = json!({
-        "type": node.protocol,
+        "type": outbound_type,
         "tag": node.name,
         "server": node.server,
         "server_port": node.effective_port(),
@@ -2420,7 +2514,13 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
         }
         "vmess" => {
             outbound["uuid"] = json!(node.param("uuid").unwrap_or_default());
-            outbound["security"] = json!("auto");
+            // vmess over TLS 时 `auto` 会让 sing-box 1.14 发出的安全类型不被
+            // Xray 接受（unknown security type）；非 TLS 保留原来的 `auto`。
+            outbound["security"] = json!(if is_tls(&node.security) {
+                "aes-128-gcm"
+            } else {
+                "auto"
+            });
             outbound["alter_id"] = json!(node
                 .param("alter_id")
                 .and_then(|value| value.parse::<i64>().ok())
@@ -2524,6 +2624,7 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
 fn singbox_rule_with(
     rule: &str,
     policy: impl Fn(&str) -> Option<String>,
+    allow_geoip: bool,
 ) -> Option<(Value, Option<String>)> {
     let (kind, value, policy_raw, _no_resolve) = parse_rule(rule)?;
     let outbound = policy(&policy_raw)?;
@@ -2536,7 +2637,10 @@ fn singbox_rule_with(
         "DOMAIN-SUFFIX" => json!({ "domain_suffix": [value] }),
         "DOMAIN-KEYWORD" => json!({ "domain_keyword": [value] }),
         "IP-CIDR" | "IP-CIDR6" => json!({ "ip_cidr": [value] }),
-        "GEOIP" => json!({ "geoip": [value.to_ascii_lowercase()] }),
+        // sing-box 1.12 已移除 legacy geoip 规则；完整配置不写它，避免整份配置
+        // 被拒收（旧版片段仍可按旧客户端语义保留）。
+        "GEOIP" if allow_geoip => json!({ "geoip": [value.to_ascii_lowercase()] }),
+        "GEOIP" => return None,
         _ => return None,
     };
     let mut condition = condition;
@@ -2712,13 +2816,20 @@ fn singbox_route(
     ctx: &SubContext<'_>,
     has_nodes: bool,
     plan: Option<&GroupPlan>,
+    allow_geoip: bool,
 ) -> (Vec<Value>, String) {
     let mut route_rules: Vec<Value> = Vec::new();
     let mut final_outbound = "selector".to_string();
     for rule in rules_or_default(ctx) {
         let mapped = match plan {
-            Some(plan) => singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan)),
-            None => singbox_rule_with(&rule, |raw| singbox_builtin_policy(raw, has_nodes)),
+            Some(plan) => {
+                singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan), allow_geoip)
+            }
+            None => singbox_rule_with(
+                &rule,
+                |raw| singbox_builtin_policy(raw, has_nodes),
+                allow_geoip,
+            ),
         };
         let Some((condition, final_policy)) = mapped else {
             tracing::warn!(rule = %rule, "规则模板映射不了 sing-box 规则，跳过该条规则");
@@ -2735,7 +2846,8 @@ fn singbox_route(
 
 fn render_singbox(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox");
-    let (route_rules, final_outbound) = singbox_route(ctx, core.has_nodes, core.plan.as_ref());
+    let (route_rules, final_outbound) =
+        singbox_route(ctx, core.has_nodes, core.plan.as_ref(), true);
 
     // 片段保持升级前的输出：legacy `block` 出站仍在。
     let mut outbounds = core.outbounds;
@@ -2766,7 +2878,9 @@ fn singbox_full_route(
     has_nodes: bool,
     plan: Option<&GroupPlan>,
 ) -> (Vec<Value>, String) {
-    let (route_rules, mut final_outbound) = singbox_route(ctx, has_nodes, plan);
+    // sing-box 1.12+ 已移除 legacy geoip 字段：完整配置不写 GEOIP 规则（不引入
+    // remote rule-set 下载依赖）。其它规则照常映射；MATCH 仍是 route.final。
+    let (route_rules, mut final_outbound) = singbox_route(ctx, has_nodes, plan, false);
     let mut rules: Vec<Value> = route_rules
         .into_iter()
         .map(|mut rule| {
@@ -2790,10 +2904,12 @@ fn singbox_full_route(
 /// `route` 一次给全，可直接 `sing-box run -c`。
 ///
 /// 节点与分组表达复用 [`singbox_core`]（同一个 [`singbox_outbound`]），所以节点字段
-/// 与 `?target=singbox` 逐字段一致，不存在第二份协议映射。与片段的两处差异是为了
-/// 跟上 sing-box 1.12+：DNS 用新的 server 格式，`REJECT` 用规则动作而不是 legacy
-/// `block` 出站。空节点时仍是合法可运行的配置：`selector` 只含 `direct`，DNS 仍
-/// 指向真实存在的出站。
+/// 与 `?target=singbox` 逐字段一致，不存在第二份协议映射。完整配置为了跟上
+/// sing-box 1.12+ / 1.14：DNS 用新的 server 格式且不写指向空 `direct` 出站的
+/// detour，`route.default_domain_resolver` 指向 `dns-local`，`REJECT` 用规则动作而不是
+/// legacy `block` 出站，并跳过 sing-box 1.12 已移除的 `GEOIP` 规则（不引入远程
+/// rule-set 下载）。片段仍保留旧的 geoip 语义。空节点时仍是合法可运行的配置：
+/// `selector` 只含 `direct`，DNS 仍指向真实存在的出站。
 fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox-full");
     let (route_rules, final_outbound) = singbox_full_route(ctx, core.has_nodes, core.plan.as_ref());
@@ -2808,7 +2924,6 @@ fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
                     "type": "https",
                     "tag": "dns-local",
                     "server": "223.5.5.5",
-                    "detour": "direct",
                 },
                 {
                     "type": "https",
@@ -2832,6 +2947,7 @@ fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
             "rules": route_rules,
             "final": final_outbound,
             "auto_detect_interface": true,
+            "default_domain_resolver": "dns-local",
         },
     });
     let body = serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string());
@@ -2862,8 +2978,9 @@ impl Exporter for SingboxExporter {
 /// sing-box 的**完整**配置（`log` / `dns` / `inbounds` / `outbounds` / `route`），
 /// 可直接 `sing-box run -c`。
 ///
-/// 与 `singbox` 的片段格式共用 [`singbox_core`] 与 [`singbox_route`]，差别只有 DNS、
-/// mixed 入站与 `auto_detect_interface`；既有片段输出逐字节不变。
+/// 与 `singbox` 的片段格式共用 [`singbox_core`] 与 [`singbox_route`]；完整配置额外
+/// 提供 DNS、mixed 入站、`default_domain_resolver` 与 `auto_detect_interface`，并跳过
+/// sing-box 1.12+ 已移除的 GEOIP 规则。片段保留旧客户端的 geoip 语义。
 pub struct SingboxFullExporter;
 
 impl Exporter for SingboxFullExporter {
@@ -3036,7 +3153,7 @@ mod tests {
     use crate::models::Node;
     use crate::subscription_template::{
         plan_for_format, plan_groups, GroupFilter, GroupKind, GroupPlan, LoadBalanceStrategy,
-        SubscriptionGroup,
+        PlannedGroup, SubscriptionGroup,
     };
 
     fn node(
@@ -3736,7 +3853,7 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .find(|outbound| outbound["type"] == "ss")
+                    .find(|outbound| outbound["type"] == "shadowsocks")
                     .unwrap_or_else(|| panic!("{id} 缺少 ss 出站：{singbox}"));
                 assert_eq!(outbound["method"], method, "{id}");
                 assert_eq!(
@@ -4844,6 +4961,17 @@ mod tests {
                 &[("uuid", "77777777-7777-4777-8777-777777777777")],
             ),
             node(
+                "xhttp-节点",
+                "vless",
+                "xhttp",
+                "tls",
+                443,
+                &[
+                    ("uuid", "77777777-7777-4777-8777-777777777777"),
+                    ("path", "/xhttp"),
+                ],
+            ),
+            node(
                 "ws-节点",
                 "vless",
                 "ws",
@@ -4857,7 +4985,7 @@ mod tests {
         let output = render_singbox(&ctx);
         let parsed: Value = serde_json::from_str(&output.body).unwrap();
 
-        assert_eq!(output.skipped_nodes, 1);
+        assert_eq!(output.skipped_nodes, 2);
         let tags: Vec<&str> = parsed["outbounds"]
             .as_array()
             .unwrap()
@@ -4866,6 +4994,290 @@ mod tests {
             .collect();
         assert!(tags.contains(&"ws-节点"));
         assert!(!tags.contains(&"kcp-节点"));
+        assert!(!tags.contains(&"xhttp-节点"));
+    }
+
+    /// mihomo 1.19 的真实字段形状：REALITY 的 ML-KEM 开关、xhttp 的 path/host、
+    /// HTTPUpgrade 的 ws 编码。其它 Clash YAML 格式共用同一份 `clash_proxy`。
+    #[test]
+    fn clash_like_clients_emit_mihomo_114_transport_and_reality_fields() {
+        let uuid = "11111111-1111-4111-8111-111111111111";
+        let nodes = vec![
+            node(
+                "reality-节点",
+                "vless",
+                "tcp",
+                "reality",
+                443,
+                &[
+                    ("uuid", uuid),
+                    ("public_key", "public-key-abc"),
+                    ("short_id", "abcd1234"),
+                    ("sni", "www.example.com"),
+                ],
+            ),
+            node(
+                "xhttp-节点",
+                "vless",
+                "xhttp",
+                "tls",
+                443,
+                &[
+                    ("uuid", uuid),
+                    ("sni", "xhttp.example.com"),
+                    ("path", "/pw-verify-xhttp"),
+                    ("host", "xhttp.example.com"),
+                ],
+            ),
+            node(
+                "httpupgrade-节点",
+                "vless",
+                "httpupgrade",
+                "tls",
+                443,
+                &[
+                    ("uuid", uuid),
+                    ("sni", "upgrade.example.com"),
+                    ("path", "/pw-verify-upgrade"),
+                    ("host", "upgrade.example.com"),
+                ],
+            ),
+        ];
+        let rules = default_rules();
+        let ctx = sub_context(&nodes, &rules);
+
+        for id in ["clash", "mihomo", "stash"] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: serde_yaml::Value = serde_yaml::from_str(&body).unwrap();
+            let proxy = |name: &str| {
+                parsed["proxies"]
+                    .as_sequence()
+                    .unwrap()
+                    .iter()
+                    .find(|proxy| proxy["name"].as_str() == Some(name))
+                    .unwrap_or_else(|| panic!("{id} 缺少代理 {name}：{body}"))
+            };
+
+            let reality = proxy("reality-节点");
+            assert_eq!(
+                reality["reality-opts"]["support-x25519mlkem768"],
+                serde_yaml::Value::Bool(true),
+                "{id} 必须给 Xray 26.9.8+ REALITY 打开 X25519MLKEM768：{body}"
+            );
+
+            let xhttp = proxy("xhttp-节点");
+            assert_eq!(xhttp["network"], "xhttp", "{id}");
+            assert_eq!(
+                xhttp["xhttp-opts"]["path"], "/pw-verify-xhttp",
+                "{id} 的 xhttp 不能丢掉 path：{body}"
+            );
+            assert_eq!(xhttp["xhttp-opts"]["host"], "xhttp.example.com", "{id}");
+
+            let upgrade = proxy("httpupgrade-节点");
+            assert_eq!(upgrade["network"], "ws", "{id} 必须用 ws 编码 HTTPUpgrade");
+            assert_eq!(upgrade["ws-opts"]["path"], "/pw-verify-upgrade", "{id}");
+            assert_eq!(
+                upgrade["ws-opts"]["v2ray-http-upgrade"],
+                serde_yaml::Value::Bool(true),
+                "{id} 缺 v2ray-http-upgrade 标志：{body}"
+            );
+            assert_eq!(
+                upgrade["ws-opts"]["headers"]["Host"], "upgrade.example.com",
+                "{id}"
+            );
+            assert!(
+                !body.contains("httpupgrade-opts:") && !body.contains("network: httpupgrade"),
+                "{id} 不应再输出 mihomo 不认识的 httpupgrade 编码：{body}"
+            );
+        }
+    }
+
+    /// 不能表达的节点要在 clash / mihomo 导出时跳过，而且模板组不能留下悬空引用。
+    #[test]
+    fn clash_like_exporters_skip_client_unsupported_nodes_and_prune_the_plan() {
+        let nodes = vec![
+            node(
+                "vless-xhttp",
+                "vless",
+                "xhttp",
+                "tls",
+                443,
+                &[
+                    ("uuid", "11111111-1111-4111-8111-111111111111"),
+                    ("path", "/keep"),
+                ],
+            ),
+            node(
+                "vmess-xhttp",
+                "vmess",
+                "xhttp",
+                "tls",
+                443,
+                &[("uuid", "22222222-2222-4222-8222-222222222222")],
+            ),
+            node(
+                "trojan-xhttp",
+                "trojan",
+                "xhttp",
+                "tls",
+                443,
+                &[("password", "trojan-password")],
+            ),
+            node(
+                "trojan-plain",
+                "trojan",
+                "tcp",
+                "none",
+                443,
+                &[("password", "trojan-password")],
+            ),
+            node(
+                "trojan-tls",
+                "trojan",
+                "tcp",
+                "tls",
+                443,
+                &[
+                    ("password", "trojan-password"),
+                    ("sni", "trojan.example.com"),
+                ],
+            ),
+            node(
+                "vmess-httpupgrade",
+                "vmess",
+                "httpupgrade",
+                "tls",
+                443,
+                &[
+                    ("uuid", "33333333-3333-4333-8333-333333333333"),
+                    ("path", "/upgrade"),
+                    ("sni", "upgrade.example.com"),
+                ],
+            ),
+        ];
+        let kept = ["vless-xhttp", "trojan-tls", "vmess-httpupgrade"];
+        let rules = default_rules();
+
+        for id in ["clash", "mihomo"] {
+            let ctx = sub_context(&nodes, &rules);
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: serde_yaml::Value = serde_yaml::from_str(&body).unwrap();
+            let proxies: Vec<&str> = parsed["proxies"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|proxy| proxy["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(proxies, kept, "{id} 没有跳过客户端表达不了的节点：{body}");
+            for skipped in ["vmess-xhttp", "trojan-xhttp", "trojan-plain"] {
+                assert!(
+                    !body.contains(skipped),
+                    "{id} 仍导出必死节点 {skipped}：{body}"
+                );
+            }
+        }
+
+        // 模板计划按全部节点算出：跳过节点后组里的成员也必须一起剪掉，
+        // 否则 mihomo 会因为组里引用不存在的 proxy 而拒收整份配置。
+        let plan = GroupPlan {
+            groups: vec![
+                PlannedGroup {
+                    name: "节点选择".into(),
+                    kind: GroupKind::Select,
+                    node_members: vec!["vless-xhttp".into(), "vmess-xhttp".into()],
+                    members: vec![
+                        "自动".into(),
+                        "vless-xhttp".into(),
+                        "vmess-xhttp".into(),
+                        "DIRECT".into(),
+                    ],
+                    interval: None,
+                    strategy: None,
+                    include_auto: true,
+                },
+                PlannedGroup {
+                    name: "自动".into(),
+                    kind: GroupKind::UrlTest,
+                    node_members: vec!["vmess-xhttp".into()],
+                    members: vec!["vmess-xhttp".into()],
+                    interval: Some(300),
+                    strategy: None,
+                    include_auto: false,
+                },
+            ],
+            warnings: Vec::new(),
+        };
+        let ctx = SubContext {
+            nodes: &nodes,
+            user_label: "alice",
+            traffic: None,
+            rules: &rules,
+            groups: Some(&plan),
+        };
+        for id in ["clash", "mihomo"] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: serde_yaml::Value = serde_yaml::from_str(&body).unwrap();
+            let names: Vec<&str> = parsed["proxy-groups"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|group| group["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(names, vec!["节点选择"], "{id} 应丢弃被剪空的自动组：{body}");
+            let members: Vec<&str> = parsed["proxy-groups"][0]["proxies"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|member| member.as_str().unwrap())
+                .collect();
+            assert_eq!(
+                members,
+                vec!["vless-xhttp", "DIRECT"],
+                "{id} 的组仍有悬空引用"
+            );
+        }
+    }
+
+    /// vmess 非 TLS 仍保留原本可用的 auto；TLS 下用显式安全类型。
+    #[test]
+    fn singbox_vmess_security_is_explicit_only_when_tls_is_enabled() {
+        let nodes = vec![
+            node(
+                "vmess-none",
+                "vmess",
+                "tcp",
+                "none",
+                443,
+                &[("uuid", "33333333-3333-4333-8333-333333333333")],
+            ),
+            node(
+                "vmess-tls",
+                "vmess",
+                "tcp",
+                "tls",
+                443,
+                &[
+                    ("uuid", "33333333-3333-4333-8333-333333333333"),
+                    ("sni", "vmess.example.com"),
+                ],
+            ),
+        ];
+        let rules = default_rules();
+        let ctx = sub_context(&nodes, &rules);
+        for id in ["singbox", "singbox-full"] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let outbound = |name: &str| {
+                parsed["outbounds"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|outbound| outbound["tag"] == name)
+                    .unwrap_or_else(|| panic!("{id} 缺少节点 {name}：{body}"))
+            };
+            assert_eq!(outbound("vmess-none")["security"], "auto", "{id}");
+            assert_eq!(outbound("vmess-tls")["security"], "aes-128-gcm", "{id}");
+        }
     }
 
     // -----------------------------------------------------------------
@@ -4933,12 +5345,28 @@ mod tests {
             assert!(tags.contains(&tag), "引用了不存在的出站 {tag}：{tags:?}");
         }
         for server in parsed["dns"]["servers"].as_array().unwrap() {
-            let detour = server["detour"].as_str().unwrap();
-            assert!(
-                tags.contains(&detour),
-                "DNS detour 指向不存在的出站 {detour}：{tags:?}"
-            );
+            if let Some(detour) = server["detour"].as_str() {
+                assert!(
+                    tags.contains(&detour),
+                    "DNS detour 指向不存在的出站 {detour}：{tags:?}"
+                );
+            }
         }
+        let dns_tags: Vec<&str> = parsed["dns"]["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|server| server["tag"].as_str())
+            .collect();
+        let resolver = parsed["route"]["default_domain_resolver"]
+            .as_str()
+            .unwrap_or_else(|| {
+                panic!("singbox-full 必须设置 route.default_domain_resolver：{parsed}")
+            });
+        assert!(
+            dns_tags.contains(&resolver),
+            "default_domain_resolver 指向不存在的 DNS tag {resolver}：{dns_tags:?}"
+        );
     }
 
     #[test]
@@ -4966,6 +5394,15 @@ mod tests {
         assert!(servers
             .iter()
             .any(|server| server["tag"] == parsed["dns"]["final"]));
+        let local = servers
+            .iter()
+            .find(|server| server["tag"] == "dns-local")
+            .unwrap();
+        assert!(
+            local.get("detour").is_none(),
+            "指向空 direct 出站的 detour 会被 sing-box 1.14 拒绝：{local:?}"
+        );
+        assert_eq!(parsed["route"]["default_domain_resolver"], "dns-local");
 
         // 入站：mixed，监听 7890。
         let inbounds = parsed["inbounds"].as_array().unwrap();
@@ -4982,7 +5419,7 @@ mod tests {
             .filter(|outbound| {
                 matches!(
                     outbound["type"].as_str(),
-                    Some("vless" | "vmess" | "trojan" | "ss")
+                    Some("vless" | "vmess" | "trojan" | "shadowsocks")
                 )
             })
             .collect();
@@ -5018,8 +5455,31 @@ mod tests {
 
         assert_eq!(parsed["route"]["final"], "selector");
         assert_eq!(parsed["route"]["auto_detect_interface"], true);
-        assert_eq!(parsed["route"]["rules"][0]["geoip"][0], "cn");
-        assert_eq!(parsed["route"]["rules"][0]["outbound"], "direct");
+        // sing-box 1.12+ 已移除 legacy geoip：默认 GEOIP,CN,DIRECT 被跳过，不写进规则。
+        let route_rules = parsed["route"]["rules"].as_array().unwrap();
+        assert!(
+            route_rules.iter().all(|rule| rule.get("geoip").is_none()),
+            "singbox-full 不应输出已移除的 geoip 字段：{body}"
+        );
+        assert!(!body.contains("\"geoip\""), "{body}");
+        let vmess = parsed["outbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|outbound| outbound["tag"] == "美国-VMess")
+            .unwrap();
+        assert_eq!(vmess["tls"]["enabled"], true);
+        assert_eq!(
+            vmess["security"], "aes-128-gcm",
+            "vmess+TLS 不能再用 auto（Xray 会拒绝）：{vmess}"
+        );
+        let shadowsocks = parsed["outbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|outbound| outbound["tag"] == "其他-SS")
+            .unwrap();
+        assert_eq!(shadowsocks["type"], "shadowsocks");
         assert_singbox_references_resolve(&parsed);
 
         assert_eq!(SingboxFullExporter.id(), "singbox-full");
@@ -5081,7 +5541,10 @@ mod tests {
 
         assert_eq!(parsed["inbounds"][0]["type"], "mixed");
         assert_eq!(parsed["route"]["final"], "selector");
-        assert_eq!(parsed["route"]["rules"][0]["outbound"], "direct");
+        assert!(
+            parsed["route"]["rules"].as_array().unwrap().is_empty(),
+            "默认规则只有 GEOIP,CN,DIRECT 与 MATCH,PROXY；前者在完整配置里跳过，后者进 final"
+        );
         assert_singbox_references_resolve(&parsed);
     }
 
@@ -6281,14 +6744,27 @@ mod tests {
             // 兜底 selector 指向第一个 select 组，规则也指向它。
             assert_eq!(by_tag("selector")["default"], "节点选择", "{id}");
             assert_eq!(parsed["route"]["final"], "节点选择", "{id}");
-            assert!(
-                parsed["route"]["rules"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|rule| rule["outbound"] == "direct"),
-                "{id} 的 DIRECT 规则丢失：{body}"
-            );
+            if id == "singbox" {
+                // 片段保留旧客户端的 legacy geoip 语义。
+                assert!(
+                    parsed["route"]["rules"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|rule| rule["outbound"] == "direct"),
+                    "{id} 的 DIRECT 规则丢失：{body}"
+                );
+            } else {
+                // 完整配置面向 sing-box 1.12+：GEOIP 规则被跳过（不是写成非法 geoip 字段）。
+                assert!(
+                    parsed["route"]["rules"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .all(|rule| rule.get("geoip").is_none()),
+                    "{id} 不应输出 legacy geoip 规则：{body}"
+                );
+            }
             if id == "singbox-full" {
                 assert_singbox_references_resolve(&parsed);
             }

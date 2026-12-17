@@ -54,9 +54,9 @@ json.dump({
     },
 }, open(f"{work}/node1.json", "w"))
 json.dump({
-    "name": "日本-WS", "protocol": "trojan", "transport": "tcp", "security": "none", "port": 8443,
-    "config": {"settings": {"clients": [{"password": "manual-client"}]},
-               "stream": {"network": "tcp", "security": "none"}},
+    "name": "日本-WS", "protocol": "vless", "transport": "ws", "security": "none", "port": 8443,
+    "config": {"settings": {"clients": [{"id": "11111111-1111-4111-8111-111111111111"}], "decryption": "none"},
+               "streamSettings": {"network": "ws", "security": "none", "wsSettings": {"path": "/ws"}}},
 }, open(f"{work}/node2.json", "w"))
 PY
 

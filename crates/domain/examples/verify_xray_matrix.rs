@@ -10,6 +10,9 @@
 //!       用真实的 `xray::build_config_checked_with_certs` 生成服务端配置；
 //!       用真实的 `subscribe` 渲染 `uri` / `v2ray` 两种订阅；
 //!       再从这两份**渲染后的订阅文本**解析出 Xray 客户端配置。
+//!   client-case --out-dir DIR --client-port N (其余参数同 case)
+//!       生成同一份服务端配置，并用真实的 `mihomo` / `singbox-full`
+//!       导出器写出订阅；只把订阅里的本地入站端口改成 N，供真实客户端实跑。
 //!
 //! 除了 `build_case` 内的测试专用适配（node inbound 绑定 127.0.0.1、覆盖
 //! api 端口、`--allow-local-target` 时移除生成器内置的私网拦截规则），
@@ -41,7 +44,12 @@ const USAGE: &str = "\
        --reality-short-id HEX [--reality-fingerprint chrome]]
 
 `case` 写出 server.json / subscription.uri / subscription.v2ray /
-client-uri.json / client-v2ray.json，任何一步失败都以非零退出。";
+client-uri.json / client-v2ray.json，任何一步失败都以非零退出。
+
+`client-case` 写出 server.json / subscription.uri / subscription.mihomo /
+subscription.singbox-full / client-mihomo.yaml / client-singbox-full.json /
+clients.json。后两份可运行配置只改了本地 mixed 入站端口（其余内容逐字段来自真实
+订阅渲染器）。";
 
 fn main() -> ExitCode {
     match run_command() {
@@ -66,6 +74,7 @@ fn run_command() -> Result<(), String> {
             Ok(())
         }
         Some("case") => cmd_case(&args[1..]),
+        Some("client-case") => cmd_client_case(&args[1..]),
         Some("--help") | Some("-h") | None => {
             println!("{USAGE}");
             Ok(())
@@ -195,8 +204,14 @@ struct CaseFiles {
     server: Value,
     subscription_uri: String,
     subscription_v2ray: String,
+    subscription_mihomo: String,
+    subscription_singbox_full: String,
     client_uri: Value,
     client_v2ray: Value,
+    /// `mihomo` 导出器是否写出了该节点（`proxies` 里能按名字找到）。
+    mihomo_has_node: bool,
+    /// `singbox-full` 导出器是否写出了该节点（不支持时导出器会跳过它）。
+    singbox_has_node: bool,
 }
 
 fn canonical_protocol(raw: &str) -> String {
@@ -513,6 +528,40 @@ fn build_case(spec: &CaseSpec) -> Result<CaseFiles, String> {
     let subscription_v2ray = v2ray_exporter
         .render(&context)
         .map_err(|error| format!("v2ray 订阅渲染失败: {error}"))?;
+    let mihomo_exporter = subscribe::find_exporter("mihomo")
+        .ok_or_else(|| "订阅注册表里找不到 mihomo 导出器".to_string())?;
+    let singbox_full_exporter = subscribe::find_exporter("singbox-full")
+        .ok_or_else(|| "订阅注册表里找不到 singbox-full 导出器".to_string())?;
+    let subscription_mihomo = mihomo_exporter
+        .render(&context)
+        .map_err(|error| format!("mihomo 订阅渲染失败: {error}"))?;
+    let subscription_singbox_full = singbox_full_exporter
+        .render(&context)
+        .map_err(|error| format!("singbox-full 订阅渲染失败: {error}"))?;
+
+    // 客户端导出器本身就是「支持 / 不支持」的判据：导出器会跳过该客户端
+    // 表达不了的节点（mihomo：vmess/trojan xhttp、trojan none；sing-box：xhttp）。
+    // 这里按真实渲染结果记录。
+    let mihomo_document: serde_yaml::Value = serde_yaml::from_str(&subscription_mihomo)
+        .map_err(|error| format!("mihomo 订阅不是合法 YAML: {error}"))?;
+    let mihomo_has_node = mihomo_document["proxies"]
+        .as_sequence()
+        .map(|proxies| {
+            proxies
+                .iter()
+                .any(|proxy| proxy["name"].as_str() == Some(subnode.name.as_str()))
+        })
+        .unwrap_or(false);
+    let singbox_document: Value = serde_json::from_str(&subscription_singbox_full)
+        .map_err(|error| format!("singbox-full 订阅不是合法 JSON: {error}"))?;
+    let singbox_has_node = singbox_document["outbounds"]
+        .as_array()
+        .map(|outbounds| {
+            outbounds
+                .iter()
+                .any(|outbound| outbound["tag"].as_str() == Some(subnode.name.as_str()))
+        })
+        .unwrap_or(false);
 
     let uri_lines: Vec<&str> = subscription_uri
         .lines()
@@ -577,8 +626,12 @@ fn build_case(spec: &CaseSpec) -> Result<CaseFiles, String> {
         server,
         subscription_uri,
         subscription_v2ray,
+        subscription_mihomo,
+        subscription_singbox_full,
         client_uri,
         client_v2ray,
+        mihomo_has_node,
+        singbox_has_node,
     })
 }
 
@@ -590,32 +643,31 @@ fn link_protocol(protocol: &str) -> &str {
     }
 }
 
-fn cmd_case(args: &[String]) -> Result<(), String> {
-    let options = Options::parse(args)?;
-    options.reject_unknown(&[
-        "out-dir",
-        "protocol",
-        "transport",
-        "security",
-        "server-address",
-        "server-port",
-        "socks-port",
-        "api-port",
-        "user-id",
-        "secret",
-        "listen",
-        "tls-cert",
-        "tls-key",
-        "tls-pin",
-        "reality-private-key",
-        "reality-dest",
-        "reality-sni",
-        "reality-short-id",
-        "reality-fingerprint",
-        "allow-local-target",
-    ])?;
+const CASE_OPTION_NAMES: &[&str] = &[
+    "out-dir",
+    "protocol",
+    "transport",
+    "security",
+    "server-address",
+    "server-port",
+    "socks-port",
+    "api-port",
+    "user-id",
+    "secret",
+    "listen",
+    "tls-cert",
+    "tls-key",
+    "tls-pin",
+    "reality-private-key",
+    "reality-dest",
+    "reality-sni",
+    "reality-short-id",
+    "reality-fingerprint",
+    "allow-local-target",
+];
 
-    let spec = CaseSpec {
+fn case_spec_from_options(options: &Options) -> Result<CaseSpec, String> {
+    Ok(CaseSpec {
         protocol: options.required("protocol")?.to_string(),
         transport: options.required("transport")?.to_string(),
         security: options.required("security")?.to_string(),
@@ -647,7 +699,13 @@ fn cmd_case(args: &[String]) -> Result<(), String> {
             .optional("reality-fingerprint")
             .unwrap_or("chrome")
             .to_string(),
-    };
+    })
+}
+
+fn cmd_case(args: &[String]) -> Result<(), String> {
+    let options = Options::parse(args)?;
+    options.reject_unknown(CASE_OPTION_NAMES)?;
+    let spec = case_spec_from_options(&options)?;
     let out_dir = Path::new(options.required("out-dir")?);
     let files = build_case(&spec)?;
     fs::create_dir_all(out_dir)
@@ -663,6 +721,101 @@ fn cmd_case(args: &[String]) -> Result<(), String> {
     .map_err(|error| format!("写 subscription.v2ray 失败: {error}"))?;
     write_json(&out_dir.join("client-uri.json"), &files.client_uri)?;
     write_json(&out_dir.join("client-v2ray.json"), &files.client_v2ray)?;
+    Ok(())
+}
+
+/// 测试夹具适配：把订阅里的本地 mixed 入站端口换成空闲端口。
+///
+/// mihomo 订阅的 `mixed-port` 固定是 7890。除了这一行，订阅内容原样写盘。
+fn adapt_mihomo_port(subscription: &str, port: u16) -> Result<String, String> {
+    let original = "mixed-port: 7890\n";
+    let replacement = format!("mixed-port: {port}\n");
+    if subscription.matches(original).count() != 1 {
+        return Err(format!(
+            "mihomo 订阅里应恰好有一行 {original:?}，无法只替换本地入站端口"
+        ));
+    }
+    Ok(subscription.replacen(original, &replacement, 1))
+}
+
+/// 测试夹具适配：把 singbox-full 订阅的 mixed 入站 `listen_port` 换成空闲端口。
+///
+/// 除 `listen_port` 外，订阅 JSON 的字段原样保留。
+fn adapt_singbox_port(subscription: &str, port: u16) -> Result<String, String> {
+    let mut document: Value = serde_json::from_str(subscription)
+        .map_err(|error| format!("singbox-full 订阅不是合法 JSON: {error}"))?;
+    let inbounds = document
+        .get_mut("inbounds")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "singbox-full 订阅缺少 inbounds 数组".to_string())?;
+    if inbounds.len() != 1 || inbounds[0].get("type").and_then(Value::as_str) != Some("mixed") {
+        return Err("singbox-full 订阅应恰好有 1 个 mixed 入站".into());
+    }
+    inbounds[0]["listen_port"] = json!(port);
+    let mut text = serde_json::to_string_pretty(&document)
+        .map_err(|error| format!("序列化 singbox-full 配置失败: {error}"))?;
+    text.push('\n');
+    Ok(text)
+}
+
+fn cmd_client_case(args: &[String]) -> Result<(), String> {
+    let options = Options::parse(args)?;
+    let mut allowed: Vec<&str> = CASE_OPTION_NAMES.to_vec();
+    allowed.push("mihomo-port");
+    allowed.push("singbox-port");
+    options.reject_unknown(&allowed)?;
+    let mihomo_port = options.port("mihomo-port")?;
+    let singbox_port = options.port("singbox-port")?;
+    if mihomo_port == singbox_port {
+        return Err("--mihomo-port 与 --singbox-port 不能相同".into());
+    }
+    let spec = case_spec_from_options(&options)?;
+    let out_dir = Path::new(options.required("out-dir")?);
+    let files = build_case(&spec)?;
+    fs::create_dir_all(out_dir)
+        .map_err(|error| format!("创建输出目录失败 {}: {error}", out_dir.display()))?;
+
+    write_json(&out_dir.join("server.json"), &files.server)?;
+    fs::write(out_dir.join("subscription.uri"), &files.subscription_uri)
+        .map_err(|error| format!("写 subscription.uri 失败: {error}"))?;
+    fs::write(
+        out_dir.join("subscription.mihomo"),
+        &files.subscription_mihomo,
+    )
+    .map_err(|error| format!("写 subscription.mihomo 失败: {error}"))?;
+    fs::write(
+        out_dir.join("subscription.singbox-full"),
+        &files.subscription_singbox_full,
+    )
+    .map_err(|error| format!("写 subscription.singbox-full 失败: {error}"))?;
+    fs::write(
+        out_dir.join("client-mihomo.yaml"),
+        adapt_mihomo_port(&files.subscription_mihomo, mihomo_port)?,
+    )
+    .map_err(|error| format!("写 client-mihomo.yaml 失败: {error}"))?;
+    fs::write(
+        out_dir.join("client-singbox-full.json"),
+        adapt_singbox_port(&files.subscription_singbox_full, singbox_port)?,
+    )
+    .map_err(|error| format!("写 client-singbox-full.json 失败: {error}"))?;
+    write_json(
+        &out_dir.join("clients.json"),
+        &json!({
+            "protocol": spec.protocol,
+            "transport": spec.transport,
+            "security": spec.security,
+            "mihomo": {
+                "exporter": "mihomo",
+                "exported": files.mihomo_has_node,
+                "clientPort": mihomo_port,
+            },
+            "singbox": {
+                "exporter": "singbox-full",
+                "exported": files.singbox_has_node,
+                "clientPort": singbox_port,
+            },
+        }),
+    )?;
     Ok(())
 }
 
@@ -1294,5 +1447,73 @@ mod tests {
         assert!(parse_link("trojan://x@127.0.0.1:not-a-port").is_err());
         assert!(parse_link("ss://bad").is_err());
         assert!(parse_link("unknown://x").is_err());
+    }
+
+    /// 真实 mihomo / singbox-full 导出器对 28 个组合的产物：本地端口适配之外
+    /// 内容不得变化；导出器按客户端能力跳过节点是预期行为（记录为 SKIP）。
+    #[test]
+    fn client_subscriptions_render_and_only_patch_the_local_inbound_port() {
+        for (protocol, transport, security) in supported_combinations() {
+            let case = build_case(&test_spec(protocol, transport, security))
+                .unwrap_or_else(|error| panic!("{protocol}+{transport}+{security}: {error}"));
+            let name = format!("{protocol}-{transport}-{security}");
+
+            let mihomo: serde_yaml::Value =
+                serde_yaml::from_str(&case.subscription_mihomo).unwrap();
+            let proxies = mihomo["proxies"].as_sequence().unwrap();
+            let expected_mihomo_node = !(transport == "xhttp" && protocol != "vless"
+                || protocol == "trojan" && security == "none");
+            if expected_mihomo_node {
+                assert_eq!(proxies.len(), 1, "{name}: mihomo proxies");
+                assert_eq!(proxies[0]["name"].as_str(), Some(name.as_str()));
+            } else {
+                assert!(
+                    proxies.is_empty(),
+                    "{name}: mihomo 应跳过客户端表达不了的节点"
+                );
+            }
+            assert_eq!(mihomo["mixed-port"].as_u64(), Some(7890));
+            assert_eq!(
+                case.mihomo_has_node, expected_mihomo_node,
+                "{name}: mihomo 导出节点与客户端能力不符"
+            );
+
+            let singbox: Value = serde_json::from_str(&case.subscription_singbox_full).unwrap();
+            assert_eq!(singbox["inbounds"][0]["listen_port"], 7890);
+            let expected_singbox_node = transport != "xhttp";
+            assert_eq!(
+                case.singbox_has_node, expected_singbox_node,
+                "{name}: sing-box 只在不支持 xhttp 时跳过节点"
+            );
+
+            let mihomo_port = 42001;
+            let adapted_mihomo = adapt_mihomo_port(&case.subscription_mihomo, mihomo_port).unwrap();
+            assert_eq!(adapted_mihomo.matches("mixed-port: 42001\n").count(), 1);
+            assert_eq!(
+                adapted_mihomo.replace("mixed-port: 42001\n", "mixed-port: 7890\n"),
+                case.subscription_mihomo,
+                "{name}: 只允许改 mixed-port"
+            );
+
+            let singbox_port = 42002;
+            let adapted_singbox =
+                adapt_singbox_port(&case.subscription_singbox_full, singbox_port).unwrap();
+            let adapted_document: Value = serde_json::from_str(&adapted_singbox).unwrap();
+            assert_eq!(adapted_document["inbounds"][0]["listen_port"], 42002);
+            assert_eq!(adapted_document["outbounds"], singbox["outbounds"]);
+            assert_eq!(adapted_document["route"], singbox["route"]);
+        }
+    }
+
+    #[test]
+    fn client_port_adaptation_rejects_unexpected_subscription_shapes() {
+        assert!(adapt_mihomo_port("proxies: []\n", 1234).is_err());
+        assert!(adapt_mihomo_port("mixed-port: 7890\nmixed-port: 7890\n", 1234).is_err());
+        assert!(adapt_singbox_port("{}", 1234).is_err());
+        assert!(adapt_singbox_port(r#"{"inbounds":[]}"#, 1234).is_err());
+        assert!(
+            adapt_singbox_port(r#"{"inbounds":[{"type":"http","listen_port":7890}]}"#, 1234)
+                .is_err()
+        );
     }
 }
