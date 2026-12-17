@@ -114,7 +114,9 @@ export HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 ALL_PR
 | trojan tcp none | mihomo | mihomo 的 Trojan 出站固定走 TLS，没有明文模式；导出器跳过该节点（`exported=false`）。sing-box 支持明文 trojan，因此该组合在 sing-box 是 PASS。 |
 
 REALITY 目标探测（`openssl s_client -tls1_3 -alpn h2` / curl 回退）失败时，所有 `security=reality`
-组合会在两个客户端上都记 SKIP 并写明目标不可直连。本次目标 `www.microsoft.com:443` 可直连，未触发。
+组合会在两个客户端上都记 SKIP 并写明目标不可直连。该次实测时目标 `www.microsoft.com:443`
+可直连，未触发；当前脚本的默认候选已改为 `www.apple.com:443` → `www.example.com:443`
+并逐项预检（见 [VERIFY-XRAY.md](VERIFY-XRAY.md)），实际结果仍取决于当前网络。
 
 ### 已修复的导出缺陷（领域层，本次全部落地）
 
@@ -304,7 +306,10 @@ equal the strict results (PASS or SKIP) and were not used to declare a product p
 | trojan tcp none | mihomo | mihomo's Trojan outbound is always TLS (no plaintext mode); the exporter skips the node (`exported=false`). sing-box supports plaintext trojan, so that combo is PASS there. |
 
 If the REALITY dest probe fails, every `security=reality` combo is SKIP for both clients with the
-unreachable-target reason. The dest `www.microsoft.com:443` was reachable in this run.
+unreachable-target reason. The dest `www.microsoft.com:443` was reachable in that run; the
+script's default candidates are now `www.apple.com:443` → `www.example.com:443`, probed in
+order (see [VERIFY-XRAY.md](VERIFY-XRAY.md)). Actual results still depend on the current
+network.
 
 ### Product fixes landed in the domain layer
 

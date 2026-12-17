@@ -61,8 +61,12 @@ MATRIX_TLS_KEY=""
 MATRIX_TLS_PIN=""
 MATRIX_REALITY_OK=0
 
-REALITY_DEST="${VERIFY_XRAY_REALITY_DEST:-www.microsoft.com:443}"
-REALITY_SNI="${VERIFY_XRAY_REALITY_SNI:-${REALITY_DEST%:*}}"
+# REALITY 目标可以是空格/逗号分隔的候选列表：逐项做 TLS1.3+HTTP/2 预检，取第一个通过的。
+# 默认不再用 www.microsoft.com（预检能过但 REALITY 握手会失败）。
+REALITY_DESTS="$(printf '%s' "${VERIFY_XRAY_REALITY_DEST:-www.apple.com:443 www.example.com:443}" | tr ',' ' ')"
+REALITY_DEST=""
+REALITY_SNI=""
+REALITY_PROBE_OK=0
 
 log()  { printf '\033[36m==>\033[0m %s\n' "$*"; }
 ok()   { printf '  \033[32mok\033[0m %s\n' "$*"; }
@@ -103,6 +107,11 @@ usage() {
 从订阅链接构造真实 Xray 客户端 → 经 SOCKS 访问本机 HTTP 目标（200 + 回显）。
 Xray 26.2.6+ 的 TLS/REALITY 字段迁移已适配（pinnedPeerCertSha256 / password）。
 下载依赖使用 curl 的默认代理行为，自动读取 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY。
+
+REALITY 目标默认按 www.apple.com:443 → www.example.com:443 依次预检（TLS1.3 + HTTP/2
+直连），选第一个通过的；可用 VERIFY_XRAY_REALITY_DEST（空格/逗号分隔多个候选）切换，
+或 VERIFY_XRAY_REALITY_SNI 覆盖 SNI。预检全部失败会打印原因，REALITY 组合记为 SKIP。
+预检通过不代表真实握手一定成功；需要直连海外 TLS 出口，并不走 HTTP 代理。
 
 --clients 每组合：真实生成器生成服务端配置 → 真实订阅渲染 mihomo / singbox-full →
 mihomo -t / sing-box check 校验 → 起真实客户端 mixed 入站 → 经 SOCKS 访问本机目标
@@ -534,10 +543,11 @@ SID="$(random_hex16)"
 if [ -z "${SID}" ]; then bad "无法生成 REALITY shortId"; exit 1; fi
 
 reality_probe() {
-  local host="${REALITY_DEST%:*}" port="${REALITY_DEST##*:}"
+  local dest="${1:-${REALITY_DEST}}" sni="${2:-${REALITY_SNI}}"
+  local host="${dest%:*}" port="${dest##*:}"
   if command -v openssl >/dev/null 2>&1; then
     local output
-    if ! output="$(printf '' | openssl s_client -connect "${host}:${port}" -servername "${REALITY_SNI}" -tls1_3 -alpn h2 2>&1)"; then
+    if ! output="$(printf '' | openssl s_client -connect "${host}:${port}" -servername "${sni}" -tls1_3 -alpn h2 2>&1)"; then
       return 1
     fi
     printf '%s' "${output}" | grep -q 'TLSv1.3' || return 1
@@ -545,12 +555,36 @@ reality_probe() {
     return 0
   elif command -v curl >/dev/null 2>&1; then
     ( unset HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
-      curl -fsS --noproxy '*' --http2 -o /dev/null --connect-timeout 5 --max-time 12 "https://${REALITY_SNI}/" ) >/dev/null 2>&1 || return 1
+      curl -fsS --noproxy '*' --http2 -o /dev/null --connect-timeout 5 --max-time 12 "https://${sni}/" ) >/dev/null 2>&1 || return 1
     return 0
   fi
   # 没有探针工具时不预先 SKIP，让真实握手结果说话。
   return 0
 }
+
+# 预检候选并选定 REALITY_DEST；探测失败（无直连 TLS1.3+HTTP/2）时给出可操作提示。
+select_reality_target() {
+  local dest sni
+  REALITY_PROBE_OK=0
+  for dest in ${REALITY_DESTS}; do
+    sni="${VERIFY_XRAY_REALITY_SNI:-${dest%:*}}"
+    if reality_probe "${dest}" "${sni}"; then
+      REALITY_DEST="${dest}"
+      REALITY_SNI="${sni}"
+      REALITY_PROBE_OK=1
+      ok "REALITY 目标可直连（TLS1.3 + HTTP/2）：${REALITY_DEST}"
+      return 0
+    fi
+    warn "REALITY 目标预检失败（需要直连 TLS1.3 + HTTP/2 出口）：${dest}（SNI ${sni}）；尝试下一个候选"
+  done
+  dest="${REALITY_DESTS%% *}"
+  REALITY_DEST="${dest}"
+  REALITY_SNI="${VERIFY_XRAY_REALITY_SNI:-${dest%:*}}"
+  warn "所有 REALITY 目标预检都失败：${REALITY_DESTS}；REALITY 组合将记录 SKIP。可用 VERIFY_XRAY_REALITY_DEST 指定可直连的 TLS1.3+HTTP/2 目标（例如 www.apple.com:443）。"
+  return 0
+}
+
+select_reality_target
 
 run_matrix_case() {
   local dir="$1" protocol="$2" transport="$3" security="$4"
@@ -654,7 +688,7 @@ run_matrix() {
   ok "TLS 证书由 xray tls cert 生成（domain=localhost），客户端用 SHA-256 pin 校验"
 
   MATRIX_REALITY_OK=0
-  if reality_probe; then
+  if [ "${REALITY_PROBE_OK}" = "1" ]; then
     MATRIX_REALITY_OK=1
     ok "REALITY 目标可直连（TLS1.3 + HTTP/2）：${REALITY_DEST}"
   else
@@ -1009,7 +1043,7 @@ setup_clients_fixtures() {
   ok "TLS 证书由 xray tls cert 生成（domain=localhost）"
 
   MATRIX_REALITY_OK=0
-  if reality_probe; then
+  if [ "${REALITY_PROBE_OK}" = "1" ]; then
     MATRIX_REALITY_OK=1
     ok "REALITY 目标可直连（TLS1.3 + HTTP/2）：${REALITY_DEST}"
   else

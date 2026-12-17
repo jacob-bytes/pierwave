@@ -1289,3 +1289,27 @@ GET /api/v1/me/security/subscription-alert
 > trigger it. A real bot / headless UA still sets `level: warning` on its own and
 > can always be spoofed. This endpoint never feeds authentication, rate limiting,
 > bans, or the subscription response itself — it only advises.
+
+
+## 12. 规则策略校验与未知策略兜底（第七轮）/ Rule-policy validation and unknown-policy fallback (round 7)
+
+规则模板保存时逐条校验目标策略：内置策略（`PROXY` / `AUTO` / `DIRECT` /
+`REJECT*` / `PASS` / `COMPATIBLE`）与**订阅模板里定义的组名**之外一律 400
+`rule_template.unknown_policy`；语法不合法返回 400 `rule_template.rule_invalid`。
+`MATCH,香港` 在没有任何订阅模板定义「香港」组时被拒绝。动态地区组不再算内置策略。
+渲染侧未知策略不再静默回落 `FINAL,DIRECT`：有模板兜底组时映射到该组，否则
+（无模板 / 旧硬编码分组）回落到真实存在的 `PROXY` 组；已知的 `DIRECT` / `REJECT*`
+语义与地区组映射保持不变。订阅还会跳过最近一次 `apply_status` 为 `failed` /
+`partial` 的服务器上的节点（`NULL` / `ok` 保留）。
+
+English: rule templates validate target policies on save. Only built-in policies
+(`PROXY` / `AUTO` / `DIRECT` / `REJECT*` / `PASS` / `COMPATIBLE`) and group names
+defined by a subscription template are accepted; otherwise 400
+`rule_template.unknown_policy` (invalid syntax: 400 `rule_template.rule_invalid`).
+`MATCH,香港` is rejected unless a subscription template defines a "香港" group.
+Dynamic region groups are no longer treated as built-ins. On the render side an
+unknown policy no longer silently becomes `FINAL,DIRECT`: it maps to the
+template's fallback group when present, otherwise to the real `PROXY` group
+(no template / legacy hard-coded groups); known `DIRECT` / `REJECT*` semantics
+and region-group mappings are unchanged. Subscriptions also skip nodes on servers
+whose latest `apply_status` is `failed` / `partial` (`NULL` / `ok` kept).

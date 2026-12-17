@@ -188,13 +188,31 @@ function detect_target() {
 }
 
 function download() {
-  local url="$1" out="$2"
+  local url="$1" out="$2" err code rc=0
   log_info "Downloading ${url}"
-  if curl -fsSL --retry 3 --connect-timeout 15 -o "${out}" "${url}"; then
-    return 0
+  err="$(mktemp)"
+  # 不加 -f：HTTP 错误的响应体会留在 ${out}，这里显示状态与响应体；
+  # file:// 本地镜像成功时 http_code 是 000，按 URL scheme 判断。
+  code="$(curl -sSL --retry 3 --connect-timeout 15 -o "${out}" -w '%{http_code}' "${url}" 2>"${err}")" || rc=$?
+  if [ "${rc}" -eq 0 ]; then
+    case "${url}:${code}" in
+      file://*|*:2??)
+        rm -f "${err}"
+        return 0
+        ;;
+    esac
   fi
+  log_error "Download failed: ${url} (HTTP ${code:-000}, curl exit ${rc}) / 下载失败（HTTP ${code:-000}，curl 退出码 ${rc}）"
+  if [ -s "${out}" ]; then
+    log_error "Response body / 响应体: $(head -c 2048 "${out}")"
+  fi
+  if [ -s "${err}" ]; then
+    log_error "curl: $(head -c 1024 "${err}")"
+  fi
+  rm -f "${err}"
   die "Download failed: ${url}
-Check network access, or set HTTPS_PROXY, or download the file manually and rerun with --file."
+Check network access, or set HTTPS_PROXY, or download the file manually and rerun with --file.
+请检查网络 / HTTPS_PROXY，或手动下载后用 --file 指定。"
 }
 
 # Optional download: returns non-zero instead of aborting.
@@ -833,16 +851,43 @@ function check_xray() {
   if xray_bin="$(find_xray)"; then
     version="$("${xray_bin}" version 2>/dev/null | head -1 || true)"
     log_ok "xray found: ${xray_bin}${version:+ (${version})}"
+    check_xray_service
     return 0
   fi
   if [ "${WITH_XRAY}" = "1" ]; then
     install_xray
+    check_xray_service
     return 0
   fi
   log_warn "xray was not found in PATH or ${XRAY_BIN_PATH}."
   log_warn "  The master itself does not require xray, but every host running an Agent does (Xray-core + a running service named xray by default). / 主控本身不依赖 xray，但每台运行 Agent 的主机都需要 Xray-core 与默认名为 xray 的服务。"
   log_warn "  Install it here with 'install --with-xray', or on each Agent host from https://github.com/XTLS/Xray-core/releases. / 可在此运行 'install --with-xray'，或在 Agent 主机安装官方 Xray-core。"
   log_warn "  geoip.dat / geosite.dat are not required: PierWave generates explicit CIDR rules. / 不需要 geoip/geosite 数据文件。"
+  check_xray_service
+  return 0
+}
+
+# `systemctl is-active xray` 只读检查；不改 xray 的 unit/配置。
+function xray_service_state() {
+  local state
+  if ! command -v "${SYSTEMCTL}" >/dev/null 2>&1; then
+    printf 'unknown'
+    return 0
+  fi
+  state="$("${SYSTEMCTL}" is-active xray 2>/dev/null || true)"
+  state="$(printf '%s\n' "${state}" | head -1 | tr -d '\r' | tr -d ' ')"
+  printf '%s' "${state:-unknown}"
+}
+
+function check_xray_service() {
+  local state
+  state="$(xray_service_state)"
+  if [ "${state}" = "active" ]; then
+    log_ok "xray service is active (systemctl is-active xray)"
+    return 0
+  fi
+  log_warn "xray service is not active (systemctl is-active xray: ${state}). The Agent runs 'systemctl restart xray' when pushing config; install and enable a service named xray yourself. install.sh does not create or modify xray systemd units. / xray 服务未运行（systemctl is-active xray：${state}）。Agent 下发配置时会执行 systemctl restart xray；请自行安装并启用名为 xray 的服务，本脚本不会创建或修改 xray 的 systemd 单元。"
+  log_warn "A binary installed with --with-xray does not create an xray.service; you still need a running service named xray. / --with-xray 只安装二进制，不创建 xray.service；仍需你自行提供名为 xray 的运行中服务。"
   return 0
 }
 

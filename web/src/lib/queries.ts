@@ -38,6 +38,7 @@ import {
   type CreateMeChainInput,
   type CreateMeForwardInput,
   type CreateNodeInput,
+  type NodeWriteResponse,
   type CreateOutboundInput,
   type CreatePackageInput,
   type CreateRedeemCodesInput,
@@ -2089,8 +2090,8 @@ export function useAllNodes() {
 export function useCreateNode(serverId: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<Node, Error, CreateNodeInput>({
-    mutationFn: async (input) => (await api.createNode(serverId, input)).node,
+  return useMutation<NodeWriteResponse, Error, CreateNodeInput>({
+    mutationFn: (input) => api.createNode(serverId, input),
     onSuccess: () => {
       // 新节点只影响该服务器的节点列表，不碰其它缓存。
       void queryClient.invalidateQueries({
@@ -2113,12 +2114,12 @@ export function useUpdateNode(serverId: string) {
   const queryKey = queryKeys.nodes(serverId);
 
   return useMutation<
-    Node,
+    NodeWriteResponse,
     Error,
     { id: string; input: UpdateNodeInput },
     { previous?: Node[] }
   >({
-    mutationFn: async ({ id, input }) => (await api.updateNode(id, input)).node,
+    mutationFn: ({ id, input }) => api.updateNode(id, input),
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Node[]>(queryKey);
@@ -2157,9 +2158,9 @@ export function useUpdateNode(serverId: string) {
         queryClient.setQueryData(queryKey, context.previous);
       }
     },
-    onSuccess: (node) => {
+    onSuccess: (result) => {
       queryClient.setQueryData<Node[]>(queryKey, (current) =>
-        current?.map((item) => (item.id === node.id ? node : item)),
+        current?.map((item) => (item.id === result.node.id ? result.node : item)),
       );
     },
     onSettled: () => {

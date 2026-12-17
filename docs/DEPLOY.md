@@ -177,6 +177,8 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
 
 `install` 下载并验签主控二进制、前端包 `pierwave-web-<tag>.tar.gz` 与 Agent 分发目录后安装：
+主控二进制下载失败时不再用 `curl -f` 吞掉响应体，而是打印 HTTP 状态、主控返回的响应体
+（含 `install.dist_unavailable` 等错误码）与 curl 错误，并以非 0 退出。
 
 | 路径 | 内容 |
 |---|---|
@@ -253,9 +255,11 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 **Xray：** 每台运行 Agent 的主机需要 **Xray-core**（PATH 中的 `xray`）与默认名为 `xray`
 的服务；Agent 默认执行 `xray run -test -config` 与 `systemctl restart xray`。生成的配置不使用
 `geoip:` / `geosite:`，因此不需要 `geoip.dat` / `geosite.dat`。`install.sh` 在启动主控前检查
-本机 `xray`：存在则记录，缺失则强提示但不阻断仅装主控；`install --with-xray` 会下载官方
-Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建
-`xray.service` 或 xray 配置文件）。
+本机 `xray` 二进制，并用 `systemctl is-active xray` 检查服务：二进制或服务缺失/不是 active
+都强提示但不阻断仅装主控（提示会明确 Agent 首次下发要执行 `systemctl restart xray`）；
+修改 systemd 或 xray 配置**不会**自动进行。`install --with-xray` 会下载官方 Xray-core 资产，
+用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建 `xray.service`
+或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
 
 **升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
 升级前先备份数据库；健康检查失败或升级出错时全部回滚（含数据库与 WAL/SHM）。`uninstall`
@@ -264,7 +268,10 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 
 > **English.** `install` downloads and verifies the master binary, the
 > `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
-> `/opt/pierwave/web/dist` and `/opt/pierwave/agent-dist`. The systemd unit sets
+> `/opt/pierwave/web/dist` and `/opt/pierwave/agent-dist`. A failed master binary download
+> prints the HTTP status, response body (including error codes such as
+> `install.dist_unavailable`) and curl error instead of only a curl exit code, and exits
+> non-zero. The systemd unit sets
 > `WorkingDirectory=/opt/pierwave`, `PIERWAVE_WEB_DIR` and `PIERWAVE_AGENT_DIST`. The health check
 > requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`; a missing or
 > blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
@@ -280,9 +287,12 @@ Xray-core 资产，用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/loc
 > offline mirror set `PIERWAVE_AGENT_RELEASE_BASE=file:///path/to/agent-mirror` and
 > `PIERWAVE_AGENT_LATEST_URL=file:///path/to/latest.json`. Every Agent host needs Xray-core and
 > a running `xray` service; `geoip.dat` / `geosite.dat` are not needed.
-> `install.sh` checks the local `xray` before starting (strong warning, not blocking for a
-> master-only host) and `--with-xray` downloads the official binary, verifies the published
-> `.dgst` SHA2-256 and installs it without creating a service or config. `upgrade` replaces and
+> `install.sh` checks the local `xray` binary and `systemctl is-active xray` before starting
+> (strong bilingual warning when either is missing or inactive, not blocking for a master-only
+> host; the Agent runs `systemctl restart xray` on first push) and never modifies systemd or
+> xray config on its own. `--with-xray` downloads the official binary, verifies the published
+> `.dgst` SHA2-256 and installs it without creating a service or config, then still warns that
+> an `xray` service must be enabled separately. `upgrade` replaces and
 > rolls back binary, frontend, Agent distribution, unit and the pre-upgrade database together.
 > Before starting the new version, `upgrade` takes a consistent backup of
 > `/var/lib/pierwave/pierwave.db` under `/opt/pierwave/backups/upgrade-<timestamp>/`: it uses
@@ -342,7 +352,10 @@ Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强�
 非 0 退出，**绝不会安装或替换二进制**；「只校验和」的回退已删除。`scripts/test-install.sh`
 在沙箱里临时生成 Ed25519 密钥与签名跑成功路径（测试夹具通过仅在
 `PIERWAVE_TEST_MODE=1` 时生效的 `PIERWAVE_TEST_RELEASE_PUBKEY` /
-`PIERWAVE_TEST_OPENSSL` 注入），生产路径没有关闭验签的开关。
+`PIERWAVE_TEST_OPENSSL` 注入），生产路径没有关闭验签的开关。自测必须用 bash 运行
+（`make test-install` 或 `bash scripts/test-install.sh`）；不要用 `sh` 或 POSIX 模式——POSIX
+模式下函数调用前的环境赋值会泄漏到后续用例（曾让非默认端口用例失败）。脚本在 `sh`
+调用时会立即打印清晰的中英双语错误并以非 0 退出。
 
 > **English.** Release artifacts ship with `SHA256SUMS-<target>` and `.sig`; the public key is
 > compiled into the binaries. The signed manifest covers both the master binary and the
@@ -358,6 +371,10 @@ Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强�
 > Ed25519 key/signature inside its sandbox (fixtures are injected through
 > `PIERWAVE_TEST_RELEASE_PUBKEY` / `PIERWAVE_TEST_OPENSSL`, which only take effect with
 > `PIERWAVE_TEST_MODE=1`); production has no switch that disables verification.
+> The self-test must run under bash (`make test-install` or `bash scripts/test-install.sh`),
+> not `sh` / POSIX mode: in POSIX mode environment assignments before a function call leak
+> into later cases (which broke the non-default-port case). Invoking it with `sh` now exits
+> immediately with a clear bilingual error and non-zero status.
 # 部署
 
 ## 主控（一台有公网域名的机器）
@@ -508,27 +525,46 @@ only one request rebuilds it (single-flight); waiters share that result and get
 
 生成脚本支持 `install`（默认）、`upgrade` 与 `uninstall`。升级/卸载优先从
 `/etc/pierwave-agent/config.toml` 读取 `master_url` 与 `token`，不依赖面板命令里写死的地址；
-配置文件缺失会明确失败。`upgrade` 只替换 `/usr/local/bin/pierwave-agent` 并重启
-`pierwave-agent.service`；`uninstall` 停用并移除 unit、二进制与配置，保留 Xray 与
+配置文件缺失会明确失败。`upgrade` 只替换 `/usr/local/bin/pierwave-agent`，重启
+`pierwave-agent.service` 并用 `systemctl is-active` 确认运行状态；`uninstall` 停用并移除 unit、二进制与配置，保留 Xray 与
 `/var/lib/pierwave-agent`。
+
+`install` 每次都会执行 `systemctl enable --now pierwave-agent` 之后再显式
+`systemctl restart pierwave-agent`，并用 `systemctl is-active --quiet pierwave-agent`
+确认运行状态——在已经运行 Agent 的主机上重跑安装也会重启旧进程以加载新二进制与新配置，
+重启失败或重启后不是 active 时脚本以非 0 退出并给出排查命令。下载 Agent 二进制时脚本
+不加 `curl -f`，失败会打印 HTTP 状态（如 `502` / `400`）、主控返回的错误响应体
+（如 `install.dist_unavailable` / `install.https_required`）和 curl 错误，而不是只报一个
+curl 退出码。
 
 **目标主机需要 Xray-core。** Agent 默认执行 `xray run -test -config` 与
 `systemctl restart xray`，因此请先把 Xray-core 安装到 PATH 并让 `xray` 服务运行起来；
-缺少 `xray` 时安装/升级脚本会打印明确警告。PierWave 生成的配置使用显式 CIDR，
+安装/升级脚本会用 `systemctl is-active xray` 检查服务：缺少 `xray` 二进制或服务不是
+`active` 时都会打印中英双语明确警告（说明 Agent 首次下发会执行 `systemctl restart xray`），
+但不会自动创建或修改 xray 的 systemd 单元。PierWave 生成的配置使用显式 CIDR，
 **不需要** `geoip.dat` / `geosite.dat`。`scripts/install.sh --with-xray` 只在主控同机安装
-官方二进制，不创建 xray 配置或 service。
+官方二进制，不创建 xray 配置或 service；装完同样会检查并提示 `xray` 服务仍需自行启用。
 
 > **English.** The generated script accepts `install` (default), `upgrade` and `uninstall`.
 > Upgrade/uninstall prefer `master_url` and `token` from `/etc/pierwave-agent/config.toml`
 > instead of the address baked into the panel command; a missing config fails clearly.
-> `upgrade` replaces only `/usr/local/bin/pierwave-agent` and restarts the service;
+> `upgrade` replaces only `/usr/local/bin/pierwave-agent`, restarts the service and checks
+> `systemctl is-active` before reporting success;
 > `uninstall` disables and removes the unit, binary and config, keeping Xray and
 > `/var/lib/pierwave-agent`. Every Agent host needs Xray-core: the Agent defaults to
 > `xray run -test -config` and `systemctl restart xray`, so install Xray-core on PATH and
-> keep an `xray` service running; install/upgrade warns when `xray` is missing. `geoip.dat`
+> keep an `xray` service running; install/upgrade checks both for the binary and for
+> `systemctl is-active xray`, prints a clear bilingual warning when either is missing (the
+> Agent runs `systemctl restart xray` on the first push), and never creates or modifies xray
+> systemd units. Re-running `install` always does an explicit `systemctl restart
+> pierwave-agent` after `enable --now` and then checks `systemctl is-active --quiet
+> pierwave-agent`, so a previously running Agent is restarted; a failed restart or inactive
+> service exits non-zero with troubleshooting commands. Failed Agent downloads print the
+> HTTP status (`502` / `400`) and the master's error body (e.g. `install.dist_unavailable` /
+> `install.https_required`) plus the curl error instead of only a curl exit code. `geoip.dat`
 > / `geosite.dat` are not required (explicit CIDR rules are generated). `scripts/install.sh
-> --with-xray` only installs the official binary on the master host and does not create an
-> xray config or service.
+> --with-xray` only installs the official binary on the master host, does not create an xray
+> config or service, and still warns that an `xray` service must be enabled separately.
 
 **安装包必须先验签。** 主控在返回二进制之前会：
 

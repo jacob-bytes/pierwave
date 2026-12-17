@@ -139,12 +139,23 @@ apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗
 | `xray_watchdog_enabled` | `true` | 是否允许看门狗自动拉起 xray；`false` = 显式关闭 / allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
 
-启动时如果本地已应用缓存有效，或 Agent 管理路径 `xray_config_path` 上已有非空
-配置，就**直接启用**看门狗：Agent 进程重启（尤其主控不可达）后 xray 被杀，下一个
-周期会按磁盘上的受管配置重启，不必等首份期望态。全新 Agent（没有缓存、没有
-受管配置，或配置为空）时内部开关保持 false，刚纳管、节点还没建、或 apply 失败
-回滚时都不会去重启 xray；第一次 apply 成功后置 true。连续不健康 / 重启失败按
-`5s → 30s → 5min` 退避，任何一次健康检查通过后重置回正常周期。
+启动时看门狗**只认本 Agent 自己写下的已应用清单** `state_dir/xray-applied.json`：
+它在成功 apply 后以同目录临时文件 + fsync + rename 原子落盘，含
+`token_fingerprint`、`server_id`、`version`、xray 配置哈希与全部受管文件哈希。
+启动判定必须同时满足：token 指纹与当前 token 一致、`server_id` 非空、`version`
+大于 0，且磁盘上的 xray 配置与受管文件哈希仍与清单一致；满足才**直接启用**
+看门狗（Agent 进程重启、尤其主控不可达时，xray 被杀后下一个周期会按受管配置
+重启，不必等首份期望态）。
+
+**只看 `xray_config_path` 是否存在非空文件不够**：它可能是主机原有的官方 Xray
+配置或其它第三方配置，没有 Agent 的 stats API 入站，看门狗会把「健康检查失败」
+当成进程故障反复重启用户的 Xray。因此仅有未知/第三方非空配置（缓存缺失、token
+不匹配、缺服务器/版本、磁盘哈希漂移或配置为空）时一律不启用，内部开关保持
+false，刚纳管、节点还没建、或 apply 失败回滚时也不会去重启 xray；等首次成功
+apply 写下清单后才置 true。主控撤销会删除受管配置并清空清单/缓存，重启后判定
+仍为 false；重新配对成功后第一次 apply 重写清单，看门狗随 apply 成功恢复启用。
+连续不健康 / 重启失败按 `5s → 30s → 5min` 退避，任何一次健康检查通过后重置回
+正常周期。
 
 检查沿用 `stats_query_command`（为空时退回 `systemctl is-active xray`）。不健康时
 直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
@@ -170,15 +181,30 @@ independent watchdog, checking xray every 15 seconds by default:
 | `xray_watchdog_enabled` | `true` | Allow the watchdog to bring xray back; `false` disables it |
 | `xray_watchdog_interval_ms` | `15000` | Check interval in ms; `0` disables |
 
-At startup the watchdog is **enabled immediately** when a valid applied cache
-exists or a non-empty config exists at the Agent-managed `xray_config_path`: after
-an Agent process restart (especially while the master is unreachable) a killed
-xray is restarted on the next cycle from the managed config on disk, without
-waiting for desired state. A fresh Agent (no cache, no managed config, or an empty
-file) keeps the in-process switch false, so a freshly managed server with no nodes
-yet, or an apply that failed and rolled back, never triggers a restart; the first
-successful apply flips it to true. Consecutive unhealthy checks / failed restarts
-back off `5s → 30s → 5min`; any healthy probe resets the normal interval.
+At startup the watchdog trusts **only the Agent-written applied manifest**
+`state_dir/xray-applied.json`: after a successful apply it is persisted atomically
+via a same-directory temp file + fsync + rename, recording `token_fingerprint`,
+`server_id`, `version`, the xray config hash and every managed-file hash. The
+watchdog is **enabled immediately** only when the token fingerprint matches the
+current token, `server_id` is non-empty, `version` is greater than 0, and the live
+xray config plus managed files still match the manifest. With that, after an Agent
+process restart (especially while the master is unreachable) a killed xray is
+restarted on the next cycle from the managed config on disk, without waiting for
+desired state.
+
+**A non-empty file at `xray_config_path` is not enough**: it may be the host's
+pre-existing official Xray config or another third-party config without the Agent
+stats API inbound, and the watchdog would mistake the failing health check for a
+dead process and restart the user's Xray over and over. Therefore an unknown /
+third-party non-empty config (missing cache, wrong token, missing server id or
+version, drifted disk hash, or empty file) never enables the watchdog: the
+in-process switch stays false, so a freshly managed server with no nodes yet, or an
+apply that failed and rolled back, never triggers a restart; the first successful
+apply writes the manifest and flips it to true. Master revocation deletes the
+managed config and clears the manifest/caches, so a later process restart is still
+false; after re-pairing, the first successful apply rewrites the manifest and
+re-enables the watchdog. Consecutive unhealthy checks / failed restarts back off
+`5s → 30s → 5min`; any healthy probe resets the normal interval.
 
 The check reuses `stats_query_command` (falling back to
 `systemctl is-active xray` when empty). When unhealthy it runs the existing
@@ -257,7 +283,7 @@ a missing GeoIP database can never make the whole xray config fail to load.
 |---|---|---|
 | `4004` | 服务器已删除 / server deleted | 停止 xray、转发、隧道、tc 与 nftables，删除受管 xray 配置，清空缓存，进入安全态 |
 | `4005` | token 已重置 / token reset | 同上 / same as above |
-| `1001` (`AWAY`) | 同 token 新连接顶替 / replaced by a new connection | 退避后重连，不停服 / reconnect with backoff, keep serving |
+| `1001` (`AWAY`) | 同 token 新连接顶替 / replaced by a new connection | 退避后重连，不停服；连续顶替按 5s→300s 升级并输出重复部署诊断 / reconnect with backoff, keep serving; repeated replacements escalate 5s→300s with duplicate-deployment diagnostics |
 
 Agent 也会把主控 `Error` 里的 `invalid token` / `too many auth failures` 当作永久
 鉴权拒绝；`temporary auth error`（主控查库失败）和普通网络错误、超时、主控临时故障
@@ -313,6 +339,41 @@ config is gone, so xray exits without a usable config and serves nothing. After 
 or reinstalling, the next desired state rewrites the config and `restart_command` brings
 xray back. Operators who want to forbid boot start must manage the enablement themselves
 (e.g. `systemctl disable xray` in their deployment script); the Agent does not change it.
+
+## 重复 token 与期望态合并 / Duplicate tokens and desired-state coalescing
+
+### 同 token 两个 Agent / Two Agents sharing one token
+
+主控对同一 token 的第二条连接仍只做「新连接顶替旧连接」：旧连接收到
+Close(1001, `agent connection replaced`)，不会被拒绝，也没有协议层去重，两个实例
+因此会无限轮换。Agent 侧不改协议、也不能据此停服（顶替也可能来自正常升级/切换），
+所以做了两件事：
+
+- **明确诊断**：收到顶替 Close 时，首次打 `warn`「another agent using the same token
+  replaced this connection; if this is not a planned switch, stop the duplicate
+  agent instance」；连续顶替升级为 `error`「connection was replaced again by
+  another agent using the same token; stop the duplicate agent instances」，带
+  `replacements` 计数与当前 `delay_secs`。日志可与普通网络断线、撤销区分。
+- **指数退避**：连续被顶替按 `5s → 10s → 20s → 40s → 80s → 160s → 300s` 封顶
+  退避；其它原因的 AWAY（如补发失败）仍只走原 5s 下限，网络错误走原指数退避。
+  连接持续 600 秒以上再被顶替视为正常切换并重新从 5s 计数。退避只降低互踢频率，
+  不会让任一方永久停服；要彻底消除互踢，仍需主控侧拒绝第二连接 / 提示用户，或
+  运维看到诊断日志后停掉重复实例（见剩余风险）。
+
+### 连发期望态合并 / Desired-state coalescing
+
+**合并放在主控侧做，Agent 不合并 `Desired`。** 主控写路径的去抖队列（同一服务器
+在窗口内的多次写入合并成一次 apply，取窗口内最后一次写入后的完整状态再 bump
+一次版本）是正确位置；这样「连续 5 个节点 5 次 apply」只会产生一次 `Desired`，
+自然只写盘 / 重启 xray 一次，网络与序列化开销也一起省掉。
+
+Agent 侧不在短窗口内丢弃中间版本，原因是 ApplyResult 按 `version` 逐条确认：
+主控（尤其“保存即下发”的写路径）会等对应版本的结果，超时只能报 pending。若
+Agent 把 v1..v5 合成一次只回 v5，等 v1 的调用方会一直等到超时；若伪报中间的
+v1..v4 成功又会让主控的 `apply_version` 与事件流显示不存在的生效状态。因此
+Agent 保持「收到一份 Desired 就收敛一份、回一份对应版本的 ApplyResult」，并发
+写入的合并应在主控 bump 版本 / 广播之前完成，由主控侧写路径去抖队列负责（本
+lane 未改主控）。
 
 ## 缓存身份 / Cache identity
 
@@ -624,9 +685,12 @@ whenever the master installer template changes.
   重复；撤销 / 停服会取消正在阻塞的下载且不再开始新尝试；
   接收期望态时冻结的流量立即发送且**先于** apply/restart、等待 ack 时不覆盖
   pending、发送失败保留 pending 并复用同一 seq、连续两次应用不丢增量；
-  启动时有有效缓存或受管配置即启用看门狗（xray 被杀会被拉起）、全新 Agent
-  无配置不启用、首次成功 apply 前看门狗不重启、启用后自愈、退避 5s/30s/5min
-  并在健康后重置、真实撤销停用后不再拉起。
+  启动时仅本 Agent 写下的有效清单（token/server/version 与磁盘一致）才启用看门狗
+  （xray 被杀会被拉起），第三方非空配置、别的 token / 缺服务器或版本、磁盘漂移、
+  全新 Agent 均不启用；首次成功 apply 前看门狗不重启、启用后自愈、退避
+  5s/30s/5min 并在健康后重置、真实撤销清清单后不再拉起、重新配对 apply 后恢复；
+  同 token 连续顶替按 5s→300s 退避并可区分 AWAY 其它原因；Agent 不做 Desired
+  短窗口合并（逐版本 ApplyResult 必须保持一对一，合并由主控写路径队列负责）。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
   之后 5 分钟退避、成功或目标变化后的行为；下载期间置位 stop 后，校验通过也
   会在落盘前检查点退出，不写 pending / 暂存 / 备份；restart 命令卡住会按
@@ -675,10 +739,16 @@ whenever the master installer template changes.
   delivery is sent immediately and **before** apply/restart, awaiting_ack never overwrites
   pending, a failed send keeps pending with the same seq, and two consecutive
   applies lose no delta; the watchdog does not restart before the first successful
-  apply, is enabled at startup when a valid cache or managed config exists (a
-  killed xray is brought back), stays off for a fresh Agent with no config,
-  self-heals once enabled, backs off 5s/30s/5min and resets after a healthy probe,
-  and stays off after a real revocation.
+  apply and at startup is enabled only by an Agent-written valid manifest
+  (token/server/version + disk match, a killed xray is brought back), while a
+  third-party non-empty config, a foreign-token / server-less / version-less
+  manifest, a drifted disk hash and a fresh Agent all stay off; it self-heals once
+  enabled, backs off 5s/30s/5min and resets after a healthy probe, stays off after
+  a real revocation (manifest cleared) and resumes after a re-pairing apply;
+  repeated same-token replacements back off 5s→300s and are distinguished from
+  other AWAY closes; the Agent deliberately does not coalesce desired states in a
+  short window (per-version ApplyResult stays one-to-one; the master write-path
+  queue owns coalescing).
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
   first-30s / then-5min backoff and success/target-change behavior; a stop set
   during download is still observed at the pre-write checkpoint after verification,
@@ -728,9 +798,9 @@ whenever the master installer template changes.
   还原旧二进制。剩余窗口：`systemctl` 已提交给 PID1 的 restart job 无法撤回，
   systemd 可能先停掉本进程而来不及回滚；以及检查点与紧邻同步操作之间的极短
   竞态；主循环此后不会再调度新尝试。
-- 启动看门狗按 `xray_config_path` 上的非空文件判断「已有受管配置」：该路径若
-  被运维放入一个不属于 Agent 的非空文件也会被视为可恢复配置。全新主机没有
-  该文件也没有有效缓存时仍保持关闭，不会在首次 apply 前拉起无关 xray。
+- 同 token 的两个 Agent 仍会互相顶替（主控协议未改，不做拒绝/去重）：Agent 只能
+  靠 5s→300s 退避与重复部署诊断降低频率；彻底消除需主控拒绝第二连接并提示，或
+  运维停掉重复实例。
 - tc 安全阀在断线 30 秒后仍会删除限速规则（原有设计），离线恢复只保证转发 /
   隧道 / DNAT 端口不断。
 
@@ -770,9 +840,10 @@ whenever the master installer template changes.
   process before the rollback runs, and the tiny race between a checkpoint and its
   immediately following synchronous operation. The main loop schedules no further
   attempts afterwards.
-- Startup treats any non-empty file at `xray_config_path` as the managed config:
-  an unrelated operator file placed at that exact path would also enable the
-  watchdog. A fresh host with no such file and no valid cache keeps it disabled,
-  so no unrelated xray is started before the first apply.
+- Two Agents sharing one token still replace each other (the master protocol is
+  unchanged: no rejection or de-duplication). The Agent only lowers the frequency
+  with 5s→300s backoff and duplicate-deployment diagnostics; removing the loop needs
+  the master to reject the second connection with a hint, or the operator to stop
+  the duplicate instance.
 - The tc safety valve still removes limits 30s after contact is lost (pre-existing
   design); offline restore only guarantees forwards / tunnels / DNAT stay up.

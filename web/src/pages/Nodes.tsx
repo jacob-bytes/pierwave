@@ -257,12 +257,18 @@ function NodeEnabledSwitch({
           update.mutate(
             { id: node.id, input: { enabled: checked } },
             {
-              onSuccess: () => {
-                toast.success(
-                  checked
-                    ? t("nodes.enabledToast", { name: node.name })
-                    : t("nodes.disabledToast", { name: node.name }),
-                );
+              onSuccess: (result) => {
+                if (result.applied === false) {
+                  toast.warning(
+                    t("nodes.form.applyPending", { name: node.name }),
+                  );
+                } else {
+                  toast.success(
+                    checked
+                      ? t("nodes.enabledToast", { name: node.name })
+                      : t("nodes.disabledToast", { name: node.name }),
+                  );
+                }
               },
               onError: (error) => {
                 toast.error(

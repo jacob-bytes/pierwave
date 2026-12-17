@@ -2,10 +2,12 @@
 //!
 //! 契约见 `docs/PLAN.md` P3：
 //! * `tag` / `protocol` / `config` 在这里校验，仓储只负责落库；
-//! * 写成功后只把对应服务器标记为脏（复用 30s 去抖），不同步 apply；
+//! * 写成功后与节点一致：保存即下发（`desired::write_apply` 的 2.5s 合并队列），
+//!   接口带出 `applied` / `apply_pending`，失败返回非 2xx 并保留重试；
 //! * 删除或改名仍被路由规则引用的出站返回 400，并说明被几条规则引用。
 
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -92,12 +94,13 @@ pub struct CreateOutbound {
 
 pub async fn create(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(server_id): Path<String>,
     Json(req): Json<CreateOutbound>,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
-    load_server(&state, &server_id).await?;
+    let server = load_server(&state, &server_id).await?;
 
     let tag = routing::normalize_tag(&req.tag)?;
     let protocol = routing::normalize_protocol(&req.protocol)?;
@@ -130,9 +133,12 @@ pub async fn create(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&server_id);
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "outbound": outbound })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "outbound": outbound }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -145,6 +151,7 @@ pub struct PatchOutbound {
 
 pub async fn update(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<PatchOutbound>,
@@ -241,13 +248,18 @@ pub async fn update(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&existing.server_id);
+    let server = load_server(&state, &existing.server_id).await?;
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "outbound": outbound })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "outbound": outbound }),
+        &confirmation,
+    )))
 }
 
 pub async fn delete(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
@@ -282,9 +294,13 @@ pub async fn delete(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&existing.server_id);
+    let server = load_server(&state, &existing.server_id).await?;
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true, "outbound": existing }),
+        &confirmation,
+    )))
 }
 
 #[cfg(test)]
@@ -433,13 +449,13 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
 
-        // 写操作只标脏、不同步 apply：config_version 必须保持 0。
+        // 写操作保存即下发（这里有 2 次创建/更新 + 1 次删除），版本不再是 0。
         assert_eq!(
             repo::servers::find_by_id(&state.db.pool, &server_id)
                 .await
                 .unwrap()
                 .config_version,
-            0
+            3
         );
     }
 

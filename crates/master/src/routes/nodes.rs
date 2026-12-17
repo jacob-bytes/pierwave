@@ -168,6 +168,105 @@ async fn ensure_public_port_available(
     ))
 }
 
+/// 入站监听端口的唯一性校验（同一服务器内）。
+///
+/// 唯一性口径是 **节点入站监听端口** `nodes.port`：不论协议 / 传输 / 安全层
+/// 是否相同，两台入站都不能监听同一地址上的同一个端口。其它会真实监听该端口
+/// 的规则也一并覆盖：
+///
+/// * 其他节点（含已停用节点——停用节点随时可能重新启用）；
+/// * 独立转发规则的 `listen_port`（含已停用规则）；
+/// * 链成员的监听端口 `chain_group_members.listen_port`。
+///
+/// `exclude_node_id` 用于 PATCH：节点自身的当前端口不算冲突。
+/// 这里只判断**入站监听端口**；订阅里的对外端口 `public_port` 另按
+/// 服务器公网地址独立校验（见 [`ensure_public_port_available`]）。
+async fn ensure_node_port_available(
+    state: &AppState,
+    server: &Server,
+    port: i64,
+    exclude_node_id: Option<&str>,
+) -> AppResult<()> {
+    // 固定入站端口（Xray API 10085 / SSH 22）不能被业务节点占用；否则整份
+    // Xray 配置会因端口绑定失败而起不来。
+    if pierwave_domain::forwards::is_reserved_port(port) {
+        return Err(AppError::coded(
+            "node.port_reserved",
+            Some(json!({
+                "port": port,
+                "api_port": pierwave_domain::forwards::API_PORT,
+                "sshd_port": pierwave_domain::forwards::SSHD_PORT,
+            })),
+            format!(
+                "端口 {port} 是保留端口（API {} / SSH {}），不能用于节点监听",
+                pierwave_domain::forwards::API_PORT,
+                pierwave_domain::forwards::SSHD_PORT
+            ),
+        ));
+    }
+    if let Some(node) =
+        repo::nodes::find_by_port_excluding(&state.db.pool, &server.id, port, exclude_node_id)
+            .await?
+    {
+        return Err(AppError::coded(
+            "node.port_conflict",
+            Some(json!({
+                "port": port,
+                "server_id": server.id,
+                "server_name": server.name,
+                "node_id": node.id,
+                "node_name": node.name,
+                "node_tag": node.tag,
+                "protocol": node.protocol,
+            })),
+            format!(
+                "服务器「{}」的监听端口 {port} 已被节点「{}」（tag {}，{}）占用",
+                server.name, node.name, node.tag, node.protocol
+            ),
+        ));
+    }
+    if let Some(forward) =
+        repo::forwards::find_by_listen_port(&state.db.pool, &server.id, port, None).await?
+    {
+        return Err(AppError::coded(
+            "node.port_conflict_forward",
+            Some(json!({
+                "port": port,
+                "server_id": server.id,
+                "server_name": server.name,
+                "forward_id": forward.id,
+                "forward_name": forward.name,
+            })),
+            format!(
+                "服务器「{}」的监听端口 {port} 已被转发规则「{}」占用",
+                server.name, forward.name
+            ),
+        ));
+    }
+    if let Some(conflict) =
+        repo::chains::find_member_port_conflict(&state.db.pool, &server.id, port, None).await?
+    {
+        return Err(AppError::coded(
+            "node.port_conflict_chain",
+            Some(json!({
+                "port": port,
+                "server_id": server.id,
+                "server_name": server.name,
+                "chain_id": conflict.chain_id,
+                "chain_name": conflict.chain_name,
+                "seq": conflict.seq + 1,
+            })),
+            format!(
+                "服务器「{}」的监听端口 {port} 已被链「{}」第 {} 组占用",
+                server.name,
+                conflict.chain_name,
+                conflict.seq + 1
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// 带宽上限：0 = 不限；上限 10 Gbps。`None`（未配置）同样表示不限。
 fn validate_bandwidth_kbps(bandwidth_kbps: Option<i64>) -> AppResult<()> {
     match bandwidth_kbps {
@@ -519,6 +618,13 @@ async fn node_problems_by_id<'a>(
         })
         .collect();
 
+    // 服务器最近一次 ApplyResult 失败时，节点列表也要标出「已保存但应用失败」，
+    // 避免坏节点看起来完全正常。
+    let server_states: HashMap<String, Server> = repo::servers::list(&state.db.pool)
+        .await?
+        .into_iter()
+        .map(|server| (server.id.clone(), server))
+        .collect();
     let mut problems = HashMap::new();
     for node in nodes {
         let mut found = Vec::new();
@@ -527,6 +633,28 @@ async fn node_problems_by_id<'a>(
         }
         if let Some(problem) = xray::node_tls_cert_issue(node, &node_certs) {
             found.push(NodeProblemView::from(problem));
+        }
+        if let Some(server) = server_states.get(&node.server_id) {
+            if matches!(
+                server.apply_status.as_deref(),
+                Some("failed") | Some("partial")
+            ) {
+                let error = server
+                    .apply_error
+                    .clone()
+                    .filter(|text| !text.trim().is_empty())
+                    .unwrap_or_else(|| "服务器配置应用失败".to_string());
+                found.push(NodeProblemView {
+                    code: "node.apply_failed".to_string(),
+                    params: Some(json!({
+                        "server_id": server.id,
+                        "server_name": server.name,
+                        "status": server.apply_status,
+                        "error": error,
+                    })),
+                    message: format!("服务器「{}」最近一次配置应用失败：{error}", server.name),
+                });
+            }
         }
         if !found.is_empty() {
             problems.insert(node.id.clone(), found);
@@ -618,33 +746,38 @@ fn default_enabled() -> bool {
     true
 }
 
-/// 节点写入后立刻标脏并尝试下发一次，失败时保留脏标记交给后台重试。
+/// 节点写入后排队下发（2.5s 合并窗口），把真实结果带回接口。
 ///
-/// 新建、编辑、启停、删除必须走同一套模型：订阅读库、Agent 监听已下发版本，
-/// 只有写入后同步 bump `config_version` 并推送，两者才不会出现「订阅先变」。
-async fn apply_node_change(state: &AppState, headers: &HeaderMap, server: &Server, action: &str) {
-    // 先标脏再尝试：即使立即 apply 失败，后台对账仍会按最新库内容重试。
-    state.enforcement.mark_server_dirty(&server.id);
-    match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
-        Ok(base) => {
-            if let Err(error) = super::desired::apply(state, server, &base).await {
-                tracing::warn!(
-                    server = %server.name,
-                    action = action,
-                    %error,
-                    "节点变更已保存，但立即下发失败（已标脏，稍后重试） / node change saved but immediate apply failed; dirty flag retained for retry"
-                );
-            }
-        }
+/// 失败（Agent 回报 failed / partial、渲染错误、base 无法解析）不再只记日志：
+/// 调用方拿到非 2xx 或 `applied=false`，前端据此显示失败。写入已经落库的那份
+/// 配置会保留脏标记并自动重试（最多 3 次），节流由 `write_apply` 队列负责。
+async fn apply_node_change(
+    state: &AppState,
+    headers: &HeaderMap,
+    server: &Server,
+    action: &str,
+) -> AppResult<super::desired::ApplyConfirmation> {
+    match super::desired::write_apply(state, headers, &server.id).await {
+        Ok(confirmation) => Ok(confirmation),
         Err(error) => {
-            tracing::warn!(
+            tracing::error!(
                 server = %server.name,
                 action = action,
                 %error,
-                "节点变更已保存，但无法解析 Agent 地址，稍后重试下发 / node change saved but the agent base URL could not be resolved; will retry applying later"
+                "节点变更已保存，但应用失败（已保留重试） / node change saved but apply failed; retry retained"
             );
+            Err(error)
         }
     }
+}
+
+/// 把 apply 结果附到写接口响应里：`applied=false` / `apply_pending=true` 时
+/// 前端不能当作「已成功下发」。
+fn with_apply_confirmation(
+    value: Value,
+    confirmation: &super::desired::ApplyConfirmation,
+) -> Value {
+    super::desired::with_write_fields(value, confirmation)
 }
 
 pub async fn create(
@@ -677,6 +810,7 @@ pub async fn create(
     )?;
     validate_public_port(req.public_port)?;
     ensure_public_port_available(&state, &server, req.public_port, None).await?;
+    ensure_node_port_available(&state, &server, req.port, None).await?;
     validate_bandwidth_kbps(req.bandwidth_kbps)?;
     let tags = normalize_tags(req.tags)?;
     let region = normalize_region(req.region.as_deref())?;
@@ -756,9 +890,12 @@ pub async fn create(
     )
     .await;
 
-    apply_node_change(&state, &headers, &server, "node.create").await;
+    let confirmation = apply_node_change(&state, &headers, &server, "node.create").await?;
 
-    Ok(Json(json!({ "node": node })))
+    Ok(Json(with_apply_confirmation(
+        json!({ "node": node }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -910,6 +1047,17 @@ pub async fn update(
     };
     let enabled_after = req.enabled.unwrap_or(existing.enabled != 0);
     let re_enabling = existing.enabled == 0 && enabled_after;
+    // 监听端口唯一性：只在端口本身变化或重新启用时检查（历史脏数据不阻塞
+    // 改名等无关编辑）；排除节点自身，PATCH 回传当前端口不算冲突。
+    if req.port.is_some() || re_enabling {
+        ensure_node_port_available(
+            &state,
+            &server,
+            req.port.unwrap_or(existing.port),
+            Some(&existing.id),
+        )
+        .await?;
+    }
     let existing_combo = xray::node_effective_combination(
         &existing.protocol,
         &existing.transport,
@@ -1094,9 +1242,12 @@ pub async fn update(
     // 所有编辑（改端口、协议、名称、config、启停……）都立刻 bump 版本并下发，
     // 与「删除即时下发」保持同一模型：订阅与服务器监听不再出现先后差。
     // 「应用配置」按钮仍然保留，可手动重新下发一次。
-    apply_node_change(&state, &headers, &server, "node.update").await;
+    let confirmation = apply_node_change(&state, &headers, &server, "node.update").await?;
 
-    Ok(Json(json!({ "node": node })))
+    Ok(Json(with_apply_confirmation(
+        json!({ "node": node }),
+        &confirmation,
+    )))
 }
 
 /// 实时节点可达性探测（TCPing）。
@@ -1178,32 +1329,14 @@ pub async fn delete(
         .await;
 
         // 删除必须立刻改变期望态：库里的节点没了、订阅里没了，但 Agent 还
-        // 按旧版本继续监听，就是「面板删了但代理还通」。先标脏保证失败也能
-        // 由后台对账重试，再尝试立即下发。
-        state.enforcement.mark_server_dirty(&removed.server_id);
-        match load_server(&state, &removed.server_id).await {
-            Ok(server) => {
-                match public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await {
-                    Ok(base) => {
-                        super::forwards::mark_dirty_and_apply(&state, &server, &base).await;
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            server = %server.name,
-                            %error,
-                            "节点已删除，但无法解析 Agent 地址，稍后重试下发 / node deleted but the agent base URL could not be resolved; will retry applying later"
-                        );
-                    }
-                }
-            }
-            Err(error) => {
-                tracing::warn!(
-                    server_id = %removed.server_id,
-                    %error,
-                    "节点已删除，但读取服务器失败，稍后重试下发 / node deleted but the server could not be loaded; will retry applying later"
-                );
-            }
-        }
+        // 按旧版本继续监听，就是「面板删了但代理还通」。走统一的写路径队列，
+        // 结果（含失败原文）带回接口，并保留脏标记重试。
+        let server = load_server(&state, &removed.server_id).await?;
+        let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+        return Ok(Json(with_apply_confirmation(
+            json!({ "ok": true }),
+            &confirmation,
+        )));
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -1222,6 +1355,30 @@ pub async fn apply(
     let server = load_server(&state, &server_id).await?;
 
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
+    // 手动「应用配置」立即触发：如果这台服务器有刚写入、还在 2.5s 合并窗口里
+    // 的批次，立即取出来应用（不重复 bump 版本），写请求也会拿到这次结果。
+    if let Some(result) = state.write_apply.flush_now(&state, &server.id, &base).await {
+        let confirmation = result.map_err(|failure| failure.into_app_error())?;
+        let warning_count = confirmation.warnings.len();
+        crate::audit::record(
+            &state,
+            &user.0,
+            "config.apply",
+            &server_id,
+            json!({
+                "version": confirmation.version,
+                "warnings": warning_count,
+            }),
+        )
+        .await;
+        return Ok(Json(json!({
+            "config_version": confirmation.version,
+            "warnings": confirmation.warnings,
+            "applied": confirmation.applied,
+            "apply_pending": confirmation.pending,
+            "apply_status": confirmation.apply_status,
+        })));
+    }
     let outcome = super::desired::apply(&state, &server, &base).await?;
     let warning_count = outcome.warnings.len();
     crate::audit::record(
@@ -1748,7 +1905,9 @@ mod tests {
             Some(trojan_node()),
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "校验通过后节点已保存：{body}");
+        // 真实 apply 失败必须返回非 2xx，而不是只「保存成功」。
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "server.nic_address_unavailable", "{body}");
         assert!(
             state.enforcement.has_pending(&server_id),
             "立即下发失败后必须保留 dirty，等待后台重试"
@@ -1762,6 +1921,16 @@ mod tests {
             servers["items"][0]["config_version"], 0,
             "没有成功下发就不应 bump 版本"
         );
+        // 节点已保存（随后可修好阻塞条件再重试），列表能看到。
+        let (_, nodes) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            None,
+        )
+        .await;
+        assert_eq!(nodes["total"], 1, "{nodes}");
 
         // 解除阻塞后重试（后台对账与手动 apply 走同一路径），版本推进、desired 补齐。
         repo::servers::set_nic_name(&state.db.pool, &server_id, None)
@@ -1776,14 +1945,26 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["config_version"], 1, "{body}");
-        match subscription.receiver.recv().await.unwrap() {
-            MasterMessage::Desired(desired) => {
-                assert_eq!(desired.version, 1);
-                assert_eq!(desired.xray["inbounds"][0]["port"], 8443);
+        assert!(body["config_version"].as_i64().unwrap() >= 1, "{body}");
+        // 自动重试 / 手动 apply 都会推动版本；收到的必须是含该节点的合法期望态。
+        let mut saw_node = false;
+        while let Ok(message) = subscription.receiver.try_recv() {
+            if let MasterMessage::Desired(desired) = message {
+                if desired.xray["inbounds"][0]["port"] == json!(8443) {
+                    saw_node = true;
+                }
             }
-            _ => panic!("expected desired state"),
         }
+        if !saw_node {
+            match subscription.receiver.recv().await.unwrap() {
+                MasterMessage::Desired(desired) => {
+                    assert_eq!(desired.xray["inbounds"][0]["port"], 8443);
+                    saw_node = true;
+                }
+                _ => panic!("expected desired state"),
+            }
+        }
+        assert!(saw_node, "解除阻塞后应下发包含节点的期望态");
     }
 
     #[tokio::test]
@@ -2632,20 +2813,19 @@ mod tests {
         let server_id = create_server(&app, &cookie).await;
         let uri = format!("/api/v1/servers/{server_id}/nodes");
 
-        for (method, password) in [
+        for (index, (method, password)) in [
             ("2022-blake3-aes-256-gcm", ss_key(32)),
             ("2022-blake3-aes-128-gcm", ss_key(16)),
             ("2022-blake3-chacha20-poly1305", ss_key(32)),
             ("aes-256-gcm", "legacy-password".to_string()),
-        ] {
-            let (status, body) = request(
-                &app,
-                Some(&cookie),
-                Method::POST,
-                &uri,
-                Some(ss_node(method, &password, "tcp,udp")),
-            )
-            .await;
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // 同一服务器每个节点需要独立的监听端口。
+            let mut node = ss_node(method, &password, "tcp,udp");
+            node["port"] = json!(9000 + index as i64);
+            let (status, body) = request(&app, Some(&cookie), Method::POST, &uri, Some(node)).await;
             assert_eq!(status, StatusCode::OK, "{method} 应当通过：{body}");
             assert_eq!(body["node"]["protocol"], "shadowsocks");
         }
@@ -3286,8 +3466,9 @@ mod tests {
         );
         let legacy_id = body["node"]["id"].as_str().unwrap().to_string();
 
-        // 设置对外端口：监听端口不变，订阅字段带出去。
+        // 设置对外端口：监听端口不变，订阅字段带出去（端口必须不同于前一个节点）。
         let mut with_public = vless_node();
+        with_public["port"] = json!(8444);
         with_public["public_port"] = json!(40002);
         let (status, body) = request(
             &app,
@@ -3298,7 +3479,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["node"]["port"], 443);
+        assert_eq!(body["node"]["port"], 8444);
         assert_eq!(body["node"]["public_port"], 40002);
 
         // 清空：null = 恢复与 port 相同。
@@ -3769,6 +3950,368 @@ mod tests {
         assert!(
             detail.get("address").is_none(),
             "审计 detail 不能带地址明文：{detail}"
+        );
+    }
+    #[tokio::test]
+    async fn listen_port_is_unique_per_server_across_protocols_and_updates() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let (status, first) =
+            request(&app, Some(&cookie), Method::POST, &uri, Some(vless_node())).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        let first_id = first["node"]["id"].as_str().unwrap().to_string();
+
+        // 不同协议用同一监听端口也必须 400（同一台机器同一端口只能一个入站）。
+        let mut duplicate = trojan_node();
+        duplicate["port"] = json!(443);
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &uri, Some(duplicate)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.port_conflict", "{body}");
+        assert!(body["error"].as_str().unwrap().contains("443"), "{body}");
+        assert_eq!(body["params"]["port"], 443);
+        assert_eq!(body["params"]["node_id"], first_id);
+
+        // 换端口后可以创建。
+        let (status, second) =
+            request(&app, Some(&cookie), Method::POST, &uri, Some(trojan_node())).await;
+        assert_eq!(status, StatusCode::OK, "{second}");
+        let second_id = second["node"]["id"].as_str().unwrap().to_string();
+
+        // PATCH 回传自身端口（排除自身）不算冲突。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{first_id}"),
+            Some(json!({"port": 443, "name": "改名不减端口"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // PATCH 另一个节点到已占用端口要 400。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{second_id}"),
+            Some(json!({"port": 443})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.port_conflict", "{body}");
+
+        // Xray API / SSH 的固定端口不能给节点监听。
+        for port in [22, 10085] {
+            let mut reserved = vless_node();
+            reserved["port"] = json!(port);
+            let (status, body) =
+                request(&app, Some(&cookie), Method::POST, &uri, Some(reserved)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(body["code"], "node.port_reserved", "{body}");
+        }
+
+        // 转发规则占用的监听端口同样不能给节点。
+        repo::forwards::create(
+            &state.db.pool,
+            &server_id,
+            repo::forwards::NewForward {
+                name: "fwd".into(),
+                listen_port: 9443,
+                target_host: "10.0.0.2".into(),
+                target_port: 443,
+                enabled: false,
+                count_traffic: false,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap();
+        let mut conflict = vless_node();
+        conflict["port"] = json!(9443);
+        let (status, body) = request(&app, Some(&cookie), Method::POST, &uri, Some(conflict)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.port_conflict_forward", "{body}");
+    }
+
+    // ---- 写路径 apply 语义 / 去抖 / 失败重试 ---------------------------------
+
+    async fn setup_with_apply(window_ms: u64, ack_timeout_ms: u64) -> (Router, AppState, String) {
+        let (_app, state, cookie) = setup().await;
+        let state = state
+            .with_write_apply_window(std::time::Duration::from_millis(window_ms))
+            .with_apply_ack_timeout(std::time::Duration::from_millis(ack_timeout_ms));
+        let app = crate::app::router(state.clone());
+        (app, state, cookie)
+    }
+
+    /// 模拟 Agent 收到 Desired 后回 ApplyResult：落库 apply_status 并广播事件。
+    async fn reply_apply(
+        state: &AppState,
+        server_id: &str,
+        version: i64,
+        ok: bool,
+        error: Option<&str>,
+    ) {
+        let report = pierwave_domain::apply::ApplyReport::from_result(version, ok, error);
+        repo::servers::save_apply_report(&state.db.pool, server_id, &report)
+            .await
+            .unwrap();
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: server_id.to_string(),
+            version,
+            status: report.status.as_str().to_string(),
+            error: report.error.clone(),
+        });
+    }
+
+    #[tokio::test]
+    async fn node_apply_failure_is_returned_with_agent_error_and_rows_are_marked() {
+        let (app, state, cookie) = setup_with_apply(20, 500).await;
+        let server_id = create_server(&app, &cookie).await;
+        let short_code = create_subscriber(&state).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        const RAW: &str = "xray 启动失败：listen tcp 0.0.0.0:443: bind: address already in use";
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap()
+            else {
+                panic!("expected desired state");
+            };
+            reply_apply(
+                &responder_state,
+                &responder_server,
+                desired.version,
+                false,
+                Some(RAW),
+            )
+            .await;
+        });
+
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &uri, Some(vless_node())).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(body["code"], "apply.failed", "{body}");
+        assert_eq!(body["params"]["apply_error"], RAW, "{body}");
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("address already in use"),
+            "现有 ApplyResult 错误原文必须带进响应：{body}"
+        );
+        responder.await.unwrap();
+
+        // 服务器行记录真实失败原因；节点列表给出问题标记。
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.apply_status.as_deref(), Some("failed"));
+        assert_eq!(server.apply_error.as_deref(), Some(RAW));
+        let (status, list) = request(&app, Some(&cookie), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let problems = list["items"][0]["problems"].as_array().unwrap();
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem["code"] == "node.apply_failed"
+                    && problem["params"]["error"] == RAW),
+            "失败节点必须有 apply 问题标记：{list}"
+        );
+
+        // 订阅不再包含「已保存但服务器没监听」的节点。
+        let (status, text) =
+            request_text(&app, &format!("/api/v1/sub/{short_code}?target=uri")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            !text.contains("vless-reality"),
+            "apply 失败的节点不应出现在订阅里：{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn five_rapid_node_writes_coalesce_into_one_apply_and_manual_apply_is_immediate() {
+        let (app, state, cookie) = setup_with_apply(150, 0).await;
+        let server_id = create_server(&app, &cookie).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let responses = futures_util::future::join_all((0..5).map(|index| {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            let uri = uri.clone();
+            async move {
+                let mut node = vless_node();
+                node["port"] = json!(443 + index);
+                node["name"] = json!(format!("batch-{index}"));
+                request(&app, Some(&cookie), Method::POST, &uri, Some(node)).await
+            }
+        }))
+        .await;
+        for (status, body) in &responses {
+            assert_eq!(*status, StatusCode::OK, "{body}");
+            assert_eq!(
+                body["config_version"], 1,
+                "5 次写入必须合并成 1 个版本：{body}"
+            );
+            assert_eq!(body["applied"], false, "没有 Agent ACK 不能当成功：{body}");
+            assert_eq!(body["apply_pending"], true, "{body}");
+        }
+
+        let message = subscription
+            .receiver
+            .try_recv()
+            .expect("窗口到期后应下发一次");
+        let MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 1, "合并后只应 apply 一次");
+        let inbounds = desired.xray["inbounds"].as_array().unwrap();
+        assert_eq!(inbounds.len(), 6, "5 个节点 + api 入站：{inbounds:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        assert!(
+            subscription.receiver.try_recv().is_err(),
+            "合并窗口结束后不得再补发第二次 apply"
+        );
+
+        // 手动「应用配置」仍立即触发一次新的下发。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], 2, "手动 apply 立即 bump：{body}");
+        let MasterMessage::Desired(manual) = subscription.receiver.try_recv().unwrap() else {
+            panic!("expected desired state");
+        };
+        assert_eq!(manual.version, 2);
+    }
+
+    #[tokio::test]
+    async fn failed_write_apply_is_retried_until_the_agent_applies_it() {
+        let (app, state, cookie) = setup_with_apply(30, 500).await;
+        let server_id = create_server(&app, &cookie).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        const RAW: &str = "restart xray failed: port 443 already in use";
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            for attempt in 0..2 {
+                let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap()
+                else {
+                    panic!("expected desired state");
+                };
+                if attempt == 0 {
+                    reply_apply(
+                        &responder_state,
+                        &responder_server,
+                        desired.version,
+                        false,
+                        Some(RAW),
+                    )
+                    .await;
+                } else {
+                    reply_apply(
+                        &responder_state,
+                        &responder_server,
+                        desired.version,
+                        true,
+                        None,
+                    )
+                    .await;
+                }
+            }
+        });
+
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &uri, Some(vless_node())).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(body["code"], "apply.failed", "{body}");
+
+        // 窗口重试后 Agent 回报 ok：服务器行最终变 ok，节点保留。
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap();
+            if server.apply_status.as_deref() == Some("ok") {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "失败后的自动重试没有成功：status={:?} error={:?}",
+                server.apply_status,
+                server.apply_error
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        responder.await.unwrap();
+    }
+    #[tokio::test]
+    async fn manual_apply_flushes_a_pending_write_batch_immediately() {
+        let (app, state, cookie) = setup_with_apply(5_000, 0).await;
+        let server_id = create_server(&app, &cookie).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let create_app = app.clone();
+        let create_cookie = cookie.clone();
+        let create_uri = uri.clone();
+        let create = tokio::spawn(async move {
+            request(
+                &create_app,
+                Some(&create_cookie),
+                Method::POST,
+                &create_uri,
+                Some(vless_node()),
+            )
+            .await
+        });
+        // 让写请求先入队（窗口 5s；不手动 apply 就要等 5s）。
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+        let started = std::time::Instant::now();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], 1, "{body}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "手动 apply 必须立即触发，不能等 5s 窗口"
+        );
+
+        let (status, created) = create.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{created}");
+        assert_eq!(
+            created["config_version"], 1,
+            "待处理批次被手动 apply 消费，不应再 bump 一次：{created}"
+        );
+        let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap() else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 1);
+        assert!(
+            subscription.receiver.try_recv().is_err(),
+            "手动 apply 消费批次后不应再补发一次"
         );
     }
 }

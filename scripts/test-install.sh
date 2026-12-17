@@ -6,6 +6,19 @@
 #   1. PIERWAVE_PREFIX 必须是我们自己建的临时目录，且位于 $TMPDIR 下
 #   2. systemctl 用 stub，绝不调用真 systemd
 #   3. release 用本地目录，不走网络（web / Agent / Xray 都是本地 fixture）
+#
+# 必须用 bash 运行（make test-install 或 bash scripts/test-install.sh）。
+# 不要用 sh / POSIX 模式：`VAR=x func` 的环境赋值在 POSIX 模式下会泄漏到后续
+# 用例（曾使非默认端口用例失败）。下面的 guard 会在 sh 调用时立即清晰报错。
+if [ -z "${BASH_VERSION:-}" ] || shopt -qo posix 2>/dev/null; then
+  echo "scripts/test-install.sh must be run with bash (not sh / POSIX mode): bash scripts/test-install.sh" >&2
+  echo "scripts/test-install.sh 必须用 bash 运行（不支持 sh / POSIX 模式）：bash scripts/test-install.sh" >&2
+  exit 2
+fi
+if [ "${PIERWAVE_TEST_SHELL_GUARD_ONLY:-0}" = "1" ]; then
+  echo "bash shell guard ok"
+  exit 0
+fi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -111,7 +124,14 @@ cat > "${STUB_BIN}/systemctl" <<'STUB'
 #!/bin/sh
 printf '%s\n' "$*" >> "${SYSTEMCTL_LOG}"
 case "$1" in
-  is-active) echo active ;;
+  is-active)
+    if [ "${2:-}" = "xray" ] && [ -n "${PIERWAVE_TEST_XRAY_SERVICE_STATE:-}" ]; then
+      echo "${PIERWAVE_TEST_XRAY_SERVICE_STATE}"
+      [ "${PIERWAVE_TEST_XRAY_SERVICE_STATE}" = "active" ] || exit 3
+    else
+      echo active
+    fi
+    ;;
   status) echo "stub: active" ;;
   *) : ;;
 esac
@@ -250,7 +270,7 @@ run_installer_at() {
   PIERWAVE_PREFIX="${prefix}" \
   PIERWAVE_TEST_MODE=1 \
   PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
-  PIERWAVE_RELEASE_BASE="file://${RELEASE}" \
+  PIERWAVE_RELEASE_BASE="${RUN_RELEASE_BASE:-file://${RELEASE}}" \
   PIERWAVE_LATEST_VERSION="v0.2.0" \
   PIERWAVE_SKIP_HEALTH="${RUN_SKIP_HEALTH:-1}" \
   PIERWAVE_HEALTH_TRIES="${RUN_HEALTH_TRIES:-3}" \
@@ -261,6 +281,7 @@ run_installer_at() {
   PIERWAVE_XRAY_BIN="${RUN_XRAY_BIN:-${STUB_BIN}/xray}" \
   PIERWAVE_XRAY_VERSION="${RUN_XRAY_VERSION:-}" \
   PIERWAVE_XRAY_RELEASE_BASE="${RUN_XRAY_RELEASE_BASE:-file://${XRAY_RELEASE}}" \
+  PIERWAVE_TEST_XRAY_SERVICE_STATE="${RUN_XRAY_SERVICE_STATE:-}" \
   PIERWAVE_AGENT_RELEASE_BASE="${RUN_AGENT_RELEASE_BASE:-file://${AGENT_RELEASE}}" \
   PIERWAVE_AGENT_LATEST_VERSION="${RUN_AGENT_LATEST_VERSION:-${AGENT_VERSION}}" \
   PIERWAVE_AGENT_TARGETS="x86_64-unknown-linux-musl aarch64-unknown-linux-musl" \
@@ -306,6 +327,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._send(503, "application/json", b'{"status":"error"}')
             else:
                 self._send(200, "application/json", b'{"status":"ok","version":"0.2.0"}')
+        elif self.path.startswith("/release-error-400/"):
+            self._send(400, "application/json",
+                       b'{"code":"install.https_required","error":"install script must be served over HTTPS"}')
+        elif self.path.startswith("/release-error/"):
+            self._send(502, "application/json",
+                       b'{"code":"install.dist_unavailable","error":"no signed release assets available"}')
         elif self.path == "/":
             if active_mode in ("ok", "unhealthy"):
                 self._send(200, "text/html; charset=utf-8",
@@ -488,7 +515,40 @@ grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的
 [ -f "${PREFIX}/opt/pierwave/agent-dist/SHA256SUMS-aarch64-unknown-linux-musl.sig" ] \
   || fail "Agent 签名没装上"
 grep -q 'xray found' "${SANDBOX}/install.log" || fail "没有检测到已安装的 xray"
+grep -q 'is-active xray' "${SYSTEMCTL_LOG}" || fail "没有检查 xray 服务是否运行"
 pass "install 布局正确（binary / env 0600 / unit / web / agent dist / xray）"
+
+echo "--- 主安装包下载失败：显示 HTTP 状态与响应体（502/400） ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  start_health_server "ok" || fail "下载错误体 fixture 启动失败"
+  for spec in "502|/release-error|install.dist_unavailable" \
+              "400|/release-error-400|install.https_required"; do
+    DL_STATUS="${spec%%|*}"
+    DL_REST="${spec#*|}"
+    DL_PATH="${DL_REST%%|*}"
+    DL_MARKER="${DL_REST##*|}"
+    DL_FAIL="$(fresh_prefix "download-http-${DL_STATUS}")"
+    if RUN_RELEASE_BASE="http://127.0.0.1:${HEALTH_PORT}${DL_PATH}" \
+       run_installer_at "${DL_FAIL}" "${OPENSSL_BIN}" install --version v0.2.0 \
+         --admin-password "pw-download-${DL_STATUS}" \
+         > "${SANDBOX}/download-http-${DL_STATUS}.log" 2>&1; then
+      stop_health_server
+      fail "主安装包下载 HTTP ${DL_STATUS} 居然成功"
+    fi
+    grep -q "HTTP ${DL_STATUS}" "${SANDBOX}/download-http-${DL_STATUS}.log" \
+      || { stop_health_server; cat "${SANDBOX}/download-http-${DL_STATUS}.log"; fail "下载失败没有显示 HTTP ${DL_STATUS}"; }
+    grep -q "${DL_MARKER}" "${SANDBOX}/download-http-${DL_STATUS}.log" \
+      || { stop_health_server; cat "${SANDBOX}/download-http-${DL_STATUS}.log"; fail "下载失败没有显示响应体 ${DL_MARKER}"; }
+    grep -q 'Response body' "${SANDBOX}/download-http-${DL_STATUS}.log" \
+      || { stop_health_server; fail "下载失败没有标记响应体"; }
+    [ ! -e "${DL_FAIL}/usr/local/bin/pierwave-master" ] \
+      || { stop_health_server; fail "下载失败仍写入了二进制"; }
+  done
+  stop_health_server
+  pass "主安装包下载失败显示 HTTP 502/400 与响应体，且不安装二进制"
+else
+  echo "  SKIP 下载错误体用例（缺少 python3）"
+fi
 
 echo "--- --admin-password：全新安装少于 8 个字符必须拒绝且不落盘 ---"
 SHORT_PW_PREFIX="$(fresh_prefix admin-password-short)"
@@ -620,10 +680,29 @@ grep -q 'with-xray' "${SANDBOX}/missing-xray.log" || fail "xray 缺失没有提�
 grep -q 'geoip.dat' "${SANDBOX}/missing-xray.log" || fail "xray 提示没有说明 geoip 不再需要"
 pass "xray 缺失时强提示（不阻断主控，说明 --with-xray 与 geoip）"
 
+echo "--- xray 二进制存在但服务未运行：明确告警，不自动创建/修改 unit ---"
+NEG="$(fresh_prefix xray-service-inactive)"
+RUN_XRAY_SERVICE_STATE=inactive \
+  run_installer_at "${NEG}" "${OPENSSL_BIN}" install --version v0.2.0 --admin-password "pw-xray-inactive" \
+  > "${SANDBOX}/xray-inactive.log" 2>&1 \
+  || { cat "${SANDBOX}/xray-inactive.log"; fail "xray 服务未运行不应阻断主控安装"; }
+grep -q 'xray service is not active' "${SANDBOX}/xray-inactive.log" \
+  || fail "xray 服务未运行时没有英文告警"
+grep -q 'xray 服务未运行' "${SANDBOX}/xray-inactive.log" \
+  || fail "xray 服务未运行时没有中文告警"
+grep -q 'systemctl is-active xray' "${SANDBOX}/xray-inactive.log" \
+  || fail "xray 服务告警没有给出检测方式"
+grep -q 'does not create or modify xray systemd units' "${SANDBOX}/xray-inactive.log" \
+  || fail "xray 服务告警没有说明不会修改 systemd unit"
+[ ! -e "${NEG}/etc/systemd/system/xray.service" ] || fail "install.sh 不应创建 xray.service"
+grep -q 'is-active xray' "${SYSTEMCTL_LOG}" || fail "没有调用 systemctl is-active xray"
+pass "xray 服务未运行：中英双语告警、明确不自动改 systemd unit"
+
 echo "--- --with-xray：下载官方格式资产、校验 SHA2-256 并安装 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   WITH_XRAY_PREFIX="$(fresh_prefix with-xray)"
   RUN_XRAY_BIN="${WITH_XRAY_PREFIX}/usr/local/bin/xray" \
+  RUN_XRAY_SERVICE_STATE=inactive \
   RUN_XRAY_VERSION="${XRAY_VERSION_FIXTURE}" \
   RUN_XRAY_RELEASE_BASE="file://${XRAY_RELEASE}" \
     run_installer_at "${WITH_XRAY_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
@@ -632,6 +711,10 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { cat "${SANDBOX}/with-xray.log"; fail "--with-xray 安装失败"; }
   [ -x "${WITH_XRAY_PREFIX}/usr/local/bin/xray" ] || fail "xray 没安装到 prefix"
   grep -q 'Xray-core' "${SANDBOX}/with-xray.log" || fail "没有报告 Xray 安装"
+  grep -q 'xray service is not active' "${SANDBOX}/with-xray.log" \
+    || fail "--with-xray 只装二进制后没有提示 xray 服务仍未运行"
+  [ ! -e "${WITH_XRAY_PREFIX}/etc/systemd/system/xray.service" ] \
+    || fail "--with-xray 不应创建 xray.service"
   pass "--with-xray 下载并校验安装"
 else
   echo "  SKIP --with-xray（缺少 python3，无法生成 zip fixture）"
@@ -793,7 +876,11 @@ grep -qi 'not found' "${SANDBOX}/missing-openssl.log" || fail "找不到 openssl
 pass "验签工具缺失时退出且不安装"
 
 echo "--- install 幂等：重跑不覆盖已有密码 ---"
+RESTARTS_BEFORE="$(grep -c '^restart pierwave-master$' "${SYSTEMCTL_LOG}" || true)"
 run_installer install --admin-password "another-password" >/dev/null 2>&1 || fail "重复 install 失败"
+RESTARTS_AFTER="$(grep -c '^restart pierwave-master$' "${SYSTEMCTL_LOG}" || true)"
+[ "${RESTARTS_AFTER}" -gt "${RESTARTS_BEFORE}" ] \
+  || fail "已有安装上重跑 install 没有重启已在运行的主控服务"
 grep -q 'test-password-123' "${PREFIX}/etc/pierwave/pierwave.env" \
   || fail "重复 install 覆盖了已有密码"
 pass "重复 install 保留原密码"
@@ -1328,6 +1415,44 @@ run_installer_at "${UB}" "${OPENSSL_BIN}" uninstall --purge >/dev/null 2>&1 \
 pass "uninstall 默认保留升级备份，--purge 才删除"
 
 echo "--- 安全护栏：前缀外的路径必须被拒绝 ---"
+echo "--- test-install 必须用 bash 运行（sh / POSIX 模式给出清晰错误） ---"
+if PIERWAVE_TEST_SHELL_GUARD_ONLY=1 sh "${ROOT}/scripts/test-install.sh" \
+   > "${SANDBOX}/sh-invocation.log" 2>&1; then
+  fail "sh 调用 test-install 居然通过（应提示必须用 bash）"
+fi
+grep -q 'must be run with bash' "${SANDBOX}/sh-invocation.log" \
+  || fail "sh 调用没有给出英文 bash 提示：$(cat "${SANDBOX}/sh-invocation.log")"
+grep -q '必须用 bash' "${SANDBOX}/sh-invocation.log" \
+  || fail "sh 调用没有给出中文 bash 提示"
+grep -q 'bash scripts/test-install.sh' "${SANDBOX}/sh-invocation.log" \
+  || fail "sh 调用提示没有给出正确的 bash 命令"
+pass "sh 调用给出清晰的中英双语 bash 提示"
+
+echo "--- bash 3.2：变量后紧跟全角标点必须写 \${VAR} ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  if ! python3 - "${INSTALL_SH}" "${ROOT}/scripts/verify-xray.sh" "${ROOT}/scripts/test-install.sh" <<'PY'
+import re
+import sys
+
+pattern = re.compile(r"(?<!\\)\$[A-Za-z_][A-Za-z0-9_]*(?=[^\x00-\x7f])")
+bad = []
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            for match in pattern.finditer(line):
+                bad.append(f"{path}:{number}: {match.group(0)} ... {line.strip()[:120]}")
+if bad:
+    sys.stderr.write("\n".join(bad) + "\n")
+    sys.exit(1)
+PY
+  then
+    fail "发现变量后紧跟全角标点但未加花括号（bash 3.2 会解析成变量名的一部分）"
+  fi
+  pass "install.sh / verify-xray.sh / test-install.sh 没有变量后裸接全角标点"
+else
+  echo "  SKIP bash 3.2 全角标点扫描（缺少 python3）"
+fi
+
 echo "--- --help 与非 root 提示：中英双语 + 安全下载命令 ---"
 HELP_TEXT="$(bash "${INSTALL_SH}" --help)"
 printf '%s' "${HELP_TEXT}" | grep -q 'Safe download and install' \

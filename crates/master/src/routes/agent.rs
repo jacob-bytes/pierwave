@@ -648,6 +648,13 @@ async fn handle_agent_message(
             {
                 tracing::error!(server_id, error = %e, "apply result write failed");
             }
+            // 写路径等待确认的广播：版本匹配才代表这次期望态的结果。
+            let _ = state.apply_events.send(crate::state::ApplyEvent {
+                server_id: server_id.to_string(),
+                version: report.version,
+                status: report.status.as_str().to_string(),
+                error: report.error.clone(),
+            });
         }
         Ok(AgentMessage::NetSample(sample)) => {
             // 协议 33：每秒一次的轻量帧只进内存聚合器，**不写数据库**。

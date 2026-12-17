@@ -217,6 +217,25 @@ impl LocalState {
             .is_some_and(|applied| applied.is_intact(xray_config))
     }
 
+    /// 是否有一份**本 Agent 自己写的**已应用清单，且磁盘仍与它一致。
+    ///
+    /// 看门狗只能信任这份清单：要求 token 指纹匹配、记录了服务器 id 与
+    /// 非零版本号，并且 xray 配置 / 受管文件哈希都还一致。只看
+    /// `xray_config_path` 上是否存在非空文件会把主机原有的官方 Xray 配置
+    /// 误当成受管配置，看门狗随后会反复重启用户的 Xray。
+    fn applied_manifest_is_valid(&self, xray_config: &Path) -> bool {
+        self.applied
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .is_some_and(|applied| {
+                applied.version > 0
+                    && !applied.server_id.is_empty()
+                    && applied.token_fingerprint == self.token_fingerprint
+                    && applied.is_intact(xray_config)
+            })
+    }
+
     /// 上次配置写盘时没有重启 xray（`restart_command` 为空）。
     ///
     /// 有这条标记时不能把「指纹一致」当成已收敛：必须再走一轮，等重启命令
@@ -1003,12 +1022,12 @@ async fn main() -> Result<()> {
     );
     let boot_id = sampler.boot_id().to_string();
     let xray = Arc::new(XrayControl::new());
-    // 进程重启（尤其主控不可达）时不能等首份期望态才启用看门狗：
-    // 本地有效缓存或 Agent 管理路径上的 xray 配置仍在，就说明这台主机已纳管。
+    // 进程重启（尤其主控不可达）时不能等首份期望态才启用看门狗：只有本 Agent
+    // 写的已应用清单仍与磁盘一致，才说明这台主机上的 xray 配置是受管的。
     if xray_watchdog_should_restore_on_startup(&cfg, &local) {
         xray.enable();
         tracing::info!(
-            "检测到本地已应用缓存或受管 xray 配置，启动时直接启用看门狗 / found a valid applied cache or managed xray config; watchdog enabled at startup"
+            "检测到本 Agent 写下的已应用清单且磁盘一致，启动时直接启用看门狗 / found an Agent-written applied manifest matching disk; watchdog enabled at startup"
         );
     }
     let context = AgentContext {
@@ -1095,11 +1114,13 @@ async fn main() -> Result<()> {
     // A6：主控不可达时也要继续服务。把上次收敛成功的本地规则先恢复，再连主控；
     // 连上之后照常按新期望态收敛（多退少补，不需要额外的「离线模式」分支）。
     restore_cached_local_rules(&context.local, &mut forward_engines, &tc_manager).await;
+    let mut replacement_backoff = ReplacementBackoff::default();
     loop {
         // 升级可能在断线期间完成：不再等下一次连接，直接清理并退出。
         if let Some(version) = context.upgrade.upgraded_version() {
             exit_after_upgrade(&tc_manager, &version);
         }
+        let attempt_started = Instant::now();
         match run_once(
             &cfg,
             &context,
@@ -1111,6 +1132,7 @@ async fn main() -> Result<()> {
         .await
         {
             Ok(()) => {
+                replacement_backoff.reset();
                 // 没有 Close 帧的干净 EOF 也要退避：立即重连等于空转。
                 tracing::warn!(
                     delay_secs = CLEAN_CLOSE_BACKOFF_SECS,
@@ -1143,6 +1165,35 @@ async fn main() -> Result<()> {
                     return Ok(());
                 }
                 ReconnectDecision::Retry { delay } => {
+                    let delay = if connection_replaced(&e) {
+                        if attempt_started.elapsed() >= ReplacementBackoff::STABLE_RESET {
+                            replacement_backoff.reset();
+                        }
+                        let replacement_delay = replacement_backoff.next_delay_secs();
+                        let delay = delay.max(replacement_delay);
+                        if replacement_backoff.is_repeated() {
+                            tracing::error!(
+                                error = %e,
+                                delay_secs = delay,
+                                replacements = replacement_backoff.consecutive,
+                                "connection was replaced again by another agent using the same token; \
+                                 stop the duplicate agent instances (two agents with one token keep kicking each other) \
+                                 / 连接再次被同 token 的另一个 Agent 顶替；请停掉重复实例（两个同 token 的 Agent 会循环互踢）"
+                            );
+                        } else {
+                            tracing::warn!(
+                                error = %e,
+                                delay_secs = delay,
+                                "another agent using the same token replaced this connection; \
+                                 if this is not a planned switch, stop the duplicate agent instance \
+                                 / 本连接被同 token 的另一个 Agent 实例顶替；若非计划内切换请停止重复实例"
+                            );
+                        }
+                        delay
+                    } else {
+                        replacement_backoff.reset();
+                        delay
+                    };
                     tracing::warn!(error = %e, backoff, delay_secs = delay, "connection dropped");
                     wait_reconnect_backoff(&context.upgrade, Duration::from_secs(delay)).await;
                     backoff = (backoff * 2).min(60);
@@ -1337,6 +1388,51 @@ fn reconnect_decision(error: &anyhow::Error, backoff: u64) -> ReconnectDecision 
         ReconnectDecision::Retry {
             delay: reconnect_delay(error, backoff),
         }
+    }
+}
+
+/// 这次 Close 是否是「同 token 的另一个 Agent 实例顶替了本连接」。
+///
+/// 主控对重复 token 目前只做顶替（AWAY 1001 + reason "agent connection
+/// replaced"），既不拒绝第二条连接也不提示运维。Agent 不能因此停服（顶替也
+/// 可能来自正常升级/迁移），只能退避重连并输出可定位的诊断日志。
+fn connection_replaced(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<MasterClosed>().is_some_and(|closed| {
+        closed.code == Some(AWAY_CLOSE_CODE)
+            && closed.reason.to_ascii_lowercase().contains("replaced")
+    })
+}
+
+/// 连续被同 token 新连接顶替后的退避：5s → 10s → … → 300s 封顶。
+///
+/// 两个共享同一 token 的实例会无限互相顶替；不改协议、不新增「赢家选举」的
+/// 情况下 Agent 无法安全停掉其中一方（另一个实例可能确实在别的机器上），
+/// 所以这里只把轮换周期指数拉长，并持续打「疑似重复部署」诊断。连接稳定超过
+/// [`ReplacementBackoff::STABLE_RESET`] 后再被顶替视为正常切换，重新计数。
+#[derive(Debug, Default)]
+struct ReplacementBackoff {
+    consecutive: u32,
+}
+
+impl ReplacementBackoff {
+    const MAX_DELAY_SECS: u64 = 300;
+    const STABLE_RESET: Duration = Duration::from_secs(600);
+
+    fn next_delay_secs(&mut self) -> u64 {
+        let shift = self.consecutive.min(6);
+        self.consecutive = self.consecutive.saturating_add(1);
+        AWAY_CLOSE_BACKOFF_SECS
+            .saturating_mul(1u64 << shift)
+            .min(Self::MAX_DELAY_SECS)
+    }
+
+    fn reset(&mut self) {
+        self.consecutive = 0;
+    }
+
+    /// `next_delay_secs` 之后是否已经进入「重复顶替」区间。
+    fn is_repeated(&self) -> bool {
+        self.consecutive >= 2
     }
 }
 
@@ -3116,18 +3212,17 @@ async fn wait_until_watchdog_disabled(
 
 /// 启动时是否直接启用看门狗。
 ///
-/// 判断只看 Agent 自己的状态：已有有效的已应用缓存，或 Agent 管理路径
-/// `xray_config_path` 上已有非空配置，就认为这台主机已经纳管过、xray 可以按
-/// 磁盘上的受管配置恢复。全新 Agent（没有缓存也没有受管配置）返回 false，
-/// 避免首次成功 apply 前把系统里无关的 xray 拉起来。
+/// 只认**本 Agent 自己写下**的已应用清单 `xray-applied.json`（原子写盘，记录
+/// token 指纹 / 服务器 id / 版本 / 配置与受管文件哈希）：清单存在、身份匹配、
+/// `server_id`（服务器）与 `version` 非空，且磁盘上的 xray 配置与受管文件仍与
+/// 清单一致时才返回 true。`xray_config_path` 上仅有未知/第三方的非空文件
+/// （例如主机原有的官方 Xray 配置）时返回 false，等首次成功 apply 写入清单后
+/// 才由成功的 apply 启用看门狗；全新 Agent 同样返回 false。
 fn xray_watchdog_should_restore_on_startup(cfg: &Config, local: &LocalState) -> bool {
     if cfg.xray_config_path.trim().is_empty() {
         return false;
     }
-    if local.applied_is_intact(Path::new(&cfg.xray_config_path)) {
-        return true;
-    }
-    std::fs::metadata(&cfg.xray_config_path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    local.applied_manifest_is_valid(Path::new(&cfg.xray_config_path))
 }
 
 /// 进程级周期看门狗：首次成功应用配置后才开始，每 `xray_watchdog_interval_ms`
@@ -4408,6 +4503,38 @@ mod tests {
         assert_eq!(reconnect_delay(&other, 1), 1);
     }
 
+    /// 同 token 两实例互踢：连续「被顶替」按 5s→10s→…→300s 退避；
+    /// 其它 AWAY 原因（如补发失败）与普通关闭不能误判成重复部署。
+    #[test]
+    fn repeated_connection_replacement_backs_off_exponentially_and_resets() {
+        let replaced = master_closed_error(
+            Some(AWAY_CLOSE_CODE),
+            "agent connection replaced".to_string(),
+        );
+        assert!(connection_replaced(&replaced));
+        assert!(!connection_replaced(&master_closed_error(
+            Some(AWAY_CLOSE_CODE),
+            "desired state resend failed".to_string()
+        )));
+        assert!(!connection_replaced(&master_closed_error(
+            Some(1000),
+            "agent connection replaced".to_string()
+        )));
+        assert!(!connection_replaced(&anyhow::anyhow!("connection refused")));
+
+        let mut backoff = ReplacementBackoff::default();
+        let delays: Vec<u64> = (0..8).map(|_| backoff.next_delay_secs()).collect();
+        assert_eq!(delays, vec![5, 10, 20, 40, 80, 160, 300, 300]);
+        assert!(backoff.is_repeated());
+
+        // 一次健康/非顶替的重连后重新计数；稳定后再被顶替仍从 5s 开始。
+        backoff.reset();
+        assert_eq!(backoff.next_delay_secs(), 5);
+        assert!(!backoff.is_repeated());
+        assert_eq!(backoff.next_delay_secs(), 10);
+        assert!(backoff.is_repeated());
+    }
+
     fn pem_der(pem: &str) -> Vec<u8> {
         use base64::Engine as _;
         let body: String = pem
@@ -5011,6 +5138,10 @@ mod tests {
             !xray_config.exists(),
             "撤销后必须删除 Agent 管理的 xray 配置，避免重启时被 systemd 用旧配置拉起"
         );
+        assert!(
+            !xray_watchdog_should_restore_on_startup(&cfg, &local),
+            "撤销清掉清单后即使进程重启也不能再启用看门狗"
+        );
     }
 
     /// 撤销清理只删 Agent 自己管理的配置派生文件，同目录的自建文件必须保留。
@@ -5251,9 +5382,19 @@ mod tests {
 
         let first = desired_with_xray(1, serde_json::json!({"inbounds": [{"port": 443}]}));
         let mut engines = test_engines(dir.path());
-        let local = test_local(dir.path());
+        let local = LocalState::load(&cfg);
+        assert!(
+            !xray_watchdog_should_restore_on_startup(&cfg, &local),
+            "清理后、重新配对 apply 前看门狗仍必须保持关闭"
+        );
+        // 重新配对：注册 Ack 先给服务器身份，再收到期望态。
+        local.confirm_server("srv-repaired");
         let outcome = apply_state(&first, &cfg, &mut engines, &local, false).await;
         assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert!(
+            xray_watchdog_should_restore_on_startup(&cfg, &local),
+            "重新配对成功 apply 后应重新写下本 Agent 的可信清单并允许启用看门狗"
+        );
         assert!(xray_config.is_file(), "重新应用必须能重建 xray 配置");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&read(&xray_config)).unwrap(),
@@ -7384,10 +7525,10 @@ mod tests {
         assert!(!healthy.exists(), "撤销后看门狗不得再把 xray 拉起来");
     }
 
-    /// 启动看门狗判定：有效已应用缓存或 Agent 管理路径上的非空配置才恢复；
-    /// 全新 Agent（无缓存、无配置）以及空配置都不能误启用。
+    /// 启动看门狗只认本 Agent 写下的已应用清单：第三方/未知非空配置、
+    /// 别 token 的缓存、缺服务器身份或版本、磁盘已漂移时都不启用。
     #[test]
-    fn watchdog_startup_restore_requires_cache_or_managed_config() {
+    fn watchdog_startup_restore_requires_agent_written_manifest() {
         let dir = TempDir::new();
         let xray_config = dir.path().join("config.json");
         let toml = format!(
@@ -7400,35 +7541,57 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
 
+        // 全新 Agent：没有缓存也没有配置，保持关闭。
         let fresh = LocalState::load(&cfg);
         assert!(!xray_watchdog_should_restore_on_startup(&cfg, &fresh));
 
-        // 磁盘上已有 Agent 管理路径的配置文件：即使没有缓存也直接启用。
+        // 主机原有的官方/第三方 Xray 配置：文件非空、路径相同，但没有 Agent
+        // 写下的清单，绝不能启用看门狗（否则会按无 stats API 的旧配置反复重启）。
         std::fs::write(&xray_config, b"{\"inbounds\":[]}").unwrap();
-        let disk_only = LocalState::load(&cfg);
-        assert!(disk_only.applied_fingerprint().is_none());
-        assert!(xray_watchdog_should_restore_on_startup(&cfg, &disk_only));
+        let third_party = LocalState::load(&cfg);
+        assert!(third_party.applied_fingerprint().is_none());
+        assert!(!xray_watchdog_should_restore_on_startup(&cfg, &third_party));
 
-        // 有效的已应用缓存同样满足启动恢复条件。
         let content = std::fs::read(&xray_config).unwrap();
-        state::save_applied(
-            dir.path(),
-            &state::AppliedConfig {
-                version: 1,
-                config_sha256: state::sha256_hex(&content),
-                fingerprint: "f".into(),
-                files: Vec::new(),
-                server_id: "srv-a".into(),
-                token_fingerprint: state::token_fingerprint("t"),
-                restart_pending: false,
-            },
-        )
-        .unwrap();
+        let manifest = |token: &str, server_id: &str, version: i64| state::AppliedConfig {
+            version,
+            config_sha256: state::sha256_hex(&content),
+            fingerprint: "f".into(),
+            files: Vec::new(),
+            server_id: server_id.into(),
+            token_fingerprint: state::token_fingerprint(token),
+            restart_pending: false,
+        };
+
+        // 别的 token 的清单在 LocalState::load 就被丢弃，不能启用。
+        state::save_applied(dir.path(), &manifest("other-token", "srv-a", 1)).unwrap();
+        let foreign_token = LocalState::load(&cfg);
+        assert!(foreign_token.applied_fingerprint().is_none());
+        assert!(!xray_watchdog_should_restore_on_startup(
+            &cfg,
+            &foreign_token
+        ));
+
+        // 清单缺少服务器身份或版本号不算「本 Agent 写的有效清单」。
+        state::save_applied(dir.path(), &manifest("t", "", 1)).unwrap();
+        let no_server = LocalState::load(&cfg);
+        assert!(!xray_watchdog_should_restore_on_startup(&cfg, &no_server));
+        state::save_applied(dir.path(), &manifest("t", "srv-a", 0)).unwrap();
+        let no_version = LocalState::load(&cfg);
+        assert!(!xray_watchdog_should_restore_on_startup(&cfg, &no_version));
+
+        // 有效的已应用清单：token 指纹、服务器/版本与磁盘哈希全部通过。
+        state::save_applied(dir.path(), &manifest("t", "srv-a", 1)).unwrap();
         let cached = LocalState::load(&cfg);
         assert!(cached.applied_fingerprint().is_some());
         assert!(xray_watchdog_should_restore_on_startup(&cfg, &cached));
 
-        // 空文件不是「已有受管配置」；缓存也被清掉后保持关闭。
+        // 第三方把配置内容改了：清单与磁盘不一致，不能启用。
+        std::fs::write(&xray_config, b"{\"inbounds\":[{\"port\":443}]}").unwrap();
+        let drifted = LocalState::load(&cfg);
+        assert!(!xray_watchdog_should_restore_on_startup(&cfg, &drifted));
+
+        // 空文件同样不是受管配置；清单清掉后保持关闭。
         std::fs::remove_file(state::applied_path(dir.path())).unwrap();
         std::fs::write(&xray_config, b"").unwrap();
         let empty = LocalState::load(&cfg);
@@ -7488,10 +7651,24 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let local = test_local(dir.path());
+        let content = std::fs::read(&xray_config).unwrap();
+        state::save_applied(
+            dir.path(),
+            &state::AppliedConfig {
+                version: 1,
+                config_sha256: state::sha256_hex(&content),
+                fingerprint: "f".into(),
+                files: Vec::new(),
+                server_id: "srv-a".into(),
+                token_fingerprint: state::token_fingerprint("t"),
+                restart_pending: false,
+            },
+        )
+        .unwrap();
+        let local = LocalState::load(&cfg);
         assert!(
             xray_watchdog_should_restore_on_startup(&cfg, &local),
-            "磁盘上已有受管配置，启动时必须启用看门狗"
+            "本 Agent 的已应用清单 + 磁盘一致时必须启用看门狗"
         );
         let control = Arc::new(XrayControl::new());
         control.enable();

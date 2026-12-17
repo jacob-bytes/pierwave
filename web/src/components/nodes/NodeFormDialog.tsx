@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { Node, Server } from "@/lib/api";
+import type { Node, NodeWriteResponse, Server } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatJsonObject, parseJsonConfig } from "@/lib/json";
 import {
@@ -512,8 +512,9 @@ export function NodeFormDialog({
         : config;
 
     try {
+      let result: NodeWriteResponse;
       if (isEdit && node) {
-        await updateNode.mutateAsync({
+        result = await updateNode.mutateAsync({
           id: node.id,
           input: {
             name: values.name,
@@ -534,9 +535,8 @@ export function NodeFormDialog({
               : {}),
           },
         });
-        toast.success(t("nodes.form.updated"));
       } else {
-        const created = await createNode.mutateAsync({
+        result = await createNode.mutateAsync({
           name: values.name,
           protocol: values.protocol,
           transport: values.transport,
@@ -550,7 +550,22 @@ export function NodeFormDialog({
           region: values.region.trim() === "" ? null : values.region.trim(),
           ...certBinding,
         });
-        toast.success(t("nodes.form.created", { name: created.name }));
+      }
+      // 只有 Agent 确认 ok 才算成功下发；尚未确认（离线 / 超时）要明确提示，
+      // 不能只弹「保存成功」。确认失败会直接走到 catch（接口返回非 2xx）。
+      if (result.applied === false) {
+        toast.warning(
+          t(
+            result.apply_error
+              ? "nodes.form.applyFailedPending"
+              : "nodes.form.applyPending",
+            { name: result.node.name, error: result.apply_error ?? "" },
+          ),
+        );
+      } else if (isEdit) {
+        toast.success(t("nodes.form.updated"));
+      } else {
+        toast.success(t("nodes.form.created", { name: result.node.name }));
       }
 
       onOpenChange(false);

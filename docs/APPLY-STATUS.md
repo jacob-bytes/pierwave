@@ -76,3 +76,30 @@ NULL, show nothing.
   计数与路径一致性、落库字符串往返。
 - `pierwave-master`：`ApplyResult` → 落库 → 列表 API 返回结构化字段；
   非 partial 错误原文返回且 `apply_partial` 为 `null`；成功清空上一条错误。
+
+## 保存即下发与失败返回（第七轮）/ Save-triggers-apply and failure responses (round 7)
+
+节点、自定义出站、路由规则的写入都立即标记服务器脏并进入合并队列
+（`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`，默认 2500ms）：同一服务器的连续写入在一个窗口
+内只渲染/下发一次；手动「应用配置」立即执行并消费窗口内待处理批次。写接口响应：
+`{ ..., applied, apply_pending, config_version, warnings, apply_status }`，失败时
+`params.apply_error` 带出原样 `ApplyResult.error`。Agent 回报 `failed` / `partial` 时
+接口返回 502 `apply.failed`（不是只「保存成功」）；渲染失败返回真实错误码（如
+`server.nic_address_unavailable`）；没有 Agent ACK（离线 / 超时）时返回 200 +
+`applied=false, apply_pending=true`。失败批次最多自动重试 3 次并保留断流对账的脏标记。
+所属服务器 `apply_status` 为 `failed` / `partial` 的节点在列表带 `node.apply_failed`
+问题标记、在订阅里被跳过；`NULL` / `ok` 的节点保持可见。
+
+English: node, custom outbound and routing-rule writes mark the server dirty and enter
+a coalescing queue (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`, default 2500ms): writes to
+one server inside a window render/dispatch once; manual "Apply config" executes
+immediately and consumes any pending batch. Write responses include
+`{ ..., applied, apply_pending, config_version, warnings, apply_status }` and on
+failure `params.apply_error` carries the raw `ApplyResult.error`. When the Agent
+reports `failed` / `partial` the API returns 502 `apply.failed` (not a plain "saved");
+render failures return their real code (e.g. `server.nic_address_unavailable`).
+Without an Agent ACK (offline / timeout) it returns 200 with `applied=false,
+apply_pending=true`. Failed batches retry up to 3 times and keep the enforcement
+dirty flag. Nodes on a server whose `apply_status` is `failed` / `partial` get a
+`node.apply_failed` problem in the list and are skipped in subscriptions; `NULL` /
+`ok` nodes stay visible.

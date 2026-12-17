@@ -4,9 +4,11 @@
 //! * 入站 / 域名 / IP 至少给一个，否则规则会吞掉所有流量；
 //! * `outbound_tag` 必须是 `direct` / `blocked` 或该服务器已存在的自定义出站；
 //! * `inbound_tag` 若填写，必须指向该服务器上已存在的节点 tag；
-//! * 写成功后只标记对应服务器脏（复用 30s 去抖），不同步 apply。
+//! * 写成功后与节点一致：保存即下发（`desired::write_apply` 的 2.5s 合并队列），
+//!   接口带出 `applied` / `apply_pending`，失败返回非 2xx 并保留重试。
 
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -124,12 +126,13 @@ pub struct CreateRoutingRule {
 
 pub async fn create(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(server_id): Path<String>,
     Json(req): Json<CreateRoutingRule>,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
-    load_server(&state, &server_id).await?;
+    let server = load_server(&state, &server_id).await?;
 
     let inbound_tag = routing::normalize_condition(req.inbound_tag.as_deref());
     let domain = routing::normalize_condition(req.domain.as_deref());
@@ -171,9 +174,12 @@ pub async fn create(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&server_id);
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "rule": rule })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "rule": rule }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -191,6 +197,7 @@ pub struct PatchRoutingRule {
 
 pub async fn update(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<PatchRoutingRule>,
@@ -283,13 +290,18 @@ pub async fn update(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&existing.server_id);
+    let server = load_server(&state, &existing.server_id).await?;
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "rule": rule })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "rule": rule }),
+        &confirmation,
+    )))
 }
 
 pub async fn delete(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
@@ -317,9 +329,13 @@ pub async fn delete(
         }),
     )
     .await;
-    state.enforcement.mark_server_dirty(&existing.server_id);
+    let server = load_server(&state, &existing.server_id).await?;
+    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true, "rule": existing }),
+        &confirmation,
+    )))
 }
 
 #[cfg(test)]

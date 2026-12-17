@@ -1676,6 +1676,7 @@ const en = {
       action: "Reset connection token",
       title: "Reset connection token",
       desc: "Generate a new pairing token and install command for “{name}”.",
+      tokenLabel: "New pairing token",
       warning:
         "The old token stops working immediately and installed Agents will disconnect; reinstall the Agent with the new install command.",
       confirm: "Reset token",
@@ -1685,7 +1686,7 @@ const en = {
         "The controller does not expose the token reset API yet. Try again later.",
       successTitle: "Connection token reset",
       successDesc:
-        "The old token is no longer valid and installed Agents will disconnect. The new token stays valid until the connection token is reset; the install command is shown only once, so copy it now.",
+        "The old token is no longer valid and installed Agents will disconnect. The new token stays valid until the connection token is reset; the token and install command are shown only once, so copy them now.",
       installCommand: "New install command",
       installUnavailable: "Install command unavailable",
       copied: "Install command copied",
@@ -3729,6 +3730,8 @@ const en = {
       submitCreate: "Create node",
       submitSave: "Save changes",
       updated: "Node updated",
+      applyPending: "“{name}” was saved; waiting for the Agent to confirm the apply. Failures are retried automatically.",
+      applyFailedPending: "“{name}” was saved, but the apply is not confirmed: {error}",
       created: "Node “{name}” created",
       error: "Could not save the node. Please try again.",
     },
@@ -5487,6 +5490,17 @@ const en = {
     "node.public_port_invalid": "Public port must be between {min} and {max}",
     "node.public_port_conflict":
       "Public port {public_port} is already used by node “{node_name}” on server “{server_name}”",
+    "node.port_conflict":
+      "Listen port {port} on server “{server_name}” is already used by node “{node_name}” (tag {node_tag}, {protocol})",
+    "node.port_conflict_forward":
+      "Listen port {port} on server “{server_name}” is already used by forward rule “{forward_name}”",
+    "node.port_conflict_chain":
+      "Listen port {port} on server “{server_name}” is already used by group {seq} of chain “{chain_name}”",
+    "node.port_reserved":
+      "Port {port} is reserved (API {api_port} / SSH {sshd_port}) and cannot be used for a node listener",
+    "node.apply_failed": "Server config apply failed: {error}",
+    "apply.failed": "Configuration saved but applying it failed: {apply_error}",
+    "apply.render_failed": "Failed to prepare the configuration to apply: {error}",
     "node.tag_too_long": "Tag must be at most {max} characters",
     "node.tag_invalid":
       "Node tag “{tag}” cannot contain @: traffic stats use @ to separate the user from the node",
@@ -5525,6 +5539,10 @@ const en = {
     "rule_template.rules_empty": "Rules cannot be empty; add at least one MATCH fallback rule",
     "rule_template.rule_empty": "Rule {index} cannot be empty",
     "rule_template.rule_too_long": "Rule {index} exceeds {max} characters",
+    "rule_template.rule_invalid":
+      "Rule {index} is not valid syntax: {rule} (examples: DOMAIN-SUFFIX,example.com,PROXY or MATCH,PROXY)",
+    "rule_template.unknown_policy":
+      "Rule {index} uses unknown policy “{policy}”: use a built-in policy (PROXY / DIRECT / REJECT, etc.) or a group name defined by a subscription template",
     "rule_template.last_rule_must_be_match": "The last rule must start with an uppercase MATCH",
     "rule_template.default_undeletable": "The default rule template cannot be deleted; set another template as default first",
     "subscribe.not_found": "Subscription not found",

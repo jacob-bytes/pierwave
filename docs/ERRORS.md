@@ -1428,3 +1428,98 @@ Port exhaustion reuses `chain.port_pool_exhausted` / `chain.port_allowed_exhaust
   `owner_user_id`、`template_id`，用户链不会被误认为是管理员手建的链。
 
 See `docs/CHAIN-TEMPLATES.md` for the full contract and the creation flow.
+
+## 写路径 apply / 监听端口唯一性 / 规则策略（第七轮）/ Write-path apply, listen-port uniqueness and rule policies (round 7)
+
+| code | 中文 | English | params |
+|---|---|---|---|
+| `node.port_conflict` | 服务器「{server_name}」的监听端口 {port} 已被节点「{node_name}」（tag {node_tag}，{protocol}）占用 | Listen port {port} on server "{server_name}" is already used by node "{node_name}" (tag {node_tag}, {protocol}) | port, protocol, server_id, server_name, node_id, node_name, node_tag |
+| `node.port_reserved` | 端口 {port} 是保留端口（API {api_port} / SSH {sshd_port}），不能用于节点监听 | Port {port} is reserved (API {api_port} / SSH {sshd_port}) and cannot be used for a node listener | port, api_port, sshd_port |
+| `node.port_conflict_forward` | 服务器「{server_name}」的监听端口 {port} 已被转发规则「{forward_name}」占用 | Listen port {port} on server "{server_name}" is already used by forward rule "{forward_name}" | port, server_id, server_name, forward_id, forward_name |
+| `node.port_conflict_chain` | 服务器「{server_name}」的监听端口 {port} 已被链「{chain_name}」第 {seq} 组占用 | Listen port {port} on server "{server_name}" is already used by group {seq} of chain "{chain_name}" | port, server_id, server_name, chain_id, chain_name, seq |
+| `node.apply_failed` | 服务器配置应用失败：{error} | Server config apply failed: {error} | server_id, server_name, status, error |
+| `apply.failed` | 配置已保存，但应用失败：{apply_error} | Configuration saved but applying it failed: {apply_error} | server_id, server_name, version, status, apply_error |
+| `apply.render_failed` | 准备下发的配置失败：{error} | Failed to prepare the configuration to apply: {error} | error |
+| `rule_template.rule_invalid` | 第 {index} 条规则语法不合法：{rule}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY） | Rule {index} is not valid syntax: {rule} (examples: DOMAIN-SUFFIX,example.com,PROXY or MATCH,PROXY) | index, rule |
+| `rule_template.unknown_policy` | 第 {index} 条规则引用了未知策略「{policy}」：请使用内置策略（PROXY / DIRECT / REJECT 等）或订阅模板里定义的分组名 | Rule {index} uses unknown policy "{policy}": use a built-in policy (PROXY / DIRECT / REJECT, etc.) or a group name defined by a subscription template | index, policy, rule |
+
+### 监听端口唯一性 / Listen-port uniqueness
+
+唯一性口径是**同一服务器上的入站监听端口**（`nodes.port`），与协议 / 传输 / 安全层无关：
+两台入站不能监听同一端口，重复创建 / 更新返回 400 `node.port_conflict`（PATCH 排除
+节点自身）。Xray API（10085）与 SSH（22）固定保留端口返回 400 `node.port_reserved`。
+检查同时覆盖会真实监听该端口的其它类型：其它节点（含停用）、独立转发
+规则 `forwards.listen_port`（含停用）与链成员 `chain_group_members.listen_port`。
+订阅里的对外端口 `public_port` 是另一个维度：它按服务器公网地址（`servers.address`）
+独立校验 `node.public_port_conflict`。客户端（订阅使用方）自身没有「端口」概念；
+订阅里看到的端口来自节点 `public_port ?? port`，所以两个节点在订阅里显示同一端口
+当且仅当它们的入站端口相同（已拒绝）或显式对外端口冲突（已拒绝）。
+
+English: uniqueness is judged by the **inbound listen port on the same server**
+(`nodes.port`), regardless of protocol / transport / security. Two inbounds cannot
+listen on the same port; duplicate create/update returns 400 `node.port_conflict`
+(PATCH excludes the node itself). The check also covers every other listener on
+that server: other nodes (including disabled), `forwards.listen_port` (including
+disabled) and `chain_group_members.listen_port`. The subscription-facing
+`public_port` is a separate dimension, validated per `servers.address`
+(`node.public_port_conflict`). Subscription clients have no port of their own;
+their displayed port is `public_port ?? port`, so two subscription entries can
+never advertise the same port on the same host without being rejected.
+
+### 保存即下发与失败语义 / Save-triggers-apply and failure semantics
+
+节点、出站、路由规则保存后都走同一条「保存即下发」路径：同一服务器在 2.5 秒窗口
+（`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`）内的连续写入合并成一次 apply。手动「应用
+配置」立即触发，并会立即消费仍在窗口里的待处理批次。写接口响应新增
+`applied`（只有 Agent 回报 `ok` 且版本匹配才为 true）、`apply_pending`、
+`config_version`、`warnings`、`apply_status`，失败时可能带 `apply_error`。
+Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`params.apply_error`
+是原样 `ApplyResult.error`（包含 xray 启动失败原因）；渲染失败返回
+`server.nic_address_unavailable` / `apply.render_failed` 等真实错误。失败批次会保留
+脏标记并自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
+`applied=false, apply_pending=true`，前端显示未确认提示而不是「保存成功」。节点列表
+在所属服务器最近一次 `apply_status` 为 `failed` / `partial` 时给出
+`node.apply_failed` 问题标记（`params.error` 为原始错误）。订阅渲染会跳过
+`apply_status` 为 `failed` / `partial` 的服务器上的节点；`apply_status` 为 `NULL`
+（从未上报，兼容旧 Agent）或 `ok` 时保留——订阅不会再把「已保存但服务器没监听」
+的节点当成正常可连节点。
+
+English: node, outbound and routing-rule writes all use the same
+save-triggers-apply path: writes to one server inside a 2.5-second window
+(`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`) coalesce into a single apply. Manual "Apply
+config" still triggers immediately and consumes any batch still waiting in the
+window. Write responses add `applied` (true only when the Agent reports `ok` for
+that version), `apply_pending`, `config_version`, `warnings`, `apply_status`, and
+`apply_error` on failure. If the Agent reports `failed` / `partial`, the API
+returns **502 `apply.failed`** with `params.apply_error` equal to the raw
+`ApplyResult.error` (including the xray start failure); render failures surface
+as the real error (`server.nic_address_unavailable`, `apply.render_failed`, ...).
+Failed batches keep the dirty flag and retry automatically (at most 3 times).
+Without an Agent ACK (offline / timeout) the API returns 200 with
+`applied=false, apply_pending=true`; the UI shows an unconfirmed notice instead of
+"Saved". Node rows get a `node.apply_failed` problem (with `params.error` as the
+raw error) while their server's latest `apply_status` is `failed` / `partial`.
+Subscription rendering skips nodes on servers whose `apply_status` is `failed` /
+`partial`; `NULL` (never reported, for old Agents) and `ok` are kept, so a saved
+but not-listening node is never shown as a normal connectable node.
+
+### 规则策略校验 / Rule-policy validation
+
+保存规则模板时逐条用与渲染相同的规则解析器检查语法与目标策略，未知策略返回
+400 `rule_template.unknown_policy`（例如没有订阅模板定义「香港」组时的
+`MATCH,香港`）。允许的目标策略：内置 `PROXY` / `AUTO` / `DIRECT` / `REJECT*` /
+`PASS` / `COMPATIBLE`，以及**任意订阅模板里定义的组名**。地区组（香港 / 日本…）
+只有在某个订阅模板定义了该组名时才允许；不再把动态生成、当前不存在的地区组当
+「内置」放行。渲染侧未知策略不再静默回落 `FINAL,DIRECT`：能映射到模板兜底组
+时映射到该组，否则回落到实际存在的 `PROXY` 组。
+
+English: rule templates are validated on save with the same rule parser used for
+rendering; syntax and target policy must be valid, otherwise 400
+`rule_template.unknown_policy` (for example `MATCH,香港` when no subscription
+template defines a "香港" group). Allowed targets are the built-ins `PROXY` /
+`AUTO` / `DIRECT` / `REJECT*` / `PASS` / `COMPATIBLE` plus any group name defined
+by a subscription template. Region groups (香港 / 日本, ...) are allowed only when
+a subscription template defines them; dynamically generated region groups that do
+not currently exist are no longer treated as built-ins. On the render side an
+unknown policy no longer silently becomes `FINAL,DIRECT`: it maps to the
+template's fallback group when one exists, otherwise to the real `PROXY` group.

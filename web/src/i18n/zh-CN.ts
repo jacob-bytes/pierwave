@@ -1620,6 +1620,7 @@ const zhCN = {
       action: "重置连接令牌",
       title: "重置连接令牌",
       desc: "为「{name}」生成新的配对 token 与安装命令。",
+      tokenLabel: "新的配对 token",
       warning:
         "旧 token 会立即失效，已安装的 Agent 会断开连接；需要用新的安装命令重新安装 Agent。",
       confirm: "重置令牌",
@@ -1628,7 +1629,7 @@ const zhCN = {
       notReady404: "主控尚未提供重置令牌接口，请稍后再试",
       successTitle: "连接令牌已重置",
       successDesc:
-        "旧 token 已失效，已安装的 Agent 会断开。新 token 长期有效，重置连接令牌会使其失效；安装命令只显示这一次，请立即复制。",
+        "旧 token 已失效，已安装的 Agent 会断开。新 token 长期有效，重置连接令牌会使其失效；token 与安装命令只显示这一次，请立即复制。",
       installCommand: "新的安装命令",
       installUnavailable: "安装命令不可用",
       copied: "安装命令已复制",
@@ -3549,6 +3550,8 @@ const zhCN = {
       submitCreate: "创建节点",
       submitSave: "保存修改",
       updated: "节点已更新",
+      applyPending: "「{name}」已保存，等待 Agent 确认应用；失败会自动重试",
+      applyFailedPending: "「{name}」已保存，但应用尚未确认：{error}",
       created: "节点「{name}」已创建",
       error: "保存节点失败，请稍后重试",
     },
@@ -5225,6 +5228,17 @@ const zhCN = {
     "node.public_port_invalid": "对外端口必须在 {min}-{max} 之间",
     "node.public_port_conflict":
       "对外端口 {public_port} 已被服务器「{server_name}」上的节点「{node_name}」占用",
+    "node.port_conflict":
+      "服务器「{server_name}」的监听端口 {port} 已被节点「{node_name}」（tag {node_tag}，{protocol}）占用",
+    "node.port_conflict_forward":
+      "服务器「{server_name}」的监听端口 {port} 已被转发规则「{forward_name}」占用",
+    "node.port_conflict_chain":
+      "服务器「{server_name}」的监听端口 {port} 已被链「{chain_name}」第 {seq} 组占用",
+    "node.port_reserved":
+      "端口 {port} 是保留端口（API {api_port} / SSH {sshd_port}），不能用于节点监听",
+    "node.apply_failed": "服务器配置应用失败：{error}",
+    "apply.failed": "配置已保存，但应用失败：{apply_error}",
+    "apply.render_failed": "准备下发的配置失败：{error}",
     "node.tag_too_long": "tag 不能超过 {max} 个字符",
     "node.tag_invalid": "节点 tag「{tag}」不能包含 @：流量统计用 @ 分隔用户与节点",
     "node.tag_conflict": "该服务器下已存在相同的 tag",
@@ -5261,6 +5275,10 @@ const zhCN = {
     "rule_template.rules_empty": "规则不能为空，至少需要一条以 MATCH 开头的兜底规则",
     "rule_template.rule_empty": "第 {index} 条规则不能为空",
     "rule_template.rule_too_long": "第 {index} 条规则超过 {max} 个字符",
+    "rule_template.rule_invalid":
+      "第 {index} 条规则语法不合法：{rule}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY）",
+    "rule_template.unknown_policy":
+      "第 {index} 条规则引用了未知策略「{policy}」：请使用内置策略（PROXY / DIRECT / REJECT 等）或订阅模板里定义的分组名",
     "rule_template.last_rule_must_be_match": "最后一条规则必须以大写 MATCH 开头",
     "rule_template.default_undeletable": "默认规则模板不能删除，请先把其它模板设为默认",
     "subscribe.not_found": "订阅不存在",

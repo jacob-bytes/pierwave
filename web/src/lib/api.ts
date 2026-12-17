@@ -748,6 +748,8 @@ export interface PublicSite {
 /** 主控生成的 Agent 运维命令；`install` 只在创建/重置后返回一次。 */
 export interface ServerCommands {
   install: string | null;
+  /** 回环安装地址提示（仅本机可达）；非回环为 null。 */
+  install_warning?: string | null;
   upgrade: string;
   uninstall: string;
   stop: string;
@@ -991,12 +993,16 @@ export interface CreateServerResponse {
   server: Server;
   token: string;
   install_command: string;
+  /** 回环安装地址提示（仅本机可达）；非回环为 null。 */
+  install_warning?: string | null;
 }
 
 /** `POST /api/v1/servers/{id}/token`：旧 token 立即失效，返回新的安装命令。 */
 export interface ResetServerTokenResponse {
   token: string;
   install_command: string;
+  /** 回环安装地址提示（仅本机可达）；非回环为 null。 */
+  install_warning?: string | null;
 }
 
 /**
@@ -1252,6 +1258,17 @@ export interface TcpingResult {
 }
 
 /** 节点：config 是后端直接返回的 JSON 对象，不需要前端再 parse。 */
+/** 节点写接口的响应：`applied=false` / `apply_pending=true` 时尚未被 Agent 确认。 */
+export interface NodeWriteResponse {
+  node: Node;
+  applied?: boolean;
+  apply_pending?: boolean;
+  apply_error?: string | null;
+  config_version?: number;
+  warnings?: string[];
+  apply_status?: string | null;
+}
+
 export interface Node {
   id: string;
   server_id: string;
@@ -4210,7 +4227,7 @@ export const api = {
     },
   ),
   createNode: (serverId: string, input: CreateNodeInput) =>
-    request<{ node: Node }>(
+    request<NodeWriteResponse>(
       `/api/v1/servers/${encodeURIComponent(serverId)}/nodes`,
       {
         method: "POST",
@@ -4218,7 +4235,7 @@ export const api = {
       },
     ),
   updateNode: (id: string, input: UpdateNodeInput) =>
-    request<{ node: Node }>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+    request<NodeWriteResponse>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
     }),

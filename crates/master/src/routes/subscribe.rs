@@ -234,6 +234,15 @@ async fn render_nodes(
     let mut sources = Vec::new();
     let mut unavailable = 0usize;
     let rows = repo::nodes::list_enabled_with_server(pool).await?;
+    // 口径：订阅只包含「没有明确应用失败」的服务器上的节点。最近一次
+    // ApplyResult 为 failed / partial 时整台服务器的节点都视为不可用（apply 是
+    // 整台服务器一份配置）；NULL（从未上报，旧 Agent / 尚未下发）与 ok 保留。
+    let apply_failed_servers: HashSet<String> = repo::servers::list_apply_states(pool)
+        .await?
+        .into_iter()
+        .filter(|(_, status)| matches!(status.as_deref(), Some("failed") | Some("partial")))
+        .map(|(id, _)| id)
+        .collect();
     // 与 apply 共用「TLS 节点必须有可用证书」这一条：apply 会跳过旧 TLS
     // 节点，订阅也不能把它发出去，否则客户端会出现「订阅里有、服务器上没有」。
     let mut cert_ids: Vec<String> = rows
@@ -263,6 +272,15 @@ async fn render_nodes(
         .collect();
     for row in rows {
         if !allowed.contains(&row.node.id) {
+            continue;
+        }
+        if apply_failed_servers.contains(&row.node.server_id) {
+            tracing::warn!(
+                node = %row.node.id,
+                server_id = %row.node.server_id,
+                "所属服务器最近一次配置应用失败，订阅跳过该节点"
+            );
+            unavailable += 1;
             continue;
         }
         if let Some(problem) = xray::node_tls_cert_issue(&row.node, &node_certs) {

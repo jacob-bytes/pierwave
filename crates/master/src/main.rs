@@ -35,6 +35,7 @@ mod user_telegram;
 mod webdav;
 #[cfg(test)]
 mod webdav_fake;
+mod write_apply;
 
 use std::net::SocketAddr;
 

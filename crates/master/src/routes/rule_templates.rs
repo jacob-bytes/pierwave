@@ -4,7 +4,12 @@
 //! 落库与「默认唯一」的事务约束；两条规则必须由这里守死：
 //!
 //! - `rules` 非空，每条 1–200 字符；
+//! - 每条规则语法合法，且目标策略必须是内置策略（PROXY / DIRECT / REJECT 等）
+//!   或某个订阅模板里定义的组名——未知策略如 `MATCH,香港` 会使 Clash 引用不
+//!   存在的分组，客户端拒绝整份配置；
 //! - 最后一条必须以大写 `MATCH` 开头（Clash 没有兜底规则整份配置无效）。
+
+use std::collections::HashSet;
 
 use axum::extract::{Path, State};
 use axum::Json;
@@ -13,6 +18,7 @@ use serde_json::{json, Value};
 
 use pierwave_domain::repo;
 use pierwave_domain::repo::rule_templates::{DeleteOutcome, NewRuleTemplate, UpdateRuleTemplate};
+use pierwave_domain::subscribe;
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
@@ -38,8 +44,23 @@ fn normalize_description(raw: Option<String>, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/// 当前所有订阅模板里定义的组名（大小写不敏感比较）。
+///
+/// 规则模板不直接绑定某个订阅模板，所以保存时允许引用**任意**订阅模板里定义
+/// 的组名；真正渲染时仍由 `subscription_template` 的既有映射逻辑兜底。
+async fn subscription_group_names(state: &AppState) -> AppResult<HashSet<String>> {
+    let templates = repo::subscription_templates::list(&state.db.pool).await?;
+    let mut names = HashSet::new();
+    for template in templates {
+        for group in template.groups {
+            names.insert(group.name.to_ascii_lowercase());
+        }
+    }
+    Ok(names)
+}
+
 /// 去空白并逐条校验；返回的就是要落库/渲染的最终规则。
-fn validate_rules(raw: Vec<String>) -> AppResult<Vec<String>> {
+fn validate_rules(raw: Vec<String>, group_names: &HashSet<String>) -> AppResult<Vec<String>> {
     if raw.is_empty() {
         return Err(AppError::coded(
             "rule_template.rules_empty",
@@ -64,6 +85,31 @@ fn validate_rules(raw: Vec<String>) -> AppResult<Vec<String>> {
                 "rule_template.rule_too_long",
                 Some(json!({ "index": index + 1, "max": MAX_RULE_CHARS })),
                 format!("第 {} 条规则超过 {MAX_RULE_CHARS} 个字符", index + 1),
+            ));
+        }
+        // 语法与策略目标：与渲染共用同一套 `parse_rule`，未知策略直接 400。
+        let Some(policy) = subscribe::rule_policy(rule) else {
+            return Err(AppError::coded(
+                "rule_template.rule_invalid",
+                Some(json!({ "index": index + 1, "rule": rule })),
+                format!(
+                    "第 {} 条规则语法不合法：{}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY）",
+                    index + 1,
+                    rule
+                ),
+            ));
+        };
+        let known = subscribe::builtin_rule_policy(&policy)
+            || group_names.contains(&policy.trim().to_ascii_lowercase());
+        if !known {
+            return Err(AppError::coded(
+                "rule_template.unknown_policy",
+                Some(json!({ "index": index + 1, "policy": policy, "rule": rule })),
+                format!(
+                    "第 {} 条规则引用了未知策略「{}」：请使用内置策略（PROXY / DIRECT / REJECT 等）或订阅模板里定义的分组名",
+                    index + 1,
+                    policy
+                ),
             ));
         }
         rules.push(rule.to_string());
@@ -134,7 +180,8 @@ pub async fn create(
     user.require_admin()?;
 
     let name = normalize_name(&req.name)?;
-    let rules = validate_rules(req.rules)?;
+    let groups = subscription_group_names(&state).await?;
+    let rules = validate_rules(req.rules, &groups)?;
     ensure_name_available(&state, &name, None).await?;
 
     let template = repo::rule_templates::create(
@@ -200,7 +247,13 @@ pub async fn update(
     if let Some(name) = &name {
         ensure_name_available(&state, name, Some(&id)).await?;
     }
-    let rules = req.rules.map(validate_rules).transpose()?;
+    let rules = match req.rules {
+        Some(raw) => {
+            let groups = subscription_group_names(&state).await?;
+            Some(validate_rules(raw, &groups)?)
+        }
+        None => None,
+    };
 
     let before = repo::rule_templates::find_by_id(&state.db.pool, &id).await?;
     let template = repo::rule_templates::update(
@@ -626,6 +679,104 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(value["error"].as_str().unwrap().contains("MATCH"));
+    }
+
+    #[tokio::test]
+    async fn unknown_rule_policy_is_400_until_a_subscription_template_defines_it() {
+        let (app, _state, cookie) = setup().await;
+        let uri = "/api/v1/rule-templates";
+
+        // 不存在的策略（没有任何订阅模板定义「香港」组）必须拒绝。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            uri,
+            Some(json!({"name": "坏策略", "rules": ["MATCH,香港"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "rule_template.unknown_policy");
+        assert!(value["error"].as_str().unwrap().contains("香港"), "{value}");
+        assert_eq!(value["params"]["policy"], "香港");
+
+        // MATCH 与普通规则走同一校验；内置策略与合法语法照常放行。
+        for (index, rules) in [
+            json!(["DOMAIN-SUFFIX,example.com,REJECT", "MATCH,DIRECT"]),
+            json!(["IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", "MATCH,PROXY"]),
+            json!(["GEOIP,CN,DIRECT", "MATCH,DIRECT"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::POST,
+                uri,
+                Some(json!({"name": format!("builtin-ok-{index}"), "rules": rules})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+
+        // 语法不合法的规则（缺目标策略）给 rule_invalid，不是静默保存。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            uri,
+            Some(json!({"name": "缺策略", "rules": ["MATCH"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "rule_template.rule_invalid");
+
+        // 订阅模板定义组名之后，「香港」成为已知策略。
+        let (status, created) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/subscription-templates",
+            Some(json!({
+                "name": "含香港组",
+                "groups": [{"name": "香港", "type": "select", "filters": [{}]}]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            uri,
+            Some(json!({"name": "自定义策略", "rules": ["DOMAIN-SUFFIX,hk.example,香港", "MATCH,香港"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(value["template"]["rules"][1], "MATCH,香港");
+
+        // PATCH 也校验；改成未知策略返回 400。
+        let id = value["template"]["id"].as_str().unwrap();
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{id}"),
+            Some(json!({"rules": ["MATCH,DIRECT"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{id}"),
+            Some(json!({"rules": ["MATCH,不存在的组"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "rule_template.unknown_policy");
     }
 
     #[tokio::test]

@@ -1091,6 +1091,38 @@ fn mihomo_plan_groups(plan: &GroupPlan) -> String {
 /// url-test 的默认测速间隔（秒），与旧 `AUTO` 组一致。
 const DEFAULT_INTERVAL_SECS: u32 = 300;
 
+/// 内置（不需要订阅模板定义）的策略名。
+///
+/// `PROXY` / `AUTO` 由旧版固定分组生成；`DIRECT` / `REJECT*` 是各客户端的
+/// 保留出站；`PASS` 是 mihomo 的「不处理」策略。规则模板保存时用这份集合 +
+/// 订阅模板里定义的组名做策略名白名单。地区组（香港 / 日本…）只在有对应
+/// 节点时才生成，**不算**内置已知策略：`MATCH,香港` 必须由某个订阅模板定义
+/// 「香港」组后才允许保存，否则客户端会引用不存在的分组。
+pub fn builtin_rule_policy(policy: &str) -> bool {
+    let upper = policy.trim().to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "DIRECT"
+            | "REJECT"
+            | "REJECT-DROP"
+            | "REJECT-TINYGIF"
+            | "REJECT-IMG"
+            | "REJECT-NO-DROP"
+            | "PROXY"
+            | "AUTO"
+            | "PASS"
+            | "COMPATIBLE"
+    )
+}
+
+/// 从一条规则里取出目标策略名；语法不合法（缺字段、多于 4 段、尾部参数既不是
+/// `no-resolve`）时返回 `None`。
+///
+/// 规则模板保存校验复用与渲染相同的 [`parse_rule`]，避免「校验放行、渲染跳过」。
+pub fn rule_policy(rule: &str) -> Option<String> {
+    parse_rule(rule).map(|(_, _, policy, _)| policy)
+}
+
 /// 规则里的策略是否可以原样保留：`DIRECT` / `REJECT*`，以及模板里真实存在的组名。
 fn keeps_policy(policy: &str, plan: &GroupPlan) -> bool {
     let upper = policy.trim().to_ascii_uppercase();
@@ -2206,11 +2238,15 @@ fn push_ini_rules(
 ) -> usize {
     let mut skipped = 0;
     let mut final_written = false;
+    let mut final_skipped = false;
     for rule in rules {
         let mapped = ini_rule_line(flavor, rule, nodes, plan);
         let Some((line, is_final)) = mapped else {
             tracing::warn!(client = flavor.id(), rule = %rule, "规则模板映射不了，跳过该条规则");
             skipped += 1;
+            if parse_rule(rule).is_some_and(|(kind, _, _, _)| kind == "MATCH") {
+                final_skipped = true;
+            }
             continue;
         };
         if is_final && final_written {
@@ -2223,11 +2259,52 @@ fn push_ini_rules(
         final_written = final_written || is_final;
     }
     if !final_written {
-        out.push_str(if flavor.is_qx() {
-            "final, direct\n"
-        } else {
-            "FINAL,DIRECT\n"
-        });
+        // 不再静默回落 `DIRECT`：未知策略（例如旧模板里的 `MATCH,香港`）如果
+        // 映射不到任何真实存在的策略，至少兜底到实际存在的代理组（模板的
+        // 第一个 select 组，否则旧版固定的 `PROXY`）。没有任何可用组时才退回
+        // DIRECT，并在日志里说明。
+        let fallback = match plan {
+            Some(plan) => plan.policy_target().map(|name| {
+                if flavor.is_qx() {
+                    name.replace(',', "，")
+                } else {
+                    ini_name(name)
+                }
+            }),
+            // 没有订阅模板时，旧版分组永远有 PROXY（无节点时也输出
+            // `PROXY = select, DIRECT` / `static=PROXY, direct`）。
+            None => Some("PROXY".to_string()),
+        };
+        match fallback.as_deref() {
+            Some(policy) => {
+                if final_skipped {
+                    tracing::warn!(
+                        client = flavor.id(),
+                        policy,
+                        "规则模板的兜底策略无法映射，已回落到实际存在的代理组"
+                    );
+                }
+                let line = if flavor.is_qx() {
+                    format!("final, {policy}\n")
+                } else {
+                    format!("FINAL,{policy}\n")
+                };
+                out.push_str(&line);
+            }
+            None => {
+                if final_skipped {
+                    tracing::warn!(
+                        client = flavor.id(),
+                        "规则模板的兜底策略无法映射，且没有可用代理组，退回 DIRECT"
+                    );
+                }
+                out.push_str(if flavor.is_qx() {
+                    "final, direct\n"
+                } else {
+                    "FINAL,DIRECT\n"
+                });
+            }
+        }
     }
     skipped
 }
@@ -4827,7 +4904,7 @@ mod tests {
     }
 
     #[test]
-    fn qx_skips_unmapped_rules_and_falls_back_to_direct_final() {
+    fn qx_unknown_policy_falls_back_to_existing_proxy_group_not_direct() {
         let nodes = fixtures();
         let rules = vec![
             "RULE-SET,reject,REJECT".to_string(),
@@ -4838,7 +4915,26 @@ mod tests {
 
         assert!(!output.body.contains("RULE-SET"));
         assert_eq!(output.skipped_rules, 2);
-        assert_eq!(output.body.lines().last(), Some("final, direct"));
+        // 未知策略不再静默变 FINAL,DIRECT：回落到真实存在的 PROXY 组。
+        assert_eq!(output.body.lines().last(), Some("final, PROXY"));
+    }
+
+    #[test]
+    fn rule_policy_helpers_match_builtin_and_template_groups() {
+        for policy in ["PROXY", "DIRECT", "REJECT", "REJECT-DROP", "AUTO", "PASS"] {
+            assert!(builtin_rule_policy(policy), "{policy}");
+        }
+        // 地区组只在有对应节点时生成，不能算内置已知策略。
+        assert!(!builtin_rule_policy("香港"));
+        assert!(!builtin_rule_policy("UNKNOWN-POLICY"));
+        assert_eq!(rule_policy("MATCH,香港").as_deref(), Some("香港"));
+        assert_eq!(
+            rule_policy("DOMAIN-SUFFIX,example.com,PROXY,no-resolve").as_deref(),
+            Some("PROXY")
+        );
+        assert!(rule_policy("MATCH").is_none());
+        assert!(rule_policy("DOMAIN-SUFFIX,example.com").is_none());
+        assert!(rule_policy("MATCH,PROXY,extra").is_none());
     }
 
     #[test]

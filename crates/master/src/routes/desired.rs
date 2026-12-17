@@ -4,9 +4,13 @@
 //! 不一致，用户会看到「订阅里有 uuid、服务器配置里没有」。所以收敛到这里。
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+use axum::http::HeaderMap;
 
 use serde_json::Value;
 
+use pierwave_domain::apply::ApplyReport;
 use pierwave_domain::certificate;
 use pierwave_domain::models::{Certificate, Server};
 use pierwave_domain::{
@@ -17,9 +21,11 @@ use pierwave_proto::{
     AgentUpgradePlan, DesiredForward, DesiredNode, ForwardEngine, ForwardProtocol, ManagedFile,
 };
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::tunnel_cert;
+
+use super::public_url::{self, PublicBaseKind};
 
 pub struct DesiredConfig {
     pub xray: Value,
@@ -72,6 +78,21 @@ pub struct ApplyOutcome {
     pub version: i64,
     pub warnings: Vec<String>,
     pub delivered: usize,
+}
+
+/// 一次写路径 apply 的确认结果。
+///
+/// `applied=true` 仅在 Agent 回报 `ApplyResult.ok == true` 且版本匹配时成立。
+/// 没有在线 Agent 或 ACK 超时都只是 `pending=true`，调用方不得当作成功应用。
+#[derive(Debug, Clone)]
+pub struct ApplyConfirmation {
+    pub version: i64,
+    pub warnings: Vec<String>,
+    pub delivered: usize,
+    pub applied: bool,
+    pub pending: bool,
+    pub apply_status: Option<String>,
+    pub apply_error: Option<String>,
 }
 
 /// 按「服务器 enabled 节点 × 有资格用户」装配完整 Xray 配置。
@@ -773,6 +794,121 @@ fn upgrade_plan(state: &AppState, server: &Server, base_url: &str) -> Option<Age
 pub async fn apply(state: &AppState, server: &Server, base_url: &str) -> AppResult<ApplyOutcome> {
     let desired = render(state, server, base_url).await?;
     publish(state, server, desired).await
+}
+
+/// 写路径用：渲染、下发并等待 Agent 的 `ApplyResult`（版本匹配）。
+///
+/// 先订阅事件再 publish，避免「推送很快、结果回来时订阅还没建立」的竞态。
+/// 没有 Agent（`delivered == 0`）或超时都返回 `pending=true`；Agent 回报
+/// 失败时把原始 `ApplyResult.error` 放进 `apply_error`，绝不当成成功应用。
+pub async fn apply_and_confirm(
+    state: &AppState,
+    server: &Server,
+    base_url: &str,
+    ack_timeout: Duration,
+) -> AppResult<ApplyConfirmation> {
+    let mut events = state.apply_events.subscribe();
+    let outcome = apply(state, server, base_url).await?;
+    let mut confirmation = ApplyConfirmation {
+        version: outcome.version,
+        warnings: outcome.warnings.clone(),
+        delivered: outcome.delivered,
+        applied: false,
+        pending: true,
+        apply_status: None,
+        apply_error: None,
+    };
+    if outcome.delivered == 0 || ack_timeout.is_zero() {
+        return Ok(confirmation);
+    }
+    let deadline = tokio::time::Instant::now() + ack_timeout;
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, events.recv()).await {
+            Ok(Ok(event)) if event.server_id == server.id && event.version == outcome.version => {
+                confirmation.apply_status = Some(event.status.clone());
+                if event.status == "ok" {
+                    confirmation.applied = true;
+                    confirmation.pending = false;
+                } else {
+                    confirmation.pending = false;
+                    confirmation.apply_error = Some(event.error.unwrap_or_else(|| {
+                        format!("Agent 应用配置失败（status: {}）", event.status)
+                    }));
+                }
+                return Ok(confirmation);
+            }
+            Ok(Ok(_)) => continue,
+            Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
+            Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) | Err(_) => break,
+        }
+    }
+    Ok(confirmation)
+}
+
+/// 把写路径的 apply 结果附到响应 JSON：`applied=false` / `apply_pending=true`
+/// 时前端不能当作「已成功下发」。
+pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> Value {
+    value["applied"] = serde_json::json!(confirmation.applied);
+    value["apply_pending"] = serde_json::json!(confirmation.pending);
+    value["config_version"] = serde_json::json!(confirmation.version);
+    value["warnings"] = serde_json::json!(confirmation.warnings);
+    value["apply_status"] = serde_json::json!(confirmation.apply_status);
+    value["delivered"] = serde_json::json!(confirmation.delivered);
+    if let Some(error) = &confirmation.apply_error {
+        value["apply_error"] = serde_json::json!(error);
+    }
+    value
+}
+
+/// 记录一次「主控侧」的 apply 失败（渲染失败 / base 解析失败 / 队列失败）。
+///
+/// Agent 回报失败时由 `handle_agent_message` 落库；主控在推送前就失败的情况
+/// 同样要把服务器行标成 `failed`，否则节点列表和订阅仍会把它当正常节点。
+pub async fn record_local_apply_failure(state: &AppState, server: &Server, message: &str) {
+    let report = ApplyReport::from_result(server.config_version, false, Some(message));
+    if let Err(error) = repo::servers::save_apply_report(&state.db.pool, &server.id, &report).await
+    {
+        tracing::error!(
+            server = %server.name,
+            error = %error,
+            "写路径 apply 失败结果落库失败"
+        );
+    }
+}
+
+/// 写路径统一入口：按请求上下文解析 Agent base，排队（合并窗口）并等待结果。
+///
+/// 窗口内同一台服务器的多次写入只 apply 一次；返回值包含是否真的被 Agent
+/// 确认（`applied`）、是否仍在等待（`pending`）与原始 `apply_error`。
+pub async fn write_apply(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_id: &str,
+) -> AppResult<ApplyConfirmation> {
+    state.enforcement.mark_server_dirty(server_id);
+    let base = match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
+        Ok(base) => base,
+        Err(error) => {
+            if let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await {
+                record_local_apply_failure(state, &server, &error.to_string()).await;
+            }
+            return Err(error);
+        }
+    };
+    let receiver = state.write_apply.enqueue(state, server_id, &base);
+    match receiver.await {
+        Ok(Ok(confirmation)) => Ok(confirmation),
+        Ok(Err(failure)) => Err(failure.into_app_error()),
+        Err(_) => Err(AppError::internal_coded(
+            "apply.failed",
+            None,
+            "下发队列已关闭，无法确认配置应用结果",
+        )),
+    }
 }
 
 /// 把已装配的配置推给 Agent，并在 push 成功后 bump `config_version`。

@@ -43,8 +43,8 @@ HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
 | 变量 | 作用 |
 |---|---|
 | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` | 下载 Xray 时使用（curl 自动读取） |
-| `VERIFY_XRAY_REALITY_DEST` | REALITY 的 `dest`，默认 `www.microsoft.com:443` |
-| `VERIFY_XRAY_REALITY_SNI` | REALITY 的 `serverNames`/SNI，默认取 `dest` 的主机部分 |
+| `VERIFY_XRAY_REALITY_DEST` | REALITY 的 `dest` 候选，空格或逗号分隔；默认 `www.apple.com:443 www.example.com:443`，按顺序预检并取第一个 TLS1.3+HTTP/2 直连通过的 |
+| `VERIFY_XRAY_REALITY_SNI` | REALITY 的 `serverNames`/SNI；默认取当前候选 `dest` 的主机部分 |
 | `VERIFY_XRAY_HELPER_BIN` | 跳过构建，直接用已有的 `verify_xray_matrix` 二进制 |
 | `CARGO`、`CARGO_HOME`、`CARGO_TARGET_DIR` | 构建 example 时使用；仓库内有 `.cargo-home` 且未设置 `CARGO_HOME` 时自动用它 |
 
@@ -53,6 +53,14 @@ HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
 工具链（`CARGO_HOME` 按上一段处理）。矩阵还需要 `python3`（本机 HTTP 回显目标）；
 REALITY 探测优先用 `openssl s_client -tls1_3 -alpn h2`，没有 openssl 时退回
 `curl --noproxy '*' --http2`。需要 Xray 26.2.6+：旧版客户端字段已被 Xray 26 移除/改名。
+
+REALITY 需要从本机**直连**一个真实 TLS1.3 + HTTP/2 站点（探测绕过 HTTP 代理），并让
+REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` 在本机探测能通过，
+但 REALITY 握手会失败，所以默认改为 `www.apple.com:443` → `www.example.com:443`：
+每个候选先预检，第一个通过的成为 `REALITY_DEST` / `REALITY_SNI`，失败时打印原因并尝试
+下一个；全部失败则打印可操作提示，并把 `security=reality` 组合记为 `SKIP`。
+可用 `VERIFY_XRAY_REALITY_DEST` 切换（支持多个候选）或 `VERIFY_XRAY_REALITY_SNI` 覆盖 SNI。
+网络环境不同结果会不同：预检通过也不保证真实握手成功，仍以矩阵实际握手结果为准。
 
 ### 每个矩阵组合做什么
 
@@ -132,12 +140,25 @@ REALITY 探测优先用 `openssl s_client -tls1_3 -alpn h2`，没有 openssl 时
 | trojan | xhttp | tls | PASS |
 | shadowsocks | tcp | none | PASS |
 
+### 2026-12-17 复测（默认目标改为 Apple）
+
+- Xray 26.11.9（Homebrew bottle 中的官方 26.11.9 二进制，`xray version` 输出
+  `Custom (go1.27.3 darwin/arm64)`）；`./scripts/verify-xray.sh --matrix --xray-bin <xray>`，
+  不设置 `VERIFY_XRAY_REALITY_DEST`。
+- 默认候选预检选中 `www.apple.com:443`，结果 **PASS=28、SKIP=0、FAIL=0**，退出码 0。
+- 另用 `VERIFY_XRAY_REALITY_DEST='127.0.0.1:1,www.apple.com:443'` 复跑：先打印
+  `127.0.0.1:1` 预检失败并回退到 `www.apple.com:443`，结果同样
+  **PASS=28、SKIP=0、FAIL=0**。
+- `VERIFY_XRAY_REALITY_DEST=127.0.0.1:1` 复跑：打印所有候选预检失败的可操作提示，
+  `PASS=27、SKIP=1、FAIL=0`，SKIP 行写明目标不可直连，退出码 0。
+
 ### SKIP 规则 / FAIL 规则
 
 当前环境没有 SKIP。脚本不会把没验证的组合写成 PASS：
 
 - 起矩阵前会用 `openssl s_client -tls1_3 -alpn h2`（或 curl 回退）探测
-  `VERIFY_XRAY_REALITY_DEST`。探测失败时，仅 `security=reality` 的组合记为
+  `VERIFY_XRAY_REALITY_DEST`（默认 `www.apple.com:443 www.example.com:443`，空格/逗号分隔）
+  的候选，取第一个通过的；全部失败时打印原因，仅 `security=reality` 的组合记为
   `SKIP`，原因写明「REALITY 目标 … 无法直连（需要 TLS1.3+HTTP/2 出口），未验证该组合」，
   其余 27 个组合照常实测。
 - 生成器 warnings 非空、`xray -test` 失败、服务端/客户端未监听、SOCKS 请求失败、
@@ -149,7 +170,8 @@ REALITY 探测优先用 `openssl s_client -tls1_3 -alpn h2`，没有 openssl 时
 复验过 SKIP 路径：结果为 `PASS=27 SKIP=1 FAIL=0`、退出码 0，SKIP 行明确写出目标不可直连。
 
 其它已知边界：本机 HTTP 目标检查依赖测试夹具移除私网拦截（见上）；TLS 是自签测试
-证书并用 pin 校验，不是公网 CA 证书；REALITY 与基础模式的外网 204 检查需要直连出口。
+证书并用 pin 校验，不是公网 CA 证书；REALITY 目标预检与基础模式的外网 204 检查需要直连
+出口（本机防火墙/网络阻断 TLS1.3、HTTP/2 或目标站点时会失败或 SKIP，取决于当前网络）。
 
 ### 回归检查
 
@@ -195,8 +217,10 @@ every listener is on a random high port bound to 127.0.0.1.
 Exit codes: `0` = all PASS (explicit SKIPs allowed); `1` = any FAIL or infrastructure
 error; `2` = bad arguments.
 
-Environment: `VERIFY_XRAY_REALITY_DEST` (default `www.microsoft.com:443`),
-`VERIFY_XRAY_REALITY_SNI`, `VERIFY_XRAY_HELPER_BIN`, `CARGO`, `CARGO_HOME`,
+Environment: `VERIFY_XRAY_REALITY_DEST` (space/comma-separated candidates; default
+`www.apple.com:443 www.example.com:443`, the first candidate passing a direct
+TLS1.3+HTTP/2 probe is used), `VERIFY_XRAY_REALITY_SNI` (defaults to the chosen candidate's
+host), `VERIFY_XRAY_HELPER_BIN`, `CARGO`, `CARGO_HOME`,
 `CARGO_TARGET_DIR`. The script builds the helper with
 `cargo build --example verify_xray_matrix -p pierwave-domain`; when `CARGO_HOME` is unset
 and the repository has `.cargo-home`, that local cache is used. Requirements: Rust/cargo
@@ -204,6 +228,15 @@ plus the source tree for the helper example, `python3` for the matrix HTTP echo 
 and Xray 26.2.6+ (26 renamed the REALITY client key field to `password` and removed the
 client `allowInsecure` option). REALITY reachability is probed with
 `openssl s_client -tls1_3 -alpn h2` (falling back to `curl --noproxy '*' --http2`).
+REALITY needs a directly reachable TLS1.3 + HTTP/2 target (the probe bypasses HTTP proxies)
+and a real REALITY handshake that succeeds. The old default `www.microsoft.com:443` passed
+the local probe but failed the handshake, so the defaults are now `www.apple.com:443` then
+`www.example.com:443`: candidates are probed in order, the first passing one becomes
+`REALITY_DEST` / `REALITY_SNI`, probe failures are printed and the next candidate is tried,
+and if all fail an actionable warning is printed and `security=reality` cases are recorded
+`SKIP`. Switch targets with `VERIFY_XRAY_REALITY_DEST` (multiple candidates allowed) or
+override the SNI with `VERIFY_XRAY_REALITY_SNI`. Results depend on the network: a passing
+probe does not guarantee a successful handshake; the real matrix handshake is authoritative.
 
 ### What one matrix case does
 
@@ -249,15 +282,32 @@ handshake, an HTTP 200 over SOCKS to the local target with a 29-byte exact echo,
 both uri and v2ray subscriptions parsed for that combination (14 cases actually ran
 each format). The full 28-row table is identical to the Chinese section above.
 
+### 2026-12-17 re-run (default target switched to Apple)
+
+- Xray 26.11.9 (official 26.11.9 binary from the Homebrew bottle;
+  `xray version` reports `Custom (go1.27.3 darwin/arm64)`),
+  `./scripts/verify-xray.sh --matrix --xray-bin <xray>` with no
+  `VERIFY_XRAY_REALITY_DEST` override.
+- The default candidate probe selected `www.apple.com:443`: **PASS=28, SKIP=0, FAIL=0**,
+  exit code 0.
+- A second run with `VERIFY_XRAY_REALITY_DEST='127.0.0.1:1,www.apple.com:443'` printed the
+  failed probe for `127.0.0.1:1`, fell back to `www.apple.com:443`, and again reported
+  **PASS=28, SKIP=0, FAIL=0**.
+- With `VERIFY_XRAY_REALITY_DEST=127.0.0.1:1` the script printed the actionable "all
+  candidates failed" warning and reported **PASS=27, SKIP=1, FAIL=0**, exit code 0, with
+  the SKIP row naming the unreachable target.
+
 ### SKIP / FAIL rules
 
 No combinations were skipped in this environment. The script never reports an
 unverified case as PASS:
 
-- Before the loop, `VERIFY_XRAY_REALITY_DEST` is probed for direct TLS 1.3 + HTTP/2
-  (openssl, with a curl fallback). If the probe fails, only `security=reality`
-  combinations are recorded `SKIP` with the explicit reason that the REALITY target is
-  not directly reachable, and the other 27 still run.
+- Before the loop, the `VERIFY_XRAY_REALITY_DEST` candidates (default
+  `www.apple.com:443 www.example.com:443`, space/comma separated) are probed in order for
+  direct TLS 1.3 + HTTP/2 (openssl, with a curl fallback) and the first passing one is
+  used. If all fail, the reasons are printed and only `security=reality` combinations are
+  recorded `SKIP` with the explicit reason that the REALITY target is not directly
+  reachable; the other 27 still run.
 - Non-empty generator warnings, `xray -test` failures, listener timeouts, SOCKS errors,
   non-200 HTTP codes, or mismatched echo bodies are `FAIL` and yield exit code 1.
 - The matrix prints all 28 rows (protocol / transport / security / result / detail) plus
@@ -268,8 +318,10 @@ The SKIP path was also verified with
 `PASS=27 SKIP=1 FAIL=0`, exit code 0, with the SKIP row naming the unreachable target.
 
 Known boundaries: the local HTTP target needs the documented loopback fixture
-adaptation; TLS uses a self-signed generated test certificate pinned by SHA-256; REALITY
-and the base mode's external 204 check need a direct internet path.
+adaptation; TLS uses a self-signed generated test certificate pinned by SHA-256; the REALITY
+target probe and the base mode's external 204 check need a direct internet path (a host
+firewall/network blocking TLS1.3, HTTP/2 or the target sites causes failures or SKIPs
+depending on the current network).
 
 Regression commands are in the Chinese section above (`bash -n`, example tests 3 passed,
 domain xray tests 49 passed, subscribe tests 81 passed, targeted clippy clean; `--test-only`

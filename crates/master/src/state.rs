@@ -24,9 +24,56 @@ use crate::session_touch::SessionTouch;
 use crate::tcping::Registry as TcpingRegistry;
 use crate::throttle::{sub_read_limit_from_env, IpThrottle, LoginThrottle, PublicReadThrottle};
 use crate::updates::UpdateService;
+use crate::write_apply::WriteApplyQueue;
 
 /// 每台服务器一条广播通道；没有 Agent 在线时发送方仍在，消息自然丢弃。
 const AGENT_CHANNEL_CAPACITY: usize = 64;
+
+/// 写路径「保存即下发」的默认合并窗口：2.5 秒。
+///
+/// 连续写入同一台服务器时，窗口内只渲染/下发一次（取最后一次写入后的库状态）；
+/// 可用 `PIERWAVE_WRITE_APPLY_DEBOUNCE_MS` 覆盖。手动「应用配置」不受影响。
+pub const DEFAULT_WRITE_APPLY_WINDOW: Duration = Duration::from_millis(2500);
+
+/// 等待 Agent 回 `ApplyResult` 的默认上限。超时只代表「尚未确认」，
+/// 写接口返回 `applied=false, apply_pending=true`，不会伪装成功。
+pub const DEFAULT_APPLY_ACK_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// 测试进程默认关闭去抖和等待（专门测试用 `with_write_apply_window` /
+/// `with_apply_ack_timeout` 显式打开），避免无关用例都等 2.5 秒 + ACK 超时。
+fn write_apply_window_from_env() -> Duration {
+    std::env::var("PIERWAVE_WRITE_APPLY_DEBOUNCE_MS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|ms| Duration::from_millis(ms.min(60_000)))
+        .unwrap_or(if cfg!(test) {
+            Duration::ZERO
+        } else {
+            DEFAULT_WRITE_APPLY_WINDOW
+        })
+}
+
+fn apply_ack_timeout_from_env() -> Duration {
+    std::env::var("PIERWAVE_APPLY_ACK_TIMEOUT_MS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|ms| Duration::from_millis(ms.min(120_000)))
+        .unwrap_or(if cfg!(test) {
+            Duration::ZERO
+        } else {
+            DEFAULT_APPLY_ACK_TIMEOUT
+        })
+}
+
+/// Agent 对某台服务器某个配置版本的 `ApplyResult` 事件，供写路径等待确认。
+#[derive(Debug, Clone)]
+pub struct ApplyEvent {
+    pub server_id: String,
+    pub version: i64,
+    /// `ok` / `partial` / `failed`（与 `ApplyStatus::as_str` 一致）。
+    pub status: String,
+    pub error: Option<String>,
+}
 
 /// Agent 发布产物的默认回源地址。
 ///
@@ -1202,6 +1249,12 @@ pub struct AppState {
     pub hub: AgentHub,
     /// 断流去抖状态；由 `crate::enforcement::spawn_worker` 消费。
     pub enforcement: Enforcer,
+    /// 写路径「保存即下发」的合并队列。
+    pub write_apply: WriteApplyQueue,
+    /// 等待 Agent `ApplyResult` 确认（每台服务器一条 128 容量的广播）。
+    pub apply_events: broadcast::Sender<ApplyEvent>,
+    /// 写路径等待 ApplyResult 的上限；0 = 不等待（只报 pending）。
+    pub apply_ack_timeout: Duration,
     /// 登录失败限流；阈值每次登录时从设置表刷新。
     pub login_throttle: Arc<LoginThrottle>,
     /// 认证失败的 IP 维度限流（Bearer / Agent Hello）；进程内计数。
@@ -1277,6 +1330,9 @@ impl AppState {
             web_dir: Arc::new(web_dir.into()),
             hub: AgentHub::default(),
             enforcement: Enforcer::from_env(),
+            write_apply: WriteApplyQueue::new(write_apply_window_from_env()),
+            apply_events: broadcast::channel(128).0,
+            apply_ack_timeout: apply_ack_timeout_from_env(),
             login_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),
@@ -1314,6 +1370,20 @@ impl AppState {
     #[cfg(test)]
     pub fn with_enforcement(mut self, enabled: bool, window: Duration) -> Self {
         self.enforcement = Enforcer::new(enabled, window);
+        self
+    }
+
+    /// 测试：显式设置写路径「保存即下发」的合并窗口（0 = 立即 apply）。
+    #[cfg(test)]
+    pub fn with_write_apply_window(mut self, window: Duration) -> Self {
+        self.write_apply = WriteApplyQueue::new(window);
+        self
+    }
+
+    /// 测试：显式设置等待 Agent ApplyResult 的上限（0 = 不等待）。
+    #[cfg(test)]
+    pub fn with_apply_ack_timeout(mut self, timeout: Duration) -> Self {
+        self.apply_ack_timeout = timeout;
         self
     }
 

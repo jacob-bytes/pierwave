@@ -67,13 +67,26 @@ fn local_agent_command(subcommand: &str) -> String {
     format!("{AGENT_LOCAL_COMMAND_PREFIX}{subcommand})")
 }
 
+/// 回环 `http://` 安装地址的提示：安装命令只在本机（或其端口转发）有效，
+/// 其它主机上的 Agent 根本连不到这个地址。提示同时写入响应和服务器
+/// `commands.install_warning`，前端在 token / 安装命令旁展示。
+const LOOPBACK_INSTALL_WARNING: &str = "当前安装地址是回环地址（仅本机可达），其它机器上的 Agent 无法连接。\
+     请把「Agent 纳管地址」配置为服务器可访问的地址。 / \
+     The install address is a loopback address (reachable from this machine only); \
+     Agents on other machines cannot connect. Configure the Agent base URL to an address they can reach.";
+
+fn install_warning(base: &str) -> Option<&'static str> {
+    public_url::is_plaintext_loopback(base).then_some(LOOPBACK_INSTALL_WARNING)
+}
+
 /// 不依赖 token 的常驻命令；`install` 只有创建 / 重置响应里才有值。
 ///
 /// upgrade / uninstall 的参数名与 Agent 生成脚本的子命令一致，
 /// stop / restart 操作的是 Agent 自己的 systemd 单元。
-fn commands_view(install: Option<&str>) -> Value {
+fn commands_view(install: Option<&str>, base: &str) -> Value {
     json!({
         "install": install,
+        "install_warning": install_warning(base),
         "upgrade": local_agent_command("upgrade"),
         "uninstall": local_agent_command("uninstall"),
         "stop": "systemctl stop pierwave-agent",
@@ -82,10 +95,10 @@ fn commands_view(install: Option<&str>) -> Value {
 }
 
 /// 管理端服务器 JSON：`Server` 的所有字段 + `commands`。
-fn server_view(server: &Server, _base: &str, install: Option<&str>) -> AppResult<Value> {
+fn server_view(server: &Server, base: &str, install: Option<&str>) -> AppResult<Value> {
     let mut value = serde_json::to_value(server)
         .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
-    value["commands"] = commands_view(install);
+    value["commands"] = commands_view(install, base);
     // 前端据此提示「网卡尚未验证」：nic_name 已保存，但 Agent 还没上报过
     // 网卡列表，无法确认它存在（也无法据此下发配置）。
     value["nic_unverified"] = json!(crate::nic::is_unverified(server.interfaces_reported_at));
@@ -466,6 +479,7 @@ pub async fn create(
         "server": server,
         "token": token,
         "install_command": command,
+        "install_warning": install_warning(&base),
     })))
 }
 
@@ -1007,6 +1021,7 @@ pub async fn rotate_token(
     Ok(Json(json!({
         "token": token,
         "install_command": install_command(&base, &token),
+        "install_warning": install_warning(&base),
     })))
 }
 
@@ -3548,6 +3563,8 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
             created["server"]["commands"]["upgrade"],
             local_agent_command("upgrade")
         );
+        assert!(created["install_warning"].is_null(), "{created}");
+        assert!(created["server"]["commands"]["install_warning"].is_null());
 
         // 回环 HTTP：本地开发允许明文，但必须限制在 http 协议。
         let (status, created) = send_at(
@@ -3571,6 +3588,34 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
             created["server"]["commands"]["uninstall"],
             local_agent_command("uninstall")
         );
+        let warning = created["install_warning"].as_str().unwrap();
+        assert!(
+            warning.contains("仅本机可达")
+                && warning.contains("loopback")
+                && warning.contains("only"),
+            "回环安装命令必须提示仅本机可达：{warning}"
+        );
+        assert_eq!(created["server"]["commands"]["install_warning"], warning);
+
+        // 重置令牌：非 HTTPS 下 token 仍然可查看；回环提示同样返回。
+        let id = created["server"]["id"].as_str().unwrap();
+        let (status, rotated) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/token"),
+            Value::Null,
+            "127.0.0.1:8787",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rotated}");
+        assert!(rotated["token"].as_str().is_some_and(|t| !t.is_empty()));
+        assert!(rotated["install_command"]
+            .as_str()
+            .unwrap()
+            .contains(rotated["token"].as_str().unwrap()));
+        assert_eq!(rotated["install_warning"], warning);
 
         // 管理员配置 HTTPS 的 agent_base_url 后，公网明文 Host 也被覆盖。
         let (status, saved) = send(

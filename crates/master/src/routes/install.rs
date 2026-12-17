@@ -1,7 +1,8 @@
 //! Agent 一键安装：脚本 + 二进制分发。
 //!
 //! 面板给出的安装命令是
-//! `curl --proto '=https' --tlsv1.2 -fsSL .../api/agent/install.sh?token=... | sudo bash`，
+//! `(umask 077; TMP=$(mktemp) || exit 1; curl --proto '=https' --tlsv1.2 -fsSL
+//! .../api/agent/install.sh?token=... -o "$TMP" && sudo bash "$TMP")`，
 //! 这个模块负责让它真的能跑：校验 token、按架构给下载地址、生成配置与 systemd 单元。
 //!
 //! 生成的脚本只从 [`install_binary`]（`/api/agent/install/{target}`）下载：
@@ -134,7 +135,7 @@ pub async fn script(
         super::public_url::PublicBaseKind::Agent,
     )
     .await?;
-    // 安装命令最终会被 `curl | sudo bash` 执行：非回环的 http:// base 意味着
+    // 安装命令最终会被 root 执行：非回环的 http:// base 意味着
     // root 会通过明文下载并执行远端内容。这里直接拒绝生成脚本，宁可让管理员
     // 去配置 HTTPS，也不产出可被 MITM 替换的安装命令。
     if super::public_url::is_plaintext_non_loopback(&base) {
@@ -204,18 +205,20 @@ fi
 case "$ACTION" in
   install|upgrade|uninstall) ;;
   -h|--help)
-    echo "用法 / Usage: curl .../api/agent/install.sh?token=... | sudo sh -s -- [install|upgrade|uninstall]"
+    echo "用法 / Usage: 先安全下载脚本到 0600 临时文件，再运行 sudo bash <已下载脚本> [install|upgrade|uninstall]"
+    echo "Download this script to a 0600 temp file first, then run: sudo bash <downloaded-script> [install|upgrade|uninstall]"
     exit 0
     ;;
   *)
-    echo "未知子命令：$ACTION（支持 install / upgrade / uninstall）" >&2
+    echo "未知子命令：${{ACTION}}（支持 install / upgrade / uninstall）" >&2
     echo "Unknown subcommand: $ACTION (supported: install, upgrade, uninstall)" >&2
     exit 1
     ;;
 esac
 
 if [ "$(id -u)" != "0" ]; then
-  echo "请用 root 运行：curl ... | sudo bash" >&2
+  echo "请用 root 运行已下载的脚本：sudo bash <已下载脚本>" >&2
+  echo "Run the downloaded script as root: sudo bash <downloaded-script>" >&2
   exit 1
 fi
 
@@ -223,7 +226,7 @@ CONFIG=/etc/pierwave-agent/config.toml
 UPGRADE_CURL_FLAGS=""
 if [ "$ACTION" = "upgrade" ] || [ "$ACTION" = "uninstall" ]; then
   if [ ! -r "$CONFIG" ]; then
-    echo "找不到 $CONFIG：请在已安装 Agent 的主机运行，或用面板的安装命令重新安装。" >&2
+    echo "找不到 ${{CONFIG}}：请在已安装 Agent 的主机运行，或用面板的安装命令重新安装。" >&2
     echo "Config not found: run this on a host with the Agent installed, or reinstall from the panel." >&2
     exit 1
   fi
@@ -260,6 +263,15 @@ if [ "$ACTION" != "uninstall" ]; then
     echo "geoip.dat / geosite.dat 已不需要：PierWave 生成的配置使用显式 CIDR。" >&2
     echo "geoip.dat / geosite.dat are not required: PierWave generates explicit CIDR rules." >&2
   fi
+  XRAY_SERVICE_STATE="unknown"
+  if command -v systemctl >/dev/null 2>&1; then
+    XRAY_SERVICE_STATE="$(systemctl is-active xray 2>/dev/null || true)"
+    [ -n "$XRAY_SERVICE_STATE" ] || XRAY_SERVICE_STATE="unknown"
+  fi
+  if [ "$XRAY_SERVICE_STATE" != "active" ]; then
+    echo "警告：xray 服务未运行（systemctl is-active xray：${{XRAY_SERVICE_STATE}}）。Agent 首次下发配置时会执行 systemctl restart xray，请先自行安装并启用名为 xray 的服务；本脚本不会创建或修改 xray 的 systemd 单元。" >&2
+    echo "Warning: the xray service is not active (systemctl is-active xray: $XRAY_SERVICE_STATE). The Agent runs 'systemctl restart xray' on the first push; install and enable a service named xray yourself. This script never creates or edits xray systemd units." >&2
+  fi
 fi
 
 case "$ACTION" in
@@ -268,25 +280,43 @@ case "$ACTION" in
     # 主控返回前已完成 Ed25519 验签与 SHA256 校验；验签/哈希失败会直接报错，
     # 不会降级成明文下载。二进制先落临时文件，校验成功后才安装到 PATH。
     TMP_BIN="$(mktemp)"
-    trap 'rm -f "$TMP_BIN"' EXIT
-
-    if ! curl {curl_flags} -fsSL --retry 3 --connect-timeout 15 \
+    TMP_ERR="$(mktemp)"
+    trap 'rm -f "$TMP_BIN" "$TMP_ERR"' EXIT
+    CURL_RC=0
+    # 不加 -f：失败时响应体（主控 JSON 错误）仍会写入 TMP_BIN，便于显示
+    # HTTP 状态与 install.dist_unavailable 等错误码，而不是只剩 curl 的退出码。
+    HTTP_CODE="$(curl {curl_flags} -sS --retry 3 --connect-timeout 15 \
       -H "Authorization: Bearer $TOKEN" \
       "$INSTALL_BASE/$TARGET" \
-      -o "$TMP_BIN"; then
-      echo "Agent 安装包下载或验签失败；主控必须提供签名资产（二进制 + SHA256SUMS-<target> + .sig），不会回退到明文下载。" >&2
-      echo "Agent download/signature verification failed; the master must serve signed assets, and there is no plaintext fallback." >&2
-      exit 1
-    fi
+      -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
+    case "$CURL_RC:$HTTP_CODE" in
+      0:2??) ;;
+      *)
+        echo "Agent 安装包下载或验签失败（HTTP ${{HTTP_CODE}}，curl 退出码 ${{CURL_RC}}）；主控必须提供签名资产（二进制 + SHA256SUMS-<target> + .sig），不会回退到明文下载。" >&2
+        echo "Agent download/signature verification failed (HTTP $HTTP_CODE, curl exit $CURL_RC); the master must serve signed assets, and there is no plaintext fallback." >&2
+        if [ -s "$TMP_ERR" ]; then
+          echo "curl error:" >&2
+          head -c 2048 "$TMP_ERR" >&2
+          echo >&2
+        fi
+        if [ -s "$TMP_BIN" ]; then
+          echo "主控响应 / Master response body:" >&2
+          head -c 4096 "$TMP_BIN" >&2
+          echo >&2
+        fi
+        exit 1
+        ;;
+    esac
 
     if [ ! -s "$TMP_BIN" ]; then
       echo "下载的 Agent 二进制为空，安装中止" >&2
+      echo "Downloaded Agent binary is empty; install aborted." >&2
       exit 1
     fi
 
     install -d -m 0755 /usr/local/bin
     install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
-    rm -f "$TMP_BIN"
+    rm -f "$TMP_BIN" "$TMP_ERR"
     trap - EXIT
 
     echo "==> 写入配置"
@@ -322,20 +352,50 @@ UNIT
 
     systemctl daemon-reload
     systemctl enable --now pierwave-agent
+    # enable --now 对已在运行的实例是 no-op：重跑 install 必须显式重启，
+    # 否则旧进程仍在跑旧二进制，新配置也不会生效。
+    echo "==> 重启 pierwave-agent（已在运行的实例也会被重启以加载新二进制与配置）"
+    echo "==> Restarting pierwave-agent (a running instance is restarted to load the new binary and config)"
+    if ! systemctl restart pierwave-agent; then
+      echo "无法重启 pierwave-agent，安装未完成；请检查 journalctl -u pierwave-agent。" >&2
+      echo "Could not restart pierwave-agent; install is incomplete. Check journalctl -u pierwave-agent." >&2
+      exit 1
+    fi
+    if ! systemctl is-active --quiet pierwave-agent; then
+      echo "pierwave-agent 重启后不是 active，安装未完成；请检查 journalctl -u pierwave-agent。" >&2
+      echo "pierwave-agent is not active after the restart; install is incomplete. Check journalctl -u pierwave-agent." >&2
+      exit 1
+    fi
     echo "==> 完成，查看状态：systemctl status pierwave-agent"
     ;;
   upgrade)
     echo "==> 升级 pierwave-agent ($TARGET)"
     TMP_BIN="$(mktemp)"
-    trap 'rm -f "$TMP_BIN"' EXIT
-    if ! curl $UPGRADE_CURL_FLAGS -fsSL --retry 3 --connect-timeout 15 \
+    TMP_ERR="$(mktemp)"
+    trap 'rm -f "$TMP_BIN" "$TMP_ERR"' EXIT
+    CURL_RC=0
+    HTTP_CODE="$(curl $UPGRADE_CURL_FLAGS -sS --retry 3 --connect-timeout 15 \
       -H "Authorization: Bearer $TOKEN" \
       "$INSTALL_BASE/$TARGET" \
-      -o "$TMP_BIN"; then
-      echo "Agent 升级包下载或验签失败；未替换现有二进制。" >&2
-      echo "Agent upgrade download/signature verification failed; the existing binary was not replaced." >&2
-      exit 1
-    fi
+      -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
+    case "$CURL_RC:$HTTP_CODE" in
+      0:2??) ;;
+      *)
+        echo "Agent 升级包下载或验签失败（HTTP ${{HTTP_CODE}}，curl 退出码 ${{CURL_RC}}）；未替换现有二进制。" >&2
+        echo "Agent upgrade download/signature verification failed (HTTP $HTTP_CODE, curl exit $CURL_RC); the existing binary was not replaced." >&2
+        if [ -s "$TMP_ERR" ]; then
+          echo "curl error:" >&2
+          head -c 2048 "$TMP_ERR" >&2
+          echo >&2
+        fi
+        if [ -s "$TMP_BIN" ]; then
+          echo "主控响应 / Master response body:" >&2
+          head -c 4096 "$TMP_BIN" >&2
+          echo >&2
+        fi
+        exit 1
+        ;;
+    esac
     if [ ! -s "$TMP_BIN" ]; then
       echo "下载的 Agent 二进制为空，升级中止。" >&2
       echo "Downloaded Agent binary is empty; upgrade aborted." >&2
@@ -343,9 +403,18 @@ UNIT
     fi
     install -d -m 0755 /usr/local/bin
     install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
-    rm -f "$TMP_BIN"
+    rm -f "$TMP_BIN" "$TMP_ERR"
     trap - EXIT
-    systemctl restart pierwave-agent
+    if ! systemctl restart pierwave-agent; then
+      echo "无法重启 pierwave-agent，升级未完成；请检查 journalctl -u pierwave-agent。" >&2
+      echo "Could not restart pierwave-agent; upgrade is incomplete. Check journalctl -u pierwave-agent." >&2
+      exit 1
+    fi
+    if ! systemctl is-active --quiet pierwave-agent; then
+      echo "pierwave-agent 升级后不是 active，升级未完成；请检查 journalctl -u pierwave-agent。" >&2
+      echo "pierwave-agent is not active after the upgrade; upgrade is incomplete. Check journalctl -u pierwave-agent." >&2
+      exit 1
+    fi
     echo "==> 升级完成，查看状态：systemctl status pierwave-agent"
     ;;
   uninstall)
@@ -1002,8 +1071,12 @@ mod tests {
         assert!(body.contains(&token));
         assert!(body.contains("MASTER_URL='http://127.0.0.1:8787'"));
         assert!(
-            body.contains("curl --proto '=http' -fsSL"),
+            body.contains("curl --proto '=http' -sS"),
             "回环开发允许明文，但必须限定协议：\n{body}"
+        );
+        assert!(
+            !body.contains("-fsSL"),
+            "不能加 -f：否则主控返回的错误体会被吞掉：\n{body}"
         );
         assert!(
             body.contains("$INSTALL_BASE/$TARGET"),
@@ -1018,6 +1091,10 @@ mod tests {
             "安装包下载必须带 token：\n{body}"
         );
         assert!(body.contains("systemctl enable --now pierwave-agent"));
+        assert!(
+            body.contains("systemctl is-active --quiet pierwave-agent"),
+            "安装后必须确认服务运行：\n{body}"
+        );
         assert!(
             body.contains("验签") && body.contains("SHA256"),
             "脚本应说明主控已验签 + 校验哈希：\n{body}"
@@ -1085,7 +1162,7 @@ mod tests {
         let body = String::from_utf8_lossy(&bytes);
         assert!(body.contains("MASTER_URL='https://panel.example.com'"));
         assert!(
-            body.contains("curl --proto '=https' --tlsv1.2 -fsSL"),
+            body.contains("curl --proto '=https' --tlsv1.2 -sS"),
             "HTTPS 安装必须强制 TLS 1.2 且禁止协议降级：\n{body}"
         );
         assert!(
@@ -1238,6 +1315,368 @@ mod tests {
             "generated install script is not valid sh: {}",
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+
+    /// 未加花括号的 `$VAR` 紧跟全角标点会被 bash 3.2 当成变量名的一部分
+    /// （`V（: unbound variable`）。生成脚本里每个这样的位置都必须写 `${VAR}`。
+    #[test]
+    fn render_script_braces_variables_before_fullwidth_punctuation() {
+        let script = render_script("https://panel.example.com", "tok");
+        let mut offenders = Vec::new();
+        for (number, line) in script.lines().enumerate() {
+            let chars: Vec<char> = line.chars().collect();
+            let mut index = 0;
+            while index < chars.len() {
+                if chars[index] == '$' && chars.get(index + 1) != Some(&'{') {
+                    let start = index + 1;
+                    if chars
+                        .get(start)
+                        .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+                    {
+                        let mut end = start + 1;
+                        while chars
+                            .get(end)
+                            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        {
+                            end += 1;
+                        }
+                        if chars.get(end).is_some_and(|c| !c.is_ascii()) {
+                            offenders.push(format!("{}: {}", number + 1, line));
+                        }
+                        index = end;
+                        continue;
+                    }
+                }
+                index += 1;
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "变量后紧跟全角标点必须写成 ${{VAR}}：\n{}",
+            offenders.join("\n")
+        );
+    }
+
+    #[test]
+    fn render_script_checks_xray_service_restarts_and_surfaces_error_bodies() {
+        let script = render_script("https://panel.example.com", "tok");
+        assert!(
+            script.contains("systemctl is-active xray"),
+            "生成脚本必须检查 xray 服务是否运行：\n{script}"
+        );
+        assert!(
+            script.contains("xray 服务未运行") && script.contains("the xray service is not active"),
+            "xray 服务缺失时必须中英双语明确提示：\n{script}"
+        );
+        assert!(
+            script.contains("never creates or edits xray systemd units")
+                && !script.contains("/etc/systemd/system/xray.service"),
+            "只能提示，不能自动创建或修改 xray 的 systemd 单元：\n{script}"
+        );
+        let install_start = script.find("\n  install)\n").unwrap();
+        let upgrade_start = script.find("\n  upgrade)\n").unwrap();
+        let install = &script[install_start..upgrade_start];
+        let uninstall_start = script.find("\n  uninstall)\n").unwrap();
+        let upgrade = &script[upgrade_start..uninstall_start];
+        assert!(
+            install.contains("systemctl restart pierwave-agent"),
+            "重跑 install 必须重启已在运行的 Agent：\n{install}"
+        );
+        assert!(
+            install.contains("systemctl is-active --quiet pierwave-agent"),
+            "重启后必须检查服务是否 active：\n{install}"
+        );
+        assert!(
+            upgrade.contains("systemctl restart pierwave-agent")
+                && upgrade.contains("systemctl is-active --quiet pierwave-agent"),
+            "升级也必须重启并检查服务：\n{upgrade}"
+        );
+        assert!(
+            script.contains("-w '%{http_code}'")
+                && script.contains("主控响应 / Master response body:")
+                && script.contains("head -c 4096 \"$TMP_BIN\""),
+            "下载失败必须显示 HTTP 状态与主控返回的错误体，不能再用 -f 吞掉：\n{script}"
+        );
+        assert!(
+            !script.contains("-fsSL") && !script.contains("| sudo"),
+            "不能用 -f 吞错误体，也不能继续建议 curl | sudo：\n{script}"
+        );
+    }
+
+    fn shell_executable(path: &std::path::Path, content: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, content).unwrap();
+        let mut permissions = std::fs::metadata(path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(path, permissions).unwrap();
+    }
+
+    /// 生成出来的 Agent 脚本在沙箱路径下真跑：stub curl / systemctl / id。
+    struct AgentScriptSandbox {
+        dir: std::path::PathBuf,
+        root: std::path::PathBuf,
+        stub_bin: std::path::PathBuf,
+        script: std::path::PathBuf,
+        log: std::path::PathBuf,
+    }
+
+    impl AgentScriptSandbox {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "pierwave-agent-script-{tag}-{}",
+                uuid::Uuid::new_v4()
+            ));
+            let root = dir.join("root");
+            let stub_bin = dir.join("bin");
+            let tmp = dir.join("tmp");
+            for path in [
+                root.join("usr/local/bin"),
+                root.join("etc/pierwave-agent"),
+                root.join("etc/systemd/system"),
+                stub_bin.clone(),
+                tmp,
+            ] {
+                std::fs::create_dir_all(path).unwrap();
+            }
+            let log = dir.join("systemctl.log");
+            std::fs::write(&log, "").unwrap();
+            let sandbox = Self {
+                dir: dir.clone(),
+                root: root.clone(),
+                stub_bin: stub_bin.clone(),
+                script: dir.join("agent-install.sh"),
+                log: log.clone(),
+            };
+            shell_executable(&stub_bin.join("id"), "#!/bin/sh\nprintf '0\\n'\n");
+            shell_executable(
+                &stub_bin.join("xray"),
+                "#!/bin/sh\nif [ \"${1:-}\" = \"version\" ]; then echo \"Xray test\"; fi\nexit 0\n",
+            );
+            let systemctl = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$SYSTEMCTL_LOG"
+case "$1" in
+  is-active)
+    if [ "${2:-}" = "xray" ]; then
+      printf '%s\n' "${STUB_XRAY_STATE:-active}"
+      [ "${STUB_XRAY_STATE:-active}" = "active" ] || exit 3
+    else
+      printf '%s\n' "${STUB_AGENT_STATE:-active}"
+      [ "${STUB_AGENT_STATE:-active}" = "active" ] || exit 3
+    fi
+    ;;
+esac
+exit 0
+"#;
+            shell_executable(&stub_bin.join("systemctl"), systemctl);
+            let curl = r#"#!/bin/sh
+out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "${STUB_CURL_BODY:-}" ]; then
+  printf '%s' "$STUB_CURL_BODY" > "$out"
+else
+  printf 'fake-agent-binary\n' > "$out"
+fi
+printf '%s' "${STUB_CURL_STATUS:-200}"
+exit "${STUB_CURL_RC:-0}"
+"#;
+            shell_executable(&stub_bin.join("curl"), curl);
+
+            // 把脚本写死的系统路径改到沙箱；其余逻辑原样执行。
+            let script = render_script("https://panel.example.com", "tok")
+                .replace(
+                    "/usr/local/bin",
+                    &root.join("usr/local/bin").to_string_lossy(),
+                )
+                .replace(
+                    "/etc/pierwave-agent",
+                    &root.join("etc/pierwave-agent").to_string_lossy(),
+                )
+                .replace(
+                    "/etc/systemd/system",
+                    &root.join("etc/systemd/system").to_string_lossy(),
+                );
+            shell_executable(&sandbox.script, &script);
+            sandbox
+        }
+
+        fn run(&self, action: &str, envs: &[(&str, &str)]) -> std::process::Output {
+            let mut command = std::process::Command::new("sh");
+            command.arg(&self.script).arg(action);
+            command.env(
+                "PATH",
+                format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", self.stub_bin.display()),
+            );
+            command.env("TMPDIR", self.dir.join("tmp"));
+            command.env("SYSTEMCTL_LOG", &self.log);
+            for (key, value) in envs {
+                command.env(key, value);
+            }
+            command.output().unwrap()
+        }
+
+        fn systemctl_log(&self) -> String {
+            std::fs::read_to_string(&self.log).unwrap_or_default()
+        }
+    }
+
+    impl Drop for AgentScriptSandbox {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// 已在运行的 Agent 上重跑 install 必须显式重启并检查 is-active；
+    /// 安装器本身不得创建或修改 xray 单元。
+    #[test]
+    fn generated_script_install_restarts_running_agent_and_warns_about_xray_service() {
+        let sandbox = AgentScriptSandbox::new("restart");
+        let output = sandbox.run("install", &[]);
+        assert!(
+            output.status.success(),
+            "安装脚本失败：\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let log = sandbox.systemctl_log();
+        assert!(log.contains("enable --now pierwave-agent"), "{log}");
+        assert!(log.contains("restart pierwave-agent"), "{log}");
+        assert!(log.contains("is-active --quiet pierwave-agent"), "{log}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("已在运行的实例也会被重启"), "{stdout}");
+        let binary =
+            std::fs::read_to_string(sandbox.root.join("usr/local/bin/pierwave-agent")).unwrap();
+        assert!(binary.contains("fake-agent-binary"), "{binary}");
+        assert!(
+            !sandbox
+                .root
+                .join("etc/systemd/system/xray.service")
+                .exists(),
+            "脚本不能创建 xray.service"
+        );
+
+        // xray 二进制存在但服务未运行：必须明确中英双语告警，仍然继续安装 Agent。
+        let warning = AgentScriptSandbox::new("xray-inactive");
+        let output = warning.run("install", &[("STUB_XRAY_STATE", "inactive")]);
+        assert!(
+            output.status.success(),
+            "xray 服务缺失不应阻断 Agent 安装：{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("xray 服务未运行"), "{stderr}");
+        assert!(
+            stderr.contains("the xray service is not active"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("systemctl is-active xray"), "{stderr}");
+        assert!(warning.systemctl_log().contains("is-active xray"));
+        assert!(!warning
+            .root
+            .join("etc/systemd/system/xray.service")
+            .exists());
+    }
+
+    /// 重启后 is-active 检查失败必须让安装以非 0 退出，不能假装完成。
+    #[test]
+    fn generated_script_install_fails_when_agent_is_not_active_after_restart() {
+        let sandbox = AgentScriptSandbox::new("not-active");
+        let output = sandbox.run("install", &[("STUB_AGENT_STATE", "failed")]);
+        assert!(!output.status.success(), "is-active 失败时安装必须失败");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("pierwave-agent is not active after the restart"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("重启后不是 active"), "{stderr}");
+    }
+
+    /// 502 / 400 的主控错误体必须原样显示出来（加 -f 时它会被 curl 吞掉）。
+    #[test]
+    fn generated_script_download_failure_prints_http_status_and_master_body() {
+        for (status, body) in [
+            (
+                "502",
+                r#"{"code":"install.dist_unavailable","error":"agent distribution is not configured"}"#,
+            ),
+            (
+                "400",
+                r#"{"code":"install.https_required","error":"install script must be served over HTTPS"}"#,
+            ),
+        ] {
+            let sandbox = AgentScriptSandbox::new(&format!("http-{status}"));
+            let output = sandbox.run(
+                "install",
+                &[("STUB_CURL_STATUS", status), ("STUB_CURL_BODY", body)],
+            );
+            assert!(!output.status.success(), "HTTP {status} 时安装必须失败");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(&format!("HTTP {status}")), "{stderr}");
+            assert!(stderr.contains(body), "必须显示主控返回的错误体：{stderr}");
+            assert!(
+                stderr.contains("主控响应 / Master response body:"),
+                "{stderr}"
+            );
+            assert!(
+                !sandbox.root.join("usr/local/bin/pierwave-agent").exists(),
+                "下载失败不能安装任何二进制"
+            );
+        }
+    }
+
+    /// upgrade 同样要显示错误体，并且不能替换现有二进制。
+    #[test]
+    fn generated_script_upgrade_failure_prints_master_body_and_keeps_binary() {
+        let sandbox = AgentScriptSandbox::new("upgrade-http");
+        let binary = sandbox.root.join("usr/local/bin/pierwave-agent");
+        std::fs::write(&binary, "old-agent-binary\n").unwrap();
+        std::fs::write(
+            sandbox.root.join("etc/pierwave-agent/config.toml"),
+            "mode = \"remote\"\nmaster_url = \"https://panel.example.com\"\ntoken = \"tok\"\n",
+        )
+        .unwrap();
+        let body = r#"{"code":"install.signature_missing","error":"signed manifest is missing"}"#;
+        let output = sandbox.run(
+            "upgrade",
+            &[("STUB_CURL_STATUS", "502"), ("STUB_CURL_BODY", body)],
+        );
+        assert!(!output.status.success(), "HTTP 502 时升级必须失败");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("HTTP 502"), "{stderr}");
+        assert!(stderr.contains("install.signature_missing"), "{stderr}");
+        assert_eq!(
+            std::fs::read_to_string(&binary).unwrap(),
+            "old-agent-binary\n",
+            "升级下载失败不能替换现有二进制"
+        );
+    }
+
+    #[test]
+    fn generated_script_upgrade_restarts_and_checks_the_service() {
+        let sandbox = AgentScriptSandbox::new("upgrade-restart");
+        let binary = sandbox.root.join("usr/local/bin/pierwave-agent");
+        std::fs::write(&binary, "old-agent-binary\n").unwrap();
+        std::fs::write(
+            sandbox.root.join("etc/pierwave-agent/config.toml"),
+            "mode = \"remote\"\nmaster_url = \"https://panel.example.com\"\ntoken = \"tok\"\n",
+        )
+        .unwrap();
+        let output = sandbox.run("upgrade", &[]);
+        assert!(
+            output.status.success(),
+            "升级失败：\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let log = sandbox.systemctl_log();
+        assert!(log.contains("restart pierwave-agent"), "{log}");
+        assert!(log.contains("is-active --quiet pierwave-agent"), "{log}");
+        let replaced = std::fs::read_to_string(&binary).unwrap();
+        assert!(replaced.contains("fake-agent-binary"), "{replaced}");
     }
 
     #[tokio::test]

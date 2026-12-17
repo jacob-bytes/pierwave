@@ -3800,6 +3800,20 @@ pub mod servers {
         )
     }
 
+    /// 每台服务器的最近一次 `ApplyResult` 状态：`(server_id, apply_status)`。
+    ///
+    /// 订阅渲染用它把「应用失败 / 部分成功」的服务器上的节点过滤掉，避免用户
+    /// 拿到订阅里存在、服务器却没监听的假节点。只取两列，不读整行服务器。
+    pub async fn list_apply_states(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<Vec<(String, Option<String>)>> {
+        Ok(
+            sqlx::query_as::<_, (String, Option<String>)>("SELECT id, apply_status FROM servers")
+                .fetch_all(pool)
+                .await?,
+        )
+    }
+
     /// 当前 `status = 'online'` 的服务器。
     ///
     /// 异常检测只对在线机器跑：离线采样可能停在掉线前的最后一帧，拿它判断
@@ -6169,6 +6183,30 @@ pub mod nodes {
         )
         .bind(server_id)
         .bind(port)
+        .fetch_optional(pool)
+        .await?)
+    }
+
+    /// 同一服务器上占用该端口的**其它**节点（含停用节点）。
+    ///
+    /// `exclude_node_id` 用于 PATCH：节点自身的端口不算冲突。节点唯一性以
+    /// 入站监听端口 `nodes.port` 为准，与协议 / 传输 / 安全层无关——同一台
+    /// 机器的同一个端口只能被一个入站监听。
+    pub async fn find_by_port_excluding(
+        pool: &SqlitePool,
+        server_id: &str,
+        port: i64,
+        exclude_node_id: Option<&str>,
+    ) -> anyhow::Result<Option<Node>> {
+        Ok(sqlx::query_as::<_, Node>(
+            "SELECT * FROM nodes
+             WHERE server_id = ? AND port = ? AND id <> COALESCE(?, '')
+             ORDER BY created_at ASC, rowid ASC
+             LIMIT 1",
+        )
+        .bind(server_id)
+        .bind(port)
+        .bind(exclude_node_id)
         .fetch_optional(pool)
         .await?)
     }

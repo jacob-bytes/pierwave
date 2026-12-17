@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { CheckIcon, CopyIcon, TerminalIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  TerminalIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,6 +76,19 @@ export function ServerCommandsDialog({
             {t("servers.commands.desc", { name: server.name })}
           </DialogDescription>
         </DialogHeader>
+
+        {commands?.install_warning ? (
+          <div
+            data-slot="commands-loopback-warning"
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning"
+          >
+            <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
+            <p className="break-words text-muted-foreground">
+              {commands.install_warning}
+            </p>
+          </div>
+        ) : null}
 
         {rows.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">

@@ -2530,6 +2530,19 @@ export default function ServersPage() {
                 </div>
               )}
 
+              {created.install_warning ? (
+                <div
+                  data-slot="token-loopback-warning"
+                  role="status"
+                  className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning"
+                >
+                  <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
+                  <p className="break-words text-muted-foreground">
+                    {created.install_warning}
+                  </p>
+                </div>
+              ) : null}
+
               <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
                 <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
                 <p>

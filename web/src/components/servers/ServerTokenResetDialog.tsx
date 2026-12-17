@@ -40,7 +40,7 @@ export function ServerTokenResetDialog({
   const { t } = useI18n();
   const resetToken = useResetServerToken();
   const [result, setResult] = useState<ResetServerTokenResponse | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"token" | "command" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const installRunnable = result
     ? isRunnableInstallCommand(result.install_command)
@@ -61,14 +61,19 @@ export function ServerTokenResetDialog({
     }
   }
 
-  async function handleCopy() {
+  async function handleCopy(kind: "token" | "command") {
     if (!result) return;
-    if (!(await copyText(result.install_command))) {
+    const value = kind === "token" ? result.token : result.install_command;
+    if (!(await copyText(value))) {
       toast.error(t("servers.tokenReset.copyFailed"));
       return;
     }
-    setCopied(true);
-    toast.success(t("servers.tokenReset.copied"));
+    setCopied(kind);
+    toast.success(
+      kind === "token"
+        ? t("servers.tokenDialog.copiedLabel", { label: t("servers.tokenReset.tokenLabel") })
+        : t("servers.tokenReset.copied"),
+    );
   }
 
   return (
@@ -79,7 +84,7 @@ export function ServerTokenResetDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="space-y-4 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRoundIcon className="icon-md text-primary" />
@@ -94,17 +99,40 @@ export function ServerTokenResetDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {result && installRunnable ? (
-          <div className="space-y-2">
+        {result ? (
+          <div className="space-y-2" data-slot="token-reset-token">
             <div className="flex items-center justify-between gap-3">
-              <Label>{t("servers.tokenReset.installCommand")}</Label>
-              <Button variant="ghost" size="xs" onClick={() => void handleCopy()}>
-                {copied ? (
+              <Label>{t("servers.tokenReset.tokenLabel")}</Label>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => void handleCopy("token")}
+              >
+                {copied === "token" ? (
                   <CheckIcon className="text-primary" />
                 ) : (
                   <CopyIcon />
                 )}
-                {copied ? t("common.copied") : t("common.copy")}
+                {copied === "token" ? t("common.copied") : t("common.copy")}
+              </Button>
+            </div>
+            <code className="block rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs break-all">
+              {result.token}
+            </code>
+          </div>
+        ) : null}
+
+        {result && installRunnable ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <Label>{t("servers.tokenReset.installCommand")}</Label>
+              <Button variant="ghost" size="xs" onClick={() => void handleCopy("command")}>
+                {copied === "command" ? (
+                  <CheckIcon className="text-primary" />
+                ) : (
+                  <CopyIcon />
+                )}
+                {copied === "command" ? t("common.copied") : t("common.copy")}
               </Button>
             </div>
             <pre className="max-h-40 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-normal break-words whitespace-pre-wrap">
@@ -135,6 +163,19 @@ export function ServerTokenResetDialog({
             </p>
           </div>
         )}
+
+        {result?.install_warning ? (
+          <div
+            data-slot="token-reset-loopback-warning"
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning"
+          >
+            <TriangleAlertIcon className="mt-0.5 icon-sm shrink-0" />
+            <p className="break-words text-muted-foreground">
+              {result.install_warning}
+            </p>
+          </div>
+        ) : null}
 
         {error ? (
           <p role="alert" aria-live="polite" className="text-xs text-destructive">
