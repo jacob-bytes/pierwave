@@ -18,6 +18,7 @@ import {
 } from "@/components/common";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert";
@@ -71,6 +72,7 @@ import {
   DEFAULT_API_TOKEN_SCOPE,
   type ApiTokenScope,
   API_TOKEN_NAME_MAX,
+  activeUnownedTokens,
   describeExpiry,
   revealedToken,
   scopeHintKey,
@@ -84,6 +86,7 @@ import {
   useApiTokens,
   useCreateApiToken,
   useRevokeApiToken,
+  useRevokeUnownedApiTokens,
 } from "@/lib/queries";
 import {
   dateInputAfterDays,
@@ -130,7 +133,14 @@ function StatusBadge({ token }: { token: ApiTokenRow }) {
 function NameCell({ token }: { token: ApiTokenRow }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-sm font-medium">{token.name}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <p className="truncate text-sm font-medium">{token.name}</p>
+        {token.owner_user_id === null ? (
+          <Badge variant="outline" className="font-normal">
+            {t("settings.apiTokens.legacyBadge")}
+          </Badge>
+        ) : null}
+      </div>
       <p className="truncate font-mono text-xs text-muted-foreground">
         {token.id}
       </p>
@@ -152,9 +162,14 @@ export function ApiTokensCard() {
   const tokens = useApiTokens();
   const createToken = useCreateApiToken();
   const revokeToken = useRevokeApiToken();
+  const revokeUnowned = useRevokeUnownedApiTokens();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ApiTokenRow | null>(null);
+  const [revokeUnownedOpen, setRevokeUnownedOpen] = useState(false);
+  const [revokeUnownedError, setRevokeUnownedError] = useState<string | null>(
+    null,
+  );
   const [reveal, dispatchReveal] = useReducer(tokenRevealReducer, {
     phase: "idle",
   });
@@ -167,6 +182,7 @@ export function ApiTokensCard() {
 
   const plaintext = revealedToken(reveal);
   const items = tokens.data ?? [];
+  const legacyActive = activeUnownedTokens(items);
   const showError = tokens.isError && !tokens.data;
   const errorMessage = errorText(tokens.error, t("settings.apiTokens.loadError"));
 
@@ -272,6 +288,32 @@ export function ApiTokensCard() {
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={tokens.isPending}>
+          {legacyActive.length > 0 ? (
+            <div className="border-b border-border p-3">
+              <Alert>
+                <TriangleAlertIcon />
+                <AlertTitle>{t("settings.apiTokens.legacyTitle")}</AlertTitle>
+                <AlertDescription>
+                  {t("settings.apiTokens.legacyDesc", {
+                    count: legacyActive.length,
+                  })}
+                </AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      setRevokeUnownedError(null);
+                      setRevokeUnownedOpen(true);
+                    }}
+                  >
+                    <Trash2Icon className="size-3.5" />
+                    {t("settings.apiTokens.revokeUnowned")}
+                  </Button>
+                </AlertAction>
+              </Alert>
+            </div>
+          ) : null}
           {tokens.isPending ? (
             <SkeletonTable rows={3} columns={COLUMN_COUNT} />
           ) : null}
@@ -566,6 +608,72 @@ export function ApiTokensCard() {
               }}
             >
               {t("settings.apiTokens.revoke")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={revokeUnownedOpen}
+        onOpenChange={(open) => {
+          if (!open && revokeUnowned.isPending) return;
+          if (!open) setRevokeUnownedOpen(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Trash2Icon className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {t("settings.apiTokens.revokeUnownedTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings.apiTokens.revokeUnownedDesc", {
+                count: legacyActive.length,
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {revokeUnownedError ? (
+            <Alert variant="destructive">
+              <TriangleAlertIcon />
+              <AlertTitle>{t("settings.apiTokens.revokeUnownedError")}</AlertTitle>
+              <AlertDescription>{revokeUnownedError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokeUnowned.isPending}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokeUnowned.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                setRevokeUnownedError(null);
+                revokeUnowned.mutate(undefined, {
+                  onSuccess: (result) => {
+                    toast.success(
+                      t("settings.apiTokens.revokeUnownedSuccess", {
+                        count: result.changed,
+                      }),
+                    );
+                    setRevokeUnownedOpen(false);
+                  },
+                  onError: (error) => {
+                    setRevokeUnownedError(
+                      errorText(
+                        error,
+                        t("settings.apiTokens.revokeUnownedError"),
+                      ),
+                    );
+                  },
+                });
+              }}
+            >
+              {t("settings.apiTokens.revokeUnowned")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

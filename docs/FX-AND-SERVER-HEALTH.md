@@ -258,6 +258,16 @@ derived from buckets), so the new UI uses breakdown-free copy for those hints.
   的旧采样不参与对应平均，因此可能是 `null` 而不是 0。
 - 每台服务器带**当前状态** `status`（`online` / `offline`，直接读 `servers.status`）
   与等价的布尔字段 `online`，前端不必从历史桶推断。
+- 每台服务器还带 `current`：最近一条**原始 1 分钟采样**（不是最后一个小时桶
+  的平均值），字段 `{ load1, mem_used, mem_total, disk_used, disk_total,
+  latency_ms, sampled_at, online }`；最近 24h 没有采样时 `current = null`。
+  `sampled_at` 是该采样真实时间戳，`online` 是采样时刻状态。前端只把
+  `sampled_at` 在 5 分钟内且在线采样当“当前值”；过期 / 离线采样不再回落到最后
+  一个桶的均值，采样徽章显示真实采样时间并标注「采样已过期」。旧主控没有
+  `sampled_at` 时保留旧的回落逻辑（兼容）。
+- `servers[]` 顺序固定为 `created_at DESC, id ASC`：`/api/v1/servers` 列表查询
+  也使用同一第二排序键，前端按该顺序切页，不会因为同秒 `created_at` 的顺序
+  漂移而重复 / 漏行。
 - `online_ratio`（每台服务器）是请求窗口内 `SUM(online) / COUNT(*)`，按采样数
   加权；窗口内没有采样时为 `null`。
 - **`summary` 按筛选后的集合重算**：`online_ratio_24h` 按筛选集合的样本加权，
@@ -279,7 +289,18 @@ per-server and 24 h uptime, worst single-sample disk in 24 h, and abnormal =
 `online_ratio` and `samples`, so the frontend can recompute a genuinely
 sample-weighted uptime over the selected buckets; `online` remains only the
 majority verdict for older clients. Each server carries its real current
-`status` (and an equivalent `online` boolean). `server_ids` follows the exact
+`status` (and an equivalent `online` boolean) plus a `current` object holding the
+latest raw one-minute sample (not the last hourly bucket average):
+`{ load1, mem_used, mem_total, disk_used, disk_total, latency_ms, sampled_at,
+online }`, or `null` when there is no sample in the last 24 h. `sampled_at` is the
+real sample timestamp and `online` is the state at sampling time. The frontend
+only treats a sample as current when it is online and `sampled_at` is within five
+minutes; stale or offline samples no longer fall back to the last bucket's
+average, and the badge shows the real sample time plus a "sample is stale" marker.
+Old masters without `sampled_at` keep the legacy fallback. `servers[]` order is
+fixed to `created_at DESC, id ASC` (the `/api/v1/servers` list uses the same
+tiebreaker), so paging by that order cannot duplicate or miss rows when
+`created_at` ties. `server_ids` follows the exact
 overview semantics (absent = all, empty = empty result, unknown ids reported in
 `warnings.unknown_ids`, invalid UUID = 400, at most 200 ids after dedupe), and
 `summary` is recomputed over the selected set.

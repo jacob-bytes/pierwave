@@ -63,7 +63,9 @@ use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-use super::overview::{last_query_value, parse_server_ids, query_values, resolve_scope};
+use super::overview::{
+    last_query_value, parse_server_ids_body, parse_server_ids_request, resolve_scope,
+};
 
 const DEFAULT_HOURS: i64 = 24;
 const MAX_HOURS: i64 = 168;
@@ -163,11 +165,13 @@ pub async fn chain_health(
     State(state): State<AppState>,
     user: CurrentUser,
     Query(params): Query<Vec<(String, String)>>,
+    body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
     user.require_admin()?;
+    let body = parse_server_ids_body(&body)?;
     let hours = parse_hours(last_query_value(&params, "hours"))?;
     let bucket = parse_bucket(last_query_value(&params, "bucket"), hours)?;
-    let requested = parse_server_ids(&query_values(&params, "server_ids"))?;
+    let requested = parse_server_ids_request(&params, body.as_ref())?;
     let scope = resolve_scope(&state.db.pool, requested).await?;
     // 与 server-health 一样把「命中的」与「未知的」分开放进 key：
     // warnings / scope 和 body 一起缓存，合并成一个集合会让「X 未知」与

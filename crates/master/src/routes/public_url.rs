@@ -8,7 +8,7 @@ use axum::http::HeaderMap;
 use crate::error::{AppError, AppResult};
 use crate::routes::desired;
 use crate::routes::install::external_base;
-use crate::routes::settings::{self, Settings};
+use crate::routes::settings::Settings;
 use crate::state::AppState;
 
 /// 地址用途：`Agent` 用于安装/升级，`Subscription` 用于订阅链接与二维码。
@@ -181,7 +181,7 @@ pub async fn resolve(
     headers: Option<&HeaderMap>,
     kind: PublicBaseKind,
 ) -> String {
-    let settings = settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     public_base(headers, &settings, kind)
 }
 
@@ -194,7 +194,7 @@ pub async fn resolve_checked(
     headers: &HeaderMap,
     kind: PublicBaseKind,
 ) -> AppResult<String> {
-    let settings = settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     public_base_checked(headers, &settings, kind)
         .map_err(|error: BaseUrlError| AppError::coded(error.code(), None, error.message()))
 }

@@ -506,14 +506,12 @@ impl PublicRateService {
         }
 
         // 整页关闭时没必要暴露速率；默认（没有这个键）与 HTTP 一样视为开启。
-        let enabled = match repo::settings::get(&state.db.pool, "public_status_enabled").await {
-            Ok(Some(value)) => value != "0",
-            Ok(None) => true,
-            Err(error) => {
-                tracing::warn!(%error, "读取公开页开关失败，实时速率沿用缓存");
-                return self.cached_visible_or_empty();
-            }
-        };
+        let enabled = state
+            .settings
+            .get_or_load(&state.db)
+            .await
+            .public_status_enabled
+            != 0;
         let ids = if enabled {
             match repo::servers::list_public_online_ids(&state.db.pool).await {
                 Ok(ids) => ids.into_iter().collect::<HashSet<_>>(),

@@ -25,14 +25,27 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
   重新启用账号不会让旧 token 复活。
 - 其他用户的 token 不受影响。
 - 迁移 `0090_api_token_owner.sql` 之前的旧 token 没有创建者记录，`owner_user_id`
-  为 `null`：保留兼容，不会因为任何账号的改密 / 停用被误吊销，列表里以
-  `owner_user_id: null` 标记。通过这种无属主 admin token 新建的 token 也无法
-  推导创建者，同样保持 `owner_user_id: null`；建议改用管理员 Cookie 重新创建，
-  然后吊销旧 token。后续历史数据回填（如迁移 `0091`）也不会给这些旧 token
-  猜测属主。
+  为 `null`，列表里以 `owner_user_id: null` 标记。通过这种无属主 admin token
+  新建的 token 也无法推导创建者，同样保持 `owner_user_id: null`；建议改用管理员
+  Cookie 重新创建。后续历史数据回填（如迁移 `0091`）也不会给这些旧 token 猜测
+  属主。
+- **无属主旧 token 的兜底吊销**：管理员（`role = admin`）改密、停用、删除或
+  降级时，除其名下 token 外，还会在**同一事务**里吊销**所有无属主 admin-scope
+  旧 token**（它们无法归属到某个管理员，只能保守全吊销）。无属主 read token
+  与其它用户的 token 不受影响；无属主 read token 留给显式的批量吊销清理。
+  重新启用账号不会让已吊销 token 复活。
+- **标记**：无属主旧 token 鉴权通过时，响应带
+  `X-PierWave-Legacy-Token: unowned` 响应头（列表里也有 `owner_user_id: null`）。
+  这不是拒绝请求，兼容旧集成；管理员可随时批量吊销。
 - 鉴权除检查 token 本身无效 / 过期 / 已吊销外，还校验属主存在且
   `status = active`；属主被停用或删除后返回 `401 api_token.invalid`
-  （`/mcp` 为 JSON-RPC 401）。无属主旧 token 不经过这项校验。
+  （`/mcp` 为 JSON-RPC 401）。无属主旧 token 不经过属主校验，但仍受上面的
+  admin-scope 自动吊销与显式批量吊销约束。
+- **批量吊销**：`POST /api/v1/api-tokens/revoke-unowned` 一次吊销**全部**无属主
+  旧 token（含 read 与 admin scope），幂等，返回 `{ ok, changed }`。这会立即让
+  使用它们的脚本 / 监控 / MCP 集成返回 401，且不可恢复；集成需重新创建 token
+  （新 token 绑定属主）。设置页在存在仍生效的无属主 token 时显示提示与
+  「批量吊销无属主 Token」按钮，并给出同样的后果说明。
 
 ### 接口
 
@@ -41,6 +54,7 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
 | `GET` | `/api/v1/api-tokens` | 列表（名称、scope、属主 `owner_user_id`、创建/上次使用/过期/吊销时间）；仅管理员 |
 | `POST` | `/api/v1/api-tokens` | `{ name, scope, expires_at? }` → `{ token, item }`，`token` 仅此一次；仅管理员 |
 | `DELETE` | `/api/v1/api-tokens/{id}` | 吊销（幂等）；仅管理员 |
+| `POST` | `/api/v1/api-tokens/revoke-unowned` | 批量吊销全部无属主旧 token（含 read/admin，幂等），返回 `{ ok, changed }`；仅管理员 |
 
 `scope` 只能是：
 
@@ -83,6 +97,7 @@ allowlist 与敏感名单集中定义在 `crates/master/src/auth.rs`。
 - 每个 token 每分钟 120 次（普通 API 与 `/mcp` 共用额度），超出 → `429 api_token.rate_limited`
   （带 `Retry-After`）；
 - 属主不存在或不是 `active` → `401 api_token.invalid`；
+- 无属主旧 token → 响应带 `X-PierWave-Legacy-Token: unowned`（仍可用，可批量吊销）；
 - `last_used_at` 在内存里聚合，每 10 秒批量写回一次库，不在每个请求上写 SQLite。
 
 ### 审计
@@ -145,17 +160,34 @@ limited to health checks and public status (see below).
   revive old tokens.
 - Other users' tokens are unaffected.
 - Tokens created before migration `0090_api_token_owner.sql` have no recorded
-  creator and keep `owner_user_id = null`: they stay compatible, are never
-  revoked by another account's password / status change, and are marked by
-  `owner_user_id: null` in the list. New tokens created through such an unowned
-  admin token also cannot derive a creator and keep `owner_user_id = null`; use
-  an administrator cookie to create a replacement and revoke the old token.
-  Later legacy backfills (such as migration `0091`) never guess an owner for
-  these old tokens either.
+  creator and keep `owner_user_id = null`, marked by `owner_user_id: null` in the
+  list. New tokens created through such an unowned admin token also cannot derive
+  a creator and keep `owner_user_id = null`; use an administrator cookie to create
+  a replacement. Later legacy backfills (such as migration `0091`) never guess an
+  owner for these old tokens either.
+- **Fallback revocation for ownerless legacy tokens:** when an administrator
+  (`role = admin`) changes their password, is disabled, deleted or demoted, the
+  same transaction also revokes **every ownerless admin-scoped legacy token**
+  (they cannot be attributed to one administrator, so all of them are revoked
+  conservatively). Ownerless read tokens and other users' tokens are unaffected;
+  ownerless read tokens are left to the explicit bulk revoke. Re-enabling an
+  account never revives revoked tokens.
+- **Marking:** a successful ownerless legacy token authentication carries the
+  `X-PierWave-Legacy-Token: unowned` response header (the list also shows
+  `owner_user_id: null`). The request is not rejected — old integrations keep
+  working — and administrators can revoke them in bulk at any time.
 - Authentication checks not only the token itself (invalid / expired / revoked)
   but also that the owner exists and is `active`; an inactive or deleted owner
-  yields `401 api_token.invalid` (`/mcp` uses a JSON-RPC 401). Legacy ownerless
-  tokens skip this check.
+  yields `401 api_token.invalid` (`/mcp` uses a JSON-RPC 401). Ownerless legacy
+  tokens skip the owner check but remain subject to the admin-scope automatic
+  revocation and explicit bulk revoke above.
+- **Bulk revoke:** `POST /api/v1/api-tokens/revoke-unowned` revokes **all**
+  ownerless legacy tokens (read and admin scopes) in one call; idempotent and
+  returns `{ ok, changed }`. Scripts, monitoring or MCP integrations using them
+  immediately receive 401 and cannot be restored; recreate the tokens (new tokens
+  are bound to their creator). The settings page shows a notice and a
+  "Revoke all ownerless tokens" button whenever active ownerless tokens exist,
+  with the same consequence text.
 
 ### Endpoints
 
@@ -164,6 +196,7 @@ limited to health checks and public status (see below).
 | `GET` | `/api/v1/api-tokens` | List (name, scope, owner `owner_user_id`, created/last used/expires/revoked); administrators only |
 | `POST` | `/api/v1/api-tokens` | `{ name, scope, expires_at? }` → `{ token, item }`; `token` is shown once; administrators only |
 | `DELETE` | `/api/v1/api-tokens/{id}` | Revoke (idempotent); administrators only |
+| `POST` | `/api/v1/api-tokens/revoke-unowned` | Revoke all ownerless legacy tokens (read and admin, idempotent), returns `{ ok, changed }`; administrators only |
 
 `scope` is one of:
 
@@ -209,6 +242,8 @@ The allowlist and sensitive lists live in `crates/master/src/auth.rs`.
 - Header: `Authorization: Bearer pwt_...`;
 - invalid, expired or revoked → `401 api_token.invalid`;
 - owner missing or not `active` → `401 api_token.invalid`;
+- ownerless legacy token → response carries `X-PierWave-Legacy-Token: unowned`
+  (still usable; can be revoked in bulk);
 - 120 requests per minute per token (shared by the regular API and `/mcp`); over
   the limit → `429 api_token.rate_limited` with `Retry-After`;
 - `last_used_at` is aggregated in memory and flushed every 10 seconds, so the hot

@@ -162,11 +162,19 @@ pub async fn http(
 
     // 复用 stdio 服务端：工具目录、参数校验、错误码与结果形状完全一致。
     let server = Server::new(Database::from_pool(state.db.pool.clone()));
-    match server.handle_message(message).await {
+    let mut response = match server.handle_message(message).await {
         // 通知（无 id）不产生 JSON-RPC 响应；Streamable HTTP 用 202 确认。
         None => StatusCode::ACCEPTED.into_response(),
         Some(response) => (StatusCode::OK, Json(response)).into_response(),
+    };
+    // 与 REST 中间件一致：无属主旧 token 的成功响应带标记头。
+    if principal.owner_user_id.is_none() {
+        response.headers_mut().insert(
+            axum::http::HeaderName::from_static("x-pierwave-legacy-token"),
+            axum::http::HeaderValue::from_static("unowned"),
+        );
     }
+    response
 }
 
 /// `GET /mcp` / `DELETE /mcp`：本实现不提供服务端推送流与显式会话删除。

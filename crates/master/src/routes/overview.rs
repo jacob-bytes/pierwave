@@ -18,7 +18,9 @@ use std::collections::{HashMap, HashSet};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue};
 use axum::Json;
-use serde::Serialize;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -126,10 +128,12 @@ pub async fn overview(
     State(state): State<AppState>,
     user: CurrentUser,
     Query(params): Query<Vec<(String, String)>>,
+    body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
     user.require_admin()?;
+    let body = parse_server_ids_body(&body)?;
     let days = parse_days(last_query_value(&params, "days"))?;
-    let requested = parse_server_ids(&query_values(&params, "server_ids"))?;
+    let requested = parse_server_ids_request(&params, body.as_ref())?;
     let filtered = matches!(requested, RequestedServers::Ids(_));
     let pool = &state.db.pool;
     let scope = resolve_scope(pool, requested).await?;
@@ -226,14 +230,58 @@ fn days_invalid() -> AppError {
     )
 }
 
-/// 解析 `server_ids`：逗号分隔与重复参数都接受（每个值再按逗号拆），去空、
-/// UUID 归一化（小写连字符）、去重排序。一次最多 [`MAX_FILTER_SERVERS`] 个
-/// **去重后**的 id：同一个 id 重复写不算超限。
+/// `POST` 请求体里的 `server_ids`：与 GET 的 `server_ids` 同语义，只是不再受
+/// URL 长度限制。`Option<Vec<String>>` 区分「没传这个字段」（None = 不筛选）
+/// 与「显式空数组」（Some(vec![]) = 筛选到空集）。
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct ServerIdsPayload {
+    #[serde(default)]
+    pub server_ids: Option<Vec<String>>,
+    /// 紧凑 base64url 形式（16 字节 UUID 拼接）；可与 `server_ids` 同时给，
+    /// 两边合并后去重。空串 = 显式空筛选。
+    #[serde(default)]
+    pub server_ids_b64u: Option<String>,
+}
+
+/// 解析可选的 POST JSON body。
 ///
-/// 非法 UUID → 400（`query.server_ids_invalid`），而不是静默忽略：拼错一个
-/// 字符应该立刻看到错误，不能得到一份看起来「正常」但少了服务器的报表。
-pub(crate) fn parse_server_ids(values: &[&str]) -> AppResult<RequestedServers> {
-    if values.is_empty() {
+/// **不能直接用 `Option<Json<T>>`**：浏览器端的统一 `request()` 会给 GET 也带上
+/// `Content-Type: application/json`，而 axum 的 `Option<Json>` 在「有 JSON
+/// content-type + 空 body」时会尝试解析并 400——那会让所有带 Content-Type 的
+/// GET 请求失败。这里先按字节判空，空 body 一律 `None`；非空才解析 JSON。
+pub(crate) fn parse_server_ids_body(raw: &[u8]) -> AppResult<Option<ServerIdsPayload>> {
+    if raw.iter().all(u8::is_ascii_whitespace) {
+        return Ok(None);
+    }
+    serde_json::from_slice::<ServerIdsPayload>(raw)
+        .map(Some)
+        .map_err(|_| {
+            AppError::coded(
+                "request.invalid_json",
+                None,
+                "请求体不是合法的 JSON / Request body is not valid JSON",
+            )
+        })
+}
+
+/// 解析一次请求里所有来源的服务器筛选：legacy `server_ids`、紧凑
+/// `server_ids_b64u` 与 POST JSON body。三者合并、去重、排序。
+///
+/// * `values` 为空数组 / `b64_values` 为空 / body 两个字段都不存在 → 未筛选；
+/// * 任一处显式给了参数但内容为空 → `Ids([])`（空结果），不是回落全站；
+/// * 紧凑编码 = 连续 16 字节 UUID 的 base64url（无 padding）拼接，500 个 id
+///   从约 18.5 KB 降到约 11 KB；
+/// * 500 个 id 的 URL 仍可能超过 nginx 默认 8 KB 请求行，此时用
+///   `POST` + JSON body `{"server_ids":[...]}`（无请求行长度限制）。
+pub(crate) fn parse_server_ids_sources(
+    values: &[&str],
+    b64_values: &[&str],
+    body_ids: Option<&[String]>,
+    body_b64: Option<&str>,
+) -> AppResult<RequestedServers> {
+    let present =
+        !values.is_empty() || !b64_values.is_empty() || body_ids.is_some() || body_b64.is_some();
+    if !present {
         // 参数完全没出现：全站口径。
         return Ok(RequestedServers::All);
     }
@@ -250,6 +298,24 @@ pub(crate) fn parse_server_ids(values: &[&str]) -> AppResult<RequestedServers> {
             ids.push(parsed.hyphenated().to_string());
         }
     }
+    if let Some(body_ids) = body_ids {
+        for raw in body_ids {
+            for part in raw.split(',') {
+                let part = part.trim();
+                if part.is_empty() {
+                    continue;
+                }
+                let parsed = Uuid::parse_str(part).map_err(|_| server_ids_invalid(part))?;
+                ids.push(parsed.hyphenated().to_string());
+            }
+        }
+    }
+    for raw in b64_values {
+        push_b64_server_ids(&mut ids, raw)?;
+    }
+    if let Some(raw) = body_b64 {
+        push_b64_server_ids(&mut ids, raw)?;
+    }
     // 上限按**去重后**的 id 数判断：同一个 id 写 501 次只是一个筛选条件，
     // URL/sqlite 绑定变量并没有被打穿，不该 400。
     ids.sort_unstable();
@@ -260,6 +326,51 @@ pub(crate) fn parse_server_ids(values: &[&str]) -> AppResult<RequestedServers> {
     Ok(RequestedServers::Ids(ids))
 }
 
+/// 解析紧凑编码：连续 16 字节 UUID 的 base64url 拼接。值里可以有逗号
+/// （重复参数 / 多个 pack 合并），空值跳过；空串整体 = 显式空筛选。
+fn push_b64_server_ids(ids: &mut Vec<String>, raw: &str) -> AppResult<()> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(());
+    }
+    for part in raw.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let bytes = URL_SAFE_NO_PAD
+            .decode(part)
+            .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(part))
+            .map_err(|_| server_ids_b64_invalid())?;
+        if bytes.len() % 16 != 0 {
+            return Err(server_ids_b64_invalid());
+        }
+        for chunk in bytes.chunks(16) {
+            let parsed = Uuid::from_slice(chunk).map_err(|_| server_ids_b64_invalid())?;
+            ids.push(parsed.hyphenated().to_string());
+        }
+    }
+    Ok(())
+}
+
+/// 读取 GET 参数（`server_ids` / `server_ids_b64u`）与可选 POST body。
+///
+/// 三个概览接口（overview / server-health / chain-health）共用同一份解析，
+/// 保证 `scope` / 缓存 key / 上限判断完全一致。
+pub(crate) fn parse_server_ids_request(
+    params: &[(String, String)],
+    body: Option<&ServerIdsPayload>,
+) -> AppResult<RequestedServers> {
+    let values = query_values(params, "server_ids");
+    let b64_values = query_values(params, "server_ids_b64u");
+    parse_server_ids_sources(
+        &values,
+        &b64_values,
+        body.and_then(|payload| payload.server_ids.as_deref()),
+        body.and_then(|payload| payload.server_ids_b64u.as_deref()),
+    )
+}
+
 fn server_ids_invalid(value: &str) -> AppError {
     AppError::coded(
         "query.server_ids_invalid",
@@ -268,6 +379,15 @@ fn server_ids_invalid(value: &str) -> AppError {
             "server_ids 里有一项不是合法 UUID：{value} / \
              server_ids contains an invalid UUID: {value}"
         ),
+    )
+}
+
+fn server_ids_b64_invalid() -> AppError {
+    AppError::coded(
+        "query.server_ids_invalid",
+        Some(json!({ "value": "server_ids_b64u" })),
+        "server_ids_b64u 不是合法的紧凑 UUID 列表（16 字节 UUID 的 base64url 拼接） / \
+         server_ids_b64u is not a valid compact UUID list (base64url of concatenated 16-byte UUIDs)",
     )
 }
 
@@ -347,6 +467,25 @@ struct ServerHealthBucketView {
     disk_ratio: Option<f64>,
 }
 
+/// 「当前资源」的最近一条 1 分钟采样。
+///
+/// 最后一个小时桶是**桶内平均**，不能冒充当前值；这里直接下发最近一条原始
+/// 采样并带上真实的 `sampled_at` 与采样时刻的 `online`。前端只接受新鲜
+/// （`sampled_at` 在 5 分钟内）且在线采样；过期值不再回落到桶均值。
+#[derive(Debug, Clone, Serialize)]
+struct ServerHealthCurrentView {
+    load1: f64,
+    mem_used: i64,
+    mem_total: i64,
+    disk_used: i64,
+    disk_total: i64,
+    latency_ms: Option<i64>,
+    /// 这条采样的时间戳（Unix 秒）。
+    sampled_at: i64,
+    /// 采样时刻服务器是否在线（离线采样里的负载等是掉线前残值）。
+    online: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 struct ServerHealthServer {
     id: String,
@@ -358,6 +497,8 @@ struct ServerHealthServer {
     online: bool,
     /// 请求窗口内的可用率；没有采样时是 null。
     online_ratio: Option<f64>,
+    /// 最近一条采样的当前资源（带采样时间）；窗口内没有采样时是 null。
+    current: Option<ServerHealthCurrentView>,
     /// 固定长度 = `hours * 3600 / bucket`；没有采样的桶是 null。
     buckets: Vec<Option<ServerHealthBucketView>>,
 }
@@ -414,12 +555,14 @@ pub async fn server_health(
     State(state): State<AppState>,
     user: CurrentUser,
     Query(params): Query<Vec<(String, String)>>,
+    body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
     user.require_admin()?;
+    let body = parse_server_ids_body(&body)?;
     let hours = parse_health_hours(last_query_value(&params, "hours"))?;
     let bucket = parse_health_bucket(last_query_value(&params, "bucket"), hours)?;
     let summary_only = parse_summary_only(last_query_value(&params, "summary_only"))?;
-    let requested = parse_server_ids(&query_values(&params, "server_ids"))?;
+    let requested = parse_server_ids_request(&params, body.as_ref())?;
     let scope = resolve_scope(&state.db.pool, requested).await?;
     // 缓存 key 分开存「命中的」与「未知的」：warnings/scope 与 body 一起
     // 缓存，合并成一个集合会让「X 未知」与「X 存在」共用 key。
@@ -507,8 +650,36 @@ async fn build_server_health(
         }
     }
 
-    // 服务器列表保持原来的 `created_at DESC` 顺序，只按筛选集合过滤；
-    // 一台服务器都没有采样时仍然返回（buckets 全 null），与未筛选时一致。
+    // 每台服务器最近一条原始采样：当前资源的真实来源与采样时间。
+    // 只取最近 24h，超过这个窗口的“当前值”已没有意义（返回 null）。
+    let current_by_server: HashMap<String, ServerHealthCurrentView> = if summary_only {
+        HashMap::new()
+    } else {
+        repo::server_samples::latest_filtered(pool, now - 86_400, filter_ids)
+            .await?
+            .into_iter()
+            .map(|sample| {
+                (
+                    sample.server_id,
+                    ServerHealthCurrentView {
+                        load1: sample.load1,
+                        mem_used: sample.mem_used,
+                        mem_total: sample.mem_total,
+                        disk_used: sample.disk_used,
+                        disk_total: sample.disk_total,
+                        latency_ms: sample.latency_ms,
+                        sampled_at: sample.ts,
+                        online: sample.online,
+                    },
+                )
+            })
+            .collect()
+    };
+
+    // 服务器列表保持原来的 `created_at DESC` 顺序（同时间按 id 升序稳定），
+    // 只按筛选集合过滤；一台服务器都没有采样时仍然返回（buckets 全 null），
+    // 与未筛选时一致。
+    let mut current_by_server = current_by_server;
     let servers = if summary_only {
         // 契约：只要汇总时 `servers` 恒为 `[]`（不是省略），前端据此判断
         // 「这是汇总响应」而不是「库里没有服务器」。
@@ -569,6 +740,7 @@ async fn build_server_health(
                     online: server.status == "online",
                     status: server.status,
                     online_ratio: (samples > 0).then(|| online_samples as f64 / samples as f64),
+                    current: current_by_server.remove(&server.id),
                     buckets: buckets_by_server
                         .remove(&server.id)
                         .unwrap_or_else(|| vec![None; count as usize]),
@@ -769,6 +941,51 @@ mod tests {
             serde_json::from_slice(&bytes).unwrap()
         };
         (status, headers, value)
+    }
+
+    /// 发送带可选 JSON body 的请求（POST server_ids 的测试用）。
+    async fn send_json(
+        app: &Router,
+        cookie: Option<&str>,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        let body = match body {
+            Some(value) => {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+                Body::from(value.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, value)
+    }
+
+    /// 紧凑 base64url（无 padding）编码：把 UUID 的 16 字节直接拼接。
+    fn encode_ids(ids: &[String]) -> String {
+        let mut bytes = Vec::with_capacity(ids.len() * 16);
+        for id in ids {
+            bytes.extend_from_slice(Uuid::parse_str(id).unwrap().as_bytes());
+        }
+        URL_SAFE_NO_PAD.encode(bytes)
     }
 
     async fn add_node(
@@ -1630,6 +1847,209 @@ mod tests {
         assert_eq!(body["code"], "query.server_ids_too_many", "{body}");
         assert_eq!(body["params"]["max"], 500, "{body}");
         assert_eq!(body["params"]["count"], 501, "{body}");
+    }
+
+    /// 紧凑 base64url + POST JSON body 都接受 500 个 id；与 legacy 查询同语义。
+    #[tokio::test]
+    async fn overview_accepts_compact_and_post_server_ids() {
+        let (app, _state, admin) = setup().await;
+        let ids: Vec<String> = (0..MAX_FILTER_SERVERS)
+            .map(|_| uuid::Uuid::new_v4().to_string())
+            .collect();
+        let legacy = ids.join(",");
+        let compact = encode_ids(&ids);
+        assert_eq!(
+            compact.len(),
+            (ids.len() * 16 * 4).div_ceil(3),
+            "base64url 无 padding 长度 = ceil(bytes*4/3)"
+        );
+        assert!(
+            compact.len() + 32 < legacy.len(),
+            "紧凑编码必须比 legacy 短：{} vs {}",
+            compact.len(),
+            legacy.len()
+        );
+
+        let uri = format!("/api/v1/overview?days=7&server_ids_b64u={compact}");
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::OK, "compact: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500
+        );
+
+        // 重复：compact 里重复两次 + legacy 里再带一个同样的 id，去重后仍是 500。
+        let repeated_compact = encode_ids(&[ids[..].to_vec(), ids[..].to_vec()].concat());
+        let uri = format!(
+            "/api/v1/overview?days=7&server_ids={}&server_ids_b64u={repeated_compact}",
+            ids[0]
+        );
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::OK, "dedupe: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500,
+            "合并 legacy 与 compact 后应去重：{body}"
+        );
+
+        // 501 个去重后的 id 仍 400（compact 也不能绕过上限）。
+        let mut too_many = ids.clone();
+        too_many.push(uuid::Uuid::new_v4().to_string());
+        let uri = format!(
+            "/api/v1/overview?days=7&server_ids_b64u={}",
+            encode_ids(&too_many)
+        );
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "query.server_ids_too_many");
+
+        // 非法紧凑编码 / 长度不是 16 的倍数 → 400。
+        for bad in ["not-base64!!", "AAAA", "YWJjZA"] {
+            let uri = format!("/api/v1/overview?days=7&server_ids_b64u={bad}");
+            let (status, body) = request(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");
+            assert_eq!(body["code"], "query.server_ids_invalid", "{bad}: {body}");
+        }
+
+        // POST JSON body：500 个 id 不经过 URL；未知 id 照常 warnings。
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids": ids })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "post: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500,
+            "post: {body}"
+        );
+
+        // POST 显式空数组 = 筛选到空集，不是回落全站。
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids": [] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "post empty: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+        assert_eq!(body["scope"]["servers_matched"], 0);
+        assert_eq!(body["kpi"]["servers_total"], 0);
+
+        // POST body 里的非法 id 同样 400。
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids": ["not-a-uuid"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "query.server_ids_invalid");
+
+        // 服务器态势 / 链路时延共用同一份解析：compact 与 POST 都接受。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            &format!("/api/v1/overview/server-health?hours=1&server_ids_b64u={compact}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "server-health compact: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview/server-health?hours=1",
+            Some(json!({ "server_ids": ids })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "server-health post: {body}");
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            &format!("/api/v1/overview/chain-health?hours=1&server_ids_b64u={compact}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "chain-health compact: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview/chain-health?hours=1",
+            Some(json!({ "server_ids": ids })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "chain-health post: {body}");
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500
+        );
+    }
+
+    /// 浏览器统一 request() 会给 GET 也带 `Content-Type: application/json`：
+    /// 空 body 必须按「没有 body」处理，不能因为 Option<Json> 尝试解析而 400。
+    #[tokio::test]
+    async fn overview_get_with_json_content_type_and_empty_body_is_accepted() {
+        let (app, _state, admin) = setup().await;
+        for uri in [
+            "/api/v1/overview?days=7",
+            "/api/v1/overview/server-health?hours=1",
+            "/api/v1/overview/chain-health?hours=1",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(uri)
+                        .header(header::COOKIE, &admin)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        }
+
+        // 非空但非法的 JSON body 仍然 400，且是可翻译的 request.invalid_json。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/overview?days=7")
+                    .header(header::COOKIE, &admin)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "request.invalid_json");
     }
 
     /// 非管理员 403（带筛选参数也一样），未登录 401。
@@ -2557,6 +2977,53 @@ mod tests {
             buckets.iter().all(Value::is_null),
             "没有采样必须是 null，不能是 0"
         );
+    }
+
+    /// 当前资源来自最近一条原始采样（带 sampled_at / online），不是最后一个
+    /// 小时桶的平均值；没有采样时 current 是 null。
+    #[tokio::test]
+    async fn server_health_current_carries_the_latest_sample_time() {
+        let (app, state, admin) = setup().await;
+        let pool = &state.db.pool;
+        let now = repo::now();
+        let minute = repo::server_samples::align_ts(now);
+        let (server, _) = servers::create(pool, "当前值-01", "10.0.0.1", "external")
+            .await
+            .unwrap();
+
+        let (status, _, body) = request_full(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/server-health?hours=1&bucket=3600",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "body: {body}");
+        assert!(
+            server_health_row(&body, &server.id)["current"].is_null(),
+            "没有采样时 current 必须是 null，不能编造 0：{body}"
+        );
+
+        seed_health_sample(pool, &server.id, minute - 120, true, 1.5, (2, 10), (3, 10)).await;
+        seed_health_sample(pool, &server.id, minute, true, 2.5, (5, 10), (6, 10)).await;
+
+        // 用不同 bucket 避免命中上一请求的 30 秒响应缓存。
+        let (status, _, body) = request_full(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/server-health?hours=1&bucket=900",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "body: {body}");
+        let row = server_health_row(&body, &server.id);
+        assert_eq!(row["current"]["load1"], json!(2.5));
+        assert_eq!(row["current"]["mem_used"], 5);
+        assert_eq!(row["current"]["mem_total"], 10);
+        assert_eq!(row["current"]["disk_used"], 6);
+        assert_eq!(row["current"]["disk_total"], 10);
+        assert_eq!(row["current"]["sampled_at"], json!(minute));
+        assert_eq!(row["current"]["online"], true);
+        // 最后一个桶仍然是样本平均，不能当“当前值”用。
+        assert!(body["generated_at"].as_i64().unwrap() >= minute);
     }
 
     #[tokio::test]

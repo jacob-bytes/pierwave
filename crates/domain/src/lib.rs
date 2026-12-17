@@ -68,12 +68,136 @@ pub const MAX_POOL_CONNECTIONS: u32 = 8;
 /// 偶尔会踩到；10 秒让后台批量写有更多机会排到锁，仍远小于 HTTP 超时。
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 每条连接的 page cache：负数表示 KiB，-65536 = 64 MiB。
-pub const CACHE_SIZE_KIB: i64 = 65536;
+/// 每条连接默认的 page cache（MiB）：64 MiB。
+pub const DEFAULT_SQLITE_CACHE_MIB: u64 = 64;
+/// page cache 下限：1 MiB（再小连索引页都放不下，只会白白增加读放大）。
+pub const MIN_SQLITE_CACHE_MIB: u64 = 1;
+/// page cache 上限：512 MiB / 连接。8 条连接的理论上限 4 GiB，只有管理员
+/// 显式调高才会走到；默认 64 MiB（`8 × 64 MiB`）仍是保守值。
+pub const MAX_SQLITE_CACHE_MIB: u64 = 512;
 
-/// 内存映射上限（256 MiB）。平台 / 编译选项不支持时 SQLite 会忽略它，
+/// 默认内存映射上限（MiB）：256 MiB。平台 / 编译选项不支持时 SQLite 会忽略它，
 /// 读路径自动退回普通 pread/pwrite，不影响正确性。
-pub const MMAP_SIZE_BYTES: i64 = 268_435_456;
+pub const DEFAULT_SQLITE_MMAP_MIB: u64 = 256;
+/// 0 = 关闭 mmap（普通 pread/pwrite）。
+pub const MIN_SQLITE_MMAP_MIB: u64 = 0;
+/// mmap 上限：4096 MiB；SQLite 会根据地址空间大小截断，超出部分不报错。
+pub const MAX_SQLITE_MMAP_MIB: u64 = 4096;
+
+/// 每条连接的 page cache：负数表示 KiB，-65536 = 64 MiB（默认值）。
+pub const CACHE_SIZE_KIB: i64 = DEFAULT_SQLITE_CACHE_MIB as i64 * 1024;
+
+/// 内存映射上限（256 MiB，默认值）。
+pub const MMAP_SIZE_BYTES: i64 = DEFAULT_SQLITE_MMAP_MIB as i64 * 1024 * 1024;
+
+/// SQLite 连接级缓存配置：每条连接的 page cache 与 mmap 上限。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SqlitePragmaConfig {
+    /// 每条连接的 page cache（MiB，1..=512）。
+    pub cache_mib: u64,
+    /// 内存映射上限（MiB，0..=4096）。
+    pub mmap_mib: u64,
+}
+
+impl Default for SqlitePragmaConfig {
+    fn default() -> Self {
+        Self {
+            cache_mib: DEFAULT_SQLITE_CACHE_MIB,
+            mmap_mib: DEFAULT_SQLITE_MMAP_MIB,
+        }
+    }
+}
+
+impl SqlitePragmaConfig {
+    /// page cache 的 PRAGMA `cache_size` 值：负数 = KiB。
+    pub fn cache_size_pragma(self) -> String {
+        (-(self.cache_mib as i64 * 1024)).to_string()
+    }
+
+    /// mmap 的 PRAGMA `mmap_size` 值（字节）。
+    pub fn mmap_size_pragma(self) -> i64 {
+        self.mmap_mib as i64 * 1024 * 1024
+    }
+}
+
+/// 解析一个上下限内的 MiB 值；`None` / 非数字 / 负数 → 默认值，
+/// 超出范围 → 夹到边界。返回 `(值, 是否夹过/被忽略)` 便于日志与测试。
+fn parse_mib_setting(
+    raw: Option<&str>,
+    default: u64,
+    min: u64,
+    max: u64,
+) -> (u64, Option<&'static str>) {
+    let Some(text) = raw.map(str::trim).filter(|text| !text.is_empty()) else {
+        return (default, None);
+    };
+    let Ok(value) = text.parse::<i64>() else {
+        return (default, Some("invalid"));
+    };
+    if value < 0 {
+        return (default, Some("invalid"));
+    }
+    let value = value as u64;
+    if value < min {
+        return (min, Some("clamped"));
+    }
+    if value > max {
+        return (max, Some("clamped"));
+    }
+    (value, None)
+}
+
+/// 纯函数：从两个原始字符串得到 SQLite pragma 配置。
+///
+/// * `PIERWAVE_SQLITE_CACHE_MIB`：每条页面缓存，默认 64，范围 1..=512；
+/// * `PIERWAVE_SQLITE_MMAP_MIB`：mmap 上限，默认 256，范围 0..=4096（0 = 关闭）。
+///
+/// 非数字 / 负数回落默认值；越界夹到边界。两者都不持久化：PRAGMA 只在打开
+/// 每条连接时下发，改了环境变量需要重启主控。
+pub fn sqlite_pragma_config_from_values(
+    cache_raw: Option<&str>,
+    mmap_raw: Option<&str>,
+) -> SqlitePragmaConfig {
+    let (cache_mib, cache_problem) = parse_mib_setting(
+        cache_raw,
+        DEFAULT_SQLITE_CACHE_MIB,
+        MIN_SQLITE_CACHE_MIB,
+        MAX_SQLITE_CACHE_MIB,
+    );
+    if let Some(problem) = cache_problem {
+        tracing::warn!(
+            value = cache_raw.unwrap_or_default(),
+            problem,
+            default = DEFAULT_SQLITE_CACHE_MIB,
+            "PIERWAVE_SQLITE_CACHE_MIB 无效或越界，已按默认/边界处理 /              invalid or out-of-range PIERWAVE_SQLITE_CACHE_MIB; using default/clamp"
+        );
+    }
+    let (mmap_mib, mmap_problem) = parse_mib_setting(
+        mmap_raw,
+        DEFAULT_SQLITE_MMAP_MIB,
+        MIN_SQLITE_MMAP_MIB,
+        MAX_SQLITE_MMAP_MIB,
+    );
+    if let Some(problem) = mmap_problem {
+        tracing::warn!(
+            value = mmap_raw.unwrap_or_default(),
+            problem,
+            default = DEFAULT_SQLITE_MMAP_MIB,
+            "PIERWAVE_SQLITE_MMAP_MIB 无效或越界，已按默认/边界处理 /              invalid or out-of-range PIERWAVE_SQLITE_MMAP_MIB; using default/clamp"
+        );
+    }
+    SqlitePragmaConfig {
+        cache_mib,
+        mmap_mib,
+    }
+}
+
+/// 读取环境变量并解析（见 [`sqlite_pragma_config_from_values`]）。
+pub fn sqlite_pragma_config_from_env() -> SqlitePragmaConfig {
+    let cache = std::env::var("PIERWAVE_SQLITE_CACHE_MIB").ok();
+    let mmap = std::env::var("PIERWAVE_SQLITE_MMAP_MIB").ok();
+    sqlite_pragma_config_from_values(cache.as_deref(), mmap.as_deref())
+}
 
 /// WAL 自动 checkpoint 阈值（页）。SQLite 默认 1000 页（4 KiB/页时约 4 MiB）；
 /// 显式写出来，避免不同构建的默认值漂移，也让测试能断言。
@@ -160,13 +284,14 @@ impl Db {
         // 所有 PRAGMA 也放进连接选项：`pool.execute("PRAGMA ...")` 只会在一号
         // 连接上执行，池里其余连接仍是默认值（5 秒忙等、FULL 同步、临时表落盘）。
         // `SqliteConnectOptions` 的 pragma 会随每条新连接一起下发。
+        let pragmas = sqlite_pragma_config_from_env();
         let mut opts = options
             .create_if_missing(true)
             .foreign_keys(true)
             .busy_timeout(BUSY_TIMEOUT)
-            .pragma("cache_size", (-CACHE_SIZE_KIB).to_string())
+            .pragma("cache_size", pragmas.cache_size_pragma())
             .pragma("synchronous", "NORMAL")
-            .pragma("mmap_size", MMAP_SIZE_BYTES.to_string())
+            .pragma("mmap_size", pragmas.mmap_size_pragma().to_string())
             .pragma("temp_store", "MEMORY");
         if path.is_some() {
             // 内存库不需要也不支持 WAL；文件库每个连接都尝试 WAL（库级持久化，
@@ -502,6 +627,43 @@ mod tests {
                 message.contains("数据库 URL") || message.contains("SQLite"),
                 "错误要可读：{url} -> {message}"
             );
+        }
+    }
+
+    /// SQLite 缓存 / mmap 环境变量：默认值保持 8×64 MiB + 256 MiB；
+    /// 越界夹到边界，非数字 / 负数回落默认值，mmap=0 可显式关闭。
+    #[test]
+    fn sqlite_pragma_config_parses_defaults_clamps_and_rejects() {
+        let defaults = sqlite_pragma_config_from_values(None, None);
+        assert_eq!(defaults, SqlitePragmaConfig::default());
+        assert_eq!(defaults.cache_mib, 64);
+        assert_eq!(defaults.mmap_mib, 256);
+        assert_eq!(defaults.cache_size_pragma(), (-65536).to_string());
+        assert_eq!(defaults.mmap_size_pragma(), 268_435_456);
+
+        let custom = sqlite_pragma_config_from_values(Some(" 16 "), Some("128"));
+        assert_eq!(custom.cache_mib, 16);
+        assert_eq!(custom.mmap_mib, 128);
+        assert_eq!(custom.cache_size_pragma(), "-16384");
+        assert_eq!(custom.mmap_size_pragma(), 128 * 1024 * 1024);
+
+        // 越界：cache 夹到 1..=512，mmap 夹到 0..=4096。
+        let low = sqlite_pragma_config_from_values(Some("0"), Some("0"));
+        assert_eq!(low.cache_mib, MIN_SQLITE_CACHE_MIB);
+        assert_eq!(low.mmap_mib, 0, "mmap=0 允许，表示关闭映射");
+        assert_eq!(low.mmap_size_pragma(), 0);
+        let high = sqlite_pragma_config_from_values(Some("999999"), Some("999999"));
+        assert_eq!(high.cache_mib, MAX_SQLITE_CACHE_MIB);
+        assert_eq!(high.mmap_mib, MAX_SQLITE_MMAP_MIB);
+
+        // 非数字 / 负数 / 空串：回落默认值，不影响另一项合法配置。
+        for bad in ["abc", "-1", "", "  "] {
+            let parsed = sqlite_pragma_config_from_values(Some(bad), Some("512"));
+            assert_eq!(
+                parsed.cache_mib, DEFAULT_SQLITE_CACHE_MIB,
+                "非法 cache 值应回落默认：{bad:?}"
+            );
+            assert_eq!(parsed.mmap_mib, 512);
         }
     }
 

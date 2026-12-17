@@ -82,7 +82,7 @@ pub(crate) async fn create_backup_archive(state: &AppState) -> AppResult<BackupA
             state.max_backup_bytes,
         ));
     }
-    let settings = crate::routes::settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     let encrypted = settings.backup_encrypt;
     let timestamp = backup::filename_timestamp();
     let token = uuid::Uuid::new_v4();
@@ -318,6 +318,8 @@ pub async fn restore(
     // 重启前看到旧流量数字与旧健康聚合。
     state.overview_traffic.clear();
     state.server_health.clear();
+    // 恢复后设置表整体被替换；缓存若不清，最多 5 秒内仍会读到恢复前的值。
+    state.settings.invalidate();
 
     audit::record(
         &state,
@@ -383,7 +385,7 @@ struct RestorePreview {
 async fn restore_preview(state: &AppState, raw_path: &Path) -> AppResult<RestorePreview> {
     let restored = backup::open_readonly_pool(raw_path).await?;
     let result = async {
-        let before = crate::routes::settings::load(&state.db).await;
+        let before = state.settings.get_or_load(&state.db).await;
         let after = crate::routes::settings::load_from_pool(&restored, state.db.secret_key()).await;
         let mut settings_diff = crate::routes::settings::restore_diff(&before, &after);
 
@@ -495,7 +497,7 @@ pub async fn remote_status(
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
-    let settings = crate::routes::settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     let meta = crate::remote_backup::load_meta(&state.db.pool).await;
     let files = crate::remote_backup::list_managed_files(&settings).await;
     Ok(Json(remote_status_json(&meta, &files)))
@@ -537,10 +539,10 @@ pub async fn remote_test(
     user.require_admin()?;
     // 秘密解不开时不能回落成「未配置」：那会把密钥问题误导成填表问题。
     // 但只有 WebDAV 密码与这次测试有关；Webhook / Telegram 坏了仍应能测连接。
-    let settings = match crate::routes::settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) if !error.has(crate::routes::settings::BACKUP_WEBDAV_PASSWORD_KEY) => {
-            crate::routes::settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
         Err(error) => {
             return Err(crate::remote_backup::RunError::Secret(error).into_app_error());

@@ -211,97 +211,18 @@ fn parse_rfc3339(raw: &str) -> Option<i64> {
         .map(|at| at.timestamp())
 }
 
-/// 解析后的版本号：数字核心 + 可选预发布串。
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedVersion {
-    core: Vec<u64>,
-    /// `0.12.0-rc.1` 里的 `rc.1`；`None` = 正式版。
-    pre: Option<String>,
-}
-
-/// 解析版本号；无法解析（没有数字、只有前缀等）返回 `None`。
-fn parse_version(raw: &str) -> Option<ParsedVersion> {
-    let trimmed = raw.trim();
-    let without_prefix = trimmed
-        .strip_prefix('v')
-        .or_else(|| trimmed.strip_prefix('V'))
-        .unwrap_or(trimmed);
-    // build metadata（`+build.7`）不参与比较。
-    let without_build = without_prefix.split('+').next().unwrap_or(without_prefix);
-    let (core_part, pre) = match without_build.split_once('-') {
-        Some((core, pre)) if !pre.is_empty() => (core, Some(pre.to_string())),
-        Some((core, _)) => (core, None),
-        None => (without_build, None),
-    };
-    if !core_part.chars().any(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let core = core_part
-        .split('.')
-        .map(|segment| {
-            segment
-                .chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-                .parse::<u64>()
-                .unwrap_or(0)
-        })
-        .collect();
-    Some(ParsedVersion { core, pre })
-}
-
 /// 比较两个版本号：`a > b` 返回正数，相等返回 0，`a < b` 返回负数。
 ///
-/// 任一侧无法解析时返回 0（按「无法比较」处理），调用方据此不判定更新。
+/// 真正的 SemVer 解析与比较在 `pierwave_common::release`：Agent 的
+/// `should_upgrade`、主控的升级门槛和这里的更新提示必须得到同一个结论，
+/// 所以不在领域层保留第二套实现。任一侧无法解析时返回 0（不判定更新）。
 pub fn compare_versions(a: &str, b: &str) -> i32 {
-    let (Some(left), Some(right)) = (parse_version(a), parse_version(b)) else {
-        return 0;
-    };
-    for index in 0..left.core.len().max(right.core.len()) {
-        let l = left.core.get(index).copied().unwrap_or(0);
-        let r = right.core.get(index).copied().unwrap_or(0);
-        if l != r {
-            return if l > r { 1 } else { -1 };
-        }
-    }
-    // 数字核心相同：没有预发布串的正式版更大。
-    match (&left.pre, &right.pre) {
-        (None, None) => 0,
-        (None, Some(_)) => 1,
-        (Some(_), None) => -1,
-        (Some(l), Some(r)) => compare_pre_release(l, r),
-    }
-}
-
-fn compare_pre_release(a: &str, b: &str) -> i32 {
-    let mut left = a.split('.');
-    let mut right = b.split('.');
-    loop {
-        match (left.next(), right.next()) {
-            (None, None) => return 0,
-            (None, Some(_)) => return -1,
-            (Some(_), None) => return 1,
-            (Some(l), Some(r)) => {
-                let ordering = match (l.parse::<u64>(), r.parse::<u64>()) {
-                    (Ok(l), Ok(r)) => l.cmp(&r),
-                    // 数字段比字母段小：`rc.1 < rc.beta`。
-                    (Ok(_), Err(_)) => std::cmp::Ordering::Less,
-                    (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
-                    (Err(_), Err(_)) => l.cmp(r),
-                };
-                match ordering {
-                    std::cmp::Ordering::Less => return -1,
-                    std::cmp::Ordering::Greater => return 1,
-                    std::cmp::Ordering::Equal => {}
-                }
-            }
-        }
-    }
+    pierwave_common::release::compare_versions(a, b)
 }
 
 /// `candidate` 是否比 `current` 新。任一侧非法时一律返回 false。
 pub fn is_newer(candidate: &str, current: &str) -> bool {
-    compare_versions(candidate, current) > 0
+    pierwave_common::release::is_newer(candidate, current)
 }
 
 /// 最新版本是否构成一次可提示的更新。
@@ -312,9 +233,7 @@ pub fn has_update(latest: Option<&str>, current: &str) -> bool {
     let Some(latest) = latest.map(str::trim).filter(|latest| !latest.is_empty()) else {
         return false;
     };
-    if parse_version(latest).is_none() || parse_version(current).is_none() {
-        return false;
-    }
+    // 无法解析的版本由 common 的 `is_newer` 按「不更新」处理。
     is_newer(latest, current)
 }
 

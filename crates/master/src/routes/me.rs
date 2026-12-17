@@ -871,7 +871,7 @@ pub async fn telegram_bind_code(
     Json(body): Json<Value>,
 ) -> AppResult<Json<Value>> {
     let locale = parse_bind_locale(&body)?;
-    let settings = crate::routes::settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     if settings.user_bot_token.is_empty() {
         return Err(AppError::service_unavailable(
             "me.telegram_bot_unavailable",

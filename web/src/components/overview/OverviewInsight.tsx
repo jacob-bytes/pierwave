@@ -83,7 +83,7 @@ export default function OverviewInsight({
   const [searchParams, setSearchParams] = useSearchParams();
   const view = resolveOverviewView(searchParams.get("view"));
   // 服务器分页需要「全量 id + 固定顺序」：即使筛选只选中一部分，也要按
-  // `/servers` 的 `created_at DESC` 顺序切页，才能与后端返回的行序一致。
+  // `/servers` 的 `created_at DESC, id ASC` 顺序切页，才能与后端返回的行序一致。
   const allServerIds = useMemo(
     () => scope.servers.map((server) => server.id),
     [scope.servers],

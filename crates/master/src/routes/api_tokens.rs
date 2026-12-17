@@ -114,6 +114,31 @@ pub async fn revoke(
     Ok(Json(json!({ "ok": true, "changed": changed })))
 }
 
+/// `POST /api/v1/api-tokens/revoke-unowned`：一次吊销全部无属主旧 token。
+///
+/// 无属主旧 token（迁移 0090 之前创建，`owner_user_id IS NULL`）无法随账号
+/// 改密 / 停用自动吊销；管理员确认后可以用这个操作统一清理。**含 read 与
+/// admin scope**：清理后合法集成需要重新创建 token（新 token 会绑定属主）。
+/// 幂等：返回实际从「有效」变为「吊销」的行数，0 不写审计。
+pub async fn revoke_unowned(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Value>> {
+    user.require_full_admin()?;
+    let changed = repo::api_tokens::revoke_all_unowned(&state.db.pool).await?;
+    if changed > 0 {
+        crate::audit::record(
+            &state,
+            &user.0,
+            "api_token.revoke_unowned",
+            "api_tokens",
+            json!({ "count": changed }),
+        )
+        .await;
+    }
+    Ok(Json(json!({ "ok": true, "changed": changed })))
+}
+
 fn normalize_name(raw: &str) -> AppResult<String> {
     let name = raw.trim();
     if name.is_empty() || name.chars().count() > repo::api_tokens::MAX_NAME_CHARS {
@@ -1263,5 +1288,290 @@ mod http_tests {
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         assert_eq!(body["code"], "api_token.invalid");
+    }
+
+    /// 管理员改密 / 停用 / 删除时：无属主的 **admin-scope** 旧 token 必须失效；
+    /// 无属主 read token 与其它用户的 token 保留（显式批量吊销才能清 read）。
+    #[tokio::test]
+    async fn admin_credential_changes_revoke_unowned_admin_tokens_only() {
+        let (app, state, admin_cookie) = setup().await;
+        let pool = &state.db.pool;
+        let (legacy_admin, legacy_admin_token) =
+            repo::api_tokens::create(pool, "legacy-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy_read, legacy_read_token) =
+            repo::api_tokens::create(pool, "legacy-read", "read", None)
+                .await
+                .unwrap();
+        let (bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (bob_token, _) = create_token(&app, &bob_cookie, "bob-admin", "admin", None).await;
+
+        // 管理员（主管理员）改密：只吊销无属主 admin-scope token。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::POST,
+            "/api/v1/me/password",
+            Some(json!({ "old_password": "devpass", "new_password": "newpassword123" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&legacy_admin_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "改密后旧 admin token 必须失效：{body}"
+        );
+        assert_eq!(body["code"], "api_token.invalid");
+        let row = repo::api_tokens::get(pool, &legacy_admin.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some(), "无属主 admin token 必须落库吊销");
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&legacy_read_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "无属主 read token 继续兼容：{body}");
+        let row = repo::api_tokens::get(pool, &legacy_read.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_none());
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "其它管理员的 token 不能被误伤：{body}"
+        );
+
+        // 停用另一名管理员（bob）也吊销无属主 admin token。
+        let (legacy2, legacy2_token) =
+            repo::api_tokens::create(pool, "legacy-admin-2", "admin", None)
+                .await
+                .unwrap();
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, _) = request(
+            &app,
+            Auth::Bearer(&legacy2_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "停用管理员后旧 admin token 必须失效"
+        );
+        let row = repo::api_tokens::get(pool, &legacy2.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some());
+        let (status, _, _) = request(
+            &app,
+            Auth::Bearer(&legacy_read_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "停用管理员不应误伤无属主 read token"
+        );
+
+        // 删除另一名管理员（dave）同样吊销无属主 admin token。
+        let (dave_id, _) = user_with_cookie(&state, "dave", "admin").await;
+        let (legacy3, legacy3_token) =
+            repo::api_tokens::create(pool, "legacy-admin-3", "admin", None)
+                .await
+                .unwrap();
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{dave_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, _) = request(
+            &app,
+            Auth::Bearer(&legacy3_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "删除管理员后旧 admin token 必须失效"
+        );
+        assert!(repo::api_tokens::get(pool, &legacy3.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .revoked_at
+            .is_some());
+    }
+
+    /// 显式批量吊销：无属主 read+admin 都清掉，有属主 token 保留；幂等 + 审计。
+    #[tokio::test]
+    async fn bulk_revoke_unowned_tokens_is_idempotent_and_audited() {
+        let (app, state, cookie) = setup().await;
+        let pool = &state.db.pool;
+        let (legacy_admin, legacy_admin_token) =
+            repo::api_tokens::create(pool, "bulk-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy_read, legacy_read_token) =
+            repo::api_tokens::create(pool, "bulk-read", "read", None)
+                .await
+                .unwrap();
+        let (owned_token, owned_id) = create_token(&app, &cookie, "owned", "read", None).await;
+
+        // 鉴权响应带 legacy 标记头；有属主 token 没有。
+        let (status, _, headers) = request(
+            &app,
+            Auth::Bearer(&legacy_admin_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers
+                .get("x-pierwave-legacy-token")
+                .and_then(|v| v.to_str().ok()),
+            Some("unowned"),
+            "无属主旧 token 的鉴权响应必须被标记"
+        );
+        let (status, _, headers) = request(
+            &app,
+            Auth::Bearer(&owned_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers.get("x-pierwave-legacy-token").is_none());
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&cookie),
+            Method::POST,
+            "/api/v1/api-tokens/revoke-unowned",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["changed"], 2, "两条无属主 token 都应被吊销：{body}");
+
+        for (id, token) in [
+            (&legacy_admin.id, &legacy_admin_token),
+            (&legacy_read.id, &legacy_read_token),
+        ] {
+            let (status, body, _) = request(
+                &app,
+                Auth::Bearer(token),
+                Method::GET,
+                "/api/v1/health",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+            assert_eq!(body["code"], "api_token.invalid");
+            assert!(repo::api_tokens::get(pool, id)
+                .await
+                .unwrap()
+                .unwrap()
+                .revoked_at
+                .is_some());
+        }
+
+        // 有属主 token 不受影响。
+        let (status, _, _) = request(
+            &app,
+            Auth::Bearer(&owned_token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(repo::api_tokens::get(pool, &owned_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .revoked_at
+            .is_none());
+
+        // 幂等：第二次 changed=0，不重复写审计。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&cookie),
+            Method::POST,
+            "/api/v1/api-tokens/revoke-unowned",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["changed"], 0);
+
+        let page = repo::audit::page(pool, &repo::audit::Filter::default(), None, 50)
+            .await
+            .unwrap();
+        let entries: Vec<_> = page
+            .items
+            .iter()
+            .filter(|entry| entry.action == "api_token.revoke_unowned")
+            .collect();
+        assert_eq!(entries.len(), 1, "幂等操作只记一条审计");
+        assert_eq!(entries[0].detail.as_ref().unwrap()["count"], 2);
+        assert!(
+            entries[0]
+                .detail
+                .as_ref()
+                .unwrap()
+                .to_string()
+                .find("pwt_")
+                .is_none(),
+            "审计不能出现明文"
+        );
     }
 }

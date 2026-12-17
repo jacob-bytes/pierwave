@@ -380,6 +380,87 @@ test("resourceServerRows: 按当前指标值降序，缺 current 时回落到最
   assert.equal(memRows[0].value, 0.9);
 });
 
+test("current 当前值带采样时间：新鲜才用，过期 / 离线不回落到桶均值", () => {
+  const generated = BASE + 10 * HOUR;
+  const result = normalizeServerHealth(
+    health([
+      server("fresh", [bucket(BASE + 10 * HOUR, { load1_avg: 5, load1_max: 5 })], {
+        current: {
+          load1: 1.5,
+          mem_used: 5,
+          mem_total: 10,
+          disk_used: 5,
+          disk_total: 10,
+          latency_ms: 20,
+          sampled_at: generated - 60,
+          online: true,
+        },
+      }),
+      server("stale", [bucket(BASE + 10 * HOUR, { load1_avg: 5, load1_max: 5 })], {
+        current: {
+          load1: 9,
+          mem_used: 9,
+          mem_total: 10,
+          disk_used: 5,
+          disk_total: 10,
+          latency_ms: null,
+          sampled_at: generated - 3600,
+          online: true,
+        },
+      }),
+      server("offline", [bucket(BASE + 10 * HOUR, { load1_avg: 5, load1_max: 5 })], {
+        current: {
+          load1: 8,
+          mem_used: 8,
+          mem_total: 10,
+          disk_used: 5,
+          disk_total: 10,
+          latency_ms: null,
+          sampled_at: generated - 30,
+          online: false,
+        },
+      }),
+    ]),
+  );
+  assert.equal(result.snapshot.latestSampleTs, generated - 30);
+  const loadRows = resourceServerRows(result.snapshot, "load", Infinity);
+  assert.deepEqual(
+    loadRows.map((row) => row.serverId),
+    ["fresh"],
+    "过期 / 离线的 current 不得回落到最后桶的均值",
+  );
+  assert.equal(loadRows[0].value, 1.5);
+});
+
+test("旧主控 current 没有 sampled_at 时保持原行为（current 优先，缺失回落桶）", () => {
+  const result = normalizeServerHealth(
+    health([
+      server("legacy", [bucket(BASE, { load1_avg: 3, load1_max: 4 })], {
+        current: {
+          load1: 1.25,
+          mem_used: 1,
+          mem_total: 10,
+          disk_used: 1,
+          disk_total: 10,
+          latency_ms: null,
+        },
+      }),
+      server("missing", [bucket(BASE, { load1_avg: 3, load1_max: 4 })], {
+        current: null,
+      }),
+    ]),
+  );
+  const rows = resourceServerRows(result.snapshot, "load", Infinity);
+  assert.deepEqual(
+    rows.map((row) => [row.serverId, row.value]),
+    [
+      ["missing", 3],
+      ["legacy", 1.25],
+    ],
+  );
+  assert.equal(result.snapshot.latestSampleTs, null);
+});
+
 test("buildResourceChartData: 百分比序列、无采样保留 null、空选择无数据", () => {
   const result = normalizeServerHealth(
     health([

@@ -3,7 +3,7 @@
 //! `GET /api/v1/public/site` 只返回白名单字段，供登录页 / 公开落地页展示
 //! 管理员留下的联系方式与公告。它**不**读取或返回任何 token、WebDAV 密码、
 //! 告警配置或其它设置项；读取路径也刻意绕开秘密解密（见
-//! [`crate::routes::settings::load_site`]）。
+//! `SettingsCache` 的已加载快照派生，只序列化白名单字段）。
 //!
 //! 空字段统一返回 `null`（不是空串）；公告正文为空时整个 `announcement`
 //! 为 `null`，前端据此隐藏公告卡片。`updated_at` 由服务端在公告正文变化时
@@ -18,7 +18,8 @@ use crate::routes::settings::{self, SiteInfo};
 use crate::state::AppState;
 
 pub async fn get_site(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    let site = settings::load_site(&state.db).await;
+    let current = state.settings.get_or_load(&state.db).await;
+    let site = settings::SiteInfo::from_settings(&current);
     Ok(Json(site_payload(&site)))
 }
 

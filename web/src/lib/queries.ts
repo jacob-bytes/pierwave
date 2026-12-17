@@ -1362,6 +1362,16 @@ export function useRevokeApiToken() {
   });
 }
 
+export function useRevokeUnownedApiTokens() {
+  const queryClient = useQueryClient();
+  return useMutation<{ ok: true; changed: number }, Error, void>({
+    mutationFn: () => api.apiTokens.revokeUnowned(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens });
+    },
+  });
+}
+
 export function useSettings() {
   return useQuery<Settings>({
     queryKey: queryKeys.settings,

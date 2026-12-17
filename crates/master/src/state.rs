@@ -907,6 +907,23 @@ impl SettingsCache {
         settings
     }
 
+    /// 后台任务版本：与 [`crate::routes::settings::load_for_background`] 同一契约
+    /// （任一秘密解不开就返回 `SecretError`），但命中同一份缓存，避免每次后台
+    /// tick 都重读设置表、重解密全部秘密。
+    pub async fn get_or_load_for_background(
+        &self,
+        db: &Db,
+    ) -> Result<crate::routes::settings::Settings, crate::routes::settings::SecretError> {
+        let settings = self.get_or_load(db).await;
+        match settings.secret_error.clone() {
+            Some(message) => Err(crate::routes::settings::SecretError {
+                message,
+                keys: settings.secret_broken_keys.clone(),
+            }),
+            None => Ok(settings),
+        }
+    }
+
     #[cfg(test)]
     pub fn builds(&self) -> u64 {
         self.builds.load(Ordering::Relaxed)

@@ -23,11 +23,11 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
   都不该被一个查询参数打穿；超过返回 400 `query.server_ids_too_many`。
   上限按**去重后**的 id 数判断：同一个 id 重复写 501 次仍只是一个筛选条件，
   不会 400。
-- **URL 长度与反代**：500 个 UUID 的查询串约 **18.5 KB**（`36` 字符 id +
-  逗号 ≈ 37 B/个）。主控自身不限制请求行长度，但 nginx 默认
+- **URL 长度与反代（legacy 查询）**：500 个 UUID 的旧查询串约 **18.5 KB**
+  （`36` 字符 id + 逗号 ≈ 37 B/个）。主控自身不限制请求行长度，但 nginx 默认
   `large_client_header_buffers 4 8k` 会把请求行卡在 8 KB，直接回
   **414 Request-URI Too Large**——这不是后端 400，而是请求还没到主控。
-  反代后面板要放开到至少 32 KB：
+  反代后面板若要兼容旧查询，要放开到至少 32 KB：
 
   ```nginx
   # http {} 或 server {} 中
@@ -37,6 +37,23 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
   Caddy / Go 默认 `MaxHeaderBytes = 1 MB`，500 个 id 无需额外配置；如果前面
   还有 CDN / WAF / 负载均衡，也要确认它们的请求行（URI）上限 ≥ 32 KB。
   超过 500 个仍由主控返回 400 `query.server_ids_too_many`。
+- **紧凑编码 `server_ids_b64u`**：把每个 UUID 的 16 字节直接拼接后做
+  base64url（无 padding），格式 `?server_ids_b64u=<encoded>`；500 个 id 为
+  10,667 个字符（约 10.4 KiB），比 legacy 短约 42%。它可以和 `server_ids`
+  同时给（合并、去重、排序），上限 / 空值语义相同；非法 base64、长度不是
+  16 的倍数同样 400 `query.server_ids_invalid`。500 个随机 UUID 的原始信息量
+  就有 8 KB，base64 无法压进 nginx 默认 8 KB 请求行，所以大列表推荐 POST。
+- **POST + JSON body**：同一路径（`/api/v1/overview`、
+  `/api/v1/overview/server-health`、`/api/v1/overview/chain-health`）也接受
+  `POST`；`days` / `hours` / `bucket` / `summary_only` 仍在 query 上，JSON body
+  是 `{"server_ids":["<uuid>", ...]}`（也接受 `server_ids_b64u`）。body 不受
+  请求行长度限制；空数组仍是**空筛选**（不是全站）；可以和 query 的筛选同时给，
+  合并去重；500 上限与非法 UUID 校验完全相同。Cookie 会话的 POST 走既有的
+  同源 CSRF 校验；反代需允许 JSON 请求体（nginx 默认 `client_max_body_size 1m`
+  足够）。
+- **Web 行为**：≤128 个 id 继续用 legacy GET（兼容旧主控）；>128 个 id 自动
+  POST（旧主控无 POST 路由 404/405 时回退 legacy GET，此时按上面的反代限制
+  配置）。
 - 不传 `server_ids` = 全站（`scope.filtered = false`）。
 
 ## 2. 过滤语义表
@@ -268,8 +285,8 @@ the same cache key. Empty entries are skipped. At most **500** ids are accepted
 501 times is still one filter and is not rejected; omitting the parameter means
 all servers (`scope.filtered = false`).
 
-**URL length and reverse proxies.** 500 UUIDs make a query string of roughly
-**18.5 KB** (37 bytes per id including the comma). nginx's default
+**URL length and reverse proxies (legacy query).** 500 UUIDs make a query string
+of roughly **18.5 KB** (37 bytes per id including the comma). nginx's default
 `large_client_header_buffers 4 8k` caps the request line at 8 KB and answers
 **414 Request-URI Too Large** before the request reaches the master; raise it to
 at least 32 KB in the `http {}` or `server {}` block:
@@ -282,6 +299,30 @@ Caddy / Go default to a 1 MB `MaxHeaderBytes`, so 500 ids need no extra config
 there. Any CDN / WAF / load balancer in front must also allow an URI of at least
 32 KB. Above 500 ids the master itself returns 400
 `query.server_ids_too_many`.
+
+**Compact encoding `server_ids_b64u`.** Concatenate the 16 raw bytes of every
+UUID and base64url-encode them without padding: `?server_ids_b64u=<encoded>`.
+500 ids take 10,667 characters (~10.4 KiB), about 42% shorter than legacy. It can
+be combined with `server_ids` (merged, deduped, sorted) with the same limit and
+empty-filter semantics; invalid base64 or a byte length that is not a multiple of
+16 returns 400 `query.server_ids_invalid`. 500 random UUIDs already carry 8 KB of
+entropy, so base64 cannot fit inside nginx's default 8 KB request line — use POST
+for large lists.
+
+**POST + JSON body.** The same paths (`/api/v1/overview`,
+`/api/v1/overview/server-health`, `/api/v1/overview/chain-health`) also accept
+`POST`; `days` / `hours` / `bucket` / `summary_only` stay in the query and the
+JSON body is `{"server_ids":["<uuid>", ...]}` (it also accepts
+`server_ids_b64u`). The body is not bound by request-line limits; an empty array
+is still an empty filter (not all servers); query and body filters are merged and
+deduped; the 500 limit and invalid-UUID validation are identical. Cookie-authenticated
+POST goes through the existing same-origin CSRF check; the proxy must allow a JSON
+body (nginx's default `client_max_body_size 1m` is enough).
+
+**Web behaviour.** Up to 128 ids keep using legacy GET (compatible with old
+masters); above 128 the web client switches to POST automatically (if an old
+master has no POST route and returns 404/405, it falls back to legacy GET, which
+then needs the proxy limits above).
 
 ## Semantics
 

@@ -122,3 +122,25 @@ export function tokenRevealReducer(
 export function revealedToken(state: TokenRevealState): string | null {
   return state.phase === "created" ? state.token : null;
 }
+
+
+/**
+ * 仍生效的无属主旧 token：`owner_user_id` 为 null（迁移 0090 之前创建）
+ * 且未吊销、未过期。这些 token 无法随账号改密/停用自动吊销，设置页要提示
+ * 管理员显式批量吊销。
+ */
+export function activeUnownedTokens<
+  T extends {
+    owner_user_id?: string | null;
+    revoked_at: number | null;
+    expires_at: number | null;
+  },
+>(tokens: readonly T[], nowSeconds = Math.floor(Date.now() / 1_000)): T[] {
+  return tokens.filter(
+    (token) =>
+      // 必须是显式 null；旧主控不返回 owner_user_id（undefined）时不能误判成
+      // 无属主，否则会在旧后台上显示批量吊销提示。
+      token.owner_user_id === null &&
+      tokenStatus(token, nowSeconds) === "active",
+  );
+}

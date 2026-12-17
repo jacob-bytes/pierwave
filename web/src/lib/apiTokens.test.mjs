@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import zh from "../i18n/zh-CN.ts";
+import en from "../i18n/en.ts";
 import {
   API_TOKEN_NAME_MAX,
   DEFAULT_API_TOKEN_SCOPE,
+  activeUnownedTokens,
   describeExpiry,
   isApiTokenScope,
   revealedToken,
@@ -86,4 +90,60 @@ test("一次性明文：只在 created 阶段持有", () => {
   state = tokenRevealReducer(state, { type: "reset" });
   assert.equal(state.phase, "idle");
   assert.equal(revealedToken(state), null);
+});
+
+
+test("无属主旧 token：只统计仍生效的；UI 带双语提示与批量吊销", () => {
+  const now = 1_800_000_000;
+  const rows = [
+    { id: "a", owner_user_id: null, revoked_at: null, expires_at: null },
+    { id: "b", owner_user_id: null, revoked_at: null, expires_at: now - 1 },
+    { id: "c", owner_user_id: null, revoked_at: now - 1, expires_at: null },
+    { id: "d", owner_user_id: "user-1", revoked_at: null, expires_at: null },
+    { id: "e", revoked_at: null, expires_at: null },
+  ];
+  assert.deepEqual(
+    activeUnownedTokens(rows, now).map((row) => row.id),
+    ["a"],
+  );
+
+  const read = (relative) =>
+    readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
+  const card = read("components/settings/ApiTokensCard.tsx");
+  for (const needle of [
+    "legacyActive",
+    "activeUnownedTokens",
+    "apiTokens.legacyTitle",
+    "apiTokens.legacyDesc",
+    "apiTokens.revokeUnownedTitle",
+    "apiTokens.revokeUnowned",
+    "useRevokeUnownedApiTokens",
+  ]) {
+    assert.ok(card.includes(needle), `ApiTokensCard 缺少：${needle}`);
+  }
+  const api = read("lib/api.ts");
+  assert.ok(api.includes("/api/v1/api-tokens/revoke-unowned"));
+  assert.ok(api.includes("owner_user_id?: string | null"));
+  const queries = read("lib/queries.ts");
+  assert.ok(queries.includes("useRevokeUnownedApiTokens"));
+  // 两种语言都要有提示 / 确认 / 成功文案。
+  for (const messages of [zh, en]) {
+    for (const key of [
+      "legacyBadge",
+      "legacyTitle",
+      "legacyDesc",
+      "revokeUnowned",
+      "revokeUnownedTitle",
+      "revokeUnownedDesc",
+      "revokeUnownedSuccess",
+      "revokeUnownedError",
+    ]) {
+      assert.ok(
+        typeof messages.settings.apiTokens[key] === "string" &&
+          messages.settings.apiTokens[key].length > 0,
+        `缺少 apiTokens.${key}`,
+      );
+    }
+    assert.ok(messages.settings.apiTokens.legacyDesc.includes("{count}"));
+  }
 });

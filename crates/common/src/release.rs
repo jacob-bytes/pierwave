@@ -150,25 +150,105 @@ pub fn is_valid_version(version: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
 }
 
-/// 版本比较：忽略前缀 `v`，按数字段比较；`0.10.0` 必须大于 `0.9.9`。
-pub fn is_newer(candidate: &str, current: &str) -> bool {
-    fn parts(v: &str) -> Vec<u64> {
-        v.trim_start_matches('v')
-            .split(['.', '-', '+'])
-            .map(|seg| seg.parse::<u64>().unwrap_or(0))
-            .collect()
+/// 解析后的版本号：数字核心 + 可选预发布串（build metadata 已丢弃）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedVersion {
+    core: Vec<u64>,
+    /// `1.2.0-rc.1` 里的 `rc.1`；`None` = 正式版。
+    pre: Option<String>,
+}
+
+fn parse_version(raw: &str) -> Option<ParsedVersion> {
+    let trimmed = raw.trim();
+    let without_prefix = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    // build metadata（`+build.7`）不参与比较，解析时直接丢弃。
+    let without_build = without_prefix.split('+').next().unwrap_or(without_prefix);
+    let (core_part, pre) = match without_build.split_once('-') {
+        Some((core, pre)) if !pre.is_empty() => (core, Some(pre.to_string())),
+        Some((core, _)) => (core, None),
+        None => (without_build, None),
+    };
+    // 没有任何数字的字符串（`banana`、空串）视为无法解析，调用方不判定更新。
+    if !core_part.chars().any(|c| c.is_ascii_digit()) {
+        return None;
     }
-    let (a, b) = (parts(candidate), parts(current));
-    for i in 0..a.len().max(b.len()) {
-        let (x, y) = (
-            a.get(i).copied().unwrap_or(0),
-            b.get(i).copied().unwrap_or(0),
-        );
-        if x != y {
-            return x > y;
+    let core = core_part
+        .split('.')
+        .map(|segment| {
+            segment
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse::<u64>()
+                .unwrap_or(0)
+        })
+        .collect();
+    Some(ParsedVersion { core, pre })
+}
+
+/// SemVer 预发布串比较：按 `.` 分段；数字段按数值比较（`rc.10 > rc.2`），
+/// 数字段小于字母段（`1 < beta`），字母段按 ASCII 字典序；前缀相同时段数少的小。
+fn compare_pre_release(a: &str, b: &str) -> i32 {
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        match (left.next(), right.next()) {
+            (None, None) => return 0,
+            (None, Some(_)) => return -1,
+            (Some(_), None) => return 1,
+            (Some(l), Some(r)) => {
+                let ordering = match (l.parse::<u64>(), r.parse::<u64>()) {
+                    (Ok(l), Ok(r)) => l.cmp(&r),
+                    (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+                    (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+                    (Err(_), Err(_)) => l.cmp(r),
+                };
+                match ordering {
+                    std::cmp::Ordering::Less => return -1,
+                    std::cmp::Ordering::Greater => return 1,
+                    std::cmp::Ordering::Equal => {}
+                }
+            }
         }
     }
-    false
+}
+
+/// 比较两个版本号：`a > b` 返回 1，相等返回 0，`a < b` 返回 -1。
+///
+/// 规则与 SemVer 对齐（只覆盖本项目实际出现的形态）：
+/// * 忽略前导 `v` / `V` 与 build metadata（`+build.7`）；
+/// * 数字核心按段数值比较，缺失段补 0（`0.10.0 > 0.9.9`）；
+/// * 同核心时预发布版小于正式版（`1.2.0-rc.1 < 1.2.0`），预发布串按段比较
+///   （`rc.2 > rc.1`，`rc.1 > beta`）；
+/// * 任一侧无法解析（没有数字）时返回 0，调用方据此不判定更新。
+pub fn compare_versions(a: &str, b: &str) -> i32 {
+    let (Some(left), Some(right)) = (parse_version(a), parse_version(b)) else {
+        return 0;
+    };
+    for index in 0..left.core.len().max(right.core.len()) {
+        let l = left.core.get(index).copied().unwrap_or(0);
+        let r = right.core.get(index).copied().unwrap_or(0);
+        if l != r {
+            return if l > r { 1 } else { -1 };
+        }
+    }
+    match (&left.pre, &right.pre) {
+        (None, None) => 0,
+        (None, Some(_)) => 1,
+        (Some(_), None) => -1,
+        (Some(l), Some(r)) => compare_pre_release(l, r),
+    }
+}
+
+/// `candidate` 是否比 `current` 新；任一侧无法解析时一律 false。
+///
+/// Agent 的 `should_upgrade`、主控的版本门槛与 release 检测都走这里，
+/// 避免三处出现不同的预发布版本判定。
+pub fn is_newer(candidate: &str, current: &str) -> bool {
+    compare_versions(candidate, current) > 0
 }
 
 #[cfg(test)]
@@ -323,9 +403,29 @@ mod tests {
         assert!(is_newer("0.5.1", "0.5.0"));
         assert!(is_newer("v0.5.1", "0.5.0"));
         assert!(is_newer("0.10.0", "0.9.9"));
+        assert!(!is_newer("0.9.9", "0.10.0"));
         assert!(!is_newer("0.5.0", "0.5.0"));
         assert!(!is_newer("0.5.0", "0.5.1"));
         assert!(is_newer("1.0.0", "0.99.99"));
+    }
+
+    /// 预发布版本必须小于同号正式版；`rc.2 > rc.1`；build metadata 不参与比较。
+    #[test]
+    fn pre_release_is_older_and_build_metadata_is_ignored() {
+        assert!(!is_newer("1.2.0-rc.1", "1.2.0"));
+        assert!(is_newer("1.2.0", "1.2.0-rc.1"));
+        assert!(is_newer("1.2.0-rc.2", "1.2.0-rc.1"));
+        assert!(!is_newer("1.2.0-rc.1", "1.2.0-rc.2"));
+        assert!(is_newer("1.2.0-rc.10", "1.2.0-rc.2"), "数字段按数值比较");
+        assert!(is_newer("1.2.0-rc.1", "1.2.0-beta"), "字母段按字典序");
+        assert!(!is_newer("1.2.0+build.7", "1.2.0"));
+        assert!(!is_newer("1.2.0", "1.2.0+build.7"));
+        assert!(!is_newer("1.2.0-rc.1+build.7", "1.2.0-rc.1"));
+        assert_eq!(compare_versions("1.2.0+build", "1.2.0"), 0);
+        assert_eq!(compare_versions("1.2.0-rc.1", "1.2.0"), -1);
+        assert_eq!(compare_versions("1.2.0", "1.2.0-rc.1"), 1);
+        assert!(!is_newer("banana", "1.2.0"));
+        assert!(!is_newer("1.2.0", "banana"));
     }
 
     #[test]

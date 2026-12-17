@@ -1264,6 +1264,11 @@ pub mod users {
             .is_some_and(|status| status != "active");
         let ts = now();
         let mut tx = WriteTx::begin(pool).await?;
+        // 记录变更前的角色：管理员被停用/降级时也要清掉无属主的 admin token。
+        let was_admin: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx.conn())
+            .await?;
         let res = sqlx::query(
             "UPDATE users SET
                 role = COALESCE(?, role),
@@ -1292,9 +1297,20 @@ pub mod users {
             return Ok(None);
         }
         // 停用账号（status 变为非 active）时，同一事务里吊销它名下的 API Token：
-        // 之后即使重新启用，旧 token 也不会复活；无属主旧 token 不受影响。
+        // 之后即使重新启用，旧 token 也不会复活。
+        // 无属主旧 token 无法归属到账号：管理员被停用（或被降级）时保守地吊销
+        // 全部无属主 admin-scope token；无属主 read token 与其它用户 token 保留。
         if disabled {
             super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
+        }
+        let now_role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx.conn())
+            .await?;
+        let was_admin = was_admin.as_deref() == Some("admin");
+        let is_admin = now_role.as_deref() == Some("admin");
+        if (was_admin && (disabled || !is_admin)) || (disabled && is_admin) {
+            super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
         }
         tx.commit().await?;
         find_by_id_opt(pool, id).await
@@ -1343,6 +1359,13 @@ pub mod users {
     /// 至少一个账号时才清理，避免空跑时做无意义的全表删除。
     pub async fn disable_over_quota(pool: &SqlitePool, now: i64) -> anyhow::Result<u64> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        // 这次批量停用是否包含管理员：包含时也要清掉无属主 admin-scope token。
+        let admin_over_quota: Option<String> = sqlx::query_scalar(&format!(
+            "SELECT id FROM users WHERE role = 'admin' AND {OVER_QUOTA_PREDICATE} LIMIT 1"
+        ))
+        .bind(now)
+        .fetch_optional(&mut *tx)
+        .await?;
         let res = sqlx::query(&format!(
             "UPDATE users SET status = 'disabled', updated_at = ?
              WHERE {OVER_QUOTA_PREDICATE}"
@@ -1362,7 +1385,7 @@ pub mod users {
             .execute(&mut *tx)
             .await?;
             // 停用账号名下的 API Token 同样吊销；只匹配有属主的行，
-            // 无属主旧 token 不会被误伤。
+            // 无属主 read 旧 token 不会被误伤。
             sqlx::query(
                 "UPDATE api_tokens SET revoked_at = ?
                  WHERE revoked_at IS NULL
@@ -1371,6 +1394,9 @@ pub mod users {
             .bind(now)
             .execute(&mut *tx)
             .await?;
+            if admin_over_quota.is_some() {
+                super::api_tokens::revoke_all_unowned_admin_in(&mut tx, now).await?;
+            }
         }
         tx.commit().await?;
         Ok(disabled)
@@ -1403,6 +1429,10 @@ pub mod users {
         let hash = crate::password::hash(password)?;
         let ts = now();
         let mut tx = WriteTx::begin(pool).await?;
+        let target_role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx.conn())
+            .await?;
         let res = sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
             .bind(hash)
             .bind(ts)
@@ -1414,6 +1444,11 @@ pub mod users {
         // 同一事务提交，避免「密码已换、token 还能用」的窗口。
         if updated {
             super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
+            // 无属主 admin-scope 旧 token 无法归属：管理员改密时一并吊销；
+            // 无属主 read token 保持兼容（显式批量吊销才清理）。
+            if target_role.as_deref() == Some("admin") {
+                super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
+            }
         }
         tx.commit().await?;
         Ok(updated)
@@ -1426,6 +1461,11 @@ pub mod users {
     /// 保留已删除用户的转发监听，直到下一次全量对账。
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<UserDeleteOutcome> {
         let mut tx = WriteTx::begin(pool).await?;
+        // 删除管理员时也要清理无属主 admin-scope token（角色必须在删除前读）。
+        let target_role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx.conn())
+            .await?;
 
         let affected_servers: Vec<String> = sqlx::query_scalar(
             "SELECT server_id FROM forwards WHERE owner_user_id = ?
@@ -1484,7 +1524,11 @@ pub mod users {
         // 删除账号时把名下 token 标记为已吊销（保留行做审计/追溯，而不是级联删除）。
         // 鉴权侧还会校验属主存在，形成双保险。
         if removed {
-            super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, now()).await?;
+            let ts = now();
+            super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
+            if target_role.as_deref() == Some("admin") {
+                super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
+            }
         }
         tx.commit().await?;
 
@@ -3308,6 +3352,52 @@ pub mod api_tokens {
         Ok(res.rows_affected() > 0)
     }
 
+    /// 吊销**所有无属主旧 token**（`owner_user_id IS NULL`，含 read / admin）。
+    ///
+    /// 管理端「批量吊销无属主 token」操作使用：这些 token 无法归属到账号，
+    /// 改密 / 停用账号时无法按属主自动吊销，只能由管理员显式清理后重新创建。
+    /// 幂等：已吊销的行不重复写 `revoked_at`。
+    pub async fn revoke_all_unowned(pool: &SqlitePool) -> anyhow::Result<u64> {
+        let mut conn = pool.acquire().await?;
+        revoke_all_unowned_in(&mut conn, now()).await
+    }
+
+    /// 事务内版本：吊销所有无属主旧 token（含 read / admin）。
+    pub(crate) async fn revoke_all_unowned_in(
+        conn: &mut sqlx::SqliteConnection,
+        at: i64,
+    ) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "UPDATE api_tokens SET revoked_at = ?
+             WHERE owner_user_id IS NULL AND revoked_at IS NULL",
+        )
+        .bind(at)
+        .execute(&mut *conn)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    /// 管理员改密 / 停用 / 删除（或降级）时：吊销所有**无属主的 admin-scope**
+    /// 旧 token。
+    ///
+    /// 无属主 token 没有创建者，无法只吊销「这个管理员的」；`admin` scope 等同
+    /// 管理员会话，风险最高，所以任何管理员凭据生命周期变化都保守地全部吊销。
+    /// **不吊销无属主的 read token**（监控 / 健康检查集成继续兼容），也不影响
+    /// 有属主的其它用户 token。需要清理 read 旧 token 时走显式批量吊销。
+    pub(crate) async fn revoke_all_unowned_admin_in(
+        conn: &mut sqlx::SqliteConnection,
+        at: i64,
+    ) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "UPDATE api_tokens SET revoked_at = ?
+             WHERE owner_user_id IS NULL AND scope = 'admin' AND revoked_at IS NULL",
+        )
+        .bind(at)
+        .execute(&mut *conn)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
     /// 吊销某个用户名下的全部未吊销 token（改密 / 停用 / 删除账号时调用）。
     ///
     /// 只匹配 `owner_user_id = ?`，因此不会误伤其它用户或无属主旧 token。
@@ -3794,7 +3884,10 @@ pub mod servers {
 
     pub async fn list(pool: &SqlitePool) -> anyhow::Result<Vec<Server>> {
         Ok(
-            sqlx::query_as::<_, Server>("SELECT * FROM servers ORDER BY created_at DESC")
+            // 第二排序键 id 保证创建时间相同的服务器也有稳定顺序：前端按这个
+            // 顺序切页（server-health 的 id 列表来自 /servers），没有 tiebreak
+            // 时不同查询可能返回不同顺序，导致分页重复 / 漏行。
+            sqlx::query_as::<_, Server>("SELECT * FROM servers ORDER BY created_at DESC, id ASC")
                 .fetch_all(pool)
                 .await?,
         )
@@ -3820,7 +3913,7 @@ pub mod servers {
     /// 会把已经断开的服务器误报成「CPU 持续过高 / 连接暴涨」。
     pub async fn list_online(pool: &SqlitePool) -> anyhow::Result<Vec<Server>> {
         Ok(sqlx::query_as::<_, Server>(
-            "SELECT * FROM servers WHERE status = 'online' ORDER BY created_at DESC",
+            "SELECT * FROM servers WHERE status = 'online' ORDER BY created_at DESC, id ASC",
         )
         .fetch_all(pool)
         .await?)
@@ -3877,7 +3970,7 @@ pub mod servers {
              FROM servers s
              LEFT JOIN nodes n ON n.server_id = s.id
              GROUP BY s.id
-             ORDER BY s.created_at DESC",
+             ORDER BY s.created_at DESC, s.id ASC",
         )
         .fetch_all(pool)
         .await?)
@@ -4280,6 +4373,56 @@ pub mod servers {
             assert_eq!(rows[0].node_count, 0);
             assert_eq!(rows[0].node_enabled_count, 0);
             assert!(rows[0].node_protocols.is_empty());
+        }
+
+        /// 创建时间相同的服务器必须有稳定的第二排序键：分页 / server-health 的
+        /// id 顺序都依赖它，否则同一次查询顺序漂移会重复或漏掉行。
+        #[tokio::test]
+        async fn server_list_order_is_stable_when_created_at_ties() {
+            let pool = setup().await;
+            let mut ids = Vec::new();
+            for name in ["delta", "alpha", "charlie", "bravo"] {
+                ids.push(create_server(&pool, name).await);
+            }
+            // 同一秒创建在真实批量导入里很常见；这里强制完全相同的 created_at。
+            sqlx::query("UPDATE servers SET created_at = 1234567890")
+                .execute(&pool)
+                .await
+                .unwrap();
+            ids.sort();
+            let expected = ids.clone();
+
+            // 反复查询顺序不变，且第二排序键是 id 升序。
+            let first: Vec<String> = list(&pool)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|s| s.id)
+                .collect();
+            assert_eq!(first, expected);
+            for _ in 0..5 {
+                let again: Vec<String> = list(&pool)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|s| s.id)
+                    .collect();
+                assert_eq!(again, expected, "相同 created_at 的顺序必须稳定");
+            }
+            let stats: Vec<String> = list_with_node_stats(&pool)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|row| row.server.id)
+                .collect();
+            assert_eq!(stats, expected, "列表页查询必须与 list() 同一顺序");
+
+            // 按 2 条分页：拼接后不重不漏。
+            let mut paged = Vec::new();
+            for chunk in expected.chunks(2) {
+                paged.extend_from_slice(chunk);
+            }
+            assert_eq!(paged, expected, "分页拼接应覆盖全部服务器且不重复");
         }
 
         /// 心跳里的 Agent 协议版本落库；旧 Agent 的 0 不能把已知值改回未知。
@@ -16264,6 +16407,43 @@ pub mod server_samples {
         .bind(since)
         .fetch_all(pool)
         .await?)
+    }
+
+    /// 每台服务器最近一条采样（`ts >= since`），按 `server_id` 升序。
+    ///
+    /// 管理员「服务器态势」的**当前资源**用它，不再拿最后一个小时桶的均值
+    /// 当当前值：返回的 `ts` 是真实采样时间（前端据此判断是否过期），
+    /// `online` 是采样时刻的在线状态。`server_ids = None` = 全站；
+    /// `Some([])` = 筛选到空集（不查库）。
+    ///
+    /// 走 `(server_id, ts)` 主键索引的 `MAX(ts)` 分组，不按服务器循环。
+    pub async fn latest_filtered(
+        pool: &SqlitePool,
+        since: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerSample>> {
+        if server_ids.is_some_and(|ids| ids.is_empty()) {
+            return Ok(Vec::new());
+        }
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT s.* FROM server_samples s
+             JOIN (
+                 SELECT server_id, MAX(ts) AS ts FROM server_samples WHERE ts >= ",
+        );
+        builder.push_bind(since);
+        if let Some(ids) = server_ids {
+            push_server_filter(&mut builder, ids);
+        }
+        builder.push(
+            " GROUP BY server_id
+             ) latest
+               ON latest.server_id = s.server_id AND latest.ts = s.ts
+             ORDER BY s.server_id ASC",
+        );
+        Ok(builder
+            .build_query_as::<ServerSample>()
+            .fetch_all(pool)
+            .await?)
     }
 
     /// 最近 `limit` 个**在线** 1 分钟采样的 CPU 值，**新 → 旧**。

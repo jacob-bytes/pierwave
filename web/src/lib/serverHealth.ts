@@ -74,6 +74,10 @@ export interface ServerHealthCurrent {
   diskUsed: number | null;
   diskTotal: number | null;
   latencyMs: number | null;
+  /** 最近一条 1 分钟采样的时间戳；null = 旧主控没有这个字段。 */
+  sampledAt: number | null;
+  /** 采样时刻是否在线；null = 未知（旧主控）。 */
+  online: boolean | null;
 }
 
 export interface ServerHealthServer {
@@ -111,6 +115,8 @@ export interface ServerHealthSnapshot {
   summary: ServerHealthSummary;
   /** 所有桶里最新的时间戳；没有采样时为 null。 */
   latestTs: number | null;
+  /** 所有服务器里最新的“当前资源”采样时间；没有 current 时为 null。 */
+  latestSampleTs: number | null;
   hasSamples: boolean;
   /** 至少一个桶的在线率来自 `online` 布尔近似（后端缺 `online_ratio`）。 */
   approximateUptime: boolean;
@@ -360,6 +366,8 @@ function normalizeCurrent(raw: unknown): ServerHealthCurrent {
       diskUsed: null,
       diskTotal: null,
       latencyMs: null,
+      sampledAt: null,
+      online: null,
     };
   }
   return {
@@ -369,6 +377,10 @@ function normalizeCurrent(raw: unknown): ServerHealthCurrent {
     diskUsed: finiteNumber(firstField(raw, ["disk_used", "diskUsed"])),
     diskTotal: finiteNumber(firstField(raw, ["disk_total", "diskTotal"])),
     latencyMs: finiteNumber(firstField(raw, ["latency_ms", "latencyMs"])),
+    sampledAt: unixSeconds(
+      firstField(raw, ["sampled_at", "sampledAt"]),
+    ),
+    online: typeof raw.online === "boolean" ? raw.online : null,
   };
 }
 
@@ -904,6 +916,7 @@ function buildSnapshot(
     unixSeconds(firstField(rawWindow, ["generated_at", "generatedAt"]));
 
   let latestTs: number | null = null;
+  let latestSampleTs: number | null = null;
   let hasSamples = false;
   let approximateUptime = false;
   let serversWithoutSamples = 0;
@@ -911,6 +924,13 @@ function buildSnapshot(
     const latest = server.buckets.at(-1)?.ts ?? null;
     if (latest !== null && (latestTs === null || latest > latestTs)) {
       latestTs = latest;
+    }
+    const sampleTs = server.current.sampledAt;
+    if (
+      sampleTs !== null &&
+      (latestSampleTs === null || sampleTs > latestSampleTs)
+    ) {
+      latestSampleTs = sampleTs;
     }
     if (server.buckets.some((bucket) => bucket.samples > 0)) {
       hasSamples = true;
@@ -991,6 +1011,7 @@ function buildSnapshot(
       maxDiskServer: disk.name,
     },
     latestTs,
+    latestSampleTs,
     hasSamples,
     approximateUptime,
   };
@@ -1134,27 +1155,70 @@ export function normalizeServerHealthKpi(
   };
 }
 
-/** 单台服务器某个资源指标的当前值：优先 current，缺失时回落到最后一个桶。 */
+/** 当前资源采样超过这个秒数就算过期（采样粒度 1 分钟，5 分钟容忍抖动）。 */
+export const SERVER_HEALTH_CURRENT_FRESH_SECS = 300;
+
+/**
+ * 这条 current 采样是否还能当“当前值”展示。
+ *
+ * - 旧主控没有 `sampled_at`：按旧行为信任 current（兼容）；
+ * - 有 `sampled_at`：必须在线、时间戳不晚于参考时间且差值 <= 5 分钟；
+ *   过期 / 离线采样不再回落到最后一个桶（桶是小时平均，更不能冒充当前）。
+ */
+export function currentResourceIsFresh(
+  current: ServerHealthCurrent,
+  now: number | null,
+): boolean {
+  if (current.sampledAt === null) return true;
+  if (current.online === false) return false;
+  if (now === null) return false;
+  const age = now - current.sampledAt;
+  return age >= -60 && age <= SERVER_HEALTH_CURRENT_FRESH_SECS;
+}
+
+/**
+ * 单台服务器某个资源指标的当前值。
+ *
+ * 有 `sampled_at` 的 current 过期时返回 null（不再回落到旧桶）；旧主控没有
+ * `sampled_at` 时保持原行为：current 缺失才回落到最后一个桶。
+ */
 export function currentResourceValue(
   server: ServerHealthServer,
   metric: ResourceMetric,
+  now: number | null = null,
 ): number | null {
+  const current = server.current;
+  const fresh =
+    current.sampledAt === null || currentResourceIsFresh(current, now);
+  if (fresh) {
+    switch (metric) {
+      case "load":
+        if (current.load1 !== null) return current.load1;
+        break;
+      case "memory": {
+        const ratio = ratioOf(current.memUsed, current.memTotal);
+        if (ratio !== null) return ratio;
+        break;
+      }
+      case "disk": {
+        const ratio = ratioOf(current.diskUsed, current.diskTotal);
+        if (ratio !== null) return ratio;
+        break;
+      }
+      default:
+        return null;
+    }
+  }
+  // 过期（或离线）的带时间戳 current：不回落，宁可没有当前值。
+  if (current.sampledAt !== null) return null;
   const latest = server.buckets.at(-1) ?? null;
   switch (metric) {
     case "load":
-      return server.current.load1 ?? latest?.load1 ?? null;
+      return latest?.load1 ?? null;
     case "memory":
-      return (
-        ratioOf(server.current.memUsed, server.current.memTotal) ??
-        latest?.memRatio ??
-        null
-      );
+      return latest?.memRatio ?? null;
     case "disk":
-      return (
-        ratioOf(server.current.diskUsed, server.current.diskTotal) ??
-        latest?.diskRatio ??
-        null
-      );
+      return latest?.diskRatio ?? null;
     default:
       return null;
   }
@@ -1172,11 +1236,12 @@ export function resourceServerRows(
   const max = Number.isFinite(limit)
     ? Math.max(0, Math.floor(limit))
     : Number.POSITIVE_INFINITY;
+  const now = snapshot.window.generatedAt;
   return snapshot.servers
     .map((server) => ({
       serverId: server.id,
       name: server.name,
-      value: currentResourceValue(server, metric),
+      value: currentResourceValue(server, metric, now),
     }))
     .filter((row): row is ResourceServerRow => row.value !== null)
     .sort(

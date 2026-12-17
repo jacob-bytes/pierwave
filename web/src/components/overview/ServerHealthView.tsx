@@ -22,6 +22,7 @@ import { errorText } from "@/lib/errors";
 import { useServerHealth, useServerHealthSummary } from "@/lib/queries";
 import {
   RESOURCE_METRICS,
+  SERVER_HEALTH_CURRENT_FRESH_SECS,
   anomalyWindowHours,
   buildAnomalyWindows,
   buildHeatmapColumns,
@@ -112,7 +113,7 @@ export default function ServerHealthView({
   selectedIds: readonly string[];
   /** 选中集合是否真的缩小了范围；全选时不传 `server_ids`。 */
   filtered: boolean;
-  /** 全量服务器 id（`created_at DESC`，与后端返回顺序一致），用于切页。 */
+  /** 全量服务器 id（`created_at DESC, id ASC`，与后端返回顺序一致），用于切页。 */
   allServerIds: readonly string[];
 }) {
   useI18n();
@@ -130,7 +131,7 @@ export default function ServerHealthView({
   /*
    * 全量范围内的 id：未筛选 = 全部服务器；筛选 = 选中集合。
    *
-   * 顺序沿用 `/api/v1/servers` 的 `created_at DESC`（与后端
+   * 顺序沿用 `/api/v1/servers` 的 `created_at DESC, id ASC`（与后端
    * `repo::servers::list` 一致），这样「第 N 页」的 id 切片与接口返回的
    * 行序不会错位；选中集合本身的顺序（URL 里的点选顺序）不参与分页。
    */
@@ -1172,7 +1173,14 @@ function CurrentResourcesCard({
   className?: string;
 }) {
   const [metric, setMetric] = useState<ResourceMetric>("load");
-  const latest = snapshot.latestTs;
+  // 优先用真实采样时间（current.sampled_at）；旧主控只有桶时间时退回 latestTs。
+  const sampleAt = snapshot.latestSampleTs;
+  const latest = sampleAt ?? snapshot.latestTs;
+  const sampleStale =
+    sampleAt !== null &&
+    snapshot.window.generatedAt !== null &&
+    snapshot.window.generatedAt - sampleAt >
+      SERVER_HEALTH_CURRENT_FRESH_SECS;
   /*
    * 多序列折线：数据页与热力图共用（服务端按页下发桶），这里只对
    * **已加载**的服务器按当前指标排序；切换指标不会改变已加载页，只是
@@ -1210,14 +1218,28 @@ function CurrentResourcesCard({
             {t("overview.serverHealth.currentTitle")}
           </CardTitle>
           {latest === null ? null : (
-            <Badge
-              variant="outline"
-              className="shrink-0 font-normal text-muted-foreground"
-            >
-              {t("overview.serverHealth.currentSnapshot", {
-                time: formatMonthDayHour(latest),
-              })}
-            </Badge>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+              <Badge
+                variant="outline"
+                className="font-normal text-muted-foreground"
+              >
+                {t(
+                  sampleAt === null
+                    ? "overview.serverHealth.currentSnapshot"
+                    : "overview.serverHealth.currentSampledAt",
+                  { time: formatMonthDayHour(latest) },
+                )}
+              </Badge>
+              {sampleStale ? (
+                <Badge
+                  variant="destructive"
+                  className="font-normal"
+                  title={t("overview.serverHealth.currentStaleHint")}
+                >
+                  {t("overview.serverHealth.currentStale")}
+                </Badge>
+              ) : null}
+            </div>
           )}
         </div>
 

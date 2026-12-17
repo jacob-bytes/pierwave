@@ -82,6 +82,7 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   "routing_rule.delete": "audit.action.routingRuleDelete",
   "api_token.create": "audit.action.apiTokenCreate",
   "api_token.revoke": "audit.action.apiTokenRevoke",
+  "api_token.revoke_unowned": "audit.action.apiTokenRevokeUnowned",
   "event.cleanup": "audit.action.eventCleanup",
   "updates.check": "audit.action.updatesCheck",
   "settings.update": "audit.action.settingsUpdate",

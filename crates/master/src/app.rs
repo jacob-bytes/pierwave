@@ -315,6 +315,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::api_tokens::list).post(routes::api_tokens::create),
         )
         .route(
+            "/api/v1/api-tokens/revoke-unowned",
+            post(routes::api_tokens::revoke_unowned),
+        )
+        .route(
             "/api/v1/api-tokens/{id}",
             delete(routes::api_tokens::revoke),
         )
@@ -541,16 +545,19 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/audit", get(routes::audit::list))
         .route("/api/v1/stats/overview", get(routes::stats::overview))
-        .route("/api/v1/overview", get(routes::overview::overview))
+        .route(
+            "/api/v1/overview",
+            get(routes::overview::overview).post(routes::overview::overview),
+        )
         // 管理员服务器态势：跨服务器一次 GROUP BY，30 秒短缓存。
         .route(
             "/api/v1/overview/server-health",
-            get(routes::overview::server_health),
+            get(routes::overview::server_health).post(routes::overview::server_health),
         )
         // 管理员链路时延：一次拓扑 + 一次窗口样本，30 秒短缓存。
         .route(
             "/api/v1/overview/chain-health",
-            get(routes::chain_health::chain_health),
+            get(routes::chain_health::chain_health).post(routes::chain_health::chain_health),
         )
         // 管理员「转发链模板」洞察：列表 / 详情，30 秒短缓存。
         .route(

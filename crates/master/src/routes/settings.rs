@@ -531,9 +531,8 @@ impl Settings {
 
 /// 公开站点信息：**只**包含联系方式和公告，不碰任何秘密或 token。
 ///
-/// 公开端点 `GET /api/v1/public/site` 走 [`load_site`] 而不是 [`load`]：
-/// 后者会读取并解密全部设置（含 Telegram Token / WebDAV 密码），公开请求
-/// 不该为这些字段付出代价，也不该有机会把它们带进响应。
+/// 公开端点 `GET /api/v1/public/site` 从 SettingsCache 的已加载快照派生
+/// [`SiteInfo`]，响应只序列化白名单字段。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SiteInfo {
     pub contact_telegram: String,
@@ -559,10 +558,20 @@ impl Default for SiteInfo {
     }
 }
 
-/// 读取公开站点信息；任何单个键异常都只影响它自己（回落到默认值）。
-pub async fn load_site(db: &Db) -> SiteInfo {
-    let rows = SettingRows::load(&db.pool).await;
-    read_site_info(&rows).await
+impl SiteInfo {
+    /// 从已加载的 [`Settings`] 派生公开站点信息：字段已经过同样的规范化，
+    /// 不额外查库 / 不解密秘密。`GET /api/v1/public/site` 走 SettingsCache。
+    pub fn from_settings(settings: &Settings) -> Self {
+        Self {
+            contact_telegram: settings.contact_telegram.clone(),
+            contact_email: settings.contact_email.clone(),
+            contact_url: settings.contact_url.clone(),
+            contact_note: settings.contact_note.clone(),
+            announcement: settings.announcement.clone(),
+            announcement_level: settings.announcement_level.clone(),
+            announcement_updated_at: settings.announcement_updated_at,
+        }
+    }
 }
 
 /// 读取当前生效设置；任何单个键异常都只影响它自己。
@@ -1193,7 +1202,8 @@ pub async fn get(State(state): State<AppState>, user: CurrentUser) -> AppResult<
     // 秘密解不开时仍然返回 200：设置页要能整体打开，管理员才知道哪些键坏了、
     // 才能重填。坏掉的秘密字段已经是空串（`as_json` 从不回显秘密），这里额外用
     // `secret_errors.keys` 明确标记，不能静默成功。
-    let settings = load(&state.db).await;
+    // 与其它路由共用 SettingsCache：设置保存后由 PATCH 主动失效。
+    let settings = state.settings.get_or_load(&state.db).await;
     let broken_keys = settings.secret_broken_keys.clone();
     if let Some(error) = settings.secret_error.as_deref() {
         tracing::error!(
@@ -1330,8 +1340,9 @@ pub async fn update(
     user.require_admin()?;
 
     // 先读一次现有设置（允许部分秘密解不开）：逃生路径要能在主密钥不匹配时
-    // 只改非秘密键，或用新值覆盖解不开的秘密键。
-    let existing = load(&state.db).await;
+    // 只改非秘密键，或用新值覆盖解不开的秘密键。与 GET 共用 SettingsCache，
+    // 保存成功后会由 `invalidate()` 丢弃旧快照。
+    let existing = state.settings.get_or_load(&state.db).await;
     let broken_secret_keys = existing.secret_broken_keys.clone();
 
     let object = body.as_object().ok_or_else(|| {
@@ -1857,7 +1868,8 @@ pub async fn update(
     }
     // 秘密仍解不开时也返回 200：非秘密键已经保存成功，前端可以用 warning
     // 提示管理员「哪些键需要重填」，而不是把整次保存吞成 400。
-    let settings = load(&state.db).await;
+    // 上面已经 invalidate，这里重新加载并回填缓存（与后续 GET 同一份快照）。
+    let settings = state.settings.get_or_load(&state.db).await;
     let mut response = json!({ "items": settings.as_json() });
     if let Some(error) = settings.secret_error {
         response["warning"] = json!(error);
@@ -2728,6 +2740,88 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["items"]["panel_name"], "又改了一次");
         assert_eq!(body["items"]["login_max_attempts"], 3, "没传的键保持原值");
+    }
+
+    /// 设置读取统一走 SettingsCache：TTL 内 health / public site / settings 共用
+    /// 同一份快照；PATCH 保存后立即失效，下一个请求看到新值（不用等 TTL）。
+    #[tokio::test]
+    async fn settings_cache_is_shared_by_routes_and_invalidated_by_patch() {
+        let (_app, mut state, admin, _bob) = setup().await;
+        // 测试默认 TTL=0；这里显式打开 60 秒缓存来验证失效语义。
+        state.settings = crate::state::SettingsCache::with_ttl(std::time::Duration::from_secs(60));
+        let app = crate::app::router(state.clone());
+
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"]["panel_name"], "PierWave");
+        let after_first = state.settings.builds();
+
+        // 其它路由命中同一份缓存：不再构建新快照。
+        let (status, _, body) = request(&app, None, Method::GET, "/api/v1/health", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["panel_name"], "PierWave");
+        let (status, _, body) = request(&app, None, Method::GET, "/api/v1/public/site", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["announcement"], Value::Null);
+        assert_eq!(
+            state.settings.builds(),
+            after_first,
+            "health / public site / settings 必须共用一次构建"
+        );
+
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "panel_name": "CacheBusted",
+                "agent_base_url": "https://panel.example.test",
+                "announcement": "cache-busted announcement",
+                "contact_email": "ops@example.test"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["panel_name"], "CacheBusted");
+        let after_patch = state.settings.builds();
+
+        // 保存后立即生效：health / public site / settings 都是新值。
+        let (status, _, body) = request(&app, None, Method::GET, "/api/v1/health", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["panel_name"], "CacheBusted");
+        let (status, _, body) = request(&app, None, Method::GET, "/api/v1/public/site", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["announcement"]["text"], "cache-busted announcement");
+        assert_eq!(body["contact"]["email"], "ops@example.test");
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"]["panel_name"], "CacheBusted");
+        assert_eq!(
+            state.settings.builds(),
+            after_patch,
+            "PATCH 失效后重建一次，后续路由继续共用"
+        );
+
+        // public_url 也读同一份缓存：新建服务器的安装命令使用刚保存的 base。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/servers",
+            Some(json!({"name": "cache-base", "address": "10.0.0.1"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body["install_command"]
+                .as_str()
+                .unwrap()
+                .contains("https://panel.example.test"),
+            "public_url 必须看到已保存的 agent_base_url：{body}"
+        );
     }
 
     #[tokio::test]

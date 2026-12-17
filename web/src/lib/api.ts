@@ -20,6 +20,7 @@ import {
   type PublicMetricRange,
 } from "@/lib/publicStatusMetrics";
 import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
+import { shouldPostServerIds } from "@/lib/serverIds";
 import type { UpdatesResponse } from "@/lib/updates";
 import {
   type UsersListResponse,
@@ -68,6 +69,43 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw toApiError(body, res.status);
   }
   return body as T;
+}
+
+/**
+ * 带服务器筛选的概览请求。
+ *
+ * 少量 id 用 legacy `?server_ids=a,b`（旧主控兼容）；超过阈值改走 `POST`
+ * + `{"server_ids":[...]}`，避开反代默认 8 KB 请求行（500 个 UUID 约 18.5 KB）。
+ * 旧主控没有 POST 路由（404 / 405）时退回 legacy GET，行为与旧版一致。
+ */
+async function serverScopedRequest<T>(
+  path: string,
+  params: URLSearchParams,
+  serverIds: readonly string[],
+): Promise<T> {
+  const ids = serverIds.map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    return request<T>(`${path}?${params.toString()}`);
+  }
+  if (!shouldPostServerIds(ids)) {
+    params.set("server_ids", ids.join(","));
+    return request<T>(`${path}?${params.toString()}`);
+  }
+  try {
+    return await request<T>(`${path}?${params.toString()}`, {
+      method: "POST",
+      body: JSON.stringify({ server_ids: ids }),
+    });
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 404 || error.status === 405)
+    ) {
+      params.set("server_ids", ids.join(","));
+      return request<T>(`${path}?${params.toString()}`);
+    }
+    throw error;
+  }
 }
 
 /** 上传备份最多 5 分钟：大文件慢速网络可能超过 15 秒的普通请求超时。 */
@@ -3568,6 +3606,8 @@ export interface ApiTokenRow {
   id: string;
   name: string;
   scope: ApiTokenScope;
+  /** 创建者；null = 迁移 0090 之前的无属主旧 token。 */
+  owner_user_id?: string | null;
   created_at: number;
   /** 从未使用时为 null；由后端批量异步写回。 */
   last_used_at: number | null;
@@ -3653,9 +3693,11 @@ export const api = {
      */
     get: (days: number, serverIds: readonly string[] = []) => {
       const params = new URLSearchParams({ days: String(days) });
-      const ids = serverIds.map((id) => id.trim()).filter(Boolean);
-      if (ids.length > 0) params.set("server_ids", ids.join(","));
-      return request<OverviewData>(`/api/v1/overview?${params.toString()}`);
+      return serverScopedRequest<OverviewData>(
+        "/api/v1/overview",
+        params,
+        serverIds,
+      );
     },
     /**
      * 服务器状态视图：每台服务器的小时桶 + 汇总。
@@ -3680,13 +3722,13 @@ export const api = {
         hours: String(hours),
         bucket: String(bucket),
       });
-      const ids = serverIds.map((id) => id.trim()).filter(Boolean);
-      if (ids.length > 0) params.set("server_ids", ids.join(","));
       // `summary_only=1`：只要 24h 汇总（servers 恒为 []），KPI 用；
       // 旧主控忽略该参数并返回全量桶，调用方据此降级（见 ServerHealthView）。
       if (summaryOnly) params.set("summary_only", "1");
-      return request<OverviewServerHealthResponse>(
-        `/api/v1/overview/server-health?${params.toString()}`,
+      return serverScopedRequest<OverviewServerHealthResponse>(
+        "/api/v1/overview/server-health",
+        params,
+        serverIds,
       );
     },
     /**
@@ -3705,10 +3747,10 @@ export const api = {
         hours: String(hours),
         bucket: String(bucket),
       });
-      const ids = serverIds.map((id) => id.trim()).filter(Boolean);
-      if (ids.length > 0) params.set("server_ids", ids.join(","));
-      return request<OverviewChainHealthResponse>(
-        `/api/v1/overview/chain-health?${params.toString()}`,
+      return serverScopedRequest<OverviewChainHealthResponse>(
+        "/api/v1/overview/chain-health",
+        params,
+        serverIds,
       );
     },
     /**
@@ -4128,6 +4170,12 @@ export const api = {
       request<{ ok: true; changed: boolean }>(
         `/api/v1/api-tokens/${encodeURIComponent(id)}`,
         { method: "DELETE" },
+      ),
+    /** 批量吊销全部无属主旧 token（含 read/admin）；返回实际吊销数量。 */
+    revokeUnowned: () =>
+      request<{ ok: true; changed: number }>(
+        "/api/v1/api-tokens/revoke-unowned",
+        { method: "POST" },
       ),
   },
 

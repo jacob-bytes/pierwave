@@ -20,8 +20,6 @@ use crate::login_audit::RateLimitedAudit;
 use crate::state::AppState;
 use crate::throttle::{Key, LockoutScope, ThrottleKey};
 
-use super::settings;
-
 #[derive(Deserialize)]
 pub struct LoginRequest {
     pub username: String,
@@ -457,7 +455,7 @@ pub async fn login(
     Json(req): Json<LoginRequest>,
 ) -> AppResult<(CookieJar, Json<serde_json::Value>)> {
     // 阈值每次登录都从设置表取一次：设置页改完不需要重启。
-    let settings = settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     let max_attempts = settings.login_max_attempts.clamp(1, 20) as u32;
     state.login_throttle.configure(
         max_attempts,

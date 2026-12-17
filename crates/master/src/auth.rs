@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use axum::extract::{FromRequestParts, OptionalFromRequestParts, Request, State};
 use axum::http::header;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, Method};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum_extra::extract::cookie::CookieJar;
@@ -533,8 +533,19 @@ pub async fn api_token_middleware(
         }
     }
 
+    // 无属主旧 token：鉴权通过但明确标记，便于反代 / 客户端 / 审计识别。
+    // 这是「标记」不是静默放行：管理员随时可批量吊销，或改密/停用管理员
+    // 触发 admin-scope 旧 token 自动吊销（见 repo::users）。
+    let legacy_unowned = principal.owner_user_id.is_none();
     request.extensions_mut().insert(principal);
-    next.run(request).await
+    let mut response = next.run(request).await;
+    if legacy_unowned {
+        response.headers_mut().insert(
+            HeaderName::from_static("x-pierwave-legacy-token"),
+            HeaderValue::from_static("unowned"),
+        );
+    }
+    response
 }
 
 /// 请求是否经由 HTTPS 反代进来。
