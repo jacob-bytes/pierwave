@@ -85,3 +85,15 @@ test("editing a package instance preserves the original expiry instant", () => {
     /expires_at: dateInputToUnixEndOfDay\(values\.expires_at\)/,
   );
 });
+test("binding a package with a blank expiry follows the package period", () => {
+  const bindStart = SHEET.indexOf("function BindPackageForm");
+  const editStart = SHEET.indexOf("function EditUserPackageDialog");
+  assert.ok(bindStart >= 0 && editStart > bindStart);
+  const bind = SHEET.slice(bindStart, editStart);
+  // 留空必须省略 expires_at（后端按 period_days 算），不能发送显式 null（永久）。
+  assert.match(bind, /const expiresAt = dateInputToUnixEndOfDay\(values\.expires_at\)/);
+  assert.match(bind, /expiresAt === null \? \{\} : \{ expires_at: expiresAt \}/);
+  assert.doesNotMatch(bind, /expires_at: dateInputToUnixEndOfDay\(values\.expires_at\)/);
+  assert.match(zh.users.packagesSheet.bind.expireHint, /周期/);
+  assert.match(en.users.packagesSheet.bind.expireHint, /package period/i);
+});

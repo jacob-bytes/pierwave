@@ -32,6 +32,7 @@ mod throttle;
 mod tunnel_cert;
 mod updates;
 mod user_telegram;
+mod verify_xray;
 mod webdav;
 #[cfg(test)]
 mod webdav_fake;
@@ -86,6 +87,16 @@ async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    // 真机验证辅助子命令（scripts/verify-xray.sh 与 bootstrap 使用）：
+    //   pierwave-master verify-xray combos|case|client-case ...
+    // 自包含：bootstrap 只下载脚本与 master 二进制，不需要源码树或 cargo。
+    if args.get(1).map(String::as_str) == Some("verify-xray") {
+        if let Err(error) = verify_xray::run_cli(&args[2..]) {
+            anyhow::bail!("{error}");
+        }
         return Ok(());
     }
 

@@ -502,6 +502,8 @@ mod tests {
         tag: &str,
         name: &str,
     ) -> pierwave_domain::models::Node {
+        static NEXT_PORT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(32000);
+        let port = NEXT_PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         nodes::create(
             pool,
             server_id,
@@ -511,7 +513,7 @@ mod tests {
                 protocol: "vless".into(),
                 transport: "tcp".into(),
                 security: "none".into(),
-                port: 443,
+                port,
                 public_port: None,
                 config_json: "{}".into(),
                 enabled: true,

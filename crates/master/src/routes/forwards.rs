@@ -21,7 +21,6 @@ use pierwave_domain::{engine, forwards, protocol, repo};
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
-use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 
 pub(crate) async fn load_server(state: &AppState, id: &str) -> AppResult<Server> {
@@ -164,6 +163,31 @@ pub(crate) async fn mark_dirty_and_apply(state: &AppState, server: &Server, base
             error = %error,
             "转发规则已保存，但立即下发失败（已标脏，稍后重试）"
         );
+    }
+}
+
+/// forward 写路径统一入口：标脏、进入同一个合并队列并等待结果。
+///
+/// 和节点 / 出站 / 路由同一条 `desired::write_apply` 路径：同一台服务器在
+/// 2.5 秒窗口内的多次 forward/chain 写入只渲染、下发一次；失败仍按既有语义
+/// 返回非 2xx 并在队列里自动重试。
+pub(crate) async fn write_apply_change(
+    state: &AppState,
+    headers: &HeaderMap,
+    server: &Server,
+    action: &str,
+) -> AppResult<super::desired::ApplyConfirmation> {
+    match super::desired::write_apply(state, headers, &server.id).await {
+        Ok(confirmation) => Ok(confirmation),
+        Err(error) => {
+            tracing::error!(
+                server = %server.name,
+                action,
+                %error,
+                "转发规则变更已保存，但应用失败（已保留重试） / forward change saved but apply failed; retry retained"
+            );
+            Err(error)
+        }
     }
 }
 
@@ -324,6 +348,7 @@ pub async fn create(
     forwards::ensure_not_self_loop("0.0.0.0", req.listen_port, &target_host, req.target_port)?;
     // 端口冲突查询与插入在同一个 BEGIN IMMEDIATE 事务里；并发创建会排队，
     // 而不是两个请求都通过检查后被唯一索引打成 500。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     ensure_port_available(&state, &server_id, req.listen_port, None).await?;
     let engine = match req.engine.as_deref() {
@@ -395,10 +420,12 @@ pub async fn create(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "forward.create").await?;
 
-    Ok(Json(json!({ "forward": forward })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "forward": forward }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -592,10 +619,12 @@ pub async fn update(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "forward.update").await?;
 
-    Ok(Json(json!({ "forward": forward })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "forward": forward }),
+        &confirmation,
+    )))
 }
 
 pub async fn delete(
@@ -629,10 +658,12 @@ pub async fn delete(
     .await;
 
     let server = load_server(&state, &existing.server_id).await?;
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "forward.delete").await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true }),
+        &confirmation,
+    )))
 }
 
 // ---------------------------------------------------------------------------
@@ -954,6 +985,7 @@ pub async fn me_create(
     protocol::ensure_forward_agent_supported(&protocol, server.protocol_version, &server.name)?;
 
     // 端口分配 + 配额复核 + 插入在同一个 BEGIN IMMEDIATE 事务里。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     let listen_port = allocate_user_port(&state, &server, &target_host, req.target_port).await?;
     let name = forwards::default_owner_name(&target_host, req.target_port);
@@ -1005,14 +1037,16 @@ pub async fn me_create(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "user_forward.create").await?;
 
     let used_after = repo::forwards::count_by_owner(&state.db.pool, &user.0.id).await?;
-    Ok(Json(json!({
-        "forward": UserForwardView::new(forward, &server),
-        "quota": { "limit": allowance.limit, "used": used_after },
-    })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({
+            "forward": UserForwardView::new(forward, &server),
+            "quota": { "limit": allowance.limit, "used": used_after },
+        }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1058,12 +1092,14 @@ pub async fn me_update(
     .await?
     .ok_or_else(|| AppError::not_found("me.forward_not_found", None, "转发规则不存在"))?;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "user_forward.update").await?;
 
-    Ok(Json(json!({
-        "forward": UserForwardView::new(forward, &server),
-    })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({
+            "forward": UserForwardView::new(forward, &server),
+        }),
+        &confirmation,
+    )))
 }
 
 pub async fn me_delete(
@@ -1098,10 +1134,12 @@ pub async fn me_delete(
     .await;
 
     let server = load_server(&state, &existing.server_id).await?;
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_dirty_and_apply(&state, &server, &base).await;
+    let confirmation = write_apply_change(&state, &headers, &server, "user_forward.delete").await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true }),
+        &confirmation,
+    )))
 }
 
 #[cfg(test)]
@@ -3963,5 +4001,50 @@ mod tests {
             "历史配置必须标 blocked，不能假装能透传"
         );
         assert_eq!(item["proxy_protocol"], true, "开关不能被静默改回 false");
+    }
+
+    /// forward 写路径接入 write_apply 的合并窗口：同一服务器窗口内的两次创建
+    /// 只渲染 / 下发一次，配置版本只 +1；响应也带上写路径确认字段。
+    #[tokio::test]
+    async fn forward_writes_inside_the_window_coalesce_into_one_apply() {
+        let (_, state, cookie, server_id) = setup().await;
+        let state = state.with_write_apply_window(Duration::from_millis(400));
+        let app = crate::app::router(state.clone());
+        let uri = format!("/api/v1/servers/{server_id}/forwards");
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        let mut first = forward_body(8443);
+        first["name"] = json!("合并 A");
+        // 两条都用 realm：同一主机只有一份 realm 配置/进程，合并窗口直接决定
+        // 一次编辑风暴会重启整机唯一 realm 进程几次。
+        first["engine"] = json!("realm");
+        let mut second = forward_body(8444);
+        second["name"] = json!("合并 B");
+        second["engine"] = json!("realm");
+        let (a, b) = tokio::join!(
+            request(&app, Some(&cookie), Method::POST, &uri, Some(first)),
+            request(&app, Some(&cookie), Method::POST, &uri, Some(second)),
+        );
+        let (status, body) = a;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["apply_pending"], true, "测试里无 Agent ACK：{body}");
+        assert!(body.get("applied").is_some(), "响应要带写路径字段: {body}");
+        let (status, body) = b;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+
+        // 窗口内两次 POST 合并成一次 Desired：里面两条规则都在。
+        let sent = next_forwards(&mut subscription.receiver).await;
+        assert_eq!(sent.len(), 2, "合并后的期望态应包含两条转发");
+        let version: i64 = sqlx::query_scalar("SELECT config_version FROM servers WHERE id = ?")
+            .bind(&server_id)
+            .fetch_one(&state.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(version, 1, "两次写入只应触发一次 apply / 版本只 +1");
+
+        // 不应再有第二次下发。
+        let extra =
+            tokio::time::timeout(Duration::from_millis(250), subscription.receiver.recv()).await;
+        assert!(extra.is_err(), "窗口内两次写入不能下发两次: {extra:?}");
     }
 }

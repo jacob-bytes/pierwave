@@ -549,7 +549,7 @@ UDP_FWD=$(curl -sf -b "$WORK/cookie" -X POST "$BASE/api/v1/servers/$SERVER_ID/fo
   -H 'Content-Type: application/json' \
   -d "{\"name\":\"e2e-udp\",\"listen_port\":19558,\"target_host\":\"127.0.0.1\",\"target_port\":$UDP_TARGET_PORT,\"engine\":\"native\",\"udp\":true}")
 UDP_FLAG=$(echo "$UDP_FWD" | jget '["forward"]["udp"]')
-[ "$UDP_FLAG" = "True" ] || { echo "FAIL: 转发响应没有回显 udp=true（实际 $UDP_FLAG）"; exit 1; }
+[ "$UDP_FLAG" = "True" ] || { echo "FAIL: 转发响应没有回显 udp=true（实际 ${UDP_FLAG}）"; exit 1; }
 echo "ok 建 UDP 转发规则（udp=true）"
 
 UDP_LISTENING=""

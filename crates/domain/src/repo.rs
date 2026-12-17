@@ -24814,6 +24814,9 @@ pub mod overview {
         }
 
         async fn add_node(pool: &SqlitePool, server_id: &str, tag: &str, protocol: &str) {
+            static NEXT_PORT: std::sync::atomic::AtomicI64 =
+                std::sync::atomic::AtomicI64::new(33000);
+            let port = NEXT_PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             super::super::nodes::create(
                 pool,
                 server_id,
@@ -24823,7 +24826,7 @@ pub mod overview {
                     protocol: protocol.into(),
                     transport: "tcp".into(),
                     security: "none".into(),
-                    port: 443,
+                    port,
                     public_port: None,
                     config_json: "{}".into(),
                     enabled: true,

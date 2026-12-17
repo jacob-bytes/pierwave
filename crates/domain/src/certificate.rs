@@ -62,6 +62,18 @@ pub enum CertError {
     KeyMismatch,
 }
 
+impl CertError {
+    /// 稳定错误码：四种解析失败原因必须能区分，不能在前端折叠成一句通用提示。
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::BadCertPem => "certificate.bad_cert_pem",
+            Self::BadKeyPem => "certificate.bad_key_pem",
+            Self::EncryptedKey => "certificate.key_encrypted",
+            Self::KeyMismatch => "certificate.key_mismatch",
+        }
+    }
+}
+
 /// 一次成功解析的证书事实。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedCertificate {
@@ -333,6 +345,24 @@ mod tests {
             parse(TEST_CERT_PEM, TEST_OTHER_KEY_PEM),
             Err(CertError::KeyMismatch)
         );
+    }
+
+    #[test]
+    fn each_parse_failure_has_its_own_stable_error_code() {
+        assert_eq!(CertError::BadCertPem.code(), "certificate.bad_cert_pem");
+        assert_eq!(CertError::BadKeyPem.code(), "certificate.bad_key_pem");
+        assert_eq!(CertError::EncryptedKey.code(), "certificate.key_encrypted");
+        assert_eq!(CertError::KeyMismatch.code(), "certificate.key_mismatch");
+        // 四种原因互不相同：前端不能只收到同一个 code。
+        let codes = [
+            CertError::BadCertPem,
+            CertError::BadKeyPem,
+            CertError::EncryptedKey,
+            CertError::KeyMismatch,
+        ]
+        .map(|error| error.code());
+        let unique: std::collections::HashSet<&str> = codes.iter().copied().collect();
+        assert_eq!(unique.len(), 4);
     }
 
     #[test]

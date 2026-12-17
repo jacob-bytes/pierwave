@@ -1,7 +1,8 @@
 # 真实 mihomo / sing-box 客户端验证 / Real mihomo & sing-box client verification
 
 - 入口 / Entry: `./scripts/verify-xray.sh --clients`
-- 辅助程序 / Helper: `crates/domain/examples/verify_xray_matrix.rs` (`client-case` 子命令)
+- 辅助程序 / Helper: `crates/master/src/verify_xray.rs` (`pierwave-master verify-xray client-case`)
+  ；`crates/domain/examples/verify_xray_matrix.rs` 是同一实现的旧 example 入口
 - 实测日期 / Date: 2026-12-17，macOS arm64（Darwin/arm64）
 - 实测范围 / Scope: 28 个受支持 `protocol × transport × security` 组合 × mihomo、sing-box 两个真实客户端
 
@@ -45,12 +46,20 @@ export HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 ALL_PR
 # 固定已有二进制（可选）
 ./scripts/verify-xray.sh --clients \
   --xray-bin /path/to/xray --mihomo-bin /path/to/mihomo --singbox-bin /path/to/sing-box
+
+# 无源码树（Linux）：bootstrap 下载 verify-xray.sh + pierwave-master，不需要 cargo
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" \
+  | bash -s -- --clients
 ```
 
 可选环境变量：`VERIFY_CLIENTS_GEOIP_MMDB=/path/to/geoip.metadb`（离线/慢网时跳过 mihomo GeoIP 下载）；
 `VERIFY_XRAY_REALITY_DEST` / `VERIFY_XRAY_REALITY_SNI` 沿用原脚本的 REALITY 目标配置。
 `--clients` 与 `--matrix` / `--test-only` 互斥；`--mihomo-bin` / `--singbox-bin` 只能与 `--clients` 同用；
 原有基础模式、`--matrix`、`--test-only`、`--xray-bin` 用法保持不变。
+`--clients` 依赖 `python3`；Xray、mihomo、sing-box 不在 PATH 时自动下载 latest release
+（也可用 `--xray-bin` / `--mihomo-bin` / `--singbox-bin`），mihomo 的 GeoIP 数据库自动下载
+（可用 `VERIFY_CLIENTS_GEOIP_MMDB`）。bootstrap 需要最新 release 的 `pierwave-master`
+包含 `verify-xray` 子命令（见 [VERIFY-XRAY.md](VERIFY-XRAY.md)）；无源码树不需要 cargo / Rust。
 
 ### 每个用例做什么
 
@@ -236,12 +245,21 @@ export HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 ALL_PR
 # optionally pin existing binaries
 ./scripts/verify-xray.sh --clients \
   --xray-bin /path/to/xray --mihomo-bin /path/to/mihomo --singbox-bin /path/to/sing-box
+
+# no source tree (Linux): bootstrap downloads verify-xray.sh + pierwave-master, no cargo needed
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" \
+  | bash -s -- --clients
 ```
 
 Environment: `VERIFY_CLIENTS_GEOIP_MMDB=/path/to/geoip.metadb` (skip the mihomo GeoIP fetch),
 `VERIFY_XRAY_REALITY_DEST` / `VERIFY_XRAY_REALITY_SNI` as before. `--clients` is mutually exclusive with
 `--matrix` / `--test-only`; `--mihomo-bin` / `--singbox-bin` require `--clients`. The old base mode,
 `--matrix`, `--test-only`, and `--xray-bin` keep their existing meanings.
+`--clients` needs `python3`; Xray, mihomo and sing-box are downloaded from latest release when
+not on PATH (or pin them with `--xray-bin` / `--mihomo-bin` / `--singbox-bin`), and mihomo's
+GeoIP database is downloaded automatically (or set `VERIFY_CLIENTS_GEOIP_MMDB`). Bootstrap needs
+the latest release's `pierwave-master` to include the `verify-xray` subcommand (see
+[VERIFY-XRAY.md](VERIFY-XRAY.md)); no cargo / Rust is needed without a source tree.
 
 ### Per-case flow
 

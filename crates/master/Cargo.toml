@@ -15,11 +15,13 @@ pierwave-proto = { path = "../proto" }
 anyhow = { workspace = true }
 axum = { workspace = true }
 axum-extra = { workspace = true }
+base64 = { workspace = true }
 chrono = { workspace = true }
 flate2 = { workspace = true }
 futures-util = "0.3"
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde_yaml = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
@@ -39,7 +41,6 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem
 if-addrs = "0.13"
 
 [dev-dependencies]
-base64 = { workspace = true }
 # 安装分发测试：构造 SHA256SUMS 与篡改样本，不引入运行时依赖。
 hex = { workspace = true }
 sha2 = { workspace = true }

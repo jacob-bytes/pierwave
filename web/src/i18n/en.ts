@@ -2038,7 +2038,7 @@ const en = {
         template: "Package template",
         templatePlaceholder: "Select a package template",
         expireDate: "Expiry date",
-        expireHint: "Leave blank for no expiry; the selected day ends at 23:59:59.",
+        expireHint: "Leave blank to use the package period; a chosen date ends at 23:59:59.",
         quota: "Quota override (GB)",
         quotaHint: "Blank = inherit the package quota; 0 = unlimited",
         quotaPlaceholder: "Blank to inherit",
@@ -4113,10 +4113,17 @@ const en = {
     status: {
       ok: "Healthy",
       degraded: "Degraded",
+      blocked: "Blocked",
+      unknown: "Unknown",
       disabled: "Disabled",
       okTitle:
         "The chain is enabled and no group or member is currently degraded",
-      degradedTitle: "A member reported an unreachable target twice in a row",
+      degradedTitle:
+        "Chain health is degraded (member offline / unhealthy / no samples / slow)",
+      blockedTitle:
+        "The chain cannot be applied or a required hop has no online member; the whole chain is unavailable",
+      unknownTitle:
+        "The final hop cannot be measured (the engine or protocol does not support probing)",
       disabledTitle:
         "The chain is disabled; the Agent will not listen on any member",
     },
@@ -5500,6 +5507,7 @@ const en = {
       "Port {port} is reserved (API {api_port} / SSH {sshd_port}) and cannot be used for a node listener",
     "node.apply_failed": "Server config apply failed: {error}",
     "apply.failed": "Configuration saved but applying it failed: {apply_error}",
+    "write_tx.closed": "The write transaction queue is closed; please try again",
     "apply.render_failed": "Failed to prepare the configuration to apply: {error}",
     "node.tag_too_long": "Tag must be at most {max} characters",
     "node.tag_invalid":
@@ -5520,6 +5528,10 @@ const en = {
     "certificate.name_required": "Certificate name is required",
     "certificate.name_too_long": "Certificate name must be at most {max} characters",
     "certificate.invalid": "The certificate or private key could not be parsed, or they do not match",
+    "certificate.bad_cert_pem": "The certificate PEM could not be parsed; upload a valid X.509 certificate",
+    "certificate.bad_key_pem": "The private key PEM could not be parsed; upload a PEM-encoded private key",
+    "certificate.key_encrypted": "Encrypted private keys are not supported; upload an unencrypted private key",
+    "certificate.key_mismatch": "The certificate and private key do not match",
     "certificate.in_use": "This certificate is referenced by {references} nodes and cannot be deleted",
     "package.not_found": "Package not found",
     "package.name_required": "Package name is required",

@@ -171,7 +171,8 @@ export type ChainStatusCause =
   | "node_unhealthy"
   | "unmeasurable"
   | "no_samples"
-  | "slow";
+  | "slow"
+  | "config_blocked";
 
 /**
  * 最后一跳不可测的原因：

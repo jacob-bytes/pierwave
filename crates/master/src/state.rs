@@ -29,6 +29,18 @@ use crate::write_apply::WriteApplyQueue;
 /// 每台服务器一条广播通道；没有 Agent 在线时发送方仍在，消息自然丢弃。
 const AGENT_CHANNEL_CAPACITY: usize = 64;
 
+/// 同时持有 `BEGIN IMMEDIATE` 连接数的上限。
+///
+/// SQLite 只有一条写锁，但一个写事务里还会用连接池做只读校验（查端口、
+/// 读旧值）。池上限是 8：8 个并发建链/建转发都先各自占住一条写事务连接，
+/// 再向池里要第二条连接做校验时就会互相等满 `acquire_timeout` / `busy_timeout`，
+/// 所有请求一起卡约 10 秒。把写事务准入限制在 2，剩下 6 条连接留给校验与
+/// 正常读请求，避免池耗尽。
+///
+/// 不是「最多 2 个写请求」的限流：拿不到名额的请求在信号量上排队，
+/// 前一个事务提交后立刻继续。
+pub const MAX_CONCURRENT_WRITE_TX: usize = 2;
+
 /// 写路径「保存即下发」的默认合并窗口：2.5 秒。
 ///
 /// 连续写入同一台服务器时，窗口内只渲染/下发一次（取最后一次写入后的库状态）；
@@ -632,6 +644,15 @@ impl ChainHealthCache {
         hit
     }
 
+    /// 服务器状态 / 链拓扑 / 探测数据变化后丢弃缓存，避免列表、详情与
+    /// 总览在 30 秒 TTL 内继续看到旧的 status.kind。
+    pub fn invalidate(&self) {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+    }
+
     pub fn put(&self, hours: i64, bucket: i64, scope: Option<&ScopeCacheKey>, value: Value) {
         if self.ttl.is_zero() {
             return;
@@ -1135,6 +1156,10 @@ pub enum DisconnectReason {
 struct AgentRegistration {
     sender: broadcast::Sender<MasterMessage>,
     disconnect: watch::Sender<DisconnectReason>,
+    /// 这条连接的 hello.hostname（内部 / 测试用 subscribe 时可为 None）。
+    /// 用来识别「同一个 token 被第二台主机的 Agent 使用」：不同主机且当前
+    /// 连接仍新鲜时拒绝新连接，避免两个实例互相顶替形成死循环。
+    hostname: Option<String>,
 }
 
 /// 一次 Agent 连接的订阅凭证；Drop 时自动从 hub 注销。
@@ -1158,20 +1183,74 @@ impl AgentHub {
     ///
     /// 替换时向旧登记发断开信号，让旧连接主动退出；旧登记本身不会在这里删除，
     /// 由旧连接的 [`AgentSubscription::drop`] 清理。
+    ///
+    /// 测试入口没有 hostname，保持原有「新连接顶替旧连接」语义；
+    /// 真实 Agent 连接请用 [`Self::subscribe_agent`]。
+    #[cfg(test)]
     pub fn subscribe(&self, server_id: &str) -> AgentSubscription {
-        let (sender, receiver) = broadcast::channel(AGENT_CHANNEL_CAPACITY);
-        let (disconnect, disconnect_rx) = watch::channel(DisconnectReason::Replaced);
-        let replaced = self
+        let mut registrations = self
             .registrations
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(
-                server_id.to_string(),
-                AgentRegistration {
-                    sender: sender.clone(),
-                    disconnect,
-                },
-            );
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Self::insert_subscription(&mut registrations, self, server_id, None)
+    }
+
+    /// 真实 Agent 连接用：同一 token 已经有另一台主机的连接、且对方仍新鲜时
+    /// 拒绝新连接并返回 `None`，不顶替旧连接。
+    ///
+    /// * 同主机允许替换：Agent 重连 / 进程重启的常规路径；
+    /// * 不同主机但旧连接已新鲜度超时（`existing_stale`）允许替换：旧 TCP
+    ///   半开时不能永久占着 token；
+    /// * 不同主机且旧连接仍有心跳：返回 None，由调用方用明确的 Close reason
+    ///   拒绝第二个实例（不踢掉第一个）。
+    pub fn subscribe_agent(
+        &self,
+        server_id: &str,
+        hostname: &str,
+        existing_stale: bool,
+    ) -> Option<AgentSubscription> {
+        let hostname = hostname.trim();
+        let mut registrations = self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(existing) = registrations.get(server_id) {
+            if !existing_stale && existing.sender.receiver_count() > 0 {
+                if let Some(current_host) = existing.hostname.as_deref() {
+                    if !current_host.eq_ignore_ascii_case(hostname) {
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(Self::insert_subscription(
+            &mut registrations,
+            self,
+            server_id,
+            if hostname.is_empty() {
+                None
+            } else {
+                Some(hostname.to_string())
+            },
+        ))
+    }
+
+    fn insert_subscription(
+        registrations: &mut HashMap<String, AgentRegistration>,
+        hub: &AgentHub,
+        server_id: &str,
+        hostname: Option<String>,
+    ) -> AgentSubscription {
+        let (sender, receiver) = broadcast::channel(AGENT_CHANNEL_CAPACITY);
+        let (disconnect, disconnect_rx) = watch::channel(DisconnectReason::Replaced);
+        let replaced = registrations.insert(
+            server_id.to_string(),
+            AgentRegistration {
+                sender: sender.clone(),
+                disconnect,
+                hostname,
+            },
+        );
         if let Some(old) = replaced {
             // 接收者由旧连接的订阅持有；即便已经没了，send 返回 Err 也无害。
             let _ = old.disconnect.send(DisconnectReason::Replaced);
@@ -1181,7 +1260,7 @@ impl AgentHub {
             sender,
             disconnect: disconnect_rx,
             server_id: server_id.to_string(),
-            hub: self.clone(),
+            hub: hub.clone(),
         }
     }
 
@@ -1246,6 +1325,8 @@ pub type RestoreFsync = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Se
 pub struct AppState {
     pub db: Arc<Db>,
     pub web_dir: Arc<std::path::PathBuf>,
+    /// 并发写事务准入；见 [`MAX_CONCURRENT_WRITE_TX`]。
+    pub write_tx_gate: Arc<tokio::sync::Semaphore>,
     pub hub: AgentHub,
     /// 断流去抖状态；由 `crate::enforcement::spawn_worker` 消费。
     pub enforcement: Enforcer,
@@ -1328,6 +1409,7 @@ impl AppState {
         Self {
             db: Arc::new(db),
             web_dir: Arc::new(web_dir.into()),
+            write_tx_gate: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_WRITE_TX)),
             hub: AgentHub::default(),
             enforcement: Enforcer::from_env(),
             write_apply: WriteApplyQueue::new(write_apply_window_from_env()),
@@ -1364,6 +1446,21 @@ impl AppState {
             api_token_usage: Arc::new(ApiTokenUsage::default()),
             restore_fsync: Arc::new(pierwave_domain::fs_security::sync_dir),
         }
+    }
+
+    /// 进入一次写事务前先拿准入名额；名额随 permit 在函数返回时释放。
+    pub async fn acquire_write_tx(&self) -> AppResult<tokio::sync::OwnedSemaphorePermit> {
+        self.write_tx_gate
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| {
+                AppError::internal_coded(
+                    "write_tx.closed",
+                    None,
+                    "写事务队列已关闭 / write transaction gate is closed",
+                )
+            })
     }
 
     /// 测试：显式设置断流开关与去抖窗口，不受环境变量影响。
@@ -1452,6 +1549,60 @@ mod tests {
 
         drop(new);
         assert_eq!(hub.publish("server-1", MasterMessage::Ping), 0);
+    }
+
+    /// 同一 token 出现另一台主机的 Agent：当前连接仍新鲜时拒绝新连接，
+    /// 不顶替、不触发旧连接断开。
+    #[test]
+    fn duplicate_agent_from_another_host_is_rejected_while_current_is_fresh() {
+        let hub = AgentHub::default();
+        let current = hub
+            .subscribe_agent("server-1", "hk-a", false)
+            .expect("first connection accepted");
+        assert!(
+            hub.subscribe_agent("server-1", "hk-b", false).is_none(),
+            "不同主机的第二个实例必须被拒绝"
+        );
+        assert!(
+            hub.is_current("server-1", &current.sender),
+            "被拒绝的新连接不能顶替当前连接"
+        );
+        assert_eq!(hub.publish("server-1", MasterMessage::Ping), 1);
+        drop(current);
+        // 当前连接消失后同一主机仍可重新接管。
+        assert!(hub.subscribe_agent("server-1", "hk-b", false).is_some());
+    }
+
+    /// 旧连接已经超过心跳阈值（疑似半开）时允许另一台主机接管，避免 token
+    /// 被永远不报文的旧 TCP 连接占死。
+    #[tokio::test]
+    async fn duplicate_agent_can_take_over_after_the_current_connection_is_stale() {
+        let hub = AgentHub::default();
+        let mut old = hub
+            .subscribe_agent("server-1", "hk-a", false)
+            .expect("first connection accepted");
+        let new = hub
+            .subscribe_agent("server-1", "hk-b", true)
+            .expect("stale connection may be replaced");
+        assert!(old.disconnect.changed().await.is_ok());
+        assert_eq!(*old.disconnect.borrow(), DisconnectReason::Replaced);
+        assert_eq!(hub.publish("server-1", MasterMessage::Ping), 1);
+        drop(new);
+        assert_eq!(hub.publish("server-1", MasterMessage::Ping), 0);
+    }
+
+    /// 同主机重连 / Agent 重启仍按原语义顶替旧连接。
+    #[test]
+    fn same_host_reconnect_still_replaces_the_old_connection() {
+        let hub = AgentHub::default();
+        let old = hub
+            .subscribe_agent("server-1", "hk-a", false)
+            .expect("first connection accepted");
+        let new = hub
+            .subscribe_agent("server-1", "HK-A", false)
+            .expect("same host may reconnect");
+        assert!(!hub.is_current("server-1", &old.sender));
+        assert!(hub.is_current("server-1", &new.sender));
     }
 
     /// 新连接登记同一台服务器时，旧连接必须收到断开信号；旧连接 Drop 也不能

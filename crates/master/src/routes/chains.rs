@@ -40,7 +40,6 @@ use pierwave_domain::{
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
-use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 
 use pierwave_proto::{
@@ -1563,25 +1562,17 @@ fn new_groups(groups: &[ValidatedGroup]) -> Vec<repo::chains::NewChainGroup> {
         .collect()
 }
 
-/// 链写操作后要立即下发到「所有受影响的服务器」：旧成员服务器也要，否则
-/// PATCH 删掉一组后，那台机器上的转发会一直留到下一次对账。
-async fn mark_servers_dirty_and_apply(state: &AppState, base_url: &str, server_ids: &[String]) {
-    let mut seen = HashSet::new();
-    for server_id in server_ids {
-        if !seen.insert(server_id.as_str()) {
-            continue;
-        }
-        match super::forwards::load_server(state, server_id).await {
-            Ok(server) => {
-                super::forwards::mark_dirty_and_apply(state, &server, base_url).await;
-            }
-            Err(error) => tracing::warn!(
-                server_id = %server_id,
-                error = %error,
-                "链已保存，但加载服务器失败，跳过立即下发（已标脏，稍后重试）"
-            ),
-        }
-    }
+/// 链写操作后下发到「所有受影响的服务器」：旧成员服务器也要，否则 PATCH
+/// 删掉一组后，那台机器上的转发会一直留到下一次对账。
+///
+/// 和节点 / 出站 / 路由 / forward 共用 `write_apply` 的 2.5 秒合并窗口：
+/// 同一批链写入只渲染、下发一次，所有服务器先一起入队再并发等结果。
+async fn mark_servers_dirty_and_apply(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_ids: &[String],
+) -> AppResult<super::desired::ApplyConfirmation> {
+    super::desired::write_apply_servers(state, headers, server_ids).await
 }
 
 fn chain_server_ids(chain: &ChainWithGroups) -> Vec<String> {
@@ -2086,9 +2077,14 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult
     let probe_totals = load_probe_totals(&state, &chains_list).await?;
     // 一次批量读证书，逐链只做纯判定；不要退回循环里按链查库。
     let blocked = repo::chains::blocked_reasons(&state.db.pool, &chains_list, repo::now()).await?;
+    // 列表状态列与 chain-health / 总览同一口径：blocked / degraded / unknown。
+    let status_map = super::chain_health::default_status_map(&state).await?;
     let mut items = Vec::with_capacity(chains_list.len());
     for chain in &chains_list {
         let mut view = chain_json(chain, &statuses, &probe_totals);
+        if let Some(status) = status_map.get(&chain.chain.id) {
+            view["status"] = status.clone();
+        }
         if let Some(reason) = blocked.get(&chain.chain.id) {
             view["blocked_code"] = json!(reason.code);
             view["blocked_reason"] = json!(reason.message);
@@ -2720,6 +2716,7 @@ pub async fn create(
     };
     // 端口分配与插入必须在同一个 BEGIN IMMEDIATE 事务里：先拿写锁，再做
     // 冲突查询/自动分配，最后用同一个连接插入；并发保存会排队而不是撞唯一索引。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     let inputs = match &template_plan {
         Some(plan) => {
@@ -2780,6 +2777,7 @@ pub async fn create(
     )
     .await?;
     write.commit().await?;
+    state.chain_health.invalidate();
     let chain = repo::chains::find_by_id(&state.db.pool, &id)
         .await?
         .ok_or_else(|| AppError::Internal(anyhow::anyhow!("链创建后读取失败")))?;
@@ -2831,17 +2829,24 @@ pub async fn create(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &chain_server_ids(&chain)).await;
+    let confirmation =
+        mark_servers_dirty_and_apply(&state, &headers, &chain_server_ids(&chain)).await?;
 
     let statuses = load_status_map(&state, std::slice::from_ref(&chain)).await?;
     let probe_totals = load_probe_totals(&state, std::slice::from_ref(&chain)).await?;
     let mut view = chain_json(&chain, &statuses, &probe_totals);
+    let status_map = super::chain_health::default_status_map(&state).await?;
+    if let Some(status) = status_map.get(&chain.chain.id) {
+        view["status"] = status.clone();
+    }
     if let Some(reason) = chain_blocked_reason(&state, &chain).await? {
         view["blocked_code"] = json!(reason.code);
         view["blocked_reason"] = json!(reason.message);
     }
-    Ok(Json(json!({ "chain": view })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "chain": view }),
+        &confirmation,
+    )))
 }
 
 pub async fn update(
@@ -2889,6 +2894,7 @@ pub async fn update(
     }
 
     // 与创建同口径：先拿写锁再读旧值、做端口分配与插入。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     let existing = repo::chains::find_by_id(&state.db.pool, &id)
         .await?
@@ -3070,6 +3076,8 @@ pub async fn update(
             return Err(AppError::not_found("chain.not_found", None, "链不存在"));
         }
         write.commit().await?;
+        state.chain_health.invalidate();
+        state.chain_health.invalidate();
         repo::chains::find_by_id(&state.db.pool, &id)
             .await?
             .ok_or_else(|| AppError::not_found("chain.not_found", None, "链不存在"))?
@@ -3142,17 +3150,23 @@ pub async fn update(
 
     let mut affected = chain_server_ids(&existing);
     affected.extend(chain_server_ids(&updated));
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &affected).await;
+    let confirmation = mark_servers_dirty_and_apply(&state, &headers, &affected).await?;
 
     let statuses = load_status_map(&state, std::slice::from_ref(&updated)).await?;
     let probe_totals = load_probe_totals(&state, std::slice::from_ref(&updated)).await?;
     let mut view = chain_json(&updated, &statuses, &probe_totals);
+    let status_map = super::chain_health::default_status_map(&state).await?;
+    if let Some(status) = status_map.get(&updated.chain.id) {
+        view["status"] = status.clone();
+    }
     if let Some(reason) = chain_blocked_reason(&state, &updated).await? {
         view["blocked_code"] = json!(reason.code);
         view["blocked_reason"] = json!(reason.message);
     }
-    Ok(Json(json!({ "chain": view })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "chain": view }),
+        &confirmation,
+    )))
 }
 
 pub async fn delete(
@@ -3169,6 +3183,7 @@ pub async fn delete(
     if !repo::chains::delete(&state.db.pool, &id).await? {
         return Err(AppError::not_found("chain.not_found", None, "链不存在"));
     }
+    state.chain_health.invalidate();
 
     crate::audit::record(
         &state,
@@ -3183,10 +3198,13 @@ pub async fn delete(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &chain_server_ids(&existing)).await;
+    let confirmation =
+        mark_servers_dirty_and_apply(&state, &headers, &chain_server_ids(&existing)).await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true }),
+        &confirmation,
+    )))
 }
 
 // ---------------------------------------------------------------------------
@@ -3419,6 +3437,7 @@ pub async fn me_create(
 
     // 入口端口分配 + 中间端口分配 + 插入全部在同一个 BEGIN IMMEDIATE 里，
     // 否则并发自助建链会抢到同一个端口。配额也在 create_in 里复核一次。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
 
     // 模板 → 链的组输入：入口组第一台成员用显式 `entry_port`（缺省按服务器
@@ -3493,6 +3512,7 @@ pub async fn me_create(
         None => AppError::Internal(error),
     })?;
     write.commit().await?;
+    state.chain_health.invalidate();
     let chain = repo::chains::find_by_id(&state.db.pool, &id)
         .await?
         .ok_or_else(|| AppError::Internal(anyhow::anyhow!("链创建后读取失败")))?;
@@ -3523,15 +3543,18 @@ pub async fn me_create(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &chain_server_ids(&chain)).await;
+    let confirmation =
+        mark_servers_dirty_and_apply(&state, &headers, &chain_server_ids(&chain)).await?;
 
     let used_after = repo::chains::count_by_owner(&state.db.pool, &user.0.id).await?;
     let blocked = chain_blocked_reason(&state, &chain).await?;
-    Ok(Json(json!({
-        "chain": user_chain_json(&chain, Some(&template.name), blocked.as_ref()),
-        "quota": { "limit": allowance.limit, "used": used_after },
-    })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({
+            "chain": user_chain_json(&chain, Some(&template.name), blocked.as_ref()),
+            "quota": { "limit": allowance.limit, "used": used_after },
+        }),
+        &confirmation,
+    )))
 }
 
 // ---------------------------------------------------------------------------
@@ -3741,6 +3764,7 @@ pub async fn me_update(
     .await?;
 
     // 先拿写锁再读旧值 / 重新分配端口，和建链同口径，避免并发抢同一个端口。
+    let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
 
     let was_enabled = existing.chain.enabled;
@@ -3830,6 +3854,8 @@ pub async fn me_update(
         }
         // 写失败（含端口分配失败）在这里之前就已返回，事务被丢弃 = 旧配置回滚保留。
         write.commit().await?;
+        state.chain_health.invalidate();
+        state.chain_health.invalidate();
         repo::chains::find_by_id(&state.db.pool, &id)
             .await?
             .ok_or_else(|| AppError::not_found("me.chain_not_found", None, "链路不存在"))?
@@ -3864,8 +3890,7 @@ pub async fn me_update(
 
     let mut affected = chain_server_ids(&existing);
     affected.extend(chain_server_ids(&updated));
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &affected).await;
+    let confirmation = mark_servers_dirty_and_apply(&state, &headers, &affected).await?;
 
     let template_name = match updated.chain.template_id.as_deref() {
         Some(template_id) => repo::chain_templates::find_by_id(&state.db.pool, template_id)
@@ -3877,10 +3902,13 @@ pub async fn me_update(
     let allowance = repo::chain_templates::chain_allowance(&state.db.pool, &user.0.id, now).await?;
     let used = repo::chains::count_by_owner(&state.db.pool, &user.0.id).await?;
     let blocked = chain_blocked_reason(&state, &updated).await?;
-    Ok(Json(json!({
-        "chain": user_chain_json(&updated, template_name.as_deref(), blocked.as_ref()),
-        "quota": { "limit": allowance.limit, "used": used },
-    })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({
+            "chain": user_chain_json(&updated, template_name.as_deref(), blocked.as_ref()),
+            "quota": { "limit": allowance.limit, "used": used },
+        }),
+        &confirmation,
+    )))
 }
 
 pub async fn me_delete(
@@ -3897,6 +3925,7 @@ pub async fn me_delete(
             "链路不存在",
         ));
     }
+    state.chain_health.invalidate();
 
     crate::audit::record(
         &state,
@@ -3917,10 +3946,13 @@ pub async fn me_delete(
     )
     .await;
 
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    mark_servers_dirty_and_apply(&state, &base, &chain_server_ids(&existing)).await;
+    let confirmation =
+        mark_servers_dirty_and_apply(&state, &headers, &chain_server_ids(&existing)).await?;
 
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true }),
+        &confirmation,
+    )))
 }
 
 #[cfg(test)]
@@ -9853,6 +9885,131 @@ mod tests {
         assert_eq!(duplicates, 0, "并发建链不能留下重复 (server, port)");
     }
 
+    /// 8 个并发建链（SQLite 连接池上限也是 8）：写事务不能把池占满后再向
+    /// 池里要第二条连接做端口校验，否则所有请求一起卡到 busy_timeout（约 10s）。
+    /// 写事务准入信号量与连接池配合后应在远低于 10s 内全部成功。
+    #[tokio::test]
+    async fn eight_concurrent_chain_creates_do_not_exhaust_the_connection_pool() {
+        let fixture = setup().await;
+        let start = std::time::Instant::now();
+        let requests = (0..8_i64).map(|index| {
+            let app = &fixture.app;
+            let cookie = &fixture.cookie;
+            let body = groups_body(
+                &format!("并发建链-{index}"),
+                "1.1.1.1",
+                443,
+                &[group(
+                    None,
+                    Some("round_robin"),
+                    &[group_member(&fixture.a, 26000 + index, 0)],
+                )],
+            );
+            async move {
+                request(
+                    app,
+                    Some(cookie),
+                    Method::POST,
+                    "/api/v1/chains",
+                    Some(body),
+                )
+                .await
+            }
+        });
+        let results = tokio::time::timeout(
+            std::time::Duration::from_secs(6),
+            futures_util::future::join_all(requests),
+        )
+        .await
+        .expect("8 个并发建链不能因连接池耗尽卡 10 秒");
+        for (status, body) in results {
+            assert_eq!(status, StatusCode::OK, "并发建链失败: {body}");
+        }
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(6),
+            "并发建链耗时过长: {:?}",
+            start.elapsed()
+        );
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chains")
+            .fetch_one(&fixture.state.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(total, 8, "8 个并发请求都必须落库");
+    }
+
+    /// chain 写路径接入同一 write_apply 合并窗口：同一服务器的两次建链只下发
+    /// 一次（版本 +1），不是「保存即下发」的 2 次。
+    #[tokio::test]
+    async fn chain_writes_inside_the_window_coalesce_into_one_apply() {
+        use pierwave_proto::MasterMessage;
+
+        let mut fixture = setup().await;
+        let state = fixture
+            .state
+            .clone()
+            .with_write_apply_window(std::time::Duration::from_millis(400));
+        fixture.state = state;
+        fixture.app = crate::app::router(fixture.state.clone());
+        let mut subscription = fixture.state.hub.subscribe(&fixture.a);
+
+        let body = |name: &str, port: i64| {
+            groups_body(
+                name,
+                "1.1.1.1",
+                443,
+                &[group(
+                    None,
+                    Some("round_robin"),
+                    &[group_member(&fixture.a, port, 0)],
+                )],
+            )
+        };
+        let (first, second) = tokio::join!(
+            request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::POST,
+                "/api/v1/chains",
+                Some(body("合并链 A", 26200)),
+            ),
+            request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::POST,
+                "/api/v1/chains",
+                Some(body("合并链 B", 26201)),
+            ),
+        );
+        assert_eq!(first.0, StatusCode::OK, "unexpected: {}", first.1);
+        assert_eq!(first.1["apply_pending"], true, "无 Agent ACK：{}", first.1);
+        assert_eq!(second.0, StatusCode::OK, "unexpected: {}", second.1);
+
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("应收到一次合并后的期望态");
+        match message.expect("hub 通道不应关闭") {
+            MasterMessage::Desired(desired) => {
+                assert_eq!(desired.forwards.len(), 2, "合并后的期望态包含两条链的转发");
+            }
+            other => panic!("expected desired state, got {other:?}"),
+        }
+        let version: i64 = sqlx::query_scalar("SELECT config_version FROM servers WHERE id = ?")
+            .bind(&fixture.a)
+            .fetch_one(&fixture.state.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(version, 1, "两次建链只应触发一次 apply / 版本只 +1");
+        let extra = tokio::time::timeout(
+            std::time::Duration::from_millis(250),
+            subscription.receiver.recv(),
+        )
+        .await;
+        assert!(extra.is_err(), "窗口内两次写入不能下发两次: {extra:?}");
+    }
+
     /// 链列表的可用率列 + 详情趋势接口：
     /// * 没有探样本 → null（前端 `—`），不是 0；
     /// * 样本足够 → 1 - SUM(failures)/SUM(attempts)；
@@ -10397,5 +10554,224 @@ mod tests {
             .expect("新链必须在 chain-health 里");
         assert_eq!(health["entry"]["server_id"], expected_entry);
         assert_eq!(health["exit"]["server_id"], expected_exit);
+    }
+
+    /// 链列表状态列与 chain-health / 总览必须同一口径：入口整组离线是
+    /// blocked（不是「正常」），均衡类掉一台是 degraded，对不可测引擎是
+    /// unknown；总览计数与列表 status.kind 逐条对齐。
+    #[tokio::test]
+    async fn chain_list_status_matches_chain_health_and_overview_counts() {
+        let mut fixture = setup().await;
+        // 测试里不会等 30 秒缓存过期：把 chain-health 缓存 TTL 调成 0，
+        // 让每次读取都按当前服务器状态重建。
+        fixture.state.chain_health =
+            crate::state::ChainHealthCache::with_ttl(std::time::Duration::ZERO);
+        fixture.app = crate::app::router(fixture.state.clone());
+        for server in [&fixture.a, &fixture.b, &fixture.c] {
+            repo::servers::mark_online(&fixture.state.db.pool, server)
+                .await
+                .unwrap();
+        }
+
+        // 一台多成员入口组：两台都在线 → 缺样本的 degraded（数据质量口径）。
+        let (status, body) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(groups_body(
+                "状态链",
+                "1.1.1.1",
+                443,
+                &[group(
+                    None,
+                    Some("round_robin"),
+                    &[
+                        group_member(&fixture.a, 27101, 0),
+                        group_member(&fixture.b, 27102, 0),
+                    ],
+                )],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        assert_eq!(body["chain"]["status"]["kind"], "degraded", "{body}");
+        assert_eq!(body["chain"]["status"]["cause"], "no_samples", "{body}");
+
+        // 不可测引擎（realm）且节点在线 → unknown / unmeasurable。
+        let realm = repo::chains::create(
+            &fixture.state.db.pool,
+            repo::chains::NewChain {
+                name: "不可测链".into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "realm".into(),
+                protocol: "tcp".into(),
+                transport: "none".into(),
+                tunnel_security: "tls".into(),
+                proxy_protocol: false,
+                groups: vec![repo::chains::NewChainGroup {
+                    name: None,
+                    strategy: "round_robin".into(),
+                    cert_id: None,
+                    public_port: None,
+                    use_internal_address: false,
+                    members: vec![repo::chains::NewChainGroupMember {
+                        server_id: fixture.c.clone(),
+                        listen_port: 27103,
+                        priority: 0,
+                        weight: 1,
+                    }],
+                }],
+            },
+        )
+        .await
+        .unwrap();
+
+        let list = || async {
+            let (status, body) = request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::GET,
+                "/api/v1/chains",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "chains: {body}");
+            body
+        };
+        let body = list().await;
+        let find = |body: &Value, id: &str| {
+            body["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let item = find(&body, &chain_id);
+        assert_eq!(item["status"]["kind"], "degraded", "{item}");
+        let realm_item = find(&body, &realm.chain.id);
+        assert_eq!(realm_item["status"]["kind"], "unknown", "{realm_item}");
+        assert_eq!(
+            realm_item["status"]["cause"], "unmeasurable",
+            "{realm_item}"
+        );
+
+        // 入口组掉一台（仍有在线成员）→ degraded / node_offline，不再是旧
+        // forward_status.degraded 布尔导致的「正常」。
+        repo::servers::mark_offline(&fixture.state.db.pool, &fixture.b)
+            .await
+            .unwrap();
+        let body = list().await;
+        let item = find(&body, &chain_id);
+        assert_eq!(item["status"]["kind"], "degraded", "{item}");
+        assert_eq!(item["status"]["cause"], "node_offline", "{item}");
+
+        // 入口组全部离线 → blocked，并与总览 blocked 计数一致。
+        repo::servers::mark_offline(&fixture.state.db.pool, &fixture.a)
+            .await
+            .unwrap();
+        let body = list().await;
+        let item = find(&body, &chain_id);
+        assert_eq!(item["status"]["kind"], "blocked", "{item}");
+        assert_eq!(item["status"]["cause"], "node_offline", "{item}");
+        let list_blocked = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["status"]["kind"] == "blocked")
+            .count() as i64;
+        let list_degraded = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["status"]["kind"] == "degraded")
+            .count() as i64;
+        let (status, overview) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::GET,
+            "/api/v1/overview?days=7",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "overview: {overview}");
+        assert_eq!(
+            overview["chains"]["blocked"].as_i64().unwrap(),
+            list_blocked,
+            "总览 blocked 必须等于列表 status.kind=blocked 的条数"
+        );
+        assert_eq!(
+            overview["chains"]["degraded"].as_i64().unwrap(),
+            list_degraded,
+            "总览 degraded 必须等于列表 status.kind=degraded 的条数"
+        );
+        assert_eq!(list_blocked, 1, "只有入口全离线的状态链被阻断");
+    }
+
+    /// 链写入必须丢掉 chain-health 的 30s 缓存：否则先访问过链列表（空缓存）
+    /// 再建链，下一次列表/总览仍读旧的空结果，状态列直接消失。
+    #[tokio::test]
+    async fn chain_create_invalidates_the_chain_health_cache() {
+        let fixture = setup().await;
+        repo::servers::mark_online(&fixture.state.db.pool, &fixture.a)
+            .await
+            .unwrap();
+        // 预热缓存（此时还没有链）。
+        let (status, body) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::GET,
+            "/api/v1/chains",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["items"].as_array().unwrap().is_empty());
+
+        let (status, body) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(groups_body(
+                "缓存失效链",
+                "1.1.1.1",
+                443,
+                &[group(
+                    None,
+                    Some("round_robin"),
+                    &[group_member(&fixture.a, 27201, 0)],
+                )],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        assert_eq!(body["chain"]["status"]["kind"], "degraded", "{body}");
+
+        let (status, body) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::GET,
+            "/api/v1/chains",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let item = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == chain_id.as_str())
+            .expect("新建的链必须在列表里");
+        assert_eq!(
+            item["status"]["kind"], "degraded",
+            "链写入后的列表必须立即重建 status，不能读预热时的空缓存: {item}"
+        );
     }
 }

@@ -174,7 +174,11 @@ makes startup fail before the admin is created.
 | `certificate.not_found` | 证书不存在 | — |
 | `certificate.name_required` | 证书名称不能为空 | — |
 | `certificate.name_too_long` | 证书名称最多 {max} 个字符 | max |
-| `certificate.invalid` | 证书或私钥无法解析，或两者不匹配 | — |
+| `certificate.invalid` | 证书或私钥无法解析，或两者不匹配（旧版通用码，保留给旧前端兜底） | — |
+| `certificate.bad_cert_pem` | 证书 PEM 无法解析，请上传有效的 X.509 证书 | — |
+| `certificate.bad_key_pem` | 私钥 PEM 无法解析，请上传 PEM 格式的私钥 | — |
+| `certificate.key_encrypted` | 不支持加密的私钥，请上传未加密的私钥 | — |
+| `certificate.key_mismatch` | 证书与私钥不匹配 | — |
 | `certificate.in_use` | 该证书被 {nodes} 个节点、{chains} 条链引用，无法删除 | references, nodes, chains |
 | `package.not_found` | 套餐不存在 | — |
 | `package.name_required` | 套餐名称不能为空 | — |
@@ -1439,6 +1443,7 @@ See `docs/CHAIN-TEMPLATES.md` for the full contract and the creation flow.
 | `node.port_conflict_chain` | 服务器「{server_name}」的监听端口 {port} 已被链「{chain_name}」第 {seq} 组占用 | Listen port {port} on server "{server_name}" is already used by group {seq} of chain "{chain_name}" | port, server_id, server_name, chain_id, chain_name, seq |
 | `node.apply_failed` | 服务器配置应用失败：{error} | Server config apply failed: {error} | server_id, server_name, status, error |
 | `apply.failed` | 配置已保存，但应用失败：{apply_error} | Configuration saved but applying it failed: {apply_error} | server_id, server_name, version, status, apply_error |
+| `write_tx.closed` | 写事务队列已关闭，请稍后重试 | The write transaction queue is closed; please try again | — |
 | `apply.render_failed` | 准备下发的配置失败：{error} | Failed to prepare the configuration to apply: {error} | error |
 | `rule_template.rule_invalid` | 第 {index} 条规则语法不合法：{rule}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY） | Rule {index} is not valid syntax: {rule} (examples: DOMAIN-SUFFIX,example.com,PROXY or MATCH,PROXY) | index, rule |
 | `rule_template.unknown_policy` | 第 {index} 条规则引用了未知策略「{policy}」：请使用内置策略（PROXY / DIRECT / REJECT 等）或订阅模板里定义的分组名 | Rule {index} uses unknown policy "{policy}": use a built-in policy (PROXY / DIRECT / REJECT, etc.) or a group name defined by a subscription template | index, policy, rule |
@@ -1453,7 +1458,11 @@ See `docs/CHAIN-TEMPLATES.md` for the full contract and the creation flow.
 订阅里的对外端口 `public_port` 是另一个维度：它按服务器公网地址（`servers.address`）
 独立校验 `node.public_port_conflict`。客户端（订阅使用方）自身没有「端口」概念；
 订阅里看到的端口来自节点 `public_port ?? port`，所以两个节点在订阅里显示同一端口
-当且仅当它们的入站端口相同（已拒绝）或显式对外端口冲突（已拒绝）。
+当且仅当它们的入站端口相同（已拒绝）或显式对外端口冲突（已拒绝）。同一
+`(server_id, port)` 的节点唯一性还有 DB 唯一索引兜底（迁移 0093，索引
+`idx_nodes_server_port`，覆盖停用节点）；历史重复行先整行归档到
+`_migration_0093_node_port_duplicates`（优先保留启用中的行，其次最早插入）再建索引。
+并发写入撞索引时同样返回 400 `node.port_conflict`，不会变成 500。
 
 English: uniqueness is judged by the **inbound listen port on the same server**
 (`nodes.port`), regardless of protocol / transport / security. Two inbounds cannot
@@ -1464,17 +1473,23 @@ disabled) and `chain_group_members.listen_port`. The subscription-facing
 `public_port` is a separate dimension, validated per `servers.address`
 (`node.public_port_conflict`). Subscription clients have no port of their own;
 their displayed port is `public_port ?? port`, so two subscription entries can
-never advertise the same port on the same host without being rejected.
+never advertise the same port on the same host without being rejected. Node
+uniqueness also has a DB unique index (migration 0093, `idx_nodes_server_port`,
+including disabled rows): historical duplicates are archived whole into
+`_migration_0093_node_port_duplicates` (enabled row first, then earliest row)
+before the index is created, and a concurrent unique violation is translated to
+400 `node.port_conflict` rather than 500.
 
 ### 保存即下发与失败语义 / Save-triggers-apply and failure semantics
 
-节点、出站、路由规则保存后都走同一条「保存即下发」路径：同一服务器在 2.5 秒窗口
-（`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`）内的连续写入合并成一次 apply。手动「应用
+节点、出站、路由、forward 与 chain 保存后都走同一条「保存即下发」路径：同一服务器在 2.5 秒窗口
+（`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`）内的连续写入合并成一次 apply（chain 的所有受影响服务器一起入队）。手动「应用
 配置」立即触发，并会立即消费仍在窗口里的待处理批次。写接口响应新增
 `applied`（只有 Agent 回报 `ok` 且版本匹配才为 true）、`apply_pending`、
 `config_version`、`warnings`、`apply_status`，失败时可能带 `apply_error`。
 Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`params.apply_error`
-是原样 `ApplyResult.error`（包含 xray 启动失败原因）；渲染失败返回
+是原样 `ApplyResult.error`（包含 xray 校验 / 启动 / 健康检查的 stderr 与最近日志
+详情）；渲染失败返回
 `server.nic_address_unavailable` / `apply.render_failed` 等真实错误。失败批次会保留
 脏标记并自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`，前端显示未确认提示而不是「保存成功」。节点列表
@@ -1484,15 +1499,16 @@ Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`para
 （从未上报，兼容旧 Agent）或 `ok` 时保留——订阅不会再把「已保存但服务器没监听」
 的节点当成正常可连节点。
 
-English: node, outbound and routing-rule writes all use the same
-save-triggers-apply path: writes to one server inside a 2.5-second window
+English: node, outbound, routing-rule, forward and chain writes all use the same
+save-triggers-apply path (all affected servers of a chain are enqueued together): writes to one server inside a 2.5-second window
 (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`) coalesce into a single apply. Manual "Apply
 config" still triggers immediately and consumes any batch still waiting in the
 window. Write responses add `applied` (true only when the Agent reports `ok` for
 that version), `apply_pending`, `config_version`, `warnings`, `apply_status`, and
 `apply_error` on failure. If the Agent reports `failed` / `partial`, the API
 returns **502 `apply.failed`** with `params.apply_error` equal to the raw
-`ApplyResult.error` (including the xray start failure); render failures surface
+`ApplyResult.error` (including the xray validation / start / health-check stderr
+and recent log details); render failures surface
 as the real error (`server.nic_address_unavailable`, `apply.render_failed`, ...).
 Failed batches keep the dirty flag and retry automatically (at most 3 times).
 Without an Agent ACK (offline / timeout) the API returns 200 with

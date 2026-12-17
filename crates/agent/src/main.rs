@@ -44,6 +44,14 @@ const AGENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 校验失败时回传主控的输出上限
 const ERROR_OUTPUT_LIMIT: usize = 2048;
+/// 整条 `ApplyResult.error` 的上限：多个命令输出 + 回滚步骤拼起来也不能无限增长。
+const APPLY_ERROR_LIMIT: usize = 4096;
+/// 失败时附带的「最近 xray 日志」只取末尾这么多行（最新错误在最后）。
+const XRAY_LOG_TAIL_LINES: usize = 30;
+/// 失败时附带的「最近 xray 日志」的字节上限。
+const XRAY_LOG_OUTPUT_LIMIT: usize = 1024;
+/// 采集 xray 日志只是给失败信息补上下文，必须有独立超时，不能把收敛卡住。
+const XRAY_LOG_CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 /// 默认备份后缀；配置里留空也退回这个值
 const DEFAULT_BACKUP_SUFFIX: &str = ".bak";
 
@@ -2300,7 +2308,9 @@ async fn apply_state(
                 restarted = outcome.restarted;
                 Ok(())
             }
-            Err(error) => Err(error),
+            // ApplyResult.error 复用现有字符串字段；把整条 xray 失败详情限制在
+            // 固定预算内，避免多个命令输出 + 回滚说明叠加后超长回传。
+            Err(error) => Err(anyhow::anyhow!(truncate_apply_error(&error.to_string()))),
         }
     };
     if let Err(e) = result {
@@ -2798,6 +2808,8 @@ struct XrayApplyPolicy<'a> {
     backup_suffix: &'a str,
     restart_command: &'a str,
     health_command: &'a str,
+    /// 启动 / 健康检查失败时采集最近日志的可选命令；空 = 不采集。
+    log_command: &'a str,
     restart_timeout: Duration,
     health: HealthPolicy,
 }
@@ -2814,6 +2826,7 @@ impl<'a> XrayApplyPolicy<'a> {
             backup_suffix,
             restart_command: &cfg.restart_command,
             health_command: &cfg.stats_query_command,
+            log_command: &cfg.xray_log_command,
             restart_timeout: Duration::from_secs(restart_timeout_secs),
             health: HealthPolicy::from_config(cfg),
         }
@@ -2845,6 +2858,7 @@ fn apply_xray_atomic(
         backup_suffix,
         restart_command,
         health_command,
+        log_command: "",
         restart_timeout: DEFAULT_RESTART_TIMEOUT,
         health: HealthPolicy::default(),
     };
@@ -2903,12 +2917,16 @@ fn apply_xray_atomic_with_policy(
     let restarted = match restart_xray(policy.restart_command, policy.restart_timeout) {
         Ok(restarted) => restarted,
         Err(restart_err) => {
+            let reason = with_recent_xray_log(
+                format!("重启 xray 失败 / restarting xray failed: {restart_err:#}"),
+                policy.log_command,
+            );
             return Err(rollback_xray(
                 path,
                 &backup_path,
                 has_backup,
                 policy,
-                format!("重启 xray 失败 / restarting xray failed: {restart_err:#}"),
+                reason,
             ));
         }
     };
@@ -2918,14 +2936,18 @@ fn apply_xray_atomic_with_policy(
         if let Err(health_err) =
             check_xray_health(&health_command(policy.health_command), policy.health)
         {
+            let reason = with_recent_xray_log(
+                format!(
+                    "xray 重启后健康检查失败 / xray health check failed after restart: {health_err:#}"
+                ),
+                policy.log_command,
+            );
             return Err(rollback_xray(
                 path,
                 &backup_path,
                 has_backup,
                 policy,
-                format!(
-                    "xray 重启后健康检查失败 / xray health check failed after restart: {health_err:#}"
-                ),
+                reason,
             ));
         }
     } else {
@@ -2935,14 +2957,18 @@ fn apply_xray_atomic_with_policy(
         if let Err(alive_err) =
             require_process_running(&health_command(policy.health_command), policy.health)
         {
+            let reason = with_recent_xray_log(
+                format!(
+                    "restart_command 为空，未重启 xray / restart_command is empty; xray was not restarted: {alive_err:#}"
+                ),
+                policy.log_command,
+            );
             return Err(rollback_xray(
                 path,
                 &backup_path,
                 has_backup,
                 policy,
-                format!(
-                    "restart_command 为空，未重启 xray / restart_command is empty; xray was not restarted: {alive_err:#}"
-                ),
+                reason,
             ));
         }
         tracing::warn!(
@@ -3500,7 +3526,7 @@ pub(crate) fn command_output(out: &Output) -> String {
     if !stderr.trim().is_empty() {
         parts.push(format!("标准错误: {}", stderr.trim()));
     }
-    truncate_output(&parts.join("\n"), ERROR_OUTPUT_LIMIT)
+    truncate_output_balanced(&parts.join("\n"), ERROR_OUTPUT_LIMIT)
 }
 
 /// 去掉 CSI 转义序列，避免把颜色控制符写进主控日志/前端提示。
@@ -3529,6 +3555,10 @@ fn strip_ansi(input: &str) -> String {
 }
 
 /// 按 UTF-8 字符边界截断，并注明原始长度。
+///
+/// 生产路径用 [`truncate_output_balanced`] 保留末尾错误原因；这里保留给
+/// 「只保留开头」语义的单元测试。
+#[cfg(test)]
 fn truncate_output(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_string();
@@ -3538,6 +3568,262 @@ fn truncate_output(text: &str, limit: usize) -> String {
         end -= 1;
     }
     format!("{}…（已截断，原始输出 {} 字节）", &text[..end], text.len())
+}
+
+/// 同时保留开头和末尾，总长度不超过 `limit`：命令的真实错误（xray 的
+/// `failed to listen` / 证书解析失败等）经常在 stderr 最后一行，只留开头会丢掉
+/// 可操作原因。截断标注占用预算，输出长度因此不会超过 `limit`。
+fn truncate_output_balanced(text: &str, limit: usize) -> String {
+    if text.len() <= limit {
+        return text.to_string();
+    }
+    let marker = format!(
+        "\n…（已截断，原始输出 {} 字节 / truncated, raw {} bytes）\n",
+        text.len(),
+        text.len()
+    );
+    let keep = limit.saturating_sub(marker.len());
+    let head_budget = keep / 2;
+    let tail_budget = keep - head_budget;
+    let mut head_end = head_budget.min(text.len());
+    while head_end > 0 && !text.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let mut tail_start = text.len().saturating_sub(tail_budget);
+    while tail_start < text.len() && !text.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    format!("{}{}{}", &text[..head_end], marker, &text[tail_start..])
+}
+
+/// 合并 stdout/stderr 并去掉 ANSI：不截断，也不加「标准输出/标准错误」前缀。
+fn raw_command_output(out: &Output) -> String {
+    let stdout = strip_ansi(&String::from_utf8_lossy(&out.stdout));
+    let stderr = strip_ansi(&String::from_utf8_lossy(&out.stderr));
+    let mut parts = Vec::new();
+    if !stdout.trim().is_empty() {
+        parts.push(stdout.trim().to_string());
+    }
+    if !stderr.trim().is_empty() {
+        parts.push(stderr.trim().to_string());
+    }
+    parts.join("\n")
+}
+
+/// 取末尾（最新）`limit` 行：xray 的失败原因通常在日志最后。
+fn tail_lines(text: &str, limit: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.len() <= limit {
+        return text.trim_end().to_string();
+    }
+    lines[lines.len() - limit..].join("\n")
+}
+
+/// 采集最近 xray 日志并压缩成可回传主控的一段文本。
+///
+/// 默认命令是 `journalctl -u xray -n 30 --no-pager -o cat`：`systemctl restart`
+/// 的 stderr 往往只有「Job for xray.service failed」，端口绑定失败、证书解析失败、
+/// invalid config 等真实原因在 unit 日志里。只取末 30 行、脱敏后截断到 1KB；
+/// 采集命令留空、执行失败或没有输出时返回 `None`，绝不覆盖原始 apply 失败原因。
+fn recent_xray_log(command: &str) -> Option<String> {
+    let command = command.trim();
+    if command.is_empty() {
+        return None;
+    }
+    let out = match run_program_bounded(command, None, XRAY_LOG_CAPTURE_TIMEOUT) {
+        Ok(out) => out,
+        Err(error) => {
+            tracing::debug!(
+                %error,
+                "采集 xray 日志失败（忽略）/ failed to capture the xray log (ignored)"
+            );
+            return None;
+        }
+    };
+    if !out.status.success() {
+        tracing::debug!(
+            status = %out.status,
+            "xray 日志采集命令失败（忽略）/ xray log command failed (ignored)"
+        );
+        return None;
+    }
+    let raw = raw_command_output(&out);
+    if raw.trim().is_empty() {
+        return None;
+    }
+    let tail = tail_lines(&raw, XRAY_LOG_TAIL_LINES);
+    let redacted = redact_xray_log(&tail);
+    let text = redacted.trim();
+    if text.is_empty() {
+        return None;
+    }
+    Some(truncate_output_tail(text, XRAY_LOG_OUTPUT_LIMIT))
+}
+
+/// 在失败原因后附加最近 xray 日志；采集失败时原样返回原因。
+fn with_recent_xray_log(reason: String, log_command: &str) -> String {
+    match recent_xray_log(log_command) {
+        Some(detail) => format!("{reason}；最近 xray 日志 / recent xray log: {detail}"),
+        None => reason,
+    }
+}
+
+/// 保留末尾（最新）`limit` 字节；用于日志，避免把真正的错误原因截掉。
+fn truncate_output_tail(text: &str, limit: usize) -> String {
+    if text.len() <= limit {
+        return text.to_string();
+    }
+    let mut start = text.len() - limit;
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    format!(
+        "…（已截断较早输出，原始 {} 字节 / earlier output truncated, raw {} bytes）{}",
+        text.len(),
+        text.len(),
+        &text[start..]
+    )
+}
+
+/// 日志里可能有用户 UUID、长十六进制凭据或 PEM 私钥块；回传前做最小脱敏，
+/// 同时保留端口、路径、invalid config 等可操作原因。
+fn redact_xray_log(text: &str) -> String {
+    const REDACTED: &str = "<redacted>";
+    let mut lines = Vec::new();
+    let mut in_private_key = false;
+    for line in text.lines() {
+        if in_private_key {
+            lines.push(REDACTED.to_string());
+            if line.contains("PRIVATE KEY-----") && line.contains("END ") {
+                in_private_key = false;
+            }
+            continue;
+        }
+        if line.contains("PRIVATE KEY-----") && line.contains("BEGIN ") {
+            in_private_key = true;
+            lines.push(REDACTED.to_string());
+            continue;
+        }
+        lines.push(redact_secrets_in_line(line));
+    }
+    lines.join("\n")
+}
+
+/// 单行脱敏：UUID、≥32 位连续十六进制串、`Bearer <token>`。
+fn redact_secrets_in_line(line: &str) -> String {
+    let out = redact_uuids(line);
+    let out = redact_long_hex_runs(&out);
+    redact_bearer(&out)
+}
+
+fn uuid_at(bytes: &[u8], start: usize) -> Option<usize> {
+    const UUID_LEN: usize = 36;
+    if start + UUID_LEN > bytes.len() {
+        return None;
+    }
+    for (offset, byte) in bytes[start..start + UUID_LEN].iter().enumerate() {
+        if matches!(offset, 8 | 13 | 18 | 23) {
+            if *byte != b'-' {
+                return None;
+            }
+        } else if !byte.is_ascii_hexdigit() {
+            return None;
+        }
+    }
+    // 不能是更长十六进制串的一部分。
+    if start > 0 && bytes[start - 1].is_ascii_hexdigit() {
+        return None;
+    }
+    if start + UUID_LEN < bytes.len() && bytes[start + UUID_LEN].is_ascii_hexdigit() {
+        return None;
+    }
+    Some(UUID_LEN)
+}
+
+fn redact_uuids(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index].is_ascii_hexdigit() {
+            if let Some(len) = uuid_at(bytes, index) {
+                out.extend_from_slice(b"<redacted-uuid>");
+                index += len;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+fn redact_long_hex_runs(text: &str) -> String {
+    const MIN_HEX_RUN: usize = 32;
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index].is_ascii_hexdigit() {
+            let mut end = index;
+            while end < bytes.len() && bytes[end].is_ascii_hexdigit() {
+                end += 1;
+            }
+            if end - index >= MIN_HEX_RUN {
+                out.extend_from_slice(b"<redacted-hex>");
+            } else {
+                out.extend_from_slice(&bytes[index..end]);
+            }
+            index = end;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+fn redact_bearer(line: &str) -> String {
+    let lowercase = line.to_ascii_lowercase();
+    let Some(index) = lowercase.find("bearer ") else {
+        return line.to_string();
+    };
+    let token_start = index + "bearer ".len();
+    let rest = &line[token_start..];
+    let token_len = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    if token_len == 0 {
+        return line.to_string();
+    }
+    format!(
+        "{}<redacted-token>{}",
+        &line[..token_start],
+        &rest[token_len..]
+    )
+}
+
+/// 整条 `ApplyResult.error` 的最终上限：保留开头（哪个阶段失败）和结尾（回滚结果 +
+/// 最新日志），中间截断，避免多段命令输出叠加后把主控/前端撑爆。
+fn truncate_apply_error(text: &str) -> String {
+    if text.len() <= APPLY_ERROR_LIMIT {
+        return text.to_string();
+    }
+    let marker = format!(
+        "\n…（已截断中间输出，原始 {} 字节 / middle output truncated, raw {} bytes）\n",
+        text.len(),
+        text.len()
+    );
+    let keep = APPLY_ERROR_LIMIT.saturating_sub(marker.len());
+    let head_budget = keep / 2;
+    let tail_budget = keep - head_budget;
+    let mut head_end = head_budget.min(text.len());
+    while head_end > 0 && !text.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let mut tail_start = text.len().saturating_sub(tail_budget);
+    while tail_start < text.len() && !text.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    format!("{}{}{}", &text[..head_end], marker, &text[tail_start..])
 }
 
 /// 在完整文件名后追加后缀（`config.json` → `config.json.new`），不替换扩展名。
@@ -5774,6 +6060,261 @@ mod tests {
         assert!(!xray_staging_path(&live).exists());
     }
 
+    /// ApplyResult.error 必须带上 xray 校验命令的具体 stderr（端口占用 / 证书
+    /// 解析失败 / invalid config），而不是只有一句通用失败；超长输出仍被截断。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn apply_result_carries_xray_validation_stderr() {
+        let dir = TempDir::new();
+        let script = dir.path().join("bad-xray.sh");
+        write_exec_script(
+            &script,
+            "#!/bin/sh\n\
+             printf 'validating config\\n'\n\
+             i=0\n\
+             while [ $i -lt 300 ]; do printf 'xxxxxxxxxx' >&2; i=$((i+1)); done\n\
+             printf '\\nfailed to load certificate: tls: failed to parse certificate\\n' >&2\n\
+             printf 'failed to listen: address already in use (invalid config)\\n' >&2\n\
+             exit 2\n",
+        );
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"{}\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            script.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(!outcome.result.ok);
+        let error = outcome.result.error.expect("校验失败必须带 error");
+        assert!(error.contains("校验失败"), "{error}");
+        assert!(
+            error.contains("failed to load certificate"),
+            "证书解析失败原因必须透传：{error}"
+        );
+        assert!(
+            error.contains("address already in use"),
+            "端口绑定失败原因必须透传：{error}"
+        );
+        assert!(error.contains("invalid config"), "{error}");
+        assert!(
+            error.contains("已截断"),
+            "超长校验输出必须截断：{}",
+            error.len()
+        );
+        assert!(
+            error.len() <= ERROR_OUTPUT_LIMIT + 256,
+            "ApplyResult.error 不应无限增长：{}",
+            error.len()
+        );
+        assert_eq!(read(&xray_path), "old-config", "校验失败不能覆盖线上配置");
+        assert_eq!(local.applied_version(), 0, "校验失败不能写已应用缓存");
+        assert!(!xray_staging_path(&xray_path).exists());
+    }
+
+    /// 健康检查失败必须带探测命令的 stderr，并附上最近 xray 日志（真正说明
+    /// 端口占用 / 证书解析失败 / invalid config 的 unit 日志）。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn apply_result_health_failure_includes_probe_and_xray_log_detail() {
+        let dir = TempDir::new();
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            "#!/bin/sh\n\
+             printf 'rpc error: code = Unavailable desc = connection error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\n\
+             exit 1\n",
+        );
+        let log_script = dir.path().join("xray-log.sh");
+        write_exec_script(
+            &log_script,
+            "#!/bin/sh\n\
+             printf '2026/12/17 [Warning] failed to start: app/proxyman/inbound: failed to listen TCP on 443: listen tcp 0.0.0.0:443: bind: address already in use\\n'\n\
+             exit 0\n",
+        );
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"{}\"\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 0\n\
+             health_check_timeout_ms = 10000\n\
+             xray_log_command = \"{}\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            health.display(),
+            log_script.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(!outcome.result.ok);
+        let error = outcome.result.error.expect("健康检查失败必须带 error");
+        assert!(error.contains("健康检查失败"), "{error}");
+        assert!(
+            error.contains("connection refused"),
+            "健康检查命令的 stderr 必须透传：{error}"
+        );
+        assert!(
+            error.contains("address already in use")
+                && error.contains("failed to listen TCP on 443"),
+            "最近 xray 日志必须带上可操作原因：{error}"
+        );
+        assert!(error.contains("回滚"), "{error}");
+        assert_eq!(read(&xray_path), "old-config", "健康检查失败必须回滚旧配置");
+        assert_eq!(local.applied_version(), 0, "失败不能写已应用缓存");
+    }
+
+    /// 成功时 ApplyResult.error 必须是 None，且不应为了报错去执行日志采集。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn successful_apply_result_has_no_error_and_skips_log_capture() {
+        let dir = TempDir::new();
+        let marker = dir.path().join("log-ran");
+        let log_script = dir.path().join("xray-log.sh");
+        write_exec_script(
+            &log_script,
+            &format!(
+                "#!/bin/sh\ntouch \"{}\"\necho should-not-run\nexit 0\n",
+                marker.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             xray_log_command = \"{}\"\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            log_script.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(4, serde_json::json!({"inbounds": []}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert_eq!(outcome.result.error, None, "成功时不能带 error");
+        assert_eq!(local.applied_version(), 4);
+        assert!(!marker.exists(), "成功路径不应执行日志采集");
+    }
+
+    /// 最近日志采集：只取末尾行、脱敏 UUID / 长十六进制 / Bearer / PEM 私钥，
+    /// 超长时保留末尾并截断；采集失败不能覆盖原始失败原因。
+    #[cfg(unix)]
+    #[test]
+    fn recent_xray_log_redacts_truncates_and_keeps_original_reason() {
+        let dir = TempDir::new();
+        let script = dir.path().join("xray-log.sh");
+        let uuid = "123e4567-e89b-12d3-a456-426614174000";
+        let long_hex = "a".repeat(64);
+        write_exec_script(
+            &script,
+            &format!(
+                "#!/bin/sh\n\
+                 printf '2026/12/17 fake user {uuid} hex {long_hex}\\n'\n\
+                 printf '%s\\n' 'Authorization: Bearer super-secret-token'\n\
+                 printf '%s\\n' '-----BEGIN PRIVATE KEY-----'\n\
+                 printf '%s\\n' 'MIIEowIBAAKCAQEAsecret'\n\
+                 printf '%s\\n' '-----END PRIVATE KEY-----'\n\
+                 printf 'failed to listen tcp 0.0.0.0:443: bind: address already in use\\n'\n\
+                 exit 0\n"
+            ),
+        );
+
+        let detail = recent_xray_log(script.to_str().unwrap()).expect("必须采到日志");
+        assert!(detail.contains("address already in use"), "{detail}");
+        assert!(detail.contains("<redacted-uuid>"), "{detail}");
+        assert!(detail.contains("<redacted-hex>"), "{detail}");
+        assert!(detail.contains("<redacted-token>"), "{detail}");
+        assert!(detail.contains("<redacted>"), "{detail}");
+        assert!(!detail.contains(uuid), "UUID 必须脱敏：{detail}");
+        assert!(!detail.contains(&long_hex), "长十六进制必须脱敏：{detail}");
+        assert!(!detail.contains("super-secret-token"), "{detail}");
+        assert!(
+            !detail.contains("MIIEowIBAAKCAQEAsecret"),
+            "私钥内容必须脱敏：{detail}"
+        );
+
+        // 超过 30 行的旧日志被丢弃，最新一行保留。
+        let script = dir.path().join("long-log.sh");
+        write_exec_script(
+            &script,
+            "#!/bin/sh\n\
+             i=1\n\
+             while [ $i -le 40 ]; do printf 'old-log-line-%s\\n' \"$i\"; i=$((i+1)); done\n\
+             printf 'newest failure: invalid config\\n'\n\
+             exit 0\n",
+        );
+        let detail = recent_xray_log(script.to_str().unwrap()).expect("必须采到日志");
+        assert!(
+            detail.contains("newest failure: invalid config"),
+            "{detail}"
+        );
+        assert!(
+            !detail.contains("old-log-line-1\n"),
+            "只保留末 30 行：{detail}"
+        );
+
+        // 单行超长日志：保留末尾，长度不超过 1KB + 标注。
+        let script = dir.path().join("huge-log.sh");
+        write_exec_script(
+            &script,
+            "#!/bin/sh\n\
+             i=0\n\
+             while [ $i -lt 5000 ]; do printf 'x'; i=$((i+1)); done\n\
+             printf '\\nfinal error: bind: address already in use\\n'\n\
+             exit 0\n",
+        );
+        let detail = recent_xray_log(script.to_str().unwrap()).expect("必须采到日志");
+        assert!(
+            detail.contains("final error: bind: address already in use"),
+            "{detail}"
+        );
+        assert!(detail.contains("已截断较早输出"), "{}", detail.len());
+        assert!(
+            detail.len() <= XRAY_LOG_OUTPUT_LIMIT + 128,
+            "{}",
+            detail.len()
+        );
+
+        assert_eq!(
+            with_recent_xray_log("original".into(), "/no/such/xray-log-command"),
+            "original",
+            "日志采集命令失败不得覆盖原始原因"
+        );
+        assert_eq!(with_recent_xray_log("original".into(), ""), "original");
+    }
+
     #[test]
     fn strips_ansi_escape_sequences() {
         assert_eq!(strip_ansi("\u{1b}[31m失败\u{1b}[0m\r\n"), "失败\r\n");
@@ -7796,6 +8337,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "sleep 30",
             health_command: "true",
+            log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {
                 attempts: 1,
@@ -7828,6 +8370,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "true",
             health_command: "sleep 30",
+            log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {
                 attempts: 1,
@@ -7967,6 +8510,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "",
             health_command: "false",
+            log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {
                 attempts: 1,

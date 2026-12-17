@@ -2257,11 +2257,14 @@ mod tests {
         .await;
         let empty_id = created["server"]["id"].as_str().unwrap().to_string();
 
-        for (tag, protocol, enabled) in [
+        for (index, (tag, protocol, enabled)) in [
             ("vless-1", "vless", true),
             ("vless-2", "vless", false),
             ("vmess-1", "vmess", true),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             repo::nodes::create(
                 &state.db.pool,
                 &id,
@@ -2271,7 +2274,7 @@ mod tests {
                     protocol: protocol.into(),
                     transport: "tcp".into(),
                     security: "none".into(),
-                    port: 443,
+                    port: 443 + index as i64,
                     public_port: None,
                     config_json: "{}".into(),
                     enabled,

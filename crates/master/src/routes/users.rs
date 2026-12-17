@@ -2941,4 +2941,63 @@ mod tests {
             "错误必须中英双语：{body}"
         );
     }
+
+    /// 绑定套餐的「留空」必须和建用户时一致：按套餐周期计算到期；
+    /// 显式 null 才表示永久。套餐面板此前发 null 导致两种入口语义分叉。
+    #[tokio::test]
+    async fn bind_with_omitted_expiry_uses_package_period() {
+        let (app, _state, admin) = setup().await;
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({"name": "月卡", "quota_bytes": 1000, "period_days": 30})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package_id = body["package"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({"username": "bob", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let user_id = body["user"]["id"].as_str().unwrap().to_string();
+        let uri = format!("/api/v1/users/{user_id}/packages");
+
+        let before = repo::now();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &package_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expires_at = body["item"]["expires_at"].as_i64().unwrap();
+        assert!(
+            expires_at >= before + 29 * 86_400 && expires_at <= before + 31 * 86_400,
+            "留空必须按 30 天周期算到期：before={before}, expires_at={expires_at}"
+        );
+
+        // 显式 null 仍是永久；后端 API 语义不变，只是套餐面板不再误发 null。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &package_id, "expires_at": null})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body["item"]["expires_at"].is_null(),
+            "显式 null 应保持永久：{body}"
+        );
+    }
 }

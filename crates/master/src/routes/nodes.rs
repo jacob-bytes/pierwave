@@ -267,6 +267,16 @@ async fn ensure_node_port_available(
     Ok(())
 }
 
+/// SQLite 唯一索引 `(server_id, port)` 的冲突错误。
+///
+/// 应用层先查后写不是原子的：并发建节点 / 改端口时两个请求都可能通过预检，
+/// 最终由迁移 0093 的 DB 唯一索引兜底。这里把约束错误翻译成和预检一致的
+/// 400 `node.port_conflict`，不能把并发冲突变成 500。
+fn is_node_port_unique_violation(error: &anyhow::Error) -> bool {
+    let text = format!("{error:#}");
+    text.contains("UNIQUE constraint failed: nodes.server_id, nodes.port")
+}
+
 /// 带宽上限：0 = 不限；上限 10 Gbps。`None`（未配置）同样表示不限。
 fn validate_bandwidth_kbps(bandwidth_kbps: Option<i64>) -> AppResult<()> {
     match bandwidth_kbps {
@@ -845,7 +855,7 @@ pub async fn create(
         }
     }
 
-    let node = repo::nodes::create(
+    let node = match repo::nodes::create(
         &state.db.pool,
         &server_id,
         repo::nodes::NewNode {
@@ -864,7 +874,17 @@ pub async fn create(
             region,
         },
     )
-    .await?;
+    .await
+    {
+        Ok(node) => node,
+        Err(error) if is_node_port_unique_violation(&error) => {
+            // 并发请求刚刚插入了同一端口：重新走一次预检以返回稳定的
+            // node.port_conflict 与冲突节点信息（查询不到才回落 500）。
+            ensure_node_port_available(&state, &server, req.port, None).await?;
+            return Err(AppError::Internal(error));
+        }
+        Err(error) => return Err(error.into()),
+    };
 
     // config 里可能含 REALITY 私钥等敏感内容，审计只记元数据，不记 config 正文。
     crate::audit::record(
@@ -1191,9 +1211,16 @@ pub async fn update(
         region,
         ..Default::default()
     };
-    let node = repo::nodes::update(&state.db.pool, &id, update)
-        .await?
-        .ok_or_else(|| AppError::not_found("node.not_found", None, "资源不存在"))?;
+    let node = match repo::nodes::update(&state.db.pool, &id, update).await {
+        Ok(Some(node)) => node,
+        Ok(None) => return Err(AppError::not_found("node.not_found", None, "资源不存在")),
+        Err(error) if is_node_port_unique_violation(&error) => {
+            let port = req.port.unwrap_or(existing.port);
+            ensure_node_port_available(&state, &server, port, Some(&id)).await?;
+            return Err(AppError::Internal(error));
+        }
+        Err(error) => return Err(error.into()),
+    };
 
     // config 可能含私钥，只记「改过」；启用/端口/名称/证书按前后值记。
     let changes = crate::audit::diff(vec![
@@ -2457,6 +2484,7 @@ mod tests {
                 }),
                 enabled: true,
                 cert_id: None,
+                port: 443,
             },
         )
         .await;
@@ -2482,6 +2510,7 @@ mod tests {
                 }),
                 enabled: true,
                 cert_id: None,
+                port: 444,
             },
         )
         .await;
@@ -2504,6 +2533,7 @@ mod tests {
                 }),
                 enabled: true,
                 cert_id: None,
+                port: 445,
             },
         )
         .await;
@@ -2704,6 +2734,7 @@ mod tests {
         config: Value,
         enabled: bool,
         cert_id: Option<&'a str>,
+        port: i64,
     }
 
     async fn seed_node(state: &AppState, server_id: &str, seed: SeedNode<'_>) -> Node {
@@ -2716,7 +2747,7 @@ mod tests {
                 protocol: seed.protocol.into(),
                 transport: seed.transport.into(),
                 security: seed.security.into(),
-                port: 443,
+                port: seed.port,
                 public_port: None,
                 config_json: seed.config.to_string(),
                 enabled: seed.enabled,
@@ -2985,7 +3016,7 @@ mod tests {
                 protocol: "vless".into(),
                 transport: "tcp".into(),
                 security: "reality".into(),
-                port: 8443,
+                port: 8444,
                 public_port: None,
                 config_json: json!({
                     "settings": {"clients": [], "decryption": "none"},
@@ -4036,6 +4067,50 @@ mod tests {
         let (status, body) = request(&app, Some(&cookie), Method::POST, &uri, Some(conflict)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["code"], "node.port_conflict_forward", "{body}");
+    }
+
+    /// 并发创建同一端口：应用层预检不是原子的，必须由迁移 0093 的 DB 唯一
+    /// 索引兜底；输掉竞争的一方返回 400 node.port_conflict，而不是 500。
+    #[tokio::test]
+    async fn concurrent_node_creates_on_the_same_port_yield_one_winner_and_400() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let requests = (0..8).map(|index| {
+            let app = &app;
+            let cookie = &cookie;
+            let uri = &uri;
+            async move {
+                let mut body = vless_node();
+                body["name"] = json!(format!("并发-{index}"));
+                request(app, Some(cookie), Method::POST, uri, Some(body)).await
+            }
+        });
+        let results = futures_util::future::join_all(requests).await;
+        let mut winners = 0;
+        for (status, body) in results {
+            if status == StatusCode::OK {
+                winners += 1;
+            } else {
+                assert_eq!(
+                    status,
+                    StatusCode::BAD_REQUEST,
+                    "并发冲突不能变成 500: {body}"
+                );
+                assert_eq!(body["code"], "node.port_conflict", "{body}");
+                assert_eq!(body["params"]["port"], 443, "{body}");
+            }
+        }
+        assert_eq!(winners, 1, "同一端口只能有一个并发创建成功");
+
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM nodes WHERE server_id = ? AND port = 443")
+                .bind(&server_id)
+                .fetch_one(&state.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 1, "不能留下重复 (server, port) 节点");
     }
 
     // ---- 写路径 apply 语义 / 去抖 / 失败重试 ---------------------------------

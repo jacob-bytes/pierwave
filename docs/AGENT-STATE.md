@@ -128,6 +128,46 @@ previous config (or removes the new file when there was none), restarts again un
 the same `restart_timeout_secs`, re-runs the health check, and reports `ok = false`
 with each step's outcome. A runtime failure is never reported as success.
 
+### 失败详情：xray stderr 与最近日志 / Failure details: xray stderr and recent log
+
+`ApplyResult.error` 一直复用现有字符串字段：本次不新增协议字段、不升
+`PROTOCOL_VERSION`。具体原因直接写进这条字符串，主控原样落库 / 返回 / 展示：
+
+- **校验**：`xray_test_command` 的 stdout / stderr 合并、去 ANSI 后带在「校验
+  失败」里，例如端口绑定失败、证书解析失败、`invalid config`。单条命令输出上限
+  2KB；超长时保留开头和末尾并标注「已截断」。
+- **启动 / 健康检查**：`restart_command`、`stats_query_command` 的 stdout /
+  stderr 同样带上。若仅看这些仍无法定位根因（`systemctl restart xray` 往往只有
+  一句 job failed），Agent 再执行 `xray_log_command`，把 xray unit 日志末尾附在
+  失败原因后面。
+- **采集边界**：日志只取末尾 30 行；UUID、≥32 位连续十六进制串、`Bearer` token
+  与 PEM 私钥块会脱敏，单段日志截断到 1KB；xray 失败路径上整条
+  `ApplyResult.error` 上限 4KB（保留开头与结尾，中间截断）。采集命令有 10s
+  独立超时；命令留空、不存在、失败或无输出时静默跳过，不覆盖原始失败原因，
+  也不影响现有回滚、已应用缓存与主控重试语义。
+- **成功路径**：不执行日志采集，`ApplyResult.error` 为 `null`。
+
+| 配置项 / Key | 默认 / Default | 含义 / Meaning |
+|---|---|---|
+| `xray_log_command` | `journalctl -u xray -n 30 --no-pager -o cat` | 失败时采集最近 xray 日志的命令；留空 = 关闭 / command that collects recent xray logs on failure; empty disables it |
+
+English: `ApplyResult.error` reuses the existing string field; there is no new
+protocol field and no `PROTOCOL_VERSION` bump. On validation failure the
+`xray_test_command` stdout/stderr is merged, ANSI-stripped, capped at 2KB and
+included in the error (retaining head and tail when truncated), so port bind
+failures, certificate parse errors and `invalid config` reach the master and UI.
+`restart_command` / `stats_query_command` output is included the same way. When
+that is still not enough, the Agent runs `xray_log_command` (default
+`journalctl -u xray -n 30 --no-pager -o cat`) and appends the log tail after the
+failure reason. Only the last 30 lines are used; UUIDs, runs of 32+ hex digits,
+`Bearer` tokens and PEM private-key blocks are redacted, the log is capped at
+1KB, and on xray failures the whole `ApplyResult.error` is capped at 4KB (head +
+tail kept, middle dropped). Log capture has its own 10s timeout and is silently
+skipped when the command is empty, missing, fails or produces no output; it
+never masks the original error or changes rollback, the applied-config cache or
+master retries. A successful apply does not run log capture and reports a
+`null` error.
+
 ## 周期看门狗 / Periodic watchdog
 
 只在下发期望态或心跳时检查不足以覆盖「xray 被外部杀掉」：没有新配置就不会
@@ -691,6 +731,9 @@ whenever the master installer template changes.
   5s/30s/5min 并在健康后重置、真实撤销清清单后不再拉起、重新配对 apply 后恢复；
   同 token 连续顶替按 5s→300s 退避并可区分 AWAY 其它原因；Agent 不做 Desired
   短窗口合并（逐版本 ApplyResult 必须保持一对一，合并由主控写路径队列负责）。
+- xray 失败详情：校验命令 stderr 进入 `ApplyResult.error`、健康检查失败带探测
+  stderr 与最近 xray 日志、长输出按 2KB/4KB 截断、日志末 30 行与脱敏、成功时
+  error 为 `None` 且不执行日志采集。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
   之后 5 分钟退避、成功或目标变化后的行为；下载期间置位 stop 后，校验通过也
   会在落盘前检查点退出，不写 pending / 暂存 / 备份；restart 命令卡住会按
@@ -749,6 +792,10 @@ whenever the master installer template changes.
   other AWAY closes; the Agent deliberately does not coalesce desired states in a
   short window (per-version ApplyResult stays one-to-one; the master write-path
   queue owns coalescing).
+- xray failure details: validation stderr reaches `ApplyResult.error`, a failed
+  health check carries the probe stderr plus the recent xray log, long output is
+  capped at 2KB/4KB, only the last 30 log lines are kept and sanitized, and a
+  successful apply reports `None` without running log capture.
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
   first-30s / then-5min backoff and success/target-change behavior; a stop set
   during download is still observed at the pre-write checkpoint after verification,

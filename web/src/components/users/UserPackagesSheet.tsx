@@ -121,9 +121,13 @@ function BindPackageForm({ userId }: { userId: string }) {
   const onSubmit = form.handleSubmit(async (values) => {
     form.clearErrors("root");
     try {
+      // 留空 = 按所选套餐周期计算，与「建用户时选套餐」同一语义。
+      // 不能发显式 null：后端把 null 当作「永久」，两种入口就会分叉。
+      // `undefined` 会被 JSON.stringify 省略，让后端按 period_days 算到期日。
+      const expiresAt = dateInputToUnixEndOfDay(values.expires_at);
       await bind.mutateAsync({
         package_id: values.package_id,
-        expires_at: dateInputToUnixEndOfDay(values.expires_at),
+        ...(expiresAt === null ? {} : { expires_at: expiresAt }),
         quota_override: parseGbInput(values.quota_override_gb),
         reset_day: values.reset_day ? Number(values.reset_day) : null,
       });

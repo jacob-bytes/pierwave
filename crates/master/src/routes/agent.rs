@@ -47,6 +47,13 @@ const AGENT_CLOSE_SERVER_DELETED: u16 = 4004;
 /// 主控通知「服务器 token 已重置」的私有 Close code（Agent 侧同步识别）。
 const AGENT_CLOSE_TOKEN_RESET: u16 = 4005;
 
+/// 判断当前 Agent 连接是否还「新鲜」的心跳阈值：3 个心跳周期。
+///
+/// 同一 token 出现另一台主机的 Agent 时，只要当前连接仍在心跳就拒绝新连接
+/// （不顶替、不互踢）；旧连接若已疑似半开（超过该阈值没有心跳），允许新连接
+/// 接管，否则 token 会被一个永远不报文的旧 TCP 连接永久占住。
+const AGENT_DUPLICATE_STALE_SECS: i64 = 45;
+
 pub async fn ws(
     ws: WebSocketUpgrade,
     headers: HeaderMap,
@@ -168,11 +175,39 @@ async fn handle_with_timeout(
 
     // 先注册再发 Ack：避免 Ack 与进入循环之间漏掉 apply 广播。
     // subscription 在 Drop 时自动注销。
-    let mut subscription = state.hub.subscribe(&server.id);
+    // 同一 token 已有一台主机的连接仍在心跳时，拒绝第二个实例：不踢掉当前
+    // 连接，避免两个 Agent 互相顶替。旧连接半开超时才允许接管。
+    let existing_stale = server
+        .last_seen_at
+        .is_none_or(|seen| time::now() - seen > AGENT_DUPLICATE_STALE_SECS);
+    let mut subscription =
+        match state
+            .hub
+            .subscribe_agent(&server.id, &hello.hostname, existing_stale)
+        {
+            Some(subscription) => subscription,
+            None => {
+                tracing::warn!(
+                    server = %server.name,
+                    hostname = %hello.hostname,
+                    "rejected duplicate agent connection with the same token"
+                );
+                reject(
+                    &mut socket,
+                    "another agent instance is already connected with this token",
+                    close_code::POLICY,
+                )
+                .await;
+                return;
+            }
+        };
 
     if let Err(e) = repo::servers::mark_online(&state.db.pool, &server.id).await {
         tracing::error!(error = %e, "mark_online failed");
     }
+    // 上线会改变链的成员可用性：丢弃 chain-health 的 30s 缓存，链列表 /
+    // 总览立即可见 blocked/degraded 变化。
+    state.chain_health.invalidate();
     tracing::info!(
         server = %server.name,
         hostname = %hello.hostname,
@@ -294,6 +329,7 @@ async fn handle_with_timeout(
     if let Err(e) = repo::servers::mark_offline(&state.db.pool, &server.id).await {
         tracing::error!(error = %e, "mark_offline failed");
     }
+    state.chain_health.invalidate();
     tracing::info!(server = %server.name, "agent disconnected");
     // 删除服务器会先删行、再断开旧连接：此时「离线」已经无从谈起，
     // 用户刚删掉机器却收到一条离线告警只会是噪音。行仍在（改 token、断网、
@@ -511,6 +547,8 @@ async fn handle_agent_message(
             {
                 tracing::error!(error = %e, "heartbeat write failed");
             }
+            // 心跳会改变节点健康 / 数据质量 / 探测窗口：链状态必须重新聚合。
+            state.chain_health.invalidate();
             // 网卡累计计数 → 当前速率。三个字段缺一不可：没有 net_at 就没有
             // 分母，宁可保持「无数据」也不猜。旧 Agent 没有这些字段 → 整段跳过。
             if let (Some(rx), Some(tx), Some(at)) = (hb.net_rx_bytes, hb.net_tx_bytes, hb.net_at) {
@@ -4701,18 +4739,26 @@ mod ws_tests {
         let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
 
         let mut old = server.connect().await;
-        old.send(ClientMessage::Text(hello_json(&token, "hk-old", "0.14.2")))
-            .await
-            .unwrap();
+        old.send(ClientMessage::Text(hello_json(
+            &token,
+            "hk-shared",
+            "0.14.2",
+        )))
+        .await
+        .unwrap();
         assert!(matches!(
             next_message(&mut old).await,
             Some(MasterMessage::Ack(_))
         ));
 
         let mut new = server.connect().await;
-        new.send(ClientMessage::Text(hello_json(&token, "hk-new", "0.14.2")))
-            .await
-            .unwrap();
+        new.send(ClientMessage::Text(hello_json(
+            &token,
+            "hk-shared",
+            "0.14.2",
+        )))
+        .await
+        .unwrap();
         assert!(matches!(
             next_message(&mut new).await,
             Some(MasterMessage::Ack(_))
@@ -4740,6 +4786,52 @@ mod ws_tests {
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "server_offline");
         assert_eq!(sent[0].target, server_id);
+    }
+
+    /// 同一 token 的另一台主机上的 Agent 是重复实例：主控必须拒绝它，
+    /// 且不能踢掉当前连接（否则两个实例会无限互踢）。
+    #[tokio::test]
+    async fn duplicate_agent_from_another_host_is_rejected_without_kicking_current() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json(
+                &token, "hk-first", "0.14.2",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut second = server.connect().await;
+        second
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-second",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut second).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(
+            reason.contains("already connected"),
+            "Close 原因要说明是重复实例: {reason}"
+        );
+
+        // 当前连接仍是 hk-first：没有被顶替，也没有被标离线。
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ping)
+        ));
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
     }
 
     /// 回归：正常 Hello → Ack；正常断开 → 标离线并发出离线告警。

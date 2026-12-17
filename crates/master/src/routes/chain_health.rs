@@ -202,6 +202,46 @@ pub async fn chain_health(
     Ok((headers, Json(body)))
 }
 
+/// 默认窗口（24h / 15 分钟桶、不筛选）的 chain-health 响应，走同一个 30s
+/// 缓存。链列表 / 详情 / 概览计数都读它，保证 `status` 口径与
+/// `/api/v1/overview/chain-health` 逐字一致。
+pub(crate) async fn default_chain_health(state: &AppState) -> AppResult<Value> {
+    if let Some(value) = state.chain_health.get(DEFAULT_HOURS, DEFAULT_BUCKET, None) {
+        return Ok(value);
+    }
+    let value = build_chain_health(
+        state,
+        repo::now(),
+        DEFAULT_HOURS,
+        DEFAULT_BUCKET,
+        None,
+        Vec::new(),
+    )
+    .await?;
+    state
+        .chain_health
+        .put(DEFAULT_HOURS, DEFAULT_BUCKET, None, value.clone());
+    Ok(value)
+}
+
+/// `chain_id -> status`（与 chain-health 响应里的 `chains[].status` 同形）。
+pub(crate) async fn default_status_map(state: &AppState) -> AppResult<HashMap<String, Value>> {
+    let body = default_chain_health(state).await?;
+    let mut map = HashMap::new();
+    if let Some(chains) = body.get("chains").and_then(Value::as_array) {
+        for chain in chains {
+            let Some(id) = chain.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(status) = chain.get("status") else {
+                continue;
+            };
+            map.insert(id.to_string(), status.clone());
+        }
+    }
+    Ok(map)
+}
+
 async fn build_chain_health(
     state: &AppState,
     now: i64,
@@ -212,6 +252,9 @@ async fn build_chain_health(
 ) -> AppResult<Value> {
     let pool = &state.db.pool;
     let topology = repo::chains::list_topology(pool).await?;
+    // 配置层面 blocked（证书过期 / 能力不足 / 空组…）也是链级状态的一部分：
+    // 与链列表、概览计数同一口径，不能让 chain-health 单独显示 ok。
+    let config_blocked = repo::chains::blocked_reasons(pool, &topology, now).await?;
     let chains = filter_topology(topology, filter);
     let forward_ids = forward_ids(&chains);
     // 一次取「时间轴 + 24h 基线」覆盖到的全部样本；空链不查库。
@@ -226,7 +269,7 @@ async fn build_chain_health(
     // 最近一轮心跳的逐目标探测（协议 30 的 `active` 也在这段 JSON 里），
     // 供 `nodes[].active_server_id` 沿当前选中走通路。空 id 列表不查库。
     let latest_targets = latest_target_map(pool, &forward_ids).await?;
-    let result = aggregate::aggregate(
+    let mut result = aggregate::aggregate(
         &chains,
         &samples,
         &probes,
@@ -235,6 +278,17 @@ async fn build_chain_health(
         hours,
         bucket,
     );
+    for view in &mut result.chains {
+        if config_blocked.contains_key(&view.id) {
+            // 配置阻断优先于数据质量：证书过期/能力不足的链不能显示成
+            // `degraded/no_samples`。`cause` 使用稳定值，前端按需翻译。
+            view.status = aggregate::ChainStatus {
+                kind: "blocked",
+                cause: Some("config_blocked"),
+                node: None,
+            };
+        }
+    }
 
     let response = ChainHealthResponse {
         generated_at: now,
@@ -1655,8 +1709,23 @@ mod tests {
         let pool = &state.db.pool;
         let a = server(pool, "香港-01", "10.0.0.1").await;
         let b = server(pool, "东京-01", "10.0.0.2").await;
-        servers::mark_online(pool, &a).await.unwrap();
-        servers::mark_online(pool, &b).await.unwrap();
+        // 引擎能力满足（否则配置层面的 blocked_reason 会优先于 unknown）：
+        // 本用例要验证的是「可下发但最后一跳不可测」的 unknown / unmeasurable。
+        for id in [&a, &b] {
+            servers::update_health(
+                pool,
+                id,
+                "1.0.0",
+                &servers::HealthSnapshot {
+                    protocol_version: Some(36),
+                    nftables_available: Some(true),
+                    tunnel_available: Some(true),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
 
         let cases = [
             ("realm-tcp", "realm", "tcp", "engine_unsupported"),

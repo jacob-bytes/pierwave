@@ -14,6 +14,7 @@ import {
 } from "@/lib/apiError";
 import { restorePath } from "@/lib/backup";
 import type { ChainStrategy } from "@/lib/chains";
+import type { ChainStatus } from "@/lib/chainHealth";
 import {
   publicStatusMetricsPath,
   type PublicMetricRange,
@@ -1724,6 +1725,12 @@ export interface Chain {
    * 旧后端不返回该字段时按 `tls` 处理。
    */
   tunnel_security?: TunnelSecurity;
+  /**
+   * 与 `GET /api/v1/overview/chain-health` 同口径的链级状态
+   * （blocked / degraded / unknown / ok）；旧主控可能不返回，前端回退到
+   * `enabled + degraded` 的旧判定。
+   */
+  status?: ChainStatus | null;
   /** 链因能力 / 证书不满足被下发跳过时的稳定错误码。 */
   blocked_code?: string | null;
   /** 链被跳过时的原因原文；非空时列表在链名旁显示 warning。 */

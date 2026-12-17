@@ -1,7 +1,9 @@
 # 真实 Xray 验证 / Real Xray verification
 
 验证脚本：`scripts/verify-xray.sh`
-验证辅助程序：`crates/domain/examples/verify_xray_matrix.rs`
+验证辅助程序：`crates/master/src/verify_xray.rs`（`pierwave-master verify-xray` 子命令）
+旧 example 入口：`crates/domain/examples/verify_xray_matrix.rs`（复用同一实现）
+一键 bootstrap：`scripts/verify-xray-bootstrap.sh`
 
 真实 mihomo / sing-box 客户端矩阵（28 组合 × 两个客户端）见 `docs/VERIFY-CLIENTS.md`，
 入口是 `./scripts/verify-xray.sh --clients`。本页的 Xray 矩阵、基础模式与 `--test-only` 保持不变。
@@ -38,6 +40,49 @@ HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
 
 退出码：`0` = 全部 PASS（允许明确记录的 SKIP）；`1` = 有 FAIL 或基础设施错误；`2` = 参数错误。
 
+### 一键 bootstrap（无源码树，Linux）
+
+```bash
+# 基础模式（无参数）：下载脚本 + pierwave-master 后执行
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash
+
+# 28 种组合的真实 Xray 矩阵
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash -s -- --matrix
+
+# 28 组合 × 真实 mihomo / sing-box 客户端
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash -s -- --clients
+
+# 用已有的 master（仍需带 verify-xray 子命令）绕开下载
+PIERWAVE_BIN=/path/to/pierwave-master ./scripts/verify-xray-bootstrap.sh --matrix
+```
+
+bootstrap 只支持 Linux（`x86_64` / `aarch64`），把 `verify-xray.sh` 与 latest release 的
+`pierwave-master-<arch>-unknown-linux-musl` 下载到 `mktemp` 目录，执行后退出时删除；
+不安装软件、不改系统目录。参数原样传给 `verify-xray.sh`（`--matrix`、`--clients`、
+`--test-only cfg.json`、`--xray-bin` 等）。
+
+依赖：
+
+- 必需：`bash`、`curl`、`mktemp`；基础 / 矩阵模式需要访问 GitHub 下载 Xray（或
+  `--xray-bin` 指定已有 Xray 26.2.6+）并能直连 REALITY 目标（TLS1.3 + HTTP/2）。
+- `--matrix` 和 `--clients` 还需要 `python3`（本机 HTTP 回显目标）。`--clients` 另需
+  mihomo / sing-box（不在 PATH 时各自下载 latest release，可用 `--mihomo-bin` /
+  `--singbox-bin` 指定）以及 mihomo GeoIP 数据库（自动下载，可用
+  `VERIFY_CLIENTS_GEOIP_MMDB` 指定本地文件）；详见 [VERIFY-CLIENTS.md](VERIFY-CLIENTS.md)。
+- **不需要源码树、cargo 或 Rust**：服务端配置、订阅链接与客户端配置由
+  `pierwave-master verify-xray combos|case|client-case` 自包含子命令生成。
+- 下载的 master 必须包含 `verify-xray` 子命令（本次改动之后的 release）。bootstrap
+  会先限时探测 `verify-xray combos`；旧版 master 会明确报错退出，不会假装跑完矩阵，
+  也不会静默落到不存在的源码构建。
+
+辅助程序选择顺序（本地源码树也适用）：
+
+1. `VERIFY_XRAY_HELPER_BIN` 指定的独立 `verify_xray_matrix` 二进制；
+2. `pierwave-master verify-xray` 子命令（master 不比源码旧时优先）；
+3. 源码树 + cargo 构建 `crates/domain/examples/verify_xray_matrix.rs`
+   （它是 `crates/master/src/verify_xray.rs` 的轻量入口，共用同一实现）；
+4. 源码构建失败时回退到 master 子命令（可能比源码旧，会打印 WARN）。
+
 环境变量：
 
 | 变量 | 作用 |
@@ -45,14 +90,16 @@ HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
 | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` | 下载 Xray 时使用（curl 自动读取） |
 | `VERIFY_XRAY_REALITY_DEST` | REALITY 的 `dest` 候选，空格或逗号分隔；默认 `www.apple.com:443 www.example.com:443`，按顺序预检并取第一个 TLS1.3+HTTP/2 直连通过的 |
 | `VERIFY_XRAY_REALITY_SNI` | REALITY 的 `serverNames`/SNI；默认取当前候选 `dest` 的主机部分 |
-| `VERIFY_XRAY_HELPER_BIN` | 跳过构建，直接用已有的 `verify_xray_matrix` 二进制 |
+| `VERIFY_XRAY_HELPER_BIN` | 直接用已有的独立 `verify_xray_matrix` 二进制（跳过 master / 构建） |
+| `PIERWAVE_BIN` | 指定 `pierwave-master` 路径（用于 `verify-xray` 辅助子命令与 publicKey 反推）；bootstrap 也接受它跳过下载 |
 | `CARGO`、`CARGO_HOME`、`CARGO_TARGET_DIR` | 构建 example 时使用；仓库内有 `.cargo-home` 且未设置 `CARGO_HOME` 时自动用它 |
 
-前置条件：矩阵和基础模式会执行
-`cargo build --example verify_xray_matrix -p pierwave-domain`，所以需要仓库源码树和 Rust
-工具链（`CARGO_HOME` 按上一段处理）。矩阵还需要 `python3`（本机 HTTP 回显目标）；
-REALITY 探测优先用 `openssl s_client -tls1_3 -alpn h2`，没有 openssl 时退回
-`curl --noproxy '*' --http2`。需要 Xray 26.2.6+：旧版客户端字段已被 Xray 26 移除/改名。
+前置条件：bootstrap / 发布二进制用 master 的 `verify-xray` 子命令，不需要源码树或
+cargo。源码树里如果 master 缺失或过期，脚本会执行
+`cargo build --example verify_xray_matrix -p pierwave-domain`（`CARGO_HOME` 按上表处理）。
+矩阵还需要 `python3`（本机 HTTP 回显目标）；REALITY 探测优先用
+`openssl s_client -tls1_3 -alpn h2`，没有 openssl 时退回 `curl --noproxy '*' --http2`。
+需要 Xray 26.2.6+：旧版客户端字段已被 Xray 26 移除/改名。
 
 REALITY 需要从本机**直连**一个真实 TLS1.3 + HTTP/2 站点（探测绕过 HTTP 代理），并让
 REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` 在本机探测能通过，
@@ -64,7 +111,8 @@ REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` �
 
 ### 每个矩阵组合做什么
 
-1. `verify_xray_matrix combos` 直接按 `xray::combination_supported` 打印当前 28 种组合
+1. `verify-xray combos`（独立 example 为 `verify_xray_matrix combos`）直接按
+   `xray::combination_supported` 打印当前 28 种组合
    （vless 11 + vmess 10 + trojan 6 + shadowsocks 1）。
 2. helper 按协议的 settings / 传输层 / 安全层构造节点片段，调用
    `xray::build_config_checked_with_certs(&ServerPlan)`；warnings 必须为空，并校验
@@ -176,10 +224,12 @@ REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` �
 ### 回归检查
 
 ```bash
-bash -n scripts/verify-xray.sh
+bash -n scripts/verify-xray.sh scripts/verify-xray-bootstrap.sh
+CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master verify_xray::tests
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --example verify_xray_matrix
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib xray::       # 49 passed
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib subscribe::  # 81 passed
+CARGO_HOME=$PWD/.cargo-home cargo clippy -p pierwave-master -- -D warnings
 CARGO_HOME=$PWD/.cargo-home cargo clippy -p pierwave-domain --example verify_xray_matrix -- -D warnings
 ```
 
@@ -187,6 +237,11 @@ CARGO_HOME=$PWD/.cargo-home cargo clippy -p pierwave-domain --example verify_xra
 user 计数器）也已用 Xray 26.11.9 复跑通过。
 
 ## English
+
+The helper implementation now lives in `crates/master/src/verify_xray.rs` and is exposed
+as the `pierwave-master verify-xray` subcommand;
+`crates/domain/examples/verify_xray_matrix.rs` is a thin example wrapper around the same
+code. One-command bootstrap lives in `scripts/verify-xray-bootstrap.sh`.
 
 The real mihomo / sing-box client matrix (28 combos × both clients) lives in
 `docs/VERIFY-CLIENTS.md` and is entered with `./scripts/verify-xray.sh --clients`. The Xray
@@ -217,16 +272,67 @@ every listener is on a random high port bound to 127.0.0.1.
 Exit codes: `0` = all PASS (explicit SKIPs allowed); `1` = any FAIL or infrastructure
 error; `2` = bad arguments.
 
+### One-command bootstrap (no source tree, Linux)
+
+```bash
+# base mode (no arguments)
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash
+
+# 28-combination real Xray matrix
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash -s -- --matrix
+
+# 28 combinations × real mihomo / sing-box clients
+curl -fsSL "https://raw.githubusercontent.com/jacob-bytes/pierwave/main/scripts/verify-xray-bootstrap.sh?$(date +%s)" | bash -s -- --clients
+
+# use an existing master (must include the verify-xray subcommand) instead of downloading
+PIERWAVE_BIN=/path/to/pierwave-master ./scripts/verify-xray-bootstrap.sh --matrix
+```
+
+Bootstrap is Linux-only (`x86_64` / `aarch64`). It downloads `verify-xray.sh` and the
+latest `pierwave-master-<arch>-unknown-linux-musl` into a `mktemp` directory and removes
+them when it exits; it installs nothing and does not touch system directories. Arguments
+are passed through to `verify-xray.sh` (`--matrix`, `--clients`, `--test-only cfg.json`,
+`--xray-bin`, ...).
+
+Dependencies:
+
+- Required: `bash`, `curl`, `mktemp`; base / matrix mode needs GitHub access to download
+  Xray (or an existing Xray 26.2.6+ via `--xray-bin`) and a directly reachable REALITY
+  target (TLS 1.3 + HTTP/2).
+- `--matrix` and `--clients` also need `python3` for the local HTTP echo target. `--clients`
+  additionally needs mihomo / sing-box (downloaded from latest release when not on PATH;
+  override with `--mihomo-bin` / `--singbox-bin`) and the mihomo GeoIP database (downloaded
+  automatically; set `VERIFY_CLIENTS_GEOIP_MMDB` for a local copy). See
+  [VERIFY-CLIENTS.md](VERIFY-CLIENTS.md).
+- **No source tree, cargo or Rust is needed**: the server config, subscriptions and client
+  configs are produced by the bundled `pierwave-master verify-xray combos|case|client-case`
+  subcommand.
+- The downloaded master must include the `verify-xray` subcommand (a release containing this
+  change). Bootstrap first probes `verify-xray combos` with a timeout; an old master fails
+  with a clear error instead of pretending to run the matrix or silently falling back to a
+  source build that does not exist.
+
+Helper resolution order (also used in source checkouts):
+
+1. `VERIFY_XRAY_HELPER_BIN` (standalone `verify_xray_matrix` binary);
+2. the `pierwave-master verify-xray` subcommand (preferred when the master is not older
+   than the sources);
+3. `crates/domain/examples/verify_xray_matrix.rs` built with cargo in a source checkout
+   (a thin entry point sharing `crates/master/src/verify_xray.rs`);
+4. the master subcommand as a fallback when the source build fails (prints a WARN if it may
+   be older than the sources).
+
 Environment: `VERIFY_XRAY_REALITY_DEST` (space/comma-separated candidates; default
 `www.apple.com:443 www.example.com:443`, the first candidate passing a direct
 TLS1.3+HTTP/2 probe is used), `VERIFY_XRAY_REALITY_SNI` (defaults to the chosen candidate's
-host), `VERIFY_XRAY_HELPER_BIN`, `CARGO`, `CARGO_HOME`,
-`CARGO_TARGET_DIR`. The script builds the helper with
+host), `VERIFY_XRAY_HELPER_BIN` (standalone helper binary), `PIERWAVE_BIN` (master path,
+also accepted by bootstrap to skip the download), `CARGO`, `CARGO_HOME`,
+`CARGO_TARGET_DIR`. In a source checkout the helper may be built with
 `cargo build --example verify_xray_matrix -p pierwave-domain`; when `CARGO_HOME` is unset
-and the repository has `.cargo-home`, that local cache is used. Requirements: Rust/cargo
-plus the source tree for the helper example, `python3` for the matrix HTTP echo target,
-and Xray 26.2.6+ (26 renamed the REALITY client key field to `password` and removed the
-client `allowInsecure` option). REALITY reachability is probed with
+and the repository has `.cargo-home`, that local cache is used. Bootstrap / a release
+master needs no Rust toolchain. Requirements: the helper CLI, `python3` for the matrix
+HTTP echo target, and Xray 26.2.6+ (26 renamed the REALITY client key field to `password`
+and removed the client `allowInsecure` option). REALITY reachability is probed with
 `openssl s_client -tls1_3 -alpn h2` (falling back to `curl --noproxy '*' --http2`).
 REALITY needs a directly reachable TLS1.3 + HTTP/2 target (the probe bypasses HTTP proxies)
 and a real REALITY handshake that succeeds. The old default `www.microsoft.com:443` passed
@@ -240,8 +346,9 @@ probe does not guarantee a successful handshake; the real matrix handshake is au
 
 ### What one matrix case does
 
-1. `verify_xray_matrix combos` prints the 28 combinations directly from
-   `xray::combination_supported` (vless 11 + vmess 10 + trojan 6 + shadowsocks 1).
+1. `verify-xray combos` (or `verify_xray_matrix combos` via the standalone example) prints
+   the 28 combinations directly from `xray::combination_supported`
+   (vless 11 + vmess 10 + trojan 6 + shadowsocks 1).
 2. The helper builds a node fragment and calls the real generator. Generation warnings
    must be empty; the generated inbound protocol/port/network/security, bound TLS cert
    paths, and REALITY privateKey/serverNames/shortIds are asserted against the request.

@@ -52,8 +52,11 @@ pub async fn create(
         ));
     }
 
-    let parsed = certificate::parse(&req.cert_pem, &req.key_pem)
-        .map_err(|error| AppError::coded("certificate.invalid", None, error.to_string()))?;
+    let parsed = certificate::parse(&req.cert_pem, &req.key_pem).map_err(|error| {
+        // 四种解析失败各有稳定错误码；前端翻译后分别提示，不能折叠成一句
+        // 「证书或私钥无法解析」。错误正文仍是领域层的可读消息，供旧前端兜底。
+        AppError::coded(error.code(), None, error.to_string())
+    })?;
 
     let cert = repo::certificates::create(
         &state.db.pool,
@@ -245,6 +248,48 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "上传应成功：{body}");
         serde_json::from_value(body["certificate"].clone()).unwrap()
+    }
+
+    /// 四种证书解析失败必须各自返回稳定 code，前端才能分别翻译/提示；
+    /// 旧前端的 `certificate.invalid` 翻译仍保留作兜底。
+    #[tokio::test]
+    async fn upload_reports_distinct_error_codes_for_the_four_parse_failures() {
+        let (app, _state, cookie) = setup().await;
+        let encrypted_key =
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n";
+        let cases = [
+            ("not-a-pem", TEST_KEY_PEM, "certificate.bad_cert_pem"),
+            (TEST_CERT_PEM, "not-a-pem", "certificate.bad_key_pem"),
+            (TEST_CERT_PEM, encrypted_key, "certificate.key_encrypted"),
+            (
+                TEST_CERT_PEM,
+                TEST_OTHER_KEY_PEM,
+                "certificate.key_mismatch",
+            ),
+        ];
+        let mut codes = std::collections::HashSet::new();
+        for (index, (cert_pem, key_pem, expected)) in cases.into_iter().enumerate() {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::POST,
+                "/api/v1/certificates",
+                Some(json!({
+                    "name": format!("bad-{index}"),
+                    "cert_pem": cert_pem,
+                    "key_pem": key_pem,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "case {index}: {body}");
+            assert_eq!(body["code"], expected, "case {index}: {body}");
+            assert!(
+                body["error"].as_str().is_some_and(|text| !text.is_empty()),
+                "错误正文仍要保留给旧前端兜底: {body}"
+            );
+            codes.insert(body["code"].as_str().unwrap().to_string());
+        }
+        assert_eq!(codes.len(), 4, "四个原因不能折叠成同一个错误码");
     }
 
     fn tls_node(cert_id: Option<&str>, port: i64) -> Value {

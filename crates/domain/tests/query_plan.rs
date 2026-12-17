@@ -401,13 +401,16 @@ async fn public_status_detail_aggregates_use_the_sample_time_index() {
 #[tokio::test]
 async fn inbound_counts_use_the_nodes_server_index() {
     let pool = setup().await;
+    // 迁移 0093 的唯一索引 (server_id, port) 与旧 (server_id, created_at)
+    // 是同前缀的覆盖索引；规划器现在选新的唯一索引，同样按 server_id 分组、
+    // 不是全表扫描。
     assert_plan_uses_index(
         &pool,
         "SELECT server_id, COUNT(*) AS inbound_count
          FROM nodes
          WHERE enabled = 1
          GROUP BY server_id",
-        "idx_nodes_server_created",
+        "idx_nodes_server_port",
     )
     .await;
 }

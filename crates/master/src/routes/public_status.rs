@@ -1519,6 +1519,9 @@ mod tests {
 
     /// 在指定服务器上建一个入站节点；`enabled` 控制是否计入 `inbound_count`。
     async fn seed_node(state: &AppState, server_id: &str, tag: &str, enabled: bool) {
+        // 同一服务器上多次播种必须用不同监听端口（迁移 0093 的唯一索引）。
+        static NEXT_PORT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(31000);
+        let port = NEXT_PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         repo::nodes::create(
             &state.db.pool,
             server_id,
@@ -1528,7 +1531,7 @@ mod tests {
                 protocol: "vless".into(),
                 transport: "tcp".into(),
                 security: "none".into(),
-                port: 443,
+                port,
                 public_port: None,
                 config_json: "{}".into(),
                 enabled,

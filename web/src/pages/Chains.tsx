@@ -202,6 +202,18 @@ const CHAIN_STATUS_META: Record<
     dot: "bg-warning",
     text: "text-warning",
   },
+  blocked: {
+    labelKey: "chains.status.blocked",
+    titleKey: "chains.status.blockedTitle",
+    dot: "bg-destructive",
+    text: "text-destructive",
+  },
+  unknown: {
+    labelKey: "chains.status.unknown",
+    titleKey: "chains.status.unknownTitle",
+    dot: "bg-muted-foreground/40",
+    text: "text-muted-foreground",
+  },
   ok: {
     labelKey: "chains.status.ok",
     titleKey: "chains.status.okTitle",
@@ -481,7 +493,12 @@ function AvailabilityCell({ chain }: { chain: Chain }) {
 
 function ChainStatusCell({ chain }: { chain: Chain }) {
   const { t } = useI18n();
-  const status = chainStatus(chain.enabled, chain.degraded);
+  // 后端把 chain-health 的同一份 status 放进链列表（blocked / degraded /
+  // unknown / ok）。旧后端没有该字段时才回退到 enabled + degraded 旧判定，
+  // 不能再出现「入口离线但列表显示正常、总览算阻断」。
+  const status: ChainStatus = !chain.enabled
+    ? "disabled"
+    : (chain.status?.kind ?? chainStatus(chain.enabled, chain.degraded));
   const meta = CHAIN_STATUS_META[status];
   const failing = degradedGroups(chain.groups);
   // 停用的链 Agent 本来就不会监听，不提示引擎缺失。

@@ -241,6 +241,10 @@ pub async fn run_heartbeat_watchdog(
     let timeout = timeout_secs.max(1);
     let cutoff = now.saturating_sub(timeout);
     let timed_out = repo::servers::mark_timed_out(&state.db.pool, cutoff).await?;
+    if !timed_out.is_empty() {
+        // 成员服务器离线会改变链的 blocked / degraded 状态。
+        state.chain_health.invalidate();
+    }
     for server in &timed_out {
         tracing::warn!(
             server = %server.name,

@@ -153,8 +153,31 @@ pub async fn overview(
             (traffic, false)
         }
     };
-    let snapshot =
+    let mut snapshot =
         repo::overview::compose_filtered(pool, now, days, traffic, scope.filter.as_ref()).await?;
+
+    // 链路卡片的 blocked / degraded 必须与链列表状态列、chain-health 的
+    // `status.kind` 完全一致：直接复用同一份（30s 缓存的）chain-health 结果，
+    // 不再在 repo 里另算一套只含成员健康、漏掉数据质量降级的口径。
+    // 取不到时保留原来的成员健康口径，避免因单次聚合异常让概览整体 500。
+    match super::chain_health::default_status_map(&state).await {
+        Ok(status_map) => {
+            let mut blocked = 0_i64;
+            let mut degraded = 0_i64;
+            for status in status_map.values() {
+                match status.get("kind").and_then(Value::as_str) {
+                    Some("blocked") => blocked += 1,
+                    Some("degraded") => degraded += 1,
+                    _ => {}
+                }
+            }
+            snapshot.chains.blocked = blocked;
+            snapshot.chains.degraded = degraded;
+        }
+        Err(error) => {
+            tracing::warn!(%error, "读取 chain-health 失败，概览链路计数回退到成员健康口径");
+        }
+    }
 
     let body = OverviewResponse {
         snapshot,
@@ -703,6 +726,9 @@ mod tests {
             .unwrap();
         let mut state = AppState::new(db, "web/dist");
         state.overview_traffic = OverviewTrafficCache::with_ttl(cache_ttl);
+        // 测试里的链/服务器状态是直接写库的，不走会在生产失效缓存的 HTTP 路径；
+        // 关掉 chain-health 缓存才能让后续概览计数看到最新状态。
+        state.chain_health = crate::state::ChainHealthCache::with_ttl(Duration::ZERO);
         let app = crate::app::router(state.clone());
         (
             app,
@@ -751,6 +777,10 @@ mod tests {
         tag: &str,
         protocol: &str,
     ) -> String {
+        // 迁移 0093 之后同一台服务器不能有两个相同监听端口的节点；测试
+        // 辅助函数用全局递增端口，避免同一 server 上多次 add_node 冲突。
+        static NEXT_PORT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(30000);
+        let port = NEXT_PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         nodes::create(
             pool,
             server_id,
@@ -760,7 +790,7 @@ mod tests {
                 protocol: protocol.into(),
                 transport: "tcp".into(),
                 security: "none".into(),
-                port: 443,
+                port,
                 public_port: None,
                 config_json: "{}".into(),
                 enabled: true,

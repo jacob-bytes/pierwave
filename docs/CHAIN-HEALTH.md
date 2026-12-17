@@ -206,7 +206,7 @@ GET /api/v1/overview/chain-health?hours=24&bucket=900[&server_ids=...]
 
 ```jsonc
 "status": { "kind": "ok" | "degraded" | "blocked" | "unknown",
-            "cause": "node_offline" | "node_unhealthy" | "unmeasurable" | "no_samples" | "slow" | null,
+            "cause": "node_offline" | "node_unhealthy" | "unmeasurable" | "no_samples" | "slow" | "config_blocked" | null,
             "node": { "seq": 1, "name": "东京-02", "member_name": "东京-02" } | null }
 ```
 
@@ -267,25 +267,28 @@ GET /api/v1/overview/chain-health?hours=24&bucket=900[&server_ids=...]
   **永远不会齐全**。这类链报 `degraded` / `no_samples` 会让人以为「Agent
   没上报」或「链路坏了」，因此单独给 `unknown` + `unmeasurable`。节点状态的
   优先级仍然更高：真正不可用的不可测链还是 `blocked` / `node_offline`；
-- **概览计数同口径**：`summary` 里没有 `blocked` / `degraded` 计数字段，但
-  `GET /api/v1/overview` 的 `chains.blocked` / `chains.degraded` 与本接口的
-  `status.kind` 用**同一份逐跳规则**（`crate::chains::hop_state`）：
-  * `blocked` = 配置不可下发（证书 / 能力等，`blocked_reason`）**或**任一必需跳
-    没有在线成员；
-  * `degraded` = 非 blocked，且仅均衡类策略的跳存在离线成员（容量下降）或存在
-    `abnormal` / `no_data` 成员；`failover` / `lowest_latency` 的备用成员离线
-    不计入；
+- **一个口径，三处共用**：链列表 / 创建 / 更新响应里的 `status`、
+  chain-health 的 `chains[].status` 与 `GET /api/v1/overview` 的
+  `chains.blocked` / `chains.degraded` 现在完全一致：
+  * 配置层面不可下发（证书 / 能力等，`blocked_reason`）会把该链的 status 覆盖为
+    `blocked` + `cause = "config_blocked"`（优先于数据质量）；
+  * 其余沿用上面的逐跳规则：任一必需跳没有在线成员 → `blocked` / `node_offline`；
+    均衡类跳部分成员离线 → `degraded` / `node_offline`；存在
+    `abnormal` / `no_data` → `degraded` / `node_unhealthy`；
+  * 数据质量降级也进入同一口径：最后一跳不可测 → `unknown` / `unmeasurable`；
+    无当前样本 → `degraded` / `no_samples`；较基线变慢 → `degraded` / `slow`。
+  * 概览在组装完快照后直接复用默认窗口（24h / 15 分钟、无筛选）的
+    chain-health 结果，按 `status.kind` 统计 `blocked` / `degraded`；不再在
+    repo 里另算一套只含成员健康的口径。取不到 chain-health 时回退到旧的成员
+    健康计数（只记 warn，不让概览 500）。
   * **不再用 `forward_status.target_fail_count` 阈值**：那是运行态健康，不是
-    成员可用性；概览的 `chains.degraded` 现在只反映上一条的成员状态；
-  * 概览计数是**成员状态**口径，不含本接口的数据质量降级（`no_samples` /
-    `slow` / `unmeasurable`）；同一批链在有完整当前样本时，逐条按
-    `status.kind` 统计与概览计数一致（路由层测试覆盖）；
-  * 实现是一次读出链拓扑后在内存归并，复杂度 O(链数 × 组数 × 成员数)，SQL
-    次数固定（拓扑 3 条 + 证书至多 1 条 + 转发计数 1 条），没有 N+1；
-- **口径变化的影响**：链列表上的 blocked 标记仍走配置 `blocked_reason`（不含
-  成员离线）；概览的 blocked / degraded 走上面的统一口径。前端若自行按
-  `status.kind` 汇总，得到的结果与概览端点一致（数据质量降级除外）。
-  `summary.slow_chains` 仍是「可测链里整体 delta ≥ 8ms 的条数」这个**纯数值**
+    成员可用性；概览计数和链列表状态都不再使用它。
+  * 链列表 / 详情拿到 `status` 后直接用 `kind` 渲染（`blocked` / `degraded` /
+    `unknown`），`enabled = false` 仍优先显示「停用」；旧主控没有 `status`
+    字段时前端才回退到 `enabled + degraded` 的旧判定。
+  * 实现仍是一次读出链拓扑后在内存归并，复杂度 O(链数 × 组数 × 成员数)，SQL
+    次数固定，没有 N+1。
+- **`summary.slow_chains`** 仍是「可测链里整体 delta ≥ 8ms 的条数」这个**纯数值**
   口径，不按 `kind` 过滤：一条同时变慢的 `degraded/node_offline` 链仍会计入
   （旧版 `blocked` 链也同样计入），但它自己的 `status.cause` 是 `node_offline`
   （优先级更高），不会变成 `slow`；
@@ -574,6 +577,10 @@ USE TEMP B-TREE FOR ORDER BY
 同一个 id 从「未知」变成「存在」后仍命中旧响应。响应头
 `X-Chain-Health-Cache: hit|miss`。`None`（不筛选）与 `Some(([], []))`
 （空集）是不同 key。缓存是 TTL 语义：最多陈旧 30 秒，不写穿透。
+服务器上线/离线、心跳（健康 / 状态数据）、心跳超时与链的创建 / 修改 / 删除
+会调用 `ChainHealthCache::invalidate()`，让链列表状态列与概览计数在变化后
+立即重建；链列表 / 概览读取的正是这个默认窗口（`hours=24, bucket=900`，
+不筛选）的同一份缓存。
 
 ## 7. 造数
 
@@ -802,7 +809,7 @@ display-only composite and does not change dispatch or probing.
 
 `chains[].status` is the chain-level availability verdict combining node state
 with data quality: `kind` is `ok` / `degraded` / `blocked` / `unknown`, `cause`
-is `node_offline` / `node_unhealthy` / `unmeasurable` / `no_samples` / `slow`
+is `node_offline` / `node_unhealthy` / `unmeasurable` / `no_samples` / `slow` / `config_blocked`
 (`null` for `ok`), and `node` is `{ seq, name, member_name }` for the first
 offline member, otherwise `null`. Availability is judged **per hop and
 strategy**, not per member: as long as a required (`source` / `hop`) group still
@@ -875,28 +882,30 @@ For `blocked` it names the first offline member in topology order; for
 offline members it names the one with the smallest group `seq` and, within that
 group, the earliest `(priority, server_id)`.
 
-The response `summary` has no `blocked` / `degraded` counter, but the overview
-endpoint (`GET /api/v1/overview`) exposes `chains.blocked` / `chains.degraded`
-using **the same per-hop rule** (`crate::chains::hop_state`): `blocked` means the
-configuration cannot be delivered (`blocked_reason`: certificate / capability)
-**or** a required hop has no online member; `degraded` means not blocked and only
-balanced hops have offline members (capacity loss) or some member is
-`abnormal` / `no_data`. The old `forward_status.target_fail_count` threshold is no
-longer used for the overview `degraded` counter — that is runtime health, not
-member availability. The overview counters are the **member-state** verdict;
-they do not include the data-quality downgrades of this endpoint (`no_samples` /
-`slow` / `unmeasurable`). For the same batch of chains with complete current
-samples, counting `status.kind` matches the overview counters (covered by a
-route-level test). The computation reads the topology once and merges it in
-memory: O(chains × groups × members), with a fixed number of SQL queries (three
-topology queries + at most one certificate query + one forward counter query),
-no N+1. `summary.slow_chains` keeps its purely numeric definition (measurable
-chains whose overall delta is ≥ 8ms) and is not filtered by `kind`: a slow chain
-with a `degraded` / `node_offline` verdict is still counted (as a `blocked` slow
-chain was before), while its own `status.cause` is `node_offline` because that
-rule has higher priority. Every pre-existing field (`segments` / `series` /
-`loss_pct` / `loss_partial` / `diagnosis` / `missing_hops`) keeps its exact
-semantics; `status` is an additive composite view.
+**One verdict, three surfaces**: `status` on the chain list / create / update
+responses, `chains[].status` from this endpoint and `chains.blocked` /
+`chains.degraded` from `GET /api/v1/overview` now come from the same computation.
+Config-level blocking (certificate / capability, `blocked_reason`) overrides the
+status to `blocked` with `cause = "config_blocked"` before data quality is
+considered. Otherwise the per-hop rule above applies: a required hop with no
+online member → `blocked` / `node_offline`; a balanced hop with some offline
+members → `degraded` / `node_offline`; `abnormal` / `no_data` → `degraded` /
+`node_unhealthy`. Data-quality downgrades are part of the same verdict too:
+an unmeasurable final hop → `unknown` / `unmeasurable`; no current samples →
+`degraded` / `no_samples`; slower than baseline → `degraded` / `slow`. The
+overview reuses the default-window (24h / 15-minute, unfiltered) chain-health
+result and counts its `status.kind` values; if that read fails it falls back to
+the old member-health counters and only logs a warning. The old
+`forward_status.target_fail_count` threshold is no longer used anywhere for
+this verdict. The chain list renders `status.kind` directly (`blocked` /
+`degraded` / `unknown`), with `enabled = false` still taking precedence; only
+when talking to an old master without `status` does the frontend fall back to
+`enabled + degraded`. `summary.slow_chains` keeps its purely numeric definition
+(measurable chains whose overall delta is ≥ 8ms) and is not filtered by `kind`:
+a slow chain with a `degraded` / `node_offline` verdict is still counted, while
+its own `status.cause` is `node_offline`. Every pre-existing field (`segments` /
+`series` / `loss_pct` / `loss_partial` / `diagnosis` / `missing_hops`) keeps its
+exact semantics; `status` is an additive composite view.
 
 Time windows: `series` covers the last `hours`; the current value uses the last
 2 hours of bucket medians and the baseline uses the 24 hours before that. The
@@ -1030,7 +1039,11 @@ samples table. The response is cached for 30 seconds in `ChainHealthCache` keyed
 by `(hours, bucket, (matched server ids, unknown server ids))` — the two sets
 are kept apart because `scope` / `warnings` are cached with the body, so one id
 changing from unknown to matched must not reuse the old entry — with
-`X-Chain-Health-Cache: hit|miss`.
+`X-Chain-Health-Cache: hit|miss`. Server online/offline transitions, heartbeats
+(health/status data), heartbeat timeouts and chain create/update/delete call
+`ChainHealthCache::invalidate()` so the chain-list status column and the
+overview counters rebuild immediately; both surfaces read this same default
+window (`hours=24, bucket=900`, unfiltered) cache entry.
 
 `scripts/seed-preview.sh` writes 15 servers / 8 chain templates / 26 chains
 (80 groups / 98 members), covering every verdict the per-hop rules in §1.3 can

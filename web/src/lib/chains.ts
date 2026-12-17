@@ -13,7 +13,7 @@
  * `groups`，不再自己把多成员组压平成一条 hop。
  */
 
-export type ChainStatus = "disabled" | "degraded" | "ok";
+export type ChainStatus = "disabled" | "degraded" | "ok" | "blocked" | "unknown";
 
 /** 与后端 `pierwave_domain::chains::STRATEGY_NAMES` 保持一致。 */
 export const CHAIN_STRATEGIES = [

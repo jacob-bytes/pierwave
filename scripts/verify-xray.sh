@@ -9,6 +9,10 @@
 #   ./scripts/verify-xray.sh --test-only cfg.json          # 只校验一份已有配置
 #   ./scripts/verify-xray.sh --help
 #
+# 无源码树（bootstrap 下载脚本 + pierwave-master 二进制后执行同一个脚本）：
+#   ./scripts/verify-xray-bootstrap.sh [--matrix|--clients|--test-only ...]
+# 此时配置生成由 `pierwave-master verify-xray` 自包含子命令完成，不需要源码 / cargo。
+#
 # --matrix 可单独运行。脚本自动使用 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 等环境变量
 # 下载 Xray（curl 的默认行为）：
 #   HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
@@ -38,6 +42,7 @@ XRAY_BIN=""
 XRAY=""
 XRAY_VERSION=""
 HELPER_BIN=""
+HELPER_MODE=""
 MIHOMO_BIN_FLAG=""
 SINGBOX_BIN_FLAG=""
 MIHOMO=""
@@ -48,7 +53,7 @@ MIHOMO_HOME=""
 SINGBOX_HOME=""
 DOWNLOADED_MIHOMO=0
 DOWNLOADED_SINGBOX=0
-SCRIPT_VERSION="2026-12-17.1"
+SCRIPT_VERSION="2026-12-17.2"
 
 CASE_REASON=""
 CASE_FMT=""
@@ -102,6 +107,11 @@ usage() {
                                                        28 组合 × 真实 mihomo / sing-box 客户端
   ./scripts/verify-xray.sh --test-only cfg.json        只校验一份已有配置
   ./scripts/verify-xray.sh --help
+  ./scripts/verify-xray-bootstrap.sh [同上参数]         无源码树：下载本脚本 + pierwave-master 后执行
+
+辅助程序来源：优先用 pierwave-master 的自包含 `verify-xray` 子命令（bootstrap /
+发布二进制无需源码与 cargo）；本地源码树可用 cargo 构建 verify_xray_matrix example。
+可用 VERIFY_XRAY_HELPER_BIN 指定独立的 verify_xray_matrix 二进制。
 
 矩阵每组合：真实生成器生成服务端配置 → 真实订阅渲染 uri/v2ray →
 从订阅链接构造真实 Xray 客户端 → 经 SOCKS 访问本机 HTTP 目标（200 + 回显）。
@@ -118,6 +128,8 @@ mihomo -t / sing-box check 校验 → 起真实客户端 mixed 入站 → 经 SO
 （HTTP 200 + 回显）。原样订阅未通过的组合会再跑一次「候选修复夹具」诊断列，
 只用于定位节点/传输层问题，绝不把夹具结果算作订阅 PASS。
 mihomo / sing-box 不在 PATH 时按 latest release 下载到临时目录，退出时删除。
+--matrix / --clients 还需要 python3（本机 HTTP 回显目标）；下载 Xray / 客户端二进制
+需要 curl（可用 --xray-bin / --mihomo-bin / --singbox-bin 指定已有二进制）。
 EOF
 }
 
@@ -418,16 +430,65 @@ random_hex16() {
   fi
 }
 
-# ---------- 构建真实生成器 / 订阅解析 auxiliary example ----------
-ensure_helper() {
-  if [ -n "${VERIFY_XRAY_HELPER_BIN:-}" ] && [ -x "${VERIFY_XRAY_HELPER_BIN}" ]; then
-    HELPER_BIN="${VERIFY_XRAY_HELPER_BIN}"
-    ok "使用指定的验证辅助二进制：${HELPER_BIN}"
-    return 0
+# ---------- 验证辅助程序：优先用 master 自包含子命令，其次源码树 example ----------
+
+# 依次尝试：显式指定 → 脚本所在仓库 → 当前目录 → PATH
+find_master() {
+  BIN=""
+  local candidate
+  for candidate in \
+    "${PIERWAVE_BIN:-}" \
+    "${ROOT}/target/release/pierwave-master" \
+    "${ROOT}/target/debug/pierwave-master" \
+    "$(pwd)/target/release/pierwave-master" \
+    "$(pwd)/target/debug/pierwave-master" \
+    "$(command -v pierwave-master 2>/dev/null || true)"; do
+    if [ -n "${candidate}" ] && [ -x "${candidate}" ]; then BIN="${candidate}"; break; fi
+  done
+}
+
+# 探测 pierwave-master 是否带自包含 `verify-xray` 子命令。旧版不认识这个参数时
+# 会直接启动主控并阻塞，所以限时执行，并在临时目录里运行（旧版可能在那里建库）。
+MASTER_HELPER_STATE=""
+master_has_verify_helper() {
+  if [ "${MASTER_HELPER_STATE}" = "yes" ]; then return 0; fi
+  if [ "${MASTER_HELPER_STATE}" = "no" ]; then return 1; fi
+  MASTER_HELPER_STATE="no"
+  if [ -z "${BIN:-}" ] || [ ! -x "${BIN}" ]; then return 1; fi
+  local out=""
+  out="$( cd "${WORK}" 2>/dev/null && \
+    run_with_timeout 10 env \
+      PIERWAVE_ADDR="127.0.0.1:0" \
+      PIERWAVE_DB="sqlite://${WORK}/helper-probe.db?mode=rwc" \
+      "${BIN}" verify-xray combos 2>/dev/null | head -1 || true )"
+  case "${out}" in
+    "vless "*) MASTER_HELPER_STATE="yes"; return 0 ;;
+  esac
+  return 1
+}
+
+# 源码树里的生成器 / 辅助程序源文件是否比 BIN 新？是则这个 master 可能不是当前
+# 源码的构建产物（本地开发常见），优先从源码构建 example 避免测到旧生成器。
+master_helper_is_stale() {
+  [ -n "${BIN:-}" ] || return 0
+  if [ -d "${ROOT}/crates/domain/src" ] || [ -d "${ROOT}/crates/master/src" ]; then
+    local newer=""
+    newer="$(find "${ROOT}/crates/domain/src" "${ROOT}/crates/master/src" \
+      -type f -newer "${BIN}" -print 2>/dev/null | head -1 || true)"
+    if [ -n "${newer}" ]; then return 0; fi
   fi
+  local file
+  for file in "${ROOT}/Cargo.toml" "${ROOT}/Cargo.lock"; do
+    if [ -f "${file}" ] && [ "${file}" -nt "${BIN}" ]; then return 0; fi
+  done
+  return 1
+}
+
+# 旧路径：从源码树构建 verify_xray_matrix example（需要源码 + cargo）。
+build_helper_example() {
   local source="${ROOT}/crates/domain/examples/verify_xray_matrix.rs"
   if [ ! -f "${source}" ]; then
-    warn "找不到验证辅助 example：${source}（需要仓库源码树；矩阵与生成器模式需要它）"
+    warn "找不到验证辅助 example：${source}（无源码树；需要带 verify-xray 子命令的 pierwave-master）"
     return 1
   fi
   local cargo="${CARGO:-}"
@@ -439,7 +500,7 @@ ensure_helper() {
     fi
   fi
   if [ -z "${cargo}" ] || [ ! -x "${cargo}" ]; then
-    warn "找不到 cargo，无法构建验证辅助 example（设置 CARGO 或安装 Rust 工具链）"
+    warn "找不到 cargo，无法构建验证辅助 example（设置 CARGO 或安装 Rust 工具链；或用带 verify-xray 子命令的 pierwave-master）"
     return 1
   fi
   if [ -z "${CARGO_HOME:-}" ] && [ -d "${ROOT}/.cargo-home" ]; then
@@ -462,6 +523,53 @@ ensure_helper() {
   fi
   ok "验证辅助二进制：${HELPER_BIN}"
   return 0
+}
+
+ensure_helper() {
+  HELPER_MODE=""
+  if [ -n "${VERIFY_XRAY_HELPER_BIN:-}" ]; then
+    if [ -x "${VERIFY_XRAY_HELPER_BIN}" ]; then
+      HELPER_BIN="${VERIFY_XRAY_HELPER_BIN}"
+      HELPER_MODE="standalone"
+      ok "使用指定的验证辅助二进制：${HELPER_BIN}"
+      return 0
+    fi
+    warn "VERIFY_XRAY_HELPER_BIN 不可执行：${VERIFY_XRAY_HELPER_BIN}；忽略它继续查找"
+  fi
+
+  # 1) master 自包含子命令（未过期时优先）：bootstrap / 发布二进制只需它。
+  if [ -n "${BIN:-}" ] && [ -x "${BIN}" ] && ! master_helper_is_stale \
+      && master_has_verify_helper; then
+    HELPER_BIN="${BIN}"
+    HELPER_MODE="master"
+    ok "使用 pierwave-master 自包含验证辅助子命令：${BIN} verify-xray ..."
+    return 0
+  fi
+
+  # 2) 源码树 + cargo：构建 example（本地开发 / 旧版 master 的兼容路径）。
+  if build_helper_example; then
+    HELPER_MODE="standalone"
+    return 0
+  fi
+
+  # 3) 源码构建不可用时，仍可用带子命令的 master（可能不是当前源码的产物）。
+  if [ -n "${BIN:-}" ] && [ -x "${BIN}" ] && master_has_verify_helper; then
+    HELPER_BIN="${BIN}"
+    HELPER_MODE="master"
+    warn "源码树 / cargo 无法构建 example，改用 pierwave-master 自包含子命令：${BIN}（可能不是当前源码）"
+    return 0
+  fi
+
+  warn "找不到可用的验证辅助程序：需要带 verify-xray 子命令的 pierwave-master，或在源码树中用 cargo 构建 example"
+  return 1
+}
+
+run_helper() {
+  if [ "${HELPER_MODE}" = "master" ]; then
+    "${HELPER_BIN}" verify-xray "$@"
+  else
+    "${HELPER_BIN}" "$@"
+  fi
 }
 
 # ---------- 基本依赖 ----------
@@ -488,13 +596,9 @@ if [ -n "${TEST_ONLY}" ]; then
   exit "${FAILED}"
 fi
 
-if [ "${MATRIX}" = "1" ]; then
-  if ! ensure_helper; then
-    bad "无法构建真实生成器辅助 example（需要源码树 + cargo）；矩阵无法运行"
-    exit 1
-  fi
-elif ! ensure_helper; then
-  bad "无法构建真实生成器辅助 example（需要源码树 + cargo）"
+find_master
+if ! ensure_helper; then
+  bad "验证辅助程序不可用：请用带 verify-xray 子命令的 pierwave-master，或源码树 + cargo 构建 example（bootstrap 不提供源码树 / cargo）"
   exit 1
 fi
 
@@ -508,17 +612,6 @@ PUB="$(printf '%s\n' "${KEYS}" | awk -F': *' '/[Pp]ublic|Password/{print $2}' | 
 if [ -z "${PRIV}" ] || [ -z "${PUB}" ]; then bad "无法解析 x25519 输出"; exit 1; fi
 ok "私钥/公钥已生成（xray x25519）"
 
-# 依次尝试：显式指定 → 脚本所在仓库 → 当前目录 → PATH
-BIN=""
-for candidate in \
-  "${PIERWAVE_BIN:-}" \
-  "${ROOT}/target/release/pierwave-master" \
-  "${ROOT}/target/debug/pierwave-master" \
-  "$(pwd)/target/release/pierwave-master" \
-  "$(pwd)/target/debug/pierwave-master" \
-  "$(command -v pierwave-master 2>/dev/null || true)"; do
-  if [ -n "${candidate}" ] && [ -x "${candidate}" ]; then BIN="${candidate}"; break; fi
-done
 if [ -n "${BIN}" ] && [ -x "${BIN}" ]; then
   # 旧版本的 pierwave-master 不认识这个参数，会当成「启动主控」一直阻塞在这里。
   # 所以必须限时执行，并且校验输出真的是一个 base64 公钥。
@@ -593,7 +686,7 @@ run_matrix_case() {
   if [ $(( MATRIX_INDEX % 2 )) -eq 1 ]; then fmt="v2ray"; fi
   CASE_FMT="${fmt}"
 
-  if ! "${HELPER_BIN}" case \
+  if ! run_helper case \
       --out-dir "${dir}" --protocol "${protocol}" --transport "${transport}" --security "${security}" \
       --server-address 127.0.0.1 --server-port "${port_server}" --socks-port "${port_socks}" --api-port "${port_api}" \
       --user-id verify --secret "${MATRIX_SECRET}" --listen 127.0.0.1 --allow-local-target \
@@ -696,7 +789,7 @@ run_matrix() {
   fi
 
   local combos_file="${out}/combos.txt"
-  if ! "${HELPER_BIN}" combos >"${combos_file}"; then
+  if ! run_helper combos >"${combos_file}"; then
     bad "读取组合矩阵失败"; stop_pid "${TARGET_PID}"; TARGET_PID=""; return 1
   fi
   local count
@@ -1067,7 +1160,7 @@ run_clients() {
   prepare_mihomo_geoip
 
   local combos_file="${out}/combos.txt"
-  if ! "${HELPER_BIN}" combos >"${combos_file}"; then
+  if ! run_helper combos >"${combos_file}"; then
     bad "读取组合矩阵失败"; stop_pid "${TARGET_PID}"; TARGET_PID=""; return 1
   fi
   local count
@@ -1096,7 +1189,7 @@ run_clients() {
     fi
     read -r port_server port_api port_mihomo port_singbox port_socks <<<"${ports}"
 
-    if ! "${HELPER_BIN}" client-case \
+    if ! run_helper client-case \
         --out-dir "${dir}" --protocol "${proto}" --transport "${transport}" --security "${security}" \
         --server-address 127.0.0.1 --server-port "${port_server}" --socks-port "${port_socks}" --api-port "${port_api}" \
         --mihomo-port "${port_mihomo}" --singbox-port "${port_singbox}" \
@@ -1290,7 +1383,7 @@ fi
 read -r PORT_SERVER PORT_SOCKS PORT_API <"${WORK}/base-ports"
 log "端口：inbound=${PORT_SERVER} socks=${PORT_SOCKS} api=${PORT_API}（仅 127.0.0.1）"
 
-if ! "${HELPER_BIN}" case \
+if ! run_helper case \
     --out-dir "${BASE_DIR}" --protocol vless --transport tcp --security reality \
     --server-address 127.0.0.1 --server-port "${PORT_SERVER}" --socks-port "${PORT_SOCKS}" --api-port "${PORT_API}" \
     --user-id verify --secret "pierwave-verify-xray-base" --listen 127.0.0.1 \

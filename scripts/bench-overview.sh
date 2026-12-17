@@ -232,7 +232,7 @@ SEED
   sqlite3 "$DB" "ANALYZE;" >/dev/null
 fi
 
-[ -f "$DB" ] || fail "数据库不存在：$DB（去掉 NO_SEED=1 可重建）"
+[ -f "$DB" ] || fail "数据库不存在：${DB}（去掉 NO_SEED=1 可重建）"
 
 log "==> 启动 master（CACHE=${CACHE}，0=关闭概览缓存；WRITE_EVERY_MS=${WRITE_EVERY_MS}；INTERVAL_MS=${INTERVAL_MS}）"
 start_master

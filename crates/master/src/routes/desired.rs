@@ -911,6 +911,151 @@ pub async fn write_apply(
     }
 }
 
+/// 多服务器写路径：每个服务器各自进入同一个合并队列，全部入队后再一起
+/// 等待结果（不是 N 次串行 apply）。
+///
+/// 链的成员可能分属多台服务器；转发/链保存后都要走这里，才能和节点 / 出站 /
+/// 路由共用同一个 2.5 秒去抖窗口与失败重试语义。返回的确认是各服务器的合并：
+/// 全部确认才是 `applied=true`，任一 `pending` 就是 `pending=true`，`version`
+/// 取最大值，`warnings` 去重合并。任一服务器失败时返回该错误（其它服务器
+/// 的 apply 已经在队列里，不会丢）。
+///
+/// 空列表（例如删除后不再有受影响服务器）返回一个空确认，调用方仍可套用
+/// 既有写响应字段。
+///
+/// 先解析 base 再入队：base 解析失败时按单服务器路径同一口径记录
+/// `apply.render_failed` 类的本地失败，便于服务器列表显示异常。
+pub async fn write_apply_servers(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_ids: &[String],
+) -> AppResult<ApplyConfirmation> {
+    if server_ids.is_empty() {
+        return Ok(ApplyConfirmation {
+            version: 0,
+            warnings: Vec::new(),
+            delivered: 0,
+            applied: true,
+            pending: false,
+            apply_status: Some("ok".to_string()),
+            apply_error: None,
+        });
+    }
+    let base = match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
+        Ok(base) => base,
+        Err(error) => {
+            for server_id in server_ids {
+                if let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await {
+                    record_local_apply_failure(state, &server, &error.to_string()).await;
+                }
+            }
+            return Err(error);
+        }
+    };
+
+    let mut seen = HashSet::new();
+    let mut receivers = Vec::new();
+    for server_id in server_ids {
+        if !seen.insert(server_id.as_str()) {
+            continue;
+        }
+        state.enforcement.mark_server_dirty(server_id);
+        let receiver = state.write_apply.enqueue(state, server_id, &base);
+        receivers.push((server_id.clone(), receiver));
+    }
+
+    let results = futures_util::future::join_all(
+        receivers
+            .into_iter()
+            .map(|(server_id, receiver)| async move { (server_id, receiver.await) }),
+    )
+    .await;
+
+    let mut confirmations = Vec::with_capacity(results.len());
+    for (server_id, result) in results {
+        match result {
+            Ok(Ok(confirmation)) => confirmations.push(confirmation),
+            Ok(Err(failure)) => return Err(failure.into_app_error()),
+            Err(_) => {
+                return Err(AppError::internal_coded(
+                    "apply.failed",
+                    Some(serde_json::json!({ "server_id": server_id })),
+                    "下发队列已关闭，无法确认配置应用结果",
+                ));
+            }
+        }
+    }
+    Ok(merge_confirmations(confirmations))
+}
+
+fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmation {
+    if confirmations.len() == 1 {
+        return confirmations
+            .into_iter()
+            .next()
+            .unwrap_or(ApplyConfirmation {
+                version: 0,
+                warnings: Vec::new(),
+                delivered: 0,
+                applied: true,
+                pending: false,
+                apply_status: Some("ok".to_string()),
+                apply_error: None,
+            });
+    }
+    let version = confirmations
+        .iter()
+        .map(|confirmation| confirmation.version)
+        .max()
+        .unwrap_or(0);
+    let delivered = confirmations
+        .iter()
+        .map(|confirmation| confirmation.delivered)
+        .sum();
+    let applied = confirmations
+        .iter()
+        .all(|confirmation| confirmation.applied);
+    let pending = confirmations
+        .iter()
+        .any(|confirmation| confirmation.pending);
+    let mut warnings = Vec::new();
+    for warning in confirmations
+        .iter()
+        .flat_map(|confirmation| confirmation.warnings.iter())
+    {
+        if !warnings.contains(warning) {
+            warnings.push(warning.clone());
+        }
+    }
+    let apply_status = if confirmations
+        .iter()
+        .any(|confirmation| confirmation.apply_status.as_deref() == Some("failed"))
+    {
+        Some("failed".to_string())
+    } else if confirmations
+        .iter()
+        .any(|confirmation| confirmation.apply_status.as_deref() == Some("partial"))
+    {
+        Some("partial".to_string())
+    } else {
+        confirmations
+            .iter()
+            .find_map(|confirmation| confirmation.apply_status.clone())
+    };
+    let apply_error = confirmations
+        .iter()
+        .find_map(|confirmation| confirmation.apply_error.clone());
+    ApplyConfirmation {
+        version,
+        warnings,
+        delivered,
+        applied,
+        pending,
+        apply_status,
+        apply_error,
+    }
+}
+
 /// 把已装配的配置推给 Agent，并在 push 成功后 bump `config_version`。
 ///
 /// 这是**唯一**的推送实现：手动 apply、断流 worker 都走它，保证两条路径的
