@@ -223,8 +223,9 @@ such a connection immediately requires deleting the entry manually.
 ### 触发与收敛 / Trigger and convergence
 
 - 流量上报跨过额度边界：`mark_removal_candidates` 立即标记相关服务器（30s 去抖）。
-- 续费 / 绑卡 / 改额度 / 改到期 / 停用账号或套餐：路由调用
-  `mark_user_servers_dirty` / `mark_all_servers_dirty`，同样走 30s 去抖。
+- 续费 / 绑卡 / 解绑 / 改额度 / 改到期 / 停用账号或套餐：会员资格写路径
+  调用 `desired::write_apply_all_servers` **立即下发**（失败保留队列重试与
+  dirty 标记），不再等 30s 去抖。
 - **到期没有事件源**：现有 5 分钟双向对账（`reconcile_once`）同时比较当前剔除
   集合与 `desired_snapshots.suppressed_rules`（迁移 0087），变化即标记服务器。
   检测延迟 ≤ 5 分钟 + 30s 去抖；没有新增定时器，代价是每 5 分钟多两条批量
@@ -237,8 +238,10 @@ such a connection immediately requires deleting the entry manually.
   下一次手动 apply 或 Agent 重连补发会收敛。
 
 English: traffic crossing a quota boundary marks the relevant servers immediately
-(30s debounce); renewal, binding, quota/expiry edits and account/package disabling
-use the same debounce path. Expiry has no event source, so the existing 5-minute
+(30s debounce); renewal, binding, unbinding, quota/expiry edits and
+account/package disabling call `desired::write_apply_all_servers` immediately
+(failures keep queue retry + dirty flag) instead of waiting for the 30s debounce.
+Expiry has no event source, so the existing 5-minute
 bidirectional reconcile also compares the current suppressed-rule set with
 `desired_snapshots.suppressed_rules` (migration 0087) and marks changed servers —
 detection latency ≤ 5 minutes + the 30s debounce, with no new timer and only two

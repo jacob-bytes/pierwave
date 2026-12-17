@@ -221,10 +221,38 @@ REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` �
 证书并用 pin 校验，不是公网 CA 证书；REALITY 目标预检与基础模式的外网 204 检查需要直连
 出口（本机防火墙/网络阻断 TLS1.3、HTTP/2 或目标站点时会失败或 SKIP，取决于当前网络）。
 
+### e2e 中的 Xray 校验边界
+
+`scripts/e2e.sh` 与 `scripts/e2e-realtime.sh` 不再用 `xray_test_command = "true"`
+跳过校验。Agent 每次原子替换 `config.json` 前，都会通过 `scripts/e2e-xray-check.sh`
+校验临时文件 `config.new.json`：
+
+1. `PIERWAVE_E2E_XRAY_BIN` 指定了 Xray（必须是可执行文件；显式指定失效会直接失败，
+   不会静默回退）→ 执行真实 `xray run -test -config <config.new.json>`；
+2. 否则 PATH 中有 `xray` → 同样执行真实 `xray run -test -config <config.new.json>`；
+3. 两者都没有 → `scripts/e2e-xray-structure.py` 严格解析 JSON 并断言关键结构：
+   `stats == {}`、`policy.system` 的入站计数开关、每个 `policy.levels` 档位的用户计数
+   开关、只监听 `127.0.0.1:10085` 的 API 入站与 `StatsService`、`IPOnDemand`、
+   首条 API 路由、内置/自定义 outbound 与路由引用一致等。此时日志明确打印
+   「未找到 Xray…退回严格结构校验…真实 Xray 校验由 verify-xray 覆盖」。
+
+结构校验只能证明生成的 JSON 满足 e2e 依赖的结构不变量，**不能**证明某个真实 Xray
+版本接受这些字段；真实 `xray run -test`、握手和统计计数器由 `scripts/verify-xray.sh`
+覆盖（见本页；CI 的 `verify.yml` 和 release 的 verify job 会跑）。CI 的 `e2e` job
+会尽力下载 Xray 并设置 `PIERWAVE_E2E_XRAY_BIN`，下载/解压失败只打印 warning，让 e2e
+显式走结构校验，不会静默跳过，也不会让默认 CI 依赖外网成功。本地默认同样不联网：
+有 `PIERWAVE_E2E_XRAY_BIN` 或 PATH 中的 `xray` 时走真实校验，否则走结构校验。
+
+`./scripts/test-e2e-xray-check.sh` 是不需要真实 Xray、不依赖外网的自测：fake Xray
+模拟 `-test` 成功/失败（含退出码透传与显式指定失效）、PATH 探测、无 Xray 时结构校验
+成功/失败，以及 e2e 脚本不再使用恒真命令。
+
 ### 回归检查
 
 ```bash
 bash -n scripts/verify-xray.sh scripts/verify-xray-bootstrap.sh
+bash -n scripts/e2e.sh scripts/e2e-realtime.sh scripts/e2e-xray-check.sh scripts/test-e2e-xray-check.sh
+./scripts/test-e2e-xray-check.sh
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master verify_xray::tests
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --example verify_xray_matrix
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib xray::       # 49 passed
@@ -429,6 +457,38 @@ adaptation; TLS uses a self-signed generated test certificate pinned by SHA-256;
 target probe and the base mode's external 204 check need a direct internet path (a host
 firewall/network blocking TLS1.3, HTTP/2 or the target sites causes failures or SKIPs
 depending on the current network).
+
+### Xray validation boundary in e2e
+
+`scripts/e2e.sh` and `scripts/e2e-realtime.sh` no longer set
+`xray_test_command = "true"`. Before each atomic `config.json` replacement the Agent
+validates the staged `config.new.json` through `scripts/e2e-xray-check.sh`:
+
+1. If `PIERWAVE_E2E_XRAY_BIN` names an executable Xray, it runs the real
+   `xray run -test -config <config.new.json>`. An invalid explicitly specified binary
+   fails immediately instead of silently falling back.
+2. Otherwise, an `xray` on PATH is used for the same real `xray run -test -config` check.
+3. With neither, `scripts/e2e-xray-structure.py` parses the JSON strictly and asserts the
+   key structure: `stats == {}`, the `policy.system` inbound counters, user counters on
+   every `policy.levels` entry, an API inbound bound only to `127.0.0.1:10085` with
+   `StatsService`, `IPOnDemand`, the first API route, and consistent built-in/custom
+   outbound and route references. The log then states explicitly that no Xray was found,
+   structural validation is being used, and real Xray validation is covered by verify-xray.
+
+Structural validation only proves the generated JSON keeps the invariants e2e relies on;
+it **cannot** prove that a real Xray version accepts those fields. A real `xray run -test`,
+handshake and stats counters are covered by `scripts/verify-xray.sh` (see this page; the CI
+`verify.yml` workflow and the release verify job run it). The CI `e2e` job makes a
+best-effort Xray download and sets `PIERWAVE_E2E_XRAY_BIN`; download/extraction failures
+emit a warning and let e2e explicitly use structural validation, so nothing is skipped
+silently and default CI does not depend on external network success. Local runs are also
+offline by default: an Xray from `PIERWAVE_E2E_XRAY_BIN` or PATH gets real validation,
+otherwise structural validation is used.
+
+`./scripts/test-e2e-xray-check.sh` is an offline self-test that needs no real Xray: a fake
+Xray simulates `-test` success/failure (including exit-code propagation and an invalid
+explicit binary), PATH discovery, structural validation success/failure without Xray, and
+the e2e scripts no longer using a tautological command.
 
 Regression commands are in the Chinese section above (`bash -n`, example tests 3 passed,
 domain xray tests 49 passed, subscribe tests 81 passed, targeted clippy clean; `--test-only`

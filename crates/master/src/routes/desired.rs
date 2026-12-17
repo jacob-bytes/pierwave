@@ -22,7 +22,7 @@ use pierwave_proto::{
 };
 
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
+use crate::state::{AppState, ApplyEvent};
 use crate::tunnel_cert;
 
 use super::public_url::{self, PublicBaseKind};
@@ -821,32 +821,50 @@ pub async fn apply_and_confirm(
     if outcome.delivered == 0 || ack_timeout.is_zero() {
         return Ok(confirmation);
     }
+    if let Some(event) =
+        wait_for_apply_event(&mut events, &server.id, outcome.version, ack_timeout).await
+    {
+        confirmation.apply_status = Some(event.status.clone());
+        if event.status == "ok" {
+            confirmation.applied = true;
+            confirmation.pending = false;
+        } else {
+            confirmation.pending = false;
+            confirmation.apply_error = Some(
+                event
+                    .error
+                    .unwrap_or_else(|| format!("Agent 应用配置失败（status: {}）", event.status)),
+            );
+        }
+    }
+    Ok(confirmation)
+}
+
+/// 等待匹配服务器与版本的 `ApplyResult` 事件；超时 / 通道关闭返回 `None`。
+///
+/// 单独抽出便于用暂停时钟覆盖「首次 apply 要 9–11s 才回 ACK」的真实耗时，
+/// 不让默认 30s 等待被旧的 8s 上限误伤。
+async fn wait_for_apply_event(
+    events: &mut tokio::sync::broadcast::Receiver<ApplyEvent>,
+    server_id: &str,
+    version: i64,
+    ack_timeout: Duration,
+) -> Option<ApplyEvent> {
     let deadline = tokio::time::Instant::now() + ack_timeout;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
-            break;
+            return None;
         }
         match tokio::time::timeout(remaining, events.recv()).await {
-            Ok(Ok(event)) if event.server_id == server.id && event.version == outcome.version => {
-                confirmation.apply_status = Some(event.status.clone());
-                if event.status == "ok" {
-                    confirmation.applied = true;
-                    confirmation.pending = false;
-                } else {
-                    confirmation.pending = false;
-                    confirmation.apply_error = Some(event.error.unwrap_or_else(|| {
-                        format!("Agent 应用配置失败（status: {}）", event.status)
-                    }));
-                }
-                return Ok(confirmation);
+            Ok(Ok(event)) if event.server_id == server_id && event.version == version => {
+                return Some(event);
             }
             Ok(Ok(_)) => continue,
             Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
-            Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) | Err(_) => break,
+            Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) | Err(_) => return None,
         }
     }
-    Ok(confirmation)
 }
 
 /// 把写路径的 apply 结果附到响应 JSON：`applied=false` / `apply_pending=true`
@@ -986,6 +1004,66 @@ pub async fn write_apply_servers(
         }
     }
     Ok(merge_confirmations(confirmations))
+}
+
+/// 会员资格（绑卡 / 解绑 / 续费 / 订单履约 / 兑换）变化后的立即下发。
+///
+/// 订阅侧直接从数据库读资格、立刻就能看到节点；服务器侧的期望态却要等
+/// 30 秒断流去抖（或 5 分钟对账）才会多出 client，于是出现「订阅有节点、
+/// 服务器却回 invalid request user id」的窗口。资格是全局的，所有带期望态
+/// 的服务器都可能新增/移除用户，所以这里一次性全部入队并按原有 `write_apply`
+/// 语义等待 Agent 确认；失败仍保留队列重试与 dirty 标记。
+pub async fn write_apply_all_servers(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> AppResult<ApplyConfirmation> {
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
+    // 立即 apply 绕过断流 worker 的差集逻辑；先记下旧快照，发布后仍按同一
+    // 口径补写 enforcement_events（否则绑卡恢复 / 解绑移除不再有事件）。
+    let mut before: HashMap<String, repo::desired::Snapshot> = HashMap::new();
+    for server_id in &server_ids {
+        if let Some(snapshot) = repo::desired::get(&state.db.pool, server_id).await? {
+            before.insert(server_id.clone(), snapshot);
+        }
+    }
+    let result = write_apply_servers(state, headers, &server_ids).await;
+    for server_id in &server_ids {
+        let Some(previous) = before.get(server_id) else {
+            continue;
+        };
+        if previous.config_version <= 0 {
+            continue;
+        }
+        let Ok(Some(current)) = repo::desired::get(&state.db.pool, server_id).await else {
+            continue;
+        };
+        if current.config_version <= previous.config_version {
+            continue;
+        }
+        let Some(granted) = current.granted_user_ids() else {
+            continue;
+        };
+        let current_users: HashSet<String> = granted.into_iter().collect();
+        let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await else {
+            continue;
+        };
+        if let Err(error) = crate::enforcement::record_user_transition(
+            state,
+            &server,
+            Some(previous),
+            &current_users,
+            &HashMap::new(),
+        )
+        .await
+        {
+            tracing::error!(
+                server = %server.name,
+                error = %error,
+                "会员资格立即下发后写断流事件失败"
+            );
+        }
+    }
+    result
 }
 
 fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmation {
@@ -1140,6 +1218,54 @@ mod tests {
     use serde_json::json;
 
     use pierwave_domain::Db;
+
+    /// 旧默认 8s 小于 Agent 首次最坏耗时（9–11s）：10s 才回的成功 ACK 会被
+    /// 误报成 apply_pending。暂停时钟下验证 30s 上限能收到成功结论。
+    #[tokio::test(start_paused = true)]
+    async fn slow_first_apply_ack_after_old_eight_second_timeout_still_confirms() {
+        let (sender, mut receiver) = tokio::sync::broadcast::channel(4);
+        let delay = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let _ = sender.send(ApplyEvent {
+                server_id: "server-1".to_string(),
+                version: 7,
+                status: "ok".to_string(),
+                error: None,
+            });
+        });
+        let event = wait_for_apply_event(
+            &mut receiver,
+            "server-1",
+            7,
+            crate::state::DEFAULT_APPLY_ACK_TIMEOUT,
+        )
+        .await
+        .expect("10s 才回的成功 ACK 不能被旧 8s 上限误报为超时");
+        assert_eq!(event.status, "ok");
+        delay.await.unwrap();
+    }
+
+    /// 旧默认 8s 确实会错过同一时序（证明上面的用例覆盖的是旧缺陷）。
+    #[tokio::test(start_paused = true)]
+    async fn eight_second_wait_would_be_a_false_timeout() {
+        let (sender, mut receiver) = tokio::sync::broadcast::channel(4);
+        let delay = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let _ = sender.send(ApplyEvent {
+                server_id: "server-1".to_string(),
+                version: 7,
+                status: "ok".to_string(),
+                error: None,
+            });
+        });
+        assert!(
+            wait_for_apply_event(&mut receiver, "server-1", 7, Duration::from_secs(8))
+                .await
+                .is_none(),
+            "旧 8s 上限会先于 10s ACK 超时"
+        );
+        delay.await.unwrap();
+    }
 
     /// 领域层的加权 / 最少连接门禁与线协议常量必须一致。
     #[test]

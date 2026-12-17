@@ -87,6 +87,8 @@ interface NodeFormDialogProps {
   server?: Server;
   mode: "create" | "edit";
   node?: Node;
+  /** 写请求返回 `apply_pending` 时交给页面继续轮询该配置版本。 */
+  onApplyPending?: (version: number) => void;
 }
 
 export function NodeFormDialog({
@@ -96,6 +98,7 @@ export function NodeFormDialog({
   server,
   mode,
   node,
+  onApplyPending,
 }: NodeFormDialogProps) {
   const { t: translate } = useI18n();
   const isEdit = mode === "edit";
@@ -554,6 +557,9 @@ export function NodeFormDialog({
       // 只有 Agent 确认 ok 才算成功下发；尚未确认（离线 / 超时）要明确提示，
       // 不能只弹「保存成功」。确认失败会直接走到 catch（接口返回非 2xx）。
       if (result.applied === false) {
+        if (typeof result.config_version === "number" && onApplyPending) {
+          onApplyPending(result.config_version);
+        }
         toast.warning(
           t(
             result.apply_error

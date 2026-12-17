@@ -168,6 +168,85 @@ never masks the original error or changes rollback, the applied-config cache or
 master retries. A successful apply does not run log capture and reports a
 `null` error.
 
+### 失败回滚前先上报（第八轮）/ Early ApplyResult before rollback (round 8)
+
+健康检查失败后还要「恢复旧配置 → 再重启 → 再健康检查」，默认会再拖十几秒；
+主控写路径等待 `ApplyResult` 的窗口默认 30 秒（旧默认 8 秒，可用
+`PIERWAVE_APPLY_ACK_TIMEOUT_MS` 覆盖），旧阈值下等回滚完成才报失败
+会被判成「等待确认 / pending」。因此 xray 应用失败时 Agent 会先在**开始回滚前**
+发一条失败 `ApplyResult`（同 `version`、`ok=false`），`await` 发送完成后才执行
+回滚；回滚结束后仍照常发原来的最终结果（同 `version`、`ok=false`，带「原始失败 /
+文件回滚 / 回滚后重启 / 回滚后健康检查」）。
+
+- **触发点**：`apply_xray_attempt` 判定失败时（校验 / 写临时配置 / 备份 / 替换 /
+  重启 / 健康检查 / 未重启进程健康检查），以及真正调用 `rollback_xray` 之前。
+  校验等无需回滚的失败同样先发早期结果，随后紧跟最终结果。
+- **早期 error 格式**：稳定前缀 `[agent.apply.early]` + 双语阶段（例如
+  `阶段 / stage: 健康检查 / health-check`）+ 原始失败详情（xray stderr / 探测
+  命令输出）。**不带**尚未执行的回滚结论；日志采集（`xray_log_command`，独立
+  10s 超时）也放在回滚阶段，不阻塞早期上报。
+- **成功路径不变**：只发一条 `ok=true`、`error=null`，绝不产生早期失败；同版本
+  重放（指纹一致且健康）也只回一条 `ok`。
+- **失败后语义不变**：回滚仍会执行，失败仍不写 `xray-applied.json`，同一版本
+  再次下发仍会重新走完整 apply；回滚完成仍发最终失败结果。
+- **协议不变**：仍只复用 `ApplyResult.error` 字符串，不加字段、不升
+  `PROTOCOL_VERSION`。一次失败的收敛可能对应同 `version` 的两条 `ApplyResult`
+  （先早期失败、后最终失败），成功仍是一条 `ok`。
+
+主控配合点（本 lane 不改 master）：
+
+- `apply_and_confirm` 收到第一条匹配 `version` 的失败事件就应立即返回
+  `applied=false` / `apply_error=...`，不要等 `ok`（当前实现已如此）。
+- 同一 `(server_id, version)` 的后续最终失败事件是同一次收敛的补充（更完整的
+  回滚说明）：建议按「同版本更新 / 忽略重复」处理，不要重复触发通知、重试或
+  写循环；旧版本的迟到结果不要覆盖更新版本的状态（按 `apply_version` 守卫）。
+- 可用 `[agent.apply.early]` 前缀区分「回滚前失败」与最终结果。
+
+English: after a failed health check the Agent still restores the old config,
+restarts again and re-checks health — by default that adds well over ten seconds,
+while the master write path now waits 30s by default for an `ApplyResult`
+(previous 8s default; override with `PIERWAVE_APPLY_ACK_TIMEOUT_MS`);
+reporting only after rollback therefore used to end as "waiting for
+confirmation / pending". On xray apply failure the Agent now first sends a failed
+`ApplyResult` (same `version`, `ok=false`) **before starting rollback**, awaits
+that send, and only then rolls back. After rollback it still sends the original
+final result (same `version`, `ok=false`, with "original failure / file rollback /
+restart after rollback / health check after rollback").
+
+- **Trigger points**: whenever `apply_xray_attempt` determines a failure
+  (validate / write-temp / backup / replace / restart / health-check /
+  health-check without restart) and immediately before `rollback_xray` runs.
+  Validation and other failures that need no rollback also report early, followed
+  by the final result.
+- **Early error format**: the stable prefix `[agent.apply.early]`, a bilingual
+  stage (e.g. `阶段 / stage: 健康检查 / health-check`), and the original failure
+  detail (xray stderr / probe command output). It does **not** include rollback
+  conclusions that have not run yet. Log collection (`xray_log_command`, which has
+  its own 10s timeout) also happens during rollback, so it cannot delay the early
+  report.
+- **Success path unchanged**: exactly one `ok=true`, `error=null`; never an early
+  failure; replaying the same healthy version still returns one `ok`.
+- **Failure semantics unchanged**: rollback still runs, a failed apply still does
+  not write `xray-applied.json`, replaying the same version still runs a full
+  apply, and the final failure result is still sent after rollback.
+- **Wire protocol unchanged**: only the existing `ApplyResult.error` string is
+  reused; no field is added and `PROTOCOL_VERSION` is not bumped. One failed
+  convergence may produce two `ApplyResult`s for the same `version` (early failure
+  then final failure); success is still one `ok`.
+
+Master cooperation (this lane does not modify master):
+
+- `apply_and_confirm` should return as soon as it receives the first failed event
+  for the matching `version` (`applied=false` / `apply_error=...`), without
+  waiting for `ok` (it already does).
+- A later final failure for the same `(server_id, version)` is an update to the
+  same convergence (with fuller rollback details): treat it as a same-version
+  update / ignore the duplicate for notifications, retry counters or write loops,
+  and do not let a late result for an old version overwrite a newer version's
+  state (guard by `apply_version`).
+- The `[agent.apply.early]` prefix distinguishes the pre-rollback failure from the
+  final result.
+
 ## 周期看门狗 / Periodic watchdog
 
 只在下发期望态或心跳时检查不足以覆盖「xray 被外部杀掉」：没有新配置就不会
@@ -414,6 +493,17 @@ v1..v4 成功又会让主控的 `apply_version` 与事件流显示不存在的�
 Agent 保持「收到一份 Desired 就收敛一份、回一份对应版本的 ApplyResult」，并发
 写入的合并应在主控 bump 版本 / 广播之前完成，由主控侧写路径去抖队列负责（本
 lane 未改主控）。
+
+唯一例外是 xray 应用失败：同一版本会先收到一条带 `[agent.apply.early]` 的
+「回滚前早期失败」，回滚完成后再收到最终失败（见上文「失败回滚前先上报」）；
+这仍是**一次收敛只做一次 apply**，不是合并或重复应用。成功路径仍是一条
+`ApplyResult`。
+
+The only exception is a failed xray apply: the same version first yields an
+early failure marked `[agent.apply.early]` before rollback and then the final
+failure after rollback (see "Early ApplyResult before rollback" above). This is
+still **one convergence doing one apply**, not coalescing or a repeated apply.
+The success path still sends exactly one `ApplyResult`.
 
 ## 缓存身份 / Cache identity
 

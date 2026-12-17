@@ -676,102 +676,16 @@ async fn apply_server(
         }
     }
 
-    // apply 前的已下发集合：事件差集的基准。
-    let previous: Option<HashSet<String>> = snapshot
-        .as_ref()
-        .and_then(repo::desired::Snapshot::granted_user_ids)
-        .map(|ids| ids.into_iter().collect());
     // 本次配置里有资格的用户。
     let current: HashSet<String> = desired.granted_user_ids.iter().cloned().collect();
 
     let outcome = desired::publish(state, server, desired).await?;
 
-    let mut removed = 0usize;
-    let mut restored = 0usize;
-    if version_before > 0 {
-        match previous {
-            Some(previous) => {
-                // 快照有、本次没有 → 移除。
-                for user_id in previous.difference(&current) {
-                    let (username, reason) = match candidates.get(user_id) {
-                        Some(candidate) => (
-                            candidate.username.clone(),
-                            removal_reason(&candidate.reason),
-                        ),
-                        None => resolve_removal(state, user_id).await?,
-                    };
-                    let message = rules::removal_message(&username, &reason, &server.name);
-                    if let Err(error) = write_event(
-                        state, "removed", server, user_id, &username, &reason, &message,
-                    )
-                    .await
-                    {
-                        tracing::error!(error = %error, user = %username, "写断流事件失败");
-                    }
-                    notify_removed(state, server, user_id, &username, &reason).await;
-                    removed += 1;
-                }
-                // 快照没有、本次有 → 恢复。
-                for user_id in current.difference(&previous) {
-                    let username = match candidates.get(user_id) {
-                        Some(candidate) => candidate.username.clone(),
-                        None => display_name(state, user_id).await?,
-                    };
-                    let message = rules::restore_message(&username, &server.name);
-                    if let Err(error) = write_event(
-                        state,
-                        "restored",
-                        server,
-                        user_id,
-                        &username,
-                        rules::REASON_RECOVERED,
-                        &message,
-                    )
-                    .await
-                    {
-                        tracing::error!(error = %error, user = %username, "写恢复事件失败");
-                    }
-                    restored += 1;
-                }
-            }
-            None => {
-                // 旧快照：无法判断「之前到底有没有」，只按候选保守写移除。
-                for candidate in candidates.values() {
-                    if current.contains(&candidate.user_id) {
-                        continue;
-                    }
-                    if !candidate.confident && snapshot.is_none() {
-                        continue;
-                    }
-                    let reason = removal_reason(&candidate.reason);
-                    let message =
-                        rules::removal_message(&candidate.username, &reason, &server.name);
-                    if let Err(error) = write_event(
-                        state,
-                        "removed",
-                        server,
-                        &candidate.user_id,
-                        &candidate.username,
-                        &reason,
-                        &message,
-                    )
-                    .await
-                    {
-                        tracing::error!(error = %error, user = %candidate.username, "写断流事件失败");
-                    }
-                    notify_removed(
-                        state,
-                        server,
-                        &candidate.user_id,
-                        &candidate.username,
-                        &reason,
-                    )
-                    .await;
-                    removed += 1;
-                }
-            }
-        }
-    }
+    let (removed, restored) = if version_before > 0 {
+        record_user_transition(state, server, snapshot.as_ref(), &current, &candidates).await?
+    } else {
+        (0, 0)
+    };
 
     tracing::info!(
         server = %server.name,
@@ -783,6 +697,106 @@ async fn apply_server(
         "断流 apply 完成"
     );
     Ok(())
+}
+
+/// 按「apply 前快照 → 本次配置」的真实差集写断流/恢复事件。
+///
+/// 断流 worker 与「会员资格写路径立即 apply」共用这一段，保证绑卡/续费/
+/// 解绑等同步下发也会留下与旧异步去抖相同的 enforcement_events。
+pub(crate) async fn record_user_transition(
+    state: &AppState,
+    server: &Server,
+    snapshot: Option<&repo::desired::Snapshot>,
+    current: &HashSet<String>,
+    candidates: &HashMap<String, RemovalCandidate>,
+) -> anyhow::Result<(usize, usize)> {
+    let previous: Option<HashSet<String>> = snapshot
+        .and_then(repo::desired::Snapshot::granted_user_ids)
+        .map(|ids| ids.into_iter().collect());
+    let mut removed = 0usize;
+    let mut restored = 0usize;
+    match previous {
+        Some(previous) => {
+            // 快照有、本次没有 → 移除。
+            for user_id in previous.difference(current) {
+                let (username, reason) = match candidates.get(user_id) {
+                    Some(candidate) => (
+                        candidate.username.clone(),
+                        removal_reason(&candidate.reason),
+                    ),
+                    None => resolve_removal(state, user_id).await?,
+                };
+                let message = rules::removal_message(&username, &reason, &server.name);
+                if let Err(error) = write_event(
+                    state, "removed", server, user_id, &username, &reason, &message,
+                )
+                .await
+                {
+                    tracing::error!(error = %error, user = %username, "写断流事件失败");
+                }
+                notify_removed(state, server, user_id, &username, &reason).await;
+                removed += 1;
+            }
+            // 快照没有、本次有 → 恢复。
+            for user_id in current.difference(&previous) {
+                let username = match candidates.get(user_id) {
+                    Some(candidate) => candidate.username.clone(),
+                    None => display_name(state, user_id).await?,
+                };
+                let message = rules::restore_message(&username, &server.name);
+                if let Err(error) = write_event(
+                    state,
+                    "restored",
+                    server,
+                    user_id,
+                    &username,
+                    rules::REASON_RECOVERED,
+                    &message,
+                )
+                .await
+                {
+                    tracing::error!(error = %error, user = %username, "写恢复事件失败");
+                }
+                restored += 1;
+            }
+        }
+        None => {
+            // 旧快照：无法判断「之前到底有没有」，只按候选保守写移除。
+            for candidate in candidates.values() {
+                if current.contains(&candidate.user_id) {
+                    continue;
+                }
+                if !candidate.confident && snapshot.is_none() {
+                    continue;
+                }
+                let reason = removal_reason(&candidate.reason);
+                let message = rules::removal_message(&candidate.username, &reason, &server.name);
+                if let Err(error) = write_event(
+                    state,
+                    "removed",
+                    server,
+                    &candidate.user_id,
+                    &candidate.username,
+                    &reason,
+                    &message,
+                )
+                .await
+                {
+                    tracing::error!(error = %error, user = %candidate.username, "写断流事件失败");
+                }
+                notify_removed(
+                    state,
+                    server,
+                    &candidate.user_id,
+                    &candidate.username,
+                    &reason,
+                )
+                .await;
+                removed += 1;
+            }
+        }
+    }
+    Ok((removed, restored))
 }
 
 /// 用户因额度/到期/禁用被移出配置时发一条告警；失败不影响断流主流程。

@@ -39,6 +39,7 @@ import {
   type CreateMeForwardInput,
   type CreateNodeInput,
   type NodeWriteResponse,
+  type NodeDeleteResponse,
   type CreateOutboundInput,
   type CreatePackageInput,
   type CreateRedeemCodesInput,
@@ -1590,16 +1591,19 @@ export function useChangePassword() {
   });
 }
 
-export function useServers() {
+export function useServers(applyPollMs?: number) {
   return useQuery<Server[]>({
     queryKey: queryKeys.servers,
     queryFn: async () => (await api.servers()).items,
     staleTime: 5_000,
-    // 只有存在「已下发但未收敛」的目标版本时才轮询；升级成功后自动停止。
-    refetchInterval: (query) =>
-      query.state.data?.some(hasPendingAgentUpgrade)
-        ? AGENT_UPGRADE_POLL_MS
-        : false,
+    // 有「已下发但未收敛」的目标版本时轮询；写接口返回 apply_pending 后，
+    // 调用方传 applyPollMs 继续轮询到该版本成功 / 失败 / 超时，不能静默。
+    refetchInterval: (query) => {
+      if (query.state.data?.some(hasPendingAgentUpgrade)) {
+        return AGENT_UPGRADE_POLL_MS;
+      }
+      return applyPollMs && applyPollMs > 0 ? applyPollMs : false;
+    },
     refetchIntervalInBackground: false,
   });
 }
@@ -2191,7 +2195,7 @@ export function useUpdateNode(serverId: string) {
 export function useDeleteNode(serverId: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<{ ok: true }, Error, string>({
+  return useMutation<NodeDeleteResponse, Error, string>({
     mutationFn: (id) => api.deleteNode(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({

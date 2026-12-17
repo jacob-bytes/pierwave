@@ -9,7 +9,6 @@ use pierwave_domain::repo;
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
-use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 
 use super::packages::{
@@ -174,9 +173,10 @@ pub async fn count_over_quota_users(
 /// 停用复用现有 `users.status` 语义：`authorization::eligible_pairs` 只注入
 /// `status = 'active'` 的用户，因此状态落库后同一条期望态渲染 / 下发路径就会
 /// 把这些账号的节点凭据移除（与手动停用用户完全一致，没有第二套撤销机制）。
-/// 批量场景统一用 `mark_all_servers_dirty` 触发一次去抖 apply。
+/// 批量场景直接 `write_apply_all_servers` 立即下发（并保留 dirty 重试）。
 pub async fn batch_disable_over_quota_users(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
@@ -200,7 +200,12 @@ pub async fn batch_disable_over_quota_users(
     )
     .await;
 
-    Ok(Json(json!({ "disabled": disabled })))
+    let mut response = json!({ "disabled": disabled });
+    if disabled > 0 {
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        response = super::desired::with_write_fields(response, &confirmation);
+    }
+    Ok(Json(response))
 }
 
 #[derive(Deserialize)]
@@ -295,6 +300,7 @@ pub struct UpdateUser {
 
 pub async fn update(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<UpdateUser>,
@@ -428,7 +434,20 @@ pub async fn update(
     )
     .await;
 
-    Ok(Json(user_view(&state, &id).await?))
+    // 状态 / 额度 / 角色都可能改变期望态里的用户（角色还影响成员规则的
+    // 管理员豁免）。只改密码或模板这类不影响服务器配置的字段时不额外 bump。
+    let entitlement_changed = before.status != updated.status
+        || before.quota_bytes != updated.quota_bytes
+        || before.role != updated.role;
+    let mut response = user_view(&state, &id).await?;
+    if entitlement_changed {
+        if let Err(error) = crate::enforcement::mark_user_servers_dirty(&state, &id).await {
+            tracing::error!(user_id = %id, error = %error, "改用户资格后标记期望态失败");
+        }
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        response = super::desired::with_write_fields(response, &confirmation);
+    }
+    Ok(Json(response))
 }
 
 pub async fn delete(
@@ -469,19 +488,13 @@ pub async fn delete(
     if let Err(error) = crate::enforcement::mark_user_servers_dirty(&state, &id).await {
         tracing::warn!(user_id = %id, error = %error, "用户删除后标记节点服务器失败");
     }
-    // 该用户名下的自助转发/链所在的服务器需要立即下发，否则监听会残留。
-    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    for server_id in &outcome.affected_servers {
-        match super::forwards::load_server(&state, server_id).await {
-            Ok(server) => super::forwards::mark_dirty_and_apply(&state, &server, &base).await,
-            Err(error) => tracing::warn!(
-                server_id = %server_id,
-                error = %error,
-                "用户删除后加载服务器失败，跳过立即下发（已标脏，稍后重试）"
-            ),
-        }
-    }
-    Ok(Json(json!({ "ok": true })))
+    // 删除会同时移除该用户的节点 client 与自助转发/链；订阅已经立即变化，
+    // 服务器期望态必须同步收敛，不能等去抖/对账。
+    let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "ok": true }),
+        &confirmation,
+    )))
 }
 
 pub async fn list_user_packages(
@@ -508,6 +521,7 @@ pub struct CreateUserPackage {
 
 pub async fn create_user_package(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(user_id): Path<String>,
     Json(req): Json<CreateUserPackage>,
@@ -546,8 +560,8 @@ pub async fn create_user_package(
     )
     .await?;
 
-    // 新绑卡可能让用户从「不可用」变「可用」：立刻标记，走 30s 去抖恢复；
-    // 失败只记日志，5 分钟对账仍会兜底。
+    // 新绑卡可能让用户从「不可用」变「可用」：标记 dirty 后由
+    // write_apply_all_servers 立即下发；失败保留队列重试与 5 分钟对账兜底。
     if let Err(error) = crate::enforcement::mark_user_servers_dirty(&state, &user_id).await {
         tracing::error!(%user_id, error = %error, "绑卡后标记期望态失败");
     }
@@ -569,7 +583,11 @@ pub async fn create_user_package(
     )
     .await;
 
-    Ok(Json(json!({ "item": item })))
+    let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "item": item }),
+        &confirmation,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -585,6 +603,7 @@ pub struct UpdateUserPackage {
 
 pub async fn update_user_package(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<UpdateUserPackage>,
@@ -670,7 +689,11 @@ pub async fn update_user_package(
     )
     .await;
 
-    Ok(Json(json!({ "item": item })))
+    let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "item": item }),
+        &confirmation,
+    )))
 }
 
 /// 批量续期允许的天数范围；与前端输入校验保持一致。
@@ -689,6 +712,7 @@ pub struct BatchRenewUserPackages {
 /// [`repo::user_packages::batch_renew_expired`] 的并发说明）。
 pub async fn batch_renew_user_packages(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Json(req): Json<BatchRenewUserPackages>,
 ) -> AppResult<Json<Value>> {
@@ -725,11 +749,17 @@ pub async fn batch_renew_user_packages(
     )
     .await;
 
-    Ok(Json(json!({ "updated": updated })))
+    let mut response = json!({ "updated": updated });
+    if updated > 0 {
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        response = super::desired::with_write_fields(response, &confirmation);
+    }
+    Ok(Json(response))
 }
 
 pub async fn delete_user_package(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
@@ -755,6 +785,17 @@ pub async fn delete_user_package(
             }),
         )
         .await;
+        // 解绑同样立即收紧期望态，不能等 30s 去抖才把 client 移除。
+        if let Err(error) =
+            crate::enforcement::mark_user_servers_dirty(&state, &removed.user_id).await
+        {
+            tracing::error!(user_id = %removed.user_id, error = %error, "解绑套餐后标记期望态失败");
+        }
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        return Ok(Json(super::desired::with_write_fields(
+            json!({ "ok": true }),
+            &confirmation,
+        )));
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -832,6 +873,28 @@ mod tests {
             serde_json::from_slice(&bytes).unwrap()
         };
         (status, value)
+    }
+
+    async fn request_text(
+        app: &Router,
+        cookie: Option<&str>,
+        method: Method,
+        uri: &str,
+    ) -> (StatusCode, String) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).to_string())
     }
 
     #[tokio::test]
@@ -2999,5 +3062,321 @@ mod tests {
             body["item"]["expires_at"].is_null(),
             "显式 null 应保持永久：{body}"
         );
+    }
+    async fn seed_membership_server(state: &AppState) -> String {
+        let (server, _) =
+            repo::servers::create(&state.db.pool, "hk-member", "203.0.113.10", "external")
+                .await
+                .unwrap();
+        repo::nodes::create(
+            &state.db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("trojan-member".into()),
+                name: "trojan-member".into(),
+                protocol: "trojan".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 443,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        server.id
+    }
+
+    /// 绑套餐不能只「立即返回」：同一请求里必须把新用户写进期望态并 bump
+    /// 配置版本，否则订阅已有节点、服务器却还不认识用户。
+    #[tokio::test]
+    async fn binding_a_package_applies_desired_and_subscription_in_the_same_request() {
+        let (app, state, admin) = setup().await;
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-apply").await;
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["apply_pending"], true,
+            "无 Agent ACK 应明确 pending：{body}"
+        );
+        assert_eq!(body["applied"], false, "{body}");
+        let version = body["config_version"]
+            .as_i64()
+            .expect("必须返回 config_version");
+        assert!(version >= 1, "绑定必须立即产生新版本：{body}");
+
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .expect("立即下发后必须有期望态快照");
+        assert_eq!(snapshot.config_version, version);
+        assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice.clone()]);
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, version);
+
+        let user = repo::users::find_by_id_opt(&state.db.pool, &alice)
+            .await
+            .unwrap()
+            .unwrap();
+        let (status, text) = request_text(
+            &app,
+            None,
+            Method::GET,
+            &format!("/api/v1/sub/{}?target=uri", user.short_code),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        assert!(text.contains("trojan://"), "订阅应立刻包含新节点：{text}");
+    }
+
+    #[tokio::test]
+    async fn unbinding_a_package_applies_desired_immediately() {
+        let (app, state, admin) = setup().await;
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-unbind").await;
+        let (status, bound) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{bound}");
+        let instance_id = bound["item"]["id"].as_str().unwrap().to_string();
+        let bound_version = bound["config_version"].as_i64().unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::DELETE,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let unbound_version = body["config_version"].as_i64().unwrap();
+        assert!(
+            unbound_version > bound_version,
+            "解绑必须立即 bump 版本：{body}"
+        );
+        assert_eq!(body["apply_pending"], true, "{body}");
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.config_version, unbound_version);
+        assert!(snapshot.granted_user_ids().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn updating_a_package_instance_applies_desired_immediately() {
+        let (app, state, admin) = setup().await;
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-update-package").await;
+        let (status, bound) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{bound}");
+        let instance_id = bound["item"]["id"].as_str().unwrap().to_string();
+        let version = bound["config_version"].as_i64().unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["config_version"].as_i64().unwrap() > version, "{body}");
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            snapshot.granted_user_ids().unwrap().is_empty(),
+            "停用实例应立即移除用户"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            Some(json!({ "status": "active" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice]);
+    }
+
+    #[tokio::test]
+    async fn batch_renewing_expired_instances_applies_desired_immediately() {
+        let (app, state, admin) = setup().await;
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-renew").await;
+        bind_instance(&state, &alice, &package_id, Some(repo::now() - 3600)).await;
+        assert!(
+            repo::desired::get(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .is_none(),
+            "过期实例尚未下发"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/user-packages/batch-renew",
+            Some(json!({ "days": 30 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["updated"], 1);
+        assert_eq!(body["apply_pending"], true, "{body}");
+        let version = body["config_version"].as_i64().unwrap();
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .expect("续费必须立即下发");
+        assert_eq!(snapshot.config_version, version);
+        assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice]);
+    }
+
+    /// 会员资格写路径走同一个 write_apply：失败返回 502 并保留脏标记，
+    /// 自动重试到 Agent 回报 ok（不能只等 30s 断流去抖）。
+    #[tokio::test]
+    async fn failed_membership_apply_is_retried_until_agent_confirms() {
+        use pierwave_proto::MasterMessage;
+
+        async fn reply_apply(
+            state: &AppState,
+            server_id: &str,
+            version: i64,
+            ok: bool,
+            error: Option<&str>,
+        ) {
+            let report = pierwave_domain::apply::ApplyReport::from_result(version, ok, error);
+            repo::servers::save_apply_report(&state.db.pool, server_id, &report)
+                .await
+                .unwrap();
+            let _ = state.apply_events.send(crate::state::ApplyEvent {
+                server_id: server_id.to_string(),
+                version,
+                status: report.status.as_str().to_string(),
+                error: report.error.clone(),
+            });
+        }
+
+        let (_app, state, admin) = setup().await;
+        let state = state
+            .with_write_apply_window(std::time::Duration::from_millis(20))
+            .with_apply_ack_timeout(std::time::Duration::from_millis(500));
+        let app = crate::app::router(state.clone());
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-retry").await;
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        const RAW: &str = "invalid request user id (retry test)";
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            for attempt in 0..2 {
+                let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap()
+                else {
+                    panic!("expected desired state");
+                };
+                if attempt == 0 {
+                    reply_apply(
+                        &responder_state,
+                        &responder_server,
+                        desired.version,
+                        false,
+                        Some(RAW),
+                    )
+                    .await;
+                } else {
+                    reply_apply(
+                        &responder_state,
+                        &responder_server,
+                        desired.version,
+                        true,
+                        None,
+                    )
+                    .await;
+                }
+            }
+        });
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(body["code"], "apply.failed", "{body}");
+
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap();
+            if server.apply_status.as_deref() == Some("ok") {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "资格变更失败后的自动重试没有成功：status={:?} error={:?}",
+                server.apply_status,
+                server.apply_error
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        responder.await.unwrap();
+        let snapshot = repo::desired::get(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice]);
     }
 }

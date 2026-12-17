@@ -205,7 +205,13 @@ export function ApplyStatusSection({ server }: { server: Server }) {
   return (
     <section
       data-slot="apply-status-section"
-      className="rounded-md border border-border bg-muted/20 p-2.5 text-xs"
+      data-status={summary.status}
+      className={cn(
+        "rounded-md border p-2.5 text-xs",
+        summary.status === "failed"
+          ? "border-destructive/40 bg-destructive/5"
+          : "border-border bg-muted/20",
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{t("servers.apply.title")}</span>

@@ -1441,7 +1441,7 @@ See `docs/CHAIN-TEMPLATES.md` for the full contract and the creation flow.
 | `node.port_reserved` | 端口 {port} 是保留端口（API {api_port} / SSH {sshd_port}），不能用于节点监听 | Port {port} is reserved (API {api_port} / SSH {sshd_port}) and cannot be used for a node listener | port, api_port, sshd_port |
 | `node.port_conflict_forward` | 服务器「{server_name}」的监听端口 {port} 已被转发规则「{forward_name}」占用 | Listen port {port} on server "{server_name}" is already used by forward rule "{forward_name}" | port, server_id, server_name, forward_id, forward_name |
 | `node.port_conflict_chain` | 服务器「{server_name}」的监听端口 {port} 已被链「{chain_name}」第 {seq} 组占用 | Listen port {port} on server "{server_name}" is already used by group {seq} of chain "{chain_name}" | port, server_id, server_name, chain_id, chain_name, seq |
-| `node.apply_failed` | 服务器配置应用失败：{error} | Server config apply failed: {error} | server_id, server_name, status, error |
+| `node.apply_failed` | 节点「{node_name}」所在的服务器「{server_name}」配置应用失败：{error} | Server "{server_name}" failed to apply the config for node "{node_name}": {error} | node_id, node_name, server_id, server_name, status, error |
 | `apply.failed` | 配置已保存，但应用失败：{apply_error} | Configuration saved but applying it failed: {apply_error} | server_id, server_name, version, status, apply_error |
 | `write_tx.closed` | 写事务队列已关闭，请稍后重试 | The write transaction queue is closed; please try again | — |
 | `apply.render_failed` | 准备下发的配置失败：{error} | Failed to prepare the configuration to apply: {error} | error |
@@ -1493,8 +1493,11 @@ Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`para
 `server.nic_address_unavailable` / `apply.render_failed` 等真实错误。失败批次会保留
 脏标记并自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`，前端显示未确认提示而不是「保存成功」。节点列表
-在所属服务器最近一次 `apply_status` 为 `failed` / `partial` 时给出
-`node.apply_failed` 问题标记（`params.error` 为原始错误）。订阅渲染会跳过
+在所属服务器最近一次 `apply_status` 为 `failed` / `partial` 时给出独立的
+`node.apply_failed` 问题标记（`params.node_name` / `server_name` / `error`，
+前端用 destructive 徽标与「配置有误，已跳过」区分）。尚无 Agent ACK 时的
+`apply_pending` 前端会持续轮询服务器列表到该版本成功 / 失败 / 30 秒前端超时；
+失败显示红框与原始错误，提示里的自动重试明确为最多 3 次。订阅渲染会跳过
 `apply_status` 为 `failed` / `partial` 的服务器上的节点；`apply_status` 为 `NULL`
 （从未上报，兼容旧 Agent）或 `ok` 时保留——订阅不会再把「已保存但服务器没监听」
 的节点当成正常可连节点。
@@ -1513,8 +1516,12 @@ as the real error (`server.nic_address_unavailable`, `apply.render_failed`, ...)
 Failed batches keep the dirty flag and retry automatically (at most 3 times).
 Without an Agent ACK (offline / timeout) the API returns 200 with
 `applied=false, apply_pending=true`; the UI shows an unconfirmed notice instead of
-"Saved". Node rows get a `node.apply_failed` problem (with `params.error` as the
-raw error) while their server's latest `apply_status` is `failed` / `partial`.
+"Saved". Node rows get a distinct `node.apply_failed` problem (with `params.node_name` /
+`server_name` / raw `error`) rendered as a destructive badge, not the generic
+"configuration issue, skipped" wording. While the write response is
+`apply_pending`, the UI polls the server list until that version succeeds / fails
+or a 30-second UI timeout, shows the red error box on failure, and states the
+automatic retry limit of 3 explicitly.
 Subscription rendering skips nodes on servers whose `apply_status` is `failed` /
 `partial`; `NULL` (never reported, for old Agents) and `ok` are kept, so a saved
 but not-listening node is never shown as a normal connectable node.

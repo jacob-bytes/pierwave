@@ -421,6 +421,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: E2E Xray checker self-test
+        run: ./scripts/test-e2e-xray-check.sh
+
       - name: Install pinned Rust toolchain
         run: |
           channel="1.98.1"
@@ -435,6 +438,43 @@ jobs:
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
+
+      # 尽力装上 Xray：成功时 e2e 用真实 `xray run -test -config` 校验
+      # config.new.json；下载/解压失败只发 warning，e2e 会显式退到严格结构
+      # 校验（真实 Xray 由 verify-xray 覆盖），不会让默认 CI 因外网失败。
+      - name: Best-effort Xray for e2e
+        run: |
+          set -euo pipefail
+          if command -v xray >/dev/null 2>&1; then
+            echo "e2e will use preinstalled Xray: $(command -v xray)"
+            exit 0
+          fi
+
+          work="${RUNNER_TEMP}/xray-e2e"
+          mkdir -p "${work}"
+          url="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip"
+          if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+            "${url}" -o "${work}/xray.zip"; then
+            echo "::warning::Xray download failed; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
+            exit 0
+          fi
+          if command -v unzip >/dev/null 2>&1; then
+            extract=(unzip -q "${work}/xray.zip" -d "${work}/dist")
+          else
+            extract=(python3 -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+              "${work}/xray.zip" "${work}/dist")
+          fi
+          if ! "${extract[@]}"; then
+            echo "::warning::Xray archive could not be extracted; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
+            exit 0
+          fi
+          chmod +x "${work}/dist/xray"
+          if ! "${work}/dist/xray" version >/dev/null 2>&1; then
+            echo "::warning::Downloaded Xray is not runnable; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
+            exit 0
+          fi
+          echo "PIERWAVE_E2E_XRAY_BIN=${work}/dist/xray" >> "${GITHUB_ENV}"
+          echo "e2e will use real Xray: $("${work}/dist/xray" version | head -1)"
 
       - name: End-to-end smoke
         run: |

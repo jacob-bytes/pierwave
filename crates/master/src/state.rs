@@ -49,7 +49,7 @@ pub const DEFAULT_WRITE_APPLY_WINDOW: Duration = Duration::from_millis(2500);
 
 /// 等待 Agent 回 `ApplyResult` 的默认上限。超时只代表「尚未确认」，
 /// 写接口返回 `applied=false, apply_pending=true`，不会伪装成功。
-pub const DEFAULT_APPLY_ACK_TIMEOUT: Duration = Duration::from_secs(8);
+pub const DEFAULT_APPLY_ACK_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 测试进程默认关闭去抖和等待（专门测试用 `with_write_apply_window` /
 /// `with_apply_ack_timeout` 显式打开），避免无关用例都等 2.5 秒 + ACK 超时。
@@ -1537,6 +1537,18 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Agent 首次拉取/安装约 9–11s、端口失败约 14s；8s 会把正常成功误报成
+    /// `apply_pending`。默认等待必须覆盖最坏耗时，并仍可通过
+    /// `PIERWAVE_APPLY_ACK_TIMEOUT_MS` 覆盖。
+    #[test]
+    fn default_apply_ack_timeout_covers_the_slowest_agent_apply() {
+        assert_eq!(DEFAULT_APPLY_ACK_TIMEOUT, Duration::from_secs(30));
+        assert!(
+            DEFAULT_APPLY_ACK_TIMEOUT >= Duration::from_secs(14),
+            "8s 会把 9–11s 的成功与 14s 的失败等待误报为超时"
+        );
+    }
 
     #[tokio::test]
     async fn hub_broadcasts_only_to_the_registered_server() {

@@ -20,6 +20,9 @@ PORT=${PORT:-8792}
 WORK=${WORK:-/tmp/pierwave-e2e-realtime}
 BASE="http://127.0.0.1:$PORT"
 
+# 启动时明确本次用什么校验生成的 Xray 配置：真实 Xray（指定/PATH）或严格结构校验。
+"$ROOT/scripts/e2e-xray-check.sh" --describe
+
 # Agent 里 /proc/net/dev 是 13 字节的 &'static str；替换路径必须等长。
 FIXTURE_DIR=/tmp/pwnd
 FIXTURE_DEV=$FIXTURE_DIR/dev
@@ -141,7 +144,7 @@ connection_mode = "websocket"
 xray_mode = "external"
 xray_config_path = "$WORK/xray/config.json"
 restart_command = "true"
-xray_test_command = "true"
+xray_test_command = "$ROOT/scripts/e2e-xray-check.sh"
 stats_query_command = "$WORK/fake-stats.sh"
 stats_interval_secs = 1
 state_dir = "$WORK/state"

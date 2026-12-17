@@ -3579,10 +3579,23 @@ const en = {
       comboUnsupported: "Unsupported combination, skipped",
       tlsCertMissing: "TLS certificate missing, skipped",
       problemSkipped: "Node configuration issue, skipped",
+      applyFailed: "Config apply failed",
+      applyFailedWithServer: "“{server}” apply failed",
       realityPrivateKeyMissing: "Missing REALITY private key",
       realityPrivateKeyInvalid: "Invalid REALITY private key",
       realityPrivateKeyHint:
         "Edit the node and enter a valid REALITY private key; otherwise the node is skipped.",
+    },
+    watch: {
+      pendingTitle: "Waiting for the Agent to confirm v{version}",
+      pendingDesc:
+        "Polling for the apply result; if the Agent reports a failure, it retries automatically up to 3 times.",
+      timeoutTitle: "Timed out waiting for the apply result (v{version})",
+      timeoutDesc:
+        "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
+      successToast: "Agent confirmed apply v{version}",
+      failedToast: "Applying v{version} failed: {error}",
+      noError: "The Agent returned no error details",
     },
     warningsTitle: "Config delivered with {n} warnings",
     closeWarning: "Dismiss warnings",
@@ -3744,7 +3757,8 @@ const en = {
       submitCreate: "Create node",
       submitSave: "Save changes",
       updated: "Node updated",
-      applyPending: "“{name}” was saved; waiting for the Agent to confirm the apply. Failures are retried automatically.",
+      applyPending:
+        "“{name}” was saved; waiting for the Agent to confirm the apply. If the Agent reports a failure, it retries automatically up to 3 times.",
       applyFailedPending: "“{name}” was saved, but the apply is not confirmed: {error}",
       created: "Node “{name}” created",
       error: "Could not save the node. Please try again.",
@@ -5519,7 +5533,8 @@ const en = {
       "Listen port {port} on server “{server_name}” is already used by group {seq} of chain “{chain_name}”",
     "node.port_reserved":
       "Port {port} is reserved (API {api_port} / SSH {sshd_port}) and cannot be used for a node listener",
-    "node.apply_failed": "Server config apply failed: {error}",
+    "node.apply_failed":
+      "Server “{server_name}” failed to apply the config for node “{node_name}”: {error}",
     "apply.failed": "Configuration saved but applying it failed: {apply_error}",
     "write_tx.closed": "The write transaction queue is closed; please try again",
     "apply.render_failed": "Failed to prepare the configuration to apply: {error}",

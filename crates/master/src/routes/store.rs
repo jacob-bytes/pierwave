@@ -6,6 +6,7 @@
 //! 契约与错误码见 `docs/STORE.md`。
 
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -186,6 +187,7 @@ pub async fn cancel_order(
 /// 不会新开卡。未 paid 返回 409。
 pub async fn fulfill(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
@@ -195,7 +197,7 @@ pub async fn fulfill(
             order,
             package_instance_id,
         } => {
-            // 新开卡可能让用户从「不可用」变「可用」，与人工绑卡一样标记下发。
+            // 新开卡可能让用户从「不可用」变「可用」，与人工绑卡一样标记并立即下发。
             if let Err(error) =
                 crate::enforcement::mark_user_servers_dirty(&state, &order.user_id).await
             {
@@ -216,11 +218,16 @@ pub async fn fulfill(
                 }),
             )
             .await;
-            Ok(Json(json!({
-                "order": order,
-                "package_instance": instance,
-                "already_fulfilled": false,
-            })))
+            let confirmation =
+                super::desired::write_apply_all_servers(&state, &headers).await?;
+            Ok(Json(super::desired::with_write_fields(
+                json!({
+                    "order": order,
+                    "package_instance": instance,
+                    "already_fulfilled": false,
+                }),
+                &confirmation,
+            )))
         }
         store_repo::FulfillOutcome::AlreadyFulfilled {
             order,
@@ -495,6 +502,7 @@ pub struct RedeemRequest {
 
 pub async fn me_redeem(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Json(req): Json<RedeemRequest>,
 ) -> AppResult<Json<Value>> {
@@ -506,13 +514,17 @@ pub async fn me_redeem(
             {
                 tracing::error!(error = %error, "兑换码开通后标记期望态失败");
             }
-            Ok(Json(json!({
-                "package_instance_id": redeemed.package_instance_id,
-                "package_name": redeemed.package_name,
-                "expires_at": redeemed.expires_at,
-                "period_days": redeemed.period_days,
-                "stacked": redeemed.stacked,
-            })))
+            let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+            Ok(Json(super::desired::with_write_fields(
+                json!({
+                    "package_instance_id": redeemed.package_instance_id,
+                    "package_name": redeemed.package_name,
+                    "expires_at": redeemed.expires_at,
+                    "period_days": redeemed.period_days,
+                    "stacked": redeemed.stacked,
+                }),
+                &confirmation,
+            )))
         }
         store_repo::RedeemOutcome::Invalid(reason) => {
             // 只在服务端日志区分不存在 / 已用 / 过期 / 套餐已删；响应统一，
@@ -1755,5 +1767,85 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    #[tokio::test]
+    async fn fulfilling_an_order_applies_desired_immediately() {
+        let ctx = setup().await;
+        let (server, _) =
+            repo::servers::create(&ctx.state.db.pool, "hk-store", "203.0.113.11", "external")
+                .await
+                .unwrap();
+        repo::nodes::create(
+            &ctx.state.db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("trojan-store".into()),
+                name: "trojan-store".into(),
+                protocol: "trojan".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 443,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package =
+            make_package(&ctx.state, "履约月卡", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["apply_pending"], true,
+            "无 Agent ACK 应明确 pending：{body}"
+        );
+        let version = body["config_version"]
+            .as_i64()
+            .expect("履约必须返回 config_version");
+        let snapshot = repo::desired::get(&ctx.state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .expect("履约后必须立即下发期望态");
+        assert_eq!(snapshot.config_version, version);
+        assert_eq!(
+            snapshot.granted_user_ids().unwrap(),
+            vec![ctx.alice_id.clone()]
+        );
     }
 }

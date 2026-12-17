@@ -152,20 +152,6 @@ async fn ensure_port_available(
     Ok(())
 }
 
-/// 标脏 + 立即下发一次。
-///
-/// 立即下发失败不回滚已保存的规则：脏标记还在，后台对账稍后会重试。
-pub(crate) async fn mark_dirty_and_apply(state: &AppState, server: &Server, base_url: &str) {
-    state.enforcement.mark_server_dirty(&server.id);
-    if let Err(error) = super::desired::apply(state, server, base_url).await {
-        tracing::warn!(
-            server = %server.name,
-            error = %error,
-            "转发规则已保存，但立即下发失败（已标脏，稍后重试）"
-        );
-    }
-}
-
 /// forward 写路径统一入口：标脏、进入同一个合并队列并等待结果。
 ///
 /// 和节点 / 出站 / 路由同一条 `desired::write_apply` 路径：同一台服务器在

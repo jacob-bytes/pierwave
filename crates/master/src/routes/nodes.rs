@@ -657,12 +657,17 @@ async fn node_problems_by_id<'a>(
                 found.push(NodeProblemView {
                     code: "node.apply_failed".to_string(),
                     params: Some(json!({
+                        "node_id": node.id,
+                        "node_name": node.name,
                         "server_id": server.id,
                         "server_name": server.name,
                         "status": server.apply_status,
                         "error": error,
                     })),
-                    message: format!("服务器「{}」最近一次配置应用失败：{error}", server.name),
+                    message: format!(
+                        "节点「{}」（服务器「{}」）最近一次配置应用失败：{error}",
+                        node.name, server.name
+                    ),
                 });
             }
         }

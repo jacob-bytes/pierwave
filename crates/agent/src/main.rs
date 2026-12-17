@@ -1972,6 +1972,9 @@ async fn run_once(
                         }
                         let applied = context.local.applied_version();
                         let outcome = {
+                            // 早期失败结果直接写当前连接；`apply_state_with_reporter`
+                            // 会 await 发送完成之后才执行回滚。
+                            let mut early = EarlyApplyReporter::Socket(&mut ws);
                             // 与周期看门狗串行化，避免配置 apply 和看门狗 restart 同时操作 xray。
                             let _xray_guard = context.xray.lock.lock().await;
                             if desired_needs_apply(
@@ -1979,7 +1982,15 @@ async fn run_once(
                                 &context.local,
                                 Path::new(&cfg.xray_config_path),
                             ) {
-                                apply_state(&state, cfg, forwards, &context.local, false).await
+                                apply_state_with_reporter(
+                                    &state,
+                                    cfg,
+                                    forwards,
+                                    &context.local,
+                                    false,
+                                    &mut early,
+                                )
+                                .await
                             } else {
                             // 配置指纹一致只说明「不需要换配置」，不说明「进程还活着」。
                             // 跳过 restart 前先做一次轻量健康检查；不健康就按现有
@@ -2015,7 +2026,15 @@ async fn run_once(
                                         error = %error,
                                         "xray 配置未变但健康检查失败，重新应用并重启（不视为配置变更）/ xray config unchanged but unhealthy; reapplying and restarting (not a config change)"
                                     );
-                                    apply_state(&state, cfg, forwards, &context.local, true).await
+                                    apply_state_with_reporter(
+                                        &state,
+                                        cfg,
+                                        forwards,
+                                        &context.local,
+                                        true,
+                                        &mut early,
+                                    )
+                                    .await
                                 }
                             }
                             }
@@ -2212,12 +2231,90 @@ async fn run_once(
 /// `apply_files` 失败时整轮直接失败，**不碰任何正在跑的监听/子进程**：
 /// 旧 realm 继续用旧证书服务，链路不中断。
 /// 转发监听本身仍与 xray 成败无关，单条绑定失败只体现在 `ForwardStatus` 里。
+#[cfg(test)]
 async fn apply_state(
     state: &DesiredState,
     cfg: &Config,
     forwards: &mut ForwardEngines,
     local: &LocalState,
     force_restart: bool,
+) -> ApplyOutcome {
+    let mut discard = EarlyApplyReporter::Discard;
+    apply_state_with_reporter(state, cfg, forwards, local, force_restart, &mut discard).await
+}
+
+/// 回滚前早期失败结果的去向。
+///
+/// 生产路径用 `Socket`：直接写当前 WebSocket 并 `await` 发送完成后才继续
+/// 回滚，因此「早期失败」不会排在耗时回滚之后；单测用 `Callback` 记录调用顺序。
+enum EarlyApplyReporter<'a> {
+    #[cfg(test)]
+    Discard,
+    #[cfg(test)]
+    Callback(&'a mut dyn FnMut(ApplyResult)),
+    Socket(&'a mut AgentSocket),
+}
+
+impl EarlyApplyReporter<'_> {
+    async fn report(&mut self, result: ApplyResult) {
+        match self {
+            #[cfg(test)]
+            Self::Discard => {}
+            #[cfg(test)]
+            Self::Callback(callback) => callback(result),
+            Self::Socket(ws) => {
+                let message = AgentMessage::ApplyResult(result);
+                match serde_json::to_string(&message) {
+                    Ok(text) => {
+                        if let Err(error) = ws.send(Message::Text(text)).await {
+                            tracing::warn!(
+                                %error,
+                                "回滚前提前上报 ApplyResult 失败（继续回滚）/ failed to report the early ApplyResult before rollback; continuing with rollback"
+                            );
+                        }
+                    }
+                    Err(error) => tracing::warn!(
+                        %error,
+                        "回滚前提前上报 ApplyResult 序列化失败（继续回滚）/ failed to serialize the early ApplyResult before rollback; continuing with rollback"
+                    ),
+                }
+            }
+        }
+    }
+}
+
+/// 在开始回滚（或直接返回）之前把失败结果发给主控。
+///
+/// `ApplyResult` 只有字符串字段：阶段与原始失败原因都写进 `error`，并用
+/// `[agent.apply.early]` 标记这是「还未回滚」的早期失败。主控收到后即可
+/// 结束等待、把状态标为失败并按需重试；回滚完成后 Agent 仍会照常发送
+/// 带「原始失败 / 文件回滚 / 回滚后重启 / 回滚后健康检查」的最终结果。
+async fn report_early_apply_failure(
+    reporter: &mut EarlyApplyReporter<'_>,
+    version: i64,
+    stage: XrayApplyStage,
+    reason: &str,
+) {
+    let error = format!(
+        "[agent.apply.early] xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)；阶段 / stage: {}；原因 / reason: {reason}",
+        stage.label()
+    );
+    reporter
+        .report(ApplyResult {
+            version,
+            ok: false,
+            error: Some(truncate_apply_error(&error)),
+        })
+        .await;
+}
+
+async fn apply_state_with_reporter(
+    state: &DesiredState,
+    cfg: &Config,
+    forwards: &mut ForwardEngines,
+    local: &LocalState,
+    force_restart: bool,
+    early: &mut EarlyApplyReporter<'_>,
 ) -> ApplyOutcome {
     if let Err(e) = apply_files(state, cfg) {
         match e.downcast_ref::<ApplyFilesError>() {
@@ -2303,14 +2400,34 @@ async fn apply_state(
             _ => DEFAULT_BACKUP_SUFFIX,
         };
         let policy = XrayApplyPolicy::from_config(cfg, backup_suffix);
-        match apply_xray_atomic_with_policy(xray_config, &content, &policy) {
-            Ok(outcome) => {
+        match apply_xray_attempt(xray_config, &content, &policy) {
+            XrayApplyAttempt::Applied(outcome) => {
                 restarted = outcome.restarted;
                 Ok(())
             }
-            // ApplyResult.error 复用现有字符串字段；把整条 xray 失败详情限制在
-            // 固定预算内，避免多个命令输出 + 回滚说明叠加后超长回传。
-            Err(error) => Err(anyhow::anyhow!(truncate_apply_error(&error.to_string()))),
+            XrayApplyAttempt::Failed { stage, error } => {
+                let message = error.to_string();
+                // 直接失败没有回滚，但同样先发早期结果：校验/写盘失败也带阶段
+                // 与命令输出详情，最终结果紧随其后。
+                report_early_apply_failure(early, state.version, stage, &message).await;
+                // ApplyResult.error 复用现有字符串字段；把整条 xray 失败详情限制在
+                // 固定预算内，避免多个命令输出 + 回滚说明叠加后超长回传。
+                Err(anyhow::anyhow!(truncate_apply_error(&message)))
+            }
+            XrayApplyAttempt::Rollback(pending) => {
+                // 关键顺序：先 await 完早期失败上报，再执行可能耗时十几秒的回滚
+                // （重启 + 回滚后健康检查）。日志采集也在 rollback() 里，避免它
+                // 的 10s 超时拖慢早期上报。
+                report_early_apply_failure(
+                    early,
+                    state.version,
+                    pending.stage,
+                    pending.early_reason(),
+                )
+                .await;
+                let message = pending.rollback().to_string();
+                Err(anyhow::anyhow!(truncate_apply_error(&message)))
+            }
         }
     };
     if let Err(e) = result {
@@ -2865,68 +2982,200 @@ fn apply_xray_atomic(
     apply_xray_atomic_with_policy(path, content, &policy).map(|_| ())
 }
 
-/// 原子应用 xray 配置：
+/// xray 应用失败所处阶段。
+///
+/// 回滚前提前上报的 `ApplyResult.error` 用稳定的双语标签写明阶段，
+/// 不改协议字段（复用现有字符串）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum XrayApplyStage {
+    Validate,
+    Write,
+    Backup,
+    Replace,
+    Restart,
+    HealthCheck,
+    HealthCheckWithoutRestart,
+}
+
+impl XrayApplyStage {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Validate => "校验 / validate",
+            Self::Write => "写临时配置 / write",
+            Self::Backup => "备份 / backup",
+            Self::Replace => "替换 / replace",
+            Self::Restart => "重启 xray / restart",
+            Self::HealthCheck => "健康检查 / health-check",
+            Self::HealthCheckWithoutRestart => "未重启进程健康检查 / health-check without restart",
+        }
+    }
+}
+
+/// 新配置已写入但启动 / 健康检查失败时，回滚前的待办现场。
+///
+/// 先把这个失败交回 `apply_state` 上报主控、**再**调用 [`Self::rollback`]，
+/// 才能让主控在耗时回滚（重启 + 健康检查）开始前就收到 `ok=false`。策略字段
+/// 拷贝成拥有所有权的快照：上报要 `await`，不能跨 await 持有 `Config` 借用。
+struct PendingXrayRollback {
+    path: PathBuf,
+    backup_path: PathBuf,
+    has_backup: bool,
+    restart_command: String,
+    health_command: String,
+    log_command: String,
+    restart_timeout: Duration,
+    health: HealthPolicy,
+    stage: XrayApplyStage,
+    /// 失败原因（尚未附带最近 xray 日志）：早期失败只用它，避免日志采集的
+    /// 10s 超时把「尽早上报」也拖慢。
+    reason: String,
+}
+
+impl PendingXrayRollback {
+    fn new(
+        path: &Path,
+        backup_path: PathBuf,
+        has_backup: bool,
+        policy: &XrayApplyPolicy<'_>,
+        stage: XrayApplyStage,
+        reason: String,
+    ) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            backup_path,
+            has_backup,
+            restart_command: policy.restart_command.to_string(),
+            health_command: policy.health_command.to_string(),
+            log_command: policy.log_command.to_string(),
+            restart_timeout: policy.restart_timeout,
+            health: policy.health,
+            stage,
+            reason,
+        }
+    }
+
+    fn early_reason(&self) -> &str {
+        &self.reason
+    }
+
+    /// 真正执行回滚：附带最近日志的原因 → 恢复上一版 → 再重启 → 再健康检查。
+    fn rollback(self) -> anyhow::Error {
+        let reason = with_recent_xray_log(self.reason, &self.log_command);
+        let policy = XrayApplyPolicy {
+            test_command: "",
+            backup_suffix: "",
+            restart_command: &self.restart_command,
+            health_command: &self.health_command,
+            log_command: &self.log_command,
+            restart_timeout: self.restart_timeout,
+            health: self.health,
+        };
+        rollback_xray(
+            &self.path,
+            &self.backup_path,
+            self.has_backup,
+            &policy,
+            reason,
+        )
+    }
+}
+
+/// 原子应用 xray 配置到「成功或需要回滚」为止。
+///
 /// 1. 写同目录的 `config.new.json`（保持最后扩展名 `.json`）临时文件；
-///    2. 校验，失败只删临时文件、不碰线上文件；
+/// 2. 校验，失败只删临时文件、不碰线上文件；
 /// 3. 备份线上文件到 `<path><backup_suffix>`；4. rename 替换；
-/// 5. 重启并做健康检查，失败用备份还原、再用旧配置重启一次；
-/// 6. 全部成功才返回 Ok。
-fn apply_xray_atomic_with_policy(
+/// 5. 重启并做健康检查；失败会返回 [`XrayApplyAttempt::Rollback`]，由调用方
+///    先上报主控再调用 [`PendingXrayRollback::rollback`]（**本函数不改线上文件**）。
+fn apply_xray_attempt(
     path: &Path,
     content: &[u8],
     policy: &XrayApplyPolicy<'_>,
-) -> Result<XrayApplyOutcome> {
+) -> XrayApplyAttempt {
     let new_path = xray_staging_path(path);
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("创建配置目录失败: {}", parent.display()))?;
+        if let Err(error) = std::fs::create_dir_all(parent)
+            .with_context(|| format!("创建配置目录失败: {}", parent.display()))
+        {
+            return XrayApplyAttempt::Failed {
+                stage: XrayApplyStage::Write,
+                error,
+            };
+        }
     }
 
     // a. 新配置写在同目录的 `<name>.new.<ext>`，保证后续 rename 原子。
     //    必须保留 `.json` 作为最后扩展名：Xray 按最后扩展名判断配置格式，
     //    `config.json.new` 会被当成未知格式并报 `Failed to get format`。
-    fs_security::write_private_file(&new_path, content)
-        .with_context(|| format!("写入临时配置失败: {}", new_path.display()))?;
+    if let Err(error) = fs_security::write_private_file(&new_path, content)
+        .with_context(|| format!("写入临时配置失败: {}", new_path.display()))
+    {
+        return XrayApplyAttempt::Failed {
+            stage: XrayApplyStage::Write,
+            error,
+        };
+    }
 
     // b. 校验失败：删掉临时文件原样返回，线上文件一行都不动
     if let Err(e) = validate_xray(policy.test_command, &new_path, policy.restart_timeout) {
         let _ = std::fs::remove_file(&new_path);
-        return Err(e);
+        return XrayApplyAttempt::Failed {
+            stage: XrayApplyStage::Validate,
+            error: e,
+        };
     }
 
     // c. 线上文件存在才备份，内容保持旧版本
     let backup_path = with_suffix(path, policy.backup_suffix);
     let has_backup = path.exists();
     if has_backup {
-        std::fs::copy(path, &backup_path)
-            .with_context(|| format!("备份现有配置失败: {}", backup_path.display()))?;
+        if let Err(error) = std::fs::copy(path, &backup_path)
+            .with_context(|| format!("备份现有配置失败: {}", backup_path.display()))
+        {
+            return XrayApplyAttempt::Failed {
+                stage: XrayApplyStage::Backup,
+                error,
+            };
+        }
         // 旧配置可能是升级前留下的 0644；备份同样含凭据，必须一并收紧。
-        fs_security::ensure_private_file(&backup_path)
-            .with_context(|| format!("收紧配置备份权限失败: {}", backup_path.display()))?;
+        if let Err(error) = fs_security::ensure_private_file(&backup_path)
+            .with_context(|| format!("收紧配置备份权限失败: {}", backup_path.display()))
+        {
+            return XrayApplyAttempt::Failed {
+                stage: XrayApplyStage::Backup,
+                error,
+            };
+        }
     }
 
     // d. 原子替换
     if let Err(e) = std::fs::rename(&new_path, path) {
         let _ = std::fs::remove_file(&new_path);
-        return Err(anyhow::anyhow!("替换配置失败（{}）: {e}", path.display()));
+        return XrayApplyAttempt::Failed {
+            stage: XrayApplyStage::Replace,
+            error: anyhow::anyhow!("替换配置失败（{}）: {e}", path.display()),
+        };
     }
-    fs_security::ensure_private_file(path)
-        .with_context(|| format!("收紧配置文件权限失败: {}", path.display()))?;
+    if let Err(error) = fs_security::ensure_private_file(path)
+        .with_context(|| format!("收紧配置文件权限失败: {}", path.display()))
+    {
+        return XrayApplyAttempt::Failed {
+            stage: XrayApplyStage::Replace,
+            error,
+        };
+    }
 
     // e. 重启失败：恢复旧配置并再次尝试，确保节点回到可用状态（审计 A5）。
     let restarted = match restart_xray(policy.restart_command, policy.restart_timeout) {
         Ok(restarted) => restarted,
         Err(restart_err) => {
-            let reason = with_recent_xray_log(
-                format!("重启 xray 失败 / restarting xray failed: {restart_err:#}"),
-                policy.log_command,
-            );
-            return Err(rollback_xray(
+            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
                 path,
-                &backup_path,
+                backup_path,
                 has_backup,
                 policy,
-                reason,
+                XrayApplyStage::Restart,
+                format!("重启 xray 失败 / restarting xray failed: {restart_err:#}"),
             ));
         }
     };
@@ -2936,18 +3185,15 @@ fn apply_xray_atomic_with_policy(
         if let Err(health_err) =
             check_xray_health(&health_command(policy.health_command), policy.health)
         {
-            let reason = with_recent_xray_log(
+            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
+                path,
+                backup_path,
+                has_backup,
+                policy,
+                XrayApplyStage::HealthCheck,
                 format!(
                     "xray 重启后健康检查失败 / xray health check failed after restart: {health_err:#}"
                 ),
-                policy.log_command,
-            );
-            return Err(rollback_xray(
-                path,
-                &backup_path,
-                has_backup,
-                policy,
-                reason,
             ));
         }
     } else {
@@ -2957,18 +3203,15 @@ fn apply_xray_atomic_with_policy(
         if let Err(alive_err) =
             require_process_running(&health_command(policy.health_command), policy.health)
         {
-            let reason = with_recent_xray_log(
+            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
+                path,
+                backup_path,
+                has_backup,
+                policy,
+                XrayApplyStage::HealthCheckWithoutRestart,
                 format!(
                     "restart_command 为空，未重启 xray / restart_command is empty; xray was not restarted: {alive_err:#}"
                 ),
-                policy.log_command,
-            );
-            return Err(rollback_xray(
-                path,
-                &backup_path,
-                has_backup,
-                policy,
-                reason,
             ));
         }
         tracing::warn!(
@@ -2977,7 +3220,33 @@ fn apply_xray_atomic_with_policy(
     }
 
     // g. 配置落盘（并在需要时完成了重启）
-    Ok(XrayApplyOutcome { restarted })
+    XrayApplyAttempt::Applied(XrayApplyOutcome { restarted })
+}
+
+/// 一次 xray 应用的阶段结果：成功、直接失败（无需回滚）或待回滚。
+enum XrayApplyAttempt {
+    Applied(XrayApplyOutcome),
+    /// 线上文件未提交或已保持旧版，无需回滚。
+    Failed {
+        stage: XrayApplyStage,
+        error: anyhow::Error,
+    },
+    /// 新配置已落盘但重启 / 健康检查失败；调用方先上报再 `rollback()`。
+    Rollback(PendingXrayRollback),
+}
+
+/// 同步兼容入口（既有测试与单测）：失败立即回滚，不提前上报。
+#[cfg(test)]
+fn apply_xray_atomic_with_policy(
+    path: &Path,
+    content: &[u8],
+    policy: &XrayApplyPolicy<'_>,
+) -> Result<XrayApplyOutcome> {
+    match apply_xray_attempt(path, content, policy) {
+        XrayApplyAttempt::Applied(outcome) => Ok(outcome),
+        XrayApplyAttempt::Failed { error, .. } => Err(error),
+        XrayApplyAttempt::Rollback(pending) => Err(pending.rollback()),
+    }
 }
 
 /// 把线上文件恢复成上一版，并再用旧配置尝试 restart 一次。
@@ -5329,6 +5598,226 @@ mod tests {
         assert!(context.xray.is_active(), "首次成功 apply 后必须启用看门狗");
     }
 
+    /// 第八轮接线：真实主循环收到期望态后，健康检查失败必须**先**通过当前
+    /// WebSocket 发出早期失败，回滚重启脚本会等这个早期结果到达；回滚完成后
+    /// 仍照常发最终失败。全部是失败结果，不能出现 ok。
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn desired_health_failure_reports_early_result_before_rollback() {
+        use pierwave_proto::{AgentHello, ServerAck};
+
+        let dir = TempDir::new();
+        let restart_counter = dir.path().join("restarts");
+        let early_seen = dir.path().join("early-seen");
+        let rollback_wait_failed = dir.path().join("rollback-wait-failed");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\n\
+                 echo x >> \"{counter}\"\n\
+                 n=$(wc -l < \"{counter}\" | tr -d ' ')\n\
+                 if [ \"$n\" -ge 2 ]; then\n\
+                   i=0\n\
+                   while [ ! -f \"{seen}\" ] && [ $i -lt 300 ]; do\n\
+                     i=$((i+1))\n\
+                     sleep 0.01\n\
+                   done\n\
+                   if [ ! -f \"{seen}\" ]; then\n\
+                     echo late > \"{failed}\"\n\
+                     exit 1\n\
+                   fi\n\
+                 fi\n\
+                 exit 0\n",
+                counter = restart_counter.display(),
+                seen = early_seen.display(),
+                failed = rollback_wait_failed.display(),
+            ),
+        );
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            "#!/bin/sh\n\
+             printf 'rpc error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\n\
+             exit 1\n",
+        );
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let early_seen_for_server = early_seen.clone();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let hello = tokio::time::timeout(Duration::from_secs(5), ws.next())
+                .await
+                .expect("agent 必须发送 Hello")
+                .expect("连接不能提前断开")
+                .expect("Hello 帧必须合法");
+            let Message::Text(text) = hello else {
+                panic!("Hello 必须是文本帧");
+            };
+            let hello: AgentMessage = serde_json::from_str(&text).unwrap();
+            assert!(matches!(hello, AgentMessage::Hello(AgentHello { .. })));
+
+            let ack = MasterMessage::Ack(ServerAck {
+                server_id: "srv-a".into(),
+                protocol_version: PROTOCOL_VERSION,
+                config_version: 0,
+                heartbeat_secs: 15,
+            });
+            ws.send(Message::Text(serde_json::to_string(&ack).unwrap()))
+                .await
+                .unwrap();
+            let desired = MasterMessage::Desired(DesiredState {
+                version: 1,
+                xray: serde_json::json!({"inbounds": [{"port": 443}]}),
+                files: Vec::new(),
+                agent_upgrade: None,
+                forwards: Vec::new(),
+                nodes: Vec::new(),
+            });
+            ws.send(Message::Text(serde_json::to_string(&desired).unwrap()))
+                .await
+                .unwrap();
+
+            let mut results = Vec::new();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+            while results.len() < 2 {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                let Some(Ok(frame)) = tokio::time::timeout(remaining, ws.next())
+                    .await
+                    .ok()
+                    .flatten()
+                else {
+                    break;
+                };
+                let Message::Text(text) = frame else {
+                    continue;
+                };
+                let Ok(message) = serde_json::from_str::<AgentMessage>(&text) else {
+                    continue;
+                };
+                if let AgentMessage::ApplyResult(result) = message {
+                    if !result.ok
+                        && result
+                            .error
+                            .as_deref()
+                            .is_some_and(|error| error.starts_with("[agent.apply.early]"))
+                    {
+                        // 收到早期失败后立刻落 marker：回滚重启脚本会等它。
+                        std::fs::write(&early_seen_for_server, b"early").unwrap();
+                    }
+                    results.push(result);
+                }
+            }
+            let _ = ws.close(None).await;
+            results
+        });
+
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"{}\"\n\
+             stats_interval_secs = 3600\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 0\n\
+             health_check_timeout_ms = 10000\n\
+             xray_log_command = \"\"\n\
+             xray_watchdog_interval_ms = 10000\n\
+             restart_timeout_secs = 10\n\
+             state_dir = \"{}\"\n\
+             upgrade_state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            health.display(),
+            dir.path().display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let context = AgentContext {
+            boot_id: "test-boot".into(),
+            system_info: system_info::SystemInfo::default(),
+            cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
+            local: test_local(dir.path()),
+            xray: Arc::new(XrayControl::new()),
+            upgrade: Arc::new(UpgradeControl::new()),
+            started: std::time::Instant::now(),
+        };
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut sampler = TrafficSampler::new();
+        let mut engines = test_engines(dir.path());
+
+        let finished = tokio::time::timeout(
+            Duration::from_secs(20),
+            run_once(
+                &cfg,
+                &context,
+                &mut sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await;
+        assert!(finished.is_ok(), "run_once 不能卡在回滚 / 早期上报上");
+        let results = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("假主控必须结束")
+            .unwrap();
+
+        assert_eq!(
+            results.len(),
+            2,
+            "健康失败必须先早报、回滚后再发最终结果：{results:?}"
+        );
+        assert!(
+            results.iter().all(|result| !result.ok),
+            "失败路径绝不能报 ok：{results:?}"
+        );
+        assert_eq!(results[0].version, 1);
+        assert_eq!(results[1].version, 1);
+        let early_error = results[0].error.as_deref().expect("早期失败必须带 error");
+        assert!(
+            early_error.starts_with("[agent.apply.early]"),
+            "{early_error}"
+        );
+        assert!(
+            early_error.contains("阶段 / stage: 健康检查 / health-check"),
+            "{early_error}"
+        );
+        assert!(early_error.contains("connection refused"), "{early_error}");
+        assert!(
+            !early_error.contains("已恢复上一版配置"),
+            "早期结果不能等到回滚完成才发：{early_error}"
+        );
+        let final_error = results[1].error.as_deref().expect("最终失败必须带 error");
+        assert!(final_error.contains("已恢复上一版配置"), "{final_error}");
+        assert!(final_error.contains("connection refused"), "{final_error}");
+        assert!(
+            !rollback_wait_failed.exists(),
+            "回滚重启开始时早期失败必须已经发出"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&restart_counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            2,
+            "只能有一次新配置重启 + 一次回滚重启"
+        );
+        assert_eq!(read(&xray_path), "old-config");
+        assert_eq!(context.local.applied_version(), 0);
+    }
+
     /// 被撤销时：执行 xray 停止命令、停掉转发监听、删除两份缓存文件。
     #[cfg(unix)]
     #[tokio::test]
@@ -6226,6 +6715,377 @@ mod tests {
         assert_eq!(outcome.result.error, None, "成功时不能带 error");
         assert_eq!(local.applied_version(), 4);
         assert!(!marker.exists(), "成功路径不应执行日志采集");
+    }
+
+    /// 第八轮：健康检查失败后必须**先**发送早期失败 `ApplyResult`，再执行回滚。
+    ///
+    /// 早期结果带阶段与健康检查详情（不声称回滚已完成）；回滚完成后仍照常
+    /// 发送最终失败结果。回滚前不能先等最近日志采集（它单独有 10s 超时）。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn health_failure_reports_early_result_before_rollback() {
+        let dir = TempDir::new();
+        let restart_counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\necho x >> \"{}\"\nexit 0\n",
+                restart_counter.display()
+            ),
+        );
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            "#!/bin/sh\n\
+             printf 'rpc error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\n\
+             exit 1\n",
+        );
+        let log_marker = dir.path().join("log-ran");
+        let log_script = dir.path().join("xray-log.sh");
+        write_exec_script(
+            &log_script,
+            &format!(
+                "#!/bin/sh\ntouch \"{}\"\n\
+                 printf 'failed to listen tcp 0.0.0.0:443: bind: address already in use\\n'\n\
+                 exit 0\n",
+                log_marker.display()
+            ),
+        );
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"{}\"\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 0\n\
+             health_check_timeout_ms = 10000\n\
+             xray_log_command = \"{}\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            health.display(),
+            log_script.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let restart_count = |path: &Path| {
+            std::fs::read_to_string(path)
+                .unwrap_or_default()
+                .lines()
+                .count()
+        };
+
+        let mut early = Vec::new();
+        let mut inspect = |result: ApplyResult| {
+            assert_ne!(
+                read(&xray_path),
+                "old-config",
+                "早期上报时还没开始回滚（线上仍是新配置）"
+            );
+            assert!(
+                read(&xray_path).contains("inbounds"),
+                "早期上报时线上应是刚写入的新配置"
+            );
+            assert_eq!(
+                restart_count(&restart_counter),
+                1,
+                "早期上报时只应执行过新配置那一次重启"
+            );
+            assert!(
+                !log_marker.exists(),
+                "早期上报不能等最近日志采集（它有 10s 超时）"
+            );
+            early.push(result);
+        };
+        let outcome = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect),
+        )
+        .await;
+
+        assert!(!outcome.result.ok);
+        assert_eq!(early.len(), 1, "一次健康检查失败只应早报一次：{early:?}");
+        let early_result = &early[0];
+        assert_eq!(early_result.version, 3);
+        assert!(!early_result.ok);
+        let early_error = early_result.error.as_deref().expect("早期失败必须带 error");
+        assert!(
+            early_error.starts_with("[agent.apply.early]"),
+            "早期失败必须带稳定标记：{early_error}"
+        );
+        assert!(
+            early_error.contains("阶段 / stage: 健康检查 / health-check"),
+            "早期失败必须带阶段：{early_error}"
+        );
+        assert!(
+            early_error.contains("connection refused"),
+            "早期失败必须带健康检查命令的输出详情：{early_error}"
+        );
+        assert!(
+            !early_error.contains("已恢复上一版配置"),
+            "早期上报不能声称回滚已完成：{early_error}"
+        );
+
+        let final_error = outcome
+            .result
+            .error
+            .as_deref()
+            .expect("最终失败必须带 error");
+        assert!(final_error.contains("connection refused"), "{final_error}");
+        assert!(
+            final_error.contains("address already in use")
+                && final_error.contains("failed to listen tcp 0.0.0.0:443"),
+            "最终结果仍要带最近日志详情：{final_error}"
+        );
+        assert!(final_error.contains("已恢复上一版配置"), "{final_error}");
+        assert_eq!(read(&xray_path), "old-config", "健康检查失败仍必须回滚");
+        assert_eq!(
+            restart_count(&restart_counter),
+            2,
+            "只应有新配置重启 + 回滚重启各一次，不能重复应用"
+        );
+        assert!(
+            log_marker.exists(),
+            "最终结果会附带最近日志，日志采集仍要执行"
+        );
+        assert_eq!(local.applied_version(), 0, "失败不能写已应用缓存");
+
+        // 失败后缓存不变、重试语义不变：同一版本再次下发仍会重新收敛，
+        // 并再次各发一次早期失败与最终失败（不会因为早报而跳过回滚或缓存）。
+        let mut early_retry = Vec::new();
+        let mut inspect_retry = |result: ApplyResult| early_retry.push(result);
+        let retry = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect_retry),
+        )
+        .await;
+        assert!(!retry.result.ok);
+        assert_eq!(early_retry.len(), 1, "重试失败同样只早报一次");
+        assert_eq!(
+            restart_count(&restart_counter),
+            4,
+            "重试会再应用并回滚一轮，不会因上一次失败而停止"
+        );
+        assert_eq!(read(&xray_path), "old-config");
+        assert_eq!(local.applied_version(), 0);
+    }
+
+    /// 第八轮：校验失败也要带阶段与 stderr 详情先上报；它不写线上文件、不回滚。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn validation_failure_reports_early_result_with_detail() {
+        let dir = TempDir::new();
+        let bad = dir.path().join("bad-xray.sh");
+        write_exec_script(
+            &bad,
+            "#!/bin/sh\n\
+             printf 'failed to load certificate: tls: failed to parse certificate\\n' >&2\n\
+             printf 'failed to listen: address already in use\\n' >&2\n\
+             exit 2\n",
+        );
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"{}\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            bad.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(5, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let mut early = Vec::new();
+        let mut inspect = |result: ApplyResult| {
+            assert_eq!(read(&xray_path), "old-config", "校验失败不能覆盖线上配置");
+            early.push(result);
+        };
+        let outcome = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect),
+        )
+        .await;
+
+        assert!(!outcome.result.ok);
+        assert_eq!(early.len(), 1, "校验失败只应早报一次：{early:?}");
+        let early_error = early[0].error.as_deref().expect("早期失败必须带 error");
+        assert_eq!(early[0].version, 5);
+        assert!(!early[0].ok);
+        assert!(
+            early_error.contains("阶段 / stage: 校验 / validate"),
+            "校验失败必须带阶段：{early_error}"
+        );
+        assert!(
+            early_error.contains("failed to load certificate")
+                && early_error.contains("address already in use"),
+            "校验失败必须带命令输出详情：{early_error}"
+        );
+        let final_error = outcome
+            .result
+            .error
+            .as_deref()
+            .expect("最终失败必须带 error");
+        assert!(final_error.contains("校验失败"), "{final_error}");
+        assert!(
+            final_error.contains("failed to load certificate"),
+            "{final_error}"
+        );
+        assert_eq!(read(&xray_path), "old-config");
+        assert!(!xray_staging_path(&xray_path).exists());
+        assert!(
+            !with_suffix(&xray_path, ".bak").exists(),
+            "校验失败不应产生备份"
+        );
+        assert_eq!(local.applied_version(), 0);
+    }
+
+    /// 第八轮：重启失败（同样会触发回滚）也要先发早期失败，再回滚。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn restart_failure_reports_early_result_with_stage() {
+        let dir = TempDir::new();
+        let xray_path = dir.path().join("config.json");
+        std::fs::write(&xray_path, "old-config").unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"false\"\n\
+             stats_query_command = \"true\"\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 0\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(6, serde_json::json!({"inbounds": []}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let mut early = Vec::new();
+        let mut inspect = |result: ApplyResult| {
+            assert_ne!(
+                read(&xray_path),
+                "old-config",
+                "重启失败后必须先上报，再恢复线上配置"
+            );
+            early.push(result);
+        };
+        let outcome = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect),
+        )
+        .await;
+
+        assert!(!outcome.result.ok);
+        assert_eq!(early.len(), 1, "重启失败只应早报一次：{early:?}");
+        let early_error = early[0].error.as_deref().expect("早期失败必须带 error");
+        assert!(
+            early_error.contains("阶段 / stage: 重启 xray / restart"),
+            "{early_error}"
+        );
+        assert!(early_error.contains("重启 xray 失败"), "{early_error}");
+        assert!(!early_error.contains("已恢复上一版配置"), "{early_error}");
+        let final_error = outcome
+            .result
+            .error
+            .as_deref()
+            .expect("最终失败必须带 error");
+        assert!(final_error.contains("已恢复上一版配置"), "{final_error}");
+        assert_eq!(read(&xray_path), "old-config");
+        assert_eq!(local.applied_version(), 0);
+    }
+
+    /// 第八轮：成功路径只报一次 `ok = true`（error=null），绝不产生早期失败；
+    /// 同一份期望态重放也同样不产生任何早期/误报。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn successful_apply_reports_only_ok_and_no_early_failure() {
+        let dir = TempDir::new();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(7, serde_json::json!({"inbounds": []}));
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+
+        let mut early = Vec::new();
+        let mut inspect = |result: ApplyResult| early.push(result);
+        let outcome = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect),
+        )
+        .await;
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert_eq!(outcome.result.error, None);
+        assert_eq!(outcome.result.version, 7);
+        assert!(early.is_empty(), "成功绝不能报早期失败：{early:?}");
+        assert_eq!(local.applied_version(), 7);
+
+        // 同一版本/同一指纹重放：配置未变且健康，直接返回 ok，仍无早期结果。
+        let mut early_replay = Vec::new();
+        let mut inspect_replay = |result: ApplyResult| early_replay.push(result);
+        let replay = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect_replay),
+        )
+        .await;
+        assert!(replay.result.ok, "{:?}", replay.result.error);
+        assert_eq!(replay.result.error, None);
+        assert!(
+            early_replay.is_empty(),
+            "重放成功不能误报早期失败：{early_replay:?}"
+        );
     }
 
     /// 最近日志采集：只取末尾行、脱敏 UUID / 长十六进制 / Bearer / PEM 私钥，

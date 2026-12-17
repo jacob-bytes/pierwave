@@ -12,6 +12,10 @@ PORT=${PORT:-8791}
 WORK=${WORK:-/tmp/pierwave-e2e}
 BASE="http://127.0.0.1:$PORT"
 
+# 启动时明确本次用什么校验生成的 Xray 配置：真实 Xray（指定/PATH）或严格结构校验。
+# 没有 Xray 时 e2e-xray-check.sh 会说明「真实 Xray 校验由 verify-xray 覆盖」。
+"$ROOT/scripts/e2e-xray-check.sh" --describe
+
 rm -rf "$WORK"; mkdir -p "$WORK"
 CARGO_HOME=$ROOT/.cargo-home cargo build -q -p pierwave-master -p pierwave-agent
 
@@ -93,7 +97,7 @@ SH
 chmod 755 "$WORK/fake-stats.sh"
 
 V=$(curl -sf -b "$WORK/cookie" -X POST "$BASE/api/v1/servers/$SERVER_ID/apply" | jget '["config_version"]')
-[ "$V" = "3" ] || { echo "FAIL: 两次建节点已各自应用，再 apply 后版本应为 3，实际 $V"; exit 1; }
+[ "$V" = "4" ] || { echo "FAIL: 节点/套餐绑定立即应用后再 apply 后版本应为 4，实际 $V"; exit 1; }
 echo "ok apply v1（Agent 离线，广播丢弃）"
 
 cat > "$WORK/agent.toml" <<TOML
@@ -104,7 +108,7 @@ connection_mode = "websocket"
 xray_mode = "external"
 xray_config_path = "$WORK/xray/config.json"
 restart_command = "true"
-xray_test_command = "true"
+xray_test_command = "$ROOT/scripts/e2e-xray-check.sh"
 stats_query_command = "$WORK/fake-stats.sh"
 stats_interval_secs = 1
 TOML
@@ -497,7 +501,7 @@ import json, sys
 items = {i["name"]: i for i in json.load(open(sys.argv[1]))["items"]}
 native = items.get("e2e-native") or {}
 realm = items.get("e2e-realm") or {}
-if not native.get("runtime"):
+if not native.get("runtime") or not realm.get("runtime"):
     print("pending")
 else:
     print(json.dumps({

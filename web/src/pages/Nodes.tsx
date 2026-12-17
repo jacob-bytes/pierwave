@@ -75,6 +75,13 @@ import {
   type Node,
   type NodeTraffic,
 } from "@/lib/api";
+import {
+  APPLY_FOLLOW_TIMEOUT_MS,
+  APPLY_POLL_INTERVAL_MS,
+  applyProgressError,
+  applyWatchPhase,
+  type ApplyWatch,
+} from "@/lib/applyProgress";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import {
@@ -229,10 +236,12 @@ function NodeEnabledSwitch({
   serverId,
   node,
   showLabel = true,
+  onApplyPending,
 }: {
   serverId: string;
   node: Node;
   showLabel?: boolean;
+  onApplyPending?: (version: number) => void;
 }) {
   const update = useUpdateNode(serverId);
   const enabled = Boolean(node.enabled);
@@ -259,6 +268,9 @@ function NodeEnabledSwitch({
             {
               onSuccess: (result) => {
                 if (result.applied === false) {
+                  if (typeof result.config_version === "number") {
+                    onApplyPending?.(result.config_version);
+                  }
                   toast.warning(
                     t("nodes.form.applyPending", { name: node.name }),
                   );
@@ -317,7 +329,15 @@ export default function NodesPage() {
   const isDesktop = useIsDesktop();
   const { id: serverId = "" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const servers = useServers();
+  // 写接口返回 apply_pending 后继续轮询服务器列表，直到该版本有结论。
+  const [applyWatch, setApplyWatch] = useState<ApplyWatch | null>(null);
+  const [applyWatchNow, setApplyWatchNow] = useState(() => Date.now());
+  const applyWatchTimedOut =
+    applyWatch !== null &&
+    applyWatchNow - applyWatch.startedAt >= APPLY_FOLLOW_TIMEOUT_MS;
+  const servers = useServers(
+    applyWatch && !applyWatchTimedOut ? APPLY_POLL_INTERVAL_MS : undefined,
+  );
   // 筛选与页码都放在 URL 里：可收藏、刷新保持；`?tag=&region=&page=`。
   const filters = parseNodeFilters(searchParams);
   // 输入框 → 300ms 防抖 → 请求；页码变化不带防抖（翻页要立刻响应）。
@@ -346,6 +366,37 @@ export default function NodesPage() {
   const tcping = useTcpingNode();
 
   const server = servers.data?.find((item) => item.id === serverId);
+  const applyWatchPhaseValue = applyWatch
+    ? applyWatchPhase(applyWatch, server, applyWatchNow)
+    : null;
+
+  function trackApplyPending(version: number) {
+    setApplyWatch({ version, startedAt: Date.now() });
+    setApplyWatchNow(Date.now());
+  }
+
+  useEffect(() => {
+    if (!applyWatch || applyWatchPhaseValue !== "pending") return;
+    const timer = window.setInterval(() => setApplyWatchNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [applyWatch, applyWatchPhaseValue]);
+
+  useEffect(() => {
+    if (!applyWatch) return;
+    if (applyWatchPhaseValue === "ok") {
+      toast.success(t("nodes.watch.successToast", { version: applyWatch.version }));
+      setApplyWatch(null);
+    } else if (applyWatchPhaseValue === "failed") {
+      toast.error(
+        t("nodes.watch.failedToast", {
+          version: applyWatch.version,
+          error: applyProgressError(server) ?? t("nodes.watch.noError"),
+        }),
+      );
+      setApplyWatch(null);
+    }
+  }, [applyWatch, applyWatchPhaseValue, server, t]);
+
   const items = nodes.data?.items ?? [];
   const total = nodes.data?.total ?? 0;
   const pages = nodePageCount(total, NODE_PAGE_SIZE);
@@ -529,6 +580,7 @@ export default function NodesPage() {
                 serverId={serverId}
                 node={node}
                 showLabel={false}
+                onApplyPending={trackApplyPending}
               />
             ),
           },
@@ -711,6 +763,39 @@ export default function NodesPage() {
               <XIcon />
             </Button>
           </AlertAction>
+        </Alert>
+      ) : null}
+
+      {applyWatch &&
+      (applyWatchPhaseValue === "pending" ||
+        applyWatchPhaseValue === "timeout") ? (
+        <Alert
+          data-slot="apply-watch"
+          data-phase={applyWatchPhaseValue}
+          variant={applyWatchPhaseValue === "timeout" ? "destructive" : "default"}
+          className={
+            applyWatchPhaseValue === "timeout"
+              ? "border-destructive/40 bg-destructive/5 text-destructive"
+              : "border-warning/40 bg-warning/5 text-warning"
+          }
+        >
+          <TriangleAlertIcon />
+          <AlertTitle>
+            {applyWatchPhaseValue === "timeout"
+              ? t("nodes.watch.timeoutTitle", { version: applyWatch.version })
+              : t("nodes.watch.pendingTitle", { version: applyWatch.version })}
+          </AlertTitle>
+          <AlertDescription
+            className={
+              applyWatchPhaseValue === "timeout"
+                ? "text-destructive"
+                : "text-warning/90"
+            }
+          >
+            {applyWatchPhaseValue === "timeout"
+              ? t("nodes.watch.timeoutDesc", { version: applyWatch.version })
+              : t("nodes.watch.pendingDesc")}
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -975,7 +1060,11 @@ export default function NodesPage() {
                       />
                     </TableCell>
                     <TableCell className="px-4">
-                      <NodeEnabledSwitch serverId={serverId} node={node} />
+                      <NodeEnabledSwitch
+                        serverId={serverId}
+                        node={node}
+                        onApplyPending={trackApplyPending}
+                      />
                     </TableCell>
                     <TableCell className="hidden px-4 text-xs text-muted-foreground xl:table-cell">
                       <span title={formatAbsoluteTime(nodeChangedAt(node))}>
@@ -1091,6 +1180,7 @@ export default function NodesPage() {
           server={server}
           mode={formState.mode}
           node={formState.node}
+          onApplyPending={trackApplyPending}
           onOpenChange={(open) => {
             if (!open) setFormState(null);
           }}
@@ -1103,6 +1193,7 @@ export default function NodesPage() {
           open
           serverId={serverId}
           node={deleteTarget}
+          onApplyPending={trackApplyPending}
           onOpenChange={(open) => {
             if (!open) setDeleteTarget(null);
           }}

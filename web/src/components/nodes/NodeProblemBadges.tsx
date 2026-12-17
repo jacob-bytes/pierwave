@@ -2,6 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ApiError, type Node, type NodeProblem } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
 /** REALITY 私钥已有单独徽标，这里不重复渲染。 */
@@ -31,13 +32,24 @@ export function NodeProblemBadges({ node }: { node: Node }) {
   return (
     <>
       {problems.map((problem, index) => {
+        const applyFailed = problem.code === "node.apply_failed";
+        const serverName =
+          typeof problem.params?.server_name === "string"
+            ? problem.params.server_name.trim()
+            : "";
         const label =
           problem.code === "node.combo_unsupported"
             ? t("nodes.issues.comboUnsupported")
             : problem.code === "node.cert_required" ||
                 problem.code === "node.cert_not_found"
               ? t("nodes.issues.tlsCertMissing")
-              : t("nodes.issues.problemSkipped");
+              : applyFailed
+                ? serverName
+                  ? t("nodes.issues.applyFailedWithServer", {
+                      server: serverName,
+                    })
+                  : t("nodes.issues.applyFailed")
+                : t("nodes.issues.problemSkipped");
         return (
           <Badge
             key={`${problem.code}-${index}`}
@@ -46,7 +58,12 @@ export function NodeProblemBadges({ node }: { node: Node }) {
             data-problem={problem.code}
             title={nodeProblemDetail(problem)}
             aria-label={label}
-            className="h-5 shrink-0 gap-1 border-warning/40 bg-warning/10 px-1.5 type-micro font-normal text-warning"
+            className={cn(
+              "h-5 shrink-0 gap-1 px-1.5 type-micro font-normal",
+              applyFailed
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-warning/40 bg-warning/10 text-warning",
+            )}
           >
             <TriangleAlertIcon className="size-3" aria-hidden="true" />
             {label}

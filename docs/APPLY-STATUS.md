@@ -134,7 +134,9 @@ dirty flag. Nodes on a server whose `apply_status` is `failed` / `partial` get a
 `applied / apply_pending / config_version / warnings / apply_status`。链的旧成员
 服务器和受影响的服务器一起入队，再一起等待确认；失败语义与节点一致（502
 `apply.failed` + 自动重试最多 3 次）。因此连续编辑 realm 规则时的合并窗口是
-2.5 秒；断流对账自身有 30 秒去抖，续费/到期后的恢复最多再等 5 分钟对账。
+2.5 秒；断流对账自身有 30 秒去抖。绑卡 / 解绑 / 续费 / 订单履约 / 兑换 /
+账号或套餐实例资格变更已改为 `write_apply_all_servers` 立即下发（见第八轮）；
+到期没有事件源，仍由 5 分钟对账 + 30 秒去抖兜底。
 
 **realm 重启边界**：Agent 的 `RealmSupervisor` 是「每台主机唯一一个 realm
 进程」，读取一份由全部 realm 规则渲染出的配置；任何规则集合的内容哈希变化都会
@@ -166,8 +168,11 @@ English: forward and chain writes now enter the same `write_apply` queue (defaul
 2.5s window); responses carry `applied / apply_pending / config_version /
 warnings / apply_status`, failures use the same 502 + retry semantics, and chain
 writes enqueue all affected servers before awaiting. Consecutive realm edits
-therefore coalesce within 2.5s; enforcement reconcile adds its own 30s debounce
-and runs at most every 5 minutes for expiry/renewal.
+therefore coalesce within 2.5s; enforcement reconcile adds its own 30s debounce.
+Binding / unbinding / renewal / order fulfillment / redemption / account or
+package-instance eligibility changes now call `write_apply_all_servers`
+immediately (round 8); expiry has no event source and still relies on the
+5-minute reconcile plus its 30s debounce.
 
 **Realm restart limit**: the Agent's `RealmSupervisor` runs one realm process per
 host with one config rendered from all realm rules; any change to the rule set
@@ -215,3 +220,135 @@ capped at 300s); distinguishing them would need an Agent process-instance
 identity, which is out of scope this round. Regression tests:
 `duplicate_agent_from_another_host_is_rejected_without_kicking_current`,
 `same_host_reconnect_still_replaces_the_old_connection`.
+
+## 回滚前早期失败上报（第八轮）/ Early ApplyResult before rollback (round 8)
+
+xray 健康检查失败后还要回滚旧配置并再重启 + 再健康检查，默认多等十几秒；主控
+写路径的 `ApplyResult` 等待窗口默认 30 秒（可用 `PIERWAVE_APPLY_ACK_TIMEOUT_MS`
+覆盖），等回滚完成才报失败曾会被判成
+「等待确认 / pending」。现在 Agent 在**开始回滚前**先发一条失败的
+`ApplyResult`（同 `version`、`ok=false`），发送完成后才回滚，回滚结束后再发
+最终失败（带「原始失败 / 文件回滚 / 回滚后重启 / 回滚后健康检查」）。成功
+仍只有一条 `ok=true`、`error=null`。
+
+时序 / Timing:
+
+1. 校验失败 / 重启失败 / 健康检查失败 → Agent 组装早期失败（不带尚未执行的
+   回滚结论）；
+2. **先**通过当前 WebSocket 发送早期 `ApplyResult`（`error` 以
+   `[agent.apply.early]` 开头，带 `阶段 / stage: ...` 与 stderr / 探测输出详情），
+   并 `await` 发送完成；
+3. 然后才恢复旧配置 → 再重启 → 再健康检查（以及 `xray_log_command` 最近日志
+   采集，独立 10s 超时）；
+4. 再发最终 `ApplyResult`（同 `version`、`ok=false`，带完整回滚说明）。
+
+早期失败复用 `ApplyResult.error` 字符串：不新增字段、不升 `PROTOCOL_VERSION`。
+失败后的回滚、缓存（失败不写 `xray-applied.json`）与同版本重试语义都不变。
+
+主控需要配合（本 lane 不改 master）：
+
+- `apply_and_confirm` 收到第一条匹配 `version` 的失败事件就应返回
+  `applied=false` / `apply_error=...`，不必等 `ok`（当前实现已如此）；
+- 同一 `(server_id, version)` 的后续最终失败是补充信息：建议按同版本更新 /
+  忽略重复处理，不重复触发通知或自动重试计数；旧版本的迟到结果不要覆盖更新
+  版本的状态（按 `apply_version` 守卫）；
+- 可用 `[agent.apply.early]` 前缀区分回滚前失败与最终结果。
+
+English: after a failed xray health check the Agent still has to restore the
+previous config, restart again and re-check health — by default well over ten
+seconds more; the master write path now waits 30s by default for an
+`ApplyResult` (previous 8s default; override with
+`PIERWAVE_APPLY_ACK_TIMEOUT_MS`), so reporting only after rollback used to end as
+"waiting for confirmation / pending". The
+Agent now sends a failed `ApplyResult` (same `version`, `ok=false`) **before
+starting rollback**, awaits that send, rolls back, and then sends the final
+failure (with "original failure / file rollback / restart after rollback /
+health check after rollback"). Success is still exactly one `ok=true` with
+`error=null`.
+
+Timing: on validation / restart / health-check failure the Agent first builds an
+early failure without rollback conclusions that have not run yet; it **first**
+sends the early `ApplyResult` over the current WebSocket (`error` starts with
+`[agent.apply.early]`, includes `阶段 / stage: ...` and stderr / probe output
+detail) and awaits completion; only then does it restore the old config, restart
+again, re-check health (and collect recent logs via `xray_log_command`, which has
+its own 10s timeout); finally it sends the final `ApplyResult` (same `version`,
+`ok=false`, full rollback details).
+
+The early failure reuses the `ApplyResult.error` string: no new field and no
+`PROTOCOL_VERSION` bump. Rollback, caches (a failed apply still does not write
+`xray-applied.json`) and same-version retry semantics are unchanged.
+
+Master cooperation (this lane does not modify master): `apply_and_confirm`
+should return on the first failed event for the matching `version`
+(`applied=false` / `apply_error=...`) without waiting for `ok` (it already does);
+a later final failure for the same `(server_id, version)` is supplementary and
+should be treated as a same-version update / ignored duplicate for notifications
+and automatic retry counters; a late result for an old version must not overwrite
+a newer version's state (guard by `apply_version`); the
+`[agent.apply.early]` prefix distinguishes the pre-rollback failure from the
+final result.
+
+
+## 第八轮：确认等待与会员资格写路径立即下发 / Round 8: ACK waiting and immediate membership applies
+
+### 确认超时 / ACK timeout
+
+- `DEFAULT_APPLY_ACK_TIMEOUT` 从 8 秒提高到 **30 秒**，覆盖 Agent 首次
+  拉取 / 安装的最坏 9–11 秒与端口失败约 14 秒；仍可用
+  `PIERWAVE_APPLY_ACK_TIMEOUT_MS` 覆盖（上限 120000ms）。
+- 等待只认匹配 `(server_id, version)` 的 `ApplyResult`：`ok` → `applied=true`；
+  `failed` / `partial` → 非 2xx `apply.failed` 带原始 `apply_error`；没有在线
+  Agent 或超时 → 200 + `applied=false, apply_pending=true`（不是成功）。
+- 节点页在 `apply_pending` 后用响应里的 `config_version` 持续轮询服务器列表
+  （1.5 秒间隔）：`apply_version >= version` 且状态 `ok` → 成功 toast；
+  `failed` / `partial` → 红色 `ApplyStatusSection` 显示原始错误；30 秒仍无结论
+  → 明确的超时警示。提示文案如实说明「若 Agent 回报失败，最多自动重试 3 次」，
+  等待超时本身不伪造重试。
+- 节点行 `node.apply_failed` 不再复用「节点配置有问题，已跳过」：独立
+  destructive 徽标，`params` 带 `node_name` / `server_name` / 原始 `error`。
+- 测试：暂停时钟下 10 秒才回的成功 ACK 在 30 秒上限内确认（旧 8 秒上限会
+  误报 pending）；默认常量 ≥ 14 秒；前端纯逻辑覆盖版本比较与超时边界。
+
+English: `DEFAULT_APPLY_ACK_TIMEOUT` is now **30s** (env
+`PIERWAVE_APPLY_ACK_TIMEOUT_MS`, capped at 120000ms), covering the Agent's
+worst first-apply 9–11s and ~14s port-failure path. A delayed success ACK at
+10s is confirmed rather than reported pending; a matching `failed` / `partial`
+result still returns 502 `apply.failed` with the raw error. After
+`apply_pending`, the node page polls the server list using the response's
+`config_version` until `apply_version >= version` with `ok` / `failed` /
+`partial`, or shows an explicit timeout after 30s. Failure renders the red
+`ApplyStatusSection` with the raw error; the copy states the real retry limit
+(up to 3 times), and a wait timeout is not misrepresented as a retry. Node rows
+use a distinct destructive `node.apply_failed` badge (with node/server names and
+raw error) instead of the generic skipped-node wording.
+
+### 会员资格写路径立即下发 / Immediate apply for membership writes
+
+套餐实例绑定 / 解绑 / 修改（额度、到期、状态、重置日）、批量续费、订单履约、
+兑换码兑换、用户删除、用户状态 / 额度 / 角色变更以及批量停用超额用户，都会在
+数据库写入后调用 `routes::desired::write_apply_all_servers`，把所有带期望态的
+服务器立即入队并返回与节点写接口相同的 `applied / apply_pending /
+config_version / warnings / apply_status / apply_error` 字段。保存完成即更新
+`desired_snapshots`，订阅与服务器期望态在同一请求内一致，不再等 30 秒断流
+去抖（旧行为会出现订阅已有节点、服务器却回 `invalid request user id` 的窗口）。
+失败仍进入 `write_apply` 的最多 3 次自动重试并保留 dirty 标记；立即下发也会按
+同一快照差集补写 `enforcement_events`（绑定恢复、解绑移除）。管理员名下规则 /
+管理员账号的管理员豁免保持不变，管理员不受普通成员的资格过滤影响。
+
+English: package-instance bind / unbind / update (quota, expiry, status, reset
+day), batch renewal, order fulfillment, redeem-code redemption, user deletion,
+user status / quota / role changes and bulk over-quota disabling now call
+`write_apply_all_servers` after the DB write. All servers with a desired state
+are enqueued immediately and the response carries the same `applied /
+apply_pending / config_version / warnings / apply_status / apply_error` fields
+as node writes. `desired_snapshots`, the subscription and the server desired
+state therefore become consistent in the same request instead of waiting for
+the 30s enforcement debounce (which could leave a subscription with nodes while
+the server answered `invalid request user id`). Failures keep the same up-to-3
+automatic retries and dirty flag; immediate applies also record
+`enforcement_events` from the same snapshot diff. Admin-owned rules and the
+admin-account exemption are unchanged, so administrators are not affected by
+member eligibility filtering. Tests cover bind / unbind / instance update /
+renew / fulfillment / failure retry plus the existing admin-exemption and
+enforcement-event regressions.

@@ -1308,6 +1308,17 @@ export interface NodeWriteResponse {
   apply_status?: string | null;
 }
 
+/** 删除节点的响应；和节点写接口一样可能尚未获得 Agent 确认。 */
+export interface NodeDeleteResponse {
+  ok: true;
+  applied?: boolean;
+  apply_pending?: boolean;
+  apply_error?: string | null;
+  config_version?: number;
+  warnings?: string[];
+  apply_status?: string | null;
+}
+
 export interface Node {
   id: string;
   server_id: string;
@@ -4295,7 +4306,7 @@ export const api = {
       body: JSON.stringify(input),
     }),
   deleteNode: (id: string) =>
-    request<{ ok: true }>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+    request<NodeDeleteResponse>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
   /** 实时 TCPing；不可达也是 200 + `reachable: false`。 */

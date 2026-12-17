@@ -3412,10 +3412,21 @@ const zhCN = {
       comboUnsupported: "不支持该组合，已跳过",
       tlsCertMissing: "TLS 缺少证书，已跳过",
       problemSkipped: "节点配置有问题，已跳过",
+      applyFailed: "配置应用失败",
+      applyFailedWithServer: "「{server}」应用失败",
       realityPrivateKeyMissing: "缺少 REALITY 私钥",
       realityPrivateKeyInvalid: "REALITY 私钥无效",
       realityPrivateKeyHint:
         "请编辑节点并填写有效的 REALITY 私钥，否则该节点会被跳过。",
+    },
+    watch: {
+      pendingTitle: "等待 Agent 确认应用（v{version}）",
+      pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 3 次。",
+      timeoutTitle: "等待应用结果超时（v{version}）",
+      timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
+      successToast: "Agent 已确认应用 v{version}",
+      failedToast: "应用 v{version} 失败：{error}",
+      noError: "Agent 未返回错误详情",
     },
     warningsTitle: "配置已下发，但有 {n} 条警告",
     closeWarning: "关闭警告",
@@ -3564,7 +3575,8 @@ const zhCN = {
       submitCreate: "创建节点",
       submitSave: "保存修改",
       updated: "节点已更新",
-      applyPending: "「{name}」已保存，等待 Agent 确认应用；失败会自动重试",
+      applyPending:
+        "「{name}」已保存，等待 Agent 确认应用；若 Agent 回报失败，最多自动重试 3 次",
       applyFailedPending: "「{name}」已保存，但应用尚未确认：{error}",
       created: "节点「{name}」已创建",
       error: "保存节点失败，请稍后重试",
@@ -5254,7 +5266,8 @@ const zhCN = {
       "服务器「{server_name}」的监听端口 {port} 已被链「{chain_name}」第 {seq} 组占用",
     "node.port_reserved":
       "端口 {port} 是保留端口（API {api_port} / SSH {sshd_port}），不能用于节点监听",
-    "node.apply_failed": "服务器配置应用失败：{error}",
+    "node.apply_failed":
+      "节点「{node_name}」所在的服务器「{server_name}」配置应用失败：{error}",
     "apply.failed": "配置已保存，但应用失败：{apply_error}",
     "write_tx.closed": "写事务队列已关闭，请稍后重试",
     "apply.render_failed": "准备下发的配置失败：{error}",
