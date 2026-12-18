@@ -73,7 +73,18 @@ pub(crate) fn preflight(new_config: &Value, old_config: Option<&Value>) -> Resul
             continue;
         }
         if let Err(error) = probe_bind(listener) {
-            return Err(format_preflight_error(listener, &error));
+            // 只有 AddrInUse 才是确定的端口冲突。非 root 绑定 443 会得到
+            // PermissionDenied，这不能说明端口被占用；真实 Xray 可能以 root 或
+            // capability 运行。其它错误交给 Xray 自身校验，预检不误杀。
+            if error.kind() == std::io::ErrorKind::AddrInUse {
+                return Err(format_preflight_error(listener, &error));
+            }
+            tracing::warn!(
+                port = listener.port,
+                transport = listener.transport.label(),
+                error = %error,
+                "xray 端口预检无法判定占用（非 AddrInUse），跳过该端口 / port preflight inconclusive; skipping"
+            );
         }
     }
     Ok(())
