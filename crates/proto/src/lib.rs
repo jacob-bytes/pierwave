@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 36;
+pub const PROTOCOL_VERSION: u32 = 37;
 
 /// 主控开始把 DNS 解析结果固定进期望态的最低 Agent 协议版本（协议 36）：
 /// `DesiredForward.resolved_ip`（单目标兼容字段）与
@@ -17,6 +17,19 @@ pub const PROTOCOL_VERSION: u32 = 36;
 /// 保存与下发**不设版本门禁**，也可以对旧 Agent 填这两个字段（它们会忽略）。
 /// 这个常量标记 Agent 侧「认识 pin 字段」的最低版本，供前端提示与能力判断。
 pub const TARGET_PIN_PROTOCOL_VERSION: u32 = 36;
+
+/// 主控开始把隧道每一跳的 DNS 解析结果固定进期望态的最低 Agent 协议版本
+/// （协议 37）：
+/// `TunnelSpec.resolved_ip`（Dialer 拨号 `remote` 的目标地址）与
+/// `TunnelDownstream.resolved_ip`（中间跳拨号下一跳 `remote` 的目标地址）。
+///
+/// 字段是**纯增量**：旧 Agent 的 serde 默认忽略未知键，仍按 `remote` 自行
+/// 解析 DNS，行为与升级前一致；新 Agent 看到 `Some(ip)` 时直接连这个 IP
+/// 字面量，看到 `None`（旧主控 / 解析失败）时回退用 `remote` 里的 host
+/// 自行解析。`remote` / `allowed_targets` / SNI 仍保持原来的域名，不因 pin
+/// 改写。主控保存与下发**不设版本门禁**，也可以对旧 Agent 填这两个字段
+/// （它们会忽略）。这个常量标记 Agent 侧「认识 tunnel pin 字段」的最低版本。
+pub const TUNNEL_PIN_PROTOCOL_VERSION: u32 = 37;
 
 /// 主控开始对流量上报回 **`TrafficAck`** 的最低协议版本。
 ///
@@ -520,6 +533,18 @@ pub struct TunnelSpec {
     /// 只有 `role = Listener` 才有意义；`role = Dialer` 时必须是 `None`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub downstream: Option<Box<TunnelDownstream>>,
+    /// Dialer 拨号 `remote` 的目标地址（协议 37）。
+    ///
+    /// * `Some("1.2.3.4")`：主控解析 `remote` 的 host 得到的 IP 字面量
+    ///   （优先 IPv4，否则 IPv6；`Canonical` 文本形式），Agent 直接连它，
+    ///   不再自行解析 DNS；
+    /// * `None`：旧主控 / 解析失败 / Listener 侧无意义 → Agent 回退用
+    ///   `remote` 里的 host 自行解析。
+    ///
+    /// `remote` 字符串与原域名白名单、TLS SNI 都保持原样，此字段只影响
+    /// 「连到哪个地址」。旧 Agent 忽略未知键，行为不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_ip: Option<String>,
 }
 
 /// 中间跳的下一跳参数（`TunnelSpec.downstream`）。
@@ -541,6 +566,13 @@ pub struct TunnelDownstream {
     /// 请求的目标（链目标）。空 = 拒绝一切（fail closed）。
     #[serde(default)]
     pub allowed_targets: Vec<TunnelTargetRule>,
+    /// 中间跳拨号本段 `remote` 的目标地址（协议 37）。
+    ///
+    /// 语义与 [`TunnelSpec::resolved_ip`] 相同：`Some` = 主控固定好的 IP
+    /// 字面量，`None` = 旧主控 / 解析失败，Agent 回退用 `remote` 的 host
+    /// 自行解析。`remote` / 白名单 / SNI 保持原域名不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_ip: Option<String>,
 }
 
 /// 隧道目标白名单规则。
@@ -1100,8 +1132,8 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 36,
-            "DNS pin（resolved_ip）是线协议增量，必须升协议版本"
+            PROTOCOL_VERSION, 37,
+            "隧道 DNS pin（resolved_ip）是线协议增量，必须升协议版本"
         );
         assert_eq!(
             TRAFFIC_ACK_PROTOCOL_VERSION, 35,
@@ -1110,6 +1142,10 @@ mod tests {
         assert_eq!(
             TARGET_PIN_PROTOCOL_VERSION, 36,
             "主控从协议 36 起才在期望态里固定 DNS 解析结果"
+        );
+        assert_eq!(
+            TUNNEL_PIN_PROTOCOL_VERSION, 37,
+            "主控从协议 37 起才在期望态里固定隧道 remote 的 DNS 解析结果"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,
@@ -1530,6 +1566,7 @@ mod tests {
             }],
             udp: false,
             downstream: None,
+            resolved_ip: None,
         };
         let mut with_tunnel = forward.clone();
         with_tunnel.engine = ForwardEngine::Tunnel;
@@ -1627,6 +1664,7 @@ mod tests {
             }],
             udp: false,
             downstream: None,
+            resolved_ip: None,
         };
         // 旧主控的中间跳报文没有 downstream：必须是 None，不能靠猜。
         let back: TunnelSpec =
@@ -1648,6 +1686,7 @@ mod tests {
                     ports: Some((443, 443)),
                 },
             ],
+            resolved_ip: None,
         }));
         let json = serde_json::to_value(&spec).unwrap();
         assert_eq!(json["downstream"]["hop_id"], "c1:2");
@@ -1658,6 +1697,85 @@ mod tests {
         );
         let back: TunnelSpec = serde_json::from_value(json).unwrap();
         assert_eq!(back, spec);
+    }
+
+    /// 协议 37：TunnelSpec/TunnelDownstream 的 `resolved_ip` 是纯增量字段。
+    /// 旧头缺失时解析成 None 且不在新报文里出现；新头 Some 时原样往返；
+    /// 旧 Agent 的 serde 忽略未知键，仍能解析新报文（行为不变）。
+    #[test]
+    fn tunnel_pins_are_optional_and_ignored_by_old_agents() {
+        use serde::Deserialize;
+
+        // 旧 Agent 眼里的 TunnelSpec / TunnelDownstream：没有 resolved_ip 字段。
+        #[derive(Debug, Deserialize)]
+        struct LegacyTunnelSpec {
+            hop_id: String,
+            remote: String,
+            downstream: Option<Box<LegacyTunnelDownstream>>,
+        }
+        #[derive(Debug, Deserialize)]
+        struct LegacyTunnelDownstream {
+            hop_id: String,
+            remote: String,
+        }
+
+        let mut spec = TunnelSpec {
+            role: TunnelRole::Dialer,
+            hop_id: "c1:1".into(),
+            listen: "0.0.0.0:19401".into(),
+            remote: "next.example:19402".into(),
+            security: TunnelSecurity::Tls,
+            cert_pem_path: String::new(),
+            key_pem_path: String::new(),
+            ca_pem_path: "/tunnel/ca.pem".into(),
+            hop_secret: "c2VjcmV0LTE=".into(),
+            allowed_targets: Vec::new(),
+            udp: false,
+            downstream: None,
+            resolved_ip: None,
+        };
+
+        // None 时线上 JSON 不出现该键（旧主控 fixture 逐字节兼容）。
+        let json = serde_json::to_value(&spec).unwrap();
+        assert!(
+            json.get("resolved_ip").is_none(),
+            "resolved_ip=None 时不能序列化这个键: {json}"
+        );
+        // 旧主控 fixture（无 resolved_ip）解析成 None。
+        let old: TunnelSpec = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(old.resolved_ip, None);
+
+        // Some 时原样往返，值就是 IP 字面量。
+        spec.resolved_ip = Some("198.51.100.7".into());
+        let json = serde_json::to_value(&spec).unwrap();
+        assert_eq!(json["resolved_ip"], "198.51.100.7");
+        let back: TunnelSpec = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, spec);
+
+        // 中间跳的 downstream pin 同理。
+        spec.role = TunnelRole::Listener;
+        spec.remote = String::new();
+        spec.resolved_ip = None;
+        spec.downstream = Some(Box::new(TunnelDownstream {
+            hop_id: "c1:2".into(),
+            remote: "hop3.example:19403".into(),
+            hop_secret: "c2VjcmV0LTI=".into(),
+            ca_pem_path: "/tunnel/ca.pem".into(),
+            allowed_targets: Vec::new(),
+            resolved_ip: Some("2001:db8::7".into()),
+        }));
+        let json = serde_json::to_value(&spec).unwrap();
+        assert_eq!(json["downstream"]["resolved_ip"], "2001:db8::7");
+        let back: TunnelSpec = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, spec);
+
+        // 旧 Agent 忽略两个未知 pin 键，原 remote / hop 语义不变。
+        let legacy: LegacyTunnelSpec = serde_json::from_value(json).unwrap();
+        assert_eq!(legacy.hop_id, "c1:1");
+        assert_eq!(legacy.remote, "");
+        let legacy_downstream = legacy.downstream.expect("旧 Agent 仍须看到 downstream");
+        assert_eq!(legacy_downstream.remote, "hop3.example:19403");
+        assert_eq!(legacy_downstream.hop_id, "c1:2");
     }
 
     /// 心跳新增 `tunnel_available`：旧 Agent 缺失 = None，明确值原样往返。

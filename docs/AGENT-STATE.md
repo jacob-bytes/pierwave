@@ -675,7 +675,9 @@ Agent 侧严格校验 pin：只有 `parse::<IpAddr>()` 成功的 IPv4/IPv6 字�
 - tunnel：`DesiredForward.resolved_ip` 按 `target_host:target_port` 语义用于
   Dialer 下一跳 `remote` 拨号（与中间跳 `downstream.remote`）和出口 Listener
   首帧目标连接；`TunnelSpec.remote` / `allowed_targets` 线协议字段保持原域名/
-  host 不变（没有新增 pin 字段），白名单仍按原域名匹配。Dialer 首帧请求的最终
+  host 不变（协议 36 时没有新增 pin 字段；协议 37 起补上
+  `TunnelSpec.resolved_ip` / `TunnelDownstream.resolved_ip`，见下），白名单仍
+  按原域名匹配。Dialer 首帧请求的最终
   链目标继续发原域名，由出口 Listener 用自己那跳的 pin 固定；QUIC UDP 出口
   同样只在原 host:port 匹配时使用 pin。TLS 的 ServerName/SNI 始终由原域名派生，
   不会用 pin IP 改 SNI 或证书校验目标。
@@ -713,7 +715,9 @@ keeps the previous local resolution. Engine wiring:
   `target_host:target_port` and drives the Dialer's next-hop `remote` dial (also the
   middle-hop `downstream.remote`) and the exit Listener's first-frame target
   connection. The `TunnelSpec.remote` / `allowed_targets` wire fields keep their
-  original domain/host (no pin field was added) and whitelist matching still uses
+  original domain/host (no pin field was added in protocol 36; protocol 37 adds
+  `TunnelSpec.resolved_ip` / `TunnelDownstream.resolved_ip`, see below) and
+  whitelist matching still uses
   the original domain. The Dialer's first-frame final chain target is still sent as
   the original domain and pinned by the exit Listener's own pin; the QUIC UDP exit
   applies a pin only when the original host:port matches. TLS ServerName/SNI is
@@ -726,6 +730,75 @@ original host/server_id; the pinned IP is never written back into configuration,
 subscriptions or the cached desired state. A new Agent talking to an old master that
 omits these fields (or sends `null`) resolves the original host locally exactly as
 before; old Agents ignore the unknown keys, so compatibility is unchanged.
+
+## 隧道 remote DNS pin（协议 37）/ Tunnel remote DNS pin (protocol 37)
+
+协议 37（`TUNNEL_PIN_PROTOCOL_VERSION = 37`）补齐协议 36 的 tunnel 缺口。
+`TunnelSpec.resolved_ip: Option<String>` 是 Dialer 的 `remote` 目标 IP；
+`TunnelDownstream.resolved_ip: Option<String>` 是中间跳 `downstream.remote`
+的目标 IP。均 `#[serde(default, skip_serializing_if = "Option::is_none")]`，
+`None` 时省略键。主控在 render 的最终 pin 阶段（`pin_forward_targets`）写入：
+Dialer 且 `remote` 非空 → 解析 `remote` 的 `host:port` 写
+`TunnelSpec.resolved_ip`；Listener 且 `downstream` 有值 → 解析
+`downstream.remote` 写 `TunnelDownstream.resolved_ip`；走
+`TargetGuard.resolve` 的 5 分钟缓存，优先 IPv4 否则 IPv6，IP 字面量 canonical，
+空/失败留 `None`，绝不编造。`remote` 字符串、`allowed_targets` 白名单与 SNI
+都不变。期望态指纹含 forwards，所以解析变化会触发重新下发。旧 Agent 忽略未知
+键并继续自行解析；主控不设版本门禁。
+
+**Agent 接入（已实现）**：
+
+- `tunnel/supervisor.rs::build_dialer`（入口 Dialer，`TunnelSpec.remote`）：优先
+  `TunnelSpec.resolved_ip`；
+- `tunnel/supervisor.rs::build_downstream`（中间跳，`downstream.remote`）：优先
+  `TunnelDownstream.resolved_ip`；
+
+两处都先经 `crate::dns_pin::pinned_ip`（`parse::<IpAddr>()`）严格校验：合法 IP
+字面量只替换实际拨号的地址（`SocketAddr::new(pin, remote_port)`），不调用本地
+DNS；空/空白/非法字面量/`None` 回退原 `remote` host 的本地解析。协议 36 的
+`DesiredForward.resolved_ip` + `host:port` 匹配逻辑保持不变，作为专用 pin
+缺失/非法时的次选；仍匹配不上才本地解析。`remote` 字符串、`allowed_targets`
+白名单匹配、日志、状态回报与 TLS ServerName/SNI 继续用 `remote` 原域名（pin
+只替换拨号地址）。QUIC/UDP 的目标 pin 逻辑不受影响。
+
+测试：`resolve_remote` 单测覆盖专用 pin 优先并保留原域名 SNI、IPv6、None/
+空/空白/非法字面量回退 `localhost` 本地解析且不越过协议 36 的 pin；集成测试用
+`.test` 保留域名 + `127.0.0.1` pin 覆盖入口 Dialer（2 跳）、入口 + 中间
+`downstream` pin（3 跳真实往返且各段计数）、以及用 pin IP 不能绕过原域名白名单。
+
+English: protocol 37 (`TUNNEL_PIN_PROTOCOL_VERSION = 37`) closes the protocol 36
+tunnel gap. `TunnelSpec.resolved_ip: Option<String>` is the Dialer's `remote`
+target IP; `TunnelDownstream.resolved_ip: Option<String>` is the middle hop's
+`downstream.remote` target IP. Both are `#[serde(default, skip_serializing_if =
+"Option::is_none")]` and omitted when `None`. The master fills them in the final
+pin stage of render (`pin_forward_targets`): a non-empty Dialer `remote` is split
+into `host:port` and pinned into `TunnelSpec.resolved_ip`; a Listener with
+`downstream` pins `downstream.remote` into `TunnelDownstream.resolved_ip`. Lookups
+use the 5-minute `TargetGuard.resolve` cache, prefer IPv4 then IPv6, canonicalise
+IP literals, and leave `None` on empty/failure — never fabricate an address. The
+`remote` string, `allowed_targets` whitelist and SNI do not change. The desired
+state fingerprint includes forwards, so resolution changes trigger re-dispatch.
+Old Agents ignore the unknown keys and keep resolving; there is no dispatch
+version gate. **Agent wiring (implemented)**: `tunnel/supervisor.rs::build_dialer`
+(entry Dialer, `TunnelSpec.remote`) prefers `TunnelSpec.resolved_ip`, and
+`build_downstream` (middle hop, `downstream.remote`) prefers
+`TunnelDownstream.resolved_ip`. Both validate with `crate::dns_pin::pinned_ip`
+(`parse::<IpAddr>()`): a valid IP literal replaces only the dial address
+(`SocketAddr::new(pin, remote_port)`) and skips local DNS; empty/whitespace,
+invalid literals and `None` fall back to resolving the original `remote` host.
+The protocol 36 `DesiredForward.resolved_ip` + `host:port` match logic is
+unchanged and remains the next fallback before local resolution. The `remote`
+string, `allowed_targets` matching, logs, status and TLS ServerName/SNI stay on
+the original `remote` domain (the pin only replaces the dial address). QUIC/UDP
+target pinning is untouched.
+
+Tests: `resolve_remote` unit tests cover dedicated-pin priority with the original
+SNI domain, IPv6, and `None`/empty/whitespace/invalid literals falling back to
+local `localhost` resolution without bypassing the protocol 36 pin; integration
+tests use a reserved `.test` domain with a `127.0.0.1` pin for the entry Dialer
+(2 hops), entry + middle `downstream` pins (a real 3-hop round trip with
+per-segment accounting), and a pin IP that must not bypass the original-domain
+allowlist.
 
 ## nftables conntrack 清理 / nftables conntrack cleanup
 

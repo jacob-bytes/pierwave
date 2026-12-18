@@ -1049,6 +1049,7 @@ pub(crate) fn derive_tunnel_forwards(
                         ],
                         udp,
                         downstream: None,
+                        resolved_ip: None,
                     }),
                     proxy_protocol: false,
                 },
@@ -1077,6 +1078,7 @@ pub(crate) fn derive_tunnel_forwards(
                     target_rule(&next.host, next.listen_port),
                     final_target_rule.clone(),
                 ],
+                resolved_ip: None,
             }))
         };
         let (cert_pem_path, key_pem_path) = if noise {
@@ -1125,6 +1127,7 @@ pub(crate) fn derive_tunnel_forwards(
                     allowed_targets,
                     udp,
                     downstream,
+                    resolved_ip: None,
                 }),
                 proxy_protocol: false,
             },

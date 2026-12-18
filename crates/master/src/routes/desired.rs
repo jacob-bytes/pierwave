@@ -144,6 +144,69 @@ async fn pin_forward_targets(state: &AppState, forwards: &mut [DesiredForward]) 
                 target.resolved_ip = resolve_pinned_ip(state, &target.host, target.port).await;
             }
         }
+        if let Some(tunnel) = forward.tunnel.as_mut() {
+            pin_tunnel_targets(state, tunnel).await;
+        }
+    }
+}
+
+/// 从隧道 `remote` 的 `host:port` 里拆出 host 与端口；IPv6 必须带方括号
+/// （主控写 `host_port` 时已经统一成这种形式）。空串/缺端口/非法端口/空
+/// host 返回 None，由调用方留 `resolved_ip: None` 让 Agent 回退原 host。
+fn split_remote_host_port(remote: &str) -> Option<(String, i64)> {
+    let remote = remote.trim();
+    if remote.is_empty() {
+        return None;
+    }
+    let (host, port) = if let Some(rest) = remote.strip_prefix('[') {
+        let end = rest.find(']')?;
+        let host = &rest[..end];
+        let port = rest[end + 1..].strip_prefix(':')?;
+        (host, port)
+    } else {
+        remote.rsplit_once(':')?
+    };
+    let host = host.trim();
+    if host.is_empty() {
+        return None;
+    }
+    let port: u16 = port.parse().ok()?;
+    if port == 0 {
+        return None;
+    }
+    Some((host.to_string(), i64::from(port)))
+}
+
+/// 固定隧道每一跳的 `remote` 目标（协议 37）：
+///
+/// * Dialer：解析 `TunnelSpec.remote` → `TunnelSpec.resolved_ip`；
+/// * Listener 且有 `downstream`：解析 `downstream.remote` →
+///   `TunnelDownstream.resolved_ip`；
+/// * 其余（Listener 无 downstream / 空 remote / 解析失败）留 `None`。
+///
+/// 与转发目标 pin 同源：走 `target_guard.resolve` 的 5 分钟缓存，优先 IPv4
+/// 否则 IPv6，IP 字面量 canonical；`remote` 字符串本身、白名单与 SNI 都不改。
+/// 旧 Agent 忽略未知键；新 Agent 见到 `Some` 才用它直连，不设版本门禁。
+async fn pin_tunnel_targets(state: &AppState, tunnel: &mut pierwave_proto::TunnelSpec) {
+    use pierwave_proto::TunnelRole;
+
+    tunnel.resolved_ip = None;
+    if let Some(downstream) = tunnel.downstream.as_mut() {
+        downstream.resolved_ip = None;
+    }
+    match tunnel.role {
+        TunnelRole::Dialer => {
+            if let Some((host, port)) = split_remote_host_port(&tunnel.remote) {
+                tunnel.resolved_ip = resolve_pinned_ip(state, &host, port).await;
+            }
+        }
+        TunnelRole::Listener => {
+            if let Some(downstream) = tunnel.downstream.as_mut() {
+                if let Some((host, port)) = split_remote_host_port(&downstream.remote) {
+                    downstream.resolved_ip = resolve_pinned_ip(state, &host, port).await;
+                }
+            }
+        }
     }
 }
 
@@ -2686,6 +2749,11 @@ mod tests {
         );
         assert_eq!(dialer.listen, "0.0.0.0:19401");
         assert_eq!(dialer.remote, "10.0.0.2:19402");
+        assert_eq!(
+            dialer.resolved_ip.as_deref(),
+            Some("10.0.0.2"),
+            "协议 37：Dialer 的 remote 是 IP 字面量也要写 canonical pin"
+        );
         assert_eq!(dialer.ca_pem_path, "/usr/local/etc/pierwave/tunnel/ca.pem");
         assert!(!dialer.hop_secret.is_empty());
         assert_eq!(
@@ -2770,8 +2838,8 @@ mod tests {
             .encode(credentials::tunnel_hop_secret(&secret, &chain.chain.id, 1));
         assert_eq!(dialer.hop_secret, expected);
 
-        // 2 跳配置与多跳改动前**逐字段**一致：TunnelSpec 只有新增的
-        // `downstream`，且 None 时序列化根本不出现这个键。
+        // 2 跳配置除协议 37 的 `resolved_ip` 外与改动前逐字段一致：
+        // `downstream` 与 Listener 的 `resolved_ip` 为 None 时根本不出现键。
         assert!(dialer.downstream.is_none());
         assert!(listener.downstream.is_none());
         let dialer_json = serde_json::to_value(dialer).unwrap();
@@ -2792,8 +2860,9 @@ mod tests {
                     { "host": "1.1.1.1", "ports": [443, 443] },
                 ],
                 "udp": false,
+                "resolved_ip": "10.0.0.2",
             }),
-            "2 跳 Dialer 的线协议字段必须与升级前完全一致"
+            "2 跳 Dialer 的线协议字段除新增 resolved_ip 外必须与升级前一致"
         );
         assert!(
             dialer_json.get("downstream").is_none(),
@@ -3167,6 +3236,7 @@ mod tests {
             allowed_targets: Vec::new(),
             udp: false,
             downstream: None,
+            resolved_ip: None,
         };
         let make = |tunnel: Option<pierwave_proto::TunnelSpec>| DesiredForward {
             id: "fwd-1".into(),
@@ -3775,6 +3845,397 @@ mod tests {
             forwarded.resolved_ip.as_deref(),
             Some("198.51.100.30"),
             "重新下发的期望态必须带新的固定地址"
+        );
+    }
+
+    /// 测试用隧道转发：只关心 tunnel 段，其余字段按最小合法形状填。
+    fn tunnel_forward_fixture(
+        id: &str,
+        role: pierwave_proto::TunnelRole,
+        remote: &str,
+        downstream_remote: Option<&str>,
+    ) -> DesiredForward {
+        DesiredForward {
+            id: id.into(),
+            listen_port: 19401,
+            target_host: "198.51.100.1".into(),
+            target_port: 443,
+            resolved_ip: None,
+            targets: Vec::new(),
+            strategy: Default::default(),
+            engine: ForwardEngine::Tunnel,
+            udp: false,
+            protocol: ForwardProtocol::Tcp,
+            listen_transport: None,
+            remote_transport: None,
+            listen_host: None,
+            disable_udp: false,
+            proxy_protocol: false,
+            tunnel: Some(pierwave_proto::TunnelSpec {
+                role,
+                hop_id: "hop-1".into(),
+                listen: "0.0.0.0:19401".into(),
+                remote: remote.into(),
+                security: pierwave_proto::TunnelSecurity::Tls,
+                cert_pem_path: String::new(),
+                key_pem_path: String::new(),
+                ca_pem_path: String::new(),
+                hop_secret: "c2VjcmV0LTE=".into(),
+                allowed_targets: Vec::new(),
+                udp: false,
+                downstream: downstream_remote.map(|remote| {
+                    Box::new(pierwave_proto::TunnelDownstream {
+                        hop_id: "hop-2".into(),
+                        remote: remote.into(),
+                        hop_secret: "c2VjcmV0LTI=".into(),
+                        ca_pem_path: String::new(),
+                        allowed_targets: Vec::new(),
+                        resolved_ip: None,
+                    })
+                }),
+                resolved_ip: None,
+            }),
+        }
+    }
+
+    /// 协议 37：每条隧道转发的 pin 字段各自按角色填写。
+    ///
+    /// * Dialer：解析 `TunnelSpec.remote` → `TunnelSpec.resolved_ip`；
+    /// * 中间跳 Listener：解析 `downstream.remote` → `TunnelDownstream.resolved_ip`；
+    /// * IP 字面量 canonical（IPv6 压缩小写）、域名优先 IPv4 否则 IPv6；
+    /// * 解析失败 / 空 remote 留 None；`remote` 原字符串不变。
+    #[tokio::test]
+    async fn tunnel_dns_pins_cover_dialer_and_downstream_remotes() {
+        use pierwave_proto::TunnelRole;
+
+        let (state, _server) = fixture(false, "", None).await;
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "dual.example" => Ok(vec![
+                    "2001:db8::44".parse().unwrap(),
+                    "198.51.100.44".parse().unwrap(),
+                ]),
+                "v6.example" => Ok(vec!["2001:db8::66".parse().unwrap()]),
+                "missing.example" => Err(std::io::Error::other("nxdomain")),
+                other => Err(std::io::Error::other(format!("unexpected host {other}"))),
+            };
+            Box::pin(async move { result })
+        });
+
+        let mut forwards = vec![
+            tunnel_forward_fixture("dialer-v4", TunnelRole::Dialer, "dual.example:19401", None),
+            tunnel_forward_fixture("dialer-v6", TunnelRole::Dialer, "v6.example:19401", None),
+            tunnel_forward_fixture(
+                "dialer-literal",
+                TunnelRole::Dialer,
+                "[2001:DB8:0:0::1]:19401",
+                None,
+            ),
+            tunnel_forward_fixture(
+                "dialer-missing",
+                TunnelRole::Dialer,
+                "missing.example:19401",
+                None,
+            ),
+            tunnel_forward_fixture("dialer-empty", TunnelRole::Dialer, "", None),
+            tunnel_forward_fixture(
+                "downstream-v4",
+                TunnelRole::Listener,
+                "",
+                Some("dual.example:19402"),
+            ),
+            tunnel_forward_fixture(
+                "downstream-v6",
+                TunnelRole::Listener,
+                "",
+                Some("v6.example:19402"),
+            ),
+            tunnel_forward_fixture(
+                "downstream-missing",
+                TunnelRole::Listener,
+                "",
+                Some("missing.example:19402"),
+            ),
+            tunnel_forward_fixture("exit", TunnelRole::Listener, "", None),
+        ];
+        pin_forward_targets(&state, &mut forwards).await;
+
+        let tunnel = |index: usize| forwards[index].tunnel.as_ref().unwrap();
+
+        assert_eq!(
+            tunnel(0).resolved_ip.as_deref(),
+            Some("198.51.100.44"),
+            "Dialer 的双栈 remote 优先固定 IPv4"
+        );
+        assert_eq!(
+            tunnel(0).remote,
+            "dual.example:19401",
+            "remote 原字符串不得被 pin 改写"
+        );
+        assert_eq!(
+            tunnel(1).resolved_ip.as_deref(),
+            Some("2001:db8::66"),
+            "只有 AAAA 时固定 IPv6"
+        );
+        assert_eq!(
+            tunnel(2).resolved_ip.as_deref(),
+            Some("2001:db8::1"),
+            "IP 字面量直接固定，并规范成 canonical 文本"
+        );
+        assert_eq!(
+            tunnel(3).resolved_ip,
+            None,
+            "解析失败不得编造地址，Agent 回退 remote 自行解析"
+        );
+        assert_eq!(tunnel(4).resolved_ip, None, "空 remote 留 None");
+        assert!(tunnel(4).downstream.is_none(), "Dialer 不应生成 downstream");
+
+        let downstream = |index: usize| tunnel(index).downstream.as_ref().unwrap();
+        assert_eq!(
+            downstream(5).resolved_ip.as_deref(),
+            Some("198.51.100.44"),
+            "中间跳 Listener 的 downstream remote 也要固定（优先 IPv4）"
+        );
+        assert_eq!(
+            downstream(5).remote,
+            "dual.example:19402",
+            "downstream.remote 原字符串不得被 pin 改写"
+        );
+        assert_eq!(
+            downstream(6).resolved_ip.as_deref(),
+            Some("2001:db8::66"),
+            "downstream 只有 AAAA 时固定 IPv6"
+        );
+        assert_eq!(
+            downstream(7).resolved_ip,
+            None,
+            "downstream 解析失败留 None"
+        );
+        assert_eq!(
+            tunnel(5).resolved_ip,
+            None,
+            "Listener 自身 remote 为空，不填 Dialer pin"
+        );
+        assert!(tunnel(8).downstream.is_none());
+        assert_eq!(tunnel(8).resolved_ip, None);
+    }
+
+    /// 3 跳链的最终期望态：入口 Dialer pin 下一跳 host、中间跳 pin downstream
+    /// 下一跳 host，`remote`/白名单保持原域名；解析变化改变 forwards 指纹。
+    #[tokio::test]
+    async fn render_pins_three_hop_tunnel_remotes_and_fingerprint_follows() {
+        let (state, server_a) = fixture(false, "0.8.0", None).await;
+        let (server_b, _) =
+            repo::servers::create(&state.db.pool, "hop-b", "hop-b.example", "external")
+                .await
+                .unwrap();
+        let (server_c, _) =
+            repo::servers::create(&state.db.pool, "hop-c", "hop-c.example", "external")
+                .await
+                .unwrap();
+        for server in [&server_a, &server_b, &server_c] {
+            repo::servers::update_health(
+                &state.db.pool,
+                &server.id,
+                "0.8.0",
+                &repo::servers::HealthSnapshot {
+                    tunnel_available: Some(true),
+                    protocol_version: Some(i64::from(pierwave_proto::TUNNEL_PIN_PROTOCOL_VERSION)),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let server_a = repo::servers::find_by_id(&state.db.pool, &server_a.id)
+            .await
+            .unwrap();
+        let server_b = repo::servers::find_by_id(&state.db.pool, &server_b.id)
+            .await
+            .unwrap();
+        let server_c = repo::servers::find_by_id(&state.db.pool, &server_c.id)
+            .await
+            .unwrap();
+
+        let b_ip = std::sync::Arc::new(std::sync::Mutex::new("198.51.100.20".to_string()));
+        let c_ip = std::sync::Arc::new(std::sync::Mutex::new("2001:db8::30".to_string()));
+        let b_lookup = b_ip.clone();
+        let c_lookup = c_ip.clone();
+        state.target_guard.set_lookup(move |host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "hop-b.example" => Ok(vec![b_lookup
+                    .lock()
+                    .unwrap()
+                    .parse::<std::net::IpAddr>()
+                    .unwrap()]),
+                "hop-c.example" => Ok(vec![c_lookup
+                    .lock()
+                    .unwrap()
+                    .parse::<std::net::IpAddr>()
+                    .unwrap()]),
+                other => Err(std::io::Error::other(format!("unexpected host {other}"))),
+            };
+            Box::pin(async move { result })
+        });
+
+        let chain = repo::chains::create(
+            &state.db.pool,
+            repo::chains::NewChain {
+                name: "三跳 tunnel pin".into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "tunnel".into(),
+                protocol: "tcp".into(),
+                transport: "none".into(),
+                tunnel_security: "tls".into(),
+                groups: vec![
+                    repo::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![repo::chains::NewChainGroupMember {
+                            server_id: server_a.id.clone(),
+                            listen_port: 19401,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    },
+                    repo::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![repo::chains::NewChainGroupMember {
+                            server_id: server_b.id.clone(),
+                            listen_port: 19402,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    },
+                    repo::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![repo::chains::NewChainGroupMember {
+                            server_id: server_c.id.clone(),
+                            listen_port: 19403,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    },
+                ],
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let rendered_a = render(&state, &server_a, "https://panel.example.com")
+            .await
+            .unwrap();
+        let entry = rendered_a
+            .forwards
+            .iter()
+            .find(|forward| {
+                forward.id == pierwave_domain::chains::legacy_forward_id(&chain.chain.id, 0)
+            })
+            .expect("入口 Dialer 必须在服务器 A 的期望态里");
+        let dialer = entry.tunnel.as_ref().unwrap();
+        assert_eq!(dialer.role, pierwave_proto::TunnelRole::Dialer);
+        assert_eq!(dialer.remote, "hop-b.example:19402");
+        assert_eq!(
+            dialer.resolved_ip.as_deref(),
+            Some("198.51.100.20"),
+            "入口 Dialer 必须固定下一跳 remote 的地址"
+        );
+        assert!(
+            dialer
+                .allowed_targets
+                .iter()
+                .any(|rule| rule.host == "hop-b.example"),
+            "白名单保持原域名，不能被 pin 改写"
+        );
+
+        let rendered_b = render(&state, &server_b, "https://panel.example.com")
+            .await
+            .unwrap();
+        let middle = rendered_b
+            .forwards
+            .iter()
+            .find(|forward| {
+                forward.id == pierwave_domain::chains::legacy_forward_id(&chain.chain.id, 1)
+            })
+            .expect("中间跳必须在服务器 B 的期望态里");
+        let listener = middle.tunnel.as_ref().unwrap();
+        assert_eq!(listener.role, pierwave_proto::TunnelRole::Listener);
+        assert_eq!(listener.remote, "");
+        assert_eq!(listener.resolved_ip, None);
+        let downstream = listener
+            .downstream
+            .as_ref()
+            .expect("中间跳必须有 downstream");
+        assert_eq!(downstream.remote, "hop-c.example:19403");
+        assert_eq!(
+            downstream.resolved_ip.as_deref(),
+            Some("2001:db8::30"),
+            "中间跳 downstream 必须固定下一跳 remote 的地址（只有 AAAA）"
+        );
+
+        let rendered_c = render(&state, &server_c, "https://panel.example.com")
+            .await
+            .unwrap();
+        let exit = rendered_c
+            .forwards
+            .iter()
+            .find(|forward| {
+                forward.id == pierwave_domain::chains::legacy_forward_id(&chain.chain.id, 2)
+            })
+            .expect("出口 Listener 必须在服务器 C 的期望态里");
+        let exit_tunnel = exit.tunnel.as_ref().unwrap();
+        assert!(exit_tunnel.downstream.is_none());
+        assert_eq!(exit_tunnel.resolved_ip, None);
+
+        // 解析变化 → downstream pin 变化 → forwards 指纹变化，remote 仍原样。
+        let before = rendered_b.fingerprint();
+        *c_ip.lock().unwrap() = "2001:db8::31".to_string();
+        state.target_guard.clear_cache();
+        let rendered_b_again = render(&state, &server_b, "https://panel.example.com")
+            .await
+            .unwrap();
+        let listener_again = rendered_b_again
+            .forwards
+            .iter()
+            .find(|forward| {
+                forward.id == pierwave_domain::chains::legacy_forward_id(&chain.chain.id, 1)
+            })
+            .unwrap()
+            .tunnel
+            .as_ref()
+            .unwrap();
+        let downstream_again = listener_again.downstream.as_ref().unwrap();
+        assert_eq!(
+            downstream_again.resolved_ip.as_deref(),
+            Some("2001:db8::31")
+        );
+        assert_eq!(downstream_again.remote, "hop-c.example:19403");
+        assert_ne!(
+            before,
+            rendered_b_again.fingerprint(),
+            "tunnel pin 变化必须改变期望态指纹"
+        );
+        let unchanged = render(&state, &server_b, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(
+            rendered_b_again.fingerprint(),
+            unchanged.fingerprint(),
+            "同一解析结果重复渲染指纹必须稳定"
         );
     }
 

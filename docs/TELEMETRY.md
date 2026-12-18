@@ -354,6 +354,29 @@ Insufficient samples never raise an alert.
   `TARGET_PIN_PROTOCOL_VERSION = 36` 标记能力。期望态指纹覆盖 xray + forwards
   （含 `resolved_ip`），现有 5 分钟对账会重渲染有启用的转发/链并发现解析变化；
   无迁移。
+- `PROTOCOL_VERSION` 37（隧道 DNS pin，补齐协议 36 的 tunnel 缺口）：
+  `TunnelSpec` 新增 `resolved_ip: Option<String>`（Dialer 的 `remote` 目标），
+  `TunnelDownstream` 新增 `resolved_ip: Option<String>`（中间跳
+  `downstream.remote` 目标）；均 `#[serde(default, skip_serializing_if =
+  "Option::is_none")]`，`None` 时省略键。主控在 render 的最终 pin 阶段
+  （`pin_forward_targets`）对每条隧道写：Dialer 且 `remote` 非空 → 拆出
+  `host:port`，用 `TargetGuard.resolve`（5 分钟缓存，优先 IPv4 否则 IPv6，
+  IP 字面量 canonical）写 `TunnelSpec.resolved_ip`；Listener 且 `downstream`
+  有值 → 同样解析 `downstream.remote` 写 `TunnelDownstream.resolved_ip`；空/
+  解析失败留 `None`，绝不编造。`remote` 字符串、`allowed_targets` 白名单与
+  TLS SNI 都不变。字段纯增量：旧 Agent 忽略未知键并继续按 `remote` 自行解析，
+  主控**不设版本门禁**；`TUNNEL_PIN_PROTOCOL_VERSION = 37` 只标记能力。期望态
+  指纹已含 forwards（含这两个 pin），解析变化触发既有 5 分钟对账重新下发。
+  **Agent 接入（已实现）**：`tunnel/supervisor.rs::build_dialer` 拨
+  `TunnelSpec.remote` 时优先 `TunnelSpec.resolved_ip`，
+  `build_downstream` 拨 `downstream.remote` 时优先
+  `TunnelDownstream.resolved_ip`；两者都先经 `dns_pin::pinned_ip`
+  （`parse::<IpAddr>()`）严格校验，合法才替换拨号地址且不查本地 DNS，空/空白/
+  非法/`None` 回退原 host 本地解析（协议 36 匹配的 `DesiredForward.resolved_ip`
+  pin 仍是既有回退）。`remote` 字符串、白名单、日志/状态与 TLS SNI 仍用原
+  域名；QUIC/UDP 目标 pin 不变。测试覆盖专用 pin 优先、SNI 原域名、IPv6、
+  None/非法回退、`.test` 保留域名 + 回环 pin 的 2 跳与 3 跳（含 `downstream`）
+  真实往返，以及 pin IP 不能绕过原域名白名单。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -425,6 +448,33 @@ filled for every Agent version; `TARGET_PIN_PROTOCOL_VERSION = 36` marks the
 capability. The desired-state fingerprint covers xray + forwards (including
 `resolved_ip`), and the existing 5-minute reconcile re-renders servers with enabled
 forwards/chains to detect resolution changes. No migration.
+Protocol 37 adds tunnel DNS pinning and closes the protocol 36 tunnel gap:
+`TunnelSpec.resolved_ip: Option<String>` (the Dialer's `remote` target) and
+`TunnelDownstream.resolved_ip: Option<String>` (the middle hop's
+`downstream.remote` target), both `#[serde(default, skip_serializing_if =
+"Option::is_none")]` and omitted when `None`. In the final pin stage of render
+(`pin_forward_targets`) the master splits each non-empty `host:port` remote and
+resolves it with `TargetGuard.resolve` (5-minute cache, IPv4 preferred otherwise
+IPv6, IP literals canonical): Dialer → `TunnelSpec.resolved_ip`, Listener with
+`downstream` → `TunnelDownstream.resolved_ip`. Empty/failed lookups stay `None`
+(never fabricated); the `remote` string, `allowed_targets` whitelist and TLS SNI
+are unchanged. The fields are purely additive: old Agents ignore the unknown keys
+and keep resolving `remote` themselves; there is **no dispatch version gate** and
+`TUNNEL_PIN_PROTOCOL_VERSION = 37` only marks the capability. The fingerprint
+already covers forwards (including both pins), so resolution changes are picked up
+by the existing 5-minute reconcile. **Agent wiring (implemented)**:
+`tunnel/supervisor.rs::build_dialer` prefers `TunnelSpec.resolved_ip` when
+dialling `TunnelSpec.remote`, and `build_downstream` prefers
+`TunnelDownstream.resolved_ip` for `downstream.remote`. Both validate strictly
+with `dns_pin::pinned_ip` (`parse::<IpAddr>()`): a valid pin replaces only the
+dial address without local DNS, while empty/whitespace/invalid values and `None`
+fall back to resolving the original host (a matching protocol 36
+`DesiredForward.resolved_ip` pin remains the existing fallback). The `remote`
+string, whitelist, logs/status and TLS SNI stay on the original domain; QUIC/UDP
+target pinning is unchanged. Tests cover dedicated-pin priority, original-domain
+SNI, IPv6, None/invalid fallback, reserved `.test` domains + loopback pins
+through 2-hop and 3-hop (including `downstream`) round trips, and a pin IP that
+must not bypass the original-domain allowlist.
 
 ## 5. 测试 / Tests
 

@@ -142,11 +142,28 @@ and only logs failures; it never blocks startup.
   forwards（含 `resolved_ip`）；现有 5 分钟对账会重渲染所有有启用转发/链的
   服务器（包括管理员独占的转发机器），解析变化 → 指纹变化 → 标记脏 → 既有
   30 秒去抖 worker apply，不新增定时器。
+- **协议 37（隧道 DNS pin）**：补齐协议 36 的 tunnel 缺口。
+  `TunnelSpec.resolved_ip`（Dialer 的 `remote` 目标）与
+  `TunnelDownstream.resolved_ip`（中间跳 `downstream.remote` 目标）由主控在
+  最终 pin 阶段写入，口径与转发目标相同（`TargetGuard.resolve` 5 分钟缓存、
+  优先 IPv4 否则 IPv6、IP 字面量 canonical、空/失败留 `None`，不编造）；
+  `remote` 字符串、`allowed_targets` 白名单与 TLS SNI 都不变。字段纯增量：
+  `#[serde(default, skip_serializing_if = "Option::is_none")]`，旧 Agent 忽略
+  未知键并继续按 `remote` 自行解析；`TUNNEL_PIN_PROTOCOL_VERSION = 37` 只标记
+  能力，不设版本门禁；期望态指纹已含 forwards，解析变化触发既有 5 分钟对账
+  重新下发。**Agent 已接入**：`build_dialer` 拨入口 `TunnelSpec.remote` 时
+  优先 `TunnelSpec.resolved_ip`，`build_downstream` 拨中间跳
+  `downstream.remote` 时优先 `TunnelDownstream.resolved_ip`；严格
+  `parse::<IpAddr>()` 通过才用，`Some` 直连且不查本地 DNS，`None`/空/非法回退
+  原 host 本地解析（协议 36 匹配的 `DesiredForward.resolved_ip` 仍是既有
+  回退）。`remote` 字符串、白名单、日志/状态与 TLS SNI 保持原域名；QUIC/UDP
+  目标 pin 不受影响。
 
 **剩余 TOCTOU**：主控解析到 Agent 建连之间 DNS 仍可能改变，但新 Agent 使用
 `resolved_ip` 后不再自行解析；解析失败（留 `None`）时仍回退 host 本地解析。
-隧道引擎的 `TunnelSpec.remote` / `allowed_targets` 不在本次 pin 字段范围内；
-但 Agent 会把 `DesiredForward.resolved_ip` 按 `target_host:target_port` 用于
+协议 36 时 `TunnelSpec.remote` / `allowed_targets` 没有专用 pin 字段（协议 37
+起见上，Agent 专用 pin 优先）；Agent 会把 `DesiredForward.resolved_ip` 按
+`target_host:target_port` 用于
 Dialer 下一跳拨号（含中间跳 downstream）与出口 Listener 的首帧目标连接（含
 QUIC UDP 出口），`TunnelSpec.remote` / `allowed_targets` 本身仍保持原域名、
 白名单仍按原域名匹配，TLS SNI 仍用原域名。
@@ -184,11 +201,32 @@ desired-state fingerprint now covers xray + forwards (including `resolved_ip`); 
 existing 5-minute reconcile re-renders every server with enabled forwards/chains
 (including admin-only forward machines), so a DNS change → fingerprint change → dirty
 mark → the existing 30-second debounce worker applies, with no new timer.
+**Protocol 37 (tunnel DNS pin)** closes the protocol 36 tunnel gap:
+`TunnelSpec.resolved_ip` (the Dialer's `remote` target) and
+`TunnelDownstream.resolved_ip` (the middle hop's `downstream.remote` target) are
+written by the master in the final pin stage with the same rules as forward
+targets (`TargetGuard.resolve` 5-minute cache, IPv4 preferred otherwise IPv6, IP
+literals canonical, empty/failed lookups stay `None` — never fabricated). The
+`remote` string, `allowed_targets` whitelist and TLS SNI do not change. Both are
+purely additive (`#[serde(default, skip_serializing_if = "Option::is_none")]`):
+old Agents ignore the unknown keys and keep resolving `remote`;
+`TUNNEL_PIN_PROTOCOL_VERSION = 37` only marks the capability and there is no
+dispatch version gate. The fingerprint already covers forwards, so resolution
+changes are picked up by the existing 5-minute reconcile. **Agent wiring
+(implemented)**: `build_dialer` prefers `TunnelSpec.resolved_ip` when dialling
+the entry `TunnelSpec.remote`, and `build_downstream` prefers
+`TunnelDownstream.resolved_ip` for the middle-hop `downstream.remote`. A pin is
+used only after a strict `parse::<IpAddr>()`; `Some` connects directly without
+local DNS and `None`/empty/invalid values fall back to resolving the original
+host (the matching protocol 36 `DesiredForward.resolved_ip` pin remains an
+existing fallback). `remote` strings, whitelists, logs/status and TLS SNI keep
+the original domain; QUIC/UDP target pinning is unaffected.
 **Residual TOCTOU**: DNS can still change between the master's resolution and the
 Agent's connection, but a new Agent uses `resolved_ip` and no longer resolves itself;
 when resolution failed (`None`) it still falls back to local resolution. Tunnel
-`TunnelSpec.remote` / `allowed_targets` are outside these pin fields; however the
-Agent interprets `DesiredForward.resolved_ip` against `target_host:target_port` for
+`TunnelSpec.remote` / `allowed_targets` had no dedicated pin fields in protocol 36
+(protocol 37 adds them above and the Agent prefers them); the Agent also interprets
+`DesiredForward.resolved_ip` against `target_host:target_port` for
 the Dialer's next-hop dial (including a middle-hop downstream) and the exit
 Listener's first-frame target connection (including the QUIC UDP exit). The
 `TunnelSpec.remote` / `allowed_targets` strings stay as the original domain, whitelist
