@@ -260,10 +260,9 @@ async fn spa_or_api_not_found(state: AppState, request: Request<Body>) -> Respon
         .fallback(ServeFile::new(state.web_dir.join("index.html")));
     match tower::ServiceExt::oneshot(static_files, request).await {
         Ok(response) => response.into_response(),
-        Err(error) => {
-            tracing::error!(error = %error, "静态资源 / SPA 兜底读取失败");
-            AppError::Internal(anyhow::Error::new(error)).into_response()
-        }
+        // ServeDir 的 error 类型是 Infallible：静态文件读取失败会在其内部
+        // 转成 500 响应，不会走到这里。保留空 match 让类型系统证明不可达。
+        Err(error) => match error {},
     }
 }
 

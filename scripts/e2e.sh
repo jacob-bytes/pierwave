@@ -135,7 +135,14 @@ if len(c.get("inbounds", [])) < 3:
     print(f"FAIL: Agent 未在 30s 内应用新配置（inbounds={len(c.get('inbounds', []))}）", file=sys.stderr)
     sys.exit(1)
 PYCHK
-[ $? -eq 0 ] || { echo "FAIL: Agent 没有在 30s 内应用新配置"; tail -40 "$WORK/agent.log"; exit 1; }
+if ! python3 - "$WORK/xray/config.json" <<'PYCHK2'
+import json, sys
+c = json.load(open(sys.argv[1]))
+sys.exit(0 if len(c.get("inbounds", [])) >= 3 else 1)
+PYCHK2
+then
+  echo "FAIL: Agent 没有在 60s 内应用新配置"; tail -60 "$WORK/agent.log"; exit 1
+fi
 echo "ok Agent 重连后补发并落盘"
 
 python3 - "$WORK/xray/config.json" <<'PY'
