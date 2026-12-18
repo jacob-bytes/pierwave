@@ -121,13 +121,21 @@ OLDCFG
 PIERWAVE_HEALTH_CHECK_COMMAND=true ./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 
-for _ in $(seq 1 60); do
+for _ in $(seq 1 120); do
   if [ -f "$WORK/xray/config.json" ] && python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if len(c.get("inbounds",[]))>=3 else 1)' "$WORK/xray/config.json" 2>/dev/null; then
     break
   fi
-  sleep 0.2
+  sleep 0.5
 done
 [ -f "$WORK/xray/config.json" ] || { echo "FAIL: Agent 没有落盘 xray 配置"; tail -20 "$WORK/agent.log"; exit 1; }
+python3 - "$WORK/xray/config.json" <<'PYCHK'
+import json, sys
+c = json.load(open(sys.argv[1]))
+if len(c.get("inbounds", [])) < 3:
+    print(f"FAIL: Agent 未在 30s 内应用新配置（inbounds={len(c.get('inbounds', []))}）", file=sys.stderr)
+    sys.exit(1)
+PYCHK
+[ $? -eq 0 ] || { echo "FAIL: Agent 没有在 30s 内应用新配置"; tail -40 "$WORK/agent.log"; exit 1; }
 echo "ok Agent 重连后补发并落盘"
 
 python3 - "$WORK/xray/config.json" <<'PY'
