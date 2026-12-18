@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { Fragment, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
@@ -330,6 +332,7 @@ function EventsCard({
  */
 export default function MePackagesPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const summary = useMeShellSummary();
 
   // 后端 `packages` 含生效中与已结束的实例；过期才算历史。
@@ -341,14 +344,16 @@ export default function MePackagesPage() {
   const events = useMeEvents(hasInstances ? EVENTS_LIMIT : 0);
 
   return (
-    <div
-      data-slot="me-packages-grid"
-      className={cn(
-        "grid items-stretch gap-4",
-        hasInstances && "lg:grid-cols-2",
-      )}
-    >
-      <div className="min-w-0 space-y-4">
+    <>
+      <ApplyPendingNotice watcher={applyWatch} />
+      <div
+        data-slot="me-packages-grid"
+        className={cn(
+          "grid items-stretch gap-4",
+          hasInstances && "lg:grid-cols-2",
+        )}
+      >
+        <div className="min-w-0 space-y-4">
         {hasInstances ? (
           <>
             <PackageListCard
@@ -408,11 +413,12 @@ export default function MePackagesPage() {
           </Card>
         )}
       </div>
-      {hasInstances ? (
-        <div className="relative min-w-0 lg:min-h-0">
-          <EventsCard events={events} />
-        </div>
-      ) : null}
-    </div>
+        {hasInstances ? (
+          <div className="relative min-w-0 lg:min-h-0">
+            <EventsCard events={events} />
+          </div>
+        ) : null}
+      </div>
+    </>
   );
 }

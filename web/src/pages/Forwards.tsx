@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -258,6 +260,7 @@ function EmptyRow({
 
 export default function ForwardsPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const { id: serverId = "" } = useParams();
   const servers = useServers();
   const forwards = useForwards(serverId);
@@ -279,6 +282,7 @@ export default function ForwardsPage() {
 
     apply.mutate(undefined, {
       onSuccess: (result) => {
+        if (result.applied === false) return;
         toast.success(
           t("forwards.applySuccess", { version: result.config_version }),
         );
@@ -291,6 +295,7 @@ export default function ForwardsPage() {
 
   return (
     <div className="animate-in space-y-6 fade-in-0 slide-in-from-bottom-1 duration-150">
+      <ApplyPendingNotice watcher={applyWatch} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <Link

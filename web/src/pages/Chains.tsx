@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -1035,6 +1037,7 @@ function FromTemplateButton({
 
 export default function ChainsPage() {
   const { t } = useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const isDesktop = useIsDesktop();
   const chains = useChains();
   const servers = useServers();
@@ -1369,6 +1372,7 @@ export default function ChainsPage() {
 
   return (
     <div className="animate-enter space-y-6">
+      <ApplyPendingNotice watcher={applyWatch} />
       <PageHeader
         title={t("chains.title")}
         description={t("chains.subtitle")}

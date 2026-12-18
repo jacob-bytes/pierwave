@@ -615,6 +615,20 @@ const en = {
       admin: "Open admin panel",
     },
   },
+  applyWatch: {
+    pendingTitle: "Waiting for the Agent to confirm v{version}",
+    pendingDesc:
+      "Polling for the apply result; if the Agent reports a failure, it retries automatically up to 3 times.",
+    timeoutTitle: "Timed out waiting for the apply result (v{version})",
+    timeoutDesc:
+      "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
+    failedTitlePlain: "Applying the configuration failed",
+    failedTitle: "Applying v{version} failed",
+    failedToast: "Applying v{version} failed: {error}",
+    successToast: "Agent confirmed apply v{version}",
+    noError: "The Agent returned no error details",
+    dismiss: "Dismiss the apply status notice",
+  },
   overview: {
     alertMore: "View all {n}",
     alertsAllTitle: "All pending items",

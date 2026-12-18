@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -384,6 +386,7 @@ function DeleteUserDialog({
 
 export default function UsersPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const isDesktop = useIsDesktop();
   const [searchParams, setSearchParams] = useSearchParams();
   const q = (searchParams.get("q") ?? "").trim();
@@ -729,6 +732,7 @@ export default function UsersPage() {
 
   return (
     <div className="animate-enter space-y-6">
+      <ApplyPendingNotice watcher={applyWatch} />
       <PageHeader
         title={t("users.title")}
         actions={

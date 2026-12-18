@@ -98,10 +98,25 @@ CI 里**没有** flaky job（避免拖慢 push/PR）；需要时按上面的命�
 `.cargo-home/bin/cargo-audit`，安装前先 `--version` 验活；热缓存轮次这项从
 175s 降到几秒，而且它已经不在 `check` 的关键路径上。
 
-> 2026-12 追加两个与 `check` 并行的交付 job：`musl` 编译 x86_64 musl 后**实际执行**
-> `--version` 并起一次最小主控；`docker` 构建镜像并用真实 compose 起栈，断言
-> `/api/v1/health`、SPA、`./data` 里的 SQLite、进程不是 root。它们不进 `check` 的
-> 关键路径，慢或失败不会拖延 Rust 测试反馈。
+> 2026-12 追加三个与 `check` 并行的交付 job：`musl` 编译 x86_64 musl 后**实际执行**
+> `--version` 并起一次最小主控；`aarch64` 用 `cross` 构建
+> `aarch64-unknown-linux-musl` 后在 qemu-user 下**真实启动**（临时 SQLite、临时 web
+> fixture、随机回环端口，轮询 `/api/v1/health`，断言 `/` 返回含 `id="root"` 的 HTML，
+> 且 `--version` 与 Cargo 版本一致）；qemu-user 不可用时才退回
+> `docker/setup-qemu-action` + `docker run --platform linux/arm64`，两条路径都失败则
+> job 红；`docker` 构建镜像并用真实 compose 起栈，断言 `/api/v1/health`、SPA、`./data`
+> 里的 SQLite、进程不是 root。它们不进 `check` 的关键路径，慢或失败不会拖延 Rust
+> 测试反馈。
+>
+> `aarch64` job 只验证**主控二进制在 aarch64 Linux 上的启动、health 与 SPA**（qemu-user
+> 或 arm64 容器）；**不**验证真机 aarch64 上的 Agent、Xray、转发与内核能力，那些仍由
+> `verify-xray` 与真机验收覆盖。本地自测（需要 Docker 与 `cross`；有 qemu 时自动优先用
+> qemu）：
+>
+> ```bash
+> ./scripts/ci-aarch64-smoke-local.sh
+> ./scripts/ci-aarch64-smoke.sh --backend docker target/aarch64-unknown-linux-musl/release/pierwave-master
+> ```
 
 **工具链固定**：Rust 版本在 CI 与 Docker 中固定为 `1.98.1`；本地使用已安装的 stable，不强制下载工具链（沙箱环境无法写 `~/.rustup`）。
 前端 Node 固定在 `setup-node` 的 `22` 大版本，包管理器是 **npm**
@@ -428,11 +443,23 @@ The `audit` job now caches just `.cargo-home/bin/cargo-audit` under a fixed key 
 with `--version` before use); on a warm cache that step drops to seconds and is no longer on
 the `check` critical path.
 
-> December 2026 added two delivery jobs that run in parallel with `check`: `musl` builds the
-> x86_64 musl binary and **actually runs** `--version` plus a minimal master startup, while
-> `docker` builds the image and starts a real compose stack, asserting `/api/v1/health`, the
-> SPA, a SQLite file in `./data` and a non-root process. Neither is on the `check` critical
-> path.
+> December 2026 added three delivery jobs that run in parallel with `check`: `musl` builds
+> the x86_64 musl binary and **actually runs** `--version` plus a minimal master startup;
+> `aarch64` cross-builds the `aarch64-unknown-linux-musl` master and **actually starts** it
+> under qemu-user (temporary SQLite, temporary web fixture, random loopback port, polls
+> `/api/v1/health`, asserts `/` returns HTML containing `id="root"`, and `--version` equals
+> the Cargo version); only if qemu-user is unavailable does it fall back to
+> `docker/setup-qemu-action` + `docker run --platform linux/arm64`, and the job fails if both
+> paths fail. `docker` builds the image and starts a real compose stack, asserting
+> `/api/v1/health`, the SPA, a SQLite file in `./data` and a non-root process. None is on the
+> `check` critical path.
+>
+> The `aarch64` job only verifies **master binary startup, health and SPA on aarch64 Linux**
+> (qemu-user or an arm64 container); it does **not** cover Agent, Xray, forwarding or kernel
+> features on a real aarch64 host — those stay with `verify-xray` and on-device acceptance.
+> Local self-test (needs Docker and `cross`; qemu is preferred when present):
+> `./scripts/ci-aarch64-smoke-local.sh`; to test an already-built binary directly, run
+> `./scripts/ci-aarch64-smoke.sh --backend docker target/aarch64-unknown-linux-musl/release/pierwave-master`.
 
 **Pinned toolchain**: Rust is pinned to `1.98.1` in CI and the Docker builder; local builds use the installed stable and do not force a toolchain download. The frontend
 stays on the Node 22 major line from `setup-node`. The package manager is **npm**

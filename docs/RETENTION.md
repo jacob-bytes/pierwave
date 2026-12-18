@@ -145,13 +145,20 @@
 - `routes::settings::load` 不再对约 36 个键各发一条 `SELECT`：先执行一次
   `SELECT key, value FROM settings`，构造 `SettingRows` 快照；所有读取、类型
   校验和秘密解密都在这份快照上完成，每个 `enc:v1:` 秘密只解密一次。
-- 公开状态页三个 handler 共用 `AppState.settings` 缓存（TTL 5 秒）；保存设置
+- 公开状态页三个 handler 与后台任务（告警 / 更新检测 / Bot / 异地备份 /
+  调度器 / 国家探测）共用 `AppState.settings` 缓存（TTL 5 秒）；保存设置
   （`PATCH /settings`）与重置订阅 secret 后立刻 `invalidate`，下一请求必读新值。
-  单元测试构建默认 TTL 为 0，避免测试里直接改库后读到旧缓存。
+  后台写 `master_country_detected` / 汇率 / 用户 Bot 用户名后也会失效缓存。
+  后台读取保留 `SecretError` 语义（`get_or_load_for_background`，只含键名），
+  需要部分可读设置时仍走同一份缓存快照。单元测试构建默认 TTL 为 0，避免测试
+  里直接改库后读到旧缓存。
 - 测试：`bulk_load_matches_individual_reads_and_decrypts_secrets` 验证批量值
   与逐键读取一致、秘密透明解密且落库仍是密文；
   `settings_cache_builds_once_and_invalidates_on_save` 验证 TTL 内 10 次请求只
-  构建一次、失效后只重建一次。
+  构建一次、失效后只重建一次；
+  `due_check_uses_the_shared_settings_cache` 与
+  `load_for_background_reports_keys_but_never_values` 验证后台任务复用同一快照
+  且缓存路径仍返回只含键名的 `SecretError`。
 
 ## 6. 仍存的容量风险
 

@@ -233,6 +233,8 @@ pub async fn run_round(state: &AppState, now: i64) -> anyhow::Result<FxRound> {
     };
 
     repo::settings::set(&state.db.pool, fx::FX_RATES_KEY, &rates.to_stored()).await?;
+    // 设置快照 / 设置页共用 SettingsCache：后台刷新汇率后立即失效。
+    state.settings.invalidate();
     tracing::info!(
         fetched_at = rates.fetched_at,
         currencies = rates.rates.len(),

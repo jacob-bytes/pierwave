@@ -603,6 +603,18 @@ const zhCN = {
       admin: "进入管理面板",
     },
   },
+  applyWatch: {
+    pendingTitle: "等待 Agent 确认应用（v{version}）",
+    pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 3 次。",
+    timeoutTitle: "等待应用结果超时（v{version}）",
+    timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
+    failedTitlePlain: "应用配置失败",
+    failedTitle: "应用 v{version} 失败",
+    failedToast: "应用 v{version} 失败：{error}",
+    successToast: "Agent 已确认应用 v{version}",
+    noError: "Agent 未返回错误详情",
+    dismiss: "关闭应用状态提示",
+  },
   overview: {
     alertMore: "查看全部 {n} 项",
     alertsAllTitle: "全部待处理事项",

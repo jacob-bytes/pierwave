@@ -212,8 +212,10 @@ git push origin v0.19.0
    `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；
 3. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`，
    并把 web 包写进两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时覆盖二进制与前端）；
-4. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查，aarch64 在 qemu 下跑 `--version`，
-   编译成功但静态链接不完整/一启动就崩会在这里失败；
+4. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查；aarch64 在 qemu 下只跑
+   `--version`，这一步仍是 advisory（`continue-on-error`），aarch64 的完整启动 + health +
+   SPA 由 CI 的 `aarch64` job 阻塞覆盖（见 [QUALITY.md](QUALITY.md)）；覆盖范围仅主控
+   二进制，不含真机 Agent/Xray；
 5. 校验主控产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
 6. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
 7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名与 web 包。
@@ -237,7 +239,8 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`�
 > `dist/index.html` has `id="root"` and the archive size is sane, and the Linux matrix adds
 > that archive's hash to each target's `SHA256SUMS-<target>`. The matrix builds and executes
 > the musl master artifacts (native x86_64 version + minimal startup; aarch64 `--version`
-> under qemu), checks their size, signs the checksum manifest (covering binary + web bundle)
+> under qemu as an advisory probe — full aarch64 startup/health/SPA is covered by the blocking
+> CI `aarch64` job, not here), checks their size, signs the checksum manifest (covering binary + web bundle)
 > and publishes master binaries, manifests, signatures and the web bundle with a generated
 > asset list appended to the tag body. The Rust toolchain is pinned in `rust-toolchain.toml`
 > (currently `1.98.1`) and CI

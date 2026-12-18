@@ -234,11 +234,19 @@ still emitted).
   UDP 没有连接状态，健康探测与其它规则的连接不受影响。
 - **realm 引擎**：规则删除/变化会让 Agent 停掉并（按需）重启 realm 子进程；进程
   退出会断开它当前持有的全部转发连接，不存在单独保留旧连接的路径。
-- **nftables 引擎**：数据面在内核 DNAT，Agent 只重建 `inet pierwave` 表。删除或
-  重建规则只影响**新连接**的 DNAT 匹配；已经建立的连接由内核 conntrack 记住映射，
-  在表删除/变化后仍可能继续转发到旧目标，直到连接自然关闭或 conntrack 条目过期
-  （TCP 已建立条目的过期时间可能很长）。Agent 目前不会主动清理 conntrack，因此
-  需要立即切断时只能手动删除对应条目。
+- **nftables 引擎**：数据面在内核 DNAT，Agent 重建 `inet pierwave` 表。表重建
+  成功后，对**之前确实成功生效、本次被删除或修改**的旧规则，按旧 `listen_port`
+  与旧协议对 IPv4/IPv6 逐个执行
+  `conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口>` 和
+  `--sport <旧端口>`，立即切断旧映射；之后的新连接按新表匹配。规则未变化的端口、
+  协议与目标（含多目标任一项、域名解析后的地址、权重）不会清理；新增规则和
+  重复下发同一份期望态也不调用 conntrack。清理依赖 PATH 中的 `conntrack` 工具
+  （配置项 `conntrack_bin` 可覆盖）；未安装、无权限、失败或超时只记 warn，不影响
+  规则进入 listening，但此时旧连接仍会保留到自然关闭或 conntrack 条目过期——这是
+  明确的剩余边界。清理只按**旧端口**过滤，不碰其它规则/其它端口；它依赖主控的
+  端口唯一校验，同端口上与旧规则无关的连接（以及源或目的端口恰好等于旧监听端口
+  的其它流）也可能被一并删除。正常退出时退出清理句柄也会按当前生效规则清理；
+  异常崩溃不保证清理。
 
 English: for the **native** engine the Agent registers every accepted TCP
 connection task per rule. When a rule disappears from the desired state (temporarily
@@ -254,13 +262,24 @@ For the **realm** engine, removing/changing a rule stops and (when needed) resta
 the realm subprocess; exiting the process disconnects all connections it held, so
 there is no path that keeps them alive.
 
-For the **nftables** engine the data plane is kernel DNAT and the Agent only rebuilds
-the `inet pierwave` table. Removing or rebuilding rules only affects DNAT matching
-for **new** connections; established connections keep their mapping in kernel
-conntrack and can keep forwarding to the old target after the table is deleted or
-changed, until they close naturally or the conntrack entry expires (established TCP
-entries can have very long timeouts). The Agent does not flush conntrack, so cutting
-such a connection immediately requires deleting the entry manually.
+For the **nftables** engine the data plane is kernel DNAT and the Agent rebuilds the
+`inet pierwave` table. After a successful table rebuild, every old rule that was
+previously **actually active** and is now removed or changed triggers cleanup for
+its old `listen_port` and old protocols for both IPv4 and IPv6 via
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port>` and `--sport <old port>`,
+cutting the old mapping immediately; later new connections match the new table.
+Unchanged rules (port, protocol, targets including
+any multi-target member, resolved address or weight) are left alone, and neither new
+rules nor repeated applies of the same desired state invoke conntrack. Cleanup
+depends on the `conntrack` tool in PATH (override with `conntrack_bin`). Missing,
+unprivileged, failing or timed-out commands only warn and never change the rule's
+listening status; in that case old connections remain until they close or their
+conntrack entry expires — an explicit remaining boundary. Cleanup filters only by
+the **old port**, never by other rules or other ports; it relies on the master's
+port-uniqueness guarantee, and unrelated connections on the same port (or flows whose
+source or destination port happens to equal the old listen port) may be deleted too.
+The normal-exit cleanup handle also cleans conntrack for currently active rules; an
+abnormal crash cannot be guaranteed to clean anything.
 
 ### 触发与收敛 / Trigger and convergence
 

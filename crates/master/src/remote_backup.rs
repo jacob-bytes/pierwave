@@ -270,7 +270,7 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
 
     // 只有 WebDAV 密码解不开才是异地备份的故障；Webhook / Telegram / hmac
     // 坏了不能把备份判死，用仍可读的设置继续。
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) if error.has(settings::BACKUP_WEBDAV_PASSWORD_KEY) => {
             record_secret_failure(&state.db.pool, &error.message).await;
@@ -281,7 +281,7 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
                 keys = ?error.keys,
                 "其它秘密无法解密，但 WebDAV 密码可读；异地备份继续"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     // 解不开时不要误报成「未配置」：那是两件不同的事。

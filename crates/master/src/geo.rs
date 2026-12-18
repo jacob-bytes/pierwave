@@ -228,7 +228,7 @@ pub enum GeoRound {
 /// [`GeoRound::Disabled`]，不碰网络；否则用 `master_geo_url`（空 = 默认端点）
 /// 发一次 GET。失败不会写库，所以上一次成功的 detected 值保留。
 pub async fn run_round(state: &AppState, tracer: &dyn GeoTracer) -> anyhow::Result<GeoRound> {
-    let current = settings::load(&state.db).await;
+    let current = state.settings.get_or_load(&state.db).await;
     if !current.master_geo_auto {
         return Ok(GeoRound::Disabled);
     }
@@ -269,6 +269,9 @@ pub async fn run_round(state: &AppState, tracer: &dyn GeoTracer) -> anyhow::Resu
         // 公开页 30 秒快照可能已经缓存了旧的 detected 值：立即失效，
         // 否则公开开关打开时最长 30 秒仍是旧国家。
         state.public_status.clear();
+        // 设置快照缓存也包含 master_country_detected：后台写入后立即失效，
+        // 否则下一次设置 / 公开页请求会读到旧国家。
+        state.settings.invalidate();
     }
     tracing::info!(
         country = %country,

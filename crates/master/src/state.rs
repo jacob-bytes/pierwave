@@ -907,8 +907,8 @@ impl SettingsCache {
         settings
     }
 
-    /// 后台任务版本：与 [`crate::routes::settings::load_for_background`] 同一契约
-    /// （任一秘密解不开就返回 `SecretError`），但命中同一份缓存，避免每次后台
+    /// 后台任务版本：与设置读取的后台契约一致（任一秘密解不开就返回
+    /// `SecretError`，只含键名、不含值），并命中同一份缓存，避免每次后台
     /// tick 都重读设置表、重解密全部秘密。
     pub async fn get_or_load_for_background(
         &self,

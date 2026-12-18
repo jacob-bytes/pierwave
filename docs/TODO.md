@@ -90,19 +90,7 @@ moderate 级别的 Rust advisory，会让 CI 直接变红：
 > back. Require a stable N-second window (for example 60–120 s) before confirming, and let the
 > master distinguish "Acked but not yet stable" from "upgrade succeeded".
 
-### 6. aarch64 musl 的完整运行验证（S）
-
-CI 的 `musl` job 在原生 x86_64 上做了 `--version` + 最小启动 + 健康检查；Release 对
-aarch64 只在 qemu 下跑 `--version`。**风险**：aarch64 产物的建库、监听、静态资源路径
-没有在真实启动中验证过。需要在真实 aarch64 机器（或 qemu 完整启动 + 健康检查）上补一次，
-建议并入 `verify-xray.sh` 的 aarch64 变体或单独的 nightly job。
-
-> **English.** CI runs the x86_64 musl binary for real (version + startup + health), while
-> Release only runs `--version` for aarch64 under qemu. Database creation, listening and
-> static paths are unverified on aarch64. Add a real-arm64 (or full qemu startup + health)
-> check, ideally as a nightly job or an aarch64 variant of `verify-xray.sh`.
-
-### 7. Docker 真机 + 反代 / HTTPS 验收（S）
+### 6. Docker 真机 + 反代 / HTTPS 验收（S）
 
 CI 的 `docker` job 已经覆盖：多阶段构建（含 web build）、用真实 `docker compose` 起栈、
 `127.0.0.1` 端口发布、`prepare-data` 的属主修复、`./data` bind mount 里出现 SQLite、
@@ -126,7 +114,7 @@ CI 的 `docker` job 已经覆盖：多阶段构建（含 web build）、用真�
 
 ## P2 · 可观测与转发 / Observability and forwarding
 
-### 8. nftables 内核 counters 与真实流量回归（M）
+### 7. nftables 内核 counters 与真实流量回归（M）
 
 `verify-nftables.yml` 已经在真实内核上装载/重建/删除规则，但还缺：
 
@@ -137,7 +125,7 @@ CI 的 `docker` job 已经覆盖：多阶段构建（含 web build）、用真�
 > but there is no counter observability (bytes/packets per rule) and no real forwarded traffic
 > assertion. Add both.
 
-### 9. 异地备份的 S3 / 对象存储后端（M）
+### 8. 异地备份的 S3 / 对象存储后端（M）
 
 WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 兼容后端仍未做；如果做，
 凭据加密、只删自己前缀、失败原因可读这三条必须保留。
@@ -146,7 +134,7 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 > An S3-compatible backend is still missing; if added, keep encrypted credentials,
 > prefix-scoped deletion and readable failure reasons.
 
-### 10. 升级失败的人工介入提示（S）
+### 9. 升级失败的人工介入提示（S）
 
 `upgrade_failed` 告警与翻译已经有了，但服务器页还没有明确告诉操作者「本地看门狗也失败时
 需要登机器处理」。建议在升级状态为 failed 的行上给出下一步动作（重试 / 重新安装 / 人工检查），
@@ -210,6 +198,11 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
   `linux` 矩阵 `needs: verify`，验证失败不构建/不发布；手动发版仍需把 ref 选成 tag。
 - **musl 实际运行**：CI 原生 x86_64 `--version` + 最小启动；Release 对 x86_64 做完整启动，
   aarch64 在 qemu 下跑 `--version`。
+- **aarch64 musl 实际运行**：CI `aarch64` job 用 `cross` 构建，在 qemu-user 下真实启动
+  （`--version` 对 Cargo 版本、临时 DB/web fixture、随机端口、`/api/v1/health`、含
+  `id="root"` 的 HTML）；qemu 不可用时回退 `docker/setup-qemu-action` +
+  `docker run --platform linux/arm64`。只覆盖主控二进制启动/health/SPA，不含真机
+  Agent/Xray；Release 的 aarch64 探针仍为 advisory。
 - **工具链固定**：`rust-toolchain.toml` 固定 `1.98.1`（与当前 CI 一致），CI 用
   `rustup toolchain install` 读取，不再依赖 `@stable`。
 - **审计日志分页**：`/api/v1/audit` 支持 `before` 游标与 `limit`。
@@ -222,7 +215,8 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 > throughput display, API tokens + read-only MCP, WebDAV off-site backup, overview tabs and
 > cumulative traffic line, tc rate limiting, the encrypted tunnel, Docker delivery (multi-stage
 > web build, non-root, loopback-only compose, CI smoke), blocking dependency audit, the
-> release verification gate, real musl execution, and the pinned Rust toolchain.
+> release verification gate, real musl execution (x86_64 native and aarch64 master
+> startup/health/SPA under qemu-user or an arm64 container), and the pinned Rust toolchain.
 
 ## 明确不做 / Deliberately not built
 

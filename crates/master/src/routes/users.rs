@@ -3123,6 +3123,13 @@ mod tests {
             .as_i64()
             .expect("必须返回 config_version");
         assert!(version >= 1, "绑定必须立即产生新版本：{body}");
+        let targets = body["apply_targets"]
+            .as_array()
+            .expect("写响应必须带 apply_targets 供前端逐台等待");
+        assert_eq!(targets.len(), 1, "{body}");
+        assert_eq!(targets[0]["server_id"], server_id.as_str(), "{body}");
+        assert_eq!(targets[0]["config_version"], version, "{body}");
+        assert!(targets[0]["apply_status"].is_null(), "{body}");
 
         let snapshot = repo::desired::get(&state.db.pool, &server_id)
             .await

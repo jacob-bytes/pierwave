@@ -139,6 +139,94 @@ impl ApplyReport {
     }
 }
 
+/// Agent 在回滚前发出的早期失败标记（见 docs/APPLY-STATUS.md）。
+///
+/// 同一 `(server_id, version)` 的早期失败先让写请求返回 502；回滚完成后的
+/// 最终失败是同一版本的补充信息，只能更新库里的详情，不能再次触发审计、
+/// 通知或自动重试计数。
+pub const EARLY_FAILURE_MARKER: &str = "[agent.apply.early]";
+
+/// 一条 `ApplyResult` 相对库里已有结果应该怎么处理。
+///
+/// * `Apply`：首次结果或更新版本——整体覆盖并广播事件；
+/// * `MergeDetail`：同一版本的更完整失败详情——只补库，不广播；
+/// * `Ignore`：旧版本迟到结果 / 重复结果 / 倒退结果——完全忽略。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyReportDecision {
+    Apply,
+    MergeDetail,
+    Ignore,
+}
+
+fn is_early_failure(error: Option<&str>) -> bool {
+    error
+        .map(str::trim_start)
+        .is_some_and(|text| text.starts_with(EARLY_FAILURE_MARKER))
+}
+
+/// 同一版本失败详情是否比库里已有的更完整。
+///
+/// 最终结果优先于 `[agent.apply.early]` 早期失败（早期失败不含回滚结论）；
+/// 同为最终结果时保留更长的原始错误（不截断、不改写）。完全相同的重复上报
+/// 不更新库，避免刷新 `apply_at` 或再次广播。
+fn incoming_detail_is_richer(stored_error: Option<&str>, incoming_error: Option<&str>) -> bool {
+    let stored_early = is_early_failure(stored_error);
+    let incoming_early = is_early_failure(incoming_error);
+    if stored_early != incoming_early {
+        return !incoming_early;
+    }
+    incoming_error.map_or(0, str::len) > stored_error.map_or(0, str::len)
+}
+
+/// 按 `(server_id, version)` 决定一条 `ApplyResult` 的落库语义。
+///
+/// 规则：
+/// * 新版本（大于库里 `apply_version`）永远覆盖旧版本；
+/// * 旧版本迟到结果不覆盖新版本；
+/// * 同版本 `ok` 不可被失败结果倒退；已 `ok` 的重复 `ok` 忽略；
+/// * 同版本失败：早期失败之后的最终失败只更新更完整的错误详情
+///   （[`ApplyReportDecision::MergeDetail`]），重复的同一最终失败忽略；
+/// * 同版本先失败后成功视为解决失败（`Apply`）；
+/// * 从未上报（`stored_version = None`）按首次结果处理。
+pub fn decide_apply_report(
+    stored_version: Option<i64>,
+    stored_status: Option<&str>,
+    stored_error: Option<&str>,
+    incoming: &ApplyReport,
+) -> ApplyReportDecision {
+    let Some(stored_version) = stored_version else {
+        return ApplyReportDecision::Apply;
+    };
+    if incoming.version > stored_version {
+        return ApplyReportDecision::Apply;
+    }
+    if incoming.version < stored_version {
+        return ApplyReportDecision::Ignore;
+    }
+
+    if incoming.status == ApplyStatus::Ok {
+        return if stored_status == Some("ok") {
+            ApplyReportDecision::Ignore
+        } else {
+            ApplyReportDecision::Apply
+        };
+    }
+    if stored_status == Some("ok") {
+        // 同版本成功是终态：迟到的失败（或重复的早期失败）不能把它改回失败。
+        return ApplyReportDecision::Ignore;
+    }
+    if !matches!(stored_status, Some("failed") | Some("partial")) {
+        // 旧数据里只有 apply_version、没有可读结论（或未知状态）：当作首次
+        // 结论处理，必须广播给等待中的写请求，不能静默 MergeDetail。
+        return ApplyReportDecision::Apply;
+    }
+    if incoming_detail_is_richer(stored_error, incoming.error.as_deref()) {
+        ApplyReportDecision::MergeDetail
+    } else {
+        ApplyReportDecision::Ignore
+    }
+}
+
 /// 从 Agent 错误文本里解析「部分成功」详情。
 ///
 /// 只认 [`PARTIAL_MARKER`]；没有标记（包括 `write_failed` / `commit_failed`
@@ -348,5 +436,115 @@ mod tests {
             );
             ApplyReport::from_result(1, false, Some(&message))
         }
+    }
+    // ---- (server_id, version) 去重 / 合并 ----------------------------------
+
+    fn failed_report(version: i64, error: &str) -> ApplyReport {
+        ApplyReport::from_result(version, false, Some(error))
+    }
+
+    #[test]
+    fn same_version_final_failure_merges_richer_detail_without_reapplying() {
+        let early = "[agent.apply.early] [stderr] 早期失败 phase: 健康检查";
+        let final_error =
+            "最终失败：原始失败 / 文件回滚 / 回滚后重启 / 回滚后健康检查；stderr: ...";
+        let first = failed_report(7, early);
+        let final_report = failed_report(7, final_error);
+
+        assert_eq!(
+            decide_apply_report(None, None, None, &first),
+            ApplyReportDecision::Apply,
+            "首次上报必须落库并广播"
+        );
+        assert_eq!(
+            decide_apply_report(Some(7), Some("failed"), Some(early), &final_report),
+            ApplyReportDecision::MergeDetail,
+            "同版本最终失败只补充详情，不能再次 Apply"
+        );
+        assert_eq!(
+            decide_apply_report(
+                Some(7),
+                Some("failed"),
+                final_report.error.as_deref(),
+                &final_report,
+            ),
+            ApplyReportDecision::Ignore,
+            "同一最终失败重复上报要忽略"
+        );
+        assert_eq!(
+            decide_apply_report(Some(7), Some("failed"), Some(final_error), &first),
+            ApplyReportDecision::Ignore,
+            "早期失败不能覆盖更完整的最终失败"
+        );
+    }
+
+    #[test]
+    fn same_version_failure_without_early_still_applies_and_duplicates_are_ignored() {
+        let only_final = failed_report(9, "最终失败：回滚完成");
+        assert_eq!(
+            decide_apply_report(None, None, None, &only_final),
+            ApplyReportDecision::Apply
+        );
+        assert_eq!(
+            decide_apply_report(Some(8), Some("ok"), None, &only_final),
+            ApplyReportDecision::Apply,
+            "新版本失败覆盖旧版本成功"
+        );
+        assert_eq!(
+            decide_apply_report(
+                Some(9),
+                Some("failed"),
+                Some("最终失败：回滚完成"),
+                &only_final
+            ),
+            ApplyReportDecision::Ignore,
+            "同版本同内容重复失败不重复处理"
+        );
+    }
+
+    #[test]
+    fn older_version_late_result_never_overwrites_newer_version() {
+        let late_old = failed_report(4, "旧版本失败");
+        assert_eq!(
+            decide_apply_report(Some(5), Some("failed"), Some("新版本失败"), &late_old),
+            ApplyReportDecision::Ignore
+        );
+        let late_old_ok = ApplyReport::from_result(4, true, None);
+        assert_eq!(
+            decide_apply_report(Some(5), Some("ok"), None, &late_old_ok),
+            ApplyReportDecision::Ignore
+        );
+        let newer_ok = ApplyReport::from_result(6, true, None);
+        assert_eq!(
+            decide_apply_report(Some(5), Some("failed"), Some("旧失败"), &newer_ok),
+            ApplyReportDecision::Apply
+        );
+        // 同版本但库里没有可读结论（脏/旧数据）：仍要广播首次结论。
+        assert_eq!(
+            decide_apply_report(Some(5), None, None, &failed_report(5, "首次可读结论")),
+            ApplyReportDecision::Apply
+        );
+    }
+
+    #[test]
+    fn same_version_success_resolves_failure_but_cannot_be_downgraded() {
+        let ok = ApplyReport::from_result(8, true, None);
+        assert_eq!(
+            decide_apply_report(Some(8), Some("failed"), Some("失败详情"), &ok),
+            ApplyReportDecision::Apply
+        );
+        assert_eq!(
+            decide_apply_report(Some(8), Some("ok"), None, &ok),
+            ApplyReportDecision::Ignore
+        );
+        assert_eq!(
+            decide_apply_report(
+                Some(8),
+                Some("ok"),
+                None,
+                &failed_report(8, "[agent.apply.early] 迟到的早期失败"),
+            ),
+            ApplyReportDecision::Ignore
+        );
     }
 }

@@ -681,18 +681,38 @@ async fn handle_agent_message(
                     "agent failed to apply"
                 ),
             }
-            if let Err(e) =
-                repo::servers::save_apply_report(&state.db.pool, server_id, &report).await
-            {
-                tracing::error!(server_id, error = %e, "apply result write failed");
+            let decision =
+                match repo::servers::save_apply_report(&state.db.pool, server_id, &report).await {
+                    Ok(decision) => Some(decision),
+                    Err(e) => {
+                        // 落库失败仍然广播，避免写请求无谓等到超时；下一次上报会
+                        // 重新尝试持久化。
+                        tracing::error!(server_id, error = %e, "apply result write failed");
+                        None
+                    }
+                };
+            if decision == Some(pierwave_domain::apply::ApplyReportDecision::MergeDetail) {
+                tracing::info!(
+                    server_id,
+                    version = report.version,
+                    "same-version final apply failure detail merged; no new event"
+                );
+            } else if decision == Some(pierwave_domain::apply::ApplyReportDecision::Ignore) {
+                tracing::debug!(
+                    server_id,
+                    version = report.version,
+                    "stale or duplicate apply result ignored"
+                );
+            } else {
+                // 写路径等待确认的广播：首次结果 / 新版本才代表一次新的结论。
+                // 同版本最终失败只是补充详情，不重复通知等待者，也不重算重试。
+                let _ = state.apply_events.send(crate::state::ApplyEvent {
+                    server_id: server_id.to_string(),
+                    version: report.version,
+                    status: report.status.as_str().to_string(),
+                    error: report.error.clone(),
+                });
             }
-            // 写路径等待确认的广播：版本匹配才代表这次期望态的结果。
-            let _ = state.apply_events.send(crate::state::ApplyEvent {
-                server_id: server_id.to_string(),
-                version: report.version,
-                status: report.status.as_str().to_string(),
-                error: report.error.clone(),
-            });
         }
         Ok(AgentMessage::NetSample(sample)) => {
             // 协议 33：每秒一次的轻量帧只进内存聚合器，**不写数据库**。
@@ -4171,6 +4191,129 @@ mod apply_result_tests {
         assert_eq!(row.apply_error, None, "成功后不能残留上一条错误");
         assert_eq!(row.apply_partial_json, None);
         assert_eq!(row.apply_version, Some(8));
+    }
+
+    /// 同一版本先发早期失败、回滚完成后再发最终失败：最终失败只更新库里的
+    /// 错误详情，不再向写路径广播第二个事件（否则会重复触发等待方 / 重试）。
+    #[tokio::test]
+    async fn early_then_final_failure_merges_detail_without_second_event() {
+        let (state, server_id) = fixture().await;
+        let mut events = state.apply_events.subscribe();
+        const EARLY: &str =
+            "[agent.apply.early] 健康检查失败，尚在回滚 / health check failed, rollback pending";
+        const FINAL: &str = "应用配置失败：原始失败 / 文件回滚 / 回滚后重启 / 回滚后健康检查；stderr: connection refused";
+
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(11, false, Some(EARLY)),
+        )
+        .await;
+        let first = events.try_recv().expect("早期失败必须广播给等待中的写请求");
+        assert_eq!(first.version, 11);
+        assert_eq!(first.error.as_deref(), Some(EARLY));
+
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(11, false, Some(FINAL)),
+        )
+        .await;
+        assert!(
+            events.try_recv().is_err(),
+            "同版本最终失败不能重复广播 / 触发第二次重试"
+        );
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.apply_status.as_deref(), Some("failed"));
+        assert_eq!(
+            row.apply_error.as_deref(),
+            Some(FINAL),
+            "库里要更新为最终详情"
+        );
+        assert_eq!(row.apply_version, Some(11));
+        assert!(row.apply_at.is_some());
+
+        // 同一条最终失败再重放：仍然不产生事件、不改动详情。
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(11, false, Some(FINAL)),
+        )
+        .await;
+        assert!(events.try_recv().is_err(), "重复最终失败也要忽略");
+        let replay = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(replay.apply_error.as_deref(), Some(FINAL));
+    }
+
+    /// 没有早期失败、只有一条最终失败时行为不变：落库并广播一次。
+    #[tokio::test]
+    async fn final_only_failure_still_broadcasts_and_persists() {
+        let (state, server_id) = fixture().await;
+        let mut events = state.apply_events.subscribe();
+        const FINAL: &str = "应用配置失败：原始失败 / 回滚后健康检查通过";
+
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(12, false, Some(FINAL)),
+        )
+        .await;
+        let event = events.try_recv().expect("只有最终失败时仍要广播");
+        assert_eq!(event.version, 12);
+        assert_eq!(event.error.as_deref(), Some(FINAL));
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.apply_status.as_deref(), Some("failed"));
+        assert_eq!(row.apply_error.as_deref(), Some(FINAL));
+        assert_eq!(row.apply_version, Some(12));
+    }
+
+    /// 新版本结果覆盖旧版本；旧版本迟到结果不能把新版本的状态 / 错误改回去，
+    /// 也不能再触发事件。
+    #[tokio::test]
+    async fn newer_version_wins_and_late_old_version_is_ignored() {
+        let (state, server_id) = fixture().await;
+        let mut events = state.apply_events.subscribe();
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(20, false, Some("版本 20：失败详情")),
+        )
+        .await;
+        assert_eq!(events.try_recv().unwrap().version, 20);
+
+        handle_agent_message(&state, &server_id, "0.9.5", &apply_result(21, true, None)).await;
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.version, 21);
+        assert_eq!(event.status, "ok");
+
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.9.5",
+            &apply_result(20, false, Some("版本 20：迟到的最终失败详情更长")),
+        )
+        .await;
+        assert!(events.try_recv().is_err(), "旧版本迟到结果不能广播");
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.apply_version, Some(21), "旧版本不能覆盖新版本");
+        assert_eq!(row.apply_status.as_deref(), Some("ok"));
+        assert_eq!(row.apply_error, None);
     }
 }
 

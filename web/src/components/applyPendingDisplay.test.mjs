@@ -1,8 +1,9 @@
 /**
- * apply_pending 之后的持续跟踪与 apply_failed 独立展示：
- * - 不能只弹一次「等待确认」然后不刷新；
- * - 写响应里的 config_version 要交给页面轮询到结论；
- * - node.apply_failed 必须区别于「节点配置有问题，已跳过」。
+ * apply_pending 的统一等待 / 失败红框 / 30s 超时：
+ * - 只有一份 `useApplyPendingWatcher` + `ApplyPendingNotice` 实现；
+ * - 所有会返回 apply 字段的写页面都挂上全局提示，mutation 在返回 pending
+ *   时统一上报目标版本（含多服务器 apply_targets）；
+ * - 节点页旧的页面级轮询已移除，不再复制多份等待逻辑。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,6 +17,11 @@ function read(relative) {
   );
 }
 
+const HOOK = read("lib/useApplyPendingWatcher.ts");
+const PURIST = read("lib/applyProgress.ts");
+const WATCHER = read("components/servers/ApplyPendingWatcher.tsx");
+const APP_SHELL = read("components/AppShell.tsx");
+const QUERIES = read("lib/queries.ts");
 const NODES = read("pages/Nodes.tsx");
 const NODE_FORM = read("components/nodes/NodeFormDialog.tsx");
 const DELETE_DIALOG = read("components/nodes/DeleteNodeDialog.tsx");
@@ -24,30 +30,99 @@ const APPLY_STATUS = read("components/servers/ApplyStatus.tsx");
 const ZH = read("i18n/zh-CN.ts");
 const EN = read("i18n/en.ts");
 
-test("pending apply keeps polling the server list until the version resolves or times out", () => {
-  assert.match(NODES, /import \{[\s\S]{0,200}APPLY_POLL_INTERVAL_MS[\s\S]{0,200}\} from "@\/lib\/applyProgress"/);
-  assert.match(NODES, /applyWatchPhase\(applyWatch, server, applyWatchNow\)/);
-  assert.match(NODES, /useServers\(\s*applyWatch && !applyWatchTimedOut \? APPLY_POLL_INTERVAL_MS : undefined,?\s*\)/);
-  assert.match(NODES, /data-slot="apply-watch"/);
-  assert.match(NODES, /data-phase=\{applyWatchPhaseValue\}/);
-  assert.match(NODES, /applyWatchPhaseValue === "timeout"/);
-  assert.match(NODES, /onApplyPending=\{trackApplyPending\}/);
+test("one shared watcher hook drives a single poller and 30s timeout", () => {
+  assert.match(HOOK, /export function useApplyPendingWatcher\(\)/);
+  assert.match(WATCHER, /export function ApplyPendingProvider\(/);
+  assert.match(WATCHER, /export function ApplyPendingNotice\(/);
+  assert.match(WATCHER, /useServers\([\s\S]{0,160}canPollServers && withinDeadline \? APPLY_POLL_INTERVAL_MS : undefined/);
+  assert.match(WATCHER, /APPLY_FOLLOW_TIMEOUT_MS/);
+  assert.match(APP_SHELL, /<ApplyPendingProvider canPollServers=\{isAdmin\}>/);
+  assert.match(WATCHER, /data-slot="apply-watch"/);
+  assert.match(WATCHER, /data-phase=\{phase\}/);
+  assert.match(WATCHER, /data-slot="apply-error"/);
+  assert.match(WATCHER, /failedState\.error \?\? t\("applyWatch\.noError"\)/);
+  // failed 必须是红色 destructive 框并原样输出 apply_error。
+  assert.match(
+    WATCHER,
+    /data-phase="failed"[\s\S]{0,200}border-destructive\/40 bg-destructive\/5/,
+  );
+  assert.match(WATCHER, /t\("applyWatch\.timeoutTitle"/);
 });
 
-test("every node write path hands the pending version to the page-level watcher", () => {
-  assert.match(
-    NODE_FORM,
-    /result\.applied === false[\s\S]{0,250}onApplyPending\(result\.config_version\)/,
-  );
-  assert.match(
-    NODE_FORM,
-    /onApplyPending\?: \(version: number\) => void/,
-  );
-  assert.match(
-    DELETE_DIALOG,
-    /result\.applied === false[\s\S]{0,250}onApplyPending\?\.\(result\.config_version\)/,
-  );
-  assert.match(NODES, /<NodeEnabledSwitch[\s\S]{0,200}onApplyPending=\{trackApplyPending\}/);
+test("every apply-writing page mounts the shared notice hook", () => {
+  for (const page of [
+    "pages/Nodes.tsx",
+    "pages/Users.tsx",
+    "pages/Forwards.tsx",
+    "pages/Chains.tsx",
+    "pages/Outbounds.tsx",
+    "pages/Overview.tsx",
+    "pages/Orders.tsx",
+    "pages/Packages.tsx",
+    "pages/me/Forwards.tsx",
+    "pages/me/Store.tsx",
+  ]) {
+    const source = read(page);
+    assert.match(source, /useApplyPendingWatcher/, page);
+    assert.match(source, /<ApplyPendingNotice watcher=\{applyWatch\} \/>/, page);
+  }
+});
+
+test("all apply-returning mutation categories report through the shared hook", () => {
+  // 节点 / 出站 / 路由 / 转发 / 链 / 用户 / 套餐绑定续费 / 订单履约 / 兑换。
+  for (const hook of [
+    "useCreateNode",
+    "useUpdateNode",
+    "useDeleteNode",
+    "useCreateOutbound",
+    "useUpdateOutbound",
+    "useDeleteOutbound",
+    "useCreateRoutingRule",
+    "useUpdateRoutingRule",
+    "useDeleteRoutingRule",
+    "useReorderRoutingRules",
+    "useCreateForward",
+    "useUpdateForward",
+    "useDeleteForward",
+    "useCreateChain",
+    "useUpdateChain",
+    "useDeleteChain",
+    "useUpdateUser",
+    "useDeleteUser",
+    "useBindUserPackage",
+    "useBindUserPackageForCreate",
+    "useUpdateUserPackage",
+    "useUnbindUserPackage",
+    "useBatchRenewUserPackages",
+    "useBatchDisableOverQuotaUsers",
+    "useFulfillOrder",
+    "useRedeemStoreCode",
+    "useCreateMyForward",
+    "useUpdateMyForward",
+    "useDeleteMyForward",
+    "useCreateMyChain",
+    "useUpdateMyChain",
+    "useDeleteMyChain",
+  ]) {
+    const start = QUERIES.indexOf(`export function ${hook}(`);
+    assert.notEqual(start, -1, `${hook} 必须存在`);
+    const next = QUERIES.indexOf("\nexport function ", start + 1);
+    const block = QUERIES.slice(start, next === -1 ? undefined : next);
+    assert.match(block, /const applyWatch = useApplyPendingWatcher\(\);/, hook);
+    assert.match(block, /trackApplyRequest\(\s*applyWatch/, hook);
+  }
+});
+
+test("Nodes no longer duplicates the old page-level apply polling", () => {
+  assert.doesNotMatch(NODES, /applyWatchPhase\(applyWatch, server, applyWatchNow\)/);
+  assert.doesNotMatch(NODES, /setApplyWatch\(/);
+  assert.match(NODES, /<ApplyPendingNotice watcher=\{applyWatch\} \/>/);
+  assert.match(NODE_FORM, /result\.applied === false/);
+  assert.doesNotMatch(NODE_FORM, /onApplyPending/);
+  assert.doesNotMatch(DELETE_DIALOG, /onApplyPending/);
+  // action 文案仍提示等待；旧测试保留文案约束。
+  assert.match(ZH, /applyPending:[\s\S]{0,160}最多自动重试 3 次/);
+  assert.match(EN, /applyPending:[\s\S]{0,260}up to 3 times/);
 });
 
 test("apply_failed has its own destructive badge, not the skipped-node wording", () => {
@@ -56,7 +131,6 @@ test("apply_failed has its own destructive badge, not the skipped-node wording",
   assert.match(BADGES, /applyFailed\s*\?[\s\S]{0,200}border-destructive/);
   assert.match(ZH, /applyFailed: "配置应用失败"/);
   assert.match(EN, /applyFailed: "Config apply failed"/);
-  // failed 的服务器详情是红框 + 原文错误。
   assert.match(
     APPLY_STATUS,
     /summary\.status === "failed"[\s\S]{0,160}border-destructive\/40 bg-destructive\/5/,
@@ -64,9 +138,11 @@ test("apply_failed has its own destructive badge, not the skipped-node wording",
   assert.match(APPLY_STATUS, /\{summary\.error\}/);
 });
 
-test("apply_pending copy states the real retry limit and timeout copy is explicit", () => {
-  assert.match(ZH, /applyPending:[\s\S]{0,120}最多自动重试 3 次/);
-  assert.match(EN, /applyPending:[\s\S]{0,220}up to 3 times/);
-  assert.match(ZH, /timeoutTitle:[\s\S]{0,120}等待应用结果超时/);
-  assert.match(EN, /timeoutTitle:[\s\S]{0,120}Timed out waiting for the apply result/);
+test("shared apply watch copy exists in both languages and keeps raw error", () => {
+  assert.match(ZH, /applyWatch:[\s\S]{0,400}pendingTitle: "等待 Agent 确认应用/);
+  assert.match(EN, /applyWatch:[\s\S]{0,500}pendingTitle: "Waiting for the Agent/);
+  assert.match(ZH, /timeoutTitle:[\s\S]{0,80}等待应用结果超时/);
+  assert.match(EN, /timeoutTitle:[\s\S]{0,100}Timed out waiting for the apply result/);
+  assert.match(PURIST, /applyWatchTargetsFromResponse/);
+  assert.match(PURIST, /applyWatchTargetsPhase/);
 });

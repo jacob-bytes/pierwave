@@ -578,7 +578,8 @@ impl SiteInfo {
 ///
 /// 秘密设置（`telegram_bot_token` 等）在库里是 `enc:v1:` 密文，这里透明解密；
 /// 解密失败不会静默成空串，而是记录到 `secret_error` / `secret_broken_keys`，
-/// 由 [`get`] 在 200 响应里标记，后台任务则用 [`load_for_background`] 拿到
+/// 由 [`get`] 在 200 响应里标记；后台任务通过
+/// [`crate::state::SettingsCache::get_or_load_for_background`] 拿到
 /// [`SecretError`]。GET 不能因此整体 400：设置页要能看到并重填坏掉的键。
 pub async fn load(db: &Db) -> Settings {
     load_inner(&db.pool, db.secret_key()).await
@@ -702,11 +703,13 @@ impl fmt::Display for SecretError {
 
 impl std::error::Error for SecretError {}
 
-/// 后台任务读取设置：任一秘密解不开就返回 [`SecretError`]。
+/// 后台任务读取设置的原始契约（任一秘密解不开就返回 [`SecretError`]）。
 ///
-/// 与 [`load`] 的区别只在契约：调用方不能把「解不开」当成默认值继续跑
-/// （那会把 WebDAV 静默停掉、把告警静默丢弃）。需要部分设置做优雅降级时，
-/// 调用方可以同时用 [`load`] 读取仍可用的字段，但必须记录这里的错误。
+/// 生产后台任务已统一走 [`crate::state::SettingsCache::get_or_load_for_background`]
+/// 共享缓存；这里保留同语义的直接读库版本，供测试对照 SecretError 契约
+/// （只含键名、不含值）。需要部分设置做优雅降级时，调用方可以同时用
+/// [`load`] 读取仍可用的字段，但必须记录这里的错误。
+#[cfg(test)]
 pub async fn load_for_background(db: &Db) -> Result<Settings, SecretError> {
     let settings = load_inner(&db.pool, db.secret_key()).await;
     match settings.secret_error.clone() {
@@ -4797,7 +4800,7 @@ mod tests {
     /// 后台路径统一拿 `SecretError`：错误里只有键名，没有值。
     #[tokio::test]
     async fn load_for_background_reports_keys_but_never_values() {
-        let (_app, state, _admin, _bob) = setup().await;
+        let (_app, mut state, _admin, _bob) = setup().await;
         let other = SecretKey::generate().unwrap();
         let secret = "123456:background-leak-canary";
         repo::settings::set(
@@ -4813,6 +4816,30 @@ mod tests {
         assert!(error.message.contains("主密钥"));
         assert!(!error.to_string().contains(secret));
         assert!(!format!("{error:?}").contains(secret));
+
+        // 缓存版本保持同一 SecretError 契约：TTL 内重复后台读取只构建一次，
+        // 仍是 Err（不会被当成「未配置」），并且错误里仍然只有键名。
+        state.settings = crate::state::SettingsCache::with_ttl(std::time::Duration::from_secs(60));
+        let first = state
+            .settings
+            .get_or_load_for_background(&state.db)
+            .await
+            .unwrap_err();
+        let second = state
+            .settings
+            .get_or_load_for_background(&state.db)
+            .await
+            .unwrap_err();
+        assert_eq!(first.keys, vec![TELEGRAM_BOT_TOKEN_KEY]);
+        assert_eq!(second.keys, vec![TELEGRAM_BOT_TOKEN_KEY]);
+        assert!(!second.to_string().contains(secret));
+        let partial = state.settings.get_or_load(&state.db).await;
+        assert!(partial.secret_error.is_some());
+        assert_eq!(
+            state.settings.builds(),
+            1,
+            "后台 SecretError 与部分设置读取共享同一份缓存快照"
+        );
     }
 
     /// `Settings` 的 Debug 不能把凭据带进日志。

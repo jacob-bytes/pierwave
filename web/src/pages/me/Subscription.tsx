@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -673,12 +675,14 @@ function NodesCard({ summary }: { summary: MeSummary }) {
 /** 我的订阅：订阅链接（格式 / 客户端 / 复制 / 二维码 / 重置）+ 节点搜索与筛选。 */
 export default function MeSubscriptionPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const summary = useMeShellSummary();
   const [resetOpen, setResetOpen] = useState(false);
   const resetFocus = useFocusReturn<HTMLButtonElement>();
 
   return (
     <div className="space-y-4">
+      <ApplyPendingNotice watcher={applyWatch} />
       <SubscriptionCard
         summary={summary}
         onReset={(trigger) => {

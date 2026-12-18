@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { MyChainsCard } from "@/components/me/MyChainsCard";
 import { MyForwardsCard } from "@/components/me/MyForwardsCard";
 import { MyForwardUsageCard } from "@/components/me/MyForwardUsageCard";
@@ -11,10 +13,12 @@ import { useI18n } from "@/i18n";
  */
 export default function MeForwardsPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const summary = useMeShellSummary();
 
   return (
     <div className="space-y-4">
+      <ApplyPendingNotice watcher={applyWatch} />
       <MyForwardsCard summary={summary} />
       <MyForwardUsageCard />
       <MyChainsCard nodes={summary.nodes} />

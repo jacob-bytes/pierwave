@@ -34,6 +34,7 @@ import {
 } from "@/components/nodes/NodeTcping";
 import { SsMethodBadge } from "@/components/nodes/SsMethodBadge";
 import { ApplyStatusSection } from "@/components/servers/ApplyStatus";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { SpeedLimitBadge } from "@/components/SpeedLimitBadge";
 import {
   Alert,
@@ -75,13 +76,6 @@ import {
   type Node,
   type NodeTraffic,
 } from "@/lib/api";
-import {
-  APPLY_FOLLOW_TIMEOUT_MS,
-  APPLY_POLL_INTERVAL_MS,
-  applyProgressError,
-  applyWatchPhase,
-  type ApplyWatch,
-} from "@/lib/applyProgress";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import {
@@ -117,6 +111,7 @@ import {
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useIsDesktop } from "@/lib/useIsDesktop";
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import { t, useI18n } from "@/i18n";
 
 const COLUMN_COUNT = 7;
@@ -236,12 +231,10 @@ function NodeEnabledSwitch({
   serverId,
   node,
   showLabel = true,
-  onApplyPending,
 }: {
   serverId: string;
   node: Node;
   showLabel?: boolean;
-  onApplyPending?: (version: number) => void;
 }) {
   const update = useUpdateNode(serverId);
   const enabled = Boolean(node.enabled);
@@ -268,9 +261,6 @@ function NodeEnabledSwitch({
             {
               onSuccess: (result) => {
                 if (result.applied === false) {
-                  if (typeof result.config_version === "number") {
-                    onApplyPending?.(result.config_version);
-                  }
                   toast.warning(
                     t("nodes.form.applyPending", { name: node.name }),
                   );
@@ -329,15 +319,8 @@ export default function NodesPage() {
   const isDesktop = useIsDesktop();
   const { id: serverId = "" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  // 写接口返回 apply_pending 后继续轮询服务器列表，直到该版本有结论。
-  const [applyWatch, setApplyWatch] = useState<ApplyWatch | null>(null);
-  const [applyWatchNow, setApplyWatchNow] = useState(() => Date.now());
-  const applyWatchTimedOut =
-    applyWatch !== null &&
-    applyWatchNow - applyWatch.startedAt >= APPLY_FOLLOW_TIMEOUT_MS;
-  const servers = useServers(
-    applyWatch && !applyWatchTimedOut ? APPLY_POLL_INTERVAL_MS : undefined,
-  );
+  const applyWatch = useApplyPendingWatcher();
+  const servers = useServers();
   // 筛选与页码都放在 URL 里：可收藏、刷新保持；`?tag=&region=&page=`。
   const filters = parseNodeFilters(searchParams);
   // 输入框 → 300ms 防抖 → 请求；页码变化不带防抖（翻页要立刻响应）。
@@ -366,36 +349,6 @@ export default function NodesPage() {
   const tcping = useTcpingNode();
 
   const server = servers.data?.find((item) => item.id === serverId);
-  const applyWatchPhaseValue = applyWatch
-    ? applyWatchPhase(applyWatch, server, applyWatchNow)
-    : null;
-
-  function trackApplyPending(version: number) {
-    setApplyWatch({ version, startedAt: Date.now() });
-    setApplyWatchNow(Date.now());
-  }
-
-  useEffect(() => {
-    if (!applyWatch || applyWatchPhaseValue !== "pending") return;
-    const timer = window.setInterval(() => setApplyWatchNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [applyWatch, applyWatchPhaseValue]);
-
-  useEffect(() => {
-    if (!applyWatch) return;
-    if (applyWatchPhaseValue === "ok") {
-      toast.success(t("nodes.watch.successToast", { version: applyWatch.version }));
-      setApplyWatch(null);
-    } else if (applyWatchPhaseValue === "failed") {
-      toast.error(
-        t("nodes.watch.failedToast", {
-          version: applyWatch.version,
-          error: applyProgressError(server) ?? t("nodes.watch.noError"),
-        }),
-      );
-      setApplyWatch(null);
-    }
-  }, [applyWatch, applyWatchPhaseValue, server, t]);
 
   const items = nodes.data?.items ?? [];
   const total = nodes.data?.total ?? 0;
@@ -501,6 +454,9 @@ export default function NodesPage() {
           ? result.warnings.filter((warning) => warning.trim().length > 0)
           : [];
         setWarnings(nextWarnings);
+        // 排队批次已被手动 apply 消费但 Agent 还没确认：由全局 apply
+        // watcher 显示等待状态，不能在这里误报「已成功应用」。
+        if (result.applied === false) return;
         toast.success(t("nodes.applySuccess", { version: result.config_version }), {
           description:
             nextWarnings.length > 0
@@ -580,7 +536,6 @@ export default function NodesPage() {
                 serverId={serverId}
                 node={node}
                 showLabel={false}
-                onApplyPending={trackApplyPending}
               />
             ),
           },
@@ -766,38 +721,7 @@ export default function NodesPage() {
         </Alert>
       ) : null}
 
-      {applyWatch &&
-      (applyWatchPhaseValue === "pending" ||
-        applyWatchPhaseValue === "timeout") ? (
-        <Alert
-          data-slot="apply-watch"
-          data-phase={applyWatchPhaseValue}
-          variant={applyWatchPhaseValue === "timeout" ? "destructive" : "default"}
-          className={
-            applyWatchPhaseValue === "timeout"
-              ? "border-destructive/40 bg-destructive/5 text-destructive"
-              : "border-warning/40 bg-warning/5 text-warning"
-          }
-        >
-          <TriangleAlertIcon />
-          <AlertTitle>
-            {applyWatchPhaseValue === "timeout"
-              ? t("nodes.watch.timeoutTitle", { version: applyWatch.version })
-              : t("nodes.watch.pendingTitle", { version: applyWatch.version })}
-          </AlertTitle>
-          <AlertDescription
-            className={
-              applyWatchPhaseValue === "timeout"
-                ? "text-destructive"
-                : "text-warning/90"
-            }
-          >
-            {applyWatchPhaseValue === "timeout"
-              ? t("nodes.watch.timeoutDesc", { version: applyWatch.version })
-              : t("nodes.watch.pendingDesc")}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <ApplyPendingNotice watcher={applyWatch} />
 
       {server ? <ApplyStatusSection server={server} /> : null}
 
@@ -1063,7 +987,6 @@ export default function NodesPage() {
                       <NodeEnabledSwitch
                         serverId={serverId}
                         node={node}
-                        onApplyPending={trackApplyPending}
                       />
                     </TableCell>
                     <TableCell className="hidden px-4 text-xs text-muted-foreground xl:table-cell">
@@ -1180,7 +1103,6 @@ export default function NodesPage() {
           server={server}
           mode={formState.mode}
           node={formState.node}
-          onApplyPending={trackApplyPending}
           onOpenChange={(open) => {
             if (!open) setFormState(null);
           }}
@@ -1193,7 +1115,6 @@ export default function NodesPage() {
           open
           serverId={serverId}
           node={deleteTarget}
-          onApplyPending={trackApplyPending}
           onOpenChange={(open) => {
             if (!open) setDeleteTarget(null);
           }}

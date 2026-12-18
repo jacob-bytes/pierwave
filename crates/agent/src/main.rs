@@ -807,7 +807,8 @@ impl ForwardEngines {
                 cfg.nft_bin.clone(),
                 cfg.state_dir.clone(),
                 cfg.forward_bind.clone(),
-            ),
+            )
+            .with_conntrack_bin(cfg.conntrack_bin.clone()),
             tunnel: tunnel::TunnelSupervisor::new(),
         }
     }
@@ -7278,7 +7279,8 @@ mod tests {
                 state_dir.join("no-such-nft"),
                 state_dir,
                 "127.0.0.1",
-            ),
+            )
+            .with_conntrack_bin(state_dir.join("no-such-conntrack")),
             tunnel: tunnel::TunnelSupervisor::new(),
         }
     }

@@ -167,6 +167,18 @@ pub struct ApplyConfirmation {
     pub pending: bool,
     pub apply_status: Option<String>,
     pub apply_error: Option<String>,
+    /// 本次写入实际涉及的服务器及各自版本 / 结论。多服务器写路径（会员资格、
+    /// 链）合并成一个响应时，前端靠它逐个轮询直到每台都有结论。
+    pub targets: Vec<ApplyTargetConfirmation>,
+}
+
+/// 多服务器写路径里单台服务器的确认。序列化到写响应的 `apply_targets`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyTargetConfirmation {
+    pub server_id: String,
+    pub config_version: i64,
+    pub apply_status: Option<String>,
+    pub apply_error: Option<String>,
 }
 
 /// 按「服务器 enabled 节点 × 有资格用户」装配完整 Xray 配置。
@@ -903,6 +915,12 @@ pub async fn apply_and_confirm(
         pending: true,
         apply_status: None,
         apply_error: None,
+        targets: vec![ApplyTargetConfirmation {
+            server_id: server.id.clone(),
+            config_version: outcome.version,
+            apply_status: None,
+            apply_error: None,
+        }],
     };
     if outcome.delivered == 0 || ack_timeout.is_zero() {
         return Ok(confirmation);
@@ -922,6 +940,10 @@ pub async fn apply_and_confirm(
                     .unwrap_or_else(|| format!("Agent 应用配置失败（status: {}）", event.status)),
             );
         }
+    }
+    if let Some(target) = confirmation.targets.first_mut() {
+        target.apply_status = confirmation.apply_status.clone();
+        target.apply_error = confirmation.apply_error.clone();
     }
     Ok(confirmation)
 }
@@ -964,6 +986,20 @@ pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> 
     value["delivered"] = serde_json::json!(confirmation.delivered);
     if let Some(error) = &confirmation.apply_error {
         value["apply_error"] = serde_json::json!(error);
+    }
+    if !confirmation.targets.is_empty() {
+        value["apply_targets"] = serde_json::json!(confirmation
+            .targets
+            .iter()
+            .map(|target| {
+                serde_json::json!({
+                    "server_id": target.server_id,
+                    "config_version": target.config_version,
+                    "apply_status": target.apply_status,
+                    "apply_error": target.apply_error,
+                })
+            })
+            .collect::<Vec<_>>());
     }
     value
 }
@@ -1043,6 +1079,7 @@ pub async fn write_apply_servers(
             pending: false,
             apply_status: Some("ok".to_string()),
             apply_error: None,
+            targets: Vec::new(),
         });
     }
     let base = match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
@@ -1165,8 +1202,13 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
                 pending: false,
                 apply_status: Some("ok".to_string()),
                 apply_error: None,
+                targets: Vec::new(),
             });
     }
+    let targets = confirmations
+        .iter()
+        .flat_map(|confirmation| confirmation.targets.iter().cloned())
+        .collect::<Vec<_>>();
     let version = confirmations
         .iter()
         .map(|confirmation| confirmation.version)
@@ -1217,6 +1259,7 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
         pending,
         apply_status,
         apply_error,
+        targets,
     }
 }
 

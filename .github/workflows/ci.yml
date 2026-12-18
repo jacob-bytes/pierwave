@@ -310,6 +310,88 @@ jobs:
           curl -fsS http://127.0.0.1:18989/ | grep -q 'id="root"'
           echo "musl 主控已实际启动并返回 SPA / musl master started and served the SPA"
 
+  # aarch64 musl：cross 构建 → 在 qemu-user 下真实启动（版本 / 健康 / SPA）。
+  # qemu-user 不可用时（安装或执行失败）才回退 docker/setup-qemu-action +
+  # docker run --platform linux/arm64；两条路径都失败则 job 红。
+  # 覆盖的是「主控二进制能启动并服务」，不是真机 Agent / Xray。
+  aarch64:
+    name: aarch64 musl build + run
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
+
+      # 与 release 的 aarch64 产物使用同一个构建器；容器内自带 musl 交叉工具链。
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Cache cargo (aarch64)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home
+            target
+          key: cargo-aarch64-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-aarch64-${{ runner.os }}-
+
+      - name: Build aarch64 musl binary
+        run: |
+          cross build --release --locked --target aarch64-unknown-linux-musl -p pierwave-master
+          bin="target/aarch64-unknown-linux-musl/release/pierwave-master"
+          file "$bin"
+          file "$bin" | grep -q 'ARM aarch64' || {
+            echo "::error::$bin 不是 aarch64 产物"
+            exit 1
+          }
+          file "$bin" | grep -qE 'statically linked|static-pie linked' || {
+            echo "::error::$bin 不是静态链接的 musl 产物"
+            exit 1
+          }
+
+      # 失败不直接让 job 红，留给下面的 arm64 容器回退；成功才是推荐路径。
+      - name: Install qemu-user-static
+        id: qemu_install
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static
+          qemu-aarch64-static --version
+
+      - name: Smoke aarch64 binary under qemu-user
+        id: qemu_smoke
+        if: steps.qemu_install.outcome == 'success'
+        continue-on-error: true
+        env:
+          PIERWAVE_AARCH64_RUNNER: qemu-aarch64-static
+        run: ./scripts/ci-aarch64-smoke.sh target/aarch64-unknown-linux-musl/release/pierwave-master
+
+      - name: Announce qemu fallback
+        if: steps.qemu_smoke.outcome != 'success'
+        run: echo "::warning title=aarch64 smoke::qemu-user 路径未通过（安装或执行失败），回退到 docker/setup-qemu-action + docker run --platform linux/arm64"
+
+      - name: Set up QEMU for arm64 containers (fallback)
+        if: steps.qemu_smoke.outcome != 'success'
+        uses: docker/setup-qemu-action@v3
+
+      - name: Smoke aarch64 binary in arm64 container (fallback)
+        id: docker_smoke
+        if: steps.qemu_smoke.outcome != 'success'
+        continue-on-error: true
+        run: ./scripts/ci-aarch64-smoke.sh --backend docker target/aarch64-unknown-linux-musl/release/pierwave-master
+
+      - name: Require an aarch64 smoke pass
+        if: steps.qemu_smoke.outcome != 'success' && steps.docker_smoke.outcome != 'success'
+        run: |
+          echo "::error::aarch64 主控未通过 qemu-user 或 arm64 容器启动验证"
+          exit 1
+
   # Docker：构建镜像（含 web build）→ 起容器 → 健康检查 + SPA 冒烟 + 非 root 断言。
   # 这是交付项里唯一能证明「镜像真的能跑」的自动化；本机没有 Docker 时靠它兜底。
   docker:

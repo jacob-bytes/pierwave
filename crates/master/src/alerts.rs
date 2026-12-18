@@ -24,7 +24,7 @@ use tokio::process::Command;
 use pierwave_domain::remote_backup;
 use pierwave_domain::time;
 
-use crate::routes::settings::{self, Settings};
+use crate::routes::settings::Settings;
 use crate::state::AppState;
 
 /// 告警事件类型；名字与设置项 `alert_events` 里的逗号分隔项一一对应。
@@ -441,7 +441,7 @@ pub fn event_enabled(settings: &Settings, kind: AlertKind) -> bool {
 ///
 /// 去抖、开关判断在调用任务里同步完成；真正的网络投递丢到独立任务里。
 pub async fn notify(state: &AppState, kind: AlertKind, target_id: &str, title: &str, body: &str) {
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) => {
             // 某个渠道的秘密坏了不代表所有渠道都不可用：记 error 后继续用
@@ -450,7 +450,7 @@ pub async fn notify(state: &AppState, kind: AlertKind, target_id: &str, title: &
                 keys = ?error.keys,
                 "告警渠道的秘密设置无法解密；只使用仍可读的渠道"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     let channels = configured_channels(&settings);
@@ -492,14 +492,14 @@ pub async fn notify_custom(
     title: &str,
     body: &str,
 ) -> bool {
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) => {
             tracing::error!(
                 keys = ?error.keys,
                 "告警渠道的秘密设置无法解密；只使用仍可读的渠道"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     let channels = configured_channels(&settings);
@@ -604,26 +604,27 @@ impl TestReport {
 
 /// 向所有已配置渠道各发一条测试消息；不进行去抖与 `alert_events` 过滤。
 pub async fn test_delivery(state: &AppState) -> TestReport {
-    let (settings, secret_warning) = match settings::load_for_background(&state.db).await {
-        Ok(settings) => (settings, None),
-        Err(error) => {
-            tracing::error!(
-                keys = ?error.keys,
-                "告警测试无法读取秘密设置：秘密无法用当前主密钥解密"
-            );
-            let partial = settings::load(&state.db).await;
-            // 没有任何仍可读的渠道时才整体报错；否则测试可读渠道，并在
-            // `message` 里说明哪部分秘密坏了（B12：可读渠道继续）。
-            if configured_channels(&partial).is_empty() {
-                return TestReport {
-                    configured: 0,
-                    results: Vec::new(),
-                    message: Some(error.message),
-                };
+    let (settings, secret_warning) =
+        match state.settings.get_or_load_for_background(&state.db).await {
+            Ok(settings) => (settings, None),
+            Err(error) => {
+                tracing::error!(
+                    keys = ?error.keys,
+                    "告警测试无法读取秘密设置：秘密无法用当前主密钥解密"
+                );
+                let partial = state.settings.get_or_load(&state.db).await;
+                // 没有任何仍可读的渠道时才整体报错；否则测试可读渠道，并在
+                // `message` 里说明哪部分秘密坏了（B12：可读渠道继续）。
+                if configured_channels(&partial).is_empty() {
+                    return TestReport {
+                        configured: 0,
+                        results: Vec::new(),
+                        message: Some(error.message),
+                    };
+                }
+                (partial, Some(error.message))
             }
-            (partial, Some(error.message))
-        }
-    };
+        };
     let channels = configured_channels(&settings);
     if channels.is_empty() {
         return TestReport {
@@ -1132,7 +1133,7 @@ mod tests {
     /// 完全一致；否则「默认开启」与设置页回显会对不上。
     #[test]
     fn default_alert_events_enable_every_known_event() {
-        let default = settings::DEFAULT_ALERT_EVENTS;
+        let default = crate::routes::settings::DEFAULT_ALERT_EVENTS;
         assert_eq!(default, format_alert_events(&AlertKind::ALL));
         let parsed = parse_alert_events(default).expect("默认串必须是合法的告警事件列表");
         assert!(parsed.contains(&AlertKind::UpgradeFailed), "{default}");

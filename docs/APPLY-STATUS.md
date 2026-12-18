@@ -352,3 +352,92 @@ admin-account exemption are unchanged, so administrators are not affected by
 member eligibility filtering. Tests cover bind / unbind / instance update /
 renew / fulfillment / failure retry plus the existing admin-exemption and
 enforcement-event regressions.
+
+## 第九轮：同版本失败去重、统一等待 hook 与后台设置缓存 / Round 9: per-version failure dedupe, shared wait hook and cached background settings
+
+### 同版本早期 / 最终失败去重 / Dedupe early and final failures for the same version
+
+主控按 `(server_id, version)` 归并 `ApplyResult`（`pierwave_domain::apply::decide_apply_report`），
+并在一个 `BEGIN IMMEDIATE` 事务里先读旧状态再决定写入：
+
+- 首次结果或更大的 `version`：整体覆盖，照常广播 `apply_events`；
+- 同一版本早期失败（`[agent.apply.early]`）之后到达的最终失败：只把库里
+  `apply_status / apply_error / apply_at / apply_partial_json` 更新为更完整的最终
+  详情，**不广播事件**，因此写请求已经在早期失败时返回 502，不会重复审计 / 通知，
+  也不会多计一次自动重试；
+- 同版本重复 / 更短的最终失败：忽略；已 `ok` 的同一版本不会被迟到的失败改回
+  `failed`；旧版本的迟到结果不覆盖新版本；
+- 没有早期失败、只有一条最终失败时，行为与旧版一致（落库 + 广播一次）。
+
+English: the master folds `ApplyResult` by `(server_id, version)`
+(`pierwave_domain::apply::decide_apply_report`) inside a `BEGIN IMMEDIATE`
+transaction that reads the previous state before writing. A first result or a
+higher `version` overwrites as before and broadcasts on `apply_events`. A final
+failure arriving after the same version's early failure (`[agent.apply.early]`)
+only enriches `apply_status / apply_error / apply_at / apply_partial_json` in
+the database and does **not** broadcast: the write request already returned
+502 on the early failure, so it cannot double-audit/notify or add another
+automatic retry. Duplicate or shorter final failures are ignored; an already-`ok`
+version cannot be downgraded by a late failure and late results from older
+versions never overwrite newer ones. A final-only failure (no early report)
+keeps the old behavior: persist and broadcast once.
+
+### 写响应 `apply_targets` 与统一前端等待 / `apply_targets` and the shared frontend watcher
+
+所有带 apply 字段的写响应新增 `apply_targets: [{ server_id, config_version,
+apply_status, apply_error }]`（多服务器写路径每台一项，版本可以不同；
+`config_version` / `applied` / `apply_pending` 等既有字段不变）。前端只有一份
+`useApplyPendingWatcher` + `ApplyPendingNotice`（`web/src/lib/useApplyPendingWatcher.ts`
+与 `web/src/components/servers/ApplyPendingWatcher.tsx`）：所有写路径 mutation 在
+返回 `applied=false / apply_pending=true` 时上报目标版本，AppShell 中的
+provider 每 1.5s 轮询服务器列表，逐台核对 `apply_version >= version`：
+全部 `ok` 才弹成功 toast；任一 `failed` / `partial` 立刻变为 destructive 红框并
+**原样展示 `apply_error`**；30 秒仍无结论显示明确超时提示；写请求本身 502
+`apply.failed` 时也把 `params.apply_error` 放进同一个红框。节点、用户、套餐
+绑定/修改/解绑/批量续费、批量停用超额用户、转发（管理员与自助）、链
+（管理员与自助）、出站、路由规则（含重排）、订单履约、兑换码、手动应用配置
+都会接入该等待；节点页旧的页面级轮询已移除。普通用户没有服务器列表权限，
+provider 不替他们请求 `/api/v1/servers`（仍能展示 502 的原始错误，等待超时
+提示照常）。
+
+English: every apply-bearing write response now adds `apply_targets:
+[{ server_id, config_version, apply_status, apply_error }]` (one entry per
+server for multi-server writes; per-server versions may differ; existing
+`config_version` / `applied` / `apply_pending` fields are unchanged). The
+frontend has a single `useApplyPendingWatcher` + `ApplyPendingNotice`
+(`web/src/lib/useApplyPendingWatcher.ts` and
+`web/src/components/servers/ApplyPendingWatcher.tsx`). Every applicable
+mutation reports its target versions when it returns `applied=false /
+apply_pending=true`; the provider mounted in AppShell polls the server list
+every 1.5s and checks each target's `apply_version >= version`. All targets
+`ok` triggers the success toast; any `failed` / `partial` immediately shows a
+destructive red box with the raw `apply_error`; 30s without a conclusion shows
+the explicit timeout notice; a 502 `apply.failed` from the write itself also
+puts `params.apply_error` into that same red box. Nodes, users, package
+bind/update/unbind/batch renew, bulk over-quota disable, forwards (admin and
+self-service), chains (admin and self-service), outbounds, routing rules
+(including reorder), order fulfillment, redeem codes and manual apply all use
+it; the old page-level polling in Nodes is removed. Ordinary users cannot list
+servers, so the provider does not call `/api/v1/servers` for them (they still
+see raw 502 apply errors and the timeout notice).
+
+### 后台设置读取走缓存 / Background settings reads use the shared cache
+
+后台任务（告警、更新检测、Telegram / 用户 Bot、异地备份、调度器、主控国家
+探测）统一通过 `state.settings.get_or_load` / `get_or_load_for_background` 读
+同一份批量设置快照；后台依赖某个秘密时仍拿到同一契约的 `SecretError`（只含
+键名、不含值），需要部分可读设置时的降级改走缓存快照。后台写入
+`master_country_detected` / 汇率 / 用户 Bot 用户名后立即 `invalidate`，下一次
+请求立刻看到新值。测试覆盖 TTL 内多轮后台检查只构建一次设置快照，以及缓存
+路径保留 `SecretError` 键名与非泄密语义。
+
+English: background jobs (alerts, update checks, Telegram / user bot, off-site
+backup, scheduler, master-country probe) all read the same batched settings
+snapshot through `state.settings.get_or_load` / `get_or_load_for_background`.
+Jobs that depend on a particular secret still receive the same `SecretError`
+contract (key names only, never values); partial-settings fallbacks also use
+the cached snapshot. Background writes to `master_country_detected`, FX rates
+and the user-bot username invalidate the cache immediately so the next request
+sees the new value. Tests cover one snapshot build across multiple background
+ticks and that the cached path preserves `SecretError` keys without leaking
+values.

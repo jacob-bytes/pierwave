@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -367,6 +369,7 @@ function StoreOrdersCard({
  */
 export default function MeStorePage() {
   const { t } = useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const summary = useMeSummary();
   const store = useMeStore();
   const orders = useMeStoreOrders();
@@ -392,6 +395,7 @@ export default function MeStorePage() {
       className="mx-auto w-full max-w-[1200px] px-4 py-6"
     >
       <h1 className="sr-only">{t("nav.store")}</h1>
+      <ApplyPendingNotice watcher={applyWatch} />
       <div
         data-slot="me-store"
         className="animate-in fade-in-0 space-y-4 duration-150"

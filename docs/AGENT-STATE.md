@@ -615,6 +615,66 @@ subscriptions or the cached desired state. A new Agent talking to an old master 
 omits these fields (or sends `null`) resolves the original host locally exactly as
 before; old Agents ignore the unknown keys, so compatibility is unchanged.
 
+## nftables conntrack 清理 / nftables conntrack cleanup
+
+`NftablesSupervisor` 每次成功执行 `nft -f` 后维护一份「上次真正生效」的规则快照
+（按规则 id 存旧 `listen_port`、`listen_host`、协议、策略与解析后的完整目标
+列表）。下一次成功 apply 与新的解析结果对比，只对以下旧规则生成清理计划：
+规则被删除、`listen_port` 变化、监听地址/协议/策略或任一解析目标（含多目标
+增删、权重、DNS pin 后的 IP）变化。新增规则没有旧快照，重复 apply 相同规则
+快照相等，都不调用 conntrack。`nft -f` 失败、能力不可用或目标解析全部失败而
+删表时都不会把未真正写入内核的规则记为生效；只有成功后才切换快照（失败的
+apply 保留旧快照，下一次成功后再按旧快照清理）。
+
+每条被删除/变化的旧规则按**旧** `listen_port` 与**旧**协议生成命令（按
+`(协议, 端口, 方向, 地址族)` 去重）：对 IPv4/IPv6 分别执行
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口>` 与 `--sport <旧端口>`，
+复用 `run_command_capture_with_timeout`（5 秒超时、`kill_on_drop`、仅在
+spawn 阶段重试）。命令在表重建/删除成功之后执行；
+`conntrack` 缺失、无权限、非零退出或超时只 `warn`，不改写 `listening` /
+`error`，也不阻断后续规则收敛。清空期望态的 `cleanup()`、撤销/停服时的表删除
+与退出清理句柄 `NftablesCleanup` 也按共享的当前生效快照清理；快照被取走后重复
+调用幂等。只清理被删除/变化旧规则的端口，不碰其它规则的端口。
+
+边界：依赖 `conntrack` 工具（默认从 PATH 解析，配置 `conntrack_bin` 可覆盖）；
+没有它时旧连接无法被 Agent 主动切断，只能自然关闭或等条目过期。conntrack 只按
+旧端口过滤，可能误删同端口（或源/目的端口等于旧监听端口）上与旧规则无关的
+连接；前提是主控保证转发端口唯一。正常退出走清理句柄，进程被 kill -9 或崩溃
+时无法保证清理。
+
+English: after every successful `nft -f`, `NftablesSupervisor` keeps a snapshot of
+the rules that were **actually active** (rule id plus old `listen_port`,
+`listen_host`, protocol, strategy and the full resolved target list). The next
+successful apply compares it with the new resolved result and plans cleanup only for
+old rules that were removed or whose listen port, listen address, protocol, strategy
+or any resolved target (including multi-target add/remove, weights and the IP after
+DNS pinning) changed. New rules have no old snapshot, repeated applies of an
+identical rule compare equal, so neither invokes conntrack. A failed `nft -f`, an
+unavailable capability or deleting the table after all targets failed to resolve
+never marks a rule as active; the snapshot is swapped only after success, so a
+failed apply keeps the old snapshot for the next successful comparison.
+
+For every removed/changed old rule the Agent generates commands keyed by the **old**
+`listen_port` and **old** protocol (deduplicated by
+`(protocol, port, direction, address family)`), for both IPv4 and IPv6:
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port>` and `--sport <old port>`,
+reusing `run_command_capture_with_timeout` (5s timeout, `kill_on_drop`, retry only at the
+spawn stage). Commands run after the table rebuild/delete succeeds; missing,
+unprivileged, nonzero-exit or timed-out `conntrack` only logs `warn`, never changes
+`listening` / `error` and never blocks later convergence. The empty-desired
+`cleanup()`, table deletion on revocation/shutdown and the exit cleanup handle
+`NftablesCleanup` also clean from the shared active snapshot; taking the snapshot
+out makes repeated calls idempotent. Only ports of removed/changed old rules are
+cleaned; other rules' ports are never touched.
+
+Boundaries: this depends on the `conntrack` tool (resolved from PATH by default,
+overridable with `conntrack_bin`). Without it old connections cannot be cut by the
+Agent and remain until they close or their entry expires. conntrack filters only by
+the old port and may delete unrelated same-port connections (or flows whose source
+or destination port equals the old listen port); it relies on the master's unique
+forward-port guarantee. Normal exit uses the cleanup handle; kill -9 or a crash
+cannot be guaranteed to clean up.
+
 ## 隧道握手与拨号重试 / Tunnel handshake and dial retries
 
 TLS 隧道握手默认 v2：
@@ -910,6 +970,11 @@ whenever the master installer template changes.
   Ack 绑定换服务器丢弃旧 pending、冻结队列跨进程按序续报。
 - `nftables` / `realm` 超时：`run_nft_capture` 超时按时返回并杀掉 nft 子进程；
   realm 计数同步超时保留上次 `traffic_in/out`，60s 退避窗口内不再 spawn nft。
+- `nftables` conntrack 清理（fake nft + fake conntrack，不依赖 Linux 内核）：
+  新增/重复 apply 不调用 conntrack；删除规则只按旧端口清理；端口变化只清理旧
+  端口；单目标/多目标目标变化按旧端口去重清理一次；旧 TCP 规则不碰 UDP；
+  both→TCP 仍按旧协议清理 UDP；从未成功生效的规则不清理；conntrack 失败/缺失
+  不阻断 apply；清空期望态与退出清理句柄按旧端口清理且重复调用幂等。
 - `tunnel::supervisor`：UDP/QUIC 中继的 payload 字节按正确方向计入
   `traffic_in/out`，入口 / 出口端点各计本端，多跳不重复；原有 TCP 计数不变。
 - `install_migrate`：旧默认 unit 刷新 / 当前模板保持 / 手改 unit 保留；config
@@ -976,6 +1041,14 @@ whenever the master installer template changes.
 - `nftables` / `realm` timeouts: `run_nft_capture` returns on time and kills the
   nft child; a realm counter sync timeout keeps the last `traffic_in/out` and
   spawns no nft inside the 60s backoff window.
+- `nftables` conntrack cleanup (fake nft + fake conntrack, no Linux kernel
+  required): new / repeated applies invoke no conntrack; removing a rule cleans
+  only the old port; a port change cleans only the old port; single- and
+  multi-target changes clean the old port once after deduplication; an old TCP-only
+  rule never touches UDP; both→TCP still cleans the old UDP mapping; rules that
+  never became active are not cleaned; missing / failing conntrack does not block
+  apply; empty-desired cleanup and the exit cleanup handle clean old ports and are
+  idempotent on repeat.
 - `tunnel::supervisor`: UDP/QUIC relay payload bytes feed `traffic_in/out` in
   the right direction, each entry/exit endpoint counts only its own side, and a
   multi-hop chain does not double count; existing TCP accounting is unchanged.
@@ -985,6 +1058,9 @@ whenever the master installer template changes.
 
 ## 仍存风险 / Residual risks
 
+- nftables 已有连接依赖可选的 `conntrack` 工具清理：未安装、无权限或执行失败只
+  warn，旧连接会保留到自然关闭或条目过期。清理只按旧端口过滤，可能影响同端口
+  无关连接（依赖主控端口唯一）；策略/权重变化也会按目标变化触发清理。
 - v2 已解决同秒冲突；但升级期遇到只认 v1 的旧服务端时，回退后的 v1 proof
   仍然一秒只能产生一个，同一秒内的大量重连会按秒排队。服务端对 v1 的接受
   没有截止日期，旧 proof 的重放窗口仍由重放缓存 + ±300s 时间戳兜住。
@@ -1017,6 +1093,11 @@ whenever the master installer template changes.
 - tc 安全阀在断线 30 秒后仍会删除限速规则（原有设计），离线恢复只保证转发 /
   隧道 / DNAT 端口不断。
 
+- nftables established connections rely on the optional `conntrack` tool for cleanup:
+  if it is missing, unprivileged or fails, the Agent only warns and old connections
+  remain until they close or their entry expires. Cleanup filters only by the old
+  port and may affect unrelated same-port connections (relying on unique forward
+  ports); strategy/weight changes also trigger cleanup as target changes.
 - v2 fixes the same-second collision; when the peer is a v1-only legacy server, the
   fallback proof still yields one usable dial per second, so a burst of reconnects
   queues up by second. The server accepts v1 with no planned cut-off; the replay

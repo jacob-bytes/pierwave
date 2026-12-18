@@ -11,14 +11,152 @@ export const APPLY_POLL_INTERVAL_MS = 1500;
 export const APPLY_FOLLOW_TIMEOUT_MS = 30_000;
 
 export interface ApplyWatch {
+  /** 兼容单服务器等待：未给 targets 时用这一个版本。 */
   version: number;
   startedAt: number;
+  /** 多服务器写路径（会员资格 / 链）逐台跟踪的目标。 */
+  targets?: ApplyWatchTarget[];
+}
+
+/** 一台服务器要等待到的目标配置版本。 */
+export interface ApplyWatchTarget {
+  serverId: string;
+  version: number;
 }
 
 export interface ApplyProgressServerFields {
+  id?: string;
   apply_version?: number | null;
   apply_status?: string | null;
   apply_error?: string | null;
+}
+
+/** 写接口成功响应里与 apply 相关的字段（旧后端可全部缺失）。 */
+export interface ApplyWriteResponseFields {
+  applied?: boolean | null;
+  apply_pending?: boolean | null;
+  apply_status?: string | null;
+  apply_error?: string | null;
+  config_version?: number | null;
+  apply_targets?:
+    | {
+        server_id?: string | null;
+        config_version?: number | null;
+        apply_status?: string | null;
+        apply_error?: string | null;
+      }[]
+    | null;
+}
+
+function finiteVersion(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
+}
+
+/**
+ * 写接口是否明确告诉我们「还没被 Agent 确认」。
+ *
+ * 旧后端完全不返回这些字段 → false，页面保持旧行为（不轮询、不误报）。
+ */
+export function isApplyPendingResponse(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const response = value as ApplyWriteResponseFields;
+  return response.apply_pending === true || response.applied === false;
+}
+
+/** 成功但已确认（applied=true）的写响应。 */
+export function isApplyConfirmedResponse(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const response = value as ApplyWriteResponseFields;
+  return response.applied === true && response.apply_pending !== true;
+}
+
+/**
+ * 从写响应里取出要跟踪的 (server_id, version) 目标列表。
+ *
+ * 新后端在所有写响应里带 `apply_targets`（多服务器写路径每台一项，版本
+ * 可能各不相同）；旧后端 / 单服务器路径退回 `config_version` + 调用方给的
+ * `fallbackServerId`。拿不到目标时返回空数组（由调用方决定不阻塞页面）。
+ */
+export function applyWatchTargetsFromResponse(
+  response: unknown,
+  fallbackServerId?: string,
+): ApplyWatchTarget[] {
+  if (typeof response !== "object" || response === null) return [];
+  const fields = response as ApplyWriteResponseFields;
+  const targets: ApplyWatchTarget[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(fields.apply_targets)) {
+    for (const item of fields.apply_targets) {
+      if (!item || typeof item !== "object") continue;
+      const serverId = typeof item.server_id === "string" ? item.server_id : "";
+      const version = finiteVersion(item.config_version);
+      if (!serverId || version === null || seen.has(serverId)) continue;
+      seen.add(serverId);
+      targets.push({ serverId, version });
+    }
+  }
+  if (targets.length > 0) return targets;
+  const version = finiteVersion(fields.config_version);
+  if (fallbackServerId && version !== null) {
+    return [{ serverId: fallbackServerId, version }];
+  }
+  return [];
+}
+
+/**
+ * 判断一个等待会话的当前相位（多服务器版本）。
+ *
+ * 任一台 `failed` / `partial` 就立刻失败并带出第一个原始 `apply_error`；
+ * 所有目标都 `ok` 才算成功；否则到达 30 秒上限为 `timeout`。
+ */
+export function applyWatchTargetsPhase(
+  watch: ApplyWatch,
+  servers: readonly ApplyProgressServerFields[] | null | undefined,
+  now: number,
+): ApplyProgressPhase {
+  const targets =
+    watch.targets && watch.targets.length > 0
+      ? watch.targets
+      : [{ serverId: "", version: watch.version }];
+  const list = servers ?? [];
+  let allOk = true;
+  for (const target of targets) {
+    const server = target.serverId
+      ? list.find((item) => item.id === target.serverId)
+      : list.length === 1
+        ? list[0]
+        : undefined;
+    const conclusion = applyConclusion(server, target.version);
+    if (conclusion === "failed") return "failed";
+    if (conclusion !== "ok") allOk = false;
+  }
+  if (allOk) return "ok";
+  return now - watch.startedAt >= APPLY_FOLLOW_TIMEOUT_MS ? "timeout" : "pending";
+}
+
+/** 多服务器等待失败时的第一个非空 `apply_error` 原文（找不到时 null）。 */
+export function applyWatchTargetsError(
+  watch: ApplyWatch,
+  servers: readonly ApplyProgressServerFields[] | null | undefined,
+): string | null {
+  const targets =
+    watch.targets && watch.targets.length > 0
+      ? watch.targets
+      : [{ serverId: "", version: watch.version }];
+  const list = servers ?? [];
+  for (const target of targets) {
+    const server = target.serverId
+      ? list.find((item) => item.id === target.serverId)
+      : list.length === 1
+        ? list[0]
+        : undefined;
+    if (applyConclusion(server, target.version) !== "failed") continue;
+    const error = applyProgressError(server);
+    if (error) return error;
+  }
+  return null;
 }
 
 export type ApplyConclusion = "pending" | "ok" | "failed";

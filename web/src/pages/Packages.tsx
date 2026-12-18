@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -188,6 +190,7 @@ function DeletePackageDialog({
 
 export default function PackagesPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const isDesktop = useIsDesktop();
   const packages = usePackages();
   const [formState, setFormState] = useState<{
@@ -403,6 +406,7 @@ export default function PackagesPage() {
 
   return (
     <div className="animate-enter space-y-6">
+      <ApplyPendingNotice watcher={applyWatch} />
       <PageHeader
         title={t("packages.title")}
         actions={

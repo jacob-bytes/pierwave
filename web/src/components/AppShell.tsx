@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PageSkeleton } from "@/components/common";
+import { ApplyPendingProvider } from "@/components/servers/ApplyPendingWatcher";
 import { ChangePasswordDialog } from "@/components/settings/ChangePasswordDialog";
 import { VersionUpdate } from "@/components/updates/VersionUpdate";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -530,6 +531,7 @@ export default function AppShell({ user }: { user: SessionUser }) {
      * 内容区一起被推出视口，底部露出 body 底色，松手也不复原。
      * 根容器定位 + 裁剪后，这类逃逸元素被约束在 shell 内，文档高度恒等于视口。
      */
+    <ApplyPendingProvider canPollServers={isAdmin}>
     <div className="relative flex h-full overflow-hidden bg-background text-foreground">
       {/* 键盘用户跳过侧栏与分页，直达内容区（`main` 可聚焦但不进 Tab 序列）。 */}
       <a
@@ -830,5 +832,6 @@ export default function AppShell({ user }: { user: SessionUser }) {
         onOpenChange={setPasswordOpen}
       />
     </div>
+    </ApplyPendingProvider>
   );
 }

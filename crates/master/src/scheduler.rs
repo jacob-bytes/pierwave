@@ -319,7 +319,7 @@ pub struct BatchRoundReport {
 /// 4. 未到并发上限就按顺序触发 queued（复用单台触发函数）；
 /// 5. 全部终态时收敛批次状态。
 pub async fn run_batch_round(state: &AppState) -> anyhow::Result<BatchRoundReport> {
-    let settings = crate::routes::settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     let concurrency = settings.agent_upgrade_concurrency.clamp(
         crate::routes::settings::MIN_AGENT_UPGRADE_CONCURRENCY,
         crate::routes::settings::MAX_AGENT_UPGRADE_CONCURRENCY,
@@ -861,7 +861,7 @@ pub enum RemoteBackupRound {
 /// 存在，只是无法读取凭据；同时通过告警渠道发一条。渠道本身也解不开时由
 /// 告警模块记 error 日志（含键名，不含值）。
 pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteBackupRound> {
-    let settings = match crate::routes::settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         // 只有 WebDAV 密码坏掉才是异地备份的故障；Webhook / Telegram / hmac
         // 坏了与上传无关，记 warn 后用部分可读的设置继续。
@@ -870,11 +870,11 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
                 keys = ?error.keys,
                 "其它秘密无法解密，但 WebDAV 密码可读；异地备份继续"
             );
-            crate::routes::settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
         Err(error) => {
             // 异地备份本来就没开：不要因为别的秘密坏了而每 60 秒告警一次。
-            let partial = crate::routes::settings::load(&state.db).await;
+            let partial = state.settings.get_or_load(&state.db).await;
             if !partial.backup_webdav_enabled {
                 return Ok(RemoteBackupRound::Disabled);
             }
@@ -993,7 +993,7 @@ pub fn spawn_remote_backup(state: AppState) -> tokio::task::JoinHandle<()> {
 pub fn spawn_update_check(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         // 启动先跑一轮；失败只落库成 error（不重试、不影响其它任务）。
-        let settings = crate::routes::settings::load(&state.db).await;
+        let settings = state.settings.get_or_load(&state.db).await;
         if settings.update_check_enabled {
             match crate::updates::check_now(&state).await {
                 Ok(check) => tracing::info!(

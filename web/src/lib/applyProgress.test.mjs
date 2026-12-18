@@ -5,6 +5,11 @@ import {
   applyConclusion,
   applyProgressError,
   applyWatchPhase,
+  applyWatchTargetsError,
+  applyWatchTargetsFromResponse,
+  applyWatchTargetsPhase,
+  isApplyConfirmedResponse,
+  isApplyPendingResponse,
 } from "./applyProgress.ts";
 
 const watch = { version: 4, startedAt: 1_000 };
@@ -50,4 +55,70 @@ test("apply error is preserved verbatim and empty values are ignored", () => {
   assert.equal(applyProgressError({ apply_error: "  " }), null);
   assert.equal(applyProgressError({ apply_error: null }), null);
   assert.equal(applyProgressError(undefined), null);
+});
+
+
+test("write response targets: multi-server apply_targets, single fallback, old backend none", () => {
+  const multi = applyWatchTargetsFromResponse({
+    applied: false,
+    apply_pending: true,
+    config_version: 9,
+    apply_targets: [
+      { server_id: "s1", config_version: 7 },
+      { server_id: "s2", config_version: 9 },
+      { server_id: "s1", config_version: 8 },
+    ],
+  });
+  assert.deepEqual(multi, [
+    { serverId: "s1", version: 7 },
+    { serverId: "s2", version: 9 },
+  ]);
+  assert.deepEqual(
+    applyWatchTargetsFromResponse({ applied: false, config_version: 5 }, "s1"),
+    [{ serverId: "s1", version: 5 }],
+  );
+  assert.deepEqual(applyWatchTargetsFromResponse({ ok: true }), []);
+  assert.equal(isApplyPendingResponse({ applied: false, apply_pending: true }), true);
+  assert.equal(isApplyPendingResponse({ applied: true, apply_pending: false }), false);
+  assert.equal(isApplyPendingResponse(null), false);
+  assert.equal(isApplyConfirmedResponse({ applied: true }), true);
+  assert.equal(isApplyConfirmedResponse({ applied: false }), false);
+});
+
+test("multi-server wait resolves only when every target is ok, fails fast on any failure", () => {
+  const watch = {
+    version: 9,
+    startedAt: 1_000,
+    targets: [
+      { serverId: "s1", version: 7 },
+      { serverId: "s2", version: 9 },
+    ],
+  };
+  const s1ok = { id: "s1", apply_version: 7, apply_status: "ok" };
+  const s2pending = { id: "s2", apply_version: 8, apply_status: "ok" };
+  const s2ok = { id: "s2", apply_version: 9, apply_status: "ok" };
+  assert.equal(applyWatchTargetsPhase(watch, [s1ok, s2pending], 2_000), "pending");
+  assert.equal(applyWatchTargetsPhase(watch, [s1ok, s2ok], 2_000), "ok");
+  assert.equal(
+    applyWatchTargetsPhase(
+      watch,
+      [s1ok, { id: "s2", apply_version: 9, apply_status: "failed", apply_error: "raw boom" }],
+      2_000,
+    ),
+    "failed",
+  );
+  assert.equal(
+    applyWatchTargetsError(
+      watch,
+      [s1ok, { id: "s2", apply_version: 9, apply_status: "partial", apply_error: "raw partial" }],
+    ),
+    "raw partial",
+  );
+  assert.equal(
+    applyWatchTargetsPhase(watch, [s1ok, s2pending], watch.startedAt + APPLY_FOLLOW_TIMEOUT_MS),
+    "timeout",
+  );
+  // 旧 backend / 单 target 形状仍可复用旧结论逻辑。
+  const single = { version: 4, startedAt: 1_000 };
+  assert.equal(applyWatchTargetsPhase(single, [{ apply_version: 4, apply_status: "ok" }], 2_000), "ok");
 });

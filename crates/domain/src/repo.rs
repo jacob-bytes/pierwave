@@ -4131,38 +4131,91 @@ pub mod servers {
         Ok(())
     }
 
-    /// 落库最近一次 Agent `ApplyResult`（整体覆盖上一条，不做历史表）。
+    /// 落库 Agent `ApplyResult`：同一 `(server_id, version)` 去重 / 合并。
     ///
     /// 解析在 [`crate::apply::ApplyReport`] 完成：partial 的结构化详情序列化成
     /// JSON；其它错误只存原文，展示层照原样输出。
+    ///
+    /// 返回 [`crate::apply::ApplyReportDecision`] 告诉调用方要不要广播：
+    /// * `Apply`：首次结果或新版本，整体覆盖；
+    /// * `MergeDetail`：同版本早期失败之后的最终失败，只更新更完整的错误详情
+    ///   （早先失败的事件已经让写请求返回 502，不能重复通知 / 重试计数）；
+    /// * `Ignore`：旧版本迟到 / 重复 / 倒退的结果，不写库。
+    ///
+    /// 读旧值 + 更新在同一个 `BEGIN IMMEDIATE` 事务里，两个连接并发上报时
+    /// 不会让旧版本覆盖新版本。
     pub async fn save_apply_report(
         pool: &SqlitePool,
         id: &str,
         report: &crate::apply::ApplyReport,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<crate::apply::ApplyReportDecision> {
+        use crate::apply::ApplyReportDecision;
+
         let partial_json = report
             .partial
             .as_ref()
             .map(serde_json::to_string)
             .transpose()?;
-        sqlx::query(
-            "UPDATE servers SET
-                apply_status = ?,
-                apply_error = ?,
-                apply_version = ?,
-                apply_at = ?,
-                apply_partial_json = ?
-             WHERE id = ?",
+        let mut tx = WriteTx::begin(pool).await?;
+        let existing: Option<(Option<i64>, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT apply_version, apply_status, apply_error FROM servers WHERE id = ?",
         )
-        .bind(report.status.as_str())
-        .bind(&report.error)
-        .bind(report.version)
-        .bind(now())
-        .bind(partial_json)
         .bind(id)
-        .execute(pool)
+        .fetch_optional(&mut *tx.conn())
         .await?;
-        Ok(())
+        let Some((stored_version, stored_status, stored_error)) = existing else {
+            tx.commit().await?;
+            return Ok(ApplyReportDecision::Ignore);
+        };
+        let decision = crate::apply::decide_apply_report(
+            stored_version,
+            stored_status.as_deref(),
+            stored_error.as_deref(),
+            report,
+        );
+        match decision {
+            ApplyReportDecision::Apply => {
+                sqlx::query(
+                    "UPDATE servers SET
+                        apply_status = ?,
+                        apply_error = ?,
+                        apply_version = ?,
+                        apply_at = ?,
+                        apply_partial_json = ?
+                     WHERE id = ?",
+                )
+                .bind(report.status.as_str())
+                .bind(&report.error)
+                .bind(report.version)
+                .bind(now())
+                .bind(partial_json)
+                .bind(id)
+                .execute(&mut *tx.conn())
+                .await?;
+            }
+            ApplyReportDecision::MergeDetail => {
+                // 同版本补充最终失败详情：版本不动、不产生新事件；apply_at 取
+                // 最新收到时间，列表里的错误原文换成更完整的最终说明。
+                sqlx::query(
+                    "UPDATE servers SET
+                        apply_status = ?,
+                        apply_error = ?,
+                        apply_at = ?,
+                        apply_partial_json = ?
+                     WHERE id = ?",
+                )
+                .bind(report.status.as_str())
+                .bind(&report.error)
+                .bind(now())
+                .bind(partial_json)
+                .bind(id)
+                .execute(&mut *tx.conn())
+                .await?;
+            }
+            ApplyReportDecision::Ignore => {}
+        }
+        tx.commit().await?;
+        Ok(decision)
     }
 
     pub async fn mark_offline(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {

@@ -241,8 +241,9 @@ jobs:
       # 编译成功不等于能跑：x86_64 直接执行，aarch64 用 qemu 执行 --version，
       # 再在原生架构上起一次最小主控。静态链接缺符号/一启动就崩会在这里暴露。
       - name: Run the musl artifact
-        # x86_64 强制通过；aarch64 的 QEMU 在部分 runner 上不可用，先降为告警，
-        # 真机完整启动仍由 verify-xray / 发布后验收覆盖。
+        # x86_64 强制通过；aarch64 的 QEMU 在部分 runner 上不可用，这里保持 advisory。
+        # aarch64 的完整启动/health/SPA 由 CI 的 `aarch64` job 阻塞覆盖（不是真机
+        # Agent/Xray，也不替代 verify-xray / 发布后验收）。
         continue-on-error: ${{ matrix.target == 'aarch64-unknown-linux-musl' }}
         run: |
           set -euo pipefail
@@ -273,7 +274,8 @@ jobs:
           echo "${{ matrix.target }} --version ok: ${got}"
 
           # 只有原生 x86_64 做完整最小启动；aarch64 在 qemu 下跑一次版本已能证明
-          # 静态链接与入口可用，完整启动留给真实 aarch64 机器的 verify-xray。
+          # 静态链接与入口可用。完整启动/health/SPA 由 CI 的 `aarch64` job 阻塞覆盖
+          # （只覆盖主控二进制，不含真机 Agent/Xray）。
           if [ "${#runner[@]}" -eq 0 ]; then
             work="$(mktemp -d)"
             mkdir -p "$work/web"

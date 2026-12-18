@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
@@ -429,6 +431,7 @@ function OnboardingGuide() {
 
 export default function OverviewPage() {
   const { locale } = useI18n();
+  const applyWatch = useApplyPendingWatcher();
   // 全局 KPI 需要 stats、今日流量的日环比，以及聚合接口里的转发链计数；
   // 趋势 / 分布 / 排行等仍只在「流量」tab 里按需挂载，切到其它 tab 不请求。
   const statsQuery = useOverviewStats();
@@ -548,6 +551,7 @@ export default function OverviewPage() {
 
   return (
     <div className="animate-enter space-y-6">
+      <ApplyPendingNotice watcher={applyWatch} />
       <PageHeader
         title={t("overview.title")}
         actions={

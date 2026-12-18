@@ -2096,6 +2096,17 @@ export interface ApplyResult {
   config_version: number;
   /** 后端正在加；暂时没有时按空数组处理。 */
   warnings?: string[] | null;
+  /** 手动 apply 消费排队批次时只等 ACK：尚未确认时 applied=false。 */
+  applied?: boolean;
+  apply_pending?: boolean;
+  apply_status?: string | null;
+  apply_error?: string | null;
+  apply_targets?: {
+    server_id?: string | null;
+    config_version?: number | null;
+    apply_status?: string | null;
+    apply_error?: string | null;
+  }[] | null;
 }
 
 /**

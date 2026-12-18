@@ -7,6 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
+  trackApplyRequest,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
+import {
   api,
   ApiError,
   type AgentUpgrade,
@@ -1163,10 +1167,17 @@ export function useMyForwards() {
 
 export function useCreateMyForward() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<MeForward | null, Error, CreateMeForwardInput>({
     mutationFn: async (input) =>
-      createdMyForward(await api.me.forwards.create(input)),
+      createdMyForward(
+        await trackApplyRequest(
+          applyWatch,
+          () => api.me.forwards.create(input),
+          input.server_id,
+        ),
+      ),
     onSuccess: (created) => {
       // 先本地插入，成功对话框能立即拿到入口地址；随后再拉权威值。
       if (created) {
@@ -1200,6 +1211,7 @@ export function useCreateMyForward() {
 
 export function useUpdateMyForward() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.myForwards;
 
   return useMutation<
@@ -1209,7 +1221,11 @@ export function useUpdateMyForward() {
     { previous?: MeForwardsResponse }
   >({
     mutationFn: async ({ id, enabled, count_traffic }) =>
-      createdMyForward(await api.me.forwards.update(id, { enabled, count_traffic })),
+      createdMyForward(
+        await trackApplyRequest(applyWatch, () =>
+          api.me.forwards.update(id, { enabled, count_traffic }),
+        ),
+      ),
     onMutate: async ({ id, enabled, count_traffic }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<MeForwardsResponse>(queryKey);
@@ -1242,9 +1258,11 @@ export function useUpdateMyForward() {
 
 export function useDeleteMyForward() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.me.forwards.remove(id),
+    mutationFn: (id) =>
+      trackApplyRequest(applyWatch, () => api.me.forwards.remove(id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.myForwards,
@@ -1275,9 +1293,11 @@ export function useMyChainTemplates() {
 
 export function useCreateMyChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<MeChain, Error, CreateMeChainInput>({
-    mutationFn: async (input) => (await api.me.chains.create(input)).chain,
+    mutationFn: async (input) =>
+      (await trackApplyRequest(applyWatch, () => api.me.chains.create(input))).chain,
     onSuccess: () => {
       // 列表与模板配额都要刷新：新链会让 used 加一，模板列表里的配额快照
       // 也由同一个 used 计算。
@@ -1292,6 +1312,7 @@ export function useCreateMyChain() {
 
 export function useUpdateMyChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     MeChain,
@@ -1299,7 +1320,9 @@ export function useUpdateMyChain() {
     { id: string; input: UpdateMeChainInput }
   >({
     mutationFn: async ({ id, input }) =>
-      (await api.me.chains.update(id, input)).chain,
+      (
+        await trackApplyRequest(applyWatch, () => api.me.chains.update(id, input))
+      ).chain,
     onSuccess: () => {
       // 启用会重新分配端口、停用会让列表显示「已停用」：两处配额快照都要刷新。
       void queryClient.invalidateQueries({ queryKey: queryKeys.myChains });
@@ -1313,9 +1336,10 @@ export function useUpdateMyChain() {
 
 export function useDeleteMyChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.me.chains.remove(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.me.chains.remove(id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myChains });
       void queryClient.invalidateQueries({
@@ -1591,10 +1615,12 @@ export function useChangePassword() {
   });
 }
 
-export function useServers(applyPollMs?: number) {
+export function useServers(applyPollMs?: number, enabled = true) {
   return useQuery<Server[]>({
     queryKey: queryKeys.servers,
     queryFn: async () => (await api.servers()).items,
+    // 普通用户没有 /servers 权限：apply 等待组件不能替他们发这个请求。
+    enabled,
     staleTime: 5_000,
     // 有「已下发但未收敛」的目标版本时轮询；写接口返回 apply_pending 后，
     // 调用方传 applyPollMs 继续轮询到该版本成功 / 失败 / 超时，不能静默。
@@ -1836,9 +1862,11 @@ export function useCleanupEnforcementEvents() {
 /** 批量续期所有已过期套餐实例；成功后概览告警与用户套餐视图都要刷新。 */
 export function useBatchRenewUserPackages() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<BatchRenewExpiredResponse, Error, number>({
-    mutationFn: (days) => api.batchRenewUserPackages(days),
+    mutationFn: (days) =>
+      trackApplyRequest(applyWatch, () => api.batchRenewUserPackages(days)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
       void queryClient.invalidateQueries({ queryKey: ["overview"] });
@@ -1866,9 +1894,11 @@ export function useOverQuotaUserCount(enabled: boolean) {
 /** 停用所有当前超额用户；成功后用户、订阅与概览相关缓存都要失效。 */
 export function useBatchDisableOverQuotaUsers() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<BatchDisableOverQuotaResponse, Error, void>({
-    mutationFn: () => api.batchDisableOverQuotaUsers(),
+    mutationFn: () =>
+      trackApplyRequest(applyWatch, () => api.batchDisableOverQuotaUsers()),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
       void queryClient.invalidateQueries({ queryKey: ["overview"] });
@@ -2103,9 +2133,11 @@ export function useAllNodes() {
 
 export function useCreateNode(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<NodeWriteResponse, Error, CreateNodeInput>({
-    mutationFn: (input) => api.createNode(serverId, input),
+    mutationFn: (input) =>
+      trackApplyRequest(applyWatch, () => api.createNode(serverId, input), serverId),
     onSuccess: () => {
       // 新节点只影响该服务器的节点列表，不碰其它缓存。
       void queryClient.invalidateQueries({
@@ -2125,6 +2157,7 @@ export function useCreateNode(serverId: string) {
 
 export function useUpdateNode(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.nodes(serverId);
 
   return useMutation<
@@ -2133,7 +2166,8 @@ export function useUpdateNode(serverId: string) {
     { id: string; input: UpdateNodeInput },
     { previous?: Node[] }
   >({
-    mutationFn: ({ id, input }) => api.updateNode(id, input),
+    mutationFn: ({ id, input }) =>
+      trackApplyRequest(applyWatch, () => api.updateNode(id, input), serverId),
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Node[]>(queryKey);
@@ -2194,9 +2228,10 @@ export function useUpdateNode(serverId: string) {
 
 export function useDeleteNode(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<NodeDeleteResponse, Error, string>({
-    mutationFn: (id) => api.deleteNode(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.deleteNode(id), serverId),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.nodes(serverId),
@@ -2223,9 +2258,11 @@ export function useTcpingNode() {
 
 export function useApplyServer(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<ApplyResult, Error, void>({
-    mutationFn: () => api.applyServer(serverId),
+    mutationFn: () =>
+      trackApplyRequest(applyWatch, () => api.applyServer(serverId), serverId),
     onSuccess: (result) => {
       // 节点列表可能因 credentials 注入而变化；服务器列表的 config_version 也变了。
       void queryClient.invalidateQueries({
@@ -2290,16 +2327,24 @@ function applyOutboundInput(
 
 export function useCreateOutbound(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Outbound, Error, CreateOutboundInput>({
-    mutationFn: async (input) =>
-      (await api.outbounds.create(serverId, input)).outbound,
+    mutationFn: async (input) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.outbounds.create(serverId, input),
+        serverId,
+      );
+      return response.outbound;
+    },
     onSuccess: () => invalidateOutboundViews(queryClient, serverId),
   });
 }
 
 export function useUpdateOutbound(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.outbounds(serverId);
 
   return useMutation<
@@ -2308,8 +2353,14 @@ export function useUpdateOutbound(serverId: string) {
     { id: string; input: UpdateOutboundInput },
     { previous?: Outbound[] }
   >({
-    mutationFn: async ({ id, input }) =>
-      (await api.outbounds.update(id, input)).outbound,
+    mutationFn: async ({ id, input }) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.outbounds.update(id, input),
+        serverId,
+      );
+      return response.outbound;
+    },
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Outbound[]>(queryKey);
@@ -2341,9 +2392,11 @@ export function useUpdateOutbound(serverId: string) {
 
 export function useDeleteOutbound(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.outbounds.remove(id),
+    mutationFn: (id) =>
+      trackApplyRequest(applyWatch, () => api.outbounds.remove(id), serverId),
     onSuccess: () => invalidateOutboundViews(queryClient, serverId),
   });
 }
@@ -2402,16 +2455,24 @@ function applyForwardInput(forward: Forward, input: UpdateForwardInput): Forward
 
 export function useCreateForward(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Forward, Error, CreateForwardInput>({
-    mutationFn: async (input) =>
-      (await api.forwards.create(serverId, input)).forward,
+    mutationFn: async (input) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.forwards.create(serverId, input),
+        serverId,
+      );
+      return response.forward;
+    },
     onSuccess: () => invalidateForwardViews(queryClient, serverId),
   });
 }
 
 export function useUpdateForward(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.forwards(serverId);
 
   return useMutation<
@@ -2420,8 +2481,14 @@ export function useUpdateForward(serverId: string) {
     { id: string; input: UpdateForwardInput },
     { previous?: Forward[] }
   >({
-    mutationFn: async ({ id, input }) =>
-      (await api.forwards.update(id, input)).forward,
+    mutationFn: async ({ id, input }) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.forwards.update(id, input),
+        serverId,
+      );
+      return response.forward;
+    },
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Forward[]>(queryKey);
@@ -2451,9 +2518,11 @@ export function useUpdateForward(serverId: string) {
 
 export function useDeleteForward(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.forwards.remove(id),
+    mutationFn: (id) =>
+      trackApplyRequest(applyWatch, () => api.forwards.remove(id), serverId),
     onSuccess: () => invalidateForwardViews(queryClient, serverId),
   });
 }
@@ -2506,15 +2575,18 @@ function applyChainInput(chain: Chain, input: UpdateChainInput): Chain {
 
 export function useCreateChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Chain, Error, CreateChainPayload>({
-    mutationFn: async (input) => (await api.chains.create(input)).chain,
+    mutationFn: async (input) =>
+      (await trackApplyRequest(applyWatch, () => api.chains.create(input))).chain,
     onSuccess: () => invalidateChainViews(queryClient),
   });
 }
 
 export function useUpdateChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.chains;
 
   return useMutation<
@@ -2524,7 +2596,9 @@ export function useUpdateChain() {
     { previous?: Chain[] }
   >({
     mutationFn: async ({ id, input }) =>
-      (await api.chains.update(id, input)).chain,
+      (
+        await trackApplyRequest(applyWatch, () => api.chains.update(id, input))
+      ).chain,
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Chain[]>(queryKey);
@@ -2554,9 +2628,10 @@ export function useUpdateChain() {
 
 export function useDeleteChain() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.chains.remove(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.chains.remove(id)),
     onSuccess: () => invalidateChainViews(queryClient),
   });
 }
@@ -2697,10 +2772,17 @@ function applyRoutingRuleInput(
 
 export function useCreateRoutingRule(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<RoutingRule, Error, CreateRoutingRuleInput>({
-    mutationFn: async (input) =>
-      (await api.routingRules.create(serverId, input)).rule,
+    mutationFn: async (input) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.routingRules.create(serverId, input),
+        serverId,
+      );
+      return response.rule;
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.routingRules(serverId),
@@ -2711,6 +2793,7 @@ export function useCreateRoutingRule(serverId: string) {
 
 export function useUpdateRoutingRule(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.routingRules(serverId);
 
   return useMutation<
@@ -2719,8 +2802,14 @@ export function useUpdateRoutingRule(serverId: string) {
     { id: string; input: UpdateRoutingRuleInput },
     { previous?: RoutingRule[] }
   >({
-    mutationFn: async ({ id, input }) =>
-      (await api.routingRules.update(id, input)).rule,
+    mutationFn: async ({ id, input }) => {
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.routingRules.update(id, input),
+        serverId,
+      );
+      return response.rule;
+    },
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<RoutingRule[]>(queryKey);
@@ -2754,9 +2843,11 @@ export function useUpdateRoutingRule(serverId: string) {
 
 export function useDeleteRoutingRule(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.routingRules.remove(id),
+    mutationFn: (id) =>
+      trackApplyRequest(applyWatch, () => api.routingRules.remove(id), serverId),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.routingRules(serverId),
@@ -2779,6 +2870,7 @@ export interface RoutingRuleOrderPatch {
  */
 export function useReorderRoutingRules(serverId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
   const queryKey = queryKeys.routingRules(serverId);
 
   return useMutation<
@@ -2790,9 +2882,14 @@ export function useReorderRoutingRules(serverId: string) {
     mutationFn: async ({ patches }) => {
       // 串行 PATCH：SQLite 并发写容易撞锁，而重编号本身对请求顺序不敏感。
       for (const patch of patches) {
-        await api.routingRules.update(patch.id, {
-          sort_order: patch.sort_order,
-        });
+        await trackApplyRequest(
+          applyWatch,
+          () =>
+            api.routingRules.update(patch.id, {
+              sort_order: patch.sort_order,
+            }),
+          serverId,
+        );
       }
     },
     onMutate: async ({ ordered }) => {
@@ -2933,9 +3030,11 @@ export function useCreateUser() {
 
 export function useUpdateUser() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<UserView, Error, { id: string; input: UpdateUserInput }>({
-    mutationFn: async ({ id, input }) => (await api.updateUser(id, input)).user,
+    mutationFn: async ({ id, input }) =>
+      (await trackApplyRequest(applyWatch, () => api.updateUser(id, input))).user,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["users"] });
       // 规则模板绑定变了，订阅列表里展示的「生效模板」也会变。
@@ -2946,9 +3045,10 @@ export function useUpdateUser() {
 
 export function useDeleteUser() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.deleteUser(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.deleteUser(id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["users"] });
       invalidateSubscriptionViews(queryClient);
@@ -3082,9 +3182,11 @@ export function useCancelOrder() {
 /** 开通套餐：立即给用户增加一张套餐实例。 */
 export function useFulfillOrder() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Order, Error, string>({
-    mutationFn: async (id) => (await api.fulfillOrder(id)).order,
+    mutationFn: async (id) =>
+      (await trackApplyRequest(applyWatch, () => api.fulfillOrder(id))).order,
     onSuccess: () => {
       invalidateOrderViews(queryClient);
       // 履约后用户多了一张套餐实例：管理员用户列表 / 用户详情（套餐与流量）
@@ -3201,9 +3303,11 @@ export function useCancelStoreOrder() {
 /** 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。 */
 export function useRedeemStoreCode() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<RedeemResult, Error, string>({
-    mutationFn: (code) => api.me.store.redeem(code),
+    mutationFn: (code) =>
+      trackApplyRequest(applyWatch, () => api.me.store.redeem(code)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
@@ -3236,9 +3340,15 @@ function invalidateUserPackages(
 
 export function useBindUserPackage(userId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<UserPackageView, Error, BindUserPackageInput>({
-    mutationFn: async (input) => (await api.bindUserPackage(userId, input)).item,
+    mutationFn: async (input) =>
+      (
+        await trackApplyRequest(applyWatch, () =>
+          api.bindUserPackage(userId, input),
+        )
+      ).item,
     onSuccess: () => invalidateUserPackages(queryClient, userId),
   });
 }
@@ -3249,6 +3359,7 @@ export function useBindUserPackage(userId: string) {
  */
 export function useBindUserPackageForCreate() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     UserPackageView,
@@ -3256,7 +3367,11 @@ export function useBindUserPackageForCreate() {
     { userId: string; input: BindUserPackageInput }
   >({
     mutationFn: async ({ userId, input }) =>
-      (await api.bindUserPackage(userId, input)).item,
+      (
+        await trackApplyRequest(applyWatch, () =>
+          api.bindUserPackage(userId, input),
+        )
+      ).item,
     onSuccess: (_item, variables) =>
       invalidateUserPackages(queryClient, variables.userId),
   });
@@ -3264,6 +3379,7 @@ export function useBindUserPackageForCreate() {
 
 export function useUpdateUserPackage(userId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     UserPackageView,
@@ -3271,16 +3387,21 @@ export function useUpdateUserPackage(userId: string) {
     { id: string; input: UpdateUserPackageInput }
   >({
     mutationFn: async ({ id, input }) =>
-      (await api.updateUserPackage(id, input)).item,
+      (
+        await trackApplyRequest(applyWatch, () =>
+          api.updateUserPackage(id, input),
+        )
+      ).item,
     onSuccess: () => invalidateUserPackages(queryClient, userId),
   });
 }
 
 export function useUnbindUserPackage(userId: string) {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.unbindUserPackage(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.unbindUserPackage(id)),
     onSuccess: () => invalidateUserPackages(queryClient, userId),
   });
 }

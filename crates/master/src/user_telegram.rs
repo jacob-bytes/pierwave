@@ -411,7 +411,7 @@ pub struct BotConfig {
 
 /// 从设置表推导应运行的 Bot 配置；`None` = 当前不应有长轮询任务。
 async fn desired_config(state: &AppState) -> Option<BotConfig> {
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) if error.has(settings::USER_BOT_TOKEN_KEY) => {
             tracing::error!(
@@ -425,7 +425,7 @@ async fn desired_config(state: &AppState) -> Option<BotConfig> {
                 keys = ?error.keys,
                 "其它秘密无法解密，但用户 Bot Token 可读；Bot 继续运行"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     if !settings.user_bot_enabled || settings.user_bot_token.is_empty() {
@@ -479,6 +479,8 @@ pub async fn cache_bot_username(state: &AppState, token: &str) -> Option<String>
         repo::settings::set(&state.db.pool, settings::USER_BOT_USERNAME_KEY, &name).await
     {
         tracing::warn!(error = %error, "缓存用户 Bot 用户名失败");
+    } else {
+        state.settings.invalidate();
     }
     Some(name)
 }
@@ -758,7 +760,7 @@ pub struct OutboxReport {
 ///
 /// 未启用 / 没有 token 时什么都不做（行保持 pending，等配置好后继续发）。
 pub async fn run_outbox_round(state: &AppState, now: i64) -> OutboxReport {
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) if error.has(settings::USER_BOT_TOKEN_KEY) => {
             tracing::error!(
@@ -772,7 +774,7 @@ pub async fn run_outbox_round(state: &AppState, now: i64) -> OutboxReport {
                 keys = ?error.keys,
                 "其它秘密无法解密，但用户 Bot Token 可读；outbox 继续运行"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     if !settings.user_bot_enabled || settings.user_bot_token.is_empty() {

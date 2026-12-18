@@ -21,7 +21,6 @@ interface DeleteNodeDialogProps {
   node: Node;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onApplyPending?: (version: number) => void;
 }
 
 export function DeleteNodeDialog({
@@ -29,7 +28,6 @@ export function DeleteNodeDialog({
   node,
   open,
   onOpenChange,
-  onApplyPending,
 }: DeleteNodeDialogProps) {
   const deleteNode = useDeleteNode(serverId);
 
@@ -63,9 +61,6 @@ export function DeleteNodeDialog({
               deleteNode.mutate(node.id, {
                 onSuccess: (result) => {
                   if (result.applied === false) {
-                    if (typeof result.config_version === "number") {
-                      onApplyPending?.(result.config_version);
-                    }
                     toast.warning(
                       t("nodes.form.applyPending", { name: node.name }),
                     );

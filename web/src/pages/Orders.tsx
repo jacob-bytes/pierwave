@@ -1,3 +1,5 @@
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ReceiptTextIcon, RefreshCwIcon } from "lucide-react";
@@ -80,6 +82,7 @@ type StatusFilter = OrderStatus | "all";
  */
 export default function OrdersPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const isDesktop = useIsDesktop();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const status = statusFilter === "all" ? "" : statusFilter;
@@ -285,6 +288,7 @@ export default function OrdersPage() {
 
   return (
     <div className="animate-enter space-y-6">
+      <ApplyPendingNotice watcher={applyWatch} />
       <PageHeader
         title={t("orders.title")}
         description={t("orders.desc")}

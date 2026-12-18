@@ -23,7 +23,6 @@ use pierwave_domain::repo::updates::{AgentVersionCount, UpdateCheck};
 use pierwave_domain::{repo, time, updates};
 
 use crate::alerts::{event_enabled, AlertKind};
-use crate::routes::settings;
 use crate::state::AppState;
 
 /// 默认每 6 小时检测一次；与设置项 `update_check_interval_hours` 的默认值一致。
@@ -331,7 +330,7 @@ async fn maybe_notify(
     if check.notified_version == release.version {
         return Ok(false);
     }
-    let settings = settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     if !event_enabled(&settings, AlertKind::UpdateAvailable) {
         return Ok(false);
     }
@@ -379,7 +378,7 @@ pub fn is_due(last_checked_at: Option<i64>, now: i64, interval_hours: i64) -> bo
 ///
 /// 返回 `None` 表示本轮什么都没做（关闭或未到点）。
 pub async fn run_due_check(state: &AppState) -> anyhow::Result<Option<UpdateCheck>> {
-    let settings = settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     if !settings.update_check_enabled {
         return Ok(None);
     }
@@ -631,7 +630,11 @@ mod tests {
         configure_webhook(&state).await;
         configure_events(&state, "server_offline,user_exhausted").await;
         // 旧开关保持默认开启：它不能再把通知强行打开。
-        assert!(settings::load(&state.db).await.update_check_notify);
+        assert!(
+            crate::routes::settings::load(&state.db)
+                .await
+                .update_check_notify
+        );
 
         check_now(&state).await.unwrap();
         transport
@@ -755,6 +758,20 @@ mod tests {
             .unwrap();
         state.updates.clear_cache();
         assert!(run_due_check(&state).await.unwrap().is_none());
+    }
+
+    /// 后台更新检查与普通设置读取共用 SettingsCache：TTL 内两轮检查只构建
+    /// 一次设置快照，而不是每轮直接 settings::load 重读整表。
+    #[tokio::test]
+    async fn due_check_uses_the_shared_settings_cache() {
+        let (mut state, _transport) = setup(vec![Ok(release_json("99.0.0"))]).await;
+        repo::settings::set(&state.db.pool, "update_check_enabled", "0")
+            .await
+            .unwrap();
+        state.settings = crate::state::SettingsCache::with_ttl(std::time::Duration::from_secs(60));
+        assert!(run_due_check(&state).await.unwrap().is_none());
+        assert!(run_due_check(&state).await.unwrap().is_none());
+        assert_eq!(state.settings.builds(), 1, "两轮后台检查只读一次设置快照");
     }
 
     /// 伪造一个输出 17 MiB 的 curl：必须报可读的超限错误，而不是把整个响应交给解析。

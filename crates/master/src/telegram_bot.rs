@@ -626,7 +626,7 @@ pub fn truncate_message(text: &str) -> String {
 /// 不会出现在 [`SecretError::keys`] 里）。用空 Token 继续跑只会在日志里刷
 /// 「Unauthorized」，所以 Token 坏掉时仍要明确停止并记 error。
 async fn desired_config(state: &AppState) -> Option<BotConfig> {
-    let settings = match settings::load_for_background(&state.db).await {
+    let settings = match state.settings.get_or_load_for_background(&state.db).await {
         Ok(settings) => settings,
         Err(error) if error.has(settings::TELEGRAM_BOT_TOKEN_KEY) => {
             tracing::error!(
@@ -640,7 +640,7 @@ async fn desired_config(state: &AppState) -> Option<BotConfig> {
                 keys = ?error.keys,
                 "其它秘密无法解密，但 Telegram Bot Token 可读；Bot 继续运行"
             );
-            settings::load(&state.db).await
+            state.settings.get_or_load(&state.db).await
         }
     };
     if !settings.telegram_bot_enabled {

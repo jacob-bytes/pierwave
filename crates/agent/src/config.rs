@@ -98,6 +98,9 @@ pub struct Config {
     /// nftables 引擎的 `nft` 可执行文件；默认从 PATH 取。
     #[serde(default = "default_nft_bin")]
     pub nft_bin: String,
+    /// nftables 旧连接的 `conntrack` 可执行文件；默认从 PATH 取，缺失只告警。
+    #[serde(default = "default_conntrack_bin")]
+    pub conntrack_bin: String,
     /// Agent 的持久状态目录（realm.toml、本地规则与已应用指纹缓存）；不存在会自动创建。
     #[serde(default = "default_state_dir")]
     pub state_dir: String,
@@ -198,6 +201,9 @@ fn default_realm_log_level() -> String {
 }
 fn default_nft_bin() -> String {
     crate::nftables::DEFAULT_BIN.into()
+}
+fn default_conntrack_bin() -> String {
+    crate::nftables::DEFAULT_CONNTRACK_BIN.into()
 }
 /// Agent 的状态目录默认值；受管文件白名单在配置为空时回退到这里。
 pub(crate) const DEFAULT_STATE_DIR: &str = "/var/lib/pierwave-agent";
@@ -345,6 +351,7 @@ mod tests {
             realm_bin: default_realm_bin(),
             realm_log_level: default_realm_log_level(),
             nft_bin: default_nft_bin(),
+            conntrack_bin: default_conntrack_bin(),
             state_dir: default_state_dir(),
             probe_target: default_probe_target(),
             probe_timeout_ms: default_probe_timeout_ms(),
@@ -406,6 +413,20 @@ mod tests {
             "/usr/local/bin/xray run -test -config"
         );
         assert_eq!(parsed.backup_suffix.as_deref(), Some(".old"));
+    }
+
+    #[test]
+    fn conntrack_bin_defaults_and_can_be_overridden() {
+        let parsed: Config =
+            toml::from_str("master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n").unwrap();
+        assert_eq!(parsed.conntrack_bin, "conntrack");
+
+        let parsed: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             conntrack_bin = \"/opt/conntrack/sbin/conntrack\"\n",
+        )
+        .unwrap();
+        assert_eq!(parsed.conntrack_bin, "/opt/conntrack/sbin/conntrack");
     }
 
     #[test]
