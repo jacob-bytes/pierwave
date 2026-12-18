@@ -234,6 +234,8 @@ pub(crate) fn derive_forwards(
                             host: member_target_host(member, use_internal),
                             port: member.listen_port,
                             server_id: member.server_id.clone(),
+                            // 链推导只产出 host；DNS pin 在 desired 最终定型前统一填。
+                            resolved_ip: None,
                             // 加权策略读它；历史行 weight 由迁移默认 1。
                             // 写路径已校验 1–100，读路径仍夹紧，避免手改库产生非法值。
                             weight: proto_weight(member.weight),
@@ -264,6 +266,7 @@ pub(crate) fn derive_forwards(
                     listen_port: member.listen_port,
                     target_host: target_host.clone(),
                     target_port,
+                    resolved_ip: None,
                     targets: targets.clone(),
                     strategy,
                     // 整条链共用一个引擎：推导时逐跳透传，Agent 按它分流。
@@ -1020,6 +1023,7 @@ pub(crate) fn derive_tunnel_forwards(
                     listen_port: hop.listen_port,
                     target_host: next.host.clone(),
                     target_port: next.listen_port,
+                    resolved_ip: None,
                     targets: Vec::new(),
                     strategy: Default::default(),
                     engine: ForwardEngine::Tunnel,
@@ -1098,6 +1102,7 @@ pub(crate) fn derive_tunnel_forwards(
                 } else {
                     hops[index + 1].listen_port
                 },
+                resolved_ip: None,
                 targets: Vec::new(),
                 strategy: Default::default(),
                 engine: ForwardEngine::Tunnel,
@@ -4207,6 +4212,7 @@ mod tests {
             host: host.into(),
             port,
             server_id: server_id.into(),
+            resolved_ip: None,
             weight: 1,
         }
     }

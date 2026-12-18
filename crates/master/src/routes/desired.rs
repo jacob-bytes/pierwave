@@ -54,21 +54,95 @@ pub struct DesiredConfig {
 /// 成员规则的 DNS 复查：只剔除「解析结果命中回环 / 链路本地 / 元数据 /
 /// 组播」的规则。解析失败时无法证明目标危险，按既有规则继续下发；缓存/频率
 /// 由 [`crate::target_guard::TargetGuard`] 控制（期望态 apply 时查，心跳不查）。
+///
+/// 与成员写路径（[`super::forwards::ensure_member_target_allowed`]）同一口径：
+/// 主机名同时拒绝私网/共享网段（RFC1918、fc00::/7、100.64/10），字面量
+/// RFC1918 / ULA 仍是既有的内网转发用法，只拒绝 forbidden 范围。
 async fn member_target_blocked(state: &AppState, host: &str, port: i64) -> Option<String> {
+    let host = host.trim();
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host);
+    let literal_ip = bare.parse::<std::net::IpAddr>().is_ok();
     match state.target_guard.resolve(host, port, false).await {
         crate::target_guard::Resolved::Addresses(addresses) => {
-            crate::target_guard::first_forbidden(&addresses).map(|ip| {
+            let blocked = crate::target_guard::first_forbidden(&addresses).or_else(|| {
+                if literal_ip {
+                    None
+                } else {
+                    crate::target_guard::first_private(&addresses)
+                }
+            });
+            blocked.map(|ip| {
                 tracing::warn!(
                     host,
                     resolved = %ip,
-                    "成员规则目标解析到本机/链路本地/元数据/组播地址，本次不下发"
+                    "成员规则目标解析到本机/内网/链路本地/元数据/组播地址，本次不下发"
                 );
-                "目标地址解析到本机 / 链路本地 / 元数据 / 组播地址，本次不下发（解析恢复后自动下发）".to_string()
+                "目标地址解析到本机 / 内网 / 链路本地 / 元数据 / 组播地址，本次不下发（解析恢复后自动下发）".to_string()
             })
         }
         crate::target_guard::Resolved::Failed(reason) => {
             tracing::debug!(host, error = %reason, "成员规则目标解析失败，本次保留规则");
             None
+        }
+    }
+}
+
+/// 取解析结果里要固定的那一个地址：优先第一个 IPv4，没有 IPv4 时取第一个
+/// IPv6。Agent 侧连接/探测全是 v4 优先的既有习惯，双栈域名固定到 v4 兼容面
+/// 最大；只有 AAAA 的域名仍能固定到 v6。
+fn preferred_pinned_address(addresses: &[std::net::IpAddr]) -> Option<std::net::IpAddr> {
+    addresses
+        .iter()
+        .find(|address| address.is_ipv4())
+        .or_else(|| addresses.first())
+        .copied()
+}
+
+/// 解析一个转发目标并返回要写进 `resolved_ip` 的 IP 字面量。
+///
+/// 走 [`TargetGuard`](crate::target_guard::TargetGuard) 的 5 分钟缓存（`fresh =
+/// false`），与成员 DNS 复查、同一渲染里其它规则共享解析结果；IP 字面量由
+/// `resolve` 直接返回、不发 DNS 查询。解析失败/空结果返回 `None`，绝不编造。
+async fn resolve_pinned_ip(state: &AppState, host: &str, port: i64) -> Option<String> {
+    match state.target_guard.resolve(host, port, false).await {
+        crate::target_guard::Resolved::Addresses(addresses) => {
+            preferred_pinned_address(&addresses).map(|address| address.to_string())
+        }
+        crate::target_guard::Resolved::Failed(reason) => {
+            tracing::debug!(
+                host,
+                error = %reason,
+                "转发目标解析失败，resolved_ip 留空，由 Agent 回退原 host 自行解析"
+            );
+            None
+        }
+    }
+}
+
+/// 在 desired 最终定型前，把每条转发的目标固定到主控解析到的 IP。
+///
+/// * `targets` 为空（单目标兼容字段）：写 `DesiredForward.resolved_ip`；
+/// * `targets` 非空：每个候选写自己的 `ForwardTarget.resolved_ip`，
+///   `DesiredForward.resolved_ip` 保持 `None`（单目标字段没有意义）；
+/// * 解析失败/为空 → 对应字段留 `None`，Agent 回退原 `host` 自行解析；
+/// * 成员目标的私网/元数据校验已在前面按现有写路径口径完成，这里只填地址；
+///   管理员规则不做校验、但同样固定解析结果。
+///
+/// 所有协议版本的 Agent 都填：字段纯增量，旧 Agent 的 serde 忽略未知键并继续
+/// 自己解析；新 Agent 见到 `Some` 才用固定的 IP。这样不需要下发版本门禁。
+async fn pin_forward_targets(state: &AppState, forwards: &mut [DesiredForward]) {
+    for forward in forwards {
+        if forward.targets.is_empty() {
+            forward.resolved_ip =
+                resolve_pinned_ip(state, &forward.target_host, forward.target_port).await;
+        } else {
+            forward.resolved_ip = None;
+            for target in &mut forward.targets {
+                target.resolved_ip = resolve_pinned_ip(state, &target.host, target.port).await;
+            }
         }
     }
 }
@@ -342,6 +416,8 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
             listen_port: forward.listen_port,
             target_host: forward.target_host.clone(),
             target_port: forward.target_port,
+            // 先留空，等所有转发都装配完（含链/隧道推导）再统一做 DNS pin。
+            resolved_ip: None,
             targets: Vec::new(),
             strategy: Default::default(),
             // 库里的字符串已由写路径校验；读路径用 from_name 兜底旧数据。
@@ -681,6 +757,9 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
 
     // 链路/隧道/独立转发的入口监听同样固定到网卡地址；None 时一个字段都不改。
     pin_forwards_to_nic(&mut desired_forwards, nic_address.as_deref());
+    // DNS pin：在期望态最终定型前固定每个目标（含链/隧道的 target_host 与
+    // 多目标 targets）。缓存命中同一渲染里的成员 DNS 复查，解析失败留 None。
+    pin_forward_targets(state, &mut desired_forwards).await;
 
     suppressed_rule_ids.sort();
     suppressed_rule_ids.dedup();
@@ -697,6 +776,13 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
         suppressed_rule_ids,
         agent_upgrade: upgrade_plan(state, server, base_url),
     })
+}
+
+impl DesiredConfig {
+    /// 本次期望态的稳定指纹（xray + forwards，含主控固定的 `resolved_ip`）。
+    pub fn fingerprint(&self) -> String {
+        desired_fingerprint(&self.xray, &self.forwards)
+    }
 }
 
 /// 把每条转发的入口监听固定到网卡地址。
@@ -1143,7 +1229,7 @@ pub async fn publish(
     server: &Server,
     desired: DesiredConfig,
 ) -> AppResult<ApplyOutcome> {
-    let fingerprint = fingerprint(&desired.xray);
+    let fingerprint = desired.fingerprint();
     let version = repo::servers::bump_config_version(&state.db.pool, &server.id).await?;
 
     let delivered = state.hub.publish(
@@ -1159,10 +1245,11 @@ pub async fn publish(
     );
 
     // 快照有三份信息：
-    // * fingerprint/config_version 判断「xray 期望态有没有变化」；
+    // * fingerprint/config_version 判断「期望态有没有变化」——指纹同时覆盖
+    //   xray 与 forwards（含 resolved_ip），DNS 固定地址变化才能被对账发现；
     // * granted_users 是下一次对账判断「谁该恢复」的基准；
     // * suppressed_rules 是下一次对账判断「成员规则有没有进入/离开配置」的基准
-    //   （只影响 forwards、不影响 xray 的变化不会被指纹发现）。
+    //   （供 owner 资格变化与旧快照兼容比较；forwards 本身已在指纹里）。
     // 写失败只影响下一轮对账的精度，不影响本次下发。
     if let Err(error) = repo::desired::save(
         &state.db.pool,
@@ -1202,9 +1289,29 @@ pub async fn publish(
 ///
 /// 用固定算法而不是 `DefaultHasher`：指纹会落库，跨进程重启后必须还能比较。
 pub fn fingerprint(xray: &Value) -> String {
-    let bytes = serde_json::to_vec(xray).unwrap_or_default();
+    fnv1a64(&serde_json::to_vec(xray).unwrap_or_default())
+}
+
+/// 期望态指纹：xray + forwards（含主控固定的 `resolved_ip`）。
+///
+/// 只在有转发时把 forwards 追加进哈希输入；没有转发时退回旧的 xray-only
+/// 指纹，升级后纯节点服务器不会因为换算法而全部空转一次 apply。有转发的
+/// 服务器会因新增 forwards 段（旧快照只含 xray）而重新下发一次，顺带把
+/// 新协议字段带给 Agent，之后 DNS 解析结果变化就会换指纹、触发重新下发。
+pub fn desired_fingerprint(xray: &Value, forwards: &[DesiredForward]) -> String {
+    if forwards.is_empty() {
+        return fingerprint(xray);
+    }
+    let mut bytes = serde_json::to_vec(xray).unwrap_or_default();
+    // 分隔字节防止 xray JSON 与 forwards JSON 直接拼接产生歧义。
+    bytes.push(0);
+    bytes.extend(serde_json::to_vec(forwards).unwrap_or_default());
+    fnv1a64(&bytes)
+}
+
+fn fnv1a64(bytes: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
+    for &byte in bytes {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -1461,13 +1568,22 @@ mod tests {
     }
 
     async fn add_admin_forward(state: &AppState, server_id: &str, port: i64) -> String {
+        add_admin_forward_to(state, server_id, port, "10.0.0.9").await
+    }
+
+    async fn add_admin_forward_to(
+        state: &AppState,
+        server_id: &str,
+        port: i64,
+        target_host: &str,
+    ) -> String {
         repo::forwards::create(
             &state.db.pool,
             server_id,
             repo::forwards::NewForward {
                 name: format!("admin-{port}"),
                 listen_port: port,
-                target_host: "10.0.0.9".into(),
+                target_host: target_host.into(),
                 target_port: 443,
                 enabled: true,
                 count_traffic: false,
@@ -2218,6 +2334,7 @@ mod tests {
                         listen_port: 8443,
                         target_host: "10.0.0.8".into(),
                         target_port: 443,
+                        resolved_ip: Some("10.0.0.8".into()),
                         targets: Vec::new(),
                         strategy: Default::default(),
                         engine: ForwardEngine::Native,
@@ -2816,6 +2933,7 @@ mod tests {
             listen_port: 19401,
             target_host: "10.0.0.8".into(),
             target_port: 443,
+            resolved_ip: None,
             targets: Vec::new(),
             strategy: Default::default(),
             engine: ForwardEngine::Tunnel,
@@ -3235,5 +3353,247 @@ mod tests {
             .forwards
             .iter()
             .any(|forward| forward.id == forward_id(&owned)));
+    }
+
+    /// 期望态在最终定型前把 DNS 解析结果写进 resolved_ip：优先 IPv4，只有
+    /// AAAA 时固定 IPv6；字面量直接写；多目标逐个写、单目标字段留空；解析
+    /// 失败保留 None（Agent 回退 host 自行解析，绝不编造地址）。
+    #[tokio::test]
+    async fn desired_state_pins_dns_answers_and_keeps_failed_targets_unpinned() {
+        let (state, server) = fixture(false, "", None).await;
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "dual.example" => Ok(vec![
+                    "2001:db8::44".parse().unwrap(),
+                    "198.51.100.44".parse().unwrap(),
+                ]),
+                "v6.example" => Ok(vec!["2001:db8::66".parse().unwrap()]),
+                "v4.example" => Ok(vec![
+                    "198.51.100.70".parse().unwrap(),
+                    "198.51.100.71".parse().unwrap(),
+                ]),
+                "missing.example" => Err(std::io::Error::other("nxdomain")),
+                _ => Ok(vec!["192.0.2.1".parse().unwrap()]),
+            };
+            Box::pin(async move { result })
+        });
+
+        let single = add_admin_forward_to(&state, &server.id, 21101, "dual.example").await;
+        let v6 = add_admin_forward_to(&state, &server.id, 21102, "v6.example").await;
+        let literal = add_admin_forward_to(&state, &server.id, 21103, "10.0.0.8").await;
+        let missing = add_admin_forward_to(&state, &server.id, 21104, "missing.example").await;
+
+        let mut forwards: Vec<DesiredForward> = vec![serde_json::from_value(json!({
+            "id": "group",
+            "listen_port": 21105,
+            "target_host": "198.51.100.1",
+            "target_port": 443,
+            "targets": [
+                {"host":"v4.example","port":9001,"server_id":"srv-a"},
+                {"host":"v6.example","port":9002,"server_id":"srv-b"},
+                {"host":"missing.example","port":9003,"server_id":"srv-c"}
+            ]
+        }))
+        .unwrap()];
+        pin_forward_targets(&state, &mut forwards).await;
+        assert_eq!(forwards[0].resolved_ip, None, "多目标时单目标字段不填");
+        assert_eq!(
+            forwards[0].targets[0].resolved_ip.as_deref(),
+            Some("198.51.100.70"),
+            "多目标应取第一个 IPv4"
+        );
+        assert_eq!(
+            forwards[0].targets[0].connect_host(),
+            "198.51.100.70",
+            "Agent 连接应优先固定地址"
+        );
+        assert_eq!(
+            forwards[0].targets[1].resolved_ip.as_deref(),
+            Some("2001:db8::66"),
+            "只有 AAAA 时固定 IPv6"
+        );
+        assert_eq!(
+            forwards[0].targets[2].resolved_ip, None,
+            "解析失败不能编造地址"
+        );
+        assert_eq!(
+            forwards[0].targets[2].connect_host(),
+            "missing.example",
+            "失败时回退原 host"
+        );
+
+        let rendered = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let by_id = |id: &str| {
+            rendered
+                .forwards
+                .iter()
+                .find(|forward| forward.id == forward_id(id))
+                .expect("管理员转发必须在期望态里")
+        };
+        assert_eq!(
+            by_id(&single).resolved_ip.as_deref(),
+            Some("198.51.100.44"),
+            "双栈域名优先 IPv4"
+        );
+        assert_eq!(by_id(&single).single_target_connect_host(), "198.51.100.44");
+        assert_eq!(by_id(&v6).resolved_ip.as_deref(), Some("2001:db8::66"));
+        assert_eq!(
+            by_id(&literal).resolved_ip.as_deref(),
+            Some("10.0.0.8"),
+            "IP 字面量直接写入"
+        );
+        assert_eq!(
+            by_id(&missing).resolved_ip,
+            None,
+            "解析失败保留 None，规则仍按既有语义下发（Agent 回退 host）"
+        );
+        assert_eq!(
+            by_id(&missing).single_target_connect_host(),
+            "missing.example"
+        );
+    }
+
+    /// DNS 解析变化（同一主机名、同一 xray 配置）必须换期望态指纹，且下一
+    /// 轮 5 分钟对账会重渲染发现它并标记服务器重新下发（版本 +1，新地址）。
+    #[tokio::test]
+    async fn dns_pin_change_changes_fingerprint_and_reconciles_to_reapply() {
+        let (state, server) = fixture(false, "", None).await;
+        let state = state.with_enforcement(true, std::time::Duration::from_millis(40));
+        let current = std::sync::Arc::new(std::sync::Mutex::new("198.51.100.10".to_string()));
+        let lookup = current.clone();
+        state.target_guard.set_lookup(move |_host, _port| {
+            let address = lookup.lock().unwrap().clone();
+            Box::pin(async move { Ok(vec![address.parse().unwrap()]) })
+        });
+        let forward = add_admin_forward_to(&state, &server.id, 21111, "rotate.example").await;
+
+        let first = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let first_fingerprint = first.fingerprint();
+        assert_eq!(
+            first.forwards[0].resolved_ip.as_deref(),
+            Some("198.51.100.10")
+        );
+
+        // 解析变化：清缓存后重新解析到另一个地址，xray 完全没变但指纹必须变。
+        *current.lock().unwrap() = "198.51.100.20".to_string();
+        state.target_guard.clear_cache();
+        let second = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(first.xray, second.xray, "xray 部分未变");
+        assert_eq!(
+            second.forwards[0].resolved_ip.as_deref(),
+            Some("198.51.100.20")
+        );
+        assert_ne!(
+            first_fingerprint,
+            second.fingerprint(),
+            "解析地址变化必须导致期望态指纹变化"
+        );
+        // 同一解析结果重复渲染指纹不变（避免每轮对账空转 apply）。
+        let same_again = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(second.fingerprint(), same_again.fingerprint());
+
+        // 端到端：先下发版本 1，再改 DNS；现有 5 分钟对账重渲染 → 标记脏 →
+        // 去抖 worker 走同一套 apply → 版本 2 带新 resolved_ip。
+        *current.lock().unwrap() = "198.51.100.10".to_string();
+        state.target_guard.clear_cache();
+        let outcome = apply(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        let mut subscription = state.hub.subscribe(&server.id);
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+
+        *current.lock().unwrap() = "198.51.100.30".to_string();
+        state.target_guard.clear_cache();
+        crate::enforcement::reconcile_once(&state).await.unwrap();
+
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("DNS pin 解析变化后 5 分钟对账应触发重新下发")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2, "解析变化必须 bump config_version");
+        let forwarded = desired
+            .forwards
+            .iter()
+            .find(|item| item.id == forward_id(&forward))
+            .expect("转发必须仍在期望态里");
+        assert_eq!(
+            forwarded.resolved_ip.as_deref(),
+            Some("198.51.100.30"),
+            "重新下发的期望态必须带新的固定地址"
+        );
+    }
+
+    /// 成员目标仍按现有写路径口径做私网/元数据复查：主机名解析到 RFC1918
+    /// 本次不下发；字面量内网地址保留（既有成员内网转发用法）；管理员不受限。
+    #[tokio::test]
+    async fn member_hostname_resolving_private_is_still_suppressed_but_admin_is_not() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(100_000), None).await;
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "private.example" => Ok(vec!["10.0.0.7".parse().unwrap()]),
+                other => Ok(vec![other.parse().unwrap()]),
+            };
+            Box::pin(async move { result })
+        });
+
+        let member_private =
+            add_owned_forward_to(&state, &server.id, &alice, 21121, "private.example").await;
+        let member_literal =
+            add_owned_forward_to(&state, &server.id, &alice, 21122, "10.0.0.8").await;
+        let admin_private =
+            add_admin_forward_to(&state, &server.id, 21123, "private.example").await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(
+            !ids.contains(&forward_id(&member_private)),
+            "成员主机名解析到私网地址必须仍被剔除"
+        );
+        assert!(
+            desired
+                .suppressed_rule_ids
+                .contains(&repo::authorization::member_rule_key(
+                    "forward",
+                    &member_private
+                )),
+            "剔除要写进 suppressed_rules，供 5 分钟对账发现"
+        );
+        assert!(
+            ids.contains(&forward_id(&member_literal)),
+            "成员直填 RFC1918 字面量是既有允许的内网转发用法"
+        );
+        assert!(
+            ids.contains(&forward_id(&admin_private)),
+            "管理员目标不受私网/元数据校验限制"
+        );
+        let admin = desired
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&admin_private))
+            .unwrap();
+        assert_eq!(
+            admin.resolved_ip.as_deref(),
+            Some("10.0.0.7"),
+            "管理员规则同样固定解析结果"
+        );
     }
 }

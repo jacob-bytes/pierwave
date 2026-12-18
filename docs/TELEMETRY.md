@@ -343,6 +343,17 @@ Insufficient samples never raise an alert.
   后等待匹配的确认，未确认期间保留 pending、重连后重发同一个 `seq`；主控 `< 35`
   时回退为「发送成功即 ack」。旧 Agent 忽略未知 variant，上报 JSON 不变。
   无迁移、无下发门禁，只影响流量上报的提交语义。
+- `PROTOCOL_VERSION` 36（DNS pin）：`DesiredForward` 新增 `resolved_ip:
+  Option<String>`（单目标兼容字段，`targets` 为空时使用），`ForwardTarget` 新增
+  `resolved_ip: Option<String>`（多目标时每个候选自带）；均 `#[serde(default)]`，
+  `None` 时省略键。主控在期望态最终定型前用现有 `TargetGuard`（5 分钟缓存）解析
+  每个目标，成功取第一个地址（优先 IPv4，否则第一个 IPv6；IP 字面量直接写），
+  解析失败留 `None`；成员目标的私网/元数据校验保持不变，管理员不受限。字段是纯
+  增量：旧 Agent 忽略未知键并仍自行解析 DNS，新 Agent 见到 `Some` 直接连 IP、
+  见到 `None` 回退 `host`；**不设下发版本门禁**，所有 Agent 版本都可填。
+  `TARGET_PIN_PROTOCOL_VERSION = 36` 标记能力。期望态指纹覆盖 xray + forwards
+  （含 `resolved_ip`），现有 5 分钟对账会重渲染有启用的转发/链并发现解析变化；
+  无迁移。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -399,6 +410,21 @@ against an old master (`< 35`) it falls back to "advance on a successful send".
 Old agents ignore the unknown variant and their report JSON is unchanged. There
 is no migration and no dispatch gate; only the commit semantics of traffic
 reports change.
+Protocol 36 adds DNS pinning: `DesiredForward.resolved_ip: Option<String>` (the
+single-target compatibility field, meaningful when `targets` is empty) and
+`ForwardTarget.resolved_ip: Option<String>` (one per candidate when `targets` is
+non-empty), both `#[serde(default)]` and omitted when `None`. Before finalising the
+desired state the master resolves every target with the existing `TargetGuard`
+(5-minute cache), fixes the first successful address (IPv4 first, otherwise the
+first IPv6; IP literals are written directly), and leaves `None` on resolution
+failure. Member-target private/metadata checks are unchanged; administrators are
+unrestricted. The fields are purely additive: old Agents ignore the unknown keys and
+keep resolving DNS themselves, while new Agents connect to `Some` directly and fall
+back to `host` on `None`. There is **no dispatch version gate** and the fields may be
+filled for every Agent version; `TARGET_PIN_PROTOCOL_VERSION = 36` marks the
+capability. The desired-state fingerprint covers xray + forwards (including
+`resolved_ip`), and the existing 5-minute reconcile re-renders servers with enabled
+forwards/chains to detect resolution changes. No migration.
 
 ## 5. 测试 / Tests
 

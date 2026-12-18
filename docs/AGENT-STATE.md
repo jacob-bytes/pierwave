@@ -539,6 +539,82 @@ native / realm / tunnel / nftables forwards and node limits **before** connectin
 the master. It then converges to the new desired state as usual. Ports therefore
 survive an Agent restart while the master is unreachable.
 
+## 转发目标 DNS pin / Forward target DNS pin
+
+协议 36（`TARGET_PIN_PROTOCOL_VERSION = 36`）起，主控在期望态最终定型前把每个
+转发目标的 DNS 解析结果固定进下发字段：单目标（`targets` 为空）用
+`DesiredForward.resolved_ip`；多目标（`targets` 非空）用每个
+`ForwardTarget.resolved_ip`，此时 `DesiredForward.resolved_ip` 为 `null`。
+值总是 IP 字面量（主控优先 IPv4，否则第一个 IPv6），解析失败/旧主控时字段
+缺省或为 `null`。字段纯增量，旧 Agent 忽略未知键、仍按 `host` 自行解析，行为
+不变；主控不对 Agent 版本做门禁。
+
+Agent 侧严格校验 pin：只有 `parse::<IpAddr>()` 成功的 IPv4/IPv6 字面量才生效，
+空串、非法值、带方括号或主机名一律按 `None` 回退原 host（不因此新增私网过滤，
+私网判定仍在主控）。`Some` 时不再做本地 DNS；`None`（旧主控/解析失败/非法 pin）
+保持原有本地解析。各引擎接线：
+
+- native：`resolve_targets` 合成单目标时带上 `spec.resolved_ip`，多目标保留每个
+  `ForwardTarget.resolved_ip`；连接、健康探测与失败后复测都用 `connect_host()`。
+- realm：生成 `remote` / `extra_remotes` 与目标探测时用 `connect_host()`；
+  `remote_transport` 的 SNI 仍来自原域名，证书校验目标不变。
+- nftables：DNAT 目标地址用 pin IP；原始 host 只用于日志/报错。
+- UDP：上游目标解析用 pin IP（`connect_upstream` / `resolve_target`）。
+- tunnel：`DesiredForward.resolved_ip` 按 `target_host:target_port` 语义用于
+  Dialer 下一跳 `remote` 拨号（与中间跳 `downstream.remote`）和出口 Listener
+  首帧目标连接；`TunnelSpec.remote` / `allowed_targets` 线协议字段保持原域名/
+  host 不变（没有新增 pin 字段），白名单仍按原域名匹配。Dialer 首帧请求的最终
+  链目标继续发原域名，由出口 Listener 用自己那跳的 pin 固定；QUIC UDP 出口
+  同样只在原 host:port 匹配时使用 pin。TLS 的 ServerName/SNI 始终由原域名派生，
+  不会用 pin IP 改 SNI 或证书校验目标。
+
+健康探测/连接失败日志始终用原 host 报错，不打印 pin。状态回报（`ForwardStatus`
+的 id、`targets[].server_id` 等）保持原 host/server_id，不把 pin IP 写回配置、
+订阅或本地期望态缓存。旧主控不发送这两个字段（或为 `null`）时，新 Agent 与
+升级前一样按原 host 本地解析；旧 Agent 忽略未知键，兼容性不变。
+
+English: since protocol 36 (`TARGET_PIN_PROTOCOL_VERSION = 36`), before finalising
+the desired state the master pins each forward target's DNS answer: single-target
+rules (`targets` empty) use `DesiredForward.resolved_ip`; multi-target rules use each
+`ForwardTarget.resolved_ip` and leave `DesiredForward.resolved_ip` `null`. Values are
+always IP literals (the master prefers IPv4, otherwise the first IPv6); a failed
+lookup or an old master leaves the field absent/`null`. The master does not gate on
+Agent version. The Agent validates pins strictly: only a valid IPv4/IPv6 literal
+passes `parse::<IpAddr>()`; an empty string, malformed value, bracketed form or
+hostname is treated as `None` and falls back to the original host (no private-range
+filtering is added here — that remains the master's job). With `Some`, the Agent does
+not resolve DNS locally; with `None` (old master, failed lookup or invalid pin) it
+keeps the previous local resolution. Engine wiring:
+
+- native: `resolve_targets` carries `spec.resolved_ip` into the synthesised
+  single-target entry and preserves each `ForwardTarget.resolved_ip` for
+  multi-target rules; connect, health probe and post-failure re-probe all use
+  `connect_host()`.
+- realm: generated `remote` / `extra_remotes` and target probes use
+  `connect_host()`; the SNI in `remote_transport` still comes from the original
+  domain, and the certificate validation target does not change.
+- nftables: the DNAT target address is the pinned IP; the original host appears only
+  in logs/errors.
+- UDP: upstream target resolution uses the pinned IP (`connect_upstream` /
+  `resolve_target`).
+- tunnel: `DesiredForward.resolved_ip` is interpreted against
+  `target_host:target_port` and drives the Dialer's next-hop `remote` dial (also the
+  middle-hop `downstream.remote`) and the exit Listener's first-frame target
+  connection. The `TunnelSpec.remote` / `allowed_targets` wire fields keep their
+  original domain/host (no pin field was added) and whitelist matching still uses
+  the original domain. The Dialer's first-frame final chain target is still sent as
+  the original domain and pinned by the exit Listener's own pin; the QUIC UDP exit
+  applies a pin only when the original host:port matches. TLS ServerName/SNI is
+  always derived from the original domain — never from the pinned IP — and neither
+  SNI nor certificate validation is changed by pinning.
+
+Health-probe and connect-failure logs always report the original host and never the
+pin. Status reports (`ForwardStatus` id, `targets[].server_id`, etc.) keep the
+original host/server_id; the pinned IP is never written back into configuration,
+subscriptions or the cached desired state. A new Agent talking to an old master that
+omits these fields (or sends `null`) resolves the original host locally exactly as
+before; old Agents ignore the unknown keys, so compatibility is unchanged.
+
 ## 隧道握手与拨号重试 / Tunnel handshake and dial retries
 
 TLS 隧道握手默认 v2：

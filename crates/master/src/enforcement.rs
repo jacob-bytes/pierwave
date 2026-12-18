@@ -313,6 +313,15 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
     }
     let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     if server_ids.is_empty() {
+        // 只有管理员转发/链的服务器不在上面的集合里（它没有节点、也不是成员
+        // 规则），但 DNS pin 变化仍要能被 5 分钟对账发现并重新下发。
+        let pin_changed = recheck_forward_pins(state).await?;
+        if pin_changed > 0 {
+            tracing::info!(
+                servers = pin_changed,
+                "DNS pin 对账：转发目标解析结果变化，已标记服务器重新收敛"
+            );
+        }
         return Ok(0);
     }
 
@@ -444,6 +453,12 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
         }
     }
 
+    // DNS pin 对账：主控把目标解析结果固定进期望态（resolved_ip），解析变化
+    // 必须让指纹变化并重新下发。这里重渲染所有有启用转发的服务器（含管理员
+    // 规则 / 管理员独占的转发机器），用 5 分钟缓存复查 DNS；指纹变化就标记脏，
+    // 交给既有 30 秒去抖 worker 走同一套 apply。
+    let pin_changed = recheck_forward_pins(state).await?;
+
     let users = touched.len();
     if users > 0 {
         tracing::info!(
@@ -453,7 +468,60 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
             "双向对账完成"
         );
     }
+    if pin_changed > 0 {
+        tracing::info!(
+            servers = pin_changed,
+            "DNS pin 对账：转发目标解析结果变化，已标记服务器重新收敛"
+        );
+    }
     Ok(users)
+}
+
+/// 重渲染有启用转发的服务器，比较快照指纹以发现 DNS 固定地址变化。
+///
+/// 复用 [`desired::render`]（与 apply 同一套装配）和 `state.target_guard` 的
+/// 5 分钟缓存；解析变化 → 指纹变化 → 标记服务器脏 → 去抖 worker apply。
+/// 单台服务器渲染失败（例如网卡暂时不可用）只记日志跳过，不能让整轮对账
+/// 或其它服务器的 DNS 恢复被拖垮。
+async fn recheck_forward_pins(state: &AppState) -> anyhow::Result<usize> {
+    let server_ids = repo::servers::list_ids_with_enabled_forwards(&state.db.pool).await?;
+    if server_ids.is_empty() {
+        return Ok(0);
+    }
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let mut changed = 0usize;
+    for server_id in &server_ids {
+        let Some(snapshot) = repo::desired::get(&state.db.pool, server_id).await? else {
+            continue;
+        };
+        let server = match repo::servers::find_by_id(&state.db.pool, server_id).await {
+            Ok(server) => server,
+            Err(error) => {
+                tracing::debug!(server_id, error = %error, "DNS pin 对账：读取服务器失败，跳过");
+                continue;
+            }
+        };
+        let desired = match desired::render(state, &server, &base_url).await {
+            Ok(desired) => desired,
+            Err(error) => {
+                tracing::warn!(
+                    server = %server.name,
+                    error = %error,
+                    "DNS pin 对账：渲染期望态失败，跳过本轮"
+                );
+                continue;
+            }
+        };
+        if snapshot.fingerprint != desired.fingerprint() {
+            changed += 1;
+            tracing::debug!(
+                server = %server.name,
+                "DNS pin / 转发目标变化，标记服务器重新收敛"
+            );
+            state.enforcement.mark_server_dirty(server_id);
+        }
+    }
+    Ok(changed)
 }
 
 /// 旧快照回填：只有「当前渲染 == 上次下发」时才能确定已下发用户集合。
@@ -497,7 +565,7 @@ async fn backfill_legacy_snapshot(
         return Ok(None);
     }
     if snapshot.config_version != server.config_version
-        || snapshot.fingerprint != desired::fingerprint(&desired.xray)
+        || snapshot.fingerprint != desired.fingerprint()
     {
         return Ok(None);
     }
@@ -639,8 +707,8 @@ async fn apply_dirty_server(
 /// 关键点：
 /// * **先比对再 bump**：渲染结果与 `desired_snapshots` 完全一致时直接返回，
 ///   不递增 `config_version`、不广播（对账每 5 分钟跑一次也不会产生版本噪音）；
-///   比对同时覆盖 `suppressed_rules`：owner 资格变化只影响 forwards、不影响
-///   xray，只看 xray 指纹会漏掉「成员转发被剔除/恢复」的 apply；
+///   指纹覆盖 xray + forwards（含 DNS pin 的 `resolved_ip`），同时仍比对
+///   `suppressed_rules`（owner 资格变化 / 旧快照兼容）；
 /// * **复用同一条推送路径**：[`desired::publish`] 与手动 apply、Agent 重连补发
 ///   共用装配/推送逻辑，避免凭据或入站顺序出现第二套实现；
 /// * **事件按真实差集写**：用 apply 前快照里的用户集合与本次渲染结果比较，
@@ -656,11 +724,11 @@ async fn apply_server(
 
     let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
     let desired = desired::render(state, server, &base_url).await?;
-    let fingerprint = desired::fingerprint(&desired.xray);
+    let fingerprint = desired.fingerprint();
     if let Some(snapshot) = &snapshot {
         // 旧快照的 suppressed_rules 是 NULL：无法判断上次是否下发过成员规则，
-        // 宁可多 apply 一次把它补齐，也不能漏掉剔除/恢复（只影响 forwards 的
-        // 变化不会改变 xray 指纹）。
+        // 宁可多 apply 一次把它补齐，也不能漏掉剔除/恢复；旧快照的指纹也可能
+        // 只有 xray 部分，同样会在下一次渲染比对时被重新下发。
         let suppression_unchanged = snapshot.suppressed_rule_ids().as_deref()
             == Some(desired.suppressed_rule_ids.as_slice());
         if snapshot.fingerprint == fingerprint

@@ -4016,6 +4016,27 @@ pub mod servers {
         .await?)
     }
 
+    /// 有**任何**启用中转发/链的服务器（不看 owner 资格、不限是否管理员）。
+    ///
+    /// 5 分钟 DNS pin 对账用它：管理员规则和成员规则的目标都可能在两次渲染
+    /// 之间改解析，`list_ids_with_desired_config` 只看成员规则与节点，会漏掉
+    /// 管理员独占的转发机器。EXISTS 保证一台服务器只返回一行，顺序稳定。
+    pub async fn list_ids_with_enabled_forwards(pool: &SqlitePool) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT s.id
+             FROM servers s
+             WHERE EXISTS (SELECT 1 FROM forwards f
+                           WHERE f.server_id = s.id AND f.enabled = 1)
+                OR EXISTS (SELECT 1 FROM chain_groups g
+                           JOIN chain_group_members m ON m.group_id = g.id
+                           JOIN chains c ON c.id = g.chain_id
+                           WHERE m.server_id = s.id AND c.enabled = 1)
+             ORDER BY s.created_at ASC, s.rowid ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
     pub async fn mark_online(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
         sqlx::query("UPDATE servers SET status = 'online', last_seen_at = ? WHERE id = ?")
             .bind(now())
@@ -5190,7 +5211,8 @@ pub mod desired {
     #[derive(Debug, Clone, sqlx::FromRow)]
     pub struct Snapshot {
         pub server_id: String,
-        /// 渲染结果（`xray` JSON）的稳定指纹，见 master 的 `routes::desired::fingerprint`。
+        /// 渲染结果（`xray` + `forwards`，含 DNS pin 的 `resolved_ip`）的稳定
+        /// 指纹，见 master 的 `routes::desired::desired_fingerprint`。
         pub fingerprint: String,
         pub config_version: i64,
         pub updated_at: i64,

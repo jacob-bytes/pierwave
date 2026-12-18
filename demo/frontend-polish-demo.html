@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PierWave 前端美化演示原型 · A/B 对照</title>
+<style>
+/* ===== 基线 token：取自 web/src/index.css（暗色） ===== */
+:root {
+  --background: oklch(0.145 0.004 285);
+  --foreground: oklch(0.965 0.003 285);
+  --card: oklch(0.175 0.005 285);
+  --muted: oklch(0.269 0.004 285);
+  --muted-foreground: oklch(0.70 0.015 285);
+  --primary: oklch(0.662 0.179 264.6);
+  --primary-foreground: oklch(0.16 0.02 264);
+  --destructive: oklch(0.62 0.20 25);
+  --warning: oklch(0.76 0.15 70);
+  --border: oklch(1 0 0 / 8%);
+  --radius: 0.75rem;
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.35);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.46, 0.64, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: oklch(0.11 0.004 285);
+  color: var(--foreground);
+  font: 14px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1440px; margin: 0 auto; padding: 22px 20px 64px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+h3 { font-size: 13px; font-weight: 600; margin: 0; }
+p { margin: 0; }
+.sub { color: var(--muted-foreground); font-size: 12px; }
+.micro { font-size: 12px; color: var(--muted-foreground); }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ===== 顶部控制条 ===== */
+.controls { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0 14px; margin-bottom: 16px; background: color-mix(in oklab, oklch(0.11 0.004 285) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.controls .spacer { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; transition: background-color 150ms var(--ease-out-soft), transform 150ms var(--ease-out-soft); }
+.btn:hover { background: color-mix(in oklch, var(--muted) 70%, var(--card)); }
+.btn:active { transform: scale(0.98); }
+.btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; user-select: none; }
+.switch i { width: 32px; height: 18px; border-radius: 999px; background: var(--muted); position: relative; transition: background-color 200ms var(--ease-out-soft); }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--foreground); transition: transform 200ms var(--ease-spring); }
+.switch.on i { background: var(--primary); }
+.switch.on i::after { transform: translateX(14px); }
+
+/* ===== 差异清单 ===== */
+.diff { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.diff div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: oklch(0.145 0.004 285); font-size: 12px; color: var(--muted-foreground); }
+.diff b { display: block; color: var(--foreground); font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+
+/* ===== A/B 两栏 ===== */
+.ab { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 1180px) { .ab { grid-template-columns: 1fr; } }
+.col { background: var(--background); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+.col-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+.col-before .pill { background: color-mix(in oklch, var(--foreground) 10%, transparent); color: var(--muted-foreground); }
+.col-after .pill { background: color-mix(in oklch, var(--primary) 20%, transparent); color: var(--primary); }
+.block { margin-top: 22px; }
+.block > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+
+/* ===== 通用：卡片（before = 现状） ===== */
+.card { background: var(--card); border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent); border-radius: 12px; box-shadow: var(--card-shadow); padding: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+
+/* 分段控件：before 触发器自涂底色；after 指示器滑动 */
+.seg { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--muted); }
+.seg button { position: relative; z-index: 1; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.seg button.is-active { background: color-mix(in oklch, var(--foreground) 10%, transparent); color: var(--foreground); }
+.seg-ind { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 6px; background: var(--primary); opacity: 0; }
+
+/* 状态点 */
+@keyframes status-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--muted-foreground); }
+.dot.online { background: var(--primary); animation: status-breathe 2s ease-in-out infinite; }
+.dot.offline { background: var(--destructive); }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--muted-foreground); white-space: nowrap; }
+
+/* 探针卡 */
+.server-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; }
+.metric span { display: block; font-size: 11px; color: var(--muted-foreground); }
+.metric b { font-size: 13px; font-weight: 600; }
+.bar { height: 4px; border-radius: 999px; background: color-mix(in oklch, var(--foreground) 10%, transparent); overflow: hidden; margin-top: 3px; }
+.bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+.bar.warn i { background: var(--warning); }
+.avail { display: flex; gap: 2px; margin-top: 12px; }
+.avail i { flex: 1; height: 5px; border-radius: 2px; background: var(--primary); }
+.avail i.bad { background: var(--destructive); }
+.rates { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted-foreground); }
+
+/* 用户端 */
+.plan { display: grid; grid-template-columns: 108px 1fr; gap: 16px; align-items: center; }
+.ring { width: 104px; height: 104px; }
+.ring circle { fill: none; stroke-width: 10; }
+.ring .track { stroke: color-mix(in oklch, var(--foreground) 10%, transparent); }
+.ring .fill { stroke: var(--primary); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.stat span { display: block; font-size: 11px; color: var(--muted-foreground); }
+.stat b { font-size: 20px; font-weight: 600; }
+.stat em { font-style: normal; font-size: 11px; color: var(--muted-foreground); margin-left: 3px; }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 74px; margin-top: 14px; }
+.bars i { flex: 1; background: var(--primary); border-radius: 3px 3px 0 0; transform-origin: bottom; }
+.rows { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--card); }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row .chev { color: var(--muted-foreground); }
+
+/* 管理端 */
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kpi .label { font-size: 11px; color: var(--muted-foreground); }
+.kpi .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+.kpi .foot { font-size: 11px; color: var(--muted-foreground); margin-top: 4px; }
+.batch { display: none; align-items: center; gap: 8px; padding: 9px 12px; margin-bottom: 10px; border-radius: 10px; background: color-mix(in oklch, var(--primary) 12%, var(--card)); border: 1px solid color-mix(in oklch, var(--primary) 30%, transparent); font-size: 12px; }
+.batch.open { display: flex; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { height: 36px; padding: 0 8px; text-align: left; font-size: 11px; font-weight: 500; color: var(--muted-foreground); border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+tbody tr:hover { background: color-mix(in oklch, var(--muted) 40%, var(--card)); }
+.skeleton { display: none; padding: 14px; }
+.skeleton.on { display: block; }
+.content.off { display: none; }
+.shimmer { height: 13px; border-radius: 6px; background: color-mix(in oklch, var(--foreground) 7%, transparent); position: relative; overflow: hidden; margin-bottom: 9px; }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.shimmer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--foreground) 9%, transparent), transparent); animation: shimmer 1.2s ease-in-out infinite; }
+
+/* =========================================================
+   方案 B（右侧）：改静态观感 + 明显更强的交互
+   ========================================================= */
+.col-after {
+  --background: oklch(0.132 0.004 285);
+  --card: oklch(0.192 0.006 285);
+  --radius: 0.875rem;
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 26px -16px rgb(0 0 0 / 0.6);
+  --card-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 6px 14px rgb(0 0 0 / 0.45), 0 22px 44px -18px rgb(0 0 0 / 0.75);
+}
+.col-after .card { border-radius: 14px; }
+.col-after .card--interactive { transition: transform 220ms var(--ease-out-soft), box-shadow 220ms var(--ease-out-soft), border-color 220ms var(--ease-out-soft); will-change: transform; }
+.col-after .card--interactive:hover,
+.col-after .card--interactive.is-hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in oklch, var(--primary) 50%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 35%, transparent), var(--card-shadow-hover);
+}
+.col-after .btn.primary { background: linear-gradient(180deg, color-mix(in oklch, var(--primary) 86%, white), var(--primary)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 8px 18px -10px color-mix(in oklch, var(--primary) 70%, transparent); }
+.col-after .btn.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.col-after .seg button.is-active { background: transparent; color: var(--primary-foreground); }
+.col-after .seg-ind { opacity: 1; }
+.col-after .seg-ind.ready { transition: left 200ms var(--ease-out-soft), width 200ms var(--ease-out-soft); }
+.col-after .seg button { transition: color 150ms var(--ease-out-soft); }
+.col-after .row { transition: background-color 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft); }
+.col-after .row:hover, .col-after .row.is-hover { background: color-mix(in oklch, var(--muted) 55%, var(--card)); box-shadow: inset 2px 0 0 var(--primary); }
+.col-after .row .chev { transition: transform 200ms var(--ease-out-soft); }
+.col-after .row:hover .chev, .col-after .row.is-hover .chev { transform: translateX(3px); }
+.col-after tbody tr { transition: background-color 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft); }
+.col-after tbody tr:hover { background: color-mix(in oklch, var(--muted) 55%, var(--card)); box-shadow: inset 2px 0 0 var(--primary); }
+.col-after .batch { display: flex; max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-width: 0; overflow: hidden; transition: max-height 220ms var(--ease-out-soft), opacity 150ms var(--ease-out-soft), padding 220ms var(--ease-out-soft), margin 220ms var(--ease-out-soft); }
+.col-after .batch.open { max-height: 60px; opacity: 1; padding-top: 9px; padding-bottom: 9px; margin-bottom: 10px; border-width: 1px; }
+.col-after .skeleton, .col-after .content { transition: opacity 150ms var(--ease-out-soft); }
+.col-after .skeleton { opacity: 0; }
+.col-after .skeleton.on { opacity: 1; }
+.col-after .content.off { display: block; opacity: 0; height: 0; overflow: hidden; }
+
+/* 入场：B 更明显（12px + 轻微缩放 + 220ms + 45ms 错峰） */
+@keyframes enter-b { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+.col-after .stagger > * { animation: enter-b 220ms var(--ease-out-soft) both; animation-delay: calc(var(--i, 0) * 45ms); }
+
+/* 图表：环与柱 */
+@keyframes ring-in { from { stroke-dashoffset: var(--circ); } to { stroke-dashoffset: var(--offset); } }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.col-after .ring .fill { animation: ring-in 700ms 120ms var(--ease-out-soft) both; }
+.col-after .bars i { animation: bar-grow 420ms var(--ease-out-soft) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes value-settle { from { opacity: 0.45; } to { opacity: 1; } }
+.col-after .value-settle { animation: value-settle 150ms var(--ease-out-soft) both; }
+
+/* 模拟 reduced-motion */
+.reduce *, .reduce *::before, .reduce *::after { animation: none !important; transition: none !important; }
+/* 静态对照模式（?still=1）：关掉入场动画，便于截图与并排比较 */
+.still .stagger > *, .still .ring .fill, .still .bars i { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.note { margin-top: 26px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border); color: var(--muted-foreground); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="controls">
+    <div>
+      <h1>PierWave 前端美化演示原型 · A/B 对照</h1>
+      <p class="micro">左 = 现状 · 右 = 方案 B（改静态观感 + 更强交互）· 独立原型，未接入项目源码</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="switch on" id="auto"><i></i><span>自动演示</span></div>
+    <div class="switch" id="reduce"><i></i><span>模拟 reduced-motion</span></div>
+    <button class="btn" id="replay">重播入场</button>
+  </div>
+
+  <div class="diff">
+    <div><b>卡片表面</b>圆角 12 → 14px；卡片与背景明度差加大；静态阴影多一层柔光</div>
+    <div><b>悬停反馈</b>抬升 2px → 4px；边框换成 primary 描边；阴影明显更柔更大</div>
+    <div><b>主按钮</b>纯色 → 同色相渐变 + 内高光 + 底部柔光；hover 提亮并上浮 1px</div>
+    <div><b>列表 / 表格行</b>hover 底色更明显，左侧 2px primary 指示条，箭头右移 3px</div>
+    <div><b>入场</b>位移 8 → 12px、加轻微缩放、220ms、45ms 错峰；骨架 → 内容交叉淡入</div>
+    <div><b>数字</b>变化时 420ms 缓动滚动（count-up）而不是跳变；reduced-motion 下直出终值</div>
+  </div>
+
+  <div class="ab">
+    <section class="col col-before" id="col-before">
+      <div class="col-head"><h2>改造前 · 现状</h2><span class="pill">当前实现</span></div>
+      <div class="col-body"></div>
+    </section>
+    <section class="col col-after" id="col-after">
+      <div class="col-head"><h2>改造后 · 方案 B</h2><span class="pill">提案</span></div>
+      <div class="col-body"></div>
+    </section>
+  </div>
+
+  <p class="note">这是独立演示原型：<b>没有修改任何项目源码</b>，也不参与 <code>make check</code>。方案 B 属于「改已验收视觉」，落地前需要你明确授权，并同步修改 <code>docs/DESIGN.md</code>（阴影 / 圆角 / 渐变三条例外）与相关守卫断言。</p>
+</div>
+
+<script>
+const SECTION = `
+  <div class="block">
+    <header><h2>探针页 <span class="micro">/status</span></h2><span class="micro">卡片 · 网格入场 · 分段控件</span></header>
+    <div class="toolbar">
+      <div class="seg" data-seg>
+        <span class="seg-ind"></span>
+        <button class="is-active">全部 4</button>
+        <button>在线 3</button>
+        <button>离线 1</button>
+      </div>
+      <span class="micro" data-seg-hint></span>
+    </div>
+    <div class="grid2 stagger" data-stagger>
+      <article class="card card--interactive server-card" style="--i:0">
+        <header><div><h3>香港-HK-01</h3><p class="sub">Debian 12 · kvm · 延迟 23 ms</p></div><span class="badge"><i class="dot online"></i>在线</span></header>
+        <div class="metrics">
+          <div class="metric"><span>负载</span><b class="tnum" data-num="0.02">0.02</b></div>
+          <div class="metric"><span>内存</span><b class="tnum">15%</b><div class="bar"><i style="width:15%"></i></div></div>
+          <div class="metric"><span>硬盘</span><b class="tnum">12%</b><div class="bar"><i style="width:12%"></i></div></div>
+          <div class="metric"><span>24h 可用率</span><b class="tnum">100%</b><div class="bar"><i style="width:100%"></i></div></div>
+        </div>
+        <div class="avail" data-avail="0"></div>
+        <div class="rates"><span class="tnum">↓ 288 B/s · 1.48 GB</span><span class="tnum">↑ 2.1 KB/s</span></div>
+      </article>
+      <article class="card card--interactive server-card" style="--i:1">
+        <header><div><h3>东京-JP-02</h3><p class="sub">Ubuntu 24.04 · kvm · 延迟 38 ms</p></div><span class="badge"><i class="dot online"></i>在线</span></header>
+        <div class="metrics">
+          <div class="metric"><span>负载</span><b class="tnum" data-num="0.31">0.31</b></div>
+          <div class="metric"><span>内存</span><b class="tnum">60%</b><div class="bar"><i style="width:60%"></i></div></div>
+          <div class="metric"><span>硬盘</span><b class="tnum">46%</b><div class="bar"><i style="width:46%"></i></div></div>
+          <div class="metric"><span>24h 可用率</span><b class="tnum">95%</b><div class="bar warn"><i style="width:95%"></i></div></div>
+        </div>
+        <div class="avail" data-avail="2"></div>
+        <div class="rates"><span class="tnum">↓ 1.2 MB/s · 12.4 GB</span><span class="tnum">↑ 240 KB/s</span></div>
+      </article>
+      <article class="card card--interactive server-card" style="--i:2">
+        <header><div><h3>法兰克福-DE-03</h3><p class="sub">未上报指标</p></div><span class="badge"><i class="dot online"></i>在线</span></header>
+        <div class="metrics">
+          <div class="metric"><span>负载</span><b class="tnum">—</b></div>
+          <div class="metric"><span>内存</span><b class="tnum">—</b><div class="bar"><i style="width:0%"></i></div></div>
+          <div class="metric"><span>硬盘</span><b class="tnum">—</b><div class="bar"><i style="width:0%"></i></div></div>
+          <div class="metric"><span>24h 可用率</span><b class="tnum">100%</b><div class="bar"><i style="width:100%"></i></div></div>
+        </div>
+        <div class="avail" data-avail="0"></div>
+        <div class="rates"><span class="tnum">↓ — · —</span><span class="tnum">↑ — · —</span></div>
+      </article>
+      <article class="card card--interactive server-card" style="--i:3">
+        <header><div><h3>洛杉矶-US-04</h3><p class="sub">Rocky Linux 9.4 · vmware</p></div><span class="badge"><i class="dot offline"></i>离线</span></header>
+        <div class="metrics">
+          <div class="metric"><span>负载</span><b class="tnum">0.80</b></div>
+          <div class="metric"><span>内存</span><b class="tnum">77%</b><div class="bar warn"><i style="width:77%"></i></div></div>
+          <div class="metric"><span>硬盘</span><b class="tnum">63%</b><div class="bar"><i style="width:63%"></i></div></div>
+          <div class="metric"><span>24h 可用率</span><b class="tnum">0.0%</b><div class="bar"><i style="width:0%"></i></div></div>
+        </div>
+        <div class="avail" data-avail="24"></div>
+        <div class="rates"><span class="tnum">↓ — · 512 MB</span><span class="tnum">↑ — · 717 MB</span></div>
+      </article>
+    </div>
+  </div>
+
+  <div class="block">
+    <header><h2>用户端 <span class="micro">/me</span></h2><span class="micro">环 · 柱 · 数字 · 列表行</span></header>
+    <div class="card">
+      <div class="plan">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="track" cx="60" cy="60" r="50"></circle>
+          <circle class="fill" cx="60" cy="60" r="50" style="--circ:314; --offset:157; stroke-dasharray:314; stroke-dashoffset:157"></circle>
+        </svg>
+        <div>
+          <h3>轻量 · 50G</h3>
+          <p class="sub"><b class="tnum" data-num="26">26</b> 天后到期 · 每月 12 日重置</p>
+          <div class="stats">
+            <div class="stat"><span>已用额度</span><b class="tnum" data-num="24.7">24.7</b><em>/ 50 GB</em></div>
+            <div class="stat"><span>今日用量</span><b class="tnum" data-num="3.4">3.4</b><em>GB</em></div>
+            <div class="stat"><span>近 7 天日均</span><b class="tnum" data-num="3.06">3.06</b><em>GB</em></div>
+          </div>
+        </div>
+      </div>
+      <div class="bars" data-bars></div>
+      <div class="rows">
+        <div class="row" data-row><i class="dot online"></i><div class="grow"><h3>Chrome 141 · macOS</h3><p class="micro">登录于 3 小时前 · 203.0.113.24</p></div><span class="chev">›</span></div>
+        <div class="row" data-row><i class="dot"></i><div class="grow"><h3>iPhone · iOS 19</h3><p class="micro">登录于 2 天前 · 198.51.100.8</p></div><span class="chev">›</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="block">
+    <header><h2>管理端 <span class="micro">/servers</span></h2><button class="btn" data-skeleton>切换骨架 / 内容</button></header>
+    <div class="kpis stagger" data-stagger>
+      <div class="card card--interactive kpi" style="--i:0"><div class="label">在线服务器</div><div class="value tnum"><span data-num="3">3</span> / 4</div><div class="foot">1 台离线</div></div>
+      <div class="card card--interactive kpi" style="--i:1"><div class="label">用户</div><div class="value tnum"><span data-num="5">5</span> / 5</div><div class="foot">共 5 个用户</div></div>
+      <div class="card card--interactive kpi" style="--i:2"><div class="label">套餐实例</div><div class="value tnum" data-num="3">3</div><div class="foot">共 2 个套餐模板</div></div>
+      <div class="card card--interactive kpi" style="--i:3"><div class="label">今日流量</div><div class="value tnum"><span data-num="0">0</span> B</div><div class="foot">本月 0 B</div></div>
+    </div>
+    <div class="toolbar" style="margin-top:12px">
+      <button class="btn" data-batch>批量升级进度</button>
+      <button class="btn primary" data-primary>主按钮</button>
+    </div>
+    <div class="batch" data-batchbar><b>已选 2 台</b><span class="micro">每 15 秒自动刷新</span></div>
+    <div class="card" style="padding:0; overflow:hidden">
+      <div class="skeleton" data-sk>
+        <div class="shimmer" style="width:38%"></div>
+        <div class="shimmer" style="width:92%"></div>
+        <div class="shimmer" style="width:86%"></div>
+        <div class="shimmer" style="width:90%"></div>
+      </div>
+      <div class="content" data-ct>
+        <table>
+          <thead><tr><th>名称</th><th>状态</th><th>负载</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td><b>hk-1</b></td><td><span class="badge"><i class="dot offline"></i>离线</span></td><td class="tnum">—</td><td><button class="btn">详情</button></td></tr>
+            <tr><td><b>jp-1</b></td><td><span class="badge"><i class="dot online"></i>在线</span></td><td class="tnum">0.31</td><td><button class="btn">详情</button></td></tr>
+            <tr><td><b>hk-2</b></td><td><span class="badge"><i class="dot online"></i>在线</span></td><td class="tnum">0.02</td><td><button class="btn">详情</button></td></tr>
+            <tr><td><b>de-1</b></td><td><span class="badge"><i class="dot online"></i>在线</span></td><td class="tnum">0.12</td><td><button class="btn">详情</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+`;
+
+const cols = {
+  before: document.querySelector("#col-before .col-body"),
+  after: document.querySelector("#col-after .col-body"),
+};
+for (const key of Object.keys(cols)) cols[key].innerHTML = SECTION;
+
+const reduced = () => document.body.classList.contains("reduce");
+const params = new URLSearchParams(location.search);
+if (params.get("still") === "1") document.body.classList.add("still");
+if (params.get("reduce") === "1") {
+  document.body.classList.add("reduce");
+  document.getElementById("reduce").classList.add("on");
+}
+if (params.get("hover") === "1") {
+  ["#col-before", "#col-after"].forEach((sel) => {
+    const cards = document.querySelectorAll(sel + " .card--interactive");
+    const rows = document.querySelectorAll(sel + " [data-row]");
+    if (cards[0]) cards[0].classList.add("is-hover");
+    if (rows[0]) rows[0].classList.add("is-hover");
+  });
+}
+const isAfter = (el) => !!el.closest(".col-after");
+
+/* 一次性生成：可用率点阵 / 柱状图 */
+document.querySelectorAll("[data-avail]").forEach((el) => {
+  const bad = Number(el.dataset.avail || 0);
+  for (let i = 0; i < 24; i++) {
+    const cell = document.createElement("i");
+    if (i >= 24 - bad) cell.className = "bad";
+    el.appendChild(cell);
+  }
+});
+document.querySelectorAll("[data-bars]").forEach((el) => {
+  [38, 52, 30, 71, 88, 44, 63].forEach((h, i) => {
+    const bar = document.createElement("i");
+    bar.style.height = h + "%";
+    bar.style.setProperty("--i", i);
+    el.appendChild(bar);
+  });
+});
+
+/* 分段控件：两栏同步 */
+function measureSeg(seg) {
+  const ind = seg.querySelector(".seg-ind");
+  const active = seg.querySelector("button.is-active");
+  if (!ind || !active) return;
+  ind.style.left = active.offsetLeft + "px";
+  ind.style.width = active.offsetWidth + "px";
+}
+function setSeg(index) {
+  document.querySelectorAll("[data-seg]").forEach((seg) => {
+    const btns = seg.querySelectorAll("button");
+    btns.forEach((b, i) => b.classList.toggle("is-active", i === index));
+    measureSeg(seg);
+  });
+}
+document.querySelectorAll("[data-seg]").forEach((seg) => {
+  const ind = seg.querySelector(".seg-ind");
+  seg.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const index = [...seg.querySelectorAll("button")].indexOf(btn);
+    setSeg(index);
+  });
+  measureSeg(seg);
+  requestAnimationFrame(() => requestAnimationFrame(() => ind && ind.classList.add("ready")));
+});
+window.addEventListener("resize", () => document.querySelectorAll("[data-seg]").forEach(measureSeg));
+
+/* 数字：before 硬切；after = count-up（reduced-motion 直出终值） */
+const ALT = { "0.02": 0.45, "0.31": 0.12, 26: 12, "24.7": 31.2, "3.4": 5.1, "3.06": 4.2, 3: 2, 5: 6, 0: 128 };
+let flipped = false;
+function decimals(v) { const s = String(v); return s.includes(".") ? s.split(".")[1].length : 0; }
+function animateNumber(el, from, to, dur) {
+  const d = decimals(el.dataset.num);
+  if (reduced() || !isAfter(el)) { el.textContent = to.toFixed(d); return; }
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = (from + (to - from) * eased).toFixed(d);
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function refreshNumbers() {
+  flipped = !flipped;
+  document.querySelectorAll("[data-num]").forEach((el) => {
+    const key = el.dataset.num;
+    const base = Number(key);
+    const next = flipped ? ALT[key] : base;
+    const prev = flipped ? base : ALT[key];
+    animateNumber(el, Number(prev), Number(next), 420);
+  });
+}
+
+/* 重播入场 */
+function replayEntrance() {
+  document.querySelectorAll("[data-stagger]").forEach((el) => {
+    const clone = el.cloneNode(true);
+    el.replaceWith(clone);
+  });
+}
+
+/* 批量条 / 骨架：两栏同步 */
+document.querySelectorAll("[data-batch]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-batchbar]").forEach((b) => b.classList.toggle("open"));
+  });
+});
+document.querySelectorAll("[data-skeleton]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-sk]").forEach((s) => s.classList.toggle("on"));
+    document.querySelectorAll("[data-ct]").forEach((c) => c.classList.toggle("off"));
+  });
+});
+
+/* 顶部控制 */
+document.getElementById("replay").addEventListener("click", replayEntrance);
+document.getElementById("reduce").addEventListener("click", (e) => {
+  const el = e.currentTarget;
+  el.classList.toggle("on");
+  document.body.classList.toggle("reduce", el.classList.contains("on"));
+});
+
+/* 自动演示：轮流 hover 卡片 / 行、切分段、刷数字、重放入场 */
+let autoOn = true;
+if (params.get("still") === "1") {
+  autoOn = false;
+  document.getElementById("auto").classList.remove("on");
+}
+let tick = 0;
+let hoverIndex = 0;
+function clearHover() {
+  document.querySelectorAll(".is-hover").forEach((el) => el.classList.remove("is-hover"));
+}
+function sweepHover() {
+  clearHover();
+  const before = document.querySelectorAll("#col-before .card--interactive, #col-before [data-row]");
+  const after = document.querySelectorAll("#col-after .card--interactive, #col-after [data-row]");
+  const i = hoverIndex % Math.max(before.length, 1);
+  if (before[i]) before[i].classList.add("is-hover");
+  if (after[i]) after[i].classList.add("is-hover");
+  hoverIndex += 1;
+}
+setInterval(() => {
+  if (!autoOn) return;
+  tick += 1;
+  sweepHover();
+  if (tick % 3 === 0) setSeg((tick / 3) % 3);
+  if (tick % 5 === 0) refreshNumbers();
+  if (tick % 9 === 0) replayEntrance();
+}, 1300);
+document.getElementById("auto").addEventListener("click", (e) => {
+  const el = e.currentTarget;
+  el.classList.toggle("on");
+  autoOn = el.classList.contains("on");
+  if (!autoOn) clearHover();
+});
+</script>
+</body>
+</html>

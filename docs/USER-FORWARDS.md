@@ -126,11 +126,30 @@ and only logs failures; it never blocks startup.
 - 解析结果缓存 5 分钟（按主机名，大小写不敏感；失败也缓存，避免每次 apply
   等 3 秒超时），同一份期望态里多个规则指向同一主机名只解析一次；写入路径
   用 `fresh` 查询绕过缓存，但结果会回填缓存。心跳**不解析**目标。
+- **协议 36（DNS pin）**：期望态最终定型前，主控对所有 `DesiredForward` 的目标
+  （单目标 `target_host` 与多目标 `targets[]` 的 `host`）解析 DNS，成功取第一个
+  地址——优先 IPv4，没有 IPv4 时取第一个 IPv6；IP 字面量由 `TargetGuard` 直接
+  返回并 canonical 写入。单目标写 `DesiredForward.resolved_ip`；`targets` 非空时
+  每个 `ForwardTarget.resolved_ip` 各写自己的地址，`DesiredForward.resolved_ip`
+  留 `None`。解析失败/空结果留 `None`，由 Agent 回退原 `host` 自行解析，主控
+  绝不编造地址。成员目标继续走上面的写路径口径复查（主机名命中 forbidden 或
+  私网/共享网段仍被剔除；字面量 RFC1918 保留）；管理员不受限，但同样固定解析
+  结果。
+- pin 字段是纯增量：旧 Agent 的 serde 忽略未知键、继续自行解析；新 Agent 见到
+  `Some(ip)` 直接连这个 IP 字面量、不再本地解析，见到 `None` 回退 `host`。主控
+  **不做版本门禁**，对所有 Agent 版本都填（旧 Agent 忽略无害）；
+  `TARGET_PIN_PROTOCOL_VERSION = 36` 只标记能力。期望态指纹现在覆盖 xray +
+  forwards（含 `resolved_ip`）；现有 5 分钟对账会重渲染所有有启用转发/链的
+  服务器（包括管理员独占的转发机器），解析变化 → 指纹变化 → 标记脏 → 既有
+  30 秒去抖 worker apply，不新增定时器。
 
-**剩余 TOCTOU**：写入到 Agent 真正建连之间，DNS 仍可能改变；期望态复查把
-窗口压到「上一次 apply 的解析结果 / 5 分钟缓存」以内，但 Agent 建连时的
-最终解析不受主控控制。要彻底消除需要让 Agent 固定解析结果（pin）或由 Agent
-回报实际连接的 IP，这超出本期范围。
+**剩余 TOCTOU**：主控解析到 Agent 建连之间 DNS 仍可能改变，但新 Agent 使用
+`resolved_ip` 后不再自行解析；解析失败（留 `None`）时仍回退 host 本地解析。
+隧道引擎的 `TunnelSpec.remote` / `allowed_targets` 不在本次 pin 字段范围内；
+但 Agent 会把 `DesiredForward.resolved_ip` 按 `target_host:target_port` 用于
+Dialer 下一跳拨号（含中间跳 downstream）与出口 Listener 的首帧目标连接（含
+QUIC UDP 出口），`TunnelSpec.remote` / `allowed_targets` 本身仍保持原域名、
+白名单仍按原域名匹配，TLS SNI 仍用原域名。
 
 English: a write only proves the target is safe **at that moment**; a hostname can
 later be repointed at an internal address, so desired state re-checks every member
@@ -146,11 +165,34 @@ with no new timer. Results are cached for 5 minutes by host (case-insensitive;
 failures are cached too, so an apply never waits 3 seconds repeatedly), and
 multiple rules for the same hostname resolve once per render. The write path uses a
 `fresh` lookup that bypasses the cache but writes the result back. Heartbeats never
-resolve targets. **Residual TOCTOU**: DNS can still change between the write and the
-Agent's connection; the re-check bounds the window to the last apply's result /
-5-minute cache, but the final resolution when the Agent connects is outside the
-master's control. Closing it fully would require pinning addresses in the Agent or
-reporting the connected IP, which is out of scope here.
+resolve targets. **Protocol 36 (DNS pin)**: before the desired state is finalised the
+master resolves every `DesiredForward` target (single `target_host` and each
+`targets[].host`) and fixes the first successful address — IPv4 first, otherwise the
+first IPv6; IP literals are returned directly by `TargetGuard` and written in canonical
+form. Single-target rules write `DesiredForward.resolved_ip`; when `targets` is non-empty
+each `ForwardTarget.resolved_ip` carries its own address and the single-target field
+stays `None`. Resolution failures/empty answers leave `None`, so the Agent falls back
+to resolving `host` itself — the master never invents an address. Member targets keep
+the write-path check above (hostnames hitting forbidden or private/shared ranges are
+still suppressed; RFC1918 literals stay allowed); administrators are unrestricted but
+their targets are pinned too. The pin fields are purely additive: old Agents ignore the
+unknown keys and keep resolving themselves; new Agents connect directly to
+`Some(ip)` without local DNS and fall back to `host` on `None`. The master does
+**not** gate on the Agent version and fills the fields for every Agent (old ones ignore
+them harmlessly); `TARGET_PIN_PROTOCOL_VERSION = 36` only marks the capability. The
+desired-state fingerprint now covers xray + forwards (including `resolved_ip`); the
+existing 5-minute reconcile re-renders every server with enabled forwards/chains
+(including admin-only forward machines), so a DNS change → fingerprint change → dirty
+mark → the existing 30-second debounce worker applies, with no new timer.
+**Residual TOCTOU**: DNS can still change between the master's resolution and the
+Agent's connection, but a new Agent uses `resolved_ip` and no longer resolves itself;
+when resolution failed (`None`) it still falls back to local resolution. Tunnel
+`TunnelSpec.remote` / `allowed_targets` are outside these pin fields; however the
+Agent interprets `DesiredForward.resolved_ip` against `target_host:target_port` for
+the Dialer's next-hop dial (including a middle-hop downstream) and the exit
+Listener's first-frame target connection (including the QUIC UDP exit). The
+`TunnelSpec.remote` / `allowed_targets` strings stay as the original domain, whitelist
+matching still uses the original domain, and TLS SNI still uses the original domain.
 
 ## 资格与期望态 / Eligibility and desired state
 
@@ -232,8 +274,9 @@ such a connection immediately requires deleting the entry manually.
   查询（成员规则归属 + owner 资格），不按规则/服务器 N+1。
 - 触发目标包含**只有成员转发、没有节点**的服务器（`repo::servers::list_ids_with_desired_config`）。
 - 快照里只记录被剔除的规则键，不下发、不落库规则正文；`suppressed_rules`
-  与 `granted_users` 一起用于判断「只影响 forwards、不影响 xray」的变化是否需要
-  重新 apply——只看 xray 指纹会漏掉这类变化。
+  与 `granted_users` 一起记录上一次真正下发的内容；期望态指纹现已覆盖
+  xray + forwards（含 DNS pin 的 `resolved_ip`），只影响 forwards 的变化也会
+  换指纹并触发重新 apply。
 - `PIERWAVE_ENFORCE=0` 时以上触发/对账全部关闭；过滤本身仍在渲染时生效，
   下一次手动 apply 或 Agent 重连补发会收敛。
 
@@ -248,8 +291,9 @@ detection latency ≤ 5 minutes + the 30s debounce, with no new timer and only t
 extra batched queries per round (member-rule placements + owner eligibility, no
 per-rule/server N+1). The target set includes servers that only host member
 forwards and have no nodes. The snapshot stores only suppressed rule keys; it is
-compared together with `granted_users` because an xray-only fingerprint would miss
-forward-only changes. With `PIERWAVE_ENFORCE=0` these triggers/reconcile are off,
+compared together with `granted_users`; the desired-state fingerprint now covers
+xray + forwards (including the DNS-pinned `resolved_ip`), so forward-only changes
+change the fingerprint and re-apply too. With `PIERWAVE_ENFORCE=0` these triggers/reconcile are off,
 but render-time filtering still applies and converges on the next manual apply or
 Agent reconnect.
 

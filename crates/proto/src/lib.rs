@@ -5,7 +5,18 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 35;
+pub const PROTOCOL_VERSION: u32 = 36;
+
+/// 主控开始把 DNS 解析结果固定进期望态的最低 Agent 协议版本（协议 36）：
+/// `DesiredForward.resolved_ip`（单目标兼容字段）与
+/// `ForwardTarget.resolved_ip`（每个候选目标自己的固定地址）。
+///
+/// 字段是**纯增量**：旧 Agent 的 serde 默认忽略未知键，仍按 `host` 自行解析
+/// DNS，行为与升级前一致；新 Agent 看到 `Some(ip)` 时直接连这个 IP 字面量，
+/// 看到 `None`（旧主控 / 主控解析失败）时回退用 `host` 自行解析。因此主控
+/// 保存与下发**不设版本门禁**，也可以对旧 Agent 填这两个字段（它们会忽略）。
+/// 这个常量标记 Agent 侧「认识 pin 字段」的最低版本，供前端提示与能力判断。
+pub const TARGET_PIN_PROTOCOL_VERSION: u32 = 36;
 
 /// 主控开始对流量上报回 **`TrafficAck`** 的最低协议版本。
 ///
@@ -304,6 +315,17 @@ pub struct DesiredForward {
     /// 单目标兼容字段：旧主控只下发这一对，`targets` 为空时 Agent 用它。
     pub target_host: String,
     pub target_port: i64,
+    /// 单目标兼容字段：主控解析 `target_host` 得到的固定 IP（协议 36 起）。
+    ///
+    /// 仅当 [`DesiredForward::targets`] 为空时有意义；多目标时每个候选的固定
+    /// 地址在 [`ForwardTarget::resolved_ip`]，本字段为 `None`。`Some(ip)` =
+    /// Agent 应直接连这个 IP 字面量、不再本地查 DNS；`None` = 主控解析失败 /
+    /// 旧主控未下发，Agent 回退用 `target_host` 自行解析。
+    ///
+    /// 旧 Agent 会忽略这个未知字段（serde 默认行为），字段纯增量、不需要
+    /// 版本门禁。`None` 时序列化省略键，旧主控报文逐字节不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_ip: Option<String>,
     /// 候选目标（组内成员）。空 = 退回 `target_host:target_port`。
     #[serde(default)]
     pub targets: Vec<ForwardTarget>,
@@ -596,6 +618,17 @@ impl DesiredForward {
             self.protocol
         }
     }
+
+    /// 单目标兼容字段实际要连接的 host：优先主控固定的 `resolved_ip`，
+    /// 没有时回退 `target_host` 自行解析（旧主控 / 解析失败）。
+    ///
+    /// `targets` 非空时这个字段没有意义，必须改用每个
+    /// [`ForwardTarget::connect_host`]。
+    pub fn single_target_connect_host(&self) -> &str {
+        self.resolved_ip
+            .as_deref()
+            .unwrap_or(self.target_host.as_str())
+    }
 }
 
 /// 转发引擎。
@@ -643,6 +676,14 @@ pub struct ForwardTarget {
     /// 用于把运行状态回报给主控（哪个成员在接流量）。
     #[serde(default)]
     pub server_id: String,
+    /// 主控在期望态渲染时解析并固定的 IP 字面量（协议 36 起）。
+    ///
+    /// `Some(ip)` = 主控解析 `host` 得到的地址（优先 IPv4，否则第一个地址），
+    /// Agent 应直接连这个 IP、不再做 DNS 解析；`None` = 主控解析失败 / 旧主控
+    /// 未下发，Agent 回退用 `host` 自行解析。旧 Agent 会忽略这个未知字段，
+    /// 字段纯增量、不需要版本门禁。`None` 时序列化省略键。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_ip: Option<String>,
     /// 加权选路里的相对权重（1–100，缺省 1）。
     ///
     /// 协议 27 起下发；旧 Agent 的 serde 会忽略这个不认识的字段，因此
@@ -650,6 +691,14 @@ pub struct ForwardTarget {
     /// 保存/下发两条路径上都做了版本门禁，不会把 `weighted` 发给旧 Agent。
     #[serde(default = "default_target_weight")]
     pub weight: u32,
+}
+
+impl ForwardTarget {
+    /// 实际要连接的 host：优先主控固定的 `resolved_ip`，没有时回退 `host`
+    /// 自行解析（旧主控 / 解析失败）。
+    pub fn connect_host(&self) -> &str {
+        self.resolved_ip.as_deref().unwrap_or(self.host.as_str())
+    }
 }
 
 /// `ForwardTarget.weight` 的缺省值：1（等权）。
@@ -1051,12 +1100,16 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 35,
-            "流量上报确认（TrafficAck）是线协议增量，必须升协议版本"
+            PROTOCOL_VERSION, 36,
+            "DNS pin（resolved_ip）是线协议增量，必须升协议版本"
         );
         assert_eq!(
             TRAFFIC_ACK_PROTOCOL_VERSION, 35,
             "主控从协议 35 起才对流量上报回确认"
+        );
+        assert_eq!(
+            TARGET_PIN_PROTOCOL_VERSION, 36,
+            "主控从协议 36 起才在期望态里固定 DNS 解析结果"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,
@@ -1946,6 +1999,97 @@ mod tests {
         assert_eq!(back, weighted);
     }
 
+    /// 协议 35 的 Agent 结构快照：没有 `resolved_ip` 字段。
+    ///
+    /// 同样刻意不加 `deny_unknown_fields`——旧代码就是这样，serde 默认忽略
+    /// 未知键。新主控填了 `resolved_ip` 之后，旧 Agent 仍能解析整份报文并
+    /// 继续按 `host` 自行解析 DNS（pin 只对新 Agent 生效，不设下发门禁）。
+    #[derive(Debug, Deserialize)]
+    struct LegacyV35ForwardTarget {
+        host: String,
+        port: i64,
+        #[serde(default)]
+        server_id: String,
+        #[serde(default = "default_target_weight")]
+        weight: u32,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct LegacyV35Forward {
+        id: String,
+        listen_port: i64,
+        target_host: String,
+        target_port: i64,
+        #[serde(default)]
+        targets: Vec<LegacyV35ForwardTarget>,
+        #[serde(default)]
+        proxy_protocol: bool,
+    }
+
+    #[test]
+    fn resolved_ip_defaults_none_and_old_agents_ignore_it() {
+        let old = r#"{
+            "id": "fwd-1",
+            "listen_port": 8443,
+            "target_host": "10.0.0.8",
+            "target_port": 443,
+            "targets": [{"host":"10.0.0.9","port":9002,"server_id":"srv-b"}]
+        }"#;
+        let forward: DesiredForward = serde_json::from_str(old).unwrap();
+        assert_eq!(forward.resolved_ip, None, "旧主控不下发时缺省 null");
+        assert_eq!(forward.targets[0].resolved_ip, None);
+        assert_eq!(forward.single_target_connect_host(), "10.0.0.8");
+        assert_eq!(forward.targets[0].connect_host(), "10.0.0.9");
+
+        // None 时序列化省略键，未 pin 的报文不凭空多出字段。
+        let json = serde_json::to_value(&forward).unwrap();
+        assert!(json.get("resolved_ip").is_none(), "{json}");
+        assert!(json["targets"][0].get("resolved_ip").is_none(), "{json}");
+
+        // 新主控下发单目标固定地址：单目标兼容字段能往返。
+        let pinned = DesiredForward {
+            resolved_ip: Some("203.0.113.10".into()),
+            targets: Vec::new(),
+            ..forward.clone()
+        };
+        let json = serde_json::to_value(&pinned).unwrap();
+        assert_eq!(json["resolved_ip"], "203.0.113.10");
+        let back: DesiredForward = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, pinned);
+        assert_eq!(back.single_target_connect_host(), "203.0.113.10");
+
+        // 多目标：每个 ForwardTarget 自带固定地址，单目标字段保持 None。
+        let grouped = DesiredForward {
+            targets: vec![ForwardTarget {
+                host: "10.0.0.9".into(),
+                port: 9002,
+                server_id: "srv-b".into(),
+                weight: 1,
+                resolved_ip: Some("2001:db8::10".into()),
+            }],
+            ..forward.clone()
+        };
+        assert_eq!(grouped.resolved_ip, None);
+        let json = serde_json::to_value(&grouped).unwrap();
+        assert!(json.get("resolved_ip").is_none(), "{json}");
+        assert_eq!(json["targets"][0]["resolved_ip"], "2001:db8::10");
+        let back: DesiredForward = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, grouped);
+        assert_eq!(back.targets[0].connect_host(), "2001:db8::10");
+
+        let legacy: LegacyV35Forward = serde_json::from_value(json)
+            .expect("协议 35 的旧 Agent 必须忽略未知的 resolved_ip 字段");
+        assert_eq!(legacy.id, "fwd-1");
+        assert_eq!(legacy.listen_port, 8443);
+        assert_eq!(legacy.target_host, "10.0.0.8");
+        assert_eq!(legacy.target_port, 443);
+        assert_eq!(legacy.targets[0].host, "10.0.0.9");
+        assert_eq!(legacy.targets[0].port, 9002);
+        assert_eq!(legacy.targets[0].server_id, "srv-b");
+        assert_eq!(legacy.targets[0].weight, 1);
+        assert!(!legacy.proxy_protocol);
+    }
+
     /// 协议 27 的 Agent 结构快照：没有 `proxy_protocol` 字段。
     ///
     /// 旧代码就是这样——没有 `deny_unknown_fields`，serde 默认忽略未知键。
@@ -2001,6 +2145,7 @@ mod tests {
             port: 9002,
             server_id: "srv-b".into(),
             weight: 42,
+            resolved_ip: None,
         };
         let json = serde_json::to_string(&target).unwrap();
         let legacy: LegacyV26ForwardTarget =
