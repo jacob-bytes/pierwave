@@ -77,6 +77,7 @@ import {
   type NodeTraffic,
 } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatBytes } from "@/lib/format";
 import {
   nodeSummary,
@@ -273,6 +274,9 @@ function NodeEnabledSwitch({
                 }
               },
               onError: (error) => {
+                // 502 只代表「已保存、应用失败」：全局红框展示原始错误，
+                // 这里不能再弹「操作失败」诱导重试。
+                if (isApplySavedFailureError(error)) return;
                 toast.error(
                   errorText(error, t("nodes.toggleError")),
                 );
@@ -465,6 +469,7 @@ export default function NodesPage() {
         });
       },
       onError: (error) => {
+        if (isApplySavedFailureError(error)) return;
         toast.error(errorText(error, t("nodes.applyError")));
       },
     });

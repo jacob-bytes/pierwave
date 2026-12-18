@@ -1,4 +1,7 @@
-import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import {
+  isApplySavedFailureError,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -112,6 +115,7 @@ function OutboundEnabledSwitch({
                 );
               },
               onError: (error) => {
+                if (isApplySavedFailureError(error)) return;
                 toast.error(
                   outboundErrorText(error, t("outbounds.toggleError")),
                 );
@@ -161,6 +165,7 @@ function RuleEnabledSwitch({
                 );
               },
               onError: (error) => {
+                if (isApplySavedFailureError(error)) return;
                 toast.error(
                   outboundErrorText(error, t("outbounds.rules.toggleError")),
                 );
@@ -324,6 +329,7 @@ export default function OutboundsPage() {
         );
       },
       onError: (error) => {
+        if (isApplySavedFailureError(error)) return;
         toast.error(outboundErrorText(error, t("outbounds.applyError")));
       },
     });
@@ -354,6 +360,7 @@ export default function OutboundsPage() {
       { ordered, patches },
       {
         onError: (error) => {
+          if (isApplySavedFailureError(error)) return;
           toast.error(
             outboundErrorText(error, t("outbounds.rules.orderError")),
           );

@@ -1,4 +1,7 @@
-import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import {
+  isApplySavedFailureError,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -214,6 +217,7 @@ function ForwardEnabledSwitch({
                 );
               },
               onError: (error) => {
+                if (isApplySavedFailureError(error)) return;
                 toast.error(errorText(error, t("forwards.toggleError")));
               },
             },
@@ -288,6 +292,7 @@ export default function ForwardsPage() {
         );
       },
       onError: (error) => {
+        if (isApplySavedFailureError(error)) return;
         toast.error(errorText(error, t("forwards.applyError")));
       },
     });

@@ -1848,4 +1848,181 @@ mod tests {
             vec![ctx.alice_id.clone()]
         );
     }
+
+    /// 兑换码 / 订单履约写库成功后，Agent 应用失败也必须返回 200 +
+    /// applied=false + 失败服务器列表；兑换码只消费一次（前端的 502 重试
+    /// 不再发生），且 port_preflight 这类确定性失败不进入自动重试。
+    #[tokio::test]
+    async fn redeem_and_fulfill_return_success_when_apply_fails() {
+        use pierwave_proto::MasterMessage;
+
+        const RAW: &str = "[agent.port_preflight] port 443 is already in use";
+
+        let ctx = setup().await;
+        let state = ctx
+            .state
+            .clone()
+            .with_write_apply_window(std::time::Duration::from_millis(10))
+            .with_apply_ack_timeout(std::time::Duration::from_millis(200));
+        let app = crate::app::router(state.clone());
+        let (server, _) =
+            repo::servers::create(&state.db.pool, "hk-store-fail", "203.0.113.12", "external")
+                .await
+                .unwrap();
+        repo::nodes::create(
+            &state.db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("trojan-store-fail".into()),
+                name: "trojan-store-fail".into(),
+                protocol: "trojan".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 443,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package = make_package(&state, "兑换月卡", Some(30), Some(1000), 0, true, None).await;
+        let mut subscription = state.hub.subscribe(&server.id);
+        let mut observer = subscription.receiver.resubscribe();
+        let responder_state = state.clone();
+        let responder_server = server.id.clone();
+        let responder = tokio::spawn(async move {
+            loop {
+                let Ok(MasterMessage::Desired(desired)) = subscription.receiver.recv().await else {
+                    return;
+                };
+                let report = pierwave_domain::apply::ApplyReport::from_result(
+                    desired.version,
+                    false,
+                    Some(RAW),
+                );
+                repo::servers::save_apply_report(
+                    &responder_state.db.pool,
+                    &responder_server,
+                    &report,
+                )
+                .await
+                .unwrap();
+                let _ = responder_state.apply_events.send(crate::state::ApplyEvent {
+                    server_id: responder_server.clone(),
+                    version: desired.version,
+                    status: report.status.as_str().to_string(),
+                    error: report.error.clone(),
+                });
+            }
+        });
+
+        let assert_failed = |body: &Value| {
+            assert_eq!(body["applied"], false, "{body}");
+            assert_eq!(body["apply_status"], "failed", "{body}");
+            let failures = body["apply_failures"]
+                .as_array()
+                .expect("写响应必须带 apply_failures");
+            assert_eq!(failures.len(), 1, "{body}");
+            assert_eq!(failures[0]["server_id"], server.id.as_str(), "{body}");
+            assert_eq!(failures[0]["server_name"], "hk-store-fail", "{body}");
+            assert_eq!(failures[0]["apply_error"], RAW, "{body}");
+        };
+
+        // 兑换码：第一次 200 + applied=false，但码已消费；第二次仍是「无效」。
+        let (status, body) = request(
+            &app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": &package.id, "count": 1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let code = body["codes"][0].as_str().unwrap().to_string();
+
+        let (status, body) = request(
+            &app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "兑换码已落库，不能返回 502：{body}");
+        assert_failed(&body);
+        assert!(body["package_instance_id"].is_string(), "{body}");
+
+        let (status, body) = request(
+            &app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "store.redeem_invalid");
+
+        // 订单履约：同样 200 + 失败列表，订单已经变成 fulfilled（不会重复开通）。
+        let (status, body) = request(
+            &app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": &package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "履约已落库，不能返回 502：{body}");
+        assert_eq!(body["already_fulfilled"], false, "{body}");
+        assert!(body["package_instance"].is_object(), "{body}");
+        assert_failed(&body);
+
+        let (status, body) = request(
+            &app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["already_fulfilled"], true, "{body}");
+
+        // 先排空上面两次 apply 已送达的 Desired，再等一个窗口：确定性失败
+        // 不应在窗口后自动重试（若重试会再来一条 Desired）。
+        while observer.try_recv().is_ok() {}
+        let retried =
+            tokio::time::timeout(std::time::Duration::from_millis(300), observer.recv()).await;
+        assert!(retried.is_err(), "确定性端口预检失败不能重试：{retried:?}");
+
+        responder.abort();
+    }
 }

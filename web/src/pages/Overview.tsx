@@ -33,6 +33,7 @@ import {
   useTraffic,
 } from "@/lib/queries";
 import { errorText } from "@/lib/errors";
+import { isServiceDown } from "@/lib/serverListFilters";
 import { formatBytes } from "@/lib/format";
 import {
   agentInstallCommandAvailable,
@@ -504,6 +505,11 @@ export default function OverviewPage() {
     ? scope.selectedServers.length
     : (stats?.servers.total ?? 0);
   const scopedOffline = Math.max(0, scopedTotal - scopedOnline);
+  // 与服务器列表同一口径：Agent 在线但 Xray 没跑属于「服务异常」，不能
+  // 在总览里显示成「全部在线」。总览异常服务器数来自后端 summary，已包含它。
+  const scopedServiceDown = scopeReady
+    ? scope.selectedServers.filter(isServiceDown).length
+    : 0;
 
   // 后端真正应用了筛选才用聚合里的流量；旧主控返回不带 scope，保留全量值。
   const scopedAggregate =
@@ -640,6 +646,10 @@ export default function OverviewPage() {
                     </span>{" "}
                     {t("overview.offlineUnit")}
                   </>
+                ) : scopedServiceDown > 0 ? (
+                  <span className={kpiToneTextClass("destructive")}>
+                    {t("servers.serviceAbnormal", { n: scopedServiceDown })}
+                  </span>
                 ) : (
                   t("overview.allOnline")
                 )

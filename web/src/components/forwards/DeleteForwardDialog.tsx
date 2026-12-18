@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Forward } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatForwardTarget } from "@/lib/forwards";
 import { useDeleteForward } from "@/lib/queries";
 import { useI18n } from "@/i18n";
@@ -79,6 +80,10 @@ export function DeleteForwardDialog({
                   onOpenChange(false);
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
                   const message = errorText(
                     error,
                     t("forwards.delete.error"),

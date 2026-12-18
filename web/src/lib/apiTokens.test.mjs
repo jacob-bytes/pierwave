@@ -147,3 +147,13 @@ test("无属主旧 token：只统计仍生效的；UI 带双语提示与批量�
     assert.ok(messages.settings.apiTokens.legacyDesc.includes("{count}"));
   }
 });
+
+test("已吊销 token 行不再显示吊销按钮", () => {
+  const source = readFileSync(
+    new URL("../components/settings/ApiTokensCard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /status === "revoked" \? null : \(/);
+  assert.match(source, /disabled=\{revokeToken\.isPending\}/);
+  assert.doesNotMatch(source, /disabled=\{status === "revoked"/);
+});

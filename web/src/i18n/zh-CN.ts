@@ -610,6 +610,7 @@ const zhCN = {
     timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
     failedTitlePlain: "应用配置失败",
     failedTitle: "应用 v{version} 失败",
+    savedFailedTitle: "已保存，应用 v{version} 失败",
     failedToast: "应用 v{version} 失败：{error}",
     successToast: "Agent 已确认应用 v{version}",
     noError: "Agent 未返回错误详情",
@@ -5114,6 +5115,8 @@ const zhCN = {
     "server.billing_pair_incomplete":
       "价格与币种必须同时填写或同时留空",
     "request.invalid_json": "请求格式不正确",
+    "request.invalid_query": "查询参数不合法",
+    "api.not_found": "接口不存在",
     "chain.entry_port_required": "入口组（第 1 组）必须填写监听端口",
     "chain.entry_port_requires_template":
       "entry_port 只能和 template_id 一起使用；手工建链请把端口写在入口成员上",

@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { MeChain } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   CHAIN_NAME_MAX_CHARS,
   chainDisableConfirm,
@@ -116,6 +117,10 @@ export function MyChainEditDialog({
           onOpenChange(false);
         },
         onError: (submitError) => {
+          if (isApplySavedFailureError(submitError)) {
+            onOpenChange(false);
+            return;
+          }
           const message = errorText(submitError, t("me.chains.editError"));
           setError(message);
           toast.error(message);

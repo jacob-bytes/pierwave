@@ -19,6 +19,7 @@ mod traffic;
 mod tunnel;
 mod udp;
 mod upgrade;
+mod xray_ports;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -2318,6 +2319,32 @@ async fn apply_state_with_reporter(
     force_restart: bool,
     early: &mut EarlyApplyReporter<'_>,
 ) -> ApplyOutcome {
+    // 第九轮：写配置 / 重启 xray 之前先预检新配置的入站监听端口。外部占用的
+    // 新端口在这里直接失败：不写配置、不重启、不回滚（线上文件与运行中的
+    // 旧节点都没被碰过），主控按 `port_preflight` 标记判定确定性失败不重试。
+    // 放在 apply_files 之前，连受管文件也不会被这次失败改动。
+    if let Err(message) = xray_ports::preflight_path(Path::new(&cfg.xray_config_path), &state.xray)
+    {
+        tracing::error!(
+            version = state.version,
+            error = %message,
+            "xray 入站端口预检失败 / xray inbound port preflight failed"
+        );
+        report_early_apply_failure(
+            early,
+            state.version,
+            XrayApplyStage::PortPreflight,
+            &message,
+        )
+        .await;
+        return ApplyOutcome {
+            result: ApplyResult {
+                version: state.version,
+                ok: false,
+                error: Some(truncate_apply_error(&message)),
+            },
+        };
+    }
     if let Err(e) = apply_files(state, cfg) {
         match e.downcast_ref::<ApplyFilesError>() {
             Some(failure) => tracing::error!(
@@ -2990,6 +3017,7 @@ fn apply_xray_atomic(
 /// 不改协议字段（复用现有字符串）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum XrayApplyStage {
+    PortPreflight,
     Validate,
     Write,
     Backup,
@@ -3002,6 +3030,7 @@ enum XrayApplyStage {
 impl XrayApplyStage {
     fn label(self) -> &'static str {
         match self {
+            Self::PortPreflight => "端口预检 / port preflight",
             Self::Validate => "校验 / validate",
             Self::Write => "写临时配置 / write",
             Self::Backup => "备份 / backup",
@@ -4369,6 +4398,29 @@ mod tests {
         std::fs::read_to_string(path).unwrap()
     }
 
+    /// 临时拿一个当前空闲的 TCP 端口（给 xray 入站预检用）。测试不能再写死
+    /// 443 / 8443：低端口可能被系统占用或非 root 无法绑定，而且真被占用时
+    /// 新的端口预检会（正确地）直接失败。
+    fn free_tcp_port() -> u16 {
+        let listener = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        port
+    }
+
+    /// 占住一个 UDP 端口、同时保证同端口 TCP 空闲（UDP 预检测试用）。
+    fn occupied_udp_port() -> (u16, std::net::UdpSocket) {
+        for _ in 0..64 {
+            let tcp = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = tcp.local_addr().unwrap().port();
+            drop(tcp);
+            if let Ok(socket) = std::net::UdpSocket::bind(("127.0.0.1", port)) {
+                return (port, socket);
+            }
+        }
+        panic!("找不到 UDP 可占用而 TCP 空闲的测试端口");
+    }
+
     /// 协议 35 起才等 `TrafficAck`；旧主控（34 及更早）必须回退到发送成功即
     /// ack，否则 pending 永远无人确认，采样会停住。
     #[test]
@@ -5490,10 +5542,11 @@ mod tests {
                         if results.len() == 1 {
                             // 第二次应用前把计数器从 1500/700 推到 1800/900。
                             std::fs::write(&stats_for_server, &second_stats).unwrap();
+                            let xray_port = free_tcp_port();
                             ws.send(Message::Text(
                                 serde_json::to_string(&desired(
                                     2,
-                                    serde_json::json!({"inbounds": [{"port": 443}]}),
+                                    serde_json::json!({"inbounds": [{"port": xray_port}]}),
                                 ))
                                 .unwrap(),
                             ))
@@ -5672,9 +5725,10 @@ mod tests {
             ws.send(Message::Text(serde_json::to_string(&ack).unwrap()))
                 .await
                 .unwrap();
+            let xray_port = free_tcp_port();
             let desired = MasterMessage::Desired(DesiredState {
                 version: 1,
-                xray: serde_json::json!({"inbounds": [{"port": 443}]}),
+                xray: serde_json::json!({"inbounds": [{"port": xray_port}]}),
                 files: Vec::new(),
                 agent_upgrade: None,
                 forwards: Vec::new(),
@@ -6157,7 +6211,8 @@ mod tests {
             "撤销清理后配置必须不存在，systemd 拉起 xray 也没有可用配置"
         );
 
-        let first = desired_with_xray(1, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let first_port = free_tcp_port();
+        let first = desired_with_xray(1, serde_json::json!({"inbounds": [{"port": first_port}]}));
         let mut engines = test_engines(dir.path());
         let local = LocalState::load(&cfg);
         assert!(
@@ -6183,7 +6238,8 @@ mod tests {
         );
 
         // 再次应用新版本：备份机制照常工作，说明清理没有破坏后续收敛。
-        let second = desired_with_xray(2, serde_json::json!({"inbounds": [{"port": 8443}]}));
+        let second_port = free_tcp_port();
+        let second = desired_with_xray(2, serde_json::json!({"inbounds": [{"port": second_port}]}));
         let outcome = apply_state(&second, &cfg, &mut engines, &local, false).await;
         assert!(outcome.result.ok, "{:?}", outcome.result.error);
         assert_eq!(
@@ -6372,9 +6428,10 @@ mod tests {
             dir.path().display()
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
+        let xray_port = free_tcp_port();
         let state = DesiredState {
             version: 7,
-            xray: serde_json::json!({"inbounds": [{"port": 443}]}),
+            xray: serde_json::json!({"inbounds": [{"port": xray_port}]}),
             files: vec![pierwave_proto::ManagedFile {
                 path: cert.display().to_string(),
                 content: "CERT-A".into(),
@@ -6425,8 +6482,9 @@ mod tests {
         assert_eq!(restarts(), 2, "受管文件变化必须 restart");
 
         // 同一版本的 xray 配置变化：同样必须重启。
+        let changed_port = free_tcp_port();
         let changed = DesiredState {
-            xray: serde_json::json!({"inbounds": [{"port": 8443}]}),
+            xray: serde_json::json!({"inbounds": [{"port": changed_port}]}),
             ..state.clone()
         };
         let mut engines = test_engines(dir.path());
@@ -6583,7 +6641,8 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let xray_port = free_tcp_port();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": xray_port}]}));
         let local = test_local(dir.path());
         let mut engines = test_engines(dir.path());
 
@@ -6656,7 +6715,8 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let xray_port = free_tcp_port();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": xray_port}]}));
         let local = test_local(dir.path());
         let mut engines = test_engines(dir.path());
 
@@ -6775,7 +6835,8 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let xray_port = free_tcp_port();
+        let state = desired_with_xray(3, serde_json::json!({"inbounds": [{"port": xray_port}]}));
         let local = test_local(dir.path());
         let mut engines = test_engines(dir.path());
         let restart_count = |path: &Path| {
@@ -6916,7 +6977,8 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let state = desired_with_xray(5, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let xray_port = free_tcp_port();
+        let state = desired_with_xray(5, serde_json::json!({"inbounds": [{"port": xray_port}]}));
         let local = test_local(dir.path());
         let mut engines = test_engines(dir.path());
 
@@ -7029,6 +7091,389 @@ mod tests {
         assert!(final_error.contains("已恢复上一版配置"), "{final_error}");
         assert_eq!(read(&xray_path), "old-config");
         assert_eq!(local.applied_version(), 0);
+    }
+
+    /// 第九轮：新节点端口被外部占用 → 写配置 / 重启 xray 之前就失败。
+    /// 不写新配置、不重启、不回滚，旧节点（旧端口监听）继续可用；错误带
+    /// 稳定 `port_preflight` 标记、端口与 `address in use`，并走现有早期
+    /// ApplyResult（主控据此判定确定性失败、不自动重试）。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn occupied_new_port_fails_preflight_without_restart_or_rollback() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let xray_path = dir.path().join("config.json");
+        let old_port = free_tcp_port();
+        let old_text = serde_json::to_string_pretty(&serde_json::json!({
+            "inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}}
+            ]
+        }))
+        .unwrap();
+        std::fs::write(&xray_path, &old_text).unwrap();
+        // 旧节点仍在监听；新端口被外部进程占住。
+        let old_listener = std::net::TcpListener::bind(("127.0.0.1", old_port)).unwrap();
+        let occupied = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let occupied_port = occupied.local_addr().unwrap().port();
+
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(
+            3,
+            serde_json::json!({"inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}},
+                {"listen": "127.0.0.1", "port": occupied_port, "protocol": "vless", "settings": {}}
+            ]}),
+        );
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let mut early = Vec::new();
+        let mut inspect = |result: ApplyResult| early.push(result);
+        let outcome = apply_state_with_reporter(
+            &state,
+            &cfg,
+            &mut engines,
+            &local,
+            false,
+            &mut EarlyApplyReporter::Callback(&mut inspect),
+        )
+        .await;
+
+        assert!(!outcome.result.ok, "端口被占用必须失败");
+        assert_eq!(early.len(), 1, "端口预检失败只应早报一次：{early:?}");
+        let early_error = early[0].error.as_deref().expect("早期失败必须带 error");
+        assert!(
+            early_error.starts_with("[agent.apply.early]"),
+            "{early_error}"
+        );
+        assert!(
+            early_error.contains("阶段 / stage: 端口预检 / port preflight"),
+            "{early_error}"
+        );
+        assert!(
+            early_error.contains("[agent.apply.port_preflight]"),
+            "{early_error}"
+        );
+        assert!(
+            early_error.contains(&occupied_port.to_string()),
+            "{early_error}"
+        );
+        assert!(early_error.contains("address in use"), "{early_error}");
+
+        let final_error = outcome
+            .result
+            .error
+            .as_deref()
+            .expect("最终失败必须带 error");
+        assert!(final_error.contains("port_preflight"), "{final_error}");
+        assert!(
+            final_error.contains(&occupied_port.to_string()),
+            "{final_error}"
+        );
+        assert!(final_error.contains("address in use"), "{final_error}");
+        assert!(
+            !final_error.contains("已恢复上一版配置"),
+            "端口预检失败没有改配置，不能触发回滚：{final_error}"
+        );
+        assert_eq!(read(&xray_path), old_text, "预检失败不能写线上配置");
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            0,
+            "预检失败不能重启 xray"
+        );
+        assert!(
+            !xray_staging_path(&xray_path).exists(),
+            "预检失败不能写临时配置"
+        );
+        assert!(
+            !with_suffix(&xray_path, ".bak").exists(),
+            "预检失败不能产生备份"
+        );
+        assert_eq!(local.applied_version(), 0);
+        // 旧节点仍在监听，旧配置没有被换掉。
+        std::net::TcpStream::connect(("127.0.0.1", old_port)).expect("旧节点必须持续可用");
+        drop(old_listener);
+        drop(occupied);
+    }
+
+    /// 第九轮：旧配置里已在监听的同端口（含 listen 从 127.0.0.1 改成
+    /// 0.0.0.0、以及 API 10085）必须跳过，不能把运行中的 xray 误报成冲突。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn same_port_used_by_current_xray_is_not_a_preflight_conflict() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let xray_path = dir.path().join("config.json");
+        let port = free_tcp_port();
+        let old_config = serde_json::json!({"inbounds": [
+            {"listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": {}},
+            {
+                "tag": "api", "listen": "127.0.0.1", "port": 10085,
+                "protocol": "dokodemo-door", "settings": {"network": "tcp"}
+            }
+        ]});
+        std::fs::write(&xray_path, serde_json::to_string(&old_config).unwrap()).unwrap();
+        // 模拟当前 xray 还占着这个端口。
+        let current = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(
+            4,
+            serde_json::json!({"inbounds": [
+                {"listen": "0.0.0.0", "port": port, "protocol": "vless", "settings": {}},
+                {
+                    "tag": "api", "listen": "127.0.0.1", "port": 10085,
+                    "protocol": "dokodemo-door", "settings": {"network": "tcp"}
+                }
+            ]}),
+        );
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1,
+            "同端口已由当前 xray 使用，不是端口冲突，应正常应用并重启"
+        );
+        assert_eq!(local.applied_version(), 4);
+        drop(current);
+    }
+
+    /// 第九轮：新端口空闲时预检通过并立即释放探测绑定；应用成功，之后同地址
+    /// 仍可重新绑定（证明预检没有把 socket 留到 xray 启动时）。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn free_new_port_passes_preflight_and_probe_binding_is_released() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let xray_path = dir.path().join("config.json");
+        let old_port = free_tcp_port();
+        let new_port = loop {
+            let port = free_tcp_port();
+            if port != old_port {
+                break port;
+            }
+        };
+        std::fs::write(
+            &xray_path,
+            serde_json::to_string(&serde_json::json!({"inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}}
+            ]}))
+            .unwrap(),
+        )
+        .unwrap();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(
+            5,
+            serde_json::json!({"inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}},
+                {"listen": "127.0.0.1", "port": new_port, "protocol": "vless", "settings": {}}
+            ]}),
+        );
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(outcome.result.ok, "{:?}", outcome.result.error);
+        assert_eq!(local.applied_version(), 5);
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+        let rebound = std::net::TcpListener::bind(("127.0.0.1", new_port))
+            .expect("预检绑定必须立即释放，端口应可再次绑定");
+        drop(rebound);
+    }
+
+    /// 第九轮：UDP 入站（`settings.network` 含 udp）的端口被占也要在写入 /
+    /// 重启前失败；错误要带端口、udp 与 `address in use`。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn occupied_udp_inbound_port_fails_preflight_before_restart() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let xray_path = dir.path().join("config.json");
+        let old_port = free_tcp_port();
+        let old_text = serde_json::to_string(&serde_json::json!({"inbounds": [
+            {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}}
+        ]}))
+        .unwrap();
+        std::fs::write(&xray_path, &old_text).unwrap();
+        let (udp_port, _udp_socket) = occupied_udp_port();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(
+            6,
+            serde_json::json!({"inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}},
+                {
+                    "listen": "127.0.0.1", "port": udp_port, "protocol": "shadowsocks",
+                    "settings": {"network": "tcp,udp"}
+                }
+            ]}),
+        );
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(!outcome.result.ok);
+        let error = outcome.result.error.as_deref().expect("必须带 error");
+        assert!(error.contains("port_preflight"), "{error}");
+        assert!(error.contains(&udp_port.to_string()), "{error}");
+        assert!(error.contains("address in use"), "{error}");
+        assert!(error.contains("udp"), "{error}");
+        assert_eq!(read(&xray_path), old_text, "UDP 预检失败不能写配置");
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            0,
+            "UDP 预检失败不能重启 xray"
+        );
+        assert_eq!(local.applied_version(), 0);
+    }
+
+    /// 第九轮：API 入站端口（与业务节点一样参与预检）被占时提前失败，
+    /// 不写配置、不重启；错误含端口与 `address in use`。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn occupied_api_inbound_port_fails_preflight_before_restart() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let xray_path = dir.path().join("config.json");
+        let old_port = free_tcp_port();
+        let old_text = serde_json::to_string(&serde_json::json!({"inbounds": [
+            {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}}
+        ]}))
+        .unwrap();
+        std::fs::write(&xray_path, &old_text).unwrap();
+        let occupied = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let api_port = occupied.local_addr().unwrap().port();
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"true\"\n\
+             state_dir = \"{}\"\n",
+            xray_path.display(),
+            restart.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let state = desired_with_xray(
+            7,
+            serde_json::json!({"inbounds": [
+                {"listen": "127.0.0.1", "port": old_port, "protocol": "vless", "settings": {}},
+                {
+                    "tag": "api", "listen": "127.0.0.1", "port": api_port,
+                    "protocol": "dokodemo-door", "settings": {"network": "tcp"}
+                }
+            ]}),
+        );
+        let local = test_local(dir.path());
+        let mut engines = test_engines(dir.path());
+        let outcome = apply_state(&state, &cfg, &mut engines, &local, false).await;
+
+        assert!(!outcome.result.ok);
+        let error = outcome.result.error.as_deref().expect("必须带 error");
+        assert!(error.contains("port_preflight"), "{error}");
+        assert!(error.contains(&api_port.to_string()), "{error}");
+        assert!(error.contains("address in use"), "{error}");
+        assert_eq!(read(&xray_path), old_text, "API 预检失败不能写配置");
+        assert_eq!(
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            0,
+            "API 预检失败不能重启 xray"
+        );
+        assert_eq!(local.applied_version(), 0);
+        drop(occupied);
     }
 
     /// 第八轮：成功路径只报一次 `ok = true`（error=null），绝不产生早期失败；
@@ -8722,7 +9167,8 @@ mod tests {
             dir.path().display(),
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
-        let state = desired_with_xray(7, serde_json::json!({"inbounds": [{"port": 443}]}));
+        let xray_port = free_tcp_port();
+        let state = desired_with_xray(7, serde_json::json!({"inbounds": [{"port": xray_port}]}));
         let restarts = || {
             std::fs::read_to_string(&counter)
                 .unwrap_or_default()

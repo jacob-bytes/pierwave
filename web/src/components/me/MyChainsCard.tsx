@@ -36,6 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { MeChain, MeChainQuota, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { chainEntryLabel, chainPath } from "@/lib/myChains";
 import { useFocusReturn } from "@/lib/focusReturn";
 import { createGate, type CreateBlocker } from "@/lib/myForwards";
@@ -444,6 +445,10 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
                       focusReturn.restore(createButtonRef.current);
                     },
                     onError: (error) => {
+                      if (isApplySavedFailureError(error)) {
+                        setDeleteTarget(null);
+                        return;
+                      }
                       toast.error(
                         errorText(error, t("me.chains.deleteError")),
                       );

@@ -500,11 +500,18 @@ jobs:
   e2e:
     name: end-to-end
     runs-on: ubuntu-latest
+    env:
+      # 固定的 Xray-core release tag：官方同 tag 的 Xray-*.zip.dgst 提供 SHA2-256。
+      # 升级时改这里并按 docs/VERIFY-XRAY.md 的流程验证，不使用会漂移的 latest。
+      XRAY_E2E_VERSION: v26.11.9
     steps:
       - uses: actions/checkout@v4
 
       - name: E2E Xray checker self-test
         run: ./scripts/test-e2e-xray-check.sh
+
+      - name: E2E Xray download/checksum self-test
+        run: ./scripts/test-fetch-xray-e2e.sh
 
       - name: Install pinned Rust toolchain
         run: |
@@ -522,8 +529,10 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-
 
       # 尽力装上 Xray：成功时 e2e 用真实 `xray run -test -config` 校验
-      # config.new.json；下载/解压失败只发 warning，e2e 会显式退到严格结构
-      # 校验（真实 Xray 由 verify-xray 覆盖），不会让默认 CI 因外网失败。
+      # config.new.json。下载/解压/运行失败只发 warning，e2e 会显式退到严格
+      # 结构校验（真实 Xray 由 verify-xray 覆盖），不会让默认 CI 因外网失败。
+      # 但一旦拿到官方 .dgst，zip 的 SHA2-256 不匹配或 dgst 缺 SHA2-256 会让
+      # fetch-xray-e2e.sh 非 0 退出，本 step 直接失败，绝不回退到结构校验。
       - name: Best-effort Xray for e2e
         run: |
           set -euo pipefail
@@ -534,29 +543,18 @@ jobs:
 
           work="${RUNNER_TEMP}/xray-e2e"
           mkdir -p "${work}"
-          url="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip"
-          if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
-            "${url}" -o "${work}/xray.zip"; then
-            echo "::warning::Xray download failed; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
+          if ! xray_bin="$(./scripts/fetch-xray-e2e.sh \
+            --version "${XRAY_E2E_VERSION}" \
+            --dest "${work}/dist")"; then
+            echo "::error::Xray download verification failed (checksum mismatch or script error); refusing to run an unverified Xray. See the log above."
+            exit 1
+          fi
+          if [ -z "${xray_bin}" ]; then
+            echo "::warning::Xray download/extract failed; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
             exit 0
           fi
-          if command -v unzip >/dev/null 2>&1; then
-            extract=(unzip -q "${work}/xray.zip" -d "${work}/dist")
-          else
-            extract=(python3 -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
-              "${work}/xray.zip" "${work}/dist")
-          fi
-          if ! "${extract[@]}"; then
-            echo "::warning::Xray archive could not be extracted; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
-            exit 0
-          fi
-          chmod +x "${work}/dist/xray"
-          if ! "${work}/dist/xray" version >/dev/null 2>&1; then
-            echo "::warning::Downloaded Xray is not runnable; e2e will use strict structural validation instead. Real Xray validation is covered by verify-xray."
-            exit 0
-          fi
-          echo "PIERWAVE_E2E_XRAY_BIN=${work}/dist/xray" >> "${GITHUB_ENV}"
-          echo "e2e will use real Xray: $("${work}/dist/xray" version | head -1)"
+          echo "PIERWAVE_E2E_XRAY_BIN=${xray_bin}" >> "${GITHUB_ENV}"
+          echo "e2e will use real Xray: $("${xray_bin}" version | head -1)"
 
       - name: End-to-end smoke
         run: |

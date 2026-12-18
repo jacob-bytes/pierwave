@@ -6,7 +6,12 @@
  * 比较。Provider 在 AppShell 中挂一次，因此覆盖所有会返回 apply 字段的页面。
  */
 import { createContext, useContext } from "react";
-import type { ApplyWatch, ApplyProgressPhase, ApplyWriteResponseFields } from "./applyProgress";
+import type {
+  ApplyFailureSummary,
+  ApplyWatch,
+  ApplyProgressPhase,
+  ApplyWriteResponseFields,
+} from "./applyProgress";
 import { ApiError } from "./apiError";
 
 export interface ApplyFailureSnapshot {
@@ -14,6 +19,8 @@ export interface ApplyFailureSnapshot {
   /** `ApplyResult.error` 原文；Agent 没给原因时为 null，由展示层兜底。 */
   error: string | null;
   status?: string | null;
+  /** 会员写路径 200 + applied=false 时的逐台失败列表（管理员红框展示）。 */
+  failures?: ApplyFailureSummary[] | null;
 }
 
 export interface ApplyPendingController {
@@ -79,6 +86,11 @@ export function applyFailureFromError(
     error: raw ?? fallback,
     status,
   };
+}
+
+/** 写请求是否因为应用失败（502 `apply.failed`）而被拒绝——数据其实已保存。 */
+export function isApplySavedFailureError(error: unknown): boolean {
+  return applyFailureFromError(error) !== null;
 }
 
 /** 内联写响应的 apply 字段读取（供测试 / 组件判断用）。 */

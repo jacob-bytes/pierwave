@@ -85,6 +85,7 @@ makes startup fail before the admin is created.
 | `auth.password_too_long` | 密码最多 {max_bytes} 字节 | max_bytes |
 | `auth.too_many_attempts` | 尝试过于频繁，请 {minutes} 分钟后再试 | minutes |
 | `common.resource_not_found` | 资源不存在 | — |
+| `api.not_found` | 接口不存在 / API endpoint not found（未注册的 `/api/...`，返回 404 JSON，不落 SPA） | — |
 | `common.enum_invalid` | 不支持的{field}：{value} | field, value |
 | `query.limit_invalid` | limit 必须是整数 | max（部分接口同时给 min） |
 | `query.limit_out_of_range` | limit 必须在 1-{max} 之间 | min, max |
@@ -94,6 +95,7 @@ makes startup fail before the admin is created.
 | `event.cleanup_days_invalid` | 清理天数必须在 {min}-{max} 天之间，或选择全部 | max, min |
 | `request.no_update_fields` | 至少需要提供一个可更新字段 | — |
 | `request.invalid_json` | 请求体不是合法的 JSON，或某个字段类型不匹配（例如整数 / 数字字段不能传空串；清空请发 null） / Request body is not valid JSON, or a field has the wrong type | detail |
+| `request.invalid_query` | 查询参数不合法：某个参数的类型或取值不对 / Invalid query parameters: a parameter has the wrong type or value | detail |
 | `request.busy` | 数据库繁忙，请稍后重试（并发写入未能在等待时间内完成） | — |
 | `settings.backup_webdav_url_invalid` | WebDAV 地址不合法 | — |
 | `settings.backup_webdav_username_invalid` | WebDAV 用户名不合法 | — |

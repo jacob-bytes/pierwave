@@ -51,13 +51,14 @@ test("404 with an HTML body still degrades to the unsupported contract", () => {
   assert.equal(isServerHealthUnsupported(error), true);
 });
 
-test("request uses the shared parser and a 15s timeout signal", () => {
+test("request uses the shared parser and method-aware timeout signal", () => {
   const api = read("lib/api.ts");
   const start = api.indexOf("async function request<T>");
   assert.ok(start >= 0);
   const end = api.indexOf("\nasync function ", start + 1);
   const body = api.slice(start, end === -1 ? api.length : end);
-  assert.match(body, /AbortSignal\.timeout\(15_000\)/);
+  // 普通读 15s、apply 写 45s，统一由 requestTimeoutMs 决定。
+  assert.match(body, /AbortSignal\.timeout\(requestTimeoutMs\(init\?\.method\)\)/);
   assert.match(body, /parseJsonBody\(/);
   assert.doesNotMatch(body, /JSON\.parse\(text\)/);
 });

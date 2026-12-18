@@ -96,7 +96,6 @@ test("all apply-returning mutation categories report through the shared hook", (
     "useBatchRenewUserPackages",
     "useBatchDisableOverQuotaUsers",
     "useFulfillOrder",
-    "useRedeemStoreCode",
     "useCreateMyForward",
     "useUpdateMyForward",
     "useDeleteMyForward",
@@ -145,4 +144,45 @@ test("shared apply watch copy exists in both languages and keeps raw error", () 
   assert.match(EN, /timeoutTitle:[\s\S]{0,100}Timed out waiting for the apply result/);
   assert.match(PURIST, /applyWatchTargetsFromResponse/);
   assert.match(PURIST, /applyWatchTargetsPhase/);
+});
+
+test("member write failure list is shown to admins and 502 closes the dialog", () => {
+  const HOOK = read("lib/useApplyPendingWatcher.ts");
+  const WATCHER = read("components/servers/ApplyPendingWatcher.tsx");
+  const QUERIES = read("lib/queries.ts");
+  // 200 + applied=false + apply_failures：解析逐台失败并展示列表。
+  assert.match(WATCHER, /applyFailuresFromResponse/);
+  assert.match(WATCHER, /data-slot="apply-failures"/);
+  assert.match(WATCHER, /data-slot="apply-failure-row"/);
+  assert.match(WATCHER, /savedFailedTitle/);
+  // 502 apply.failed：原样展示 + 刷新列表（trackError 里 invalidate）。
+  assert.match(WATCHER, /queryClient\.invalidateQueries\(\)/);
+  assert.match(HOOK, /isApplySavedFailureError/);
+  // 对话框在「已保存、应用失败」时关闭，避免重复创建。
+  for (const file of [
+    "components/nodes/NodeFormDialog.tsx",
+    "components/outbounds/OutboundFormDialog.tsx",
+    "components/forwards/ForwardFormDialog.tsx",
+    "components/chains/ChainFormDialog.tsx",
+    "components/users/UserFormDialog.tsx",
+    "components/overview/BatchRenewDialog.tsx",
+  ]) {
+    const source = read(file);
+    assert.match(source, /isApplySavedFailureError/, file);
+    assert.match(source, /onOpenChange\(false\)/, file);
+  }
+  // 会员兑换不接入 apply watcher：只显示「已开通」，细节留给管理员。
+  const redeemStart = QUERIES.indexOf("export function useRedeemStoreCode()");
+  const redeemEnd = QUERIES.indexOf("\nexport function ", redeemStart + 1);
+  const redeemBlock = QUERIES.slice(redeemStart, redeemEnd);
+  assert.doesNotMatch(redeemBlock, /trackApplyRequest/);
+  assert.match(redeemBlock, /api\.me\.store\.redeem\(code\)/);
+});
+
+test("write requests have a longer timeout than the master apply wait", () => {
+  const api = read("lib/api.ts");
+  assert.match(api, /requestTimeoutMs\(init\?\.method\)/);
+  const timeout = read("lib/requestTimeout.ts");
+  assert.match(timeout, /REQUEST_TIMEOUT_MS = 15_000/);
+  assert.match(timeout, /WRITE_TIMEOUT_MS = 45_000/);
 });

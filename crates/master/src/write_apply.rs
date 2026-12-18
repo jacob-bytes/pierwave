@@ -18,16 +18,20 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use futures_util::StreamExt;
 use serde_json::Value;
 use tokio::sync::{oneshot, Notify};
 use tokio::time::Instant;
 
 use crate::error::AppError;
-use crate::routes::desired::{self, ApplyConfirmation};
+use crate::routes::desired::{self, ApplyConfirmation, ApplyTargetFailure};
 use crate::state::AppState;
 
 /// 自动重试次数（不含首次）。
 pub const MAX_RETRIES: u8 = 3;
+
+/// 同一批到期服务器并发下发的上限。两台坏节点不能把 30s ACK 超时串行叠加。
+pub const MAX_CONCURRENT_APPLIES: usize = 4;
 
 /// 一次失败：保留 HTTP 状态码 / 稳定错误码 / 参数，便于多个等待者共享。
 #[derive(Debug, Clone)]
@@ -36,6 +40,38 @@ pub struct ApplyFailure {
     pub code: &'static str,
     pub params: Option<Value>,
     pub message: String,
+    /// 该失败对应的服务器（版本 / 状态 / 原始错误），供会员写路径的
+    /// `apply_failures` 与队列重试分类使用。
+    pub target: Option<Box<ApplyTargetFailure>>,
+}
+
+/// Agent 端口预检失败属于确定性失败：端口被占用时自动重试只会重复同一份
+/// 配置、把一次写请求拖到 30s × 4。错误可能来自新 Agent 的稳定标记
+/// `port_preflight`，也可能只有 `address in use` + 端口文本。其它失败
+/// （xray 校验 / 重启 / 健康检查 / 网络）仍按瞬时失败重试。
+pub fn is_deterministic_apply_error(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("port_preflight") {
+        return true;
+    }
+    lower.contains("address in use") || lower.contains("address already in use")
+}
+
+impl ApplyFailure {
+    pub fn is_deterministic(&self) -> bool {
+        let raw = self
+            .target
+            .as_deref()
+            .map(|target| target.apply_error.as_str())
+            .or_else(|| {
+                self.params
+                    .as_ref()
+                    .and_then(|params| params.get("apply_error"))
+                    .and_then(Value::as_str)
+            })
+            .unwrap_or(&self.message);
+        is_deterministic_apply_error(raw)
+    }
 }
 
 impl ApplyFailure {
@@ -62,6 +98,7 @@ impl From<AppError> for ApplyFailure {
                 code,
                 params,
                 message,
+                target: None,
             },
             AppError::Internal(error) => {
                 // 渲染阶段的内部错误保留原因给管理员排障；没有稳定 code 的
@@ -73,6 +110,7 @@ impl From<AppError> for ApplyFailure {
                     code: "apply.render_failed",
                     params: Some(serde_json::json!({ "error": text })),
                     message: format!("准备下发的配置失败：{text}"),
+                    target: None,
                 }
             }
             other => {
@@ -91,6 +129,7 @@ impl From<AppError> for ApplyFailure {
                     code: "apply.failed",
                     params: None,
                     message: other.to_string(),
+                    target: None,
                 }
             }
         }
@@ -182,10 +221,26 @@ impl WriteApplyQueue {
                     None => queue.inner.notify.notified().await,
                 }
                 let due = queue.take_due();
-                for (server_id, batch) in due {
-                    let result = process_batch(&state, &server_id, &batch.base_url).await;
+                // 同一窗口里到期的服务器并发下发（最多 MAX_CONCURRENT_APPLIES
+                // 台），逐台 await 会让两台坏节点的 30s ACK 超时串行叠加。
+                // 顺序无要求；每台仍各自保留版本 / 状态 / 错误。
+                let results = futures_util::stream::iter(due)
+                    .map(|(server_id, batch)| {
+                        let state = state.clone();
+                        async move {
+                            let result = process_batch(&state, &server_id, &batch.base_url).await;
+                            (server_id, batch, result)
+                        }
+                    })
+                    .buffer_unordered(MAX_CONCURRENT_APPLIES)
+                    .collect::<Vec<_>>()
+                    .await;
+                for (server_id, batch, result) in results {
                     let failed = result.is_err();
-                    let retry = failed && batch.attempts < MAX_RETRIES;
+                    let retry = match &result {
+                        Err(failure) => batch.attempts < MAX_RETRIES && !failure.is_deterministic(),
+                        Ok(_) => false,
+                    };
                     for waiter in batch.waiters {
                         let _ = waiter.send(result.clone());
                     }
@@ -194,6 +249,7 @@ impl WriteApplyQueue {
                             server_id,
                             attempts = batch.attempts,
                             retry,
+                            deterministic = !retry && batch.attempts < MAX_RETRIES,
                             "写路径 apply 失败"
                         );
                         state.enforcement.mark_server_dirty(&server_id);
@@ -281,11 +337,19 @@ async fn process_batch(
     let server = match pierwave_domain::repo::servers::find_by_id(&state.db.pool, server_id).await {
         Ok(server) => server,
         Err(error) => {
+            let message = format!("读取服务器失败，无法下发配置：{error}");
             return Err(ApplyFailure {
                 status: StatusCode::INTERNAL_SERVER_ERROR,
                 code: "apply.failed",
                 params: Some(serde_json::json!({ "server_id": server_id })),
-                message: format!("读取服务器失败，无法下发配置：{error}"),
+                message: message.clone(),
+                target: Some(Box::new(ApplyTargetFailure {
+                    server_id: server_id.to_string(),
+                    server_name: None,
+                    config_version: None,
+                    apply_status: None,
+                    apply_error: message,
+                })),
             });
         }
     };
@@ -293,7 +357,14 @@ async fn process_batch(
         match desired::apply_and_confirm(state, &server, base_url, state.apply_ack_timeout).await {
             Ok(confirmation) => confirmation,
             Err(error) => {
-                let failure = ApplyFailure::from(error);
+                let mut failure = ApplyFailure::from(error);
+                failure.target = Some(Box::new(ApplyTargetFailure {
+                    server_id: server.id.clone(),
+                    server_name: Some(server.name.clone()),
+                    config_version: Some(server.config_version),
+                    apply_status: None,
+                    apply_error: failure.message.clone(),
+                }));
                 desired::record_local_apply_failure(state, &server, &failure.message).await;
                 return Err(failure);
             }
@@ -320,7 +391,129 @@ async fn process_batch(
                 "apply_error": apply_error,
             })),
             message,
+            target: Some(Box::new(ApplyTargetFailure {
+                server_id: server.id.clone(),
+                server_name: Some(server.name.clone()),
+                config_version: Some(confirmation.version),
+                apply_status: Some(status.to_string()),
+                apply_error: apply_error.clone(),
+            })),
         });
     }
     Ok(confirmation)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pierwave_domain::Db;
+
+    #[test]
+    fn deterministic_port_preflight_errors_are_not_retried() {
+        for message in [
+            "[agent.port_preflight] port 443 is already in use",
+            "port_preflight: port 8443 occupied",
+            "listen tcp :443: bind: address already in use",
+            "Address in use (port 443)",
+        ] {
+            assert!(
+                is_deterministic_apply_error(message),
+                "确定性失败应跳过自动重试：{message}"
+            );
+        }
+        for message in [
+            "xray failed health check: connection refused",
+            "invalid request user id",
+            "apply config failed: context deadline exceeded",
+        ] {
+            assert!(
+                !is_deterministic_apply_error(message),
+                "瞬时失败仍必须自动重试：{message}"
+            );
+        }
+    }
+
+    async fn state_with_servers(
+        count: usize,
+        window: Duration,
+        ack: Duration,
+    ) -> (AppState, Vec<String>) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist")
+            .with_write_apply_window(window)
+            .with_apply_ack_timeout(ack);
+        let mut ids = Vec::new();
+        for index in 0..count {
+            let (server, _) = pierwave_domain::repo::servers::create(
+                &state.db.pool,
+                &format!("edge-{index}"),
+                &format!("203.0.113.{}", 20 + index),
+                "external",
+            )
+            .await
+            .unwrap();
+            ids.push(server.id);
+        }
+        (state, ids)
+    }
+
+    /// 同一个去抖窗口里到期的多台服务器必须并发下发：两台都等满 400ms
+    /// ACK 超时时，总耗时应约 400ms，而不是串行的 800ms。
+    #[tokio::test]
+    async fn due_servers_are_applied_concurrently() {
+        let (state, ids) =
+            state_with_servers(2, Duration::from_millis(20), Duration::from_millis(400)).await;
+        let _subscriptions: Vec<_> = ids.iter().map(|id| state.hub.subscribe(id)).collect();
+        let started = tokio::time::Instant::now();
+        let receivers: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                state
+                    .write_apply
+                    .enqueue(&state, id, "http://127.0.0.1:8787")
+            })
+            .collect();
+        let results = futures_util::future::join_all(receivers).await;
+        let elapsed = started.elapsed();
+        for result in results {
+            let confirmation = result
+                .expect("队列不应关闭")
+                .expect("超时只应 pending，不应报错");
+            assert!(confirmation.pending, "无 Agent ACK 时必须 pending");
+            assert!(!confirmation.applied);
+        }
+        assert!(
+            elapsed < Duration::from_millis(700),
+            "两台应并发等待，实际 {elapsed:?}（串行会 >= 800ms）"
+        );
+    }
+
+    /// 并发上限生效：超过上限的服务器排队等待，不会一次性全部同时下发。
+    #[tokio::test]
+    async fn concurrent_apply_is_bounded_by_the_configured_limit() {
+        let (state, ids) = state_with_servers(
+            MAX_CONCURRENT_APPLIES + 2,
+            Duration::from_millis(20),
+            Duration::from_millis(300),
+        )
+        .await;
+        let _subscriptions: Vec<_> = ids.iter().map(|id| state.hub.subscribe(id)).collect();
+        let started = tokio::time::Instant::now();
+        let receivers: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                state
+                    .write_apply
+                    .enqueue(&state, id, "http://127.0.0.1:8787")
+            })
+            .collect();
+        let _ = futures_util::future::join_all(receivers).await;
+        let elapsed = started.elapsed();
+        // 第一批 MAX 台并行 300ms，剩余 2 台再一波 300ms。
+        assert!(
+            elapsed >= Duration::from_millis(500),
+            "超过并发上限的批次必须排队，实际 {elapsed:?}"
+        );
+    }
 }

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Outbound } from "@/lib/api";
 import { outboundErrorText } from "@/lib/outbounds";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { useDeleteOutbound } from "@/lib/queries";
 import { useI18n } from "@/i18n";
 
@@ -78,6 +79,10 @@ export function DeleteOutboundDialog({
                   onOpenChange(false);
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
                   const message = outboundErrorText(
                     error,
                     t("outbounds.delete.error"),

@@ -30,6 +30,7 @@ import type { MeForward, MeForwardServer, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { entryLabel } from "@/lib/myForwards";
 import { nodeTargetValues } from "@/lib/meNodeTarget";
 import { useCreateMyForward } from "@/lib/queries";
@@ -136,6 +137,10 @@ export function MyForwardFormDialog({
         onOpenChange(false);
       }
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("me.forwards.formError"));
       form.setError("root", { message });
       toast.error(message);

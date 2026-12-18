@@ -1,4 +1,7 @@
-import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import {
+  isApplySavedFailureError,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -148,6 +151,12 @@ export default function OrdersPage() {
         setConfirm(null);
       },
       onError: (error) => {
+        if (isApplySavedFailureError(error)) {
+          // 履约写库已成功（订单已 fulfilled），只是应用失败：关闭确认框，
+          // 列表会由全局刷新取到新状态；红框显示原始 apply_error。
+          setConfirm(null);
+          return;
+        }
         toast.error(errorText(error, t("orders.fulfillError")));
       },
     });

@@ -3300,14 +3300,18 @@ export function useCancelStoreOrder() {
   });
 }
 
-/** 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。 */
+/**
+ * 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。
+ *
+ * 会员端只显示「已开通」：后端写库成功后的 apply 失败已改为 200 +
+ * applied=false，不再 502；细节（失败服务器列表 / 红框）只在管理员侧展示，
+ * 所以这里不接入 apply watcher，避免会员看到等待 / 失败提示。
+ */
 export function useRedeemStoreCode() {
   const queryClient = useQueryClient();
-  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<RedeemResult, Error, string>({
-    mutationFn: (code) =>
-      trackApplyRequest(applyWatch, () => api.me.store.redeem(code)),
+    mutationFn: (code) => api.me.store.redeem(code),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });

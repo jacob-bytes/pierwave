@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { RoutingRule } from "@/lib/api";
 import { outboundErrorText } from "@/lib/outbounds";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { useDeleteRoutingRule } from "@/lib/queries";
 import { useI18n } from "@/i18n";
 
@@ -87,6 +88,10 @@ export function DeleteRoutingRuleDialog({
                   onOpenChange(false);
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
                   const message = outboundErrorText(
                     error,
                     t("outbounds.rules.delete.error"),

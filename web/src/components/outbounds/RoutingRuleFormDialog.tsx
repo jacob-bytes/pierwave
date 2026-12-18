@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { FormField, FormRootError } from "@/components/FormField";
 import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
@@ -167,6 +168,10 @@ export function RoutingRuleFormDialog({
 
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = outboundErrorText(
         error,
         t("outbounds.rules.form.error"),

@@ -1,0 +1,51 @@
+{
+  "checks": [
+    {
+      "name": "admin failure box lists both failed servers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "failure list includes raw apply errors",
+      "ok": true,
+      "detail": "已保存，应用 v7 失败\n香港-01 · failed\n[agent.port_preflight] port 443 is already in use (tcp)\n东京-01 · partial\nxray health check failed: connection refused"
+    },
+    {
+      "name": "failure box says saved + failed",
+      "ok": true,
+      "detail": "已保存，应用 v7 失败\n香港-01 · failed\n[agent.port_preflight] port 443 is already in use (tcp)\n东京-01 · partial\nxray health check failed: connection refused"
+    },
+    {
+      "name": "no raw i18n key leaked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "users page has no console page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "revoked token row has no revoke button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "active token row still has its revoke button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings page has no console page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "screenshots/round9/admin-apply-failures.png",
+    "screenshots/round9/api-tokens-revoked.png"
+  ],
+  "failures": [],
+  "failed": 0,
+  "passed": 8
+}

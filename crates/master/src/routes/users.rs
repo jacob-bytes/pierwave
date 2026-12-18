@@ -1,13 +1,14 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::Json;
+use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use pierwave_domain::models::{Patch, User};
 use pierwave_domain::repo;
 
-use crate::auth::CurrentUser;
+use crate::auth::{CurrentUser, SESSION_COOKIE};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -302,6 +303,7 @@ pub async fn update(
     State(state): State<AppState>,
     headers: HeaderMap,
     user: CurrentUser,
+    jar: CookieJar,
     Path(id): Path<String>,
     Json(req): Json<UpdateUser>,
 ) -> AppResult<Json<Value>> {
@@ -329,10 +331,13 @@ pub async fn update(
         Some(status) => Some(normalize_enum("状态", status, STATUSES)?),
         None => None,
     };
-    // 管理员改密 / 停用都要吊销目标用户的全部会话（含其它设备）：
+    // 管理员重置**其他用户**密码 / 停用账号要吊销目标用户的全部会话（含其它设备）：
     // * 改密后旧密码签发的 Cookie 必须立即失效；
     // * 停用后即使重新启用，也不能让停用前留下的旧 Cookie 复活。
-    // 会员自助改密（`/api/v1/me/password`）不走这里，仍保留当前会话。
+    // 管理员在用户管理里改**自己**的密码时，与会员自助改密同一策略：吊销
+    // 其它会话、保留当前 Cookie（否则会被立刻踢回登录页）；API Token 调用没有
+    // 当前 Cookie 会话，按全失效处理。会员自助改密（`/api/v1/me/password`）
+    // 不走这里，也保留当前会话。
     let revoke_sessions =
         req.password.is_some() || status.as_deref().is_some_and(|status| status != "active");
     if let Some(password) = &req.password {
@@ -395,7 +400,16 @@ pub async fn update(
 
     // 会话清理放在密码/状态落库之后：先让新凭据生效，再一次性吊销旧会话。
     let revoked_sessions = if revoke_sessions {
-        repo::sessions::delete_all_for_user(&state.db.pool, &id).await?
+        let current_token = (id == user.0.id && req.password.is_some())
+            .then(|| {
+                jar.get(SESSION_COOKIE)
+                    .map(|cookie| cookie.value().to_string())
+            })
+            .flatten();
+        match current_token {
+            Some(token) => repo::sessions::delete_others(&state.db.pool, &id, &token).await?,
+            None => repo::sessions::delete_all_for_user(&state.db.pool, &id).await?,
+        }
     } else {
         0
     };
@@ -3286,10 +3300,11 @@ mod tests {
         assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice]);
     }
 
-    /// 会员资格写路径走同一个 write_apply：失败返回 502 并保留脏标记，
-    /// 自动重试到 Agent 回报 ok（不能只等 30s 断流去抖）。
+    /// 会员资格写路径走同一个 write_apply：写库成功后 Agent 失败不再 502，
+    /// 而是 200 + `applied=false` + 失败服务器列表；同时保留脏标记并自动重试
+    /// 到 Agent 回报 ok（不能只等 30s 断流去抖）。
     #[tokio::test]
-    async fn failed_membership_apply_is_retried_until_agent_confirms() {
+    async fn failed_membership_apply_returns_success_and_retries_until_confirmed() {
         use pierwave_proto::MasterMessage;
 
         async fn reply_apply(
@@ -3360,8 +3375,38 @@ mod tests {
             Some(json!({ "package_id": &package_id })),
         )
         .await;
-        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
-        assert_eq!(body["code"], "apply.failed", "{body}");
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "写库已成功，不能因 apply 失败返回 502：{body}"
+        );
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_status"], "failed", "{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        let failures = body["apply_failures"]
+            .as_array()
+            .expect("响应必须带失败服务器列表");
+        assert_eq!(failures.len(), 1, "{body}");
+        assert_eq!(failures[0]["server_id"], server_id.as_str(), "{body}");
+        assert_eq!(failures[0]["server_name"], "hk-member", "{body}");
+        assert_eq!(
+            failures[0]["config_version"], body["config_version"],
+            "{body}"
+        );
+        assert_eq!(failures[0]["apply_error"], RAW, "{body}");
+        assert!(
+            failures[0]["apply_status"] == "failed" || failures[0]["apply_status"] == "partial",
+            "失败列表要带每台的状态：{body}"
+        );
+        // 数据已落库（不会因为 502 丢失）。
+        assert!(
+            repo::user_packages::list_views_by_user(&state.db.pool, &alice)
+                .await
+                .unwrap()
+                .len()
+                == 1,
+            "绑定必须已写入数据库"
+        );
 
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
         loop {
@@ -3385,5 +3430,280 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(snapshot.granted_user_ids().unwrap(), vec![alice]);
+    }
+
+    /// 一台坏节点时，绑定 / 改到期 / 用户变更 / 删除用户 / 解绑都必须
+    /// 200 + applied=false + 失败服务器列表（写库已经成功，不能再返回 502）。
+    #[tokio::test]
+    async fn membership_writes_stay_successful_when_all_apply_fail() {
+        use pierwave_proto::MasterMessage;
+
+        const RAW: &str = "transient failure (membership all-fail test)";
+
+        let (_app, state, admin) = setup().await;
+        let state = state
+            .with_write_apply_window(std::time::Duration::from_millis(10))
+            .with_apply_ack_timeout(std::time::Duration::from_millis(80));
+        let app = crate::app::router(state.clone());
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-all-fail").await;
+        let bob = seed_user(&state, "bob-all-fail").await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            loop {
+                let Ok(MasterMessage::Desired(desired)) = subscription.receiver.recv().await else {
+                    return;
+                };
+                // save_apply_report with an explicit error is needed to carry RAW;
+                // ApplyReport::from_result(version, false, Some(RAW)) does that.
+                let report = pierwave_domain::apply::ApplyReport::from_result(
+                    desired.version,
+                    false,
+                    Some(RAW),
+                );
+                repo::servers::save_apply_report(
+                    &responder_state.db.pool,
+                    &responder_server,
+                    &report,
+                )
+                .await
+                .unwrap();
+                let _ = responder_state.apply_events.send(crate::state::ApplyEvent {
+                    server_id: responder_server.clone(),
+                    version: desired.version,
+                    status: report.status.as_str().to_string(),
+                    error: report.error.clone(),
+                });
+            }
+        });
+
+        let assert_failed = |body: &Value| {
+            assert_eq!(body["applied"], false, "{body}");
+            assert_eq!(body["apply_status"], "failed", "{body}");
+            let failures = body["apply_failures"]
+                .as_array()
+                .expect("写响应必须带 apply_failures");
+            assert_eq!(failures.len(), 1, "{body}");
+            assert_eq!(failures[0]["server_id"], server_id.as_str(), "{body}");
+            assert_eq!(failures[0]["server_name"], "hk-member", "{body}");
+            assert_eq!(failures[0]["apply_error"], RAW, "{body}");
+            assert!(
+                failures[0]["config_version"].as_i64().unwrap() >= 1,
+                "{body}"
+            );
+        };
+        // 1) 绑定
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_failed(&body);
+        let instance_id = body["item"]["id"].as_str().unwrap().to_string();
+
+        // 2) 改到期
+        let expires_at = 4_102_444_800_i64;
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            Some(json!({ "expires_at": expires_at })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_failed(&body);
+        assert_eq!(body["item"]["expires_at"], expires_at, "{body}");
+
+        // 3) 用户变更（额度）
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{alice}"),
+            Some(json!({ "quota_bytes": 4096 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_failed(&body);
+        assert_eq!(body["user"]["quota_bytes"], 4096, "{body}");
+
+        // 4) 删除用户
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::DELETE,
+            &format!("/api/v1/users/{bob}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_failed(&body);
+        assert!(repo::users::find_by_id_opt(&state.db.pool, &bob)
+            .await
+            .unwrap()
+            .is_none());
+
+        // 5) 解绑
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::DELETE,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_failed(&body);
+        assert!(
+            repo::user_packages::list_views_by_user(&state.db.pool, &alice)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        responder.abort();
+    }
+
+    /// 所有服务器都确认成功时，会员写路径的 applied 必须为 true。
+    #[tokio::test]
+    async fn membership_write_applied_true_when_all_servers_confirm() {
+        use pierwave_proto::MasterMessage;
+
+        let (_app, state, admin) = setup().await;
+        let state = state
+            .with_write_apply_window(std::time::Duration::from_millis(10))
+            .with_apply_ack_timeout(std::time::Duration::from_millis(500));
+        let app = crate::app::router(state.clone());
+        let server_id = seed_membership_server(&state).await;
+        let package_id = seed_package(&state, "月卡").await;
+        let alice = seed_user(&state, "alice-all-ok").await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            loop {
+                let Ok(MasterMessage::Desired(desired)) = subscription.receiver.recv().await else {
+                    return;
+                };
+                let report =
+                    pierwave_domain::apply::ApplyReport::from_result(desired.version, true, None);
+                repo::servers::save_apply_report(
+                    &responder_state.db.pool,
+                    &responder_server,
+                    &report,
+                )
+                .await
+                .unwrap();
+                let _ = responder_state.apply_events.send(crate::state::ApplyEvent {
+                    server_id: responder_server.clone(),
+                    version: desired.version,
+                    status: report.status.as_str().to_string(),
+                    error: report.error.clone(),
+                });
+            }
+        });
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{alice}/packages"),
+            Some(json!({ "package_id": &package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], true, "{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        assert_eq!(body["apply_status"], "ok", "{body}");
+        assert_eq!(
+            body["apply_failures"].as_array().map(Vec::len),
+            Some(0),
+            "{body}"
+        );
+        responder.abort();
+    }
+
+    /// 管理员在用户管理里改自己的密码：保留当前 Cookie 会话语义，吊销其它会话；
+    /// 旧密码失效、当前会话不被踢下线。改其他用户密码仍全失效（上一用例覆盖）。
+    #[tokio::test]
+    async fn admin_self_password_change_keeps_current_session_and_revokes_others() {
+        let (app, state, admin_cookie) = setup().await;
+        let admin = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap();
+        let (other_token, _) = repo::sessions::create(&state.db.pool, &admin.id, 3600, None)
+            .await
+            .unwrap();
+        let other_header = format!("{}={other_token}", crate::auth::SESSION_COOKIE);
+
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{}", admin.id),
+            Some(json!({ "password": "newpassword123" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 当前 Cookie 仍然有效（不被踢下线）。
+        let (status, _) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::GET,
+            "/api/v1/auth/me",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "管理员改自己密码后当前会话必须保留");
+
+        // 其它会话立即失效。
+        let (status, _) = request(
+            &app,
+            Some(&other_header),
+            Method::GET,
+            "/api/v1/auth/me",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "其它会话必须被吊销");
+
+        assert_eq!(
+            repo::sessions::list_for_user(&state.db.pool, &admin.id)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "应只保留当前会话"
+        );
+
+        // 旧密码不再能登录，新密码可以。
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "admin", "password": "devpass" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "旧密码必须失效");
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "admin", "password": "newpassword123" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "新密码应能登录");
     }
 }

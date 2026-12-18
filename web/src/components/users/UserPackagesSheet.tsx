@@ -66,6 +66,7 @@ import type {
   UserView,
 } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { bytesToGbInput, formatBytes, parseGbInput } from "@/lib/format";
 import { directionLabel } from "@/lib/labels";
 import {
@@ -134,6 +135,11 @@ function BindPackageForm({ userId }: { userId: string }) {
       toast.success(t("users.packagesSheet.bind.success"));
       form.reset();
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        // 绑定已写库，只差应用；红框由全局提示展示，清空表单避免重复提交。
+        form.reset();
+        return;
+      }
       const message = errorText(error, t("users.packagesSheet.bind.error"));
       form.setError("root", { message });
       toast.error(message);
@@ -382,6 +388,10 @@ function EditUserPackageDialog({
       toast.success(t("users.packagesSheet.edit.success"));
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("users.packagesSheet.edit.error"));
       form.setError("root", { message });
       toast.error(message);
@@ -729,6 +739,10 @@ export function UserPackagesSheet({
                     setUnbindTarget(null);
                   },
                   onError: (error) => {
+                    if (isApplySavedFailureError(error)) {
+                      setUnbindTarget(null);
+                      return;
+                    }
                     toast.error(
                       errorText(error, t("users.packagesSheet.unbind.error")),
                     );

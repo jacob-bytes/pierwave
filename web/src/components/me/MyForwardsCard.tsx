@@ -54,6 +54,7 @@ import type {
 } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatForwardTarget } from "@/lib/forwards";
 import {
   FORWARD_COLUMNS,
@@ -194,6 +195,7 @@ function BillingSwitch({ forward }: { forward: MeForward }) {
               );
             },
             onError: (error) => {
+              if (isApplySavedFailureError(error)) return;
               toast.error(
                 errorText(error, t("me.forwards.countTrafficError")),
               );
@@ -236,6 +238,7 @@ function EnabledSwitch({ forward }: { forward: MeForward }) {
               );
             },
             onError: (error) => {
+              if (isApplySavedFailureError(error)) return;
               toast.error(errorText(error, t("me.forwards.toggleError")));
             },
           },
@@ -667,6 +670,10 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                       focusReturn.restore(createButtonRef.current);
                     },
                     onError: (error) => {
+                      if (isApplySavedFailureError(error)) {
+                        setDeleteTarget(null);
+                        return;
+                      }
                       toast.error(
                         errorText(error, t("me.forwards.deleteError")),
                       );

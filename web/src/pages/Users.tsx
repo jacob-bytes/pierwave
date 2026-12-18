@@ -1,4 +1,7 @@
-import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import {
+  isApplySavedFailureError,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
@@ -369,6 +372,12 @@ function DeleteUserDialog({
                   onDeleted?.();
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    // 用户已删除（写库成功），关闭确认框；全局红框展示 apply 失败。
+                    onOpenChange(false);
+                    onDeleted?.();
+                    return;
+                  }
                   toast.error(
                     errorText(error, t("users.delete.error")),
                   );
@@ -484,6 +493,7 @@ export default function UsersPage() {
           );
         },
         onError: (error) => {
+          if (isApplySavedFailureError(error)) return;
           toast.error(
             errorText(error, t("users.toggle.error")),
           );

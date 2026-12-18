@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import type { UpdateUserInput, UserView } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   bytesToGbInput,
   formatBytes,
@@ -196,6 +197,12 @@ export function UserFormDialog({
             error: reason,
           }),
         );
+        return;
+      }
+      if (isApplySavedFailureError(error)) {
+        // 用户或套餐已经写入；应用失败的红框由全局 ApplyPendingNotice 展示，
+        // 对话框必须关闭，避免再点一次「创建」重复建号。
+        onOpenChange(false);
         return;
       }
       const message = errorText(error, t("users.form.error"));

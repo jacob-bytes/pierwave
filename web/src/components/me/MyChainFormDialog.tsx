@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import type { ChainTemplate, MeNode } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { nodeTargetValues } from "@/lib/meNodeTarget";
 import { chainTemplateStatus } from "@/lib/serverStatusDot";
 import {
@@ -176,6 +177,10 @@ export function MyChainFormDialog({
           onOpenChange(false);
         },
         onError: (submitError) => {
+          if (isApplySavedFailureError(submitError)) {
+            onOpenChange(false);
+            return;
+          }
           const message = errorText(
             submitError,
             t("me.chains.form.error"),

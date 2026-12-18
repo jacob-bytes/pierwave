@@ -424,3 +424,19 @@ evicting a lock. Locked entries have their own 4096 cap and new locks are refuse
 past it. Normal eviction of unlocked, least-recently-seen entries still happens,
 and a process restart still clears the table — the same trade-off as the
 existing login throttle.
+
+## 改密码后的会话策略（第九轮）/ Session policy after a password change (round 9)
+
+会员自助改密 `POST /api/v1/me/password`、以及管理员在用户管理里改**自己**的
+密码（`PATCH /api/v1/users/{self}`，带 `password`）：吊销该用户除当前 Cookie
+会话以外的全部会话，当前浏览器继续可用（安全上先撤销其它设备，同时不把操作者
+自己踢回登录页）。管理员**重置他人**密码或停用账号仍吊销目标用户的全部会话；
+通过 API Token 发起的管理员自改密没有当前 Cookie 会话可保留，按全失效处理。
+
+English: member self-service `POST /api/v1/me/password` and an administrator
+changing **their own** password via `PATCH /api/v1/users/{self}` revoke every
+other session of that user while keeping the current cookie session signed in
+(revoke other devices without immediately kicking the operator out). An admin
+resetting **another user's** password or disabling an account still revokes all
+of the target's sessions. A self password change made through an API Token has
+no current cookie session to keep, so all sessions are revoked.

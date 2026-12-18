@@ -21,6 +21,7 @@ import {
 } from "@/lib/publicStatusMetrics";
 import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
 import { shouldPostServerIds } from "@/lib/serverIds";
+import { requestTimeoutMs } from "@/lib/requestTimeout";
 import type { UpdatesResponse } from "@/lib/updates";
 import {
   type UsersListResponse,
@@ -56,8 +57,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
-    // 15 秒没有响应就中止；调用方自定义 signal 时以调用方为准。
-    signal: init?.signal ?? AbortSignal.timeout(15_000),
+    // 普通请求 15s；写请求主控可能等「2.5s 合并窗口 + 30s ApplyResult」，
+    // 用更长的 45s，避免把已保存的写当成「保存失败」。调用方自定义 signal
+    // 时以调用方为准。
+    signal: init?.signal ?? AbortSignal.timeout(requestTimeoutMs(init?.method)),
   });
   const text = await res.text();
   const body = parseJsonBody(

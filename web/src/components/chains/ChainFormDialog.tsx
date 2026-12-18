@@ -85,6 +85,7 @@ import {
   serversMissingRealm,
 } from "@/lib/engines";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   DEFAULT_PROTOCOL,
   PROTOCOL_MODES,
@@ -1377,6 +1378,10 @@ export function ChainFormDialog({
 
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("chains.form.error"));
       form.setError("root", { message });
       toast.error(message);

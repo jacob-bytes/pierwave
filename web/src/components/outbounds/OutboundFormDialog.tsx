@@ -33,6 +33,7 @@ import {
   outboundProtocolLabel,
   OUTBOUND_PROTOCOLS,
 } from "@/lib/outbounds";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { useCreateOutbound, useUpdateOutbound } from "@/lib/queries";
 import { outboundFormSchema, type OutboundFormValues } from "@/lib/schemas";
 import { useI18n } from "@/i18n";
@@ -130,6 +131,10 @@ export function OutboundFormDialog({
 
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = outboundErrorText(error, t("outbounds.form.error"));
       form.setError("root", { message });
       toast.error(message);

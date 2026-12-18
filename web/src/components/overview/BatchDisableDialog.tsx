@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   disableOverQuotaDialogReducer,
   initialDisableOverQuotaDialogState,
@@ -72,6 +73,10 @@ export function BatchDisableDialog({
       }
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("overview.disableDialog.error"));
       dispatch({ type: "failure", message });
       toast.error(message);

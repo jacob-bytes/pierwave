@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { Node, NodeWriteResponse, Server } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatJsonObject, parseJsonConfig } from "@/lib/json";
 import {
   isPortPolicyConstrained,
@@ -570,6 +571,12 @@ export function NodeFormDialog({
 
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        // 写库已成功、应用失败（502）：关闭对话框并刷新列表，不能让人误以为
+        // 没保存而重复创建。错误由全局 ApplyPendingNotice 红框展示。
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("nodes.form.error"));
       form.setError("root", { message });
       toast.error(message);

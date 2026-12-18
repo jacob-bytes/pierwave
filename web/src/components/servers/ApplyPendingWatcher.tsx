@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Loader2Icon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Alert,
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   APPLY_FOLLOW_TIMEOUT_MS,
   APPLY_POLL_INTERVAL_MS,
+  applyFailuresFromResponse,
   applyWatchTargetsError,
   applyWatchTargetsFromResponse,
   applyWatchTargetsPhase,
@@ -42,6 +44,7 @@ export function ApplyPendingProvider({
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const [watch, setWatch] = useState<ApplyWatch | null>(null);
   const [failure, setFailure] = useState<ApplyFailureSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -89,6 +92,38 @@ export function ApplyPendingProvider({
         setFailure(null);
         return true;
       }
+      // 会员资格写路径写库成功后即使全部服务器 apply 失败也是 200：
+      // `applied=false` + `apply_failures`。管理员看到失败列表红框；
+      // 失败服务器不再进入轮询目标，仍有 pending 的服务器才继续等。
+      const failures = applyFailuresFromResponse(response);
+      if (failures.length > 0) {
+        const allTargets = applyWatchTargetsFromResponse(
+          response,
+          fallbackServerId,
+        );
+        const failedIds = new Set(failures.map((failure) => failure.serverId));
+        const targets = allTargets.filter(
+          (target) => !failedIds.has(target.serverId),
+        );
+        const startedAt = Date.now();
+        const version = Math.max(
+          0,
+          ...failures.map((failure) => failure.version ?? 0),
+          ...allTargets.map((target) => target.version),
+        );
+        setFailure({
+          version,
+          error: failures[0]?.error ?? null,
+          failures,
+        });
+        if (isApplyPendingResponse(response) && targets.length > 0) {
+          setWatch({ version, startedAt, targets });
+          setNow(startedAt);
+        } else {
+          setWatch(null);
+        }
+        return true;
+      }
       if (!isApplyPendingResponse(response)) return false;
       const targets = applyWatchTargetsFromResponse(response, fallbackServerId);
       if (targets.length === 0) return false;
@@ -102,12 +137,18 @@ export function ApplyPendingProvider({
     [],
   );
 
-  const trackError = useCallback((error: unknown) => {
-    const snapshot = applyFailureFromError(error);
-    if (!snapshot) return;
-    setWatch(null);
-    setFailure(snapshot);
-  }, []);
+  const trackError = useCallback(
+    (error: unknown) => {
+      const snapshot = applyFailureFromError(error);
+      if (!snapshot) return;
+      setWatch(null);
+      setFailure(snapshot);
+      // 502 apply.failed 代表「写库已成功、应用失败」：列表 / 服务器状态必须
+      // 立即刷新，否则用户看到旧列表会重复创建同一对象。
+      void queryClient.invalidateQueries();
+    },
+    [queryClient],
+  );
 
   const dismiss = useCallback(() => {
     setWatch(null);
@@ -154,7 +195,7 @@ export function ApplyPendingNotice({
   const failed = failure ?? null;
   const failedFromWatch =
     !failed && watch && phase === "failed"
-      ? { version: watch.version, error: current.error }
+      ? { version: watch.version, error: current.error, failures: null }
       : null;
   const failedState = failed ?? failedFromWatch;
 
@@ -169,16 +210,44 @@ export function ApplyPendingNotice({
         <TriangleAlertIcon aria-hidden="true" />
         <AlertTitle>
           {failedState.version > 0
-            ? t("applyWatch.failedTitle", { version: failedState.version })
+            ? failedState.failures && failedState.failures.length > 0
+              ? t("applyWatch.savedFailedTitle", {
+                  version: failedState.version,
+                })
+              : t("applyWatch.failedTitle", { version: failedState.version })
             : t("applyWatch.failedTitlePlain")}
         </AlertTitle>
         <AlertDescription className="text-destructive">
-          <pre
-            data-slot="apply-error"
-            className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-destructive/5 p-2 font-mono text-[11px] leading-normal"
-          >
-            {failedState.error ?? t("applyWatch.noError")}
-          </pre>
+          {failedState.failures && failedState.failures.length > 0 ? (
+            <ul data-slot="apply-failures" className="space-y-2">
+              {failedState.failures.map((failure, index) => (
+                <li
+                  key={`${failure.serverId}-${index}`}
+                  data-slot="apply-failure-row"
+                  data-server-id={failure.serverId || undefined}
+                  className="rounded-md bg-destructive/5 p-2"
+                >
+                  <div className="mb-1 font-medium">
+                    {failure.serverName || failure.serverId || "—"}
+                    {failure.status ? ` · ${failure.status}` : ""}
+                  </div>
+                  <pre
+                    data-slot="apply-error"
+                    className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-normal"
+                  >
+                    {failure.error || t("applyWatch.noError")}
+                  </pre>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <pre
+              data-slot="apply-error"
+              className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-destructive/5 p-2 font-mono text-[11px] leading-normal"
+            >
+              {failedState.error ?? t("applyWatch.noError")}
+            </pre>
+          )}
         </AlertDescription>
         <AlertAction>
           <Button

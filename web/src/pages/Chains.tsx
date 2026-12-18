@@ -1,4 +1,7 @@
-import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
+import {
+  isApplySavedFailureError,
+  useApplyPendingWatcher,
+} from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -949,6 +952,7 @@ function ChainEnabledSwitch({ chain }: { chain: Chain }) {
                 );
               },
               onError: (error) => {
+                if (isApplySavedFailureError(error)) return;
                 toast.error(errorText(error, t("chains.toggleError")));
               },
             },

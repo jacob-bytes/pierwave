@@ -17,6 +17,7 @@ import {
 import { PasswordInput } from "@/components/ui/password-input";
 import type { UserView } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { useUpdateUser } from "@/lib/queries";
 import {
   resetPasswordSchema,
@@ -59,6 +60,10 @@ export function ResetPasswordDialog({
       toast.success(t("users.resetPassword.success", { username: user.username }));
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("users.resetPassword.error"));
       form.setError("root", { message });
       toast.error(message);

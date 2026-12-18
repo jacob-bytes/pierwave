@@ -28,6 +28,7 @@ import {
   realmMissingOnServer,
 } from "@/lib/engines";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   DEFAULT_PROTOCOL,
   PROTOCOL_MODES,
@@ -169,6 +170,10 @@ export function ForwardFormDialog({
 
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("forwards.form.error"));
       form.setError("root", { message });
       toast.error(message);

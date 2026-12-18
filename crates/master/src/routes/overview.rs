@@ -633,7 +633,10 @@ async fn build_server_health(
     let mut total_samples = 0_i64;
     let mut total_online = 0_i64;
     let mut worst_disk_ratio: Option<f64> = None;
-    let mut abnormal_servers = 0_i64;
+    // 用集合而不是计数器：采样异常与「Agent 在线但 xray 没跑」可能命中同一台，
+    // 不能重复计数。集合同时覆盖 summary_only 路径，保证两个接口口径（以及
+    // 服务器列表的「服务异常」）一致。
+    let mut abnormal_ids: HashSet<String> = HashSet::new();
     for row in &summary_rows {
         total_samples += row.samples;
         total_online += row.online_samples;
@@ -646,9 +649,28 @@ async fn build_server_health(
                 .worst_disk_ratio
                 .is_some_and(|ratio| ratio >= ABNORMAL_DISK_RATIO)
         {
-            abnormal_servers += 1;
+            abnormal_ids.insert(row.server_id.clone());
         }
     }
+
+    // 服务器列表把「Agent 在线但 xray_running = false」叫服务异常（见
+    // `serverListFilters.isServiceDown`）；总览的「异常服务器」必须用同一
+    // 判定，否则同一台在线机器会同时出现在「服务异常 1」与「异常服务器 0」。
+    let scope_set: Option<HashSet<&str>> =
+        filter_ids.map(|ids| ids.iter().map(String::as_str).collect());
+    let all_servers = repo::servers::list(pool).await?;
+    for server in &all_servers {
+        if scope_set
+            .as_ref()
+            .is_some_and(|set| !set.contains(server.id.as_str()))
+        {
+            continue;
+        }
+        if server.status == "online" && server.xray_running == Some(false) {
+            abnormal_ids.insert(server.id.clone());
+        }
+    }
+    let abnormal_servers = abnormal_ids.len() as i64;
 
     // 每台服务器最近一条原始采样：当前资源的真实来源与采样时间。
     // 只取最近 24h，超过这个窗口的“当前值”已没有意义（返回 null）。
@@ -721,10 +743,7 @@ async fn build_server_health(
                 .or_insert_with(|| vec![None; count as usize])[index as usize] = Some(bucket_value);
         }
 
-        let scope_set: Option<HashSet<&str>> =
-            filter_ids.map(|ids| ids.iter().map(String::as_str).collect());
-        repo::servers::list(pool)
-            .await?
+        all_servers
             .into_iter()
             .filter(|server| {
                 scope_set
@@ -2901,6 +2920,9 @@ mod tests {
                 mem_total: mem.1,
                 disk_used: disk.0,
                 disk_total: disk.1,
+                // 测试里的「在线采样」代表 xray 也正常；否则会被新的
+                // 「服务异常」口径多算一台异常。
+                xray_running: online,
                 ..Default::default()
             },
         )
@@ -3906,5 +3928,68 @@ mod tests {
         assert_eq!(cached["servers"].as_array().unwrap().len(), 1);
 
         assert_eq!(state.server_health.stats(), (2, 2), "2 次命中、2 次未命中");
+    }
+
+    /// 总览「异常服务器」必须包含服务器列表口径的「服务异常」
+    /// （Agent 在线但 xray_running=false），且普通 / summary_only 两条路径一致。
+    #[tokio::test]
+    async fn server_health_abnormal_count_matches_service_down_definition() {
+        let (app, state, admin) = setup().await;
+        let (down, _) = servers::create(&state.db.pool, "xray-down", "203.0.113.21", "external")
+            .await
+            .unwrap();
+        let down_health = servers::HealthSnapshot {
+            xray_running: false,
+            ..Default::default()
+        };
+        servers::update_health(&state.db.pool, &down.id, "0.1.0", &down_health)
+            .await
+            .unwrap();
+        let (healthy, _) = servers::create(&state.db.pool, "xray-up", "203.0.113.22", "external")
+            .await
+            .unwrap();
+        let up_health = servers::HealthSnapshot {
+            xray_running: true,
+            ..Default::default()
+        };
+        servers::update_health(&state.db.pool, &healthy.id, "0.1.0", &up_health)
+            .await
+            .unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/server-health?hours=24&bucket=3600&summary_only=1",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["summary"]["abnormal_servers"], 1,
+            "在线但 xray 没跑的服务器必须计入异常：{body}"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/server-health?hours=24&bucket=3600",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["summary"]["abnormal_servers"], 1,
+            "普通路径与 summary_only 口径必须一致：{body}"
+        );
+
+        // 与服务器列表的 isServiceDown 判定对齐：online + xray_running=false。
+        let down = servers::find_by_id(&state.db.pool, &down.id).await.unwrap();
+        assert_eq!(down.status, "online");
+        assert_eq!(down.xray_running, Some(false));
+        let scored: Vec<_> = servers::list(&state.db.pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|server| server.status == "online" && server.xray_running == Some(false))
+            .collect();
+        assert_eq!(scored.len(), 1, "服务器列表的「服务异常」只应命中这一台");
     }
 }

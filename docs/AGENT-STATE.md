@@ -247,6 +247,90 @@ Master cooperation (this lane does not modify master):
 - The `[agent.apply.early]` prefix distinguishes the pre-rollback failure from the
   final result.
 
+### 入站端口预检（第九轮）/ Inbound port preflight (round 9)
+
+坏节点端口已被外部进程占用时，旧流程仍会写配置 → 重启 xray → 健康检查失败 → 回滚
+再重启，每次应用都会把已有节点打断。现在 `apply_state_with_reporter` 一开头
+（**写任何受管文件、xray 配置或重启 xray 之前**）先预检 `DesiredState.xray` 的入站
+监听端口：
+
+- 解析 `inbounds[].listen`（缺省 / 空 = `0.0.0.0`；支持 IPv4 / IPv6 字面量及
+  `[::]` 写法）与 `port`（数字或 `"443"` / `"443,8443"` / `"443-445"` 字符串）；
+  `settings.network` 含 `udp` 时另外检查 UDP，缺省只有 TCP。API 入站
+  （`tag: "api"`，默认 `127.0.0.1:10085`）也是普通 inbound，同样解析与检查。
+- 旧配置从当前 `xray_config_path` 读取（缺失 / 无法解析时视为没有旧端口）。新配置
+  与旧配置**同端口、同传输层**的监听跳过：那是当前 xray 自己占着的（旧配置
+  `listen` 为 `0.0.0.0`、新配置为 `127.0.0.1`，或 IPv6 地址改变，也按
+  `port + transport` 跳过，不能按地址比较，否则必误报）。只对旧配置没有的
+  `port + transport` 尝试 `TcpListener::bind` / `UdpSocket::bind`（绑定入站实际的
+  `listen` 地址），成功或失败都立即 drop 释放。
+- 绑定失败立即返回错误，**不**写临时 / 线上配置、不备份、不重启、不执行
+  `apply_files`、不回滚：运行中的 xray 与旧节点不受影响。错误带稳定 ASCII 标记
+  `[agent.apply.port_preflight]`、端口、传输层、地址和 `address in use`（其它 bind
+  失败也按端口无法绑定提前失败，保留系统错误文本）。
+- 失败仍走现有 `ApplyResult`：先发 `[agent.apply.early]` 早期失败
+  （`阶段 / stage: 端口预检 / port preflight`），再发最终失败，两者都带
+  `port_preflight` 标记；不写 `xray-applied.json`，同一版本重发仍会重新预检。
+- **竞态剩余**：预检 socket 释放到 xray 真正 bind 之间存在时间差（TOCTOU），端口可能
+  被别的进程抢走；此时预检通过，仍走原来的校验 / 重启 / 健康检查失败回滚路径，最坏
+  仍会中断一次。预检只覆盖能确定性发现的冲突：旧配置不可读或已过期时会被当成没有旧
+  端口（若端口确由运行中的 xray 占用会报占用），解析不了的 `listen` 地址告警后跳过，
+  按 `port + transport` 跳过也可能漏掉「旧配置只监听旧地址、新地址上另有进程」的冲突。
+  它不能替代 xray 自己的校验与健康检查。
+
+主控按错误里的 `port_preflight` 标记（或 `address in use` 文本）判定确定性失败、不自动
+重试；协议字段不变。测试覆盖：外部占用新端口时不写配置 / 不重启 / 旧监听仍可连接；
+当前同端口（含地址变化与 API 10085）不误报；空闲新端口通过并释放探测绑定；UDP 与
+API 端口；错误含端口与 `address in use`。
+
+English: when a bad node's port is already held by another process, the old flow
+still wrote the config, restarted xray, failed health, rolled back and restarted
+again — interrupting existing nodes on every apply. `apply_state_with_reporter`
+now preflights the inbound listeners of `DesiredState.xray` at the very beginning
+(**before writing any managed file or xray config, and before restarting xray**):
+
+- Parse `inbounds[].listen` (missing / empty = `0.0.0.0`; IPv4 / IPv6 literals and
+  `[::]` included) and `port` (number or `"443"` / `"443,8443"` / `"443-445"`
+  string). `settings.network` containing `udp` additionally checks UDP; the
+  default is TCP only. The API inbound (`tag: "api"`, default `127.0.0.1:10085`)
+  is an ordinary inbound and is parsed and checked too.
+- The old config is read from the current `xray_config_path` (missing or
+  unparsable = no old ports). New listeners on the same **port and transport**
+  as the old config are skipped: the running xray already holds them (old
+  `listen` `0.0.0.0` vs new `127.0.0.1`, or an IPv6 address change, are also
+  skipped by `port + transport`; comparing addresses would always false-positive).
+  Only `port + transport` pairs not in the old config are probed with
+  `TcpListener::bind` / `UdpSocket::bind` on the inbound's actual `listen`
+  address, and the socket is dropped immediately on success or failure.
+- A failed bind returns an error immediately and does **not** write temp or live
+  config, take a backup, restart, run `apply_files` or roll back: the running
+  xray and old nodes are untouched. The error carries the stable ASCII marker
+  `[agent.apply.port_preflight]`, the port, transport, endpoint and
+  `address in use` (other bind failures also fail early as "cannot bind",
+  keeping the OS error text).
+- Failure uses the existing `ApplyResult`: an `[agent.apply.early]` early failure
+  (`阶段 / stage: 端口预检 / port preflight`) followed by the final failure, both
+  carrying the `port_preflight` marker; `xray-applied.json` is not written and
+  replaying the same version preflights again.
+- **Residual race**: between dropping the probe socket and xray really binding
+  there is a TOCTOU window in which another process can take the port; the
+  preflight then passes and the ordinary validate / restart / health-check
+  rollback path still runs (at worst one interruption). The preflight only catches
+  deterministic conflicts: an unreadable or stale old config looks like "no old
+  ports" (if a running xray really holds the port it is reported as in use),
+  unparsable `listen` addresses are skipped with a warning, and skipping by
+  `port + transport` can miss "old config listens on one address, another
+  process holds a different address of the same port". It does not replace
+  xray's own validation and health check.
+
+The master treats errors containing `port_preflight` (or `address in use`) as
+deterministic and does not auto-retry; the wire protocol is unchanged. Tests
+cover: an externally occupied new port writes nothing, restarts nothing and the
+old listener stays connectable; a port currently used by xray (including address
+changes and API 10085) is not reported; a free new port passes and the probe
+binding is released; UDP and API ports; the error carries the port and
+`address in use`.
+
 ## 周期看门狗 / Periodic watchdog
 
 只在下发期望态或心跳时检查不足以覆盖「xray 被外部杀掉」：没有新配置就不会

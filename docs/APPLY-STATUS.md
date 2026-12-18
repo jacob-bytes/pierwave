@@ -441,3 +441,128 @@ and the user-bot username invalidate the cache immediately so the next request
 sees the new value. Tests cover one snapshot build across multiple background
 ticks and that the cached path preserves `SecretError` keys without leaking
 values.
+
+## 第九轮：入站端口预检 / Round 9: inbound port preflight
+
+Agent 在写任何受管文件 / xray 配置、重启 xray **之前**先预检新配置 inbounds 的
+`listen` / `port` / `settings.network`（TCP 与 UDP，含 API 入站 10085）。当前
+`xray_config_path` 上旧配置已有的同 `(port, transport)` 跳过（地址变化如
+`127.0.0.1` ↔ `0.0.0.0`、IPv6 也不误报）；其余端口按实际地址尝试 bind 并立即
+释放。bind 失败立即返回带端口与 `address in use`、稳定标记
+`[agent.apply.port_preflight]` 的错误，不写配置、不重启、不回滚（旧节点持续可用），
+仍走现有早期 + 最终 `ApplyResult`，不写已应用缓存。主控按 `port_preflight` 标记
+判定确定性失败、不自动重试。**剩余竞态**：探测 socket 释放到 xray 真正 bind
+之间仍可能被其它进程抢占，该情况继续走原有的校验 / 重启 / 健康检查失败回滚路径。
+预检时机、解析规则、跳过规则与竞态边界详见
+[`AGENT-STATE.md`](AGENT-STATE.md) 的「入站端口预检（第九轮）」。
+
+English: before writing any managed file or xray config, or restarting xray, the
+Agent preflights the new config's inbound `listen` / `port` / `settings.network`
+(TCP and UDP, including the API inbound on 10085). Listeners whose
+`(port, transport)` already exists in the old config at `xray_config_path` are
+skipped (address changes such as `127.0.0.1` ↔ `0.0.0.0` or IPv6 are not
+misreported); other ports are bound on their actual address and released
+immediately. A failed bind returns an error with the port, `address in use` and
+the stable `[agent.apply.port_preflight]` marker without writing config,
+restarting or rolling back (old nodes keep working), still via the existing
+early + final `ApplyResult` and without an applied-config cache write. The
+master treats `port_preflight` as deterministic and does not auto-retry.
+**Residual race**: another process can still grab the port between releasing the
+probe socket and xray's real bind; that case follows the existing validate /
+restart / health-check rollback path. See "Inbound port preflight (round 9)" in
+[`AGENT-STATE.md`](AGENT-STATE.md) for timing, parsing, skip rules and the race
+boundary.
+
+## 第九轮：会员写路径失败不再 502 / 并发 apply / API 与前端错误处理（round 9）
+
+**会员写路径不再因 apply 失败返回 502。** 绑定 / 解绑 / 改到期（含状态）/
+批量续期 / 兑换码 / 订单履约 / 用户变更等写库成功后的下发使用 lenient 语义：
+即使 Agent 回报失败也返回 200 + `applied=false` + `apply_failures`（逐台
+`server_id` / `server_name` / `config_version` / `apply_status` / 原样
+`apply_error`），连接/确认仍待定则 `apply_pending=true`；全部服务器确认成功时
+`applied=true` 且 `apply_failures=[]`。兑换码、订单履约因此不会因前端把 502
+当失败而重试导致重复消费。失败队列照旧保留 dirty 标记与自动重试，但
+`port_preflight` / `address in use` 这类端口预检确定性失败不再自动重试
+（最多重试 3 次的规则只适用于其它瞬时失败）。管理员界面用
+`apply_failures` 展示逐台失败列表红框；会员端兑换只显示「已开通」，不显示
+服务器级细节（细节留在服务器列表 / 管理员侧）。
+
+**并发下发。** `write_apply` 队列到期的一批服务器改为并发处理（上限 4 台，
+`MAX_CONCURRENT_APPLIES`），逐台 await 导致的「两台坏节点串行 2 × (2.5s +
+30s)」不再发生；每台仍各自保留版本、状态、错误与重试计数。所有响应仍按
+`apply_targets` 逐台给出目标版本。
+
+**前端超时与 502。** 普通请求 15s；写请求（可能等待 2.5s 合并窗口 + 30s
+ApplyResult）改为 45s，避免未确认被显示成「保存失败」。写请求收到 502
+`apply.failed` 时：全局红框原样展示 `apply_error` 并立即刷新列表，涉及写操作的
+对话框关闭（保存已成功，不能诱导重复创建）；单台服务器 toggle / 手动应用等
+不再额外弹「操作失败」的误导 toast。会员写路径的 200 + `applied=false` 也用
+同一红框（仅在管理员侧渲染）列出失败服务器。
+
+**API 404 与查询参数错误信封。** 未注册的 `/api` / `/api/...` 一律返回 404
+JSON `{ code: "api.not_found", error: 双语 }`，不再落入 SPA 的 index.html
+（SPA fallback 只对非 API 路径生效）。axum `Query<T>` 类型错误（如
+`/api/v1/redeem-codes?unused=1`）由全局中间件改写为 400 JSON
+`{ code: "request.invalid_query", params.detail }`，文案中英双语；其它 400
+原样透传。
+
+**总览「异常服务器」口径。** 服务器列表的「服务异常」= Agent 在线但
+`xray_running = false`；总览 `/api/v1/overview/server-health` 的
+`summary.abnormal_servers` 现在把这类服务器与采样异常取并集（同一台不重复
+计数，筛选范围仍生效），普通与 `summary_only` 两条路径一致。总览在线卡在
+无离线但存在服务异常时显示「服务异常 N」而不是「全部在线」。
+
+**API Token 列表。** 已吊销 token 行不再渲染「吊销」按钮。
+
+**管理员改自己密码的会话策略**见 [`SESSIONS.md`](SESSIONS.md) 的「改密码后的
+会话策略（第九轮）」：吊销其它会话、保留当前 Cookie 会话；重置他人密码 /
+停用仍全失效。
+
+**已知剩余（不在本 lane）：** Agent 心跳上报 `xray_running` 仍用写死的
+`unit_active("xray")`（`crates/agent/src/main.rs`），未随可配置的 xray unit
+名变化；本 lane 未改 agent，记录给 agent 侧处理。
+
+English: Member entitlement write paths (bind / unbind / expiry / batch renew /
+redeem / order fulfillment / user changes) no longer return 502 when apply fails
+after the database write. They return HTTP 200 with `applied=false` plus
+`apply_failures` (per-server `server_id`, `server_name`, `config_version`,
+`apply_status`, raw `apply_error`), or `apply_pending=true` when confirmation is
+still pending; when every server confirms, `applied=true` and `apply_failures=[]`.
+This stops clients from retrying a 502 and double-consuming a redeem code or
+order. The retry queue and dirty marking remain, but deterministic port preflight
+failures (`port_preflight` / `address in use`) skip the automatic retry (the
+up-to-3 retry budget only applies to other transient failures). Admins see the
+per-server failure list / red box from `apply_failures`; members only see
+"activated" on redemption, not server-level details.
+
+Due servers in the `write_apply` queue are now processed concurrently (cap 4,
+`MAX_CONCURRENT_APPLIES`) instead of serially awaiting one after another; each
+keeps its own version, status, error and retry count, and responses still list
+per-server `apply_targets`.
+
+Frontend: ordinary requests keep the 15s timeout; write requests use 45s so the
+2.5s coalescing window plus 30s ApplyResult wait is not misreported as "save
+failed". On a 502 `apply.failed`, the global red box shows the raw `apply_error`
+and invalidates queries immediately; the affected dialog closes because the save
+already succeeded (no duplicate creation), and toggles / manual apply no longer
+show a misleading "operation failed" toast.
+
+Unknown `/api` / `/api/...` paths return 404 JSON (`api.not_found`, bilingual)
+instead of the SPA index.html (SPA fallback only applies to non-API paths).
+Axum `Query<T>` type errors (e.g. `?unused=1`) are rewritten by a global
+middleware to 400 JSON (`request.invalid_query` with `params.detail`, bilingual);
+other 400 responses pass through unchanged.
+
+The overview `summary.abnormal_servers` now unions sampled anomalies with the
+server-list "service abnormal" rule (agent online but `xray_running = false`)
+without double-counting, in both the regular and `summary_only` paths, and stays
+scoped by the filter. The overview online card shows "service errors N" instead
+of "all online" when only service errors exist. Revoked API token rows no longer
+render the revoke button. See `SESSIONS.md` for the self password-change session
+policy (revoke others, keep the current cookie session; resetting someone else or
+disabling still revokes all).
+
+Known remaining (outside this lane): the Agent heartbeat still reports
+`xray_running` using a hard-coded `unit_active("xray")`
+(`crates/agent/src/main.rs`) instead of following a configurable xray unit name;
+not changed here, recorded for the agent lane.

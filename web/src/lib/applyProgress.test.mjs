@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   APPLY_FOLLOW_TIMEOUT_MS,
   applyConclusion,
+  applyFailuresFromResponse,
   applyProgressError,
   applyWatchPhase,
   applyWatchTargetsError,
@@ -121,4 +122,36 @@ test("multi-server wait resolves only when every target is ok, fails fast on any
   // 旧 backend / 单 target 形状仍可复用旧结论逻辑。
   const single = { version: 4, startedAt: 1_000 };
   assert.equal(applyWatchTargetsPhase(single, [{ apply_version: 4, apply_status: "ok" }], 2_000), "ok");
+});
+
+test("apply_failures parse server name / version / status / raw error", () => {
+  const failures = applyFailuresFromResponse({
+    applied: false,
+    apply_pending: false,
+    apply_failures: [
+      {
+        server_id: "s1",
+        server_name: "hk-1",
+        config_version: 7,
+        apply_status: "failed",
+        apply_error: "port_preflight: 443 in use",
+      },
+      { server_id: "s2", apply_error: "  " },
+      { apply_error: "no id but raw error" },
+      null,
+    ],
+  });
+  assert.deepEqual(failures, [
+    {
+      serverId: "s1",
+      serverName: "hk-1",
+      version: 7,
+      status: "failed",
+      error: "port_preflight: 443 in use",
+    },
+    { serverId: "s2", serverName: null, version: null, status: null, error: "" },
+    { serverId: "", serverName: null, version: null, status: null, error: "no id but raw error" },
+  ]);
+  assert.deepEqual(applyFailuresFromResponse({ applied: true }), []);
+  assert.deepEqual(applyFailuresFromResponse(null), []);
 });

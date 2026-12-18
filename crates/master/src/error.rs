@@ -378,6 +378,58 @@ async fn rewrite_json_rejection(response: Response) -> Response {
     Response::from_parts(parts, Body::from(body.to_string()))
 }
 
+/// 查询参数解析失败（axum `Query<T>` 默认返回 400 纯文本）时的固定双语文案。
+const INVALID_QUERY_MESSAGE: &str = "查询参数不合法：某个参数的类型或取值不对 / Invalid query parameters: a parameter has the wrong type or value";
+
+/// 把 axum `Query<T>` 提取器产生的 400 纯文本改写成统一 JSON 错误信封。
+///
+/// 与 [`map_json_rejections`] 同一条全局中间件思路：任何使用 `Query<T>` 的
+/// 端点（例如 `unused=1` 不是 bool）都拿到 `{ error, code:
+/// "request.invalid_query", params.detail }`，而不是裸框架报错。只改写
+/// 400 + text/plain 且正文明确是 query 反序列化失败的响应，其它 400 不动。
+pub async fn map_query_rejections(request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+    rewrite_query_rejection(response).await
+}
+
+async fn rewrite_query_rejection(response: Response) -> Response {
+    if response.status() != StatusCode::BAD_REQUEST {
+        return response;
+    }
+    let is_plain_text = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/plain"));
+    if !is_plain_text {
+        return response;
+    }
+    let (mut parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 * 1024)
+        .await
+        .unwrap_or_default();
+    let detail = String::from_utf8_lossy(&bytes).trim().to_string();
+    if !detail.contains("Failed to deserialize query string") {
+        // 不是 query 提取失败：原样还原响应（body 已读出）。
+        return Response::from_parts(parts, Body::from(bytes));
+    }
+    let mut params = serde_json::Map::new();
+    if !detail.is_empty() {
+        params.insert("detail".to_string(), Value::String(detail));
+    }
+    let body = json!({
+        "error": INVALID_QUERY_MESSAGE,
+        "code": "request.invalid_query",
+        "params": Value::Object(params),
+    });
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    Response::from_parts(parts, Body::from(body.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

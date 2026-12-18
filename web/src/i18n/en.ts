@@ -624,6 +624,7 @@ const en = {
       "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
     failedTitlePlain: "Applying the configuration failed",
     failedTitle: "Applying v{version} failed",
+    savedFailedTitle: "Saved, but applying v{version} failed",
     failedToast: "Applying v{version} failed: {error}",
     successToast: "Agent confirmed apply v{version}",
     noError: "The Agent returned no error details",
@@ -5377,6 +5378,8 @@ const en = {
     "server.billing_pair_incomplete":
       "Price and currency must be provided together or both left empty",
     "request.invalid_json": "Invalid request format",
+    "request.invalid_query": "Invalid query parameters",
+    "api.not_found": "API endpoint not found",
     "chain.entry_port_required": "The entry group (group 1) must provide a listen port",
     "chain.entry_port_requires_template":
       "entry_port is only valid together with template_id; for manual chains set listen_port on the entry member",

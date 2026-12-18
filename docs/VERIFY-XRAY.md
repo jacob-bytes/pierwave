@@ -238,21 +238,51 @@ REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` �
 
 结构校验只能证明生成的 JSON 满足 e2e 依赖的结构不变量，**不能**证明某个真实 Xray
 版本接受这些字段；真实 `xray run -test`、握手和统计计数器由 `scripts/verify-xray.sh`
-覆盖（见本页；CI 的 `verify.yml` 和 release 的 verify job 会跑）。CI 的 `e2e` job
-会尽力下载 Xray 并设置 `PIERWAVE_E2E_XRAY_BIN`，下载/解压失败只打印 warning，让 e2e
-显式走结构校验，不会静默跳过，也不会让默认 CI 依赖外网成功。本地默认同样不联网：
+覆盖（见本页；CI 的 `verify.yml` 和 release 的 verify job 会跑）。本地默认同样不联网：
 有 `PIERWAVE_E2E_XRAY_BIN` 或 PATH 中的 `xray` 时走真实校验，否则走结构校验。
+
+CI 的 `e2e` job 把 Xray 固定到 workflow env `XRAY_E2E_VERSION`（当前 `v26.11.9`），
+用 `scripts/fetch-xray-e2e.sh` 从 XTLS/Xray-core 同 tag 的 release 下载
+`Xray-linux-64.zip` 与官方 `Xray-linux-64.zip.dgst`，读取 `.dgst` 里的 `SHA2-256=`
+行校验 zip 的 SHA-256；不再从会漂移的 `latest` 下载。策略：
+
+- 只有校验通过才解压，并把 `xray` 绝对路径写到 stdout；workflow 仅在 stdout 非空时
+  设置 `PIERWAVE_E2E_XRAY_BIN`。
+- zip 下载失败、`.dgst` 下载失败（含 404）、解压失败或 `xray version` 失败：打印
+  warning，stdout 为空，e2e 显式退回严格结构校验；不会使用未校验的二进制，默认 CI
+  也不会因外网失败。
+- zip 的 SHA2-256 与 `.dgst` 不匹配，或下载到的 `.dgst` 没有合法 SHA2-256 行：脚本
+  非 0 退出，CI step 直接失败；不回退到结构校验，也不解压/使用该二进制。
+
+### 更新 CI e2e 的固定 Xray 版本
+
+1. 选定可靠的 XTLS/Xray-core release tag（当前 `v26.11.9`），确认该 tag 的资产里有
+   `Xray-linux-64.zip` 和 `Xray-linux-64.zip.dgst`，且 `.dgst` 含 `SHA2-256=` 行：
+   `curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip.dgst`
+2. 修改 `.github/workflows/ci.yml` 中 e2e job 的 `XRAY_E2E_VERSION`。
+3. 本地跑 `./scripts/test-fetch-xray-e2e.sh`（离线 fake release 自测），再跑一次真实
+   下载校验：`tmp=$(mktemp -d); ./scripts/fetch-xray-e2e.sh --version v26.11.9 --dest "$tmp"`。
+   成功时 stdout 输出校验通过的 xray 路径。
+4. 不要改回 `releases/latest/download`。若该 tag 没有 `.dgst`，换一个有 `.dgst` 的固定
+   tag，或另选固定版本的校验来源并同步更新本页和脚本策略。
 
 `./scripts/test-e2e-xray-check.sh` 是不需要真实 Xray、不依赖外网的自测：fake Xray
 模拟 `-test` 成功/失败（含退出码透传与显式指定失效）、PATH 探测、无 Xray 时结构校验
 成功/失败，以及 e2e 脚本不再使用恒真命令。
+
+`./scripts/test-fetch-xray-e2e.sh` 也是离线自测：本地 fake zip + 官方格式 `.dgst` 的
+成功路径、zip 篡改（校验和不匹配必须失败且不解压）、`.dgst` 缺合法 SHA2-256 行、
+`.dgst` 404 与网络失败时 exit 0 且 stdout 为空的结构校验 fallback，以及 `ci.yml`
+使用固定版本/校验脚本的回归护栏。
 
 ### 回归检查
 
 ```bash
 bash -n scripts/verify-xray.sh scripts/verify-xray-bootstrap.sh
 bash -n scripts/e2e.sh scripts/e2e-realtime.sh scripts/e2e-xray-check.sh scripts/test-e2e-xray-check.sh
+bash -n scripts/fetch-xray-e2e.sh scripts/test-fetch-xray-e2e.sh
 ./scripts/test-e2e-xray-check.sh
+./scripts/test-fetch-xray-e2e.sh
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master verify_xray::tests
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --example verify_xray_matrix
 CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-domain --lib xray::       # 49 passed
@@ -478,17 +508,50 @@ validates the staged `config.new.json` through `scripts/e2e-xray-check.sh`:
 Structural validation only proves the generated JSON keeps the invariants e2e relies on;
 it **cannot** prove that a real Xray version accepts those fields. A real `xray run -test`,
 handshake and stats counters are covered by `scripts/verify-xray.sh` (see this page; the CI
-`verify.yml` workflow and the release verify job run it). The CI `e2e` job makes a
-best-effort Xray download and sets `PIERWAVE_E2E_XRAY_BIN`; download/extraction failures
-emit a warning and let e2e explicitly use structural validation, so nothing is skipped
-silently and default CI does not depend on external network success. Local runs are also
-offline by default: an Xray from `PIERWAVE_E2E_XRAY_BIN` or PATH gets real validation,
-otherwise structural validation is used.
+`verify.yml` workflow and the release verify job run it). Local runs are also offline by
+default: an Xray from `PIERWAVE_E2E_XRAY_BIN` or PATH gets real validation, otherwise
+structural validation is used.
+
+The CI `e2e` job pins Xray with the workflow env `XRAY_E2E_VERSION` (currently
+`v26.11.9`) and uses `scripts/fetch-xray-e2e.sh` to download `Xray-linux-64.zip` plus the
+official `Xray-linux-64.zip.dgst` from the XTLS/Xray-core release with the same tag. It
+validates the zip's SHA-256 against the `SHA2-256=` line in `.dgst`; CI no longer downloads
+from the drifting `latest`. Policy:
+
+- Only a verified archive is extracted, and only then is the absolute `xray` path written
+  to stdout; the workflow sets `PIERWAVE_E2E_XRAY_BIN` only when stdout is non-empty.
+- zip download failure, `.dgst` download failure (including 404), extraction failure, or a
+  failing `xray version`: print a warning, leave stdout empty, and let e2e explicitly fall
+  back to strict structural validation. No unverified binary is used, and default CI does
+  not depend on external network success.
+- A zip SHA2-256 mismatch or a downloaded `.dgst` without a valid SHA2-256 line: the script
+  exits non-zero and the CI step fails. It does not fall back to structural validation and
+  does not extract or use that binary.
+
+### Updating the pinned CI e2e Xray version
+
+1. Pick a trustworthy XTLS/Xray-core release tag (currently `v26.11.9`) and confirm its
+   assets include `Xray-linux-64.zip` and `Xray-linux-64.zip.dgst` with a `SHA2-256=` line:
+   `curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip.dgst`
+2. Change `XRAY_E2E_VERSION` in the e2e job of `.github/workflows/ci.yml`.
+3. Run `./scripts/test-fetch-xray-e2e.sh` locally (offline fake-release self-test), then do
+   one real download check:
+   `tmp=$(mktemp -d); ./scripts/fetch-xray-e2e.sh --version v26.11.9 --dest "$tmp"`.
+   On success stdout is the verified xray path.
+4. Do not switch back to `releases/latest/download`. If a tag has no `.dgst`, pick a pinned
+   tag that does (or another pinned checksum source) and update this page and the script
+   policy together.
 
 `./scripts/test-e2e-xray-check.sh` is an offline self-test that needs no real Xray: a fake
 Xray simulates `-test` success/failure (including exit-code propagation and an invalid
 explicit binary), PATH discovery, structural validation success/failure without Xray, and
 the e2e scripts no longer using a tautological command.
+
+`./scripts/test-fetch-xray-e2e.sh` is also offline: it covers a local fake zip + official
+format `.dgst` success path, a tampered zip (checksum mismatch must fail without
+extraction), a `.dgst` without a valid SHA2-256 line, `.dgst` 404 and network failure
+falling back with exit 0 and empty stdout, and a regression guard that `ci.yml` uses the
+pinned version and the verification script.
 
 Regression commands are in the Chinese section above (`bash -n`, example tests 3 passed,
 domain xray tests 49 passed, subscribe tests 81 passed, targeted clippy clean; `--test-only`

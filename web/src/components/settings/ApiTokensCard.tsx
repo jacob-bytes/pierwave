@@ -381,19 +381,21 @@ export function ApiTokensCard() {
                         <StatusBadge token={token} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="text-destructive"
-                          disabled={status === "revoked" || revokeToken.isPending}
-                          onClick={() => {
-                            setRevokeError(null);
-                            setRevokeTarget(token);
-                          }}
-                        >
-                          <Trash2Icon className="size-3.5" />
-                          {t("settings.apiTokens.revoke")}
-                        </Button>
+                        {status === "revoked" ? null : (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="text-destructive"
+                            disabled={revokeToken.isPending}
+                            onClick={() => {
+                              setRevokeError(null);
+                              setRevokeTarget(token);
+                            }}
+                          >
+                            <Trash2Icon className="size-3.5" />
+                            {t("settings.apiTokens.revoke")}
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   );

@@ -46,6 +46,60 @@ export interface ApplyWriteResponseFields {
         apply_error?: string | null;
       }[]
     | null;
+  /** 会员写路径写库成功但 apply 失败时的逐台失败列表（200 + applied=false）。 */
+  apply_failures?: ApplyFailureEntry[] | null;
+}
+
+export interface ApplyFailureEntry {
+  server_id?: string | null;
+  server_name?: string | null;
+  config_version?: number | null;
+  apply_status?: string | null;
+  apply_error?: string | null;
+}
+
+/** 归一化后的失败服务器条目（管理员失败列表 / 红框用）。 */
+export interface ApplyFailureSummary {
+  serverId: string;
+  serverName: string | null;
+  version: number | null;
+  status: string | null;
+  error: string;
+}
+
+/**
+ * 读取写响应里的 `apply_failures`：每台失败服务器的名字 / 版本 / 状态 / 原始
+ * 错误。空列表或旧后端缺字段返回 []。
+ */
+export function applyFailuresFromResponse(value: unknown): ApplyFailureSummary[] {
+  if (typeof value !== "object" || value === null) return [];
+  const fields = value as ApplyWriteResponseFields;
+  if (!Array.isArray(fields.apply_failures)) return [];
+  const failures: ApplyFailureSummary[] = [];
+  for (const item of fields.apply_failures) {
+    if (!item || typeof item !== "object") continue;
+    const serverId =
+      typeof item.server_id === "string" ? item.server_id : "";
+    const error =
+      typeof item.apply_error === "string" && item.apply_error.trim().length > 0
+        ? item.apply_error
+        : "";
+    if (!serverId && !error) continue;
+    failures.push({
+      serverId,
+      serverName:
+        typeof item.server_name === "string" && item.server_name.trim().length > 0
+          ? item.server_name
+          : null,
+      version: finiteVersion(item.config_version),
+      status:
+        typeof item.apply_status === "string" && item.apply_status.trim().length > 0
+          ? item.apply_status
+          : null,
+      error,
+    });
+  }
+  return failures;
 }
 
 function finiteVersion(value: unknown): number | null {

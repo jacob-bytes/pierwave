@@ -244,14 +244,32 @@ async fn subscription_read_throttle_middleware(
     .into_response()
 }
 
-pub fn router(state: AppState) -> Router {
-    let index = state.web_dir.join("index.html");
+/// SPA 兜底：未注册的 `/api/...` 必须返回 404 JSON 错误信封，绝不落入
+/// `index.html`（否则前端会把 200 首页当成功响应）；其它路径才走静态文件 /
+/// SPA fallback。`/api` 本身也按 API 处理。
+async fn spa_or_api_not_found(state: AppState, request: Request<Body>) -> Response {
+    let path = request.uri().path();
+    if path == "/api" || path.starts_with("/api/") {
+        return AppError::not_found("api.not_found", None, "接口不存在 / API endpoint not found")
+            .into_response();
+    }
     // 构建脚本会为文本资源生成 `<file>.gz`；客户端接受 gzip 时直接发送
     // 预压缩字节，没有 `.gz` 的文件仍由最外层 CompressionLayer 现压。
     let static_files = ServeDir::new(state.web_dir.as_path())
         .precompressed_gzip()
-        .fallback(ServeFile::new(index));
+        .fallback(ServeFile::new(state.web_dir.join("index.html")));
+    match tower::ServiceExt::oneshot(static_files, request).await {
+        Ok(response) => response.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "静态资源 / SPA 兜底读取失败");
+            AppError::Internal(anyhow::Error::new(error)).into_response()
+        }
+    }
+}
+
+pub fn router(state: AppState) -> Router {
     let static_cache_state = state.clone();
+    let fallback_state = state.clone();
 
     // 公开状态页的按 IP 读取限流：只包列表与详情两条路由。
     let public_read_limit =
@@ -680,7 +698,10 @@ pub fn router(state: AppState) -> Router {
             crate::auth::ip_auth_throttle_middleware,
         ))
         .with_state(state)
-        .fallback_service(static_files)
+        .fallback(move |request: Request<Body>| {
+            let state = fallback_state.clone();
+            async move { spa_or_api_not_found(state, request).await }
+        })
         // 静态资源缓存头 / ETag / 预压缩协商：包在 CompressionLayer 内侧，
         // 能同时看到 ServeDir 已选好的预压缩表示与 identity 响应。
         .layer(axum::middleware::from_fn_with_state(
@@ -690,6 +711,11 @@ pub fn router(state: AppState) -> Router {
         // JSON 提取失败（422 纯文本）统一改写成 `request.invalid_json` 信封；
         // 必须包在业务路由外层，才能覆盖所有端点的 `Json<T>` 提取。
         .layer(axum::middleware::from_fn(crate::error::map_json_rejections))
+        // query 提取失败（axum 默认 400 纯文本）同样改写成双语 JSON 信封；
+        // 只在响应体确实是 query 反序列化错误时改写，其它 400 原样透传。
+        .layer(axum::middleware::from_fn(
+            crate::error::map_query_rejections,
+        ))
         // CSRF / Origin 校验：只拦「Cookie 会话 + 写方法」，Bearer 与无头 CLI
         // 不受影响。放在安全响应头内层，403 也带上 nosniff / frame-ancestors。
         .layer(axum::middleware::from_fn(crate::csrf::csrf_middleware))
@@ -1931,6 +1957,79 @@ mod tests {
             response.status(),
             StatusCode::OK,
             "leader 完成后必须恢复正常"
+        );
+    }
+
+    /// 未注册的 `/api/...` 一律 404 JSON，绝不能落到 SPA 的 index.html 变成 200；
+    /// 非 API 路径仍走 SPA fallback。
+    #[tokio::test]
+    async fn unknown_api_routes_are_json_404_and_spa_still_falls_back() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        let app = test_app(dir.path()).await;
+
+        for uri in [
+            "/api/v1/health/extra",
+            "/api/v1/does-not-exist",
+            "/api/agent/does-not-exist",
+            "/api",
+        ] {
+            let (status, headers, bytes) = read_response(&app, get_request(uri, None)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+            assert!(
+                headers
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .is_some_and(|value| value.starts_with("application/json")),
+                "{uri} 必须返回 JSON"
+            );
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["code"], "api.not_found", "{uri}: {body}");
+            let message = body["error"].as_str().unwrap();
+            assert!(
+                message.contains("接口不存在") && message.contains("API endpoint not found"),
+                "{uri} 的错误文案必须中英双语：{body}"
+            );
+        }
+
+        let (status, _headers, bytes) =
+            read_response(&app, get_request("/some/spa/route", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(bytes, b"<html>panel</html>", "SPA fallback 不能被破坏");
+    }
+
+    /// 常见 query extractor 类型错误（`unused=1` 不是 bool）必须得到双语 JSON
+    /// 信封，而不是 axum 的 400 纯文本。
+    #[tokio::test]
+    async fn query_extractor_type_errors_are_a_bilingual_json_envelope() {
+        let (app, _state, admin, _bob) = auth_test_app().await;
+        let request = api_request(
+            Method::GET,
+            "/api/v1/redeem-codes?unused=1",
+            Some(&admin),
+            None,
+            None,
+            false,
+        );
+        let (status, headers, bytes) = read_response(&app, request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("application/json")));
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "request.invalid_query", "{body}");
+        let message = body["error"].as_str().unwrap();
+        assert!(
+            message.contains("查询参数") && message.contains("Invalid query parameters"),
+            "错误文案必须中英双语：{body}"
+        );
+        assert!(
+            body["params"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("unused"),
+            "原始 detail 必须保留：{body}"
         );
     }
 }

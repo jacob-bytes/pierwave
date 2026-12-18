@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Node } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { useDeleteNode } from "@/lib/queries";
 import { t } from "@/i18n";
 
@@ -70,6 +71,10 @@ export function DeleteNodeDialog({
                   onOpenChange(false);
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
                   toast.error(
                     errorText(error, t("nodes.deleteDialog.error")),
                   );

@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   RENEW_DAY_PRESETS,
   RENEW_DAYS_MAX,
@@ -87,6 +88,10 @@ export function BatchRenewDialog({
       }
       onOpenChange(false);
     } catch (error) {
+      if (isApplySavedFailureError(error)) {
+        onOpenChange(false);
+        return;
+      }
       const message = errorText(error, t("overview.renewDialog.error"));
       dispatch({ type: "failure", message });
       toast.error(message);

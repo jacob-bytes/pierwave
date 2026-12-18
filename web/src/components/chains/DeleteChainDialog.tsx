@@ -15,6 +15,7 @@ import {
 import type { Chain } from "@/lib/api";
 import { chainGroupSummary } from "@/lib/chains";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatForwardTarget } from "@/lib/forwards";
 import { useDeleteChain } from "@/lib/queries";
 import { useI18n } from "@/i18n";
@@ -84,6 +85,10 @@ export function DeleteChainDialog({
                   onOpenChange(false);
                 },
                 onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
                   const message = errorText(error, t("chains.delete.error"));
                   setErrorMessage(message);
                   toast.error(message);

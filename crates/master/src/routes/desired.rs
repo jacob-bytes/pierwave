@@ -170,6 +170,10 @@ pub struct ApplyConfirmation {
     /// 本次写入实际涉及的服务器及各自版本 / 结论。多服务器写路径（会员资格、
     /// 链）合并成一个响应时，前端靠它逐个轮询直到每台都有结论。
     pub targets: Vec<ApplyTargetConfirmation>,
+    /// 多服务器写路径里失败的服务器。会员资格写路径**写库已经成功**，应用
+    /// 失败不再变成 502：响应仍是 200 + `applied=false`，这里逐台带出版本 /
+    /// 状态 / 原始错误，管理员界面据此展示失败列表与红框。
+    pub failures: Vec<ApplyTargetFailure>,
 }
 
 /// 多服务器写路径里单台服务器的确认。序列化到写响应的 `apply_targets`。
@@ -179,6 +183,16 @@ pub struct ApplyTargetConfirmation {
     pub config_version: i64,
     pub apply_status: Option<String>,
     pub apply_error: Option<String>,
+}
+
+/// 多服务器写路径里单台服务器的失败。序列化到写响应的 `apply_failures`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyTargetFailure {
+    pub server_id: String,
+    pub server_name: Option<String>,
+    pub config_version: Option<i64>,
+    pub apply_status: Option<String>,
+    pub apply_error: String,
 }
 
 /// 按「服务器 enabled 节点 × 有资格用户」装配完整 Xray 配置。
@@ -921,6 +935,7 @@ pub async fn apply_and_confirm(
             apply_status: None,
             apply_error: None,
         }],
+        failures: Vec::new(),
     };
     if outcome.delivered == 0 || ack_timeout.is_zero() {
         return Ok(confirmation);
@@ -1001,6 +1016,19 @@ pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> 
             })
             .collect::<Vec<_>>());
     }
+    value["apply_failures"] = serde_json::json!(confirmation
+        .failures
+        .iter()
+        .map(|failure| {
+            serde_json::json!({
+                "server_id": failure.server_id,
+                "server_name": failure.server_name,
+                "config_version": failure.config_version,
+                "apply_status": failure.apply_status,
+                "apply_error": failure.apply_error,
+            })
+        })
+        .collect::<Vec<_>>());
     value
 }
 
@@ -1070,27 +1098,60 @@ pub async fn write_apply_servers(
     headers: &HeaderMap,
     server_ids: &[String],
 ) -> AppResult<ApplyConfirmation> {
+    collect_write_apply_servers(state, headers, server_ids, false).await
+}
+
+/// 会员资格写路径专用：写库已经成功，任何 apply 失败都不再返回 502。
+///
+/// 与 [`write_apply_servers`] 的区别只在失败语义：这里把每台服务器的失败
+/// 收敛成 `applied=false` + `apply_failures`（版本 / 状态 / 原始错误）的
+/// 200 响应，调用方（兑换码、订单履约、绑卡等）不会因为前端误以为失败而
+/// 重试、重复消费。失败批次仍保留 dirty 标记与队列自动重试（确定性失败除外）。
+pub async fn write_apply_servers_lenient(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_ids: &[String],
+) -> AppResult<ApplyConfirmation> {
+    collect_write_apply_servers(state, headers, server_ids, true).await
+}
+
+async fn collect_write_apply_servers(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_ids: &[String],
+    tolerate_failures: bool,
+) -> AppResult<ApplyConfirmation> {
     if server_ids.is_empty() {
-        return Ok(ApplyConfirmation {
-            version: 0,
-            warnings: Vec::new(),
-            delivered: 0,
-            applied: true,
-            pending: false,
-            apply_status: Some("ok".to_string()),
-            apply_error: None,
-            targets: Vec::new(),
-        });
+        return Ok(empty_confirmation());
     }
     let base = match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
         Ok(base) => base,
         Err(error) => {
+            let mut failures = Vec::new();
             for server_id in server_ids {
                 if let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await {
                     record_local_apply_failure(state, &server, &error.to_string()).await;
+                    failures.push(ApplyTargetFailure {
+                        server_id: server.id.clone(),
+                        server_name: Some(server.name.clone()),
+                        config_version: Some(server.config_version),
+                        apply_status: None,
+                        apply_error: error.to_string(),
+                    });
+                } else {
+                    failures.push(ApplyTargetFailure {
+                        server_id: server_id.clone(),
+                        server_name: None,
+                        config_version: None,
+                        apply_status: None,
+                        apply_error: error.to_string(),
+                    });
                 }
             }
-            return Err(error);
+            if !tolerate_failures {
+                return Err(error);
+            }
+            return Ok(failure_confirmation(Vec::new(), failures));
         }
     };
 
@@ -1113,20 +1174,147 @@ pub async fn write_apply_servers(
     .await;
 
     let mut confirmations = Vec::with_capacity(results.len());
+    let mut failures = Vec::new();
     for (server_id, result) in results {
         match result {
             Ok(Ok(confirmation)) => confirmations.push(confirmation),
-            Ok(Err(failure)) => return Err(failure.into_app_error()),
+            Ok(Err(failure)) => {
+                if !tolerate_failures {
+                    return Err(failure.into_app_error());
+                }
+                let target = failure
+                    .target
+                    .as_deref()
+                    .cloned()
+                    .unwrap_or_else(|| apply_failure_target(&failure, &server_id));
+                failures.push(target);
+            }
             Err(_) => {
-                return Err(AppError::internal_coded(
-                    "apply.failed",
-                    Some(serde_json::json!({ "server_id": server_id })),
-                    "下发队列已关闭，无法确认配置应用结果",
-                ));
+                let message = "下发队列已关闭，无法确认配置应用结果".to_string();
+                if !tolerate_failures {
+                    return Err(AppError::internal_coded(
+                        "apply.failed",
+                        Some(serde_json::json!({ "server_id": server_id })),
+                        message,
+                    ));
+                }
+                failures.push(ApplyTargetFailure {
+                    server_id,
+                    server_name: None,
+                    config_version: None,
+                    apply_status: None,
+                    apply_error: message,
+                });
             }
         }
     }
-    Ok(merge_confirmations(confirmations))
+    if tolerate_failures {
+        Ok(failure_confirmation(confirmations, failures))
+    } else {
+        Ok(merge_confirmations(confirmations))
+    }
+}
+
+fn empty_confirmation() -> ApplyConfirmation {
+    ApplyConfirmation {
+        version: 0,
+        warnings: Vec::new(),
+        delivered: 0,
+        applied: true,
+        pending: false,
+        apply_status: Some("ok".to_string()),
+        apply_error: None,
+        targets: Vec::new(),
+        failures: Vec::new(),
+    }
+}
+
+/// 从 `ApplyFailure` 的 params 还原一台服务器的失败信息（结构化字段缺失时
+/// 退回 params / message 兜底）。
+fn apply_failure_target(
+    failure: &crate::write_apply::ApplyFailure,
+    server_id: &str,
+) -> ApplyTargetFailure {
+    let params = failure.params.as_ref();
+    ApplyTargetFailure {
+        server_id: params
+            .and_then(|value| value.get("server_id"))
+            .and_then(Value::as_str)
+            .unwrap_or(server_id)
+            .to_string(),
+        server_name: params
+            .and_then(|value| value.get("server_name"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        config_version: params
+            .and_then(|value| value.get("version"))
+            .and_then(Value::as_i64),
+        apply_status: params
+            .and_then(|value| value.get("status"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        apply_error: params
+            .and_then(|value| value.get("apply_error"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| failure.message.clone()),
+    }
+}
+
+/// 把成功 / 待确认的确认与失败列表合成为一个 `applied=false` 的响应。
+fn failure_confirmation(
+    confirmations: Vec<ApplyConfirmation>,
+    failures: Vec<ApplyTargetFailure>,
+) -> ApplyConfirmation {
+    if failures.is_empty() {
+        return if confirmations.is_empty() {
+            empty_confirmation()
+        } else {
+            merge_confirmations(confirmations)
+        };
+    }
+    let any_applied = confirmations
+        .iter()
+        .any(|confirmation| confirmation.applied);
+    let mut merged = if confirmations.is_empty() {
+        empty_confirmation()
+    } else {
+        merge_confirmations(confirmations)
+    };
+    for failure in &failures {
+        let already = merged
+            .targets
+            .iter()
+            .any(|target| target.server_id == failure.server_id);
+        if !already {
+            merged.targets.push(ApplyTargetConfirmation {
+                server_id: failure.server_id.clone(),
+                config_version: failure.config_version.unwrap_or(0),
+                apply_status: failure
+                    .apply_status
+                    .clone()
+                    .or_else(|| Some("failed".to_string())),
+                apply_error: Some(failure.apply_error.clone()),
+            });
+        }
+    }
+    merged.applied = false;
+    merged.version = failures
+        .iter()
+        .filter_map(|failure| failure.config_version)
+        .chain(std::iter::once(merged.version))
+        .max()
+        .unwrap_or(merged.version);
+    merged.apply_status = Some(if any_applied {
+        "partial".to_string()
+    } else {
+        "failed".to_string()
+    });
+    if merged.apply_error.is_none() {
+        merged.apply_error = Some(failures[0].apply_error.clone());
+    }
+    merged.failures = failures;
+    merged
 }
 
 /// 会员资格（绑卡 / 解绑 / 续费 / 订单履约 / 兑换）变化后的立即下发。
@@ -1135,7 +1323,10 @@ pub async fn write_apply_servers(
 /// 30 秒断流去抖（或 5 分钟对账）才会多出 client，于是出现「订阅有节点、
 /// 服务器却回 invalid request user id」的窗口。资格是全局的，所有带期望态
 /// 的服务器都可能新增/移除用户，所以这里一次性全部入队并按原有 `write_apply`
-/// 语义等待 Agent 确认；失败仍保留队列重试与 dirty 标记。
+/// 语义等待 Agent 确认。写库已经成功，所以应用失败不再返回 502：这里走
+/// [`write_apply_servers_lenient`]，把失败逐台收敛为 `applied=false` +
+/// `apply_failures`，前端（管理员）据此显示失败列表；队列仍保留 dirty 标记
+/// 与自动重试（确定性失败跳过）。
 pub async fn write_apply_all_servers(
     state: &AppState,
     headers: &HeaderMap,
@@ -1149,7 +1340,7 @@ pub async fn write_apply_all_servers(
             before.insert(server_id.clone(), snapshot);
         }
     }
-    let result = write_apply_servers(state, headers, &server_ids).await;
+    let result = write_apply_servers_lenient(state, headers, &server_ids).await;
     for server_id in &server_ids {
         let Some(previous) = before.get(server_id) else {
             continue;
@@ -1203,6 +1394,7 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
                 apply_status: Some("ok".to_string()),
                 apply_error: None,
                 targets: Vec::new(),
+                failures: Vec::new(),
             });
     }
     let targets = confirmations
@@ -1251,6 +1443,10 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
     let apply_error = confirmations
         .iter()
         .find_map(|confirmation| confirmation.apply_error.clone());
+    let failures = confirmations
+        .iter()
+        .flat_map(|confirmation| confirmation.failures.iter().cloned())
+        .collect();
     ApplyConfirmation {
         version,
         warnings,
@@ -1260,6 +1456,7 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
         apply_status,
         apply_error,
         targets,
+        failures,
     }
 }
 

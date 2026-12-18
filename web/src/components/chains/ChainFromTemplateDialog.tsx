@@ -23,6 +23,7 @@ import {
 import type { ChainTemplate, CreateChainFromTemplateInput } from "@/lib/api";
 import { isTemplateUnsupported } from "@/lib/chainTemplateCreate";
 import { errorText } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import {
   chainActualEntryPort,
   entryPortInputError,
@@ -146,6 +147,10 @@ export function ChainFromTemplateDialog({
         onOpenChange(false);
       },
       onError: (submitError) => {
+        if (isApplySavedFailureError(submitError)) {
+          onOpenChange(false);
+          return;
+        }
         if (isTemplateUnsupported(submitError)) {
           markUnsupported();
           return;
