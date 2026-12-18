@@ -112,10 +112,21 @@ xray_test_command = "$ROOT/scripts/e2e-xray-check.sh"
 stats_query_command = "$WORK/fake-stats.sh"
 stats_interval_secs = 1
 TOML
+# 模拟“主机已有 Xray”：旧配置占用 API 端口，首轮纳管必须跳过这个旧端口预检，
+# 只检查新节点端口（当前 Xray 尚未由本 Agent 接管时要允许迁移）。
+mkdir -p "$WORK/xray"
+cat > "$WORK/xray/config.json" <<'OLDCFG'
+{"inbounds":[{"tag":"api","listen":"127.0.0.1","port":10085,"protocol":"dokodemo-door","settings":{"address":"127.0.0.1"}}],"outbounds":[{"protocol":"freedom","tag":"direct"}]}
+OLDCFG
 PIERWAVE_HEALTH_CHECK_COMMAND=true ./target/debug/pierwave-agent -c "$WORK/agent.toml" > "$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 
-for _ in $(seq 1 60); do [ -f "$WORK/xray/config.json" ] && break; sleep 0.2; done
+for _ in $(seq 1 60); do
+  if [ -f "$WORK/xray/config.json" ] && python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if len(c.get("inbounds",[]))>=3 else 1)' "$WORK/xray/config.json" 2>/dev/null; then
+    break
+  fi
+  sleep 0.2
+done
 [ -f "$WORK/xray/config.json" ] || { echo "FAIL: Agent 没有落盘 xray 配置"; tail -20 "$WORK/agent.log"; exit 1; }
 echo "ok Agent 重连后补发并落盘"
 

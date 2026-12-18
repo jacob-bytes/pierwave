@@ -571,6 +571,25 @@ curl 退出码。
 > --with-xray` only installs the official binary on the master host, does not create an xray
 > config or service, and still warns that an `xray` service must be enabled separately.
 
+**自定义 xray systemd unit。** 如果 Xray 的 unit 不叫 `xray`（例如 `xray@node`），
+在 `/etc/pierwave-agent/config.toml` 里设置 `xray_unit = "xray@node"`，并**同时**
+把 `restart_command` / `xray_stop_command` 改成对应 unit 的命令（默认为
+`systemctl restart xray` / `systemctl stop xray`，不会自动跟随 `xray_unit`）。
+心跳的 `xray_running`、健康回退与看门狗会按 `xray_unit` 检查
+`systemctl is-active`；安装 / 升级脚本的前置检查仍只检查名为 `xray` 的服务。
+`xray_unit` 留空（或纯空白）回落默认 `xray`，默认行为不变；采集自定义 unit
+的日志时还要同步设置 `xray_log_command`。
+
+> **English.** If the Xray unit is not named `xray` (for example `xray@node`), set
+> `xray_unit = "xray@node"` in `/etc/pierwave-agent/config.toml` and **also**
+> override `restart_command` / `xray_stop_command` with commands targeting that
+> unit (their defaults are `systemctl restart xray` / `systemctl stop xray` and do
+> not follow `xray_unit`). The heartbeat `xray_running`, health fallback and
+> watchdog check `systemctl is-active` through `xray_unit`; the installer's
+> preflight check still only looks at a service named `xray`. An empty or
+> whitespace-only `xray_unit` falls back to `xray`, keeping defaults unchanged.
+> Change `xray_log_command` too if you need logs from the custom unit.
+
 **安装包必须先验签。** 主控在返回二进制之前会：
 
 1. 读取 `PIERWAVE_AGENT_DIST` 下的 `SHA256SUMS-<target>` 与 `SHA256SUMS-<target>.sig`；

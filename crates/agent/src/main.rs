@@ -2099,7 +2099,7 @@ async fn run_once(
                             "mem_total": 0,
                             "disk_used": 0,
                             "disk_total": 0,
-                            "xray_running": false,
+                            "xray_running": unit_active(cfg.xray_unit_name()),
                             "nginx_running": false,
                             "agent_version": env!("CARGO_PKG_VERSION"),
                             "arch": std::env::consts::ARCH,
@@ -2203,6 +2203,7 @@ async fn run_once(
                         nftables_available,
                         tunnel_available: true,
                     },
+                    cfg.xray_unit_name(),
                 ));
                 ws.send(Message::Text(serde_json::to_string(&hb)?)).await?;
                 tc_manager
@@ -2954,6 +2955,8 @@ struct XrayApplyPolicy<'a> {
     backup_suffix: &'a str,
     restart_command: &'a str,
     health_command: &'a str,
+    /// `stats_query_command` 为空时回退的 `systemctl is-active` 单元名。
+    xray_unit: &'a str,
     /// 启动 / 健康检查失败时采集最近日志的可选命令；空 = 不采集。
     log_command: &'a str,
     restart_timeout: Duration,
@@ -2972,6 +2975,7 @@ impl<'a> XrayApplyPolicy<'a> {
             backup_suffix,
             restart_command: &cfg.restart_command,
             health_command: &cfg.stats_query_command,
+            xray_unit: cfg.xray_unit_name(),
             log_command: &cfg.xray_log_command,
             restart_timeout: Duration::from_secs(restart_timeout_secs),
             health: HealthPolicy::from_config(cfg),
@@ -3004,6 +3008,7 @@ fn apply_xray_atomic(
         backup_suffix,
         restart_command,
         health_command,
+        xray_unit: "xray",
         log_command: "",
         restart_timeout: DEFAULT_RESTART_TIMEOUT,
         health: HealthPolicy::default(),
@@ -3053,6 +3058,7 @@ struct PendingXrayRollback {
     has_backup: bool,
     restart_command: String,
     health_command: String,
+    xray_unit: String,
     log_command: String,
     restart_timeout: Duration,
     health: HealthPolicy,
@@ -3077,6 +3083,7 @@ impl PendingXrayRollback {
             has_backup,
             restart_command: policy.restart_command.to_string(),
             health_command: policy.health_command.to_string(),
+            xray_unit: policy.xray_unit.to_string(),
             log_command: policy.log_command.to_string(),
             restart_timeout: policy.restart_timeout,
             health: policy.health,
@@ -3097,6 +3104,7 @@ impl PendingXrayRollback {
             backup_suffix: "",
             restart_command: &self.restart_command,
             health_command: &self.health_command,
+            xray_unit: &self.xray_unit,
             log_command: &self.log_command,
             restart_timeout: self.restart_timeout,
             health: self.health,
@@ -3200,14 +3208,14 @@ fn apply_xray_attempt(
     let restarted = match restart_xray(policy.restart_command, policy.restart_timeout) {
         Ok(restarted) => restarted,
         Err(restart_err) => {
-            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
+            return XrayApplyAttempt::Rollback(Box::new(PendingXrayRollback::new(
                 path,
                 backup_path,
                 has_backup,
                 policy,
                 XrayApplyStage::Restart,
                 format!("重启 xray 失败 / restarting xray failed: {restart_err:#}"),
-            ));
+            )));
         }
     };
 
@@ -3216,7 +3224,7 @@ fn apply_xray_attempt(
         if let Err(health_err) =
             check_xray_health(&health_command(policy.health_command), policy.health)
         {
-            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
+            return XrayApplyAttempt::Rollback(Box::new(PendingXrayRollback::new(
                 path,
                 backup_path,
                 has_backup,
@@ -3225,16 +3233,18 @@ fn apply_xray_attempt(
                 format!(
                     "xray 重启后健康检查失败 / xray health check failed after restart: {health_err:#}"
                 ),
-            ));
+            )));
         }
     } else {
         // restart_command 为空：配置已经写盘，但 Agent 不会拉起 xray。这里
         // 只确认「旧进程还在运行」，绝不把它当成「新配置已重启成功」；
         // 调用方会记录 restart_pending，等重启命令可用时再真正重启。
-        if let Err(alive_err) =
-            require_process_running(&health_command(policy.health_command), policy.health)
-        {
-            return XrayApplyAttempt::Rollback(PendingXrayRollback::new(
+        if let Err(alive_err) = require_process_running(
+            &health_command(policy.health_command),
+            policy.health,
+            policy.xray_unit,
+        ) {
+            return XrayApplyAttempt::Rollback(Box::new(PendingXrayRollback::new(
                 path,
                 backup_path,
                 has_backup,
@@ -3243,7 +3253,7 @@ fn apply_xray_attempt(
                 format!(
                     "restart_command 为空，未重启 xray / restart_command is empty; xray was not restarted: {alive_err:#}"
                 ),
-            ));
+            )));
         }
         tracing::warn!(
             "restart_command 为空：配置已写入，但未重启 xray；现有进程仍健康 / restart_command is empty; config written without restarting xray and the existing process is still healthy"
@@ -3263,7 +3273,7 @@ enum XrayApplyAttempt {
         error: anyhow::Error,
     },
     /// 新配置已落盘但重启 / 健康检查失败；调用方先上报再 `rollback()`。
-    Rollback(PendingXrayRollback),
+    Rollback(Box<PendingXrayRollback>),
 }
 
 /// 同步兼容入口（既有测试与单测）：失败立即回滚，不提前上报。
@@ -3325,7 +3335,11 @@ fn rollback_xray(
         }
     } else if policy.restart_command.trim().is_empty() {
         // 没有重启命令时，至少确认旧进程还活着；这仍然不是「重启成功」。
-        match require_process_running(&health_command(policy.health_command), policy.health) {
+        match require_process_running(
+            &health_command(policy.health_command),
+            policy.health,
+            policy.xray_unit,
+        ) {
             Ok(()) => {
                 "未重启；现有进程健康检查通过 / not restarted; the existing process is healthy"
                     .to_string()
@@ -3379,20 +3393,26 @@ fn check_xray_health(command: &str, policy: HealthPolicy) -> Result<()> {
 
 /// `restart_command` 为空时，要求旧进程确实还在运行。
 ///
-/// 有 health 命令就用它探测 API；没有则退回 `systemctl is-active xray`。
+/// 有 health 命令就用它探测 API；没有则退回 `systemctl is-active <xray_unit>`。
 /// 两者都失败时返回错误：此时不能假装「配置已生效」。
-fn require_process_running(health_command: &str, policy: HealthPolicy) -> Result<()> {
+fn require_process_running(
+    health_command: &str,
+    policy: HealthPolicy,
+    xray_unit: &str,
+) -> Result<()> {
     if !health_command.trim().is_empty() {
         return check_xray_health(health_command, policy);
     }
-    if unit_active("xray") {
+    let check = format!("systemctl is-active {xray_unit}");
+    if unit_active(xray_unit) {
         tracing::warn!(
-            "stats_query_command 为空，改用 systemctl is-active xray 确认进程在运行 / stats_query_command is empty; using systemctl is-active xray to confirm the process is running"
+            %check,
+            "stats_query_command 为空，改用 systemctl is-active 确认进程在运行 / stats_query_command is empty; using systemctl is-active to confirm the process is running"
         );
         return Ok(());
     }
     anyhow::bail!(
-        "stats_query_command 为空，且 systemctl is-active xray 显示进程未运行 / stats_query_command is empty and systemctl is-active xray reports the process is not running"
+        "stats_query_command 为空，且 `{check}` 显示进程未运行 / stats_query_command is empty and `{check}` reports the process is not running"
     )
 }
 
@@ -3422,13 +3442,14 @@ impl WatchdogCheck {
 fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
     let health = health_command(&cfg.stats_query_command);
     let policy = HealthPolicy::from_config(cfg);
+    let xray_unit = cfg.xray_unit_name();
     let probe = || -> Result<()> {
         if health.trim().is_empty() {
-            if unit_active("xray") {
+            if unit_active(xray_unit) {
                 Ok(())
             } else {
                 anyhow::bail!(
-                    "systemctl is-active xray 显示进程未运行 / systemctl is-active xray reports the process is not running"
+                    "systemctl is-active {xray_unit} 显示进程未运行 / systemctl is-active {xray_unit} reports the process is not running"
                 )
             }
         } else {
@@ -4216,6 +4237,7 @@ fn sample_heartbeat(
     system_info: &system_info::SystemInfo,
     interfaces: Vec<NetworkInterface>,
     engines: EngineCapabilities,
+    xray_unit: &str,
 ) -> Heartbeat {
     let (load1, mem_used, mem_total) = read_load_and_mem();
     let disk = read_disk();
@@ -4252,7 +4274,7 @@ fn sample_heartbeat(
         mem_total,
         disk_used: disk.0,
         disk_total: disk.1,
-        xray_running: unit_active("xray"),
+        xray_running: unit_active(xray_unit),
         nginx_running: unit_active("nginx"),
     }
 }
@@ -4263,13 +4285,37 @@ fn sample_heartbeat(
 /// 没有区别，都是「该服务不可用」。带 2s 超时：心跳每轮都会调用，不能让
 /// systemctl 卡住整个心跳。
 fn unit_active(unit: &str) -> bool {
-    run_program_bounded(
-        &format!("systemctl is-active {unit}"),
-        None,
-        UNIT_CHECK_TIMEOUT,
-    )
-    .map(|out| out.status.success())
-    .unwrap_or(false)
+    #[cfg(test)]
+    if let Some(active) = unit_active_override(unit) {
+        return active;
+    }
+    run_program_bounded(&unit_active_command(unit), None, UNIT_CHECK_TIMEOUT)
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
+
+/// `systemctl is-active <unit>` 的完整命令行；拆出来便于单测确认自定义 unit
+/// 名被原样传给 systemctl。
+fn unit_active_command(unit: &str) -> String {
+    format!("systemctl is-active {unit}")
+}
+
+/// 单测注入点：并行跑全量测试时真的 spawn `systemctl` 可能撞上 2s 超时，
+/// 改 PATH 还会污染同进程的其它测试。按线程注入 unit 的活跃状态，生产构建
+/// 没有这个分支。
+#[cfg(test)]
+fn unit_active_override(unit: &str) -> Option<bool> {
+    UNIT_ACTIVE_OVERRIDE.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|states| states.get(unit).copied().unwrap_or(false))
+    })
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static UNIT_ACTIVE_OVERRIDE: std::cell::RefCell<Option<std::collections::HashMap<String, bool>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// 根分区用量，返回 (已用, 总量)，单位字节。
@@ -4679,6 +4725,7 @@ mod tests {
             &system_info::SystemInfo::default(),
             Vec::new(),
             caps(Path::new(realm::DEFAULT_BIN), None, false),
+            "xray",
         );
         assert_eq!(hb.net_rx_bytes, Some(7_654_321));
         assert_eq!(hb.net_tx_bytes, Some(1_234_567));
@@ -4728,6 +4775,7 @@ mod tests {
                 addresses: vec!["10.0.0.2".into()],
             }],
             caps(Path::new(realm::DEFAULT_BIN), None, false),
+            "xray",
         );
         assert_eq!(hb.arch, std::env::consts::ARCH);
         assert!(!hb.arch.is_empty(), "主控靠心跳里的 arch 选升级产物");
@@ -4771,6 +4819,7 @@ mod tests {
             &system_info,
             Vec::new(),
             caps(Path::new(realm::DEFAULT_BIN), None, false),
+            "xray",
         );
         assert_eq!(hb.cpu_percent, Some(37.5));
         assert_eq!(hb.conn_count, Some(0), "0 条连接是真实读数，不是未知");
@@ -4782,6 +4831,7 @@ mod tests {
             &system_info::SystemInfo::default(),
             Vec::new(),
             caps(Path::new(realm::DEFAULT_BIN), None, false),
+            "xray",
         );
         assert_eq!(missing.latency_ms, None, "探测失败必须上报 null");
         assert_eq!(missing.os_name, None, "读不到 os-release 时必须上报 null");
@@ -4803,6 +4853,7 @@ mod tests {
             &system_info,
             Vec::new(),
             caps(&bin, None, false),
+            "xray",
         );
         assert_eq!(
             absent.realm_available,
@@ -4822,6 +4873,7 @@ mod tests {
             &system_info,
             Vec::new(),
             caps(&bin, Some(true), true),
+            "xray",
         );
         assert_eq!(installed.realm_available, Some(true));
         assert_eq!(
@@ -4837,6 +4889,7 @@ mod tests {
             &system_info,
             Vec::new(),
             caps(&bin, None, false),
+            "xray",
         );
         assert_eq!(
             removed.realm_available,
@@ -4925,6 +4978,7 @@ mod tests {
             &system_info::SystemInfo::default(),
             Vec::new(),
             caps(&script, engines.realm_transport().await, false),
+            "xray",
         );
         assert_eq!(hb.realm_transport, Some(false));
         assert_eq!(hb.realm_available, Some(true));
@@ -8226,6 +8280,191 @@ mod tests {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    /// 在本线程注入 `unit_active` 的返回值；离开作用域（包括 panic 展开）时
+    /// 自动清空，避免影响同一线程后面的测试。
+    struct UnitStateGuard;
+
+    impl Drop for UnitStateGuard {
+        fn drop(&mut self) {
+            super::UNIT_ACTIVE_OVERRIDE.with(|cell| *cell.borrow_mut() = None);
+        }
+    }
+
+    fn with_unit_states<T>(states: &[(&str, bool)], f: impl FnOnce() -> T) -> T {
+        super::UNIT_ACTIVE_OVERRIDE.with(|cell| {
+            *cell.borrow_mut() = Some(
+                states
+                    .iter()
+                    .map(|(unit, active)| ((*unit).to_string(), *active))
+                    .collect(),
+            );
+        });
+        let _guard = UnitStateGuard;
+        f()
+    }
+
+    /// 心跳的 `xray_running` 必须跟随配置的 `xray_unit`：默认 `xray`、自定义
+    /// unit，以及空值回落 `xray`；不能只看默认 unit 的状态。
+    #[test]
+    fn heartbeat_xray_running_follows_configured_unit() {
+        let system_info = system_info::SystemInfo::default();
+        let cfg = |extra: &str| -> Config {
+            toml::from_str(&format!(
+                "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n{extra}"
+            ))
+            .unwrap()
+        };
+        let heartbeat = |cfg: &Config| {
+            sample_heartbeat(
+                sample(1, 0, None),
+                Vec::new(),
+                &system_info,
+                Vec::new(),
+                caps(Path::new(realm::DEFAULT_BIN), None, false),
+                cfg.xray_unit_name(),
+            )
+        };
+        let default_cfg = cfg("");
+        let custom_cfg = cfg("xray_unit = \"xray@node\"\n");
+        let empty_cfg = cfg("xray_unit = \"\"\n");
+
+        with_unit_states(&[("xray", true), ("xray@node", false)], || {
+            assert!(
+                heartbeat(&default_cfg).xray_running,
+                "默认 xray unit active 时心跳必须上报 true"
+            );
+            assert!(
+                !heartbeat(&custom_cfg).xray_running,
+                "只看默认 xray active 时，自定义 unit 的心跳必须是 false"
+            );
+            assert!(
+                heartbeat(&empty_cfg).xray_running,
+                "xray_unit 为空必须回落默认 xray"
+            );
+        });
+        with_unit_states(&[("xray", false), ("xray@node", true)], || {
+            assert!(
+                !heartbeat(&default_cfg).xray_running,
+                "默认 xray unit inactive 时心跳必须上报 false"
+            );
+            assert!(
+                heartbeat(&custom_cfg).xray_running,
+                "自定义 unit active 时 xray_running 必须是 true"
+            );
+            assert!(
+                !heartbeat(&empty_cfg).xray_running,
+                "xray_unit 为空时仍应按 xray 的状态上报"
+            );
+        });
+        assert_eq!(
+            unit_active_command("xray@node"),
+            "systemctl is-active xray@node",
+            "自定义 unit 名必须原样传给 systemctl"
+        );
+    }
+
+    /// `restart_command` 为空时的进程检查必须检查配置的 xray unit，
+    /// 不能写死默认 `xray`。
+    #[test]
+    fn require_process_running_uses_configured_xray_unit() {
+        let policy = HealthPolicy::default();
+        with_unit_states(&[("xray@node", true)], || {
+            assert!(
+                require_process_running("", policy, "xray@node").is_ok(),
+                "自定义 unit active 时必须判定旧进程仍在运行"
+            );
+        });
+        with_unit_states(&[("xray", true)], || {
+            let error = require_process_running("", policy, "xray@node").unwrap_err();
+            let message = format!("{error:#}");
+            assert!(
+                message.contains("systemctl is-active xray@node"),
+                "失败信息必须指出检查的是自定义 unit：{message}"
+            );
+            assert!(
+                require_process_running("", policy, "xray").is_ok(),
+                "默认 unit 行为不变"
+            );
+        });
+        let empty_cfg: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\nxray_unit = \"\"\n",
+        )
+        .unwrap();
+        with_unit_states(&[("xray", true)], || {
+            assert!(
+                require_process_running("", policy, empty_cfg.xray_unit_name()).is_ok(),
+                "空 xray_unit 必须回落默认 xray"
+            );
+        });
+    }
+
+    /// 看门狗在 `stats_query_command` 为空时用配置的 xray unit 做健康回退：
+    /// 默认 unit active 不能算自定义 unit 健康，必须按自定义 unit 的状态判断。
+    #[cfg(unix)]
+    #[test]
+    fn watchdog_health_fallback_uses_configured_xray_unit() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("watchdog-restarts");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\necho x >> \"{}\"\nexit 0\n", counter.display()),
+        );
+        let cfg = |unit_line: &str| -> Config {
+            let toml = format!(
+                "master_url = \"http://127.0.0.1:8787\"\n\
+                 token = \"t\"\n\
+                 state_dir = \"{}\"\n\
+                 restart_command = \"{}\"\n\
+                 stats_query_command = \"\"\n\
+                 health_check_attempts = 1\n\
+                 health_check_interval_ms = 0\n\
+                 health_check_timeout_ms = 100\n\
+                 {unit_line}",
+                dir.path().display(),
+                restart.display()
+            );
+            toml::from_str(&toml).unwrap()
+        };
+        let restarts = || {
+            std::fs::read_to_string(&counter)
+                .unwrap_or_default()
+                .lines()
+                .count()
+        };
+
+        let custom = cfg("xray_unit = \"xray@node\"\n");
+        with_unit_states(&[("xray@node", true)], || {
+            assert_eq!(xray_watchdog_check(&custom), WatchdogCheck::Healthy);
+        });
+        assert_eq!(restarts(), 0, "自定义 unit 健康时看门狗不能重启");
+
+        with_unit_states(&[("xray", true)], || {
+            assert_eq!(
+                xray_watchdog_check(&custom),
+                WatchdogCheck::RestartAttempted { recovered: false },
+                "默认 unit active 不能算自定义 unit 健康，必须尝试重启"
+            );
+        });
+        assert_eq!(restarts(), 1);
+
+        let default = cfg("");
+        let empty = cfg("xray_unit = \"\"\n");
+        with_unit_states(&[("xray", true)], || {
+            assert_eq!(
+                xray_watchdog_check(&default),
+                WatchdogCheck::Healthy,
+                "默认配置仍按 xray unit 判断"
+            );
+            assert_eq!(
+                xray_watchdog_check(&empty),
+                WatchdogCheck::Healthy,
+                "空 xray_unit 必须回落默认 xray"
+            );
+        });
+        assert_eq!(restarts(), 1);
+    }
+
     /// 接线测试：期望态里的 forwards 要经 apply_state 落到 supervisor，
     /// 空列表要停掉监听，心跳从状态句柄读到同一份结果。
     #[tokio::test]
@@ -8287,6 +8526,7 @@ mod tests {
             &system_info::SystemInfo::default(),
             Vec::new(),
             caps(Path::new(realm::DEFAULT_BIN), None, false),
+            "xray",
         );
         assert_eq!(hb.forwards, status, "心跳必须带上 supervisor 的监听状态");
 
@@ -9654,6 +9894,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "sleep 30",
             health_command: "true",
+            xray_unit: "xray",
             log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {
@@ -9687,6 +9928,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "true",
             health_command: "sleep 30",
+            xray_unit: "xray",
             log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {
@@ -9827,6 +10069,7 @@ mod tests {
             backup_suffix: ".bak",
             restart_command: "",
             health_command: "false",
+            xray_unit: "xray",
             log_command: "",
             restart_timeout: Duration::from_millis(100),
             health: HealthPolicy {

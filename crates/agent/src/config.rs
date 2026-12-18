@@ -14,6 +14,17 @@ pub struct Config {
     pub connection_mode: String,
     #[serde(default = "default_xray_mode")]
     pub xray_mode: String,
+    /// xray 的 systemd unit 名；心跳 `xray_running`、健康回退 / 看门狗与
+    /// stop / restart 相关的单元判断都使用它。默认 `xray`，空值回落 `xray`。
+    ///
+    /// `restart_command` / `xray_stop_command` 是完整的命令行，自定义 unit
+    /// 时也要一起改（默认命令里写死了 `xray`），否则重启 / 停服仍会操作
+    /// 默认 unit。
+    #[serde(
+        default = "default_xray_unit",
+        deserialize_with = "deserialize_xray_unit"
+    )]
+    pub xray_unit: String,
     #[serde(default = "default_listen_port")]
     pub listen_port: String,
     #[serde(default)]
@@ -140,6 +151,25 @@ fn default_connection() -> String {
 fn default_xray_mode() -> String {
     "external".into()
 }
+/// xray systemd unit 的默认名；`xray_unit` 为空时也回落到它。
+const DEFAULT_XRAY_UNIT: &str = "xray";
+fn default_xray_unit() -> String {
+    DEFAULT_XRAY_UNIT.into()
+}
+/// 解析 `xray_unit`：去首尾空白，空值回落默认 `xray`，保证配置始终有 unit 名。
+fn deserialize_xray_unit<'de, D>(deserializer: D) -> std::result::Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let value = value.trim();
+    Ok(if value.is_empty() {
+        DEFAULT_XRAY_UNIT
+    } else {
+        value
+    }
+    .to_string())
+}
 fn default_listen_port() -> String {
     "23889".into()
 }
@@ -237,6 +267,16 @@ fn default_unit_path() -> String {
 }
 
 impl Config {
+    /// 生效的 xray systemd unit 名；直接构造出的空值也回落默认 `xray`。
+    pub fn xray_unit_name(&self) -> &str {
+        let unit = self.xray_unit.trim();
+        if unit.is_empty() {
+            DEFAULT_XRAY_UNIT
+        } else {
+            unit
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("读取配置失败: {}", path.display()))?;
@@ -329,6 +369,7 @@ mod tests {
             token: "t".into(),
             connection_mode: "websocket".into(),
             xray_mode: "external".into(),
+            xray_unit: default_xray_unit(),
             listen_port: "23889".into(),
             master_public_key: None,
             xray_config_path: default_xray_config(),
@@ -382,6 +423,48 @@ mod tests {
             toml::from_str("master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n").unwrap();
         assert_eq!(parsed.xray_test_command, "xray run -test -config");
         assert_eq!(parsed.backup_suffix.as_deref(), Some(".bak"));
+    }
+
+    #[test]
+    fn xray_unit_defaults_custom_and_empty_falls_back() {
+        let parsed: Config =
+            toml::from_str("master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n").unwrap();
+        assert_eq!(parsed.xray_unit, "xray");
+        assert_eq!(parsed.xray_unit_name(), "xray");
+        // 默认行为不变：默认命令仍然操作默认的 `xray` unit。
+        assert_eq!(parsed.restart_command, "systemctl restart xray");
+        assert_eq!(parsed.xray_stop_command, "systemctl stop xray");
+
+        let custom: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             xray_unit = \"xray@node\"\n",
+        )
+        .unwrap();
+        assert_eq!(custom.xray_unit, "xray@node");
+        assert_eq!(custom.xray_unit_name(), "xray@node");
+
+        let empty: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             xray_unit = \"\"\n",
+        )
+        .unwrap();
+        assert_eq!(empty.xray_unit, "xray", "空值必须回落默认 xray");
+        assert_eq!(empty.xray_unit_name(), "xray");
+
+        let blank: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             xray_unit = \"  \\t \"\n",
+        )
+        .unwrap();
+        assert_eq!(blank.xray_unit, "xray", "纯空白也按空值回落");
+
+        let mut direct = cfg("http://127.0.0.1:8787");
+        direct.xray_unit = "  ".into();
+        assert_eq!(
+            direct.xray_unit_name(),
+            "xray",
+            "直接构造出的空值在读取点也要回落默认"
+        );
     }
 
     #[test]

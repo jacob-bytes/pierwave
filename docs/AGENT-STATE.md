@@ -76,6 +76,31 @@ this round to "reapply + restart"; it never changes the config fingerprint and i
 not treated as a config change. The log states the reason explicitly. The version
 and fingerprint are loaded from `xray-applied.json` on process start.
 
+## xray systemd unit 名 / xray systemd unit name
+
+`xray_unit`（默认 `xray`，空值 / 纯空白回落 `xray`）决定心跳的 `xray_running`、
+`stats_query_command` 为空时 `require_process_running` 与看门狗健康回退执行的
+`systemctl is-active <unit>`，以及 stop / restart 流程相关的单元判断。
+`restart_command` 与 `xray_stop_command` 是完整命令行（默认分别是
+`systemctl restart xray` / `systemctl stop xray`），**不会**自动跟随
+`xray_unit`：自定义 unit（例如 `xray@node`）时必须同时把这两个命令改成对应
+unit，否则心跳看的是新 unit，真正重启 / 停服仍会操作默认 `xray`。默认
+`xray_log_command` 也是 `journalctl -u xray ...`，需要采集自定义 unit 日志时
+一并修改。默认配置下所有行为与之前完全一致。
+
+`xray_unit` (default `xray`; an empty or whitespace-only value falls back to
+`xray`) controls the heartbeat `xray_running` field, the
+`systemctl is-active <unit>` fallback used by `require_process_running` and the
+watchdog when `stats_query_command` is empty, and the unit checks in the
+stop / restart flows. `restart_command` and `xray_stop_command` are complete
+command lines (defaults `systemctl restart xray` / `systemctl stop xray`) and do
+**not** follow `xray_unit` automatically: a custom unit (for example
+`xray@node`) also requires those two commands to target the same unit, otherwise
+the heartbeat checks the new unit while the actual restart / stop still acts on
+the default `xray`. The default `xray_log_command` also uses `journalctl -u xray
+...`; change it as well if you need logs from a custom unit. Defaults keep the
+previous behavior unchanged.
+
 ## 重启后的健康检查、超时与回滚 / Health check, timeouts and rollback
 
 `restart_command` 的退出码只说明 systemd（或其它服务管理器）接受了动作，不代表
@@ -360,7 +385,8 @@ apply 写下清单后才置 true。主控撤销会删除受管配置并清空清
 连续不健康 / 重启失败按 `5s → 30s → 5min` 退避，任何一次健康检查通过后重置回
 正常周期。
 
-检查沿用 `stats_query_command`（为空时退回 `systemctl is-active xray`）。不健康时
+检查沿用 `stats_query_command`（为空时退回 `systemctl is-active <xray_unit>`，默认
+`xray`）。不健康时
 直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
 不写配置、不改指纹，也不回滚——磁盘上的配置已经是上次成功应用的版本。看门狗与
 `apply_state` 共用一把异步锁，不会同时 restart；主控撤销服务器时先关闭看门狗并
@@ -410,7 +436,7 @@ re-enables the watchdog. Consecutive unhealthy checks / failed restarts back off
 `5s → 30s → 5min`; any healthy probe resets the normal interval.
 
 The check reuses `stats_query_command` (falling back to
-`systemctl is-active xray` when empty). When unhealthy it runs the existing
+`systemctl is-active <xray_unit>`, default `xray`, when empty). When unhealthy it runs the existing
 `restart_command` (bounded by `restart_timeout_secs`) and probes again. It does not
 write config, change the fingerprint or roll back: the file on disk is already the
 last successfully applied one. The watchdog and `apply_state` share one async lock
@@ -434,7 +460,8 @@ toggle.
 
 - 配置仍会写盘并通过校验，但**不会**把「旧进程健康」记成「重启成功」；
 - 先用 `stats_query_command` 确认旧进程仍在运行；没有 health 命令时退回
-  `systemctl is-active xray`。旧进程也不可用则回滚并返回 `ok = false`；
+  `systemctl is-active <xray_unit>`（默认 `xray`）。旧进程也不可用则回滚并返回
+  `ok = false`；
 - 成功时日志明确写「配置已写入、未重启」，`xray-applied.json` 记录
   `restart_pending = true`；
 - 下一轮收敛会重新尝试；运维补上 `restart_command`（或重启 Agent）后，
@@ -445,7 +472,8 @@ When `restart_command` is empty the Agent does not launch xray:
 - The config is still written and validated, but the health of the old process is
   **never** recorded as a successful restart.
 - The Agent first confirms the old process is alive via `stats_query_command`, or
-  falls back to `systemctl is-active xray` when no health command is configured.
+  falls back to `systemctl is-active <xray_unit>` (default `xray`) when no health
+  command is configured.
   If the old process is also unhealthy, the config is rolled back and
   `ok = false` is returned.
 - On success the log explicitly says "config written, not restarted", and
@@ -1024,7 +1052,9 @@ whenever the master installer template changes.
   v1 旧客户端仍可握手、v2 客户端对 v1 服务端回退一次、v1 跨秒重试与重试上限。
 - `tunnel::handshake`：v1/v2 proof 向量、同秒 nonce 唯一性、v2 缺 nonce
   fail-closed、ServerHello 版本回显、未知版本与截断帧拒绝。
-- `main::tests`：配置未变且健康不重启、配置未变但不健康会重启且不改指纹、
+- `main::tests`：`xray_unit` 默认 / 自定义 / 空值回落、心跳 `xray_running`
+  与 `require_process_running` / 看门狗健康回退按配置的 unit 判断；
+  配置未变且健康不重启、配置未变但不健康会重启且不改指纹、
   重启/健康检查命令卡住会超时回滚、健康预算覆盖 1.2s 以上的慢启动、
   `restart_command` 为空会标记待重启并在补上命令后真正重启、换 token/服务器
   不恢复旧转发、离线缓存恢复监听、无缓存不建监听；`wss://` 本地 TLS 握手与
@@ -1080,7 +1110,9 @@ whenever the master installer template changes.
 - `tunnel::handshake`: v1/v2 proof vectors, same-second nonce uniqueness, v2
   without a nonce fails closed, ServerHello version echo, unknown versions and
   truncated frames are rejected.
-- `main::tests`: unchanged config with a healthy xray skips the restart; unchanged
+- `main::tests`: `xray_unit` default / custom / empty fallback, heartbeat
+  `xray_running`, `require_process_running` and the watchdog health fallback use
+  the configured unit; unchanged config with a healthy xray skips the restart; unchanged
   config with an unhealthy xray restarts without changing the fingerprint; stuck
   restart / health commands time out and roll back; the health budget covers a slow
   start beyond 1.2s; an empty `restart_command` marks a pending restart and retries
@@ -1152,7 +1184,8 @@ whenever the master installer template changes.
   往返；只在升级期出现，失败不会降级成明文。
 - 健康检查依赖 `stats_query_command` 指向的 API；API 未启用且命令留空时无法
   验证 xray 是否可用，只能跳过并打日志。`restart_command` 为空时若 health 命令
-  也为空，只能用 `systemctl is-active xray` 做进程级确认，无法证明新配置已被加载。
+  也为空，只能用 `systemctl is-active <xray_unit>`（默认 `xray`）做进程级确认，
+  无法证明新配置已被加载。
 - `desired-state.json` 里的隧道 `hop_secret` 与转发目标按 0600 保存；能读该文件
   的本机用户仍可看到这些参数。
 - 流量 pending、冻结队列与已确认基线持久化在 `state_dir/traffic-state.json`
@@ -1192,7 +1225,8 @@ whenever the master installer template changes.
 - The health check depends on the API behind `stats_query_command`; when the API is
   disabled and the command is empty, the Agent can only skip it with a warning.
   With an empty `restart_command` and no health command, it can only confirm the
-  process via `systemctl is-active xray`, which cannot prove the new config loaded.
+  process via `systemctl is-active <xray_unit>` (default `xray`), which cannot
+  prove the new config loaded.
 - `desired-state.json` stores tunnel `hop_secret` values and forward targets at 0600;
   local users able to read that file can still see them.
 - Pending traffic reports, the frozen queue and the acknowledged baseline are

@@ -518,9 +518,11 @@ JSON `{ code: "api.not_found", error: 双语 }`，不再落入 SPA 的 index.htm
 会话策略（第九轮）」：吊销其它会话、保留当前 Cookie 会话；重置他人密码 /
 停用仍全失效。
 
-**已知剩余（不在本 lane）：** Agent 心跳上报 `xray_running` 仍用写死的
-`unit_active("xray")`（`crates/agent/src/main.rs`），未随可配置的 xray unit
-名变化；本 lane 未改 agent，记录给 agent 侧处理。
+**后续 agent lane 已修复：** Agent 心跳上报 `xray_running`、
+`require_process_running` 与看门狗健康回退都改用配置项 `xray_unit`（默认
+`xray`，空值回落 `xray`）；自定义 unit 时还需同步设置 `restart_command` /
+`xray_stop_command`，见 [`AGENT-STATE.md`](AGENT-STATE.md) 的
+「xray systemd unit 名」。
 
 English: Member entitlement write paths (bind / unbind / expiry / batch renew /
 redeem / order fulfillment / user changes) no longer return 502 when apply fails
@@ -562,7 +564,8 @@ render the revoke button. See `SESSIONS.md` for the self password-change session
 policy (revoke others, keep the current cookie session; resetting someone else or
 disabling still revokes all).
 
-Known remaining (outside this lane): the Agent heartbeat still reports
-`xray_running` using a hard-coded `unit_active("xray")`
-(`crates/agent/src/main.rs`) instead of following a configurable xray unit name;
-not changed here, recorded for the agent lane.
+Fixed by the follow-up agent lane: the Agent heartbeat's `xray_running`,
+`require_process_running` and the watchdog health fallback now follow the
+`xray_unit` config key (default `xray`, empty falls back to `xray`); a custom
+unit also requires `restart_command` / `xray_stop_command` to be updated. See
+"xray systemd unit name" in [`AGENT-STATE.md`](AGENT-STATE.md).
