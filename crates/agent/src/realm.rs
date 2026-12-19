@@ -5471,11 +5471,13 @@ remote = \"10.0.0.2:443\"\n";
             .get("good-rule")
             .is_some_and(RealmWorker::process_alive));
         assert_eq!(worker_launch_count(&launches, &config_good), 1);
-        assert_eq!(
-            status_for(&supervisor, "good-rule").unwrap(),
-            good_before,
-            "重试 bad 不能改写 good 的状态"
-        );
+        let good_after = status_for(&supervisor, "good-rule").unwrap();
+        // probe/流量是 good worker 自己的异步观测字段，可能在等待 bad 启动期间
+        // 正常变化；bad 的重试不能改写 good 的身份、监听或错误状态。
+        assert_eq!(good_after.id, good_before.id);
+        assert_eq!(good_after.listening, good_before.listening);
+        assert_eq!(good_after.error, good_before.error);
+        assert!(good_after.target_error == good_before.target_error);
         supervisor.apply(&[]).await;
     }
 
