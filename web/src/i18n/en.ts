@@ -679,7 +679,7 @@ const en = {
     usersAndPackages: "Users & packages",
     usersUnit: "users",
     instancesUnit: "instances",
-    usersAndPackagesHint: "{users} users · {packages} package templates",
+    usersAndPackagesHint: "{packages} package templates",
     forwardChains: "Forward chains",
     forwardChainsHint: "Blocked {blocked} · degraded {degraded}",
     todayTraffic: "Traffic today",

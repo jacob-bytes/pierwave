@@ -663,7 +663,7 @@ const zhCN = {
     usersAndPackages: "用户与套餐",
     usersUnit: "用户",
     instancesUnit: "实例",
-    usersAndPackagesHint: "{users} 个用户 · {packages} 个套餐模板",
+    usersAndPackagesHint: "{packages} 个套餐模板",
     forwardChains: "转发链",
     forwardChainsHint: "阻断 {blocked} · 降级 {degraded}",
     todayTraffic: "今日流量",

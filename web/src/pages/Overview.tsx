@@ -681,7 +681,6 @@ export default function OverviewPage() {
                 </span>
               }
               hint={t("overview.usersAndPackagesHint", {
-                users: stats.users.total,
                 packages: stats.packages.total,
               })}
               global
