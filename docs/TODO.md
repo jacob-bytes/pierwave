@@ -11,6 +11,11 @@
 > to low, with S/M/L size hints. Tests come before implementation, user-facing text is
 > bilingual, and release timing belongs to the project owner.
 
+架构边界（realm 进程模型、升级回滚/systemd 提交点、同主机双 Agent）的设计见
+[ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARIES.md)。
+Architecture boundary designs (realm process model, rollback/systemd commit point,
+same-host dual agents) are in [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARIES.md).
+
 ## P0 · 安全 / Security
 
 ### 1. 面板 TOTP 两步验证（S）
