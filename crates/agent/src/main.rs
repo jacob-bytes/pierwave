@@ -22,6 +22,7 @@ mod upgrade;
 mod xray_ports;
 
 use std::future::Future;
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Output;
@@ -3021,6 +3022,9 @@ enum HealthFailureKind {
     /// 探针输出明确包含 connection refused：xray 的 API 端口没有进程监听，
     /// 通常就是进程没在跑。
     ConnectionRefused,
+    /// 恢复模式自己做的 TCP 探测失败，或探针输出 `failed to dial`：底层 RPC
+    /// 连接不通（真实 Xray 在端口没人监听时只输出这一句）。同样立即快速失败。
+    Unreachable,
     /// 单次探针命令超时：可能只是启动慢或命令卡住，需要继续重试。
     Timeout,
     /// 其它失败（非零退出但没有 refused、命令缺失、被停止等）。
@@ -3031,9 +3035,15 @@ impl HealthFailureKind {
     fn label(self) -> &'static str {
         match self {
             Self::ConnectionRefused => "connection refused",
+            Self::Unreachable => "unreachable",
             Self::Timeout => "timeout",
             Self::Other => "other",
         }
+    }
+
+    /// 恢复模式可以立即失败交给调用方重启 / 重新应用的分类。
+    fn is_recovery_fast_fail(self) -> bool {
+        matches!(self, Self::ConnectionRefused | Self::Unreachable)
     }
 }
 
@@ -3066,14 +3076,131 @@ impl HealthCheckFailure {
     }
 }
 
-/// 从健康探针输出中提取稳定分类：只有明确出现 connection refused 才走快速
-/// 恢复路径，其余非零退出保持保守的重试语义。
+/// 从健康探针输出中提取稳定分类：connection refused 与底层 RPC 的
+/// `failed to dial` 都是「API 连不上」，恢复模式可立即失败；其余非零退出
+/// 保持保守的重试语义。StartupGrace 不因分类跳过重试。
 fn classify_health_failure(detail: &str) -> HealthFailureKind {
-    if detail.to_ascii_lowercase().contains("connection refused") {
+    let lower = detail.to_ascii_lowercase();
+    if lower.contains("connection refused") {
         HealthFailureKind::ConnectionRefused
+    } else if lower.contains("failed to dial") {
+        HealthFailureKind::Unreachable
     } else {
         HealthFailureKind::Other
     }
+}
+
+/// 恢复探测前 Agent 自己做 TCP connect 的超时。
+///
+/// 真实 Xray 26.11 在 stats API 端口无人监听时会等约 3s 才输出
+/// `failed to dial 127.0.0.1:10085`，超过默认单次探针的 2s 硬超时，只能拿到
+/// `timeout` 并重试 5 次（约 12–20s）。300ms 的 connect 探测拒绝 / 超时都
+/// 立即判定 unreachable，不再等待统计命令。
+const HEALTH_TCP_PROBE_TIMEOUT: Duration = Duration::from_millis(300);
+
+/// 健康命令是否被 `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖。
+///
+/// 覆盖后的命令不一定是 `xray api statsquery`，不能从参数里解析 `--server`
+/// 做 TCP 探测；保留原路径，靠输出分类（`failed to dial`）快速失败。
+fn health_command_is_overridden() -> bool {
+    std::env::var("PIERWAVE_HEALTH_CHECK_COMMAND")
+        .ok()
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+}
+
+/// 解析 `--server=<host:port>` / `--server <host:port>` 中的 stats API 地址。
+///
+/// 支持 `[::1]:10085` 与裸 IPv6 `::1:10085`（最后一个冒号切分端口），也支持
+/// 主机名（由调用方解析）。解析不到返回 `None`，保留原健康命令路径。
+fn parse_health_server_target(command: &str) -> Option<(String, u16)> {
+    fn trim_quotes(value: &str) -> &str {
+        value.trim_matches(|c| c == '"' || c == '\'')
+    }
+    let tokens: Vec<&str> = command.split_whitespace().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        let token = trim_quotes(token);
+        let value = if let Some(value) = token.strip_prefix("--server=") {
+            Some(trim_quotes(value))
+        } else if token == "--server" {
+            tokens.get(index + 1).map(|next| trim_quotes(next))
+        } else {
+            None
+        };
+        if let Some(value) = value {
+            return parse_health_server_host_port(value);
+        }
+    }
+    None
+}
+
+/// 把 `host:port` / `[ipv6]:port` / 裸 `ipv6:port` 拆成主机与端口。
+fn parse_health_server_host_port(value: &str) -> Option<(String, u16)> {
+    let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+    let (host, port) = if let Some(rest) = value.strip_prefix('[') {
+        let (host, tail) = rest.split_once(']')?;
+        (host, tail.strip_prefix(':')?)
+    } else {
+        value.rsplit_once(':')?
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let port = port.parse::<u16>().ok()?;
+    Some((host.to_string(), port))
+}
+
+/// 恢复模式在运行健康命令前，用短超时 TCP connect 探测 stats API 地址。
+///
+/// 返回 `None` 表示命令被覆盖 / 解析不到地址 / 主机名解析失败，沿用原健康
+/// 命令路径；`Some(Ok(()))` 表示端口能连上，可以继续运行原命令；`Some(Err)`
+/// 表示拒绝或超时，立即按 unreachable 失败（attempts=1）。
+fn probe_health_server_tcp(
+    command: &str,
+    timeout: Duration,
+) -> Option<Result<(), HealthCheckFailure>> {
+    let (host, port) = parse_health_server_target(command)?;
+    let addresses: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![SocketAddr::new(ip, port)]
+    } else {
+        let addresses: Vec<SocketAddr> = (host.as_str(), port).to_socket_addrs().ok()?.collect();
+        if addresses.is_empty() {
+            return None;
+        }
+        addresses
+    };
+    let deadline = Instant::now() + timeout;
+    let mut last_error = None;
+    for address in addresses {
+        let now = Instant::now();
+        if now >= deadline {
+            break;
+        }
+        match TcpStream::connect_timeout(&address, deadline.saturating_duration_since(now)) {
+            Ok(stream) => {
+                drop(stream);
+                return Some(Ok(()));
+            }
+            Err(error) => last_error = Some((address, error)),
+        }
+    }
+    let detail = match last_error {
+        Some((address, error)) => format!(
+            "TCP 探测 {address} 失败（{}ms 预算）/ TCP probe failed within {}ms: {error}",
+            timeout.as_millis(),
+            timeout.as_millis()
+        ),
+        None => format!(
+            "TCP 探测超时（{}ms）/ TCP probe timed out after {}ms",
+            timeout.as_millis(),
+            timeout.as_millis()
+        ),
+    };
+    Some(Err(HealthCheckFailure {
+        kind: HealthFailureKind::Unreachable,
+        attempts: 1,
+        detail,
+    }))
 }
 
 /// 单次健康探针（带超时）。超时是类型化的 `ProgramWait::TimedOut`，不依赖
@@ -3597,14 +3724,24 @@ fn check_xray_health_with_mode(
         );
         return Ok(());
     }
+    let tcp_probe = mode == HealthCheckMode::Recovery && !health_command_is_overridden();
     let mut last: Option<HealthCheckFailure> = None;
     for attempt in 1..=policy.attempts {
+        if tcp_probe {
+            if let Some(Err(mut failure)) =
+                probe_health_server_tcp(command, HEALTH_TCP_PROBE_TIMEOUT)
+            {
+                failure.attempts = attempt;
+                last = Some(failure);
+                break;
+            }
+        }
         match probe_xray_health_once(command, policy.command_timeout) {
             Ok(()) => return Ok(()),
             Err(mut failure) => {
                 failure.attempts = attempt;
-                let fast_fail = mode == HealthCheckMode::Recovery
-                    && failure.kind == HealthFailureKind::ConnectionRefused;
+                let fast_fail =
+                    mode == HealthCheckMode::Recovery && failure.kind.is_recovery_fast_fail();
                 last = Some(failure);
                 if fast_fail {
                     break;
@@ -10649,6 +10786,306 @@ mod tests {
             1
         );
         assert!(healthy.exists());
+    }
+
+    fn health_test_closed_tcp_port() -> u16 {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        port
+    }
+
+    /// `failed to dial` 是真实 Xray 在 stats API 端口无人监听时的输出（不含
+    /// connection refused），必须同样归为 unreachable。
+    #[test]
+    fn health_failure_classification_marks_failed_to_dial_unreachable() {
+        assert_eq!(
+            classify_health_failure("failed to dial 127.0.0.1:10085"),
+            HealthFailureKind::Unreachable
+        );
+        assert_eq!(
+            classify_health_failure("Failed to dial [::1]:10085: i/o timeout"),
+            HealthFailureKind::Unreachable
+        );
+        assert_eq!(
+            classify_health_failure("connection refused"),
+            HealthFailureKind::ConnectionRefused
+        );
+        assert_eq!(
+            classify_health_failure("i/o timeout"),
+            HealthFailureKind::Other
+        );
+    }
+
+    /// 支持 `--server=<host:port>` / `--server <host:port>`，以及 IPv6 字面量
+    /// （带方括号与裸写）和带引号的参数；解析不到就返回 None。
+    #[test]
+    fn parses_stats_server_target_from_health_command() {
+        assert_eq!(
+            parse_health_server_target(
+                "xray api statsquery --server=127.0.0.1:10085 -pattern \"user>>>\""
+            ),
+            Some(("127.0.0.1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server 127.0.0.1:10085"),
+            Some(("127.0.0.1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server [::1]:10085"),
+            Some(("::1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=[::1]:10085"),
+            Some(("::1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=::1:10085"),
+            Some(("::1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=\"[2001:db8::1]:10085\""),
+            Some(("2001:db8::1".to_string(), 10085))
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=localhost:10085"),
+            Some(("localhost".to_string(), 10085))
+        );
+        assert_eq!(parse_health_server_target("xray api statsquery"), None);
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server"),
+            None
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=127.0.0.1"),
+            None
+        );
+        assert_eq!(
+            parse_health_server_target("xray api statsquery --server=:10085"),
+            None
+        );
+    }
+
+    /// recovery 模式先用 300ms TCP 探测 stats API：closed port 立即失败，
+    /// attempts=1、总耗时远小于 1s，而且原健康命令根本不执行。
+    #[cfg(unix)]
+    #[test]
+    fn recovery_health_check_tcp_probe_fast_fails_on_closed_stats_port() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.ran");
+        let port = health_test_closed_tcp_port();
+        let command = format!(
+            "echo ran >> \"{}\"; xray api statsquery --server=127.0.0.1:{port}",
+            log.display()
+        );
+        let policy = HealthPolicy {
+            attempts: 5,
+            interval: Duration::from_secs(1),
+            command_timeout: Duration::from_secs(5),
+        };
+        let started = Instant::now();
+        let failure =
+            check_xray_health_with_mode(&command, policy, HealthCheckMode::Recovery).unwrap_err();
+        let elapsed = started.elapsed();
+        assert_eq!(failure.kind, HealthFailureKind::Unreachable);
+        assert_eq!(failure.attempts, 1, "TCP 探测失败必须立即结束");
+        assert!(
+            failure.detail.contains("TCP 探测"),
+            "应来自 Agent 自己的 TCP 探测：{}",
+            failure.detail
+        );
+        assert!(!log.exists(), "TCP 探测失败后不能执行原健康命令");
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "不能等满 5×2s+4×1s，实际 {elapsed:?}"
+        );
+
+        let message = check_xray_health_recovery(&command, policy)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("1 次尝试 / attempts"), "{message}");
+        assert!(message.contains("unreachable"), "{message}");
+    }
+
+    /// 端口能连上才继续运行原健康命令；`--server <host:port>` 同样生效。
+    #[cfg(unix)]
+    #[test]
+    fn recovery_health_check_tcp_probe_runs_command_when_port_is_open() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.ran");
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!("#!/bin/sh\necho ran >> \"{}\"\nexit 0\n", log.display()),
+        );
+        let command = format!("{} --server 127.0.0.1:{port}", health.display());
+        let policy = HealthPolicy {
+            attempts: 1,
+            interval: Duration::ZERO,
+            command_timeout: Duration::from_secs(30),
+        };
+        check_xray_health_with_mode(&command, policy, HealthCheckMode::Recovery)
+            .expect("端口连上后原健康命令通过");
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+        drop(listener);
+    }
+
+    /// StartupGrace 不做 TCP 探测：即使 --server 指向 closed port，也运行原
+    /// 健康命令（这里成功退出），避免刚启动、API 还没监听的 xray 被误判。
+    #[cfg(unix)]
+    #[test]
+    fn startup_grace_does_not_tcp_probe_stats_server() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.ran");
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!("#!/bin/sh\necho ran >> \"{}\"\nexit 0\n", log.display()),
+        );
+        let port = health_test_closed_tcp_port();
+        let command = format!("{} --server=127.0.0.1:{port}", health.display());
+        let policy = HealthPolicy {
+            attempts: 1,
+            interval: Duration::ZERO,
+            command_timeout: Duration::from_secs(30),
+        };
+        check_xray_health_with_mode(&command, policy, HealthCheckMode::StartupGrace)
+            .expect("启动宽限不能做 TCP 探测");
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    /// 命令被覆盖 / 解析不到 server 地址时保留原路径：输出中的 failed to dial
+    /// 在 recovery 模式立即失败（attempts=1），不再等统计命令超时重试。
+    #[cfg(unix)]
+    #[test]
+    fn recovery_health_check_fast_fails_on_failed_to_dial_output() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.calls");
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nprintf 'failed to dial 127.0.0.1:10085\\n' >&2\nexit 1\n",
+                log.display()
+            ),
+        );
+        let policy = HealthPolicy {
+            attempts: 5,
+            interval: Duration::from_secs(3),
+            command_timeout: Duration::from_secs(5),
+        };
+        let started = Instant::now();
+        let failure = check_xray_health_with_mode(
+            health.to_str().unwrap(),
+            policy,
+            HealthCheckMode::Recovery,
+        )
+        .unwrap_err();
+        assert_eq!(failure.kind, HealthFailureKind::Unreachable);
+        assert_eq!(failure.attempts, 1);
+        assert!(
+            started.elapsed() < Duration::from_secs(6),
+            "failed to dial 必须立即失败（不得等满 5 次间隔）"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    /// StartupGrace 遇到 failed to dial 仍按 attempts 重试。
+    #[cfg(unix)]
+    #[test]
+    fn startup_grace_health_check_still_retries_failed_to_dial() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.calls");
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nprintf 'failed to dial 127.0.0.1:10085\\n' >&2\nexit 1\n",
+                log.display()
+            ),
+        );
+        let policy = HealthPolicy {
+            attempts: 3,
+            interval: Duration::from_millis(1),
+            command_timeout: Duration::from_secs(5),
+        };
+        let failure = check_xray_health_with_mode(
+            health.to_str().unwrap(),
+            policy,
+            HealthCheckMode::StartupGrace,
+        )
+        .unwrap_err();
+        assert_eq!(failure.kind, HealthFailureKind::Unreachable);
+        assert_eq!(failure.attempts, 3, "启动宽限必须用满 attempts");
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            3
+        );
+    }
+
+    /// 看门狗的前置恢复探测同样先 TCP 探测：closed port 时 1 次就结束，
+    /// 不执行（更不等待）原健康命令。
+    #[cfg(unix)]
+    #[test]
+    fn watchdog_fast_fails_closed_stats_api_without_running_health_command() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.calls");
+        let port = health_test_closed_tcp_port();
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nsleep 30\nexit 1\n",
+                log.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             restart_command = \"\"\n\
+             stats_query_command = \"{} --server=127.0.0.1:{}\"\n\
+             health_check_attempts = 5\n\
+             health_check_interval_ms = 1000\n\
+             health_check_timeout_ms = 5000\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            health.display(),
+            port,
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let started = Instant::now();
+        assert_eq!(xray_watchdog_check(&cfg), WatchdogCheck::RestartSkipped);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "看门狗必须快速失败，实际 {elapsed:?}"
+        );
+        assert!(!log.exists(), "TCP 探测失败后不能执行原健康命令");
     }
 
     /// restart_command 为空时只写配置、不重启；不能把旧进程健康当成重启成功。

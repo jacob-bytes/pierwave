@@ -280,7 +280,11 @@ still emitted).
   **不再使用 `--sport`**，因此不会误删本机源端口等于旧端口的出站连接（例如
   出站 HTTPS、Docker/WireGuard NAT、Agent→主控 wss）。实际监听地址取规则自己的
   `listen_host`，为空时回退全局 `forward_bind`；监听地址是通配 `0.0.0.0` / `::`
-  （或无法解析成具体 IP）时跳过清理并记 warn，旧连接保留到自然关闭或条目过期。
+  时枚举本机网卡地址（IPv4 通配只用 v4、IPv6 通配只用 v6，去重）并为每个本机
+  地址各执行一条 `--orig-dst <本机地址>` 的清理命令；本机地址枚举失败 / 空地址
+  或无法解析成 IP 的主机名时跳过清理并记 warn，绝不退化成只按端口清理，旧连接
+  保留到自然关闭或条目过期。多地址逐个清理的边界：地址枚举遗漏、枚举后本机地址
+  变化、枚举与 conntrack 执行之间的竞态，都可能留下旧连接或误清刚建立的新连接。
   规则未变化的端口、协议与目标（含多目标任一项、域名解析后的地址、权重）不会
   清理；新增规则和重复下发同一份期望态也不调用 conntrack。清理依赖 PATH 中的
   `conntrack` 工具（配置项 `conntrack_bin` 可覆盖）；未安装、无权限、失败或超时
@@ -314,9 +318,15 @@ table. The address family follows the listen address, and **no `--sport`** is us
 so local outbound connections whose source port equals the old port are not deleted
 (for example outbound HTTPS, Docker/WireGuard NAT, or the Agent→master wss
 connection). The effective address uses the rule's own `listen_host`, falling back
-to global `forward_bind`; a wildcard `0.0.0.0` / `::` listen address (or anything
-that is not a concrete IP) skips cleanup with a warning, leaving old connections
-until they close or their entry expires.
+to global `forward_bind`; a wildcard `0.0.0.0` / `::` enumerates the host's local
+addresses (IPv4 wildcards only v4, IPv6 wildcards only v6, deduplicated) and runs
+one `--orig-dst <local address>` cleanup command per local address. A failed local
+address enumeration / empty address set, or a non-IP hostname, skips cleanup with
+a warning and never falls back to port-only cleanup, leaving old connections until
+they close or their entry expires. Multi-address boundaries: an address missed by
+enumeration, a local-address change after enumeration, or the race between
+enumeration and executing conntrack can leave old flows or delete a newly
+established connection.
 Unchanged rules (port, protocol, targets including
 any multi-target member, resolved address or weight) are left alone, and neither new
 rules nor repeated applies of the same desired state invoke conntrack. Cleanup

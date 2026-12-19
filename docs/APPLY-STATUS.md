@@ -687,7 +687,8 @@ tag 匹配节点显式 tag（或节点 tag 为空时渲染出的 `{server_name}-
 `apply_status` 跳过失败服务器上的全部节点（沿用第七轮验收口径）。
 
 节点问题的展示文本先用 `pierwave_domain::apply::display_apply_error` 去掉
-内部标记；DB 里的 `servers.apply_error` 原文不变。测试（domain 纯函数）覆盖
+内部标记、早期报告的协议样板句与 `阶段 / stage: …；原因 / reason: …` 包装，
+只保留可读原因；DB 里的 `servers.apply_error` 原文不变。测试（domain 纯函数）覆盖
 端口 / tag / 生成 tag / 节点名 / 子串不误伤 / API 10085 / 未知错误；
 master 集成测试覆盖两节点服务器只红一个节点，以及未知错误时两个节点都不标、
 服务器级 `apply_status=failed` 与原文仍在。
@@ -707,9 +708,10 @@ are marked only when the error clearly names multiple nodes. Subscriptions
 still skip all nodes of a server whose `apply_status` failed (the round 7
 accepted behaviour).
 
-Node problem display text is cleaned of internal markers with
-`pierwave_domain::apply::display_apply_error`; the stored
-`servers.apply_error` stays raw. Domain unit tests cover port / tag / generated
+Node problem display text is cleaned of internal markers, the early-report
+protocol boilerplate and the `阶段 / stage: …；原因 / reason: …` wrapper with
+`pierwave_domain::apply::display_apply_error`, keeping only the readable reason;
+the stored `servers.apply_error` stays raw. Domain unit tests cover port / tag / generated
 tag / node name / no substring false positives / API 10085 / unknown errors;
 the master integration test covers a two-node server where only one node goes
 red, plus an unknown error marking neither node while the server-level
@@ -719,35 +721,44 @@ red, plus an unknown error marking neither node while the server-level
 
 管理员界面展示 `apply_error` 前用 `web/src/lib/applyErrorText.ts` 去掉
 `[agent.apply.early]`、`[agent.apply.port_preflight]`、`[agent.apply_files.*]`
-等内部标记，以及「xray 应用失败，回滚前提前上报 / xray apply failed
-(reported early before rollback)」这类写给协议 / 排障的样板句；阶段、端口、
-“已被占用 / address in use”和 xray 输出等真正原因原样保留。没有这些标记的
-普通错误（包括首尾空白、缩进）原样返回。它用于服务器 / 节点应用结果面板、
+等内部标记、「xray 应用失败，回滚前提前上报 / xray apply failed
+(reported early before rollback)」这类写给协议 / 排障的样板句，以及早期失败
+的 `阶段 / stage: …；原因 / reason: …` 包装，只保留可读原因；同时清掉删除
+后留下的行首 / 行尾悬空分号与相邻重复 `；;`。端口、“已被占用 / address in
+use”、xray 输出以及真实原因里的行内分号原样保留；partial 的普通
+`阶段: ...` 字段与没有这些标记的普通错误（包括首尾空白、缩进）原样返回。
+domain 的 `display_apply_error` 使用同一规则。它用于服务器 / 节点应用结果面板、
 全局等待红框与 toast、会员写路径 `apply_failures` 列表、节点问题 tooltip
 和节点表单的 `apply_pending` 提示。管理员 API 的展示字段（`server.apply_error`、
 写响应的 `apply_error` / `apply_targets` / `apply_failures` / 502
 `params.apply_error`）也在序列化时调用同一清理；**DB 与日志里的 `apply_error`
 仍是原文**（排障用），不写回、不截断真实原因。测试：`applyErrorText.test.mjs` 覆盖 early + port
-preflight 组合、仅 port preflight、受管文件标记、幂等、普通错误不变；
-`applyProgress.test.mjs` 覆盖等待红框 / 失败列表的展示值。
+preflight 组合、仅原因段、悬空分号、真实分号保留、partial 普通阶段字段、
+受管文件标记、幂等、普通错误不变；`applyProgress.test.mjs` 覆盖等待红框 /
+失败列表的展示值与完整协议包装清理。
 
 English: before showing `apply_error`, the admin UI runs
 `web/src/lib/applyErrorText.ts`: it removes internal markers such as
 `[agent.apply.early]`, `[agent.apply.port_preflight]` and
-`[agent.apply_files.*]`, plus the protocol / diagnostics boilerplate "xray
+`[agent.apply_files.*]`, the protocol / diagnostics boilerplate "xray
 应用失败，回滚前提前上报 / xray apply failed (reported early before
-rollback)". The stage, port, "address in use" and xray output — the real cause —
-remain. Plain errors without these markers are returned verbatim (including
-leading / trailing whitespace and indentation). The helper is used by the
+rollback)", and the early-failure `阶段 / stage: …；原因 / reason: …` wrapper,
+keeping only the readable reason; it also clears dangling leading / trailing
+semicolons and adjacent repeated `；;`. The port, "address in use", xray output
+and semicolons inside the real reason remain by design; a partial result's
+plain `阶段: ...` field and plain errors without these markers are returned
+verbatim (including leading / trailing whitespace and indentation). The domain
+`display_apply_error` follows the same rules. The helper is used by the
 server / node apply-status panels, the global wait red box and toasts, the
 membership `apply_failures` list, node problem tooltips and the node form's
 `apply_pending` toast. The admin API display fields (`server.apply_error`, write
 response `apply_error` / `apply_targets` / `apply_failures` / 502
 `params.apply_error`) run the same cleanup when serialized; **DB and logs keep
 the raw `apply_error`** for troubleshooting and are never rewritten. Tests: `applyErrorText.test.mjs`
-covers early + port preflight, port-only, managed-file markers, idempotence and
+covers early + port preflight, reason-only, dangling semicolons, kept real
+semicolons, a partial plain stage field, managed-file markers, idempotence and
 unchanged plain errors; `applyProgress.test.mjs` covers the displayed wait red
-box / failure list.
+box / failure list and the full protocol wrapper cleanup.
 
 ### e2e 与 API 10085 / e2e and API port 10085
 
@@ -792,3 +803,88 @@ skips it instead of treating 10085 as a new port in use. If e2e still prints
 
 This is a troubleshooting note only; neither product code nor the e2e scripts
 change.
+
+## 验收修复：恢复探测、通配 conntrack 与统计 API 端口提示 / Acceptance fixes: recovery probe, wildcard conntrack and stats API role hint
+
+- **恢复快路径**：看门狗与配置未变时的恢复探测在运行 `stats_query_command` 前，
+  从 `--server=<host:port>` / `--server <host:port>`（支持 IPv6 字面量）解析
+  stats API 地址，用 Agent 自己的 300ms TCP connect 探测；拒绝 / 超时立即按
+  `unreachable` 失败（attempts=1，不运行、也不等待原命令）。端口可达才运行原
+  命令。被 `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖、解析不到 `--server` 或主机名
+  无法解析时不做 TCP 探测，仍运行原命令，但输出里的 `failed to dial` 也归为
+  `unreachable`，恢复模式一样快速失败。StartupGrace（重启 / 应用后）不做 TCP
+  探测，`connection refused` / `unreachable` / `timeout` 都按 attempts 重试。
+  现有 connection refused 快速路径保留。真实 Xray 26.11 在无监听端口时约
+  3.05s 后才输出 `failed to dial 127.0.0.1:10085`，旧路径会在 2s 单次超时后
+  重试 5 次（约 12.7–20.6s）；现在 closed port 一次探测（<1s）即进入重启 / 重新应用。
+- **通配地址 conntrack 清理**：`nftables::conntrack_cleanup_plan` 对
+  `0.0.0.0` / `::` 枚举本机地址（`network::collect()`），IPv4 通配只枚举 v4、
+  IPv6 通配只枚举 v6、去重，每个本机地址每个旧协议一条
+  `--orig-dst <addr> --dport <旧端口>`（无 `--sport`）；枚举在纯 helper
+  `conntrack_cleanup_plan_with_local_addresses(previous, next, &[IpAddr])` 中可注入
+  固定地址。非 IP 主机名仍 warn 跳过；枚举失败 / 该族空地址 warn 跳过，不会
+  退化成只按端口清理。边界：本机地址枚举失败/遗漏、多地址逐条执行、枚举后
+  地址变化、表重建/枚举与 conntrack 执行之间的竞态；仍按「地址 + 旧端口」过滤，
+  可能误删同地址/同端口的无关连接；正常退出才保证清理。
+- **统计 API 端口占用提示**：端口预检错误按 Xray `inbounds` 的角色给端口加双语
+  提示——`tag == "api"` 或 `protocol == "dokodemo-door"` 的端口写出
+  `端口 10085（统计 API / stats API）已被占用 / address in use ...`（不依赖
+  固定端口号），普通节点端口保持原文 `端口 <port> 已被占用 / address in use`。
+  原 `[agent.apply.port_preflight]` 前缀、端口、transport/endpoint 与
+  `address in use` 文本不变。
+
+测试：closed port + `check_xray_health_recovery` / watchdog 验证 attempts=1、耗时
+<1s 且原 command 不执行；open port 才执行 command；startup grace 不探测且仍重试
+refused / failed to dial；connection refused 快速路径旧测试保留；解析 `--server`
+两写法与 IPv6；固定注入地址验证 v4/v6 分族、去重、port、无 sport、空地址/主机名
+跳过；api inbound 冲突含统计 API，普通端口不误标且原前缀/端口/address in use
+保留。
+
+English: **Recovery fast path**: the watchdog and unchanged-config recovery probe
+parse the stats API address from `--server=<host:port>` / `--server <host:port>`
+(IPv6 literals supported) before running `stats_query_command`, then do the
+Agent's own 300ms TCP connect. A refused / timed-out connect fails immediately as
+`unreachable` with attempts=1 and neither runs nor waits for the original command;
+only a reachable port proceeds to the command. When
+`PIERWAVE_HEALTH_CHECK_COMMAND` overrides it, no `--server` parses, or a hostname
+does not resolve, no TCP probe is done and the original command still runs — but
+`failed to dial` in its output also classifies as `unreachable` and recovery fails
+fast too. StartupGrace (after restart / apply) does no TCP probe and still retries
+`connection refused` / `unreachable` / `timeout` for all attempts. The existing
+connection-refused fast path is kept. Real Xray 26.11 takes about 3.05s to print
+`failed to dial 127.0.0.1:10085` when nothing listens; the old path timed out each
+2s probe and retried 5 times (~12.7–20.6s). Now a closed port fails in one probe
+(<1s) and goes straight to restart / reapply.
+
+**Wildcard conntrack cleanup**: for `0.0.0.0` / `::`,
+`nftables::conntrack_cleanup_plan` enumerates local addresses via
+`network::collect()` — IPv4 wildcards only v4, IPv6 wildcards only v6,
+deduplicated — and emits one
+`--orig-dst <addr> --dport <old port>` command per local address per old protocol
+(no `--sport`). The pure helper
+`conntrack_cleanup_plan_with_local_addresses(previous, next, &[IpAddr])` takes
+injected addresses for tests. A non-IP hostname is still warned and skipped; a
+failed enumeration / empty family address set is warned and skipped too, never
+falling back to port-only cleanup. Boundaries: local-address enumeration failures
+or omissions, multiple addresses meaning multiple commands, local-address changes
+after enumeration, and the race between table rebuild / enumeration and conntrack
+execution; cleanup still filters by address + old port and may delete unrelated
+connections on the same address/port; only normal exit guarantees cleanup.
+
+**Stats API port hint**: the port preflight error labels the port according to the
+Xray `inbounds` role — a port from `tag == "api"` or
+`protocol == "dokodemo-door"` reads
+`端口 10085（统计 API / stats API）已被占用 / address in use ...` (no fixed port
+number), while an ordinary node port keeps the original
+`端口 <port> 已被占用 / address in use`. The
+`[agent.apply.port_preflight]` prefix, port, transport/endpoint and
+`address in use` text are unchanged.
+
+Tests: a closed port plus `check_xray_health_recovery` / the watchdog verify
+attempts=1, <1s elapsed and the original command not running; an open port runs
+the command; startup grace does no probe and still retries refused / failed to
+dial; the existing connection-refused fast-path test is kept; both `--server`
+forms and IPv6 parse; injected fixed addresses verify v4/v6 family separation,
+deduplication, port and no sport, with empty addresses / hostnames skipped; an
+api inbound conflict mentions the stats API while an ordinary port is not
+mislabeled and the original prefix / port / address in use remain.

@@ -395,9 +395,150 @@ fn error_ports(error: &str) -> Vec<i64> {
     ports
 }
 
-/// 管理员界面展示用的可读错误：去掉内部稳定标记与「回滚前提前上报」这类
-/// 面向协议/排障的措辞。原始字符串仍原样存在 DB 与日志里（供排障），
-/// 这里只用于展示，绝不回写。
+/// 跳过横向空白（空格 / tab），返回新的字节下标。
+fn skip_horizontal_ws(text: &str, mut index: usize) -> usize {
+    let bytes = text.as_bytes();
+    while index < bytes.len() && (bytes[index] == b' ' || bytes[index] == b'\t') {
+        index += 1;
+    }
+    index
+}
+
+/// 在 `text[from..]` 里找双语协议标签 `阶段 / stage:`（`stage` 大小写不敏感，
+/// `/` 两侧与冒号前允许横向空白）。返回 `(标签起始, 冒号之后)` 的字节下标。
+/// 普通 `阶段: ...`（例如 partial 结果里的字段）不会被匹配。
+fn find_stage_label(text: &str, from: usize) -> Option<(usize, usize)> {
+    let mut search = from;
+    while let Some(rel) = text[search..].find("阶段") {
+        let start = search + rel;
+        let mut i = start + "阶段".len();
+        i = skip_horizontal_ws(text, i);
+        if i < text.len() && text[i..].starts_with('/') {
+            i = skip_horizontal_ws(text, i + 1);
+            if i + 5 <= text.len() && text[i..i + 5].eq_ignore_ascii_case("stage") {
+                i = skip_horizontal_ws(text, i + 5);
+                if text[i..].starts_with(':') {
+                    return Some((start, i + 1));
+                }
+                if text[i..].starts_with('：') {
+                    return Some((start, i + '：'.len_utf8()));
+                }
+            }
+        }
+        search = start + "阶段".len();
+    }
+    None
+}
+
+/// 在 `text[from..]` 里找双语协议标签 `原因 / reason:`。返回
+/// `(标签起始, 冒号之后)` 的字节下标。
+fn find_reason_label(text: &str, from: usize) -> Option<(usize, usize)> {
+    let mut search = from;
+    while let Some(rel) = text[search..].find("原因") {
+        let start = search + rel;
+        let mut i = start + "原因".len();
+        i = skip_horizontal_ws(text, i);
+        if i < text.len() && text[i..].starts_with('/') {
+            i = skip_horizontal_ws(text, i + 1);
+            if i + 6 <= text.len() && text[i..i + 6].eq_ignore_ascii_case("reason") {
+                i = skip_horizontal_ws(text, i + 6);
+                if text[i..].starts_with(':') {
+                    return Some((start, i + 1));
+                }
+                if text[i..].starts_with('：') {
+                    return Some((start, i + '：'.len_utf8()));
+                }
+            }
+        }
+        search = start + "原因".len();
+    }
+    None
+}
+
+/// 去掉早期失败的协议包装 `阶段 / stage: <阶段>；原因 / reason: <原因>`，
+/// 只留下可读原因。只删除完整的「阶段 → 分号 → 原因」双语包装；单独出现的
+/// `原因 / reason:` 标签也去掉（早期失败可能只剩原因部分）。普通 `阶段: ...`
+/// 字段（partial 结果）与真实原因里的分号都不动。
+fn strip_protocol_wrapper(mut text: String) -> String {
+    let mut search_from = 0;
+    while let Some((start, label_end)) = find_stage_label(&text, search_from) {
+        let rest = &text[label_end..];
+        let line_end = rest.find('\n').unwrap_or(rest.len());
+        let Some(sep_rel) = rest[..line_end].find(['；', ';']) else {
+            search_from = start + "阶段".len();
+            continue;
+        };
+        let sep_len = rest[sep_rel..].chars().next().map_or(1, char::len_utf8);
+        let sep_end = label_end + sep_rel + sep_len;
+        let after_sep = skip_horizontal_ws(&text, sep_end);
+        let reason_label = find_reason_label(&text, after_sep)
+            .filter(|(reason_start, _)| *reason_start == after_sep);
+        if let Some((_, colon_end)) = reason_label {
+            let reason_end = skip_horizontal_ws(&text, colon_end);
+            text.replace_range(start..reason_end, "");
+            search_from = start;
+        } else {
+            search_from = start + "阶段".len();
+        }
+    }
+
+    let mut search_from = 0;
+    while let Some((start, colon_end)) = find_reason_label(&text, search_from) {
+        let end = skip_horizontal_ws(&text, colon_end);
+        text.replace_range(start..end, "");
+        search_from = start;
+    }
+    text
+}
+
+/// 把删除标记 / 协议包装后可能留下的悬空分号清掉：行首、行尾的半角/全角
+/// 分号，以及相邻的重复 `；;`。行内的单个分号（真实原因）保持不动。
+fn clean_display_lines(text: &str) -> String {
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start_matches(|ch: char| {
+                ch.is_whitespace() || matches!(ch, '；' | ';' | '，' | ',' | '：' | ':')
+            });
+            let collapsed = collapse_repeated_semicolons(trimmed);
+            collapsed
+                .trim_end_matches(|ch: char| ch.is_whitespace() || matches!(ch, '；' | ';'))
+                .to_string()
+        })
+        .collect();
+    lines.join("\n").trim().to_string()
+}
+
+/// 把相邻的多个分号（`；；` / `；;` / `;;`，可夹横向空白）折叠成一个。
+fn collapse_repeated_semicolons(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        out.push(ch);
+        index += 1;
+        if matches!(ch, '；' | ';') {
+            loop {
+                let mut next = index;
+                while next < chars.len() && (chars[next] == ' ' || chars[next] == '\t') {
+                    next += 1;
+                }
+                if next < chars.len() && matches!(chars[next], '；' | ';') {
+                    index = next + 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// 管理员界面展示用的可读错误：去掉内部稳定标记、「回滚前提前上报」这类
+/// 面向协议/排障的措辞，以及早期失败的 `阶段 / stage: …；原因 / reason: …`
+/// 包装（只留原因）。原始字符串仍原样存在 DB 与日志里（供排障），这里只用于
+/// 展示，绝不回写。
 pub fn display_apply_error(error: &str) -> String {
     let mut text = error.to_string();
     // 去掉 `[agent.*]` 内部标记；同时吞掉标记后面紧跟的横向空白，避免留下双空格。
@@ -424,17 +565,12 @@ pub fn display_apply_error(error: &str) -> String {
     ] {
         text = text.replace(phrase, "");
     }
-    let lines: Vec<String> = text
-        .lines()
-        .map(|line| {
-            line.trim_start_matches(|ch: char| {
-                ch.is_whitespace() || matches!(ch, '；' | ';' | '，' | ',' | '：' | ':')
-            })
-            .trim_end()
-            .to_string()
-        })
-        .collect();
-    lines.join("\n").trim().to_string()
+    text = strip_protocol_wrapper(text);
+    // 没有可清理内容时原样返回（包括普通错误里的空白与真实分号）。
+    if text == error {
+        return error.to_string();
+    }
+    clean_display_lines(&text)
 }
 
 /// 从 Agent 错误文本里解析「部分成功」详情。
@@ -900,14 +1036,20 @@ mod tests {
         assert!(!shown.contains("[agent."), "{shown}");
         assert!(!shown.contains("回滚前提前上报"), "{shown}");
         assert!(!shown.contains("reported early before rollback"), "{shown}");
+        // 协议的「阶段 / stage」「原因 / reason」包装整体去掉，只留可读原因。
+        assert!(!shown.contains("阶段"), "{shown}");
+        assert!(!shown.contains("stage"), "{shown}");
+        assert!(!shown.contains("原因"), "{shown}");
+        assert!(!shown.contains("reason"), "{shown}");
+        assert!(shown.starts_with("xray 入站端口预检失败"), "{shown}");
         assert!(shown.contains("端口 20050 已被占用"), "{shown}");
-        assert!(
-            shown.contains("阶段 / stage: 端口预检 / port preflight"),
-            "{shown}"
-        );
         assert!(
             shown.contains("端口 20050 已被占用 / address in use"),
             "{shown}"
+        );
+        assert!(
+            !shown.starts_with('；') && !shown.starts_with(';'),
+            "无悬空前导分号：{shown}"
         );
         assert_eq!(display_apply_error(&shown), shown, "清理必须是幂等的");
 
@@ -916,11 +1058,40 @@ mod tests {
         assert!(!shown.contains("[agent."), "{shown}");
         assert!(shown.contains("端口 20050 已被占用"), "{shown}");
 
+        // 只剩「原因 / reason」标签（没有 stage 段）时同样去掉标签。
+        assert_eq!(
+            display_apply_error(
+                "；原因 / reason: [agent.apply.port_preflight] 端口 20050 已被占用"
+            ),
+            "端口 20050 已被占用"
+        );
+
+        // 删除后留下的行首 / 行尾 / 重复分号被清理；真实原因里的单个分号保留。
+        assert_eq!(
+            display_apply_error(
+                "[agent.apply.early] 早期失败；；；\n；[agent.x] 原因: A；B；\n尾部；"
+            ),
+            "早期失败\n原因: A；B\n尾部"
+        );
+        assert_eq!(
+            display_apply_error("[agent.x] 阶段 / stage: 校验 / validate；原因 / reason: A；B；C"),
+            "A；B；C",
+            "真实原因里的分号不能误删"
+        );
+
+        // partial 的普通 `阶段: ...` 字段与真实原因的分号都保持原样。
+        let partial = "[agent.apply_files.partial] 受管文件部分生效（partial success），阶段: 提交 rename / commit；已生效 2/3: /a.pem, /b.pem；其余文件未生效";
+        assert_eq!(
+            display_apply_error(partial),
+            "受管文件部分生效（partial success），阶段: 提交 rename / commit；已生效 2/3: /a.pem, /b.pem；其余文件未生效"
+        );
+
         // 没有内部标记的普通错误原样保留（展示层不改写真实原因）。
         for plain in [
             "xray 启动失败：listen tcp 0.0.0.0:443: bind: address already in use",
             "invalid request user id",
             "受管文件应用失败：EIO",
+            "  keep the original  ",
         ] {
             assert_eq!(display_apply_error(plain), plain);
         }

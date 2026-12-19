@@ -376,6 +376,42 @@ socket-level attribution; both would change realm's TCP/UDP/TLS/transport data
 plane and failure modes, so they are **not implemented** and remain a known
 residual rather than a risky data-plane change.
 
+### nftables 通配监听地址与旧连接清理 / nftables wildcard listen addresses and old connection cleanup
+
+nftables 转发规则的监听地址默认是全局 `forward_bind = 0.0.0.0`（也支持 `::`）。
+规则被删除 / 修改后，Agent 重建 `inet pierwave` 表并按旧端口清理 conntrack：
+通配 `0.0.0.0` / `::` **不再跳过**，而是通过 `network::collect()` 枚举本机网卡
+地址（含回环、去重）；**IPv4 通配只枚举 v4，IPv6 通配只枚举 v6**，每个本机地址
+按每个旧协议各生成一条
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口> --orig-dst <本机地址>`。
+保留 `--dport`，**绝不含 `--sport`**。仍存边界：本机地址枚举失败或该地址族没有
+地址时**警告并跳过**（绝不退化成只按端口清理）；无法解析为 IP 的非通配主机名
+同样跳过。多地址会产生多条命令，地址集是枚举时的快照：枚举遗漏、枚举后本机
+地址变化，以及枚举 / 表重建与 conntrack 执行之间的竞态，都可能留下旧连接或误清
+刚建立的新连接；清理仍按「监听地址 + 旧端口」过滤，可能误删同地址/同端口的无关
+连接。清理还会复用 `conntrack` 工具（缺失 / 无权限 / 失败 / 超时只 warn），
+正常退出走清理句柄，进程崩溃无法保证清理。
+
+English: nftables forward rules listen on the global `forward_bind = 0.0.0.0` by
+default (or `::`). After a rule is removed / changed the Agent rebuilds the
+`inet pierwave` table and cleans conntrack by the old port: a wildcard
+`0.0.0.0` / `::` is **no longer skipped** — it enumerates the host's interface
+addresses through `network::collect()` (loopback included, deduplicated).
+**IPv4 wildcards only enumerate v4, IPv6 wildcards only v6**, and each local
+address gets one command per old protocol:
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port> --orig-dst <local ip>`.
+It keeps `--dport` and **never uses `--sport`**. Remaining boundaries: a failed
+local-address enumeration or a family with no address is **warned and skipped**
+(never falling back to port-only cleanup); a non-IP non-wildcard hostname is
+skipped too. Multiple addresses produce multiple commands and the address set is
+a snapshot at enumeration time: an enumerated address missed, a local-address
+change after enumeration, and the race between enumeration / table rebuild and
+conntrack execution can leave old flows or delete a just-established new one.
+Cleanup still filters by listen address + old port and may delete unrelated
+connections on the same address/port. It also relies on the `conntrack` tool
+(missing / unprivileged / failing / timed-out only warns); normal exit uses the
+cleanup handle, a crash cannot guarantee cleanup.
+
 ### 为什么日表要同时留 `bytes` 与 `weighted`
 
 `bytes` 回答「这条规则实际搬了多少字节」：对账（nftables / realm 计数、用户申诉、

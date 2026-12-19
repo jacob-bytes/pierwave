@@ -10,11 +10,41 @@ test("early + port preflight error strips internal markers and keeps the readabl
   assert.ok(!shown.includes("[agent."), shown);
   assert.ok(!shown.includes("回滚前提前上报"), shown);
   assert.ok(!shown.includes("reported early before rollback"), shown);
-  assert.ok(shown.includes("阶段 / stage: 端口预检 / port preflight"), shown);
+  assert.ok(!shown.includes("阶段 / stage"), shown);
+  assert.ok(!shown.includes("原因 / reason"), shown);
+  assert.ok(!shown.includes("阶段"), shown);
+  assert.ok(!shown.includes("reason"), shown);
+  assert.ok(shown.startsWith("xray 入站端口预检失败"), shown);
   assert.ok(shown.includes("端口 20050 已被占用"), shown);
   assert.ok(shown.includes("端口 20050 已被占用 / address in use"), shown);
+  assert.ok(!/^[；;\s]/.test(shown), "no dangling leading semicolon");
   assert.equal(shown.trim(), shown, "result is trimmed for display");
   assert.equal(applyErrorText(shown), shown, "cleaning is idempotent");
+});
+
+test("reason-only wrapper and dangling semicolons are cleaned without touching real semicolons", () => {
+  assert.equal(
+    applyErrorText("；原因 / reason: [agent.apply.port_preflight] 端口 20050 已被占用"),
+    "端口 20050 已被占用",
+  );
+  assert.equal(
+    applyErrorText("[agent.apply.early] 早期失败；；；\n；[agent.x] 原因: A；B；\n尾部；"),
+    "早期失败\n原因: A；B\n尾部",
+  );
+  assert.equal(
+    applyErrorText("[agent.x] 阶段 / stage: 校验 / validate；原因 / reason: A；B；C"),
+    "A；B；C",
+    "semicolons inside the real reason are kept",
+  );
+});
+
+test("partial-style plain stage field and its semicolons are preserved", () => {
+  const partial =
+    "[agent.apply_files.partial] 受管文件部分生效（partial success），阶段: 提交 rename / commit；已生效 2/3: /a.pem, /b.pem；其余文件未生效";
+  assert.equal(
+    applyErrorText(partial),
+    "受管文件部分生效（partial success），阶段: 提交 rename / commit；已生效 2/3: /a.pem, /b.pem；其余文件未生效",
+  );
 });
 
 test("final-only port preflight error only loses its internal marker", () => {

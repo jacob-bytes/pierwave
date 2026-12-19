@@ -175,5 +175,19 @@ test("displayed apply errors strip internal markers without touching the reason"
   assert.equal(failures.length, 1);
   assert.ok(!failures[0].error.includes("[agent."), failures[0].error);
   assert.ok(!failures[0].error.includes("回滚前提前上报"), failures[0].error);
+  assert.ok(!failures[0].error.includes("阶段 / stage"), failures[0].error);
+  assert.ok(!failures[0].error.includes("原因 / reason"), failures[0].error);
+  assert.ok(!failures[0].error.startsWith("；"), failures[0].error);
   assert.ok(failures[0].error.includes("端口 20050 已被占用"), failures[0].error);
+  assert.equal(failures[0].error, "端口 20050 已被占用");
+});
+
+test("apply progress display strips the full early-failure protocol wrapper", () => {
+  const shown = applyProgressError({
+    apply_error:
+      "[agent.apply.early] xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)；阶段 / stage: 端口预检 / port preflight；原因 / reason: [agent.apply.port_preflight] 端口 20050 已被占用",
+  });
+  assert.equal(shown, "端口 20050 已被占用");
+  assert.ok(!shown.includes("阶段"));
+  assert.ok(!shown.includes("reason"));
 });
