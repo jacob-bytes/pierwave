@@ -8352,10 +8352,16 @@ mod tests {
         .await
         .expect("run_once 不能卡在升级下载上");
         if let Err(error) = finished {
-            assert!(
-                error.downcast_ref::<MasterClosed>().is_some(),
-                "run_once 不应以其它错误结束：{error:#}"
-            );
+            let detail = format!("{error:#}");
+            // 假主控收集完断言后会主动关闭连接；此时 run_once 可能先看到
+            // TokioTungstenite 的 Broken pipe / Connection reset，而不是
+            // MasterClosed。两者都说明连接已断开、主循环没有卡住。
+            let closed = error.downcast_ref::<MasterClosed>().is_some()
+                || detail.contains("Broken pipe")
+                || detail.contains("Connection reset")
+                || detail.contains("Connection closed")
+                || detail.contains("Connection reset without closing handshake");
+            assert!(closed, "run_once 不应以其它错误结束：{detail}");
         }
 
         let (heartbeat_seen, traffic_seen, apply_failed) =
