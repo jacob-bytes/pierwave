@@ -94,7 +94,8 @@ function UptimeTooltip({
  *
  * - x 轴与热力图同一窗口（168 个 1 小时桶），y 轴固定 0–100%；
  * - 空桶 `pct = null` 且 `connectNulls={false}`，折线断开，不画成 0；
- * - 异常时段用 primary 低透明度阴影标出，语义沿用「异常窗口」里的离线窗口。
+ * - 异常时段只在图顶部画一条细标记，不铺满 0–100% 绘图区；语义沿用
+ *   「异常窗口」里的离线窗口。
  */
 export function ServerUptimeTrendChart({
   trend,
@@ -150,14 +151,17 @@ export function ServerUptimeTrendChart({
             margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
           >
             <ChartGrid />
-            {/* 阴影先画，折线压在上面；区间末尾补满最后一个桶的宽度。 */}
+            {/* 顶部细条先画，折线压在上面；区间末尾补满最后一个桶的宽度。
+                只用 100%–96% 的窄带，避免把异常时段画成整块背景。 */}
             {trend.anomalyRanges.map((range) => (
               <ReferenceArea
                 key={`${range.startTs}-${range.endTs}`}
                 x1={range.startTs}
                 x2={range.endTs + step}
+                y1={100}
+                y2={96}
                 fill="var(--primary)"
-                fillOpacity={0.14}
+                fillOpacity={0.35}
                 stroke="none"
                 data-uptime-anomaly
               />
