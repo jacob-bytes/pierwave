@@ -5583,6 +5583,12 @@ mod tests {
             ws.send(Message::Text(serde_json::to_string(&message).unwrap()))
                 .await
                 .unwrap();
+            // 等客户端读到 Error 后主动关闭，避免服务端先关导致 Agent 写入/读取
+            // 竞态成 Broken pipe（这不是鉴权拒绝）。
+            let _ = tokio::time::timeout(Duration::from_secs(2), async {
+                while ws.next().await.is_some() {}
+            })
+            .await;
             let _ = ws.close(None).await;
         });
 
