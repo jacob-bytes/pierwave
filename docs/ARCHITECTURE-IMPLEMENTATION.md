@@ -44,8 +44,8 @@ an explicit maintenance mode.
   只有在 `--restore-db` 时才恢复数据库并重启旧二进制。
 - [x] systemd 提交点说明：提交点前可取消，提交点后不并发发第二个 restart，健康检查失败
   才自动回滚。
-- [ ] 版本化二进制/`current` 符号链接（未在本次实现；仍用工作目录快照回滚，提交点语义
-  相同）。
+- [x] 版本化二进制 `releases/<version>` + `current` 符号链接；首次从旧普通文件迁移、
+  失败回滚切回旧 current/旧二进制（提交点语义不变）。
 - [x] `scripts/test-install.sh` 覆盖：兼容成功/失败保留库、breaking 拒绝、维护模式
   + restore-db、旧快照清理，以及 schema 未知输出 / 旧二进制超时探测。
   已有安装上的 `install` 同样先探测：目标为 breaking 时必须 `--maintenance`，失败回滚
@@ -65,8 +65,8 @@ an explicit maintenance mode.
 
 ### 2.1 模式开关与 worker 抽象
 
-- [x] Agent 配置 `realm_process_mode = legacy | per_rule`（默认 legacy，灰度；
-  非法值回落 legacy 并 warn）；`realm_max_workers` 默认 32。
+- [x] Agent 配置 `realm_process_mode = legacy | per_rule`（默认 per_rule；
+  留空/非法值 warn 并回落 per_rule；显式 `legacy` 可回退）；`realm_max_workers` 默认 32。
 - [x] `RealmWorker { rule_id, config_path, process, status, probe }`；
   `RealmSupervisor` 用 `HashMap<rule_id, RealmWorker>`。
 - [x] `apply` 做 diff：unchanged 不重启、added 启动、removed 停进程+清配置、
@@ -76,11 +76,11 @@ an explicit maintenance mode.
 
 ### 2.2 兼容与验收
 
-- [x] legacy 行为不变（默认 `legacy`，旧回归测试全部通过）。
+- [x] legacy 行为不变（显式 `legacy` 可回退，旧回归测试全部通过）。
 - [x] per_rule：改 A 不重启 B；A 失败不影响 B；新增/删除/reconcile 幂等；
   空规则清理全部 worker 与 `<state_dir>/realm/*.toml`；配置名安全清理。
-- [x] 单机灰度与回滚路径、配置路径/端口/证书/日志说明见 `DEPLOY.md` 与
-  `ARCHITECTURE-BOUNDARIES.md`；**默认仍是 legacy**，尚未翻转。
+- [x] 默认已切 `per_rule`；回滚路径、配置路径/端口/证书/日志说明见 `DEPLOY.md` 与
+  `ARCHITECTURE-BOUNDARIES.md`。
 
 ### 2.3 计费归属（可选阶段）
 

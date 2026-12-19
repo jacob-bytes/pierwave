@@ -117,6 +117,12 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 - 默认兼容升级失败只回滚二进制 / 前端 / Agent 分发 / unit 并保留数据库（包括快照之后的
   写入）。快照仍保留作灾难恢复，日志明确提示只有 `--restore-db` 才恢复（会丢弃快照之后
   的写入，需显式确认）。升级成功日志同样说明回滚保留数据库、只有 `--restore-db` 才恢复。
+- 二进制采用版本目录布局：`/opt/pierwave/releases/<version>/pierwave-master`，`/opt/pierwave/current`
+  是指向当前版本目录的符号链接，`/usr/local/bin/pierwave-master` 经 `current` 解析（unit 的
+  `ExecStart` 仍是该路径）。升级写入新版本目录后原子切换 `current`；升级前记录旧 `current`
+  目标，失败回滚切回旧目录 / 旧链接（首次从旧普通文件迁移时恢复普通文件），不复制覆盖版本
+  目录。旧版本目录保留供回滚、不会自动 prune；`uninstall` 移除 `current` 与 `releases/`。
+  版本字符串会校验（仅字母、数字、`.`、`_`、`-`，禁止 `/`、`..`），非法版本在改动前拒绝。
 - 破坏性升级必须 `--maintenance`，否则在改动前拒绝。维护模式先停服务再做停写数据库快照；
   失败默认停服、不恢复数据库、保留 `migrated.db` / 快照 / 日志并提示 `--restore-db`；
   只有 `--restore-db` 才恢复快照并重启旧二进制。
@@ -138,7 +144,17 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > but **keeps the database**, including writes made after the snapshot. The snapshot remains
 > for disaster recovery and the log states that only `--restore-db` restores it (discarding
 > writes after the snapshot, with explicit confirmation). The success log also states that
-> rollback keeps the database and only `--restore-db` restores the snapshot. A breaking
+> rollback keeps the database and only `--restore-db` restores the snapshot. Binaries use a
+> versioned layout: `/opt/pierwave/releases/<version>/pierwave-master`, with
+> `/opt/pierwave/current` symlinking to the active version directory and
+> `/usr/local/bin/pierwave-master` resolving through `current` (the unit `ExecStart` stays on
+> that path). An upgrade writes the new version directory and then atomically switches
+> `current`; it records the previous `current` target first, and a failed upgrade rolls back by
+> switching `current` back to the old directory / link (restoring a plain file after the first
+> legacy migration) without overwriting version directories. Old release directories are kept
+> for rollback and are not auto-pruned; `uninstall` removes `current` and `releases/`. Version
+> strings are validated (letters, digits, `.`, `_`, `-` only; no `/`, `..`) and invalid
+> versions are refused before any change. A breaking
 > upgrade requires `--maintenance` and is refused before any change without it. Maintenance
 > mode stops the service before the stopped-writes database snapshot; a failure keeps the
 > service stopped, does not restore the database, keeps `migrated.db` / snapshot / logs and
@@ -166,7 +182,7 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 新 master/Agent + 旧数据库 | `0094_agent_identity` 只加可空列；旧二进制可读（`--schema-compat` 仍为 compatible） |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
 | breaking 升级 | 必须 `--maintenance`；失败默认停服、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复 |
-| realm per_rule | Agent 本地 opt-in `realm_process_mode = per_rule`，默认 legacy；不改变主控协议 |
+| realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
 **建议版本组合（待拍板）**：master `0.19.22` + `proto-v0.8.0`（协议 38）+ Agent
 `0.19.14`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
@@ -178,7 +194,7 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > master ignores the new Hello fields. `0094_agent_identity` is additive and nullable, so
 > `--schema-compat` remains `compatible`. Compatible rollback keeps the database;
 > `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`.
-> realm per_rule is an Agent-local opt-in and does not change the master protocol.
+> realm per_rule is the Agent-local default with an explicit `legacy` fallback and does not change the master protocol.
 
 ## 发布前必须做的真机验证（现在是发布闸门）
 

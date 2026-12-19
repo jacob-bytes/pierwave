@@ -3,10 +3,10 @@
 //!
 //! 与 native 引擎的分工：主控在期望态里给每条规则标 `engine`，
 //! `native` 继续由 [`crate::forward::ForwardSupervisor`] 监听，
-//! `realm` 交给这里。默认的 `legacy` 模式把规则集合整体落成一个 `realm.toml`
-//! 并托管一个进程（realm 的配置模型本来就是「一份文件多个 endpoint」）；
-//! `per_rule` 模式为每条 `DesiredForward.id` 渲染一份独立配置、各起一个
-//! worker 进程，改一条规则只重启它自己的 worker。
+//! `realm` 交给这里。默认的 `per_rule` 模式为每条 `DesiredForward.id` 渲染
+//! 一份独立配置、各起一个 worker 进程，改一条规则只重启它自己的 worker；
+//! `legacy` 仍可显式配置，把规则集合整体落成一个 `realm.toml` 并托管一个
+//! 进程（realm 的配置模型本来就是「一份文件多个 endpoint」）。
 //!
 //! 状态从哪来（realm 没有运行状态 API）：
 //!
@@ -76,12 +76,13 @@ pub const NOT_LISTENING: &str = "realm 未监听端口";
 
 /// realm 子进程模型。
 ///
-/// 默认值必须保持 `legacy`：主控协议不需要任何变更，按主机灰度切成
-/// `per_rule` 即可；切回 `legacy` 只触发一次合并配置重启。
+/// 默认 `per_rule`：每条规则独立配置、独立进程，互不重启。`legacy` 仍可
+/// 显式配置作为回退（一份合并配置、一个进程）；切换模型需要重启 Agent，
+/// 不改变主控协议。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RealmProcessMode {
-    #[default]
     Legacy,
+    #[default]
     PerRule,
 }
 
@@ -97,17 +98,18 @@ impl<'de> Deserialize<'de> for RealmProcessMode {
 
 impl RealmProcessMode {
     /// 解析配置值：只认 `legacy` / `per_rule`（忽略首尾空白与大小写）。
-    /// 其它值回落 `legacy` 并告警，绝不因为拼写错误静默启用新模式。
+    /// 缺省（空串）与其它非法值都回落默认的 `per_rule`；非法值额外告警，
+    /// 空值视为未配置。显式 `legacy` 始终保留。
     pub fn from_config(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "legacy" => Self::Legacy,
-            "per_rule" => Self::PerRule,
+            "per_rule" | "" => Self::PerRule,
             _ => {
                 tracing::warn!(
                     value = %raw,
-                    "非法的 realm_process_mode，回落 legacy / invalid realm_process_mode; falling back to legacy"
+                    "非法的 realm_process_mode，回落 per_rule / invalid realm_process_mode; falling back to per_rule"
                 );
-                Self::Legacy
+                Self::PerRule
             }
         }
     }
@@ -1268,7 +1270,7 @@ pub struct RealmSupervisor {
     config_path: PathBuf,
     /// `per_rule` 模式的配置文件目录：`<state_dir>/realm/`。
     worker_dir: PathBuf,
-    /// 进程模型；默认 `legacy`，由配置 `realm_process_mode` 决定。
+    /// 进程模型；默认 `per_rule`，由配置 `realm_process_mode` 决定。
     process_mode: RealmProcessMode,
     /// `per_rule` 模式允许的最大 worker 数（默认 32）。
     max_workers: usize,
@@ -1316,7 +1318,7 @@ impl RealmSupervisor {
             bin: bin.into(),
             config_path: state_dir.join(CONFIG_FILE_NAME),
             worker_dir,
-            process_mode: RealmProcessMode::Legacy,
+            process_mode: RealmProcessMode::default(),
             max_workers: DEFAULT_MAX_WORKERS,
             bind_host,
             log_level: "warn".to_string(),
@@ -4359,7 +4361,7 @@ mod tests {
     async fn syncing_the_same_rules_reuses_the_probe_task_and_restarts_on_change() {
         let dir = TempDir::new();
         let mut supervisor =
-            RealmSupervisor::new(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
+            new_legacy_supervisor(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
         // 目标用必然被拒的本地端口：每轮探测立刻结束，不会留下连接或长任务。
         let first_port = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -4424,7 +4426,7 @@ mod tests {
         let plaintext_port = i64::from(plaintext.local_addr().unwrap().port());
         let (tls_port, tls_task) = spawn_self_signed_server(TEST_CERT_PEM, TEST_KEY_PEM).await;
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         // 先让 supervisor 自己观察到确定的 Supported（生产里心跳先探测、apply
         // 读缓存）。只预热脚本不够：apply 内部的探测仍有 5s 上限，高负载下会
         // 返回 Unknown（按设计放行但按未知处理），后续的 transport 断言就失去
@@ -4495,7 +4497,7 @@ mod tests {
         // 带 --version 分支：否则能力门禁会判定「不支持 transport」而整轮拒绝。
         let script = fake_realm(dir.path(), "2.9.6 [transport]", Some(&counter));
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         assert_eq!(
             wait_for_supervisor_capability(&mut supervisor, TransportCapability::Supported).await,
             TransportCapability::Supported
@@ -4652,7 +4654,7 @@ mod tests {
     async fn missing_binary_marks_rules_not_installed() {
         let dir = TempDir::new();
         let mut supervisor =
-            RealmSupervisor::new(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
+            new_legacy_supervisor(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
 
         supervisor
             .apply(&[realm_rule("r1", 30001, &[("10.0.0.2", 443)])])
@@ -4687,7 +4689,7 @@ mod tests {
     async fn unavailable_realm_clears_stale_probe_results() {
         let dir = TempDir::new();
         let mut supervisor =
-            RealmSupervisor::new(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
+            new_legacy_supervisor(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
         let rules = [realm_rule("r1", 30501, &[("10.0.0.2", 443)])];
         supervisor.apply(&rules).await;
 
@@ -4739,7 +4741,7 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         let rule = realm_rule("r1", 39101, &[("10.0.0.2", 443)]);
 
         supervisor.apply(std::slice::from_ref(&rule)).await;
@@ -4776,7 +4778,7 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         supervisor
             .apply(&[realm_rule("r1", 39103, &[("10.0.0.2", 443)])])
             .await;
@@ -4904,7 +4906,7 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         supervisor
             .apply(&[realm_rule("r1", 39113, &[("10.0.0.2", 443)])])
             .await;
@@ -4946,7 +4948,7 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         supervisor
             .apply(&[realm_rule("r1", 39111, &[("10.0.0.2", 443)])])
             .await;
@@ -4981,7 +4983,7 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         let rule = realm_rule("r1", 39112, &[("10.0.0.2", 443)]);
         supervisor.apply(std::slice::from_ref(&rule)).await;
         wait_for_launches(&counter, 1).await;
@@ -5158,6 +5160,17 @@ remote = \"10.0.0.2:443\"\n";
         script
     }
 
+    /// 显式 legacy 模式：保留“一份合并配置 + 一个进程”的回归测试语义。
+    fn new_legacy_supervisor(
+        bin: impl Into<PathBuf>,
+        state_dir: impl Into<PathBuf>,
+        bind_host: impl Into<String>,
+    ) -> RealmSupervisor {
+        let mut supervisor = RealmSupervisor::new(bin, state_dir, bind_host);
+        supervisor.set_process_mode(RealmProcessMode::Legacy);
+        supervisor
+    }
+
     #[cfg(unix)]
     fn new_per_rule_supervisor(dir: &Path, script: &Path) -> RealmSupervisor {
         let mut supervisor = RealmSupervisor::new(script, dir, "127.0.0.1");
@@ -5261,20 +5274,25 @@ remote = \"10.0.0.2:443\"\n";
     }
 
     #[test]
-    fn realm_process_mode_defaults_to_legacy_and_max_workers_is_at_least_one() {
+    fn realm_process_mode_defaults_to_per_rule_and_max_workers_is_at_least_one() {
         let dir = TempDir::new();
         let mut supervisor =
             RealmSupervisor::new(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
-        assert_eq!(supervisor.process_mode, RealmProcessMode::Legacy);
+        assert_eq!(supervisor.process_mode, RealmProcessMode::PerRule);
         assert_eq!(
             supervisor.config_path,
             dir.path().join(CONFIG_FILE_NAME),
-            "默认 legacy 仍使用合并的 realm.toml"
+            "legacy 配置路径字段仍指向合并的 realm.toml（per_rule 实际写 worker 目录）"
         );
         assert!(supervisor.workers.is_empty());
         assert_eq!(supervisor.max_workers, 32);
         supervisor.set_max_workers(0);
         assert_eq!(supervisor.max_workers, 1);
+
+        let mut legacy =
+            RealmSupervisor::new(dir.path().join("no-such-realm"), dir.path(), "127.0.0.1");
+        legacy.set_process_mode(RealmProcessMode::Legacy);
+        assert_eq!(legacy.process_mode, RealmProcessMode::Legacy);
     }
 
     #[cfg(unix)]
@@ -5609,7 +5627,7 @@ remote = \"10.0.0.2:443\"\n";
         );
 
         // 换二进制后缓存必须失效：同一个路径先 Unsupported 后 Supported。
-        let mut supervisor = RealmSupervisor::new(&without, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&without, dir.path(), "127.0.0.1");
         assert_eq!(
             wait_for_supervisor_capability(&mut supervisor, TransportCapability::Unsupported).await,
             TransportCapability::Unsupported
@@ -5727,7 +5745,7 @@ remote = \"10.0.0.2:443\"\n";
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         assert!(
             matches!(
                 supervisor.transport_capability().await,
@@ -5769,7 +5787,7 @@ remote = \"10.0.0.2:443\"\n";
         let dir = TempDir::new();
         let counter = dir.path().join("launches");
         let script = fake_realm(dir.path(), "2.9.6 [brutal][batched-udp]", Some(&counter));
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         // 先让 supervisor 自己得到确定的 Unsupported：apply 读的正是这份缓存
         // （生产里心跳先探测）。单次探测有 5s 上限，高负载下会是 Unknown，而
         // Unknown 按设计放行——那测的就不是「确定不支持时拒绝」了。
@@ -5808,7 +5826,7 @@ remote = \"10.0.0.2:443\"\n";
             "2.9.6 [brutal][batched-udp][transport]",
             Some(&counter),
         );
-        let mut supervisor = RealmSupervisor::new(&script, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&script, dir.path(), "127.0.0.1");
         assert_eq!(
             wait_for_supervisor_capability(&mut supervisor, TransportCapability::Supported).await,
             TransportCapability::Supported
@@ -6180,7 +6198,7 @@ esac
         let nft = fake_nft(dir.path());
         let realm = fake_realm(dir.path(), "2.9.6", None);
         let rule = realm_rule("r1", port, &[("127.0.0.1", closed_port)]);
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor.apply(&[rule]).await;
         wait_for_realm_ready(dir.path(), 1).await;
@@ -6244,7 +6262,7 @@ esac
         while new_port == old_port {
             new_port = free_port();
         }
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor
             .apply(&[realm_rule("r1", old_port, &[("127.0.0.1", target_port)])])
@@ -6314,7 +6332,7 @@ esac
         let realm = fake_realm(dir.path(), "2.9.6", None);
         let port = free_port();
         let target_port = free_port();
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor
             .apply(&[realm_rule("rule-a", port, &[("127.0.0.1", target_port)])])
@@ -6372,7 +6390,7 @@ esac
             new_port = free_port();
         }
         let target_port = free_port();
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         let rule = realm_rule("r1", port, &[("127.0.0.1", target_port)]);
         supervisor.apply(std::slice::from_ref(&rule)).await;
@@ -6467,7 +6485,7 @@ esac
         let port = free_port();
         let target_port = free_port();
         let rule = realm_rule("r1", port, &[("127.0.0.1", target_port)]);
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor.apply(std::slice::from_ref(&rule)).await;
         wait_for_realm_ready(dir.path(), 1).await;
@@ -6489,7 +6507,7 @@ esac
         supervisor.stop("测试模拟重启").await;
         drop(supervisor);
 
-        let mut restarted = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut restarted = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         restarted.set_nft_bin(&nft);
         restarted.apply(&[rule]).await;
         wait_for_realm_ready(dir.path(), 2).await;
@@ -6548,7 +6566,7 @@ esac
                 fake_legacy_counter("output", "tcp", port, 40),
             ]),
         );
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor
             .apply(&[realm_rule("r1", port, &[("127.0.0.1", target_port)])])
@@ -6578,7 +6596,7 @@ esac
         let port = free_port();
         let target_port = free_port();
         let rule = realm_rule("r1", port, &[("127.0.0.1", target_port)]);
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(&nft);
         supervisor.apply(std::slice::from_ref(&rule)).await;
         wait_for_realm_ready(dir.path(), 1).await;
@@ -6654,7 +6672,7 @@ esac
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             i64::from(listener.local_addr().unwrap().port())
         };
-        let mut supervisor = RealmSupervisor::new(&realm, dir.path(), "127.0.0.1");
+        let mut supervisor = new_legacy_supervisor(&realm, dir.path(), "127.0.0.1");
         supervisor.set_nft_bin(dir.path().join("no-such-nft"));
         supervisor
             .apply(&[realm_rule("r1", port, &[("127.0.0.1", closed_port)])])

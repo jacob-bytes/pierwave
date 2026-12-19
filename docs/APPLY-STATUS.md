@@ -151,11 +151,11 @@ nodes stay visible.
 引擎）、链写路径同理（见 `crates/master/src/routes/forwards.rs` /
 `chains.rs` 的 coalesce 测试）。
 
-**阶段 2 更新**：Agent 新增可选 `realm_process_mode = "per_rule"`（默认仍
-`legacy`，不改主控/协议），每条 `DesiredForward.id` 一个独立 worker/配置/
-探针/退避；打开后上面的「一次 realm 规则变化断开全部连接」限制仅在单条
-规则变化时消失（只重启该 rule），`legacy` 行为保持不变。灰度与回滚见
-`DEPLOY.md` 与 `ARCHITECTURE-BOUNDARIES.md`。
+**阶段 2 更新**：Agent 默认 `realm_process_mode = "per_rule"`（显式 `legacy` 可回退，
+不改主控/协议），每条 `DesiredForward.id` 一个独立 worker/配置/探针/退避；
+上面的「一次 realm 规则变化断开全部连接」限制仅在单条规则变化时消失（只重启
+该 rule），`legacy` 行为保持不变。灰度与回滚见 `DEPLOY.md` 与
+`ARCHITECTURE-BOUNDARIES.md`。
 
 **连接池**：写事务（`BEGIN IMMEDIATE`）在持有连接期间还会向连接池做端口/资格
 校验。连接池上限是 8，原先 8 个并发建链请求各占一条写事务连接后再要第二条，
@@ -193,12 +193,12 @@ inside the coalescing window become one apply; enforcement reconcile is debounce
 template/batch creation is one write path. Forward/chain coalescing tests
 (including a realm-engine forward) and the chain coalescing test cover this.
 
-**Phase 2 update**: the Agent now has an optional
-`realm_process_mode = "per_rule"` (default still `legacy`, no master/protocol
-change): one worker/config/probe/backoff per `DesiredForward.id`. With it
-enabled, the all-connections reset above is now per rule (only the changed rule
-restarts); `legacy` behavior is unchanged. See `DEPLOY.md` and
-`ARCHITECTURE-BOUNDARIES.md` for rollout and rollback.
+**Phase 2 update**: the Agent now defaults to
+`realm_process_mode = "per_rule"` (explicit `legacy` remains as rollback, no
+master/protocol change): one worker/config/probe/backoff per
+`DesiredForward.id`. With it enabled, the all-connections reset above is now per
+rule (only the changed rule restarts); `legacy` behavior is unchanged. See
+`DEPLOY.md` and `ARCHITECTURE-BOUNDARIES.md` for rollout and rollback.
 
 **阶段 3 更新（协议 38）**：`AgentHello` 新增可选 `instance_id`（持久化
 `state_dir/instance-id` UUID）与 `boot_id`（每次进程启动新随机 UUID），

@@ -63,6 +63,46 @@ startup. `AgentHello.boot_id` is a fresh per-process random UUID on every start,
 while `boot_id` in `traffic-state.json` remains the persistent traffic idempotency
 identity.
 
+## realm 进程模型与 worker 配置 / Realm process mode and worker configs
+
+Agent 本地配置 `realm_process_mode` 默认是 `per_rule`：每条期望态 realm 规则
+（按 `DesiredForward.id`）有独立的 worker 进程、配置、探针和退避。未提供或
+空值按默认 `per_rule`；拼错等非法值会 `warn` 后回落 `per_rule`；显式
+`realm_process_mode = "legacy"` 仍保留为回退（一份合并配置 + 一个进程），其
+行为、`<state_dir>/realm.toml` 路径、清理与按 rule id 的状态合并都不变。
+`realm_max_workers` 默认 32，0 按 1 处理；上限按 `workers` 中已占用的 rule id
+计数：启动失败/退避中的 worker 仍以原 rule id 占一个名额，直到该规则从期望态
+移除；超限的新增规则写显式 `realm_max_workers=N` 错误状态，不静默退化。
+
+`per_rule` 的配置落在 `<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml`
+（0600；rule id 的 `/`、`.`、空白等字节转成 `%XX` 再拼哈希，不能逃出该目录）。
+期望态移除规则时先停 worker 再删该配置；`apply(&[])`/撤销/缺二进制时停掉
+worker 并清空 `<state_dir>/realm/*.toml`；Drop 与 SIGTERM 退出路径同样同步
+kill 记录的 worker PID 并清配置。`legacy` 仍只用 `<state_dir>/realm.toml`，
+配置路径与旧清理语义不变。
+
+进程模型在 Agent 启动时从配置读取一次，切换 `per_rule`/`legacy` 必须重启 Agent
+才生效（没有热切换）；切换会短暂中断本机全部 realm 连接，不涉及数据库/协议。
+单个 worker 的失败、探针和流量仍按 rule id 合并进状态，顺序与 legacy 一致。
+
+English: the Agent-local `realm_process_mode` option defaults to `per_rule`
+(one independent worker/config/probe/backoff per `DesiredForward.id`). Missing or
+empty values mean `per_rule`; invalid values warn and fall back to `per_rule`;
+explicit `legacy` remains a rollback with the unchanged merged
+`<state_dir>/realm.toml` path, cleanup and rule-id status merging.
+`realm_max_workers` defaults to 32 (0 is treated as 1) and counts occupied rule
+ids in the worker map: a failed/backing-off worker keeps its rule id and still
+occupies one slot until the rule leaves the desired state; an over-limit new rule
+gets an explicit `realm_max_workers=N` error status instead of silently falling
+back. Per-rule configs are
+`<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml` (0600, `%XX`-encoded rule id
+plus hash, unable to escape the directory); removing a rule stops its worker then
+deletes its config, and empty-apply/revocation/missing-binary stops workers and
+clears `<state_dir>/realm/*.toml`. Drop and SIGTERM paths also kill recorded
+worker PIDs and remove configs. The mode is read once at Agent startup, so
+switching requires an Agent restart (no hot switch) and briefly interrupts all
+local realm connections; no database or protocol change.
+
 ## 何时重启 xray / When xray restarts
 
 收到期望态后，只有下列任一条件成立才重启：

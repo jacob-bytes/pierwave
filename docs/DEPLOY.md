@@ -182,6 +182,8 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 
 | 路径 | 内容 |
 |---|---|
+| `/opt/pierwave/releases/<version>/pierwave-master` | 版本化主控二进制（每个版本一个目录，0755；旧版本目录保留，不覆盖） |
+| `/opt/pierwave/current` | 指向当前版本目录的符号链接（临时链接 + rename 原子切换） |
 | `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
 | `/opt/pierwave/backups` | 升级前 / 已有安装重装前的数据库一致性快照与配置（`upgrade-<时间戳>/`、`install-<时间戳>/`，见下） |
@@ -191,6 +193,22 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 `Environment=PIERWAVE_WEB_DIR=/opt/pierwave/web/dist` 与
 `Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`。
+
+**版本目录布局：** 主控二进制不再直接写进 `/usr/local/bin/pierwave-master`。安装/升级先写入
+`/opt/pierwave/releases/<version>/pierwave-master`（0755），再用同目录临时链接 rename 原子更新
+`/opt/pierwave/current` 指向该版本目录；`/usr/local/bin/pierwave-master` 是指向
+`/opt/pierwave/current/pierwave-master` 的符号链接，systemd unit 的 `ExecStart` 仍是
+`/usr/local/bin/pierwave-master`（重启时解析 `current`）。版本字符串只允许字母、数字、`.`、
+`_`、`-`（禁止 `/`、`..`、前导 `.` / `-`，最长 64 字符），非法版本在下载/改动前拒绝。
+已有旧安装的 `/usr/local/bin/pierwave-master` 仍是普通文件时，首次 `install` / `upgrade`
+会把它备份到 `/opt/pierwave/releases/legacy-<旧版本>/pierwave-master`（0755），生成 `current`
+链接并把旧路径改为符号链接，随后再把 `current` 切到新版本。重复安装同一版本会复用内容相同的
+版本目录（幂等）；版本目录永不覆盖：同版本内容不同时会另建
+`releases/<version>-<sha16>/` 目录。升级前记录旧 `current` 目标；兼容升级失败回滚只把
+`current` 切回旧版本目录并恢复 `BIN_PATH` 的旧形态（首次迁移时是普通文件），不复制覆盖
+版本目录。旧版本目录保留供回滚/人工切换，不会自动 prune（`PIERWAVE_UPGRADE_BACKUP_KEEP`
+只清理 `backups/upgrade-*`，不会碰 `releases/`）；`uninstall` 会移除 `current` 链接与整个
+`releases/` 树（`--purge` 仍按原逻辑删除数据目录与 `backups/`）。
 
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
@@ -235,8 +253,9 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 `systemctl restart` → 健康检查 / 自动回滚”执行。`systemctl restart` 是提交点：一旦交给
 PID1 就无法撤回；提交点之前失败或取消不会启动新版本，可以完整回滚。提交点之后不会再并发
 发出第二个 restart，而是等待当前 job 返回，再由健康检查决定是否回滚；只有回滚流程才会
-用旧版本再次 restart。当前二进制仍是 `/usr/local/bin/pierwave-master`（用工作目录快照
-回滚，不是版本化目录 + `current` 符号链接），但提交点语义相同。
+用旧版本再次 restart。主控二进制位于版本目录 `releases/<version>/pierwave-master`，
+`/usr/local/bin/pierwave-master` 经 `current` 符号链接解析；升级先把新版本写进自己的
+目录，再原子切换 `current`，回滚切回旧 `current` 目标（不覆盖版本目录）。提交点语义相同。
 
 **已有安装上重新 `install`：** 检测到已有二进制 / 配置 / 数据库 / 前端 / Agent 分发 /
 unit 时，`install` 会先在 `/opt/pierwave/backups/install-<时间戳>/` 保存数据库一致性快照
@@ -287,11 +306,12 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建 `xray.service`
 或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
 
-**升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
+**升级 / 卸载：** `upgrade` 新增版本目录 `releases/<version>` 并原子切换 `current`，同时更新
+`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
 升级前用新二进制探测 `--schema-compat` 并做数据库快照；兼容升级失败时回滚二进制 / 前端 /
 Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--restore-db` 才恢复并丢弃之后的
 写入）；breaking 升级必须 `--maintenance`，失败默认停服、不恢复数据库并提示 `--restore-db`。
-`uninstall` 移除二进制、配置、unit、前端与 Agent 分发目录，保留数据目录与
+`uninstall` 移除二进制、`current` 链接、`releases/`、配置、unit、前端与 Agent 分发目录，保留数据目录与
 `/opt/pierwave/backups` 除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；
 `--with-xray` 安装的 xray 不会被卸载。
 
@@ -328,6 +348,25 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > compatible; `breaking`, unknown output, a nonzero exit and timeout (old binaries ignore the
 > flag and start the service) are all treated as breaking (fail safe) and logged. Fresh
 > installs (no existing installation/data) skip the probe.
+> **Versioned releases.** The master binary lives at
+> `/opt/pierwave/releases/<version>/pierwave-master` (0755); `/opt/pierwave/current` is a symlink
+> to the active version directory, updated atomically (temporary symlink + rename).
+> `/usr/local/bin/pierwave-master` is a symlink to `/opt/pierwave/current/pierwave-master`; the
+> systemd unit's `ExecStart` stays on that path and resolves `current` on restart. Version strings
+> are validated (letters, digits, `.`, `_`, `-`; no `/`, `..`, leading `.` or `-`; at most 64
+> characters) and invalid versions are rejected before any download or change. A legacy
+> plain-file `/usr/local/bin/pierwave-master` is migrated on the first install/upgrade: it is
+> preserved as `/opt/pierwave/releases/legacy-<old-version>/pierwave-master` (0755), `current`
+> is created, and the old path becomes a symlink before `current` switches to the new release.
+> Reinstalling the same version reuses the identical version directory (idempotent); version
+> directories are never overwritten (different bytes under the same version use
+> `releases/<version>-<sha16>/`). The previous `current` target is recorded before an upgrade;
+> rollback switches `current` back to it and restores the old `BIN_PATH` form (a plain file for
+> the first migration) without copying over version directories. Old release directories are
+> kept for rollback/manual switching and are not auto-pruned
+> (`PIERWAVE_UPGRADE_BACKUP_KEEP` only cleans `backups/upgrade-*`, never `releases/`);
+> `uninstall` removes the `current` symlink and the whole `releases/` tree (`--purge` keeps its
+> existing data/backups semantics).
 > A compatible upgrade takes a consistent snapshot of `/var/lib/pierwave/pierwave.db` under
 > `/opt/pierwave/backups/upgrade-<timestamp>/` before starting the new version (and any
 > migration): it uses sqlite3 `.backup` when available, otherwise it stops the service and
@@ -362,9 +401,11 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > withdrawn. Failures or cancellation before it can roll back completely and never start the
 > new version; after it the installer never issues a second restart concurrently — it waits for
 > the current job to return and lets the health check decide whether to roll back (only the
-> rollback path starts the old version again). The binary remains
-> `/usr/local/bin/pierwave-master` (rollback uses a work-directory snapshot, not versioned
-> directories plus a `current` symlink), with the same commit-point semantics.
+> rollback path starts the old version again). The binary lives in a versioned directory
+> (`releases/<version>/pierwave-master`) reached through `/opt/pierwave/current`; an upgrade
+> installs the new version into its own directory, then atomically switches `current`, and
+> rollback switches `current` back to the old target without overwriting version directories.
+> The commit-point semantics are unchanged.
 > Re-running `install` over an existing installation/database uses the same schema-probe and
 > rollback rules: a breaking target requires `--maintenance`; a compatible failure keeps the
 > database and rolls back binary/config/frontend/Agent distribution/unit; a breaking failure
@@ -375,7 +416,8 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > existing installation unchanged. `install-*` snapshots are not auto-pruned and remain until
 > removed manually or with `uninstall --purge`; a fresh install creates no snapshot.
 > `uninstall` removes the program
-> files but keeps the data directory and `/opt/pierwave/backups` unless `--purge` (which also
+> files (including the `current` symlink and `releases/`) but keeps the data directory and
+> `/opt/pierwave/backups` unless `--purge` (which also
 > deletes upgrade/install snapshots), and leaves an xray binary installed by `--with-xray` in place.
 > Without `--port`, `upgrade` / `status` / `restart` read the port from
 > `PIERWAVE_ADDR` in `/etc/pierwave/pierwave.env` or from the unit's
@@ -1080,14 +1122,14 @@ realm 子进程崩溃或被 kill 后，Agent 最多等一个心跳周期（15 �
 > pretending the listener is up. A binary that exists but is not executable, or that exits
 > immediately, is reported with its spawn error / exit code.
 
-### 可选：realm per-rule worker（阶段 2 灰度）
+### 默认：realm per-rule worker（legacy 可显式回退）
 
-默认仍是 `legacy`：一台主机一个 realm 进程、读 `<state_dir>/realm.toml`，行为与
-以前完全一致。要在一台主机上验证「每条规则一个 worker」，在
-`/etc/pierwave-agent/config.toml` 增加：
+默认是 `per_rule`：每个 `DesiredForward.id` 一个 realm worker；旧的一台主机一个
+realm 进程、读 `<state_dir>/realm.toml` 的行为仍可通过 `legacy` 显式回退。配置在
+`/etc/pierwave-agent/config.toml`：
 
 ```toml
-realm_process_mode = "per_rule"   # 默认 "legacy"；拼错/非法值会 warn 并回落 legacy
+realm_process_mode = "per_rule"   # 默认 "per_rule"；写 "legacy" 可回退；非法值 warn 后回落 per_rule
 realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 ```
 
@@ -1112,20 +1154,18 @@ realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 - 空期望态、撤销（`apply([])`）、Agent 退出/Drop 会停掉全部 worker 并清掉
   `<state_dir>/realm/*.toml`。
 
-灰度与回滚：先只给一台 Agent 打开 `per_rule` 并重启，观察面板状态与
-`journalctl -u pierwave-agent`；确认无误再逐台启用。回滚把
-`realm_process_mode` 改回 `legacy` 后重启 Agent 一次，配置重新合并为
+灰度与回滚：默认已为 `per_rule`；如需回退到单进程，把
+`realm_process_mode` 改成 `legacy` 后重启 Agent 一次，配置重新合并为
 `realm.toml`；不改数据库/协议。切换模式本身会有一次全部 realm 连接的短暂中断。
 
-剩余限制：默认未翻转（仍 `legacy`）；没有热切换（改配置必须重启 Agent）；
-失败 worker 仍占用一个 worker 名额直到它的规则被删除/修复；nft 计数在
-通配监听地址上仍是近似归属。
+剩余限制：没有热切换（改配置必须重启 Agent）；失败 worker 仍占用一个 worker
+名额直到它的规则被删除/修复；nft 计数在通配监听地址上仍是近似归属。
 
-> **English.** `realm_process_mode` defaults to `legacy` (one config
-> `<state_dir>/realm.toml` and one realm process per host, unchanged). Set
-> `realm_process_mode = "per_rule"` (invalid values warn and fall back to
-> `legacy`) and optionally `realm_max_workers` (default 32; 0 is treated as 1),
-> then restart the Agent. Each `DesiredForward.id` gets a 0600 config at
+> **English.** `realm_process_mode` defaults to `per_rule` (set `"legacy"` to
+> restore one config `<state_dir>/realm.toml` and one realm process per host;
+> invalid values warn and fall back to `per_rule`). Optionally set
+> `realm_max_workers` (default 32; 0 is treated as 1), then restart the Agent.
+> Each `DesiredForward.id` gets a 0600 config at
 > `<state_dir>/realm/<sanitized-id>-<hash>.toml`, its own realm child, probes and
 > independent 5s→30s→300s backoff (60s stable reset; 5s retry tick plus 15s
 > heartbeat). Unchanged rules are untouched, removed rules stop and clean their
@@ -1135,9 +1175,9 @@ realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 > same; realm stderr still goes to `journalctl -u pierwave-agent`. Empty apply,
 > revocation, Drop and SIGTERM remove all worker configs and stop the children.
 > Roll back by setting `legacy` and restarting; no database or protocol change.
-> Remaining: default not flipped, no hot switch (restart required), failed
-> workers still occupy a slot until their rule is removed/fixed, and nft
-> attribution for wildcard listen hosts is still approximate.
+> Remaining: no hot switch (restart required), failed workers still occupy a slot
+> until their rule is removed/fixed, and nft attribution for wildcard listen hosts
+> is still approximate.
 
 ## 协议 38：同主机双 Agent / Protocol 38: dual Agents on one host
 

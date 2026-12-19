@@ -9734,7 +9734,9 @@ mod tests {
         let dir = TempDir::new();
         let cert = dir.path().join("certs/server.crt");
         let marker = dir.path().join("seen");
-        let script = dir.path().join("realm");
+        // 默认 per_rule 的 worker 配置目录是 `<state_dir>/realm/`，假二进制不能
+        // 与它同名（同目录下 `realm` 会是文件，导致创建工作目录失败）。
+        let script = dir.path().join("realm-bin");
         // 假 realm：启动瞬间记录证书文件是否已经存在，然后睡到被 kill。
         std::fs::write(
             &script,

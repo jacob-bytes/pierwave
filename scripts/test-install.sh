@@ -512,6 +512,16 @@ run_installer install --admin-password "test-password-123" > "${SANDBOX}/install
   || { cat "${SANDBOX}/install.log"; fail "install 退出码非 0"; }
 [ -x "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "二进制没装上"
 [ "$("${PREFIX}/usr/local/bin/pierwave-master")" = "new-binary" ] || fail "装错了版本"
+[ -L "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "BIN_PATH 不是符号链接"
+[ -L "${PREFIX}/opt/pierwave/current" ] || fail "current 不是符号链接"
+[ "$(readlink "${PREFIX}/usr/local/bin/pierwave-master")" = "${PREFIX}/opt/pierwave/current/pierwave-master" ] \
+  || fail "BIN_PATH 没有指向 current/pierwave-master"
+[ "$(readlink "${PREFIX}/opt/pierwave/current")" = "${PREFIX}/opt/pierwave/releases/v0.2.0" ] \
+  || fail "current 没有指向 releases/v0.2.0"
+[ -x "${PREFIX}/opt/pierwave/releases/v0.2.0/pierwave-master" ] \
+  || fail "版本目录里缺可执行二进制"
+[ "$(mode_of "${PREFIX}/opt/pierwave/releases/v0.2.0/pierwave-master")" = "755" ] \
+  || fail "版本目录二进制权限不是 0755"
 [ -f "${PREFIX}/etc/pierwave/pierwave.env" ] || fail "配置文件没写"
 [ "$(stat -c '%a' "${PREFIX}/etc/pierwave/pierwave.env" 2>/dev/null || stat -f '%Lp' "${PREFIX}/etc/pierwave/pierwave.env")" = "600" ] \
   || fail "配置文件权限不是 600"
@@ -526,6 +536,11 @@ grep -q "Environment=PIERWAVE_WEB_DIR=${PREFIX}/opt/pierwave/web/dist" "${PREFIX
 grep -q "Environment=PIERWAVE_AGENT_DIST=${PREFIX}/opt/pierwave/agent-dist" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
   || fail "unit 没设置 PIERWAVE_AGENT_DIST"
 grep -q 'restart' "${SYSTEMCTL_LOG}" || fail "没有调用 systemctl restart"
+EXEC_START="$(sed -n 's/^ExecStart=//p' "${PREFIX}/etc/systemd/system/pierwave-master.service" | head -1)"
+[ "${EXEC_START}" = "${PREFIX}/usr/local/bin/pierwave-master" ] \
+  || fail "unit 的 ExecStart 不是 BIN_PATH：${EXEC_START}"
+[ "$("${EXEC_START}")" = "new-binary" ] \
+  || fail "unit ExecStart 经 current 符号链接无法执行新二进制"
 [ -f "${PREFIX}/opt/pierwave/web/dist/index.html" ] || fail "web 包没解压到 /opt/pierwave/web/dist"
 grep -q 'id="root"' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "web index 不含 root 节点"
 grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的 web 包版本不对"
@@ -539,7 +554,7 @@ grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "安装的
   || fail "Agent 签名没装上"
 grep -q 'xray found' "${SANDBOX}/install.log" || fail "没有检测到已安装的 xray"
 grep -q 'is-active xray' "${SYSTEMCTL_LOG}" || fail "没有检查 xray 服务是否运行"
-pass "install 布局正确（binary / env 0600 / unit / web / agent dist / xray）"
+pass "install 布局正确（版本目录 / current 链接 / BIN 符号链接 / unit ExecStart / env 0600 / web / agent dist / xray）"
 
 echo "--- 主安装包下载失败：显示 HTTP 状态与响应体（502/400） ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
@@ -900,20 +915,28 @@ pass "验签工具缺失时退出且不安装"
 
 echo "--- install 幂等：重跑不覆盖已有密码 ---"
 RESTARTS_BEFORE="$(grep -c '^restart pierwave-master$' "${SYSTEMCTL_LOG}" || true)"
+IDEM_CURRENT_BEFORE="$(readlink "${PREFIX}/opt/pierwave/current")"
+IDEM_RELEASES_BEFORE="$(ls "${PREFIX}/opt/pierwave/releases" | LC_ALL=C sort)"
 run_installer install --admin-password "another-password" >/dev/null 2>&1 || fail "重复 install 失败"
 RESTARTS_AFTER="$(grep -c '^restart pierwave-master$' "${SYSTEMCTL_LOG}" || true)"
 [ "${RESTARTS_AFTER}" -gt "${RESTARTS_BEFORE}" ] \
   || fail "已有安装上重跑 install 没有重启已在运行的主控服务"
 grep -q 'test-password-123' "${PREFIX}/etc/pierwave/pierwave.env" \
   || fail "重复 install 覆盖了已有密码"
-pass "重复 install 保留原密码"
+[ "$(readlink "${PREFIX}/opt/pierwave/current")" = "${IDEM_CURRENT_BEFORE}" ] \
+  || fail "重复 install 同版本改变了 current 目标"
+[ "$(ls "${PREFIX}/opt/pierwave/releases" | LC_ALL=C sort)" = "${IDEM_RELEASES_BEFORE}" ] \
+  || fail "重复 install 同版本产生了额外的版本目录"
+pass "重复 install 保留原密码，current 与版本目录不变（幂等）"
 
 echo "--- status：报告版本与路径 ---"
 OUT="$(run_installer status 2>&1)" || fail "status 退出码非 0"
 printf '%s' "${OUT}" | grep -q "0.2.0" || fail "status 没报出版本：${OUT}"
 printf '%s' "${OUT}" | grep -q "${PREFIX}/usr/local/bin/pierwave-master" || fail "status 没报出路径"
 printf '%s' "${OUT}" | grep -q "${PREFIX}/opt/pierwave/web/dist" || fail "status 没报出 web 路径"
-pass "status 输出包含版本与路径"
+printf '%s' "${OUT}" | grep -q "${PREFIX}/opt/pierwave/releases" || fail "status 没报出 releases 路径"
+printf '%s' "${OUT}" | grep -q 'Current .* -> .*releases/v0.2.0' || fail "status 没报出 current 链接目标"
+pass "status 输出包含版本、版本目录与 current 链接目标"
 
 echo "--- upgrade 成功：同时更新二进制、前端与 unit ---"
 UPG="$(fresh_prefix upgrade-ok)"
@@ -922,10 +945,21 @@ run_installer_at "${UPG}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-pass
 run_installer_at "${UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
   > "${SANDBOX}/upgrade-ok.log" 2>&1 || { cat "${SANDBOX}/upgrade-ok.log"; fail "upgrade 成功路径失败"; }
 [ "$("${UPG}/usr/local/bin/pierwave-master")" = "newest-binary" ] || fail "upgrade 没替换二进制"
+[ -L "${UPG}/usr/local/bin/pierwave-master" ] || fail "upgrade 后 BIN_PATH 不是符号链接"
+[ "$(readlink "${UPG}/opt/pierwave/current")" = "${UPG}/opt/pierwave/releases/v0.3.0" ] \
+  || fail "upgrade 后 current 没有指向新版本目录"
+[ "$(readlink "${UPG}/usr/local/bin/pierwave-master")" = "${UPG}/opt/pierwave/current/pierwave-master" ] \
+  || fail "upgrade 后 BIN_PATH 没有指向 current/pierwave-master"
+[ -x "${UPG}/opt/pierwave/releases/v0.1.0/pierwave-master" ] \
+  || fail "upgrade 删除了旧版本目录（回滚仍需要它）"
+[ "$("${UPG}/opt/pierwave/releases/v0.1.0/pierwave-master")" = "old-binary" ] \
+  || fail "旧版本目录里的二进制被改写"
+UPG_EXEC="$(sed -n 's/^ExecStart=//p' "${UPG}/etc/systemd/system/pierwave-master.service" | head -1)"
+[ "$("${UPG_EXEC}")" = "newest-binary" ] || fail "upgrade 后 unit ExecStart 执行的不是新版本"
 grep -q 'v0.3.0' "${UPG}/opt/pierwave/web/dist/index.html" || fail "upgrade 没替换前端"
 grep -q 'PIERWAVE_WEB_DIR=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 WEB_DIR"
 grep -q 'PIERWAVE_AGENT_DIST=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 AGENT_DIST"
-pass "upgrade 成功更新二进制 / 前端 / unit"
+pass "upgrade 成功：新增版本目录并把 current 原子切到新版本（旧版本目录保留）"
 
 echo "--- upgrade：缺签名时拒绝替换现有二进制 ---"
 if run_installer upgrade --version v0.4.0 > "${SANDBOX}/upgrade-unsigned.log" 2>&1; then
@@ -942,8 +976,46 @@ fi
 grep -qi 'not newer\|downgrade\|必须比当前' "${SANDBOX}/downgrade.log" || fail "降级报错文案不明确"
 pass "降级被拒绝"
 
+echo "--- 版本字符串校验：路径穿越 / 特殊字符在改动前拒绝 ---"
+VERSION_SAFE_TARGET="$(readlink "${PREFIX}/opt/pierwave/current")"
+VERSION_SAFE_RELEASES="$(ls "${PREFIX}/opt/pierwave/releases" | LC_ALL=C sort)"
+VERSION_BAD_LIST=("../escape" "v1.0.0/../../x" "v1..0" ".hidden" "-oops" "v1.0.0;id" 'v1.0.0$(id)' "v1 0" 'v1\0' "v/1")
+VERSION_FRESH="$(fresh_prefix version-validation-fresh)"
+for VERSION_BAD in "${VERSION_BAD_LIST[@]}"; do
+  if run_installer upgrade --version "${VERSION_BAD}" > "${SANDBOX}/version-bad-upgrade.log" 2>&1; then
+    fail "非法版本 '${VERSION_BAD}' 居然通过 upgrade 校验"
+  fi
+  grep -q 'Invalid release version' "${SANDBOX}/version-bad-upgrade.log" \
+    || { cat "${SANDBOX}/version-bad-upgrade.log"; fail "非法版本 '${VERSION_BAD}' 的报错不明确"; }
+  [ "$(readlink "${PREFIX}/opt/pierwave/current")" = "${VERSION_SAFE_TARGET}" ] \
+    || fail "非法版本 '${VERSION_BAD}' 改变了 current 链接"
+  [ "$(ls "${PREFIX}/opt/pierwave/releases" | LC_ALL=C sort)" = "${VERSION_SAFE_RELEASES}" ] \
+    || fail "非法版本 '${VERSION_BAD}' 创建了版本目录"
+  [ "$("${PREFIX}/usr/local/bin/pierwave-master")" = "new-binary" ] \
+    || fail "非法版本 '${VERSION_BAD}' 改动了已安装二进制"
+  if [ -e "${PREFIX}/opt/pierwave/escape" ] || [ -e "${SANDBOX}/escape" ]; then
+    fail "非法版本 '${VERSION_BAD}' 写出了前缀之外/逃逸路径"
+  fi
+  if run_installer_at "${VERSION_FRESH}" "${OPENSSL_BIN}" install --version "${VERSION_BAD}" \
+       --admin-password "pw-version-bad" > "${SANDBOX}/version-bad-install.log" 2>&1; then
+    fail "非法版本 '${VERSION_BAD}' 居然通过 install 校验"
+  fi
+  grep -q 'Invalid release version' "${SANDBOX}/version-bad-install.log" \
+    || { cat "${SANDBOX}/version-bad-install.log"; fail "非法版本 '${VERSION_BAD}' 的 install 报错不明确"; }
+  [ ! -e "${VERSION_FRESH}/usr/local/bin/pierwave-master" ] \
+    || fail "非法版本 '${VERSION_BAD}' 仍写入了 BIN_PATH"
+  [ ! -e "${VERSION_FRESH}/opt/pierwave/current" ] \
+    || fail "非法版本 '${VERSION_BAD}' 仍创建了 current"
+  [ ! -e "${VERSION_FRESH}/opt/pierwave/releases" ] \
+    || fail "非法版本 '${VERSION_BAD}' 仍创建了 releases"
+done
+pass "版本字符串含 /、..、前导 . / -、空白或 shell 元字符时在下载/改动前拒绝"
+
 echo "--- upgrade：健康检查失败要回滚二进制、前端与 unit ---"
 # 关掉 SKIP_HEALTH 并指向一个必然连不上的端口 → report_runtime 失败 → 回滚
+ROLLBACK_CURRENT_BEFORE="$(readlink "${PREFIX}/opt/pierwave/current")"
+ROLLBACK_OLD_RELEASE="${PREFIX}/opt/pierwave/releases/v0.2.0/pierwave-master"
+ROLLBACK_OLD_HASH="$(sha256_file "${ROLLBACK_OLD_RELEASE}")"
 PATH="${STUB_BIN}:${PATH}" \
 PIERWAVE_PREFIX="${PREFIX}" PIERWAVE_TEST_MODE=1 \
 PIERWAVE_SYSTEMCTL="${STUB_BIN}/systemctl" \
@@ -957,8 +1029,83 @@ PIERWAVE_HEALTH_TRIES=2 \
 bash "${INSTALL_SH}" upgrade --version v0.3.0 > "${SANDBOX}/upgrade.log" 2>&1 || true
 grep -qi 'rolling back\|Rolled back' "${SANDBOX}/upgrade.log" || fail "回滚没有被触发：$(tail -5 "${SANDBOX}/upgrade.log")"
 [ "$("${PREFIX}/usr/local/bin/pierwave-master")" = "new-binary" ] || fail "回滚后二进制不是旧版本"
+[ "$(readlink "${PREFIX}/opt/pierwave/current")" = "${ROLLBACK_CURRENT_BEFORE}" ] \
+  || fail "回滚后 current 没有切回旧版本目录"
+[ -L "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "回滚后 BIN_PATH 不再是指向 current 的符号链接"
+[ "$(readlink "${PREFIX}/usr/local/bin/pierwave-master")" = "${PREFIX}/opt/pierwave/current/pierwave-master" ] \
+  || fail "回滚后 BIN_PATH 没有恢复为旧链接"
+[ "$(sha256_file "${ROLLBACK_OLD_RELEASE}")" = "${ROLLBACK_OLD_HASH}" ] \
+  || fail "回滚覆盖了旧版本目录里的二进制"
 grep -q 'v0.2.0' "${PREFIX}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
-pass "健康检查失败触发回滚（二进制 / 前端已还原）"
+pass "健康检查失败触发回滚：current 切回旧版本目录、BIN 链接恢复、旧版本二进制未被覆盖"
+
+echo "--- 首次迁移：旧普通文件 BIN_PATH 备份进 releases/legacy-<version> 并生成 current 链接 ---"
+LEGACY_UPG="$(fresh_prefix upgrade-legacy-migration)"
+mkdir -p "${LEGACY_UPG}/usr/local/bin"
+cat > "${LEGACY_UPG}/usr/local/bin/pierwave-master" <<'LEGACY_BIN'
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo "0.1.0"; exit 0; fi
+echo "old-binary"
+LEGACY_BIN
+chmod 0755 "${LEGACY_UPG}/usr/local/bin/pierwave-master"
+LEGACY_BIN_HASH="$(sha256_file "${LEGACY_UPG}/usr/local/bin/pierwave-master")"
+run_installer_at "${LEGACY_UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/upgrade-legacy-migration.log" 2>&1 \
+  || { cat "${SANDBOX}/upgrade-legacy-migration.log"; fail "旧普通文件安装首次 upgrade 失败"; }
+grep -q 'Migrated legacy plain binary' "${SANDBOX}/upgrade-legacy-migration.log" \
+  || fail "首次迁移没有报告旧二进制迁移"
+[ -L "${LEGACY_UPG}/opt/pierwave/current" ] || fail "首次迁移后没有生成 current 链接"
+[ "$(readlink "${LEGACY_UPG}/opt/pierwave/current")" = "${LEGACY_UPG}/opt/pierwave/releases/v0.3.0" ] \
+  || fail "首次迁移后 current 没有指向新版本目录"
+[ -L "${LEGACY_UPG}/usr/local/bin/pierwave-master" ] || fail "首次迁移后 BIN_PATH 仍是普通文件"
+[ "$(readlink "${LEGACY_UPG}/usr/local/bin/pierwave-master")" = "${LEGACY_UPG}/opt/pierwave/current/pierwave-master" ] \
+  || fail "首次迁移后 BIN_PATH 没有指向 current/pierwave-master"
+[ "$("${LEGACY_UPG}/usr/local/bin/pierwave-master")" = "newest-binary" ] || fail "首次迁移后不是新版本"
+[ -x "${LEGACY_UPG}/opt/pierwave/releases/legacy-0.1.0/pierwave-master" ] \
+  || fail "旧普通文件没有纳入 releases/legacy-<version>"
+[ "$("${LEGACY_UPG}/opt/pierwave/releases/legacy-0.1.0/pierwave-master")" = "old-binary" ] \
+  || fail "legacy 版本目录里的不是旧二进制"
+[ "$(sha256_file "${LEGACY_UPG}/opt/pierwave/releases/legacy-0.1.0/pierwave-master")" = "${LEGACY_BIN_HASH}" ] \
+  || fail "legacy 版本目录里的旧二进制内容被改写"
+[ "$(mode_of "${LEGACY_UPG}/opt/pierwave/releases/legacy-0.1.0/pierwave-master")" = "755" ] \
+  || fail "legacy 版本目录二进制权限不是 0755"
+LEGACY_STATUS="$(run_installer_at "${LEGACY_UPG}" "${OPENSSL_BIN}" status 2>&1 || true)"
+printf '%s' "${LEGACY_STATUS}" | grep -q 'Version : 0.3.0' \
+  || fail "迁移后 status 没有走 current 链接报出版本：${LEGACY_STATUS}"
+pass "首次迁移：旧普通文件进入 releases/legacy-0.1.0，current 与 BIN 符号链接可用"
+
+echo "--- 首次迁移失败回滚：恢复普通文件 BIN_PATH 并移除 current（旧 current 不存在） ---"
+LEGACY_FAIL="$(fresh_prefix upgrade-legacy-rollback)"
+mkdir -p "${LEGACY_FAIL}/usr/local/bin"
+cat > "${LEGACY_FAIL}/usr/local/bin/pierwave-master" <<'LEGACY_FAIL_BIN'
+#!/bin/sh
+if [ "$1" = "--version" ]; then echo "0.1.0"; exit 0; fi
+echo "old-binary"
+LEGACY_FAIL_BIN
+chmod 0755 "${LEGACY_FAIL}/usr/local/bin/pierwave-master"
+LEGACY_FAIL_HASH="$(sha256_file "${LEGACY_FAIL}/usr/local/bin/pierwave-master")"
+if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+   RUN_HEALTH_URL="http://127.0.0.1:9/api/v1/health" \
+     run_installer_at "${LEGACY_FAIL}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+     > "${SANDBOX}/upgrade-legacy-rollback.log" 2>&1; then
+  cat "${SANDBOX}/upgrade-legacy-rollback.log"
+  fail "首次迁移升级的健康检查失败却成功退出"
+fi
+grep -q 'rolling back' "${SANDBOX}/upgrade-legacy-rollback.log" \
+  || { cat "${SANDBOX}/upgrade-legacy-rollback.log"; fail "首次迁移升级失败没有触发回滚"; }
+[ -f "${LEGACY_FAIL}/usr/local/bin/pierwave-master" ] || fail "回滚后旧普通文件二进制不存在"
+[ ! -L "${LEGACY_FAIL}/usr/local/bin/pierwave-master" ] || fail "回滚后 BIN_PATH 仍为符号链接，应恢复普通文件"
+[ "$(sha256_file "${LEGACY_FAIL}/usr/local/bin/pierwave-master")" = "${LEGACY_FAIL_HASH}" ] \
+  || fail "回滚后的普通文件不是旧二进制"
+[ "$("${LEGACY_FAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+  || fail "回滚后旧二进制无法运行"
+if [ -e "${LEGACY_FAIL}/opt/pierwave/current" ] || [ -L "${LEGACY_FAIL}/opt/pierwave/current" ]; then
+  fail "首次迁移回滚后应移除原本不存在的 current 链接"
+fi
+LEGACY_FAIL_STATUS="$(run_installer_at "${LEGACY_FAIL}" "${OPENSSL_BIN}" status 2>&1 || true)"
+printf '%s' "${LEGACY_FAIL_STATUS}" | grep -q 'Version : 0.1.0' \
+  || fail "首次迁移回滚后 status 没有报出旧版本：${LEGACY_FAIL_STATUS}"
+pass "首次迁移失败回滚恢复普通文件 BIN_PATH 与旧版本，current 不残留"
 
 echo "--- upgrade 成功：升级前数据库备份、版本元数据、权限与保留策略 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
@@ -1045,8 +1192,12 @@ for KEEP_VALUE in "abc" "0" "-1" "000"; do
   fi
   KEPT="$(ls -d "${KP}"/opt/pierwave/backups/upgrade-* 2>/dev/null | wc -l | tr -d ' ')"
   [ "${KEPT}" = "5" ] || fail "KEEP=${KEEP_VALUE} 未回落到 5（实际保留 ${KEPT} 个）"
+  [ "$(readlink "${KP}/opt/pierwave/current")" = "${KP}/opt/pierwave/releases/v0.3.0" ] \
+    || fail "KEEP=${KEEP_VALUE} 清理时破坏了 current 链接"
+  [ -x "${KP}/opt/pierwave/releases/v0.1.0/pierwave-master" ] \
+    || fail "KEEP=${KEEP_VALUE} 清理误删了回滚所需的旧版本目录"
 done
-pass "KEEP 非数字 / 0 / 负数 / 全零告警后回落 5，并继续按 5 清理"
+pass "KEEP 非数字 / 0 / 负数 / 全零告警后回落 5，并继续按 5 清理；current 与旧版本目录不受影响"
 
 echo "--- upgrade 兼容失败：保留迁移后数据库，回滚二进制且旧版本能读新 schema 并通过健康检查 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
@@ -1054,6 +1205,8 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   run_installer_at "${RBK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-rollback" \
     >/dev/null 2>&1 || fail "迁移回滚用例的初始安装失败"
   make_upgrade_db "${RBK}/var/lib/pierwave/pierwave.db" "old-data"
+  RBK_CURRENT_BEFORE="$(readlink "${RBK}/opt/pierwave/current")"
+  RBK_OLD_HASH="$(sha256_file "${RBK}/opt/pierwave/releases/v0.1.0/pierwave-master")"
   ROLLBACK_STATE="${SANDBOX}/rollback-health.state"
   printf 'ok\n' > "${ROLLBACK_STATE}"
   ROLLBACK_HOOK="${SANDBOX}/rollback-migration-hook.sh"
@@ -1074,6 +1227,10 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-db-rollback.log" \
     || { cat "${SANDBOX}/upgrade-db-rollback.log"; fail "回滚后没有确认旧版本重新健康"; }
   [ "$("${RBK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
+  [ "$(readlink "${RBK}/opt/pierwave/current")" = "${RBK_CURRENT_BEFORE}" ] \
+    || fail "兼容回滚后 current 没有切回旧版本目录"
+  [ "$(sha256_file "${RBK}/opt/pierwave/releases/v0.1.0/pierwave-master")" = "${RBK_OLD_HASH}" ] \
+    || fail "兼容回滚覆盖了旧版本目录二进制"
   grep -q 'v0.1.0' "${RBK}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
   [ "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
     || fail "兼容回滚后数据库没有保留迁移后的数据（快照之后的写入被恢复了？）"
@@ -1111,6 +1268,7 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   run_installer_at "${RDB}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-restore" \
     >/dev/null 2>&1 || fail "compatible --restore-db 用例的初始安装失败"
   make_upgrade_db "${RDB}/var/lib/pierwave/pierwave.db" "old-data"
+  RDB_CURRENT_BEFORE="$(readlink "${RDB}/opt/pierwave/current")"
   RDB_STATE="${SANDBOX}/restore-db-health.state"
   printf 'ok\n' > "${RDB_STATE}"
   RDB_HOOK="${SANDBOX}/restore-db-migration-hook.sh"
@@ -1133,6 +1291,8 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   grep -q '快照之后的写入会丢失' "${SANDBOX}/upgrade-db-restore.log" \
     || fail "compatible --restore-db 提示没有说明写入会丢失（中文）"
   [ "$("${RDB}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "compatible --restore-db 后二进制不是旧版本"
+  [ "$(readlink "${RDB}/opt/pierwave/current")" = "${RDB_CURRENT_BEFORE}" ] \
+    || fail "compatible --restore-db 后 current 没有切回旧版本目录"
   [ "$(sqlite_rows "${RDB}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
     || fail "compatible --restore-db 没有恢复升级前数据库"
   [ -z "$(sqlite_rows "${RDB}/var/lib/pierwave/pierwave.db" \
@@ -1421,6 +1581,10 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { stop_health_server; fail "breaking 失败默认路径没有给出 migrated.db 路径"; }
   [ "$("${BRK}/usr/local/bin/pierwave-master")" = "old-binary" ] \
     || { stop_health_server; fail "breaking 失败后旧二进制没有还原"; }
+  [ "$(readlink "${BRK}/opt/pierwave/current")" = "${BRK}/opt/pierwave/releases/v0.1.0" ] \
+    || { stop_health_server; fail "breaking 失败后 current 没有切回旧版本目录"; }
+  [ -L "${BRK}/usr/local/bin/pierwave-master" ] \
+    || { stop_health_server; fail "breaking 失败后 BIN_PATH 不再是符号链接"; }
   grep -q 'v0.1.0' "${BRK}/opt/pierwave/web/dist/index.html" \
     || { stop_health_server; fail "breaking 失败后前端没有回滚"; }
   [ "$(sqlite_rows "${BRK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
@@ -1467,6 +1631,8 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ ! -e "${BRK_BAK}/restore-required" ] || fail "后续 --restore-db 成功后没有清除恢复标记"
   [ -f "${BRK_BAK}/migrated.db" ] || fail "后续 --restore-db 后 migrated.db 丢失"
   [ "$("${BRK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "后续 --restore-db 后二进制不是旧版本"
+  [ "$(readlink "${BRK}/opt/pierwave/current")" = "${BRK}/opt/pierwave/releases/v0.1.0" ] \
+    || fail "后续 --restore-db 后 current 不是旧版本目录"
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
     || fail "后续 --restore-db 没有重启服务"
   pass "破坏性失败后加 --restore-db 才恢复快照并重启旧二进制（显式数据丢失确认）"
@@ -1505,6 +1671,8 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-breaking-restore-inline.log" \
     || fail "breaking + --restore-db 回滚后旧版本没有重新健康"
   [ "$("${BRR}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "breaking + --restore-db 后二进制不是旧版本"
+  [ "$(readlink "${BRR}/opt/pierwave/current")" = "${BRR}/opt/pierwave/releases/v0.1.0" ] \
+    || fail "breaking + --restore-db 后 current 没有切回旧版本目录"
   [ "$(sqlite_rows "${BRR}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
     || fail "breaking + --restore-db 没有恢复升级前数据库"
   [ -z "$(sqlite_rows "${BRR}/var/lib/pierwave/pierwave.db" \
@@ -1529,11 +1697,14 @@ mkdir -p "${PREFIX}/var/lib/pierwave"
 echo "keep-me" > "${PREFIX}/var/lib/pierwave/pierwave.db"
 run_installer uninstall >/dev/null 2>&1 || fail "uninstall 失败"
 [ ! -f "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "二进制没删"
+[ ! -L "${PREFIX}/usr/local/bin/pierwave-master" ] || fail "BIN_PATH 符号链接没删"
+[ ! -e "${PREFIX}/opt/pierwave/current" ] || fail "current 符号链接没删"
+[ ! -e "${PREFIX}/opt/pierwave/releases" ] || fail "releases 版本目录没删"
 [ ! -f "${PREFIX}/etc/systemd/system/pierwave-master.service" ] || fail "unit 没删"
 [ ! -e "${PREFIX}/opt/pierwave/web" ] || fail "前端没删"
 [ ! -e "${PREFIX}/opt/pierwave/agent-dist" ] || fail "Agent 分发没删"
 [ -f "${PREFIX}/var/lib/pierwave/pierwave.db" ] || fail "数据目录被误删了"
-pass "卸载移除程序 / 前端 / Agent 分发但保留数据"
+pass "卸载移除 BIN 符号链接 / current / releases / 前端 / Agent 分发但保留数据"
 
 echo "--- 卸载保留数据后重装：不再打印不会生效的一次性管理员密码 ---"
 REINSTALL="$(fresh_prefix reinstall-existing-data)"

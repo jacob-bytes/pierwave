@@ -27,6 +27,8 @@ readonly DATA_DIR="${PREFIX}/var/lib/pierwave"
 readonly UNIT_DIR="${PREFIX}/etc/systemd/system"
 readonly UNIT_PATH="${UNIT_DIR}/${SERVICE_NAME}.service"
 readonly OPT_DIR="${PREFIX}/opt/pierwave"
+readonly RELEASES_DIR="${OPT_DIR}/releases"
+readonly CURRENT_LINK="${OPT_DIR}/current"
 readonly WEB_ROOT="${OPT_DIR}/web"
 readonly WEB_DIR="${WEB_ROOT}/dist"
 readonly AGENT_DIST_DIR="${OPT_DIR}/agent-dist"
@@ -107,6 +109,14 @@ ROLLBACK_MIGRATED_SAVED=0
 ROLLBACK_MIGRATED_PATH=""
 SCHEMA_COMPAT_RESULT="breaking"
 SCHEMA_COMPAT_DETAIL="probe did not run"
+BINARY_STATE_RECORDED=0
+BIN_PREV_EXISTS=0
+BIN_PREV_IS_SYMLINK=0
+BIN_PREV_LINK_TARGET=""
+CURRENT_PREV_EXISTS=0
+CURRENT_PREV_IS_SYMLINK=0
+CURRENT_PREV_TARGET=""
+RELEASE_DIR=""
 
 # ---------------------------------------------------------------- logging
 function cleanup_work() {
@@ -416,6 +426,285 @@ function installed_version() {
   if [ -x "${BIN_PATH}" ]; then
     "${BIN_PATH}" --version 2>/dev/null | head -1 || true
   fi
+}
+
+# ---------------------------------------------------------------- versioned release layout
+#
+# 布局：/opt/pierwave/releases/<version>/pierwave-master 是不可变的版本目录，
+# /opt/pierwave/current 是指向当前版本目录的符号链接，/usr/local/bin/pierwave-master
+# 是指向 current/pierwave-master 的符号链接。升级只新增版本目录并原子切换 current，
+# 回滚只切回旧 current / 旧 BIN_PATH 链接（绝不在版本目录里覆盖文件）。
+
+function release_id_is_valid() {
+  local id="$1"
+  [ -n "${id}" ] || return 1
+  [ "${#id}" -le 64 ] || return 1
+  case "${id}" in
+    .*|-*|*..*|*[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# 版本字符串会直接成为 releases/ 下的目录名：只允许安全字符，拒绝 /、..、绝对路径等。
+function assert_release_version() {
+  local version="$1"
+  if ! release_id_is_valid "${version}"; then
+    die "Invalid release version '${version}': only letters, digits, '.', '_' and '-' are allowed; no '/', '..', leading '.' or '-', max 64 characters. Nothing was changed. / 非法版本字符串 '${version}'：只允许字母、数字、'.'、'_'、'-'，禁止 '/'、'..' 与以 '.'/'-' 开头，最长 64 字符；本次未改动任何文件。"
+  fi
+  assert_confined "${RELEASES_DIR}"
+  assert_confined "${RELEASES_DIR}/${version}"
+}
+
+# 用 rename(2) 原子替换一个符号链接/文件，且不会把目标当作目录把源文件移进去
+# （GNU mv 用 -T；macOS/BSD mv 用 -h）。目标若是真实目录则拒绝。
+function atomic_rename_over_path() {
+  local src="$1" dest="$2"
+  if [ -e "${dest}" ] && [ ! -L "${dest}" ] && [ -d "${dest}" ]; then
+    return 1
+  fi
+  if mv -fT "${src}" "${dest}" 2>/dev/null; then
+    return 0
+  fi
+  if [ -e "${src}" ] || [ -L "${src}" ]; then
+    if mv -fh "${src}" "${dest}" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+# 原子更新 current -> <版本目录>。临时链接与 current 在同一目录，rename 不会跨文件系统。
+function update_current_link() {
+  local target="$1" tmp="${CURRENT_LINK}.tmp.$$"
+  assert_confined "${CURRENT_LINK}"
+  assert_confined "${tmp}"
+  rm -f "${tmp}" 2>/dev/null || true
+  if ! ln -s "${target}" "${tmp}" 2>/dev/null; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  if ! atomic_rename_over_path "${tmp}" "${CURRENT_LINK}"; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  return 0
+}
+
+# 把 BIN_PATH 原子替换为指向 <link_target> 的符号链接（BIN_PATH 原本可以是普通文件或链接）。
+function update_bin_symlink() {
+  local target="$1" tmp="${BIN_PATH}.new.$$"
+  assert_confined "${BIN_PATH}"
+  assert_confined "${tmp}"
+  if [ -e "${BIN_PATH}" ] && [ ! -L "${BIN_PATH}" ] && [ -d "${BIN_PATH}" ]; then
+    return 1
+  fi
+  install -d -m 0755 "${BIN_DIR}" || return 1
+  rm -f "${tmp}" 2>/dev/null || true
+  if ! ln -s "${target}" "${tmp}" 2>/dev/null; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  if ! atomic_rename_over_path "${tmp}" "${BIN_PATH}"; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  return 0
+}
+
+# 保证 BIN_PATH 是指向 current/pierwave-master 的符号链接；已经正确时不重建。
+function ensure_bin_path_symlink() {
+  local target="${CURRENT_LINK}/pierwave-master"
+  if [ -L "${BIN_PATH}" ] && [ "$(readlink "${BIN_PATH}" 2>/dev/null || true)" = "${target}" ]; then
+    return 0
+  fi
+  update_bin_symlink "${target}"
+}
+
+function install_regular_bin_from() {
+  local src="$1" tmp="${BIN_PATH}.restore.$$"
+  assert_confined "${BIN_PATH}"
+  assert_confined "${tmp}"
+  rm -f "${tmp}" 2>/dev/null || true
+  if ! install -m 0755 "${src}" "${tmp}" 2>/dev/null; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  if ! atomic_rename_over_path "${tmp}" "${BIN_PATH}"; then
+    rm -f "${tmp}" 2>/dev/null || true
+    return 1
+  fi
+  return 0
+}
+
+# 在任何改动前记录 BIN_PATH 与 current 的旧形态，回滚时据此还原（不碰版本目录）。
+function record_binary_state() {
+  BIN_PREV_EXISTS=0
+  BIN_PREV_IS_SYMLINK=0
+  BIN_PREV_LINK_TARGET=""
+  CURRENT_PREV_EXISTS=0
+  CURRENT_PREV_IS_SYMLINK=0
+  CURRENT_PREV_TARGET=""
+  if [ -e "${BIN_PATH}" ] || [ -L "${BIN_PATH}" ]; then
+    BIN_PREV_EXISTS=1
+  fi
+  if [ -L "${BIN_PATH}" ]; then
+    BIN_PREV_IS_SYMLINK=1
+    BIN_PREV_LINK_TARGET="$(readlink "${BIN_PATH}" 2>/dev/null || true)"
+  fi
+  if [ -e "${CURRENT_LINK}" ] || [ -L "${CURRENT_LINK}" ]; then
+    CURRENT_PREV_EXISTS=1
+  fi
+  if [ -L "${CURRENT_LINK}" ]; then
+    CURRENT_PREV_IS_SYMLINK=1
+    CURRENT_PREV_TARGET="$(readlink "${CURRENT_LINK}" 2>/dev/null || true)"
+  fi
+  if [ "${CURRENT_PREV_EXISTS}" = "1" ] && [ "${CURRENT_PREV_IS_SYMLINK}" != "1" ]; then
+    die "Refusing to change the installation: ${CURRENT_LINK} exists but is not a symlink. Move it aside or restore the legacy layout, then rerun. Nothing was changed. / 拒绝改动安装：${CURRENT_LINK} 存在但不是符号链接；请先处理该路径或恢复旧布局后重跑，本次未改动任何文件。"
+  fi
+  BINARY_STATE_RECORDED=1
+}
+
+# 把版本化二进制装进 releases/<id>/pierwave-master（0755）。目录已存在且内容完全
+# 相同时直接复用（重复 install 同版本幂等）；内容不同则改用 <id>-<sha> 目录，绝不
+# 覆盖旧版本目录（旧 current / 回滚仍需要它）。成功后 RELEASE_DIR 为实际版本目录。
+function prepare_release_binary() {
+  local version="$1" src="$2" base dir tmp digest
+  assert_release_version "${version}"
+  if [ ! -f "${src}" ]; then
+    die "Release binary to install is missing: ${src}. Nothing was changed. / 待安装的发布二进制不存在：${src}；未改动任何文件。"
+  fi
+  assert_confined "${RELEASES_DIR}"
+  if ! install -d -m 0755 "${RELEASES_DIR}" 2>/dev/null; then
+    die "Could not create ${RELEASES_DIR}. / 无法创建 ${RELEASES_DIR}。"
+  fi
+  base="${RELEASES_DIR}/${version}"
+  assert_confined "${base}"
+  dir="${base}"
+  if [ -e "${dir}" ] || [ -L "${dir}" ]; then
+    if [ -f "${dir}/pierwave-master" ] && cmp -s "${src}" "${dir}/pierwave-master"; then
+      chmod 0755 "${dir}/pierwave-master" 2>/dev/null || true
+      RELEASE_DIR="${dir}"
+      log_ok "Release ${version} is already installed at ${dir}; reusing it / 版本 ${version} 已存在于 ${dir}，直接复用"
+      return 0
+    fi
+    digest="$(sha256_of "${src}")"
+    dir="${RELEASES_DIR}/${version}-${digest:0:16}"
+    assert_confined "${dir}"
+    if [ -f "${dir}/pierwave-master" ] && cmp -s "${src}" "${dir}/pierwave-master"; then
+      chmod 0755 "${dir}/pierwave-master" 2>/dev/null || true
+      RELEASE_DIR="${dir}"
+      log_ok "Release ${version} is already installed at ${dir}; reusing it / 版本 ${version} 已存在于 ${dir}，直接复用"
+      return 0
+    fi
+    if [ -e "${dir}" ] || [ -L "${dir}" ]; then
+      dir="${RELEASES_DIR}/${version}-${digest}-$$"
+      assert_confined "${dir}"
+    fi
+    log_warn "Release directory ${RELEASES_DIR}/${version} already holds different bytes; keeping it intact and using ${dir} so rollback can still switch back to the old release. / 版本目录 ${RELEASES_DIR}/${version} 已存在但内容不同；保留原目录不动，本次改用 ${dir}，以便回滚仍能切回旧版本。"
+  fi
+  if ! install -d -m 0755 "${dir}" 2>/dev/null; then
+    die "Could not create release directory ${dir}. / 无法创建版本目录 ${dir}。"
+  fi
+  tmp="${dir}/.pierwave-master.new.$$"
+  assert_confined "${tmp}"
+  rm -f "${tmp}" 2>/dev/null || true
+  if ! install -m 0755 "${src}" "${tmp}" 2>/dev/null; then
+    rm -f "${tmp}" 2>/dev/null || true
+    die "Could not write release binary ${dir}/pierwave-master. / 无法写入版本目录二进制 ${dir}/pierwave-master。"
+  fi
+  if ! atomic_rename_over_path "${tmp}" "${dir}/pierwave-master"; then
+    rm -f "${tmp}" 2>/dev/null || true
+    die "Could not finalize release binary ${dir}/pierwave-master. / 无法完成版本目录二进制 ${dir}/pierwave-master。"
+  fi
+  RELEASE_DIR="${dir}"
+  log_ok "Installed release binary ${dir}/pierwave-master (${version}) / 已安装版本目录二进制 ${dir}/pierwave-master"
+  return 0
+}
+
+# 旧安装是普通文件 /usr/local/bin/pierwave-master（没有 current 链接）时：
+# 先把它复制进 releases/legacy-<version>/，生成 current -> 该目录并让 BIN_PATH
+# 变为指向 current/pierwave-master 的符号链接。随后调用方再把 current 切到新版本。
+function migrate_legacy_binary_to_release() {
+  local src="${1:-}" prev label legacy_dir
+  [ -f "${BIN_PATH}" ] && [ ! -L "${BIN_PATH}" ] || return 0
+  if [ -z "${src}" ] || [ ! -f "${src}" ]; then
+    src="${BIN_PATH}"
+  fi
+  prev="$(installed_version || true)"
+  prev="${prev:-unknown}"
+  label="legacy-${prev}"
+  if ! release_id_is_valid "${label}"; then
+    label="legacy-unknown"
+  fi
+  prepare_release_binary "${label}" "${src}"
+  legacy_dir="${RELEASE_DIR}"
+  if ! update_current_link "${legacy_dir}"; then
+    die "Could not point ${CURRENT_LINK} at the migrated legacy release ${legacy_dir}. / 无法把 ${CURRENT_LINK} 指向迁移后的旧版本 ${legacy_dir}。"
+  fi
+  if ! ensure_bin_path_symlink; then
+    die "Could not replace the legacy binary ${BIN_PATH} with a symlink via ${CURRENT_LINK}. / 无法把旧二进制 ${BIN_PATH} 替换为经由 ${CURRENT_LINK} 的符号链接。"
+  fi
+  log_ok "Migrated legacy plain binary to ${legacy_dir}/pierwave-master; ${BIN_PATH} -> ${CURRENT_LINK}/pierwave-master / 已将旧安装的普通二进制迁移到 ${legacy_dir}/pierwave-master；${BIN_PATH} 现为符号链接"
+  return 0
+}
+
+# 回滚程序文件：恢复旧 current 目标与旧 BIN_PATH 形态（普通文件 / 旧符号链接 / 不存在）。
+# 只切链接，不复制覆盖任何 releases/<version> 目录。
+function rollback_binary_layout() {
+  local work="${1:-}"
+  if [ "${BINARY_STATE_RECORDED:-0}" != "1" ]; then
+    if [ -n "${work}" ] && [ -f "${work}/binary.bak" ]; then
+      install -m 0755 "${work}/binary.bak" "${BIN_PATH}" \
+        || log_error "Could not restore ${BIN_PATH} from snapshot. / 无法从快照恢复二进制。"
+    elif [ -f "${BIN_PATH}.bak" ]; then
+      install -m 0755 "${BIN_PATH}.bak" "${BIN_PATH}" \
+        || log_error "Could not restore ${BIN_PATH} from ${BIN_PATH}.bak. / 无法恢复二进制。"
+    else
+      log_error "No previous binary snapshot found; ${BIN_PATH} may still be the new version. / 没有旧二进制快照。"
+    fi
+    return 0
+  fi
+
+  if [ "${CURRENT_PREV_IS_SYMLINK:-0}" = "1" ]; then
+    if update_current_link "${CURRENT_PREV_TARGET}"; then
+      log_ok "Restored ${CURRENT_LINK} -> ${CURRENT_PREV_TARGET} / 已恢复 current 链接"
+    else
+      log_error "Could not restore ${CURRENT_LINK} -> ${CURRENT_PREV_TARGET}. / 无法恢复 current 链接。"
+    fi
+  elif [ -L "${CURRENT_LINK}" ] || [ -e "${CURRENT_LINK}" ]; then
+    assert_confined "${CURRENT_LINK}"
+    rm -f "${CURRENT_LINK}" \
+      || log_error "Could not remove ${CURRENT_LINK}. / 无法移除 ${CURRENT_LINK}。"
+  fi
+
+  if [ "${BIN_PREV_IS_SYMLINK:-0}" = "1" ]; then
+    if update_bin_symlink "${BIN_PREV_LINK_TARGET}"; then
+      log_ok "Restored symlink ${BIN_PATH} -> ${BIN_PREV_LINK_TARGET} / 已恢复 ${BIN_PATH} 符号链接"
+    else
+      log_error "Could not restore ${BIN_PATH} -> ${BIN_PREV_LINK_TARGET}. / 无法恢复 ${BIN_PATH} 符号链接。"
+    fi
+  elif [ "${BIN_PREV_EXISTS:-0}" = "1" ]; then
+    if [ -n "${work}" ] && [ -f "${work}/binary.bak" ]; then
+      if install_regular_bin_from "${work}/binary.bak"; then
+        log_ok "Restored the previous plain binary at ${BIN_PATH} / 已恢复旧普通文件二进制 ${BIN_PATH}"
+      else
+        log_error "Could not restore ${BIN_PATH} from snapshot. / 无法从快照恢复二进制。"
+      fi
+    elif [ -f "${BIN_PATH}.bak" ]; then
+      if install_regular_bin_from "${BIN_PATH}.bak"; then
+        log_ok "Restored the previous plain binary at ${BIN_PATH} / 已恢复旧普通文件二进制 ${BIN_PATH}"
+      else
+        log_error "Could not restore ${BIN_PATH} from ${BIN_PATH}.bak. / 无法恢复二进制。"
+      fi
+    else
+      log_error "No previous binary snapshot found; ${BIN_PATH} may still be the new version. / 没有旧二进制快照。"
+    fi
+  elif [ -e "${BIN_PATH}" ] || [ -L "${BIN_PATH}" ]; then
+    assert_confined "${BIN_PATH}"
+    rm -f "${BIN_PATH}" "${BIN_PATH}.bak" \
+      || log_error "Could not remove ${BIN_PATH}. / 无法移除 ${BIN_PATH}。"
+  fi
+  return 0
 }
 
 function service_state() {
@@ -1535,6 +1824,9 @@ function do_install() {
   if [ -x "${BIN_PATH}" ]; then
     INSTALL_HAD_BINARY=1
   fi
+  if [ "${was_existing}" = "1" ]; then
+    record_binary_state
+  fi
   INSTALL_STATE="idle"
   INSTALL_BACKUP_DIR=""
   INSTALL_BACKUP_DB_PRESENT=0
@@ -1548,6 +1840,7 @@ function do_install() {
     version="$(latest_version || true)"
     [ -n "${version}" ] || die "Could not determine the latest release. Pass --version vX.Y.Z explicitly."
   fi
+  assert_release_version "${version}"
   local target sumfile archive asset
   target="$(detect_target)"
   asset="pierwave-master-${target}"
@@ -1633,8 +1926,17 @@ function do_install() {
     INSTALL_STATE="applying"
   fi
 
-  install -m 0755 "${work}/${asset}" "${BIN_PATH}"
-  log_ok "Installed ${BIN_PATH} (${version})"
+  if [ -f "${work}/binary.bak" ]; then
+    migrate_legacy_binary_to_release "${work}/binary.bak"
+  fi
+  prepare_release_binary "${version}" "${work}/${asset}"
+  if ! update_current_link "${RELEASE_DIR}"; then
+    die "Could not update ${CURRENT_LINK} to ${RELEASE_DIR}. / 无法更新 ${CURRENT_LINK} 指向 ${RELEASE_DIR}。"
+  fi
+  if ! ensure_bin_path_symlink; then
+    die "Could not point ${BIN_PATH} at ${CURRENT_LINK}/pierwave-master. / 无法让 ${BIN_PATH} 指向 ${CURRENT_LINK}/pierwave-master。"
+  fi
+  log_ok "Installed ${BIN_PATH} -> ${CURRENT_LINK} -> ${RELEASE_DIR} (${version}) / 已安装 ${BIN_PATH}（经 ${CURRENT_LINK} 指向 ${RELEASE_DIR}，${version}）"
 
   local password="${ADMIN_PASSWORD}"
   if [ -f "${ENV_FILE}" ]; then
@@ -1691,6 +1993,8 @@ function do_upgrade() {
   require_root
   [ -x "${BIN_PATH}" ] || die "PierWave is not installed. Run 'install' first."
 
+  record_binary_state
+
   # 上一次破坏性升级失败留下了等待显式确认的快照：--restore-db 只做恢复，
   # 不重新下载或升级。没有待恢复标记时，--restore-db 留给本次失败回滚使用。
   if [ "${RESTORE_DB:-0}" = "1" ]; then
@@ -1713,6 +2017,7 @@ function do_upgrade() {
     version="$(latest_version || true)"
     [ -n "${version}" ] || die "Could not determine the latest release. Pass --version vX.Y.Z explicitly."
   fi
+  assert_release_version "${version}"
 
   if [ -n "${current}" ] && ! version_gt "${version}" "${current}"; then
     die "Refusing to upgrade: ${version} is not newer than installed ${current} (downgrades are not supported)"
@@ -1792,7 +2097,15 @@ function do_upgrade() {
   UPGRADE_STATE="applying"
   cp -f "${BIN_PATH}" "${BIN_PATH}.bak"
   log_ok "Kept previous binary at ${BIN_PATH}.bak / 已保留旧二进制：${BIN_PATH}.bak"
-  install -m 0755 "${work}/${asset}" "${BIN_PATH}"
+  migrate_legacy_binary_to_release "${work}/binary.bak"
+  prepare_release_binary "${version}" "${work}/${asset}"
+  if ! update_current_link "${RELEASE_DIR}"; then
+    die "Could not update ${CURRENT_LINK} to ${RELEASE_DIR}. / 无法更新 ${CURRENT_LINK} 指向 ${RELEASE_DIR}。"
+  fi
+  if ! ensure_bin_path_symlink; then
+    die "Could not point ${BIN_PATH} at ${CURRENT_LINK}/pierwave-master. / 无法让 ${BIN_PATH} 指向 ${CURRENT_LINK}/pierwave-master。"
+  fi
+  log_ok "Active release: ${RELEASE_DIR} (${BIN_PATH} -> ${CURRENT_LINK}/pierwave-master) / 当前版本目录：${RELEASE_DIR}"
   if [ -n "${WEB_STAGE}" ]; then
     install_web_tree "${WEB_STAGE}"
   fi
@@ -1831,15 +2144,7 @@ function rollback_upgrade() {
   # 回滚前先停服：替换二进制 / 前端 / unit 与数据库时不能有写者。
   "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1 || true
 
-  if [ -n "${work}" ] && [ -f "${work}/binary.bak" ]; then
-    install -m 0755 "${work}/binary.bak" "${BIN_PATH}" \
-      || log_error "Could not restore ${BIN_PATH} from snapshot. / 无法从快照恢复二进制。"
-  elif [ -f "${BIN_PATH}.bak" ]; then
-    install -m 0755 "${BIN_PATH}.bak" "${BIN_PATH}" \
-      || log_error "Could not restore ${BIN_PATH} from ${BIN_PATH}.bak. / 无法恢复二进制。"
-  else
-    log_error "No previous binary snapshot found; ${BIN_PATH} may still be the new version. / 没有旧二进制快照。"
-  fi
+  rollback_binary_layout "${work}"
 
   assert_confined "${WEB_DIR}"
   if [ -n "${work}" ] && [ -d "${work}/web.bak" ]; then
@@ -1933,14 +2238,7 @@ function rollback_install() {
 
   "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1 || true
 
-  if [ -n "${work}" ] && [ -f "${work}/binary.bak" ]; then
-    install -m 0755 "${work}/binary.bak" "${BIN_PATH}" \
-      || log_error "Could not restore ${BIN_PATH} from snapshot. / 无法从快照恢复二进制。"
-  elif [ "${INSTALL_HAD_BINARY:-0}" = "1" ]; then
-    log_error "No previous binary snapshot found; ${BIN_PATH} may still be the new version. / 没有旧二进制快照。"
-  else
-    rm -f "${BIN_PATH}" "${BIN_PATH}.bak"
-  fi
+  rollback_binary_layout "${work}"
 
   assert_confined "${WEB_DIR}"
   if [ -n "${work}" ] && [ -d "${work}/web.bak" ]; then
@@ -2051,6 +2349,12 @@ function do_status() {
   printf 'Service : %s\n' "$(service_state)"
   printf 'Version : %s\n' "$(installed_version || true)"
   printf 'Binary  : %s\n' "${BIN_PATH}"
+  printf 'Releases: %s\n' "${RELEASES_DIR}"
+  if [ -L "${CURRENT_LINK}" ]; then
+    printf 'Current : %s -> %s\n' "${CURRENT_LINK}" "$(readlink "${CURRENT_LINK}" 2>/dev/null || true)"
+  else
+    printf 'Current : %s (missing)\n' "${CURRENT_LINK}"
+  fi
   printf 'Web     : %s\n' "${WEB_DIR}"
   printf 'Agent   : %s\n' "${AGENT_DIST_DIR}"
   printf 'Config  : %s\n' "${ENV_FILE}"
@@ -2068,6 +2372,8 @@ function do_uninstall() {
   require_root
   assert_confined "${UNIT_PATH}"
   assert_confined "${BIN_PATH}"
+  assert_confined "${CURRENT_LINK}"
+  assert_confined "${RELEASES_DIR}"
   assert_confined "${ENV_FILE}"
   assert_confined "${WEB_ROOT}"
   assert_confined "${AGENT_DIST_DIR}"
@@ -2076,12 +2382,14 @@ function do_uninstall() {
   rm -f "${UNIT_PATH}"
   "${SYSTEMCTL}" daemon-reload
   rm -f "${BIN_PATH}" "${BIN_PATH}.bak"
+  rm -f "${CURRENT_LINK}"
+  rm -rf "${RELEASES_DIR}"
   rm -f "${ENV_FILE}"
   rm -rf "${WEB_ROOT}"
   rm -rf "${AGENT_DIST_DIR}"
   rmdir "${OPT_DIR}" 2>/dev/null || true
   rmdir "${ETC_DIR}" 2>/dev/null || true
-  log_ok "Removed binary, config, systemd unit, web frontend and Agent distribution"
+  log_ok "Removed binary, current symlink, release directories, config, systemd unit, web frontend and Agent distribution / 已移除二进制、current 符号链接、版本目录、配置、systemd unit、前端与 Agent 分发目录"
   if [ "${PURGE}" = "1" ]; then
     assert_confined "${DATA_DIR}"
     assert_confined "${BACKUP_ROOT}"
