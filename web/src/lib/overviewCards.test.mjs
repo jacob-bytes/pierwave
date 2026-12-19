@@ -755,6 +755,25 @@ test("热力图浮层无延迟：悬停 / 聚焦 / 触摸都走受控浮层", ()
   );
 });
 
+test("当前资源标题与负载/内存/硬盘 tab 在同一行", () => {
+  const card = server.slice(
+    server.indexOf("function CurrentResourcesCard"),
+    server.indexOf("function AnomalyRow"),
+  );
+  const header = card.slice(
+    card.indexOf("<CardHeader"),
+    card.indexOf("</CardHeader>"),
+  );
+  assert.match(header, /overview\.serverHealth\.currentTitle/);
+  assert.match(header, /overview\.serverHealth\.resourceMetricAria/);
+  assert.match(header, /RESOURCE_METRICS\.map/);
+  assert.ok(
+    header.indexOf("currentTitle") < header.indexOf("resourceMetricAria"),
+    "tabs stay next to the title",
+  );
+  assert.ok(!header.includes("mt-2"), "tabs are not a separate row");
+});
+
 test("续费日历单元格居中、日期 14px、徽标 11px", () => {
   const renewal = cost.slice(
     cost.indexOf("function RenewalCalendarCard"),

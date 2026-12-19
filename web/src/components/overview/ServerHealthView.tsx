@@ -1229,10 +1229,33 @@ function CurrentResourcesCard({
       data-resource-card
     >
       <CardHeader className="border-b border-border pb-4">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-sm font-medium">
-            {t("overview.serverHealth.currentTitle")}
-          </CardTitle>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <CardTitle className="text-sm font-medium">
+              {t("overview.serverHealth.currentTitle")}
+            </CardTitle>
+            <Tabs
+              value={metric}
+              onValueChange={(value) =>
+                setMetric(resolveResourceMetric(value))
+              }
+            >
+              <TabsList
+                aria-label={t("overview.serverHealth.resourceMetricAria")}
+                className="max-w-full overflow-x-auto"
+              >
+                {RESOURCE_METRICS.map((value) => (
+                  <TabsTrigger
+                    key={value}
+                    value={value}
+                    className="px-2 text-xs"
+                  >
+                    {t(RESOURCE_METRIC_LABEL[value])}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
           {latest === null ? null : (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
               <Badge
@@ -1257,30 +1280,6 @@ function CurrentResourcesCard({
               ) : null}
             </div>
           )}
-        </div>
-
-        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-          <Tabs
-            value={metric}
-            onValueChange={(value) =>
-              setMetric(resolveResourceMetric(value))
-            }
-          >
-            <TabsList
-              aria-label={t("overview.serverHealth.resourceMetricAria")}
-              className="max-w-full overflow-x-auto"
-            >
-              {RESOURCE_METRICS.map((value) => (
-                <TabsTrigger
-                  key={value}
-                  value={value}
-                  className="px-2 text-xs"
-                >
-                  {t(RESOURCE_METRIC_LABEL[value])}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
         </div>
       </CardHeader>
 
