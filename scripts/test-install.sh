@@ -153,6 +153,7 @@ chmod +x "${STUB_BIN}/xray"
 # ---- 假 release：每个版本由测试生成二进制、web 包、清单与临时签名 ----
 make_release() {
   local version="$1" payload="$2" with_web="${3:-1}" manifest_style="${4:-dot-slash}"
+  local schema_compat="${5:-compatible}" schema_script
   local dir="${RELEASE}/${version}"
   local target="x86_64-unknown-linux-musl"
   local web_asset="pierwave-web-${version}.tar.gz"
@@ -160,10 +161,24 @@ make_release() {
   case "$(uname -m)" in
     arm64|aarch64) target="aarch64-unknown-linux-musl" ;;
   esac
-  # 假二进制要能被 `--version` 调用，否则 status/upgrade 拿不到版本
+  # 假二进制要能被 `--version` 调用，否则 status/upgrade 拿不到版本。
+  # --schema-compat 默认输出 compatible；用例可显式造 breaking / 未知输出 /
+  # 像旧版本一样不认识参数而“启动服务”的超时场景。
+  case "${schema_compat}" in
+    compatible) schema_script='echo compatible; exit 0' ;;
+    breaking) schema_script='echo breaking; exit 0' ;;
+    unknown) schema_script='echo unexpected-schema-output; exit 0' ;;
+    legacy)
+      schema_script="printf '%s|%s|%s\\n' \"\$PIERWAVE_DB\" \"\$PIERWAVE_ADDR\" \"\$PWD\" > '${SANDBOX}/schema-probe-isolation.txt'; exec sleep 30"
+      ;;
+    *) echo "make_release: unknown schema_compat='${schema_compat}'" >&2; exit 1 ;;
+  esac
   cat > "${dir}/pierwave-master-${target}" <<FAKE
 #!/bin/sh
 [ "\$1" = "--version" ] && echo "${version#v}" && exit 0
+if [ "\$1" = "--schema-compat" ]; then
+  ${schema_script}
+fi
 echo "${payload}"
 FAKE
   chmod +x "${dir}/pierwave-master-${target}"
@@ -208,6 +223,10 @@ make_release "v0.1.0" "old-binary"
 TARGET="$(cat "${SANDBOX}/target")"
 make_release "v0.2.0" "new-binary"
 make_release "v0.3.0" "newest-binary"
+# schema 兼容性夹具：breaking / 旧版本（不认识参数、会一直“运行”）/ 未知输出
+make_release "v0.10.0" "breaking-binary" 1 dot-slash breaking
+make_release "v0.11.0" "legacy-binary" 1 dot-slash legacy
+make_release "v0.12.0" "unknown-binary" 1 dot-slash unknown
 # v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
 make_release "v0.7.0" "no-web-binary" 0
 # 清单文件名兼容性：无前缀与 `*` 二进制标记（默认已由前面版本覆盖 `./` 风格）
@@ -428,6 +447,9 @@ if leave_wal == "1":
 conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 conn.close()
 PY
+  # 真实主控创建的库是 0600；保留数据库的回滚路径沿用这个权限。
+  chmod 600 "${db}" 2>/dev/null || true
+  chmod 600 "${db}-wal" "${db}-shm" 2>/dev/null || true
 }
 
 sqlite_rows() {
@@ -449,6 +471,7 @@ PY
 # health fixture 切成 unhealthy；回滚到旧二进制后自动恢复成 ok。
 make_migration_hook() {
   local hook="$1" prefix="$2" statefile="$3" fail_new_restart="${4:-0}" mutate_env="${5:-}"
+  local new_payload="${6:-newest-binary}"
   local fail_line=""
   if [ "${fail_new_restart}" = "1" ]; then
     fail_line="  exit 1"
@@ -456,7 +479,7 @@ make_migration_hook() {
   cat > "${hook}" <<HOOK
 #!/bin/sh
 [ "\${1:-}" = "restart" ] || exit 0
-if grep -q 'newest-binary' "${prefix}/usr/local/bin/pierwave-master" 2>/dev/null; then
+if grep -q '${new_payload}' "${prefix}/usr/local/bin/pierwave-master" 2>/dev/null; then
   printf 'unhealthy\n' > "${statefile}"
   if [ -f "${prefix}/var/lib/pierwave/pierwave.db" ]; then
     python3 - "${prefix}/var/lib/pierwave/pierwave.db" <<'PY'
@@ -960,8 +983,15 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || fail "upgrade 成功后没有执行备份保留策略"
   grep -q 'Pre-upgrade database snapshot kept' "${SANDBOX}/upgrade-db-backup.log" \
     || fail "upgrade 成功提示没有说明保留升级前快照的策略"
-  grep -q 'discards later writes\|快照之后的写入' "${SANDBOX}/upgrade-db-backup.log" \
-    || fail "upgrade 成功提示没有说明快照与后续写入的关系"
+  grep -q 'rollback keeps the database' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功提示没有说明回滚保留数据库（英文）"
+  grep -q '回滚保留数据库' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功提示没有说明回滚保留数据库（中文）"
+  grep -q -- '--restore-db' "${SANDBOX}/upgrade-db-backup.log" \
+    || fail "upgrade 成功提示没有说明只有 --restore-db 才恢复快照"
+  if grep -q 'rollback restores this snapshot\|discards later writes' "${SANDBOX}/upgrade-db-backup.log"; then
+    fail "upgrade 成功提示仍声称自动回滚会恢复快照并丢弃写入"
+  fi
   NEW_BAK="$(ls -d "${BAK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
   [ -f "${NEW_BAK}/pierwave.db" ] || fail "没有生成升级前数据库备份"
   [ ! -e "${NEW_BAK}/migrated.db" ] || fail "成功升级不应生成回滚专用的 migrated.db"
@@ -1018,7 +1048,7 @@ for KEEP_VALUE in "abc" "0" "-1" "000"; do
 done
 pass "KEEP 非数字 / 0 / 负数 / 全零告警后回落 5，并继续按 5 清理"
 
-echo "--- upgrade 失败回滚：新版本迁移后健康检查失败，恢复旧数据库并确认旧版本能启动 ---"
+echo "--- upgrade 兼容失败：保留迁移后数据库，回滚二进制且旧版本能读新 schema 并通过健康检查 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   RBK="$(fresh_prefix upgrade-db-rollback)"
   run_installer_at "${RBK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-rollback" \
@@ -1045,36 +1075,83 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { cat "${SANDBOX}/upgrade-db-rollback.log"; fail "回滚后没有确认旧版本重新健康"; }
   [ "$("${RBK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
   grep -q 'v0.1.0' "${RBK}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
-  [ "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
-    || fail "回滚后数据库不是升级前的数据（迁移未还原）"
-  [ -z "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" \
+  [ "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "兼容回滚后数据库没有保留迁移后的数据（快照之后的写入被恢复了？）"
+  [ -n "$(sqlite_rows "${RBK}/var/lib/pierwave/pierwave.db" \
       "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "回滚后仍保留新版本的迁移表"
+    || fail "兼容回滚后数据库没有保留新 schema 的迁移表"
   [ "$(mode_of "${RBK}/var/lib/pierwave/pierwave.db")" = "600" ] \
-    || fail "恢复后的数据库权限不是 600"
+    || fail "保留的数据库权限不是 600"
   [ "$(mode_of "${RBK}/var/lib/pierwave")" = "700" ] || fail "数据目录权限不是 700"
   RBAK="$(ls -d "${RBK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
   [ "$(sqlite_rows "${RBAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
     || fail "回滚用例没有保留升级前备份"
-  [ -f "${RBAK}/migrated.db" ] || fail "回滚没有保留迁移后的数据库 migrated.db"
-  [ "$(sqlite_rows "${RBAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
-    || fail "migrated.db 不是迁移后（回滚前）的数据"
-  [ -n "$(sqlite_rows "${RBAK}/migrated.db" \
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "migrated.db 没有保留新版本的迁移表"
-  [ "$(mode_of "${RBAK}/migrated.db")" = "600" ] || fail "migrated.db 权限不是 600"
-  grep -q "${RBAK}/migrated.db" "${SANDBOX}/upgrade-db-rollback.log" \
-    || fail "回滚提示没有给出 migrated.db 的路径"
-  grep -q '快照之后的写入会丢失' "${SANDBOX}/upgrade-db-rollback.log" \
-    || fail "回滚提示没有说明快照之后的写入会丢失（中文）"
-  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/upgrade-db-rollback.log" \
-    || fail "回滚提示没有说明快照之后的写入会丢失（英文）"
-  pass "新版本迁移改写数据库后健康检查失败，回滚恢复旧库并确认旧版本能启动"
+  [ ! -e "${RBAK}/migrated.db" ] || fail "兼容失败未恢复数据库时不应生成 migrated.db"
+  grep -q 'Database kept at' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "兼容回滚提示没有说明数据库保留"
+  grep -q '数据库保留' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "兼容回滚提示没有中文说明数据库保留"
+  grep -q 'NOT auto-restored' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "兼容回滚提示没有说明快照未自动恢复"
+  grep -q '未自动恢复' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "兼容回滚提示没有中文说明快照未自动恢复"
+  grep -q -- '--restore-db' "${SANDBOX}/upgrade-db-rollback.log" \
+    || fail "兼容回滚提示没有告诉操作者可用 --restore-db"
+  if grep -q 'Rollback restored the pre-upgrade database snapshot' "${SANDBOX}/upgrade-db-rollback.log"; then
+    fail "未带 --restore-db 的兼容回滚居然恢复了数据库快照"
+  fi
+  pass "兼容升级健康失败：保留新 schema 数据库和写入，二进制回滚，旧版本健康"
 else
-  echo "  SKIP 迁移回滚用例（缺少 python3）"
+  echo "  SKIP 兼容升级失败保留数据库用例（缺少 python3）"
 fi
 
-echo "--- upgrade 失败回滚：新版本启动（systemctl restart）失败时也恢复旧库 ---"
+echo "--- compatible 升级 + --restore-db：显式确认后恢复快照（数据丢失） ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  RDB="$(fresh_prefix upgrade-db-restore)"
+  run_installer_at "${RDB}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-db-restore" \
+    >/dev/null 2>&1 || fail "compatible --restore-db 用例的初始安装失败"
+  make_upgrade_db "${RDB}/var/lib/pierwave/pierwave.db" "old-data"
+  RDB_STATE="${SANDBOX}/restore-db-health.state"
+  printf 'ok\n' > "${RDB_STATE}"
+  RDB_HOOK="${SANDBOX}/restore-db-migration-hook.sh"
+  make_migration_hook "${RDB_HOOK}" "${RDB}" "${RDB_STATE}"
+  start_health_server "ok" "${RDB_STATE}" || fail "compatible --restore-db 用例的 health fixture 启动失败"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${RDB_HOOK}" \
+       run_installer_at "${RDB}" "${OPENSSL_BIN}" upgrade --version v0.3.0 --restore-db \
+       > "${SANDBOX}/upgrade-db-restore.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/upgrade-db-restore.log"
+    fail "带 --restore-db 的失败升级居然成功"
+  fi
+  stop_health_server
+  grep -q 'Data loss confirmed by --restore-db\|DATA LOSS CONFIRMED' "${SANDBOX}/upgrade-db-restore.log" \
+    || { cat "${SANDBOX}/upgrade-db-restore.log"; fail "compatible --restore-db 没有明确数据丢失确认"; }
+  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/upgrade-db-restore.log" \
+    || fail "compatible --restore-db 提示没有说明写入会丢失（英文）"
+  grep -q '快照之后的写入会丢失' "${SANDBOX}/upgrade-db-restore.log" \
+    || fail "compatible --restore-db 提示没有说明写入会丢失（中文）"
+  [ "$("${RDB}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "compatible --restore-db 后二进制不是旧版本"
+  [ "$(sqlite_rows "${RDB}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "compatible --restore-db 没有恢复升级前数据库"
+  [ -z "$(sqlite_rows "${RDB}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "compatible --restore-db 后仍保留迁移表"
+  RDB_BAK="$(ls -d "${RDB}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  [ "$(sqlite_rows "${RDB_BAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "compatible --restore-db 用例快照不是升级前数据"
+  [ -f "${RDB_BAK}/migrated.db" ] || fail "compatible --restore-db 回滚没有保留 migrated.db"
+  [ "$(sqlite_rows "${RDB_BAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "compatible --restore-db 的 migrated.db 不是迁移后数据"
+  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/upgrade-db-restore.log" \
+    || fail "compatible --restore-db 回滚提示没有说明写入丢失"
+  pass "compatible 升级失败时带 --restore-db 才恢复快照并保留 migrated.db 证据"
+else
+  echo "  SKIP compatible --restore-db 用例（缺少 python3）"
+fi
+
+echo "--- upgrade 兼容失败：新版本 systemctl restart 失败也保留数据库并回滚二进制 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   RFAIL="$(fresh_prefix upgrade-restart-failure)"
   run_installer_at "${RFAIL}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-restart-fail" \
@@ -1095,17 +1172,23 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-restart-failure.log" \
     || { cat "${SANDBOX}/upgrade-restart-failure.log"; fail "启动失败回滚后旧版本没有恢复健康"; }
   [ "$("${RFAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "启动失败回滚后二进制不是旧版本"
-  [ "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
-    || fail "启动失败回滚后数据库不是旧数据"
-  [ -z "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" \
+  [ "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "启动失败回滚后数据库应保留迁移后的数据"
+  [ -n "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" \
       "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "启动失败回滚后仍保留迁移表"
-  pass "新版本 systemctl restart 失败也触发回滚并保留旧库"
+    || fail "启动失败回滚后数据库应保留迁移表"
+  RFAIL_BAK="$(ls -d "${RFAIL}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  [ ! -e "${RFAIL_BAK}/migrated.db" ] || fail "启动失败兼容回滚不应生成 migrated.db"
+  grep -q 'Database kept at' "${SANDBOX}/upgrade-restart-failure.log" \
+    || { cat "${SANDBOX}/upgrade-restart-failure.log"; fail "启动失败回滚没有说明数据库保留"; }
+  grep -q -- '--restore-db' "${SANDBOX}/upgrade-restart-failure.log" \
+    || fail "启动失败回滚没有提示 --restore-db"
+  pass "新版本 systemctl restart 失败也保留迁移后数据库并回滚旧二进制"
 else
   echo "  SKIP 启动失败回滚用例（缺少 python3）"
 fi
 
-echo "--- sqlite3 不可用：停服复制数据库（含 WAL/SHM），失败回滚完整恢复 ---"
+echo "--- sqlite3 不可用：停服复制数据库（含 WAL/SHM），兼容失败保留数据库并回滚二进制 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   FALLBACK="$(fresh_prefix upgrade-no-sqlite3)"
   run_installer_at "${FALLBACK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-no-sqlite3" \
@@ -1142,15 +1225,15 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ "$(mode_of "${FBAK}/pierwave.db")" = "600" ] || fail "WAL 模式备份数据库权限不是 600"
   [ "$(mode_of "${FBAK}/pierwave.db-wal")" = "600" ] || fail "备份 WAL 权限不是 600"
   [ "$("${FALLBACK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
-  [ "$(sqlite_rows "${FALLBACK_DB}" 'SELECT name FROM users')" = "old-data" ] \
-    || fail "无 sqlite3 回滚后数据库不是升级前的数据"
-  [ -z "$(sqlite_rows "${FALLBACK_DB}" \
+  [ "$(sqlite_rows "${FALLBACK_DB}" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "无 sqlite3 兼容回滚后数据库应保留迁移后的数据"
+  [ -n "$(sqlite_rows "${FALLBACK_DB}" \
       "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "无 sqlite3 回滚后仍保留迁移表"
-  [ -f "${FBAK}/migrated.db" ] || fail "无 sqlite3 回滚没有保留 migrated.db"
-  [ "$(sqlite_rows "${FBAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
-    || fail "无 sqlite3 回滚的 migrated.db 未包含迁移后的数据（WAL/SHM 没复制全？）"
-  pass "无 sqlite3 时停服复制 db+WAL+SHM，失败回滚恢复旧库"
+    || fail "无 sqlite3 兼容回滚后数据库应保留迁移表"
+  [ ! -e "${FBAK}/migrated.db" ] || fail "无 sqlite3 兼容回滚（未恢复快照）不应生成 migrated.db"
+  grep -q 'Database kept at' "${SANDBOX}/upgrade-no-sqlite3.log" \
+    || fail "无 sqlite3 兼容回滚没有说明数据库保留"
+  pass "无 sqlite3 时停服复制 db+WAL+SHM，兼容失败保留迁移后数据库并回滚二进制"
 else
   echo "  SKIP 无 sqlite3 / WAL 用例（缺少 python3）"
 fi
@@ -1183,6 +1266,262 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   pass "数据库备份失败时拒绝升级，现有安装与数据库保持不变"
 else
   echo "  SKIP 备份失败用例（缺少 python3）"
+fi
+
+echo "--- schema 探测：未知输出按 breaking，无 --maintenance 在改动前拒绝 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  UNK="$(fresh_prefix upgrade-schema-unknown)"
+  run_installer_at "${UNK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-schema-unknown" \
+    >/dev/null 2>&1 || fail "未知 schema 输出用例的初始安装失败"
+  make_upgrade_db "${UNK}/var/lib/pierwave/pierwave.db" "keep-unknown"
+  cp -f "${UNK}/etc/pierwave/pierwave.env" "${SANDBOX}/schema-unknown-env.before"
+  : > "${SYSTEMCTL_LOG}"
+  if run_installer_at "${UNK}" "${OPENSSL_BIN}" upgrade --version v0.12.0 \
+     > "${SANDBOX}/upgrade-schema-unknown.log" 2>&1; then
+    cat "${SANDBOX}/upgrade-schema-unknown.log"
+    fail "未知 schema 输出没有按 breaking 拒绝升级"
+  fi
+  grep -q 'Schema compatibility probe' "${SANDBOX}/upgrade-schema-unknown.log" \
+    || fail "未知 schema 输出没有记录探测结果"
+  grep -q 'unrecognized output' "${SANDBOX}/upgrade-schema-unknown.log" \
+    || fail "未知 schema 输出没有说明无法识别"
+  grep -q -- '--maintenance' "${SANDBOX}/upgrade-schema-unknown.log" \
+    || fail "未知 schema 输出没有提示维护窗口"
+  [ "$("${UNK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "未知 schema 输出后二进制被替换"
+  [ "$(sqlite_rows "${UNK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "keep-unknown" ] \
+    || fail "未知 schema 输出后数据库被改动"
+  cmp -s "${UNK}/etc/pierwave/pierwave.env" "${SANDBOX}/schema-unknown-env.before" \
+    || fail "未知 schema 输出被拒绝后配置被改动"
+  [ ! -e "${UNK}/usr/local/bin/pierwave-master.bak" ] || fail "未知 schema 输出被拒绝后仍创建了 .bak"
+  if ls -d "${UNK}"/opt/pierwave/backups/upgrade-* >/dev/null 2>&1; then
+    fail "未知 schema 输出被拒绝前不应创建 upgrade 快照"
+  fi
+  if grep -Eq '^(restart|stop) pierwave-master' "${SYSTEMCTL_LOG}"; then
+    fail "未知 schema 输出被拒绝时不应停止/重启服务"
+  fi
+  pass "schema 未知输出按 breaking 处理并在改动前拒绝"
+else
+  echo "  SKIP schema 未知输出用例（缺少 python3）"
+fi
+
+echo "--- schema 探测：旧二进制不认识 --schema-compat 会启动服务，短超时后按 breaking，且用临时目录/临时 DB/0 端口 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  LEG="$(fresh_prefix upgrade-schema-legacy)"
+  run_installer_at "${LEG}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-schema-legacy" \
+    >/dev/null 2>&1 || fail "旧二进制探测用例的初始安装失败"
+  make_upgrade_db "${LEG}/var/lib/pierwave/pierwave.db" "keep-legacy"
+  rm -f "${SANDBOX}/schema-probe-isolation.txt"
+  : > "${SYSTEMCTL_LOG}"
+  if run_installer_at "${LEG}" "${OPENSSL_BIN}" upgrade --version v0.11.0 \
+     > "${SANDBOX}/upgrade-schema-legacy.log" 2>&1; then
+    cat "${SANDBOX}/upgrade-schema-legacy.log"
+    fail "旧二进制不认识 --schema-compat 时没有按 breaking 拒绝"
+  fi
+  grep -q 'Schema compatibility probe' "${SANDBOX}/upgrade-schema-legacy.log" \
+    || fail "旧二进制探测没有记录结果"
+  grep -q 'timed out' "${SANDBOX}/upgrade-schema-legacy.log" \
+    || fail "旧二进制探测没有说明超时并按 breaking 处理"
+  grep -q -- '--maintenance' "${SANDBOX}/upgrade-schema-legacy.log" \
+    || fail "旧二进制探测失败没有提示维护窗口"
+  [ "$("${LEG}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "旧二进制探测后二进制被替换"
+  [ "$(sqlite_rows "${LEG}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "keep-legacy" ] \
+    || fail "旧二进制探测后真实数据库被改动"
+  [ -f "${SANDBOX}/schema-probe-isolation.txt" ] || fail "没有记录探测环境（旧二进制可能没有启动？）"
+  IFS='|' read -r PROBE_DB PROBE_ADDR PROBE_CWD < "${SANDBOX}/schema-probe-isolation.txt"
+  case "${PROBE_DB}" in
+    *"/probe.db?mode=rwc") ;;
+    *) fail "schema 探测没有使用临时数据库：${PROBE_DB}" ;;
+  esac
+  case "${PROBE_DB}" in
+    *"${LEG}/var/lib/pierwave"*) fail "schema 探测用了真实数据库路径：${PROBE_DB}" ;;
+  esac
+  [ "${PROBE_ADDR}" = "127.0.0.1:0" ] || fail "schema 探测没有绑定临时 0 端口：${PROBE_ADDR}"
+  case "${PROBE_CWD}" in
+    "${LEG}"*) fail "schema 探测没有在临时目录运行：${PROBE_CWD}" ;;
+  esac
+  [ ! -d "${PROBE_CWD}" ] || fail "schema 探测的临时目录没有清理：${PROBE_CWD}"
+  if grep -Eq '^(restart|stop) pierwave-master' "${SYSTEMCTL_LOG}"; then
+    fail "旧二进制探测被拒绝时不应停止/重启服务"
+  fi
+  pass "旧二进制启动服务被短超时终止，探测使用临时目录/临时 DB/0 端口并按 breaking 处理"
+else
+  echo "  SKIP 旧二进制 schema 探测用例（缺少 python3）"
+fi
+
+echo "--- breaking 升级无 --maintenance：在改动前拒绝并提示维护窗口 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  BNO="$(fresh_prefix upgrade-breaking-refuse)"
+  run_installer_at "${BNO}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-breaking-refuse" \
+    >/dev/null 2>&1 || fail "breaking 拒绝用例的初始安装失败"
+  make_upgrade_db "${BNO}/var/lib/pierwave/pierwave.db" "keep-breaking-refuse"
+  cp -f "${BNO}/etc/pierwave/pierwave.env" "${SANDBOX}/breaking-refuse-env.before"
+  : > "${SYSTEMCTL_LOG}"
+  if run_installer_at "${BNO}" "${OPENSSL_BIN}" upgrade --version v0.10.0 \
+     > "${SANDBOX}/upgrade-breaking-refuse.log" 2>&1; then
+    cat "${SANDBOX}/upgrade-breaking-refuse.log"
+    fail "breaking 升级没有 --maintenance 居然继续"
+  fi
+  grep -q 'Schema compatibility probe' "${SANDBOX}/upgrade-breaking-refuse.log" \
+    || fail "breaking 拒绝用例没有记录 schema 探测结果"
+  grep -q 'breaking' "${SANDBOX}/upgrade-breaking-refuse.log" \
+    || fail "breaking 拒绝用例没有说明探测结果是 breaking"
+  grep -q 'maintenance' "${SANDBOX}/upgrade-breaking-refuse.log" \
+    || fail "breaking 拒绝用例没有提示维护窗口"
+  grep -q -- '--maintenance' "${SANDBOX}/upgrade-breaking-refuse.log" \
+    || fail "breaking 拒绝用例没有给出 --maintenance 选项"
+  [ "$("${BNO}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "breaking 被拒绝后二进制被替换"
+  grep -q 'v0.1.0' "${BNO}/opt/pierwave/web/dist/index.html" || fail "breaking 被拒绝后前端被替换"
+  [ "$(sqlite_rows "${BNO}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "keep-breaking-refuse" ] \
+    || fail "breaking 被拒绝后数据库被改动"
+  cmp -s "${BNO}/etc/pierwave/pierwave.env" "${SANDBOX}/breaking-refuse-env.before" \
+    || fail "breaking 被拒绝后配置被改动"
+  [ ! -e "${BNO}/usr/local/bin/pierwave-master.bak" ] || fail "breaking 被拒绝后仍创建了 .bak"
+  if ls -d "${BNO}"/opt/pierwave/backups/upgrade-* >/dev/null 2>&1; then
+    fail "breaking 被拒绝前不应创建 upgrade 快照"
+  fi
+  if grep -Eq '^(restart|stop) pierwave-master' "${SYSTEMCTL_LOG}"; then
+    fail "breaking 被拒绝时不应停止/重启服务"
+  fi
+  pass "breaking 升级缺 --maintenance 在改动前拒绝，安装与数据库保持不变"
+else
+  echo "  SKIP breaking 拒绝用例（缺少 python3）"
+fi
+
+echo "--- breaking + --maintenance 失败默认：不恢复 DB、停止服务、保留 migrated.db/快照并提示 --restore-db ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  BRK="$(fresh_prefix upgrade-breaking-default)"
+  run_installer_at "${BRK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-breaking-default" \
+    >/dev/null 2>&1 || fail "breaking 维护失败用例的初始安装失败"
+  make_upgrade_db "${BRK}/var/lib/pierwave/pierwave.db" "old-data"
+  BRK_STATE="${SANDBOX}/breaking-default-health.state"
+  printf 'ok\n' > "${BRK_STATE}"
+  BRK_HOOK="${SANDBOX}/breaking-default-hook.sh"
+  make_migration_hook "${BRK_HOOK}" "${BRK}" "${BRK_STATE}" 0 "" "breaking-binary"
+  start_health_server "ok" "${BRK_STATE}" || fail "breaking 维护失败用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${BRK_HOOK}" \
+       run_installer_at "${BRK}" "${OPENSSL_BIN}" upgrade --version v0.10.0 --maintenance \
+       > "${SANDBOX}/upgrade-breaking-default.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/upgrade-breaking-default.log"
+    fail "breaking + --maintenance 健康失败居然成功"
+  fi
+  BRK_BAK="$(ls -d "${BRK}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  grep -q 'Maintenance mode: stopping' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; cat "${SANDBOX}/upgrade-breaking-default.log"; fail "维护模式没有先停服务再做快照"; }
+  grep -q 'Breaking upgrade failed' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败没有明确报告"; }
+  grep -q 'NOT restored' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径没有说明未恢复数据库"; }
+  grep -q -- '--restore-db' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径没有提示 --restore-db"; }
+  grep -q 'migrated database' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径没有给出 migrated.db 路径"; }
+  [ "$("${BRK}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+    || { stop_health_server; fail "breaking 失败后旧二进制没有还原"; }
+  grep -q 'v0.1.0' "${BRK}/opt/pierwave/web/dist/index.html" \
+    || { stop_health_server; fail "breaking 失败后前端没有回滚"; }
+  [ "$(sqlite_rows "${BRK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || { stop_health_server; fail "breaking 失败默认路径不应恢复数据库"; }
+  [ -n "$(sqlite_rows "${BRK}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || { stop_health_server; fail "breaking 失败默认路径数据库丢了迁移后的 schema"; }
+  [ "$(sqlite_rows "${BRK_BAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || { stop_health_server; fail "breaking 失败默认路径没有保留升级前快照"; }
+  [ -f "${BRK_BAK}/migrated.db" ] \
+    || { stop_health_server; fail "breaking 失败默认路径没有保留 migrated.db"; }
+  [ "$(sqlite_rows "${BRK_BAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || { stop_health_server; fail "breaking 失败的 migrated.db 不是迁移后数据"; }
+  [ "$(mode_of "${BRK_BAK}/migrated.db")" = "600" ] \
+    || { stop_health_server; fail "breaking 失败的 migrated.db 权限不是 600"; }
+  [ -f "${BRK_BAK}/restore-required" ] \
+    || { stop_health_server; fail "breaking 失败默认路径没有留下待恢复标记"; }
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "stop pierwave-master" ] \
+    || { stop_health_server; fail "breaking 失败默认路径没有保持服务停止（或重启了旧版本）"; }
+  pass "breaking + --maintenance 失败默认：不自动恢复 DB、服务停止、保留 migrated.db/快照并提示 --restore-db"
+
+  RESTORE_RC=0
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+  RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+  RUN_SYSTEMCTL_HOOK="${BRK_HOOK}" \
+    run_installer_at "${BRK}" "${OPENSSL_BIN}" upgrade --restore-db \
+    > "${SANDBOX}/upgrade-breaking-restore.log" 2>&1 || RESTORE_RC=$?
+  stop_health_server
+  if [ "${RESTORE_RC}" != "0" ]; then
+    cat "${SANDBOX}/upgrade-breaking-restore.log"
+    fail "后续 --restore-db 显式恢复失败"
+  fi
+  grep -q 'DATA LOSS CONFIRMED' "${SANDBOX}/upgrade-breaking-restore.log" \
+    || fail "后续 --restore-db 没有明确数据丢失确认"
+  grep -q 'Restored pre-upgrade database' "${SANDBOX}/upgrade-breaking-restore.log" \
+    || fail "后续 --restore-db 没有恢复升级前数据库"
+  grep -q 'previous version is running again' "${SANDBOX}/upgrade-breaking-restore.log" \
+    || fail "后续 --restore-db 没有重启旧二进制"
+  [ "$(sqlite_rows "${BRK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "后续 --restore-db 没有恢复快照数据"
+  [ -z "$(sqlite_rows "${BRK}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "后续 --restore-db 后仍保留迁移表"
+  [ ! -e "${BRK_BAK}/restore-required" ] || fail "后续 --restore-db 成功后没有清除恢复标记"
+  [ -f "${BRK_BAK}/migrated.db" ] || fail "后续 --restore-db 后 migrated.db 丢失"
+  [ "$("${BRK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "后续 --restore-db 后二进制不是旧版本"
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
+    || fail "后续 --restore-db 没有重启服务"
+  pass "破坏性失败后加 --restore-db 才恢复快照并重启旧二进制（显式数据丢失确认）"
+else
+  echo "  SKIP breaking 维护模式失败用例（缺少 python3）"
+fi
+
+echo "--- breaking + --maintenance + --restore-db：同一次失败回滚中显式恢复快照并重启旧二进制 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  BRR="$(fresh_prefix upgrade-breaking-restore)"
+  run_installer_at "${BRR}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-breaking-restore" \
+    >/dev/null 2>&1 || fail "breaking --restore-db 用例的初始安装失败"
+  make_upgrade_db "${BRR}/var/lib/pierwave/pierwave.db" "old-data"
+  BRR_STATE="${SANDBOX}/breaking-restore-health.state"
+  printf 'ok\n' > "${BRR_STATE}"
+  BRR_HOOK="${SANDBOX}/breaking-restore-hook.sh"
+  make_migration_hook "${BRR_HOOK}" "${BRR}" "${BRR_STATE}" 0 "" "breaking-binary"
+  start_health_server "ok" "${BRR_STATE}" || fail "breaking --restore-db 用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${BRR_HOOK}" \
+       run_installer_at "${BRR}" "${OPENSSL_BIN}" upgrade --version v0.10.0 --maintenance --restore-db \
+       > "${SANDBOX}/upgrade-breaking-restore-inline.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/upgrade-breaking-restore-inline.log"
+    fail "breaking + --maintenance + --restore-db 健康失败居然成功"
+  fi
+  stop_health_server
+  grep -q 'DATA LOSS CONFIRMED' "${SANDBOX}/upgrade-breaking-restore-inline.log" \
+    || { cat "${SANDBOX}/upgrade-breaking-restore-inline.log"; fail "breaking + --restore-db 没有数据丢失确认"; }
+  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/upgrade-breaking-restore-inline.log" \
+    || fail "breaking + --restore-db 没有说明写入会丢失（英文）"
+  grep -q '快照之后的写入会丢失' "${SANDBOX}/upgrade-breaking-restore-inline.log" \
+    || fail "breaking + --restore-db 没有说明写入会丢失（中文）"
+  grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-breaking-restore-inline.log" \
+    || fail "breaking + --restore-db 回滚后旧版本没有重新健康"
+  [ "$("${BRR}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "breaking + --restore-db 后二进制不是旧版本"
+  [ "$(sqlite_rows "${BRR}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "breaking + --restore-db 没有恢复升级前数据库"
+  [ -z "$(sqlite_rows "${BRR}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "breaking + --restore-db 后仍保留迁移表"
+  BRR_BAK="$(ls -d "${BRR}"/opt/pierwave/backups/upgrade-* | LC_ALL=C sort | tail -1)"
+  [ "$(sqlite_rows "${BRR_BAK}/pierwave.db" 'SELECT name FROM users')" = "old-data" ] \
+    || fail "breaking + --restore-db 用例快照不是升级前数据"
+  [ -f "${BRR_BAK}/migrated.db" ] || fail "breaking + --restore-db 没有保留 migrated.db"
+  [ "$(sqlite_rows "${BRR_BAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "breaking + --restore-db 的 migrated.db 不是迁移后数据"
+  [ ! -e "${BRR_BAK}/restore-required" ] || fail "当场带 --restore-db 不应留下待恢复标记"
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
+    || fail "breaking + --restore-db 没有重启旧二进制"
+  pass "breaking + --maintenance + --restore-db 在同一次回滚中恢复快照并重启旧二进制"
+else
+  echo "  SKIP breaking --restore-db 用例（缺少 python3）"
 fi
 
 echo "--- uninstall：默认保留数据目录 ---"
@@ -1323,7 +1662,7 @@ else
   echo "  SKIP install 快照失败用例（缺少 python3）"
 fi
 
-echo "--- 已有 DB 重跑 install 失败：回滚二进制 / 配置 / 数据库，并保留 migrated.db ---"
+echo "--- 已有 DB 重跑 install 兼容失败：保留数据库，回滚二进制 / 配置并保留快照 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   IRBK="$(fresh_prefix install-existing-rollback)"
   run_installer_at "${IRBK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "install-rb-pw" \
@@ -1355,11 +1694,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || fail "install 回滚后前端不是旧版本"
   cmp -s "${IRBK}/etc/pierwave/pierwave.env" "${SANDBOX}/install-rollback-env.before" \
     || fail "install 回滚后配置没有恢复为旧版本"
-  [ "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
-    || fail "install 回滚后数据库不是重装前的数据"
-  [ -z "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" \
+  [ "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "install 兼容回滚后数据库应保留迁移后的数据"
+  [ -n "$(sqlite_rows "${IRBK}/var/lib/pierwave/pierwave.db" \
       "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "install 回滚后仍保留新版本的迁移表"
+    || fail "install 兼容回滚后数据库应保留新版本迁移表"
   IRBK_DIR="$(ls -d "${IRBK}"/opt/pierwave/backups/install-* | LC_ALL=C sort | tail -1)"
   [ -f "${IRBK_DIR}/pierwave.db" ] || fail "install 回滚没有保留重装前数据库快照"
   [ "$(sqlite_rows "${IRBK_DIR}/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
@@ -1367,20 +1706,183 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ -f "${IRBK_DIR}/pierwave.env" ] || fail "install 回滚没有保留原配置快照"
   cmp -s "${IRBK_DIR}/pierwave.env" "${SANDBOX}/install-rollback-env.before" \
     || fail "install 回滚快照里的配置不是原配置"
-  [ -f "${IRBK_DIR}/migrated.db" ] || fail "install 回滚没有保留迁移后的数据库"
-  [ "$(sqlite_rows "${IRBK_DIR}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
-    || fail "install 回滚的 migrated.db 不是迁移后（回滚前）的数据"
-  [ -n "$(sqlite_rows "${IRBK_DIR}/migrated.db" \
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
-    || fail "install 回滚的 migrated.db 没有保留迁移表"
-  [ "$(mode_of "${IRBK_DIR}/migrated.db")" = "600" ] || fail "install migrated.db 权限不是 600"
-  grep -q "${IRBK_DIR}/migrated.db" "${SANDBOX}/install-existing-rollback.log" \
-    || fail "install 回滚提示没有给出 migrated.db 路径"
-  grep -q '快照之后的写入会丢失' "${SANDBOX}/install-existing-rollback.log" \
-    || fail "install 回滚提示没有说明快照之后的写入会丢失"
-  pass "已有 DB 重跑 install 失败会回滚二进制 / 配置 / 数据库，并保留 migrated.db"
+  [ ! -e "${IRBK_DIR}/migrated.db" ] || fail "install 兼容回滚未恢复数据库时不应生成 migrated.db"
+  grep -q 'Database kept at' "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 兼容回滚提示没有说明数据库保留"
+  grep -q '数据库保留' "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 兼容回滚提示没有中文说明数据库保留"
+  grep -q 'NOT auto-restored' "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 兼容回滚提示没有说明快照未自动恢复"
+  grep -q -- '--restore-db' "${SANDBOX}/install-existing-rollback.log" \
+    || fail "install 兼容回滚提示没有告诉操作者可用 --restore-db"
+  if grep -q 'Rollback restored the pre-install database snapshot' "${SANDBOX}/install-existing-rollback.log"; then
+    fail "未带 --restore-db 的 install 兼容回滚居然恢复了数据库快照"
+  fi
+  pass "已有 DB 重跑 install 兼容失败：保留数据库，回滚二进制 / 配置，快照保留待 --restore-db"
 else
   echo "  SKIP 已有 DB 重跑 install 回滚用例（缺少 python3）"
+fi
+
+echo "--- 覆盖 install 的 breaking 无 --maintenance：在改动前拒绝 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  IBNO="$(fresh_prefix install-breaking-refuse)"
+  run_installer_at "${IBNO}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-install-breaking" \
+    >/dev/null 2>&1 || fail "install breaking 拒绝用例的初始安装失败"
+  make_upgrade_db "${IBNO}/var/lib/pierwave/pierwave.db" "keep-install-breaking-refuse"
+  cp -f "${IBNO}/etc/pierwave/pierwave.env" "${SANDBOX}/install-breaking-refuse-env.before"
+  : > "${SYSTEMCTL_LOG}"
+  if run_installer_at "${IBNO}" "${OPENSSL_BIN}" install --version v0.10.0 \
+     > "${SANDBOX}/install-breaking-refuse.log" 2>&1; then
+    cat "${SANDBOX}/install-breaking-refuse.log"
+    fail "覆盖 install 的 breaking 没有 --maintenance 居然继续"
+  fi
+  grep -q 'Schema compatibility probe' "${SANDBOX}/install-breaking-refuse.log" \
+    || fail "install breaking 拒绝用例没有记录 schema 探测结果"
+  grep -q 'maintenance' "${SANDBOX}/install-breaking-refuse.log" \
+    || fail "install breaking 拒绝用例没有提示维护窗口"
+  grep -q -- '--maintenance' "${SANDBOX}/install-breaking-refuse.log" \
+    || fail "install breaking 拒绝用例没有给出 --maintenance 选项"
+  [ "$("${IBNO}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "install breaking 被拒绝后二进制被替换"
+  [ "$(sqlite_rows "${IBNO}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "keep-install-breaking-refuse" ] \
+    || fail "install breaking 被拒绝后数据库被改动"
+  cmp -s "${IBNO}/etc/pierwave/pierwave.env" "${SANDBOX}/install-breaking-refuse-env.before" \
+    || fail "install breaking 被拒绝后配置被改动"
+  if ls -d "${IBNO}"/opt/pierwave/backups/install-* >/dev/null 2>&1; then
+    fail "install breaking 被拒绝前不应创建 install 快照"
+  fi
+  if grep -Eq '^(restart|stop) pierwave-master' "${SYSTEMCTL_LOG}"; then
+    fail "install breaking 被拒绝时不应停止/重启服务"
+  fi
+  pass "已有安装上 install 遇到 breaking 同样必须 --maintenance，否则改动前拒绝"
+else
+  echo "  SKIP install breaking 拒绝用例（缺少 python3）"
+fi
+
+echo "--- 覆盖 install breaking + --maintenance + --restore-db：失败时显式恢复快照并重启旧二进制 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  IBR="$(fresh_prefix install-breaking-restore)"
+  run_installer_at "${IBR}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-install-br-restore" \
+    >/dev/null 2>&1 || fail "install breaking --restore-db 用例的初始安装失败"
+  make_upgrade_db "${IBR}/var/lib/pierwave/pierwave.db" "old-install-data"
+  cp -f "${IBR}/etc/pierwave/pierwave.env" "${SANDBOX}/install-br-restore-env.before"
+  IBR_STATE="${SANDBOX}/install-breaking-restore-health.state"
+  printf 'ok\n' > "${IBR_STATE}"
+  IBR_HOOK="${SANDBOX}/install-breaking-restore-hook.sh"
+  make_migration_hook "${IBR_HOOK}" "${IBR}" "${IBR_STATE}" 0 "${IBR}/etc/pierwave/pierwave.env" "breaking-binary"
+  start_health_server "ok" "${IBR_STATE}" || fail "install breaking --restore-db 用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${IBR_HOOK}" \
+       run_installer_at "${IBR}" "${OPENSSL_BIN}" install --version v0.10.0 --maintenance --restore-db \
+       > "${SANDBOX}/install-breaking-restore.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/install-breaking-restore.log"
+    fail "install breaking + --maintenance + --restore-db 健康失败居然成功"
+  fi
+  stop_health_server
+  grep -q 'Maintenance mode: stopping' "${SANDBOX}/install-breaking-restore.log" \
+    || { cat "${SANDBOX}/install-breaking-restore.log"; fail "install 维护模式没有先停服务再做快照"; }
+  grep -q 'DATA LOSS CONFIRMED' "${SANDBOX}/install-breaking-restore.log" \
+    || { cat "${SANDBOX}/install-breaking-restore.log"; fail "install breaking + --restore-db 没有数据丢失确认"; }
+  grep -q 'Writes made after that snapshot are lost' "${SANDBOX}/install-breaking-restore.log" \
+    || fail "install breaking + --restore-db 没有说明写入会丢失（英文）"
+  grep -q '快照之后的写入会丢失' "${SANDBOX}/install-breaking-restore.log" \
+    || fail "install breaking + --restore-db 没有说明写入会丢失（中文）"
+  grep -q 'Rolled back to the previous installation' "${SANDBOX}/install-breaking-restore.log" \
+    || fail "install breaking + --restore-db 回滚后旧版本没有恢复健康"
+  [ "$("${IBR}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "install breaking + --restore-db 后二进制不是旧版本"
+  cmp -s "${IBR}/etc/pierwave/pierwave.env" "${SANDBOX}/install-br-restore-env.before" \
+    || fail "install breaking + --restore-db 后配置没有恢复"
+  [ "$(sqlite_rows "${IBR}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || fail "install breaking + --restore-db 没有恢复安装前数据库"
+  [ -z "$(sqlite_rows "${IBR}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "install breaking + --restore-db 后仍保留迁移表"
+  IBR_BAK="$(ls -d "${IBR}"/opt/pierwave/backups/install-* | LC_ALL=C sort | tail -1)"
+  [ "$(sqlite_rows "${IBR_BAK}/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || fail "install breaking + --restore-db 用例快照不是安装前数据"
+  [ -f "${IBR_BAK}/migrated.db" ] || fail "install breaking + --restore-db 没有保留 migrated.db"
+  [ "$(sqlite_rows "${IBR_BAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || fail "install breaking + --restore-db 的 migrated.db 不是迁移后数据"
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
+    || fail "install breaking + --restore-db 没有重启旧二进制"
+  pass "覆盖 install 的 breaking + --maintenance + --restore-db 恢复快照并重启旧二进制"
+else
+  echo "  SKIP install breaking --restore-db 用例（缺少 python3）"
+fi
+
+echo "--- 覆盖 install breaking + --maintenance 失败默认：不恢复 DB、停服并留下安装前快照等待 --restore-db ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  IBD="$(fresh_prefix install-breaking-default)"
+  run_installer_at "${IBD}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-install-br-default" \
+    >/dev/null 2>&1 || fail "install breaking 默认失败用例的初始安装失败"
+  make_upgrade_db "${IBD}/var/lib/pierwave/pierwave.db" "old-install-data"
+  cp -f "${IBD}/etc/pierwave/pierwave.env" "${SANDBOX}/install-br-default-env.before"
+  IBD_STATE="${SANDBOX}/install-breaking-default-health.state"
+  printf 'ok\n' > "${IBD_STATE}"
+  IBD_HOOK="${SANDBOX}/install-breaking-default-hook.sh"
+  make_migration_hook "${IBD_HOOK}" "${IBD}" "${IBD_STATE}" 0 "${IBD}/etc/pierwave/pierwave.env" "breaking-binary"
+  start_health_server "ok" "${IBD_STATE}" || fail "install breaking 默认失败用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+     RUN_SYSTEMCTL_HOOK="${IBD_HOOK}" \
+       run_installer_at "${IBD}" "${OPENSSL_BIN}" install --version v0.10.0 --maintenance \
+       > "${SANDBOX}/install-breaking-default.log" 2>&1; then
+    stop_health_server
+    cat "${SANDBOX}/install-breaking-default.log"
+    fail "install breaking + --maintenance 健康失败居然成功"
+  fi
+  IBD_BAK="$(ls -d "${IBD}"/opt/pierwave/backups/install-* | LC_ALL=C sort | tail -1)"
+  grep -q 'Breaking install failed' "${SANDBOX}/install-breaking-default.log" \
+    || { stop_health_server; cat "${SANDBOX}/install-breaking-default.log"; fail "install breaking 失败没有明确报告"; }
+  grep -q 'NOT restored' "${SANDBOX}/install-breaking-default.log" \
+    || { stop_health_server; fail "install breaking 失败默认路径没有说明未恢复数据库"; }
+  grep -q -- '--restore-db' "${SANDBOX}/install-breaking-default.log" \
+    || { stop_health_server; fail "install breaking 失败默认路径没有提示 --restore-db"; }
+  [ "$("${IBD}/usr/local/bin/pierwave-master")" = "old-binary" ] \
+    || { stop_health_server; fail "install breaking 失败后旧二进制没有还原"; }
+  cmp -s "${IBD}/etc/pierwave/pierwave.env" "${SANDBOX}/install-br-default-env.before" \
+    || { stop_health_server; fail "install breaking 失败后配置没有回滚"; }
+  [ "$(sqlite_rows "${IBD}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径不应恢复数据库"; }
+  [ -f "${IBD_BAK}/migrated.db" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径没有保留 migrated.db"; }
+  [ "$(sqlite_rows "${IBD_BAK}/migrated.db" 'SELECT name FROM users')" = "new-version-data" ] \
+    || { stop_health_server; fail "install breaking 失败的 migrated.db 不是迁移后数据"; }
+  [ "$(sqlite_rows "${IBD_BAK}/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径没有保留安装前快照"; }
+  [ -f "${IBD_BAK}/restore-required" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径没有留下待恢复标记"; }
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "stop pierwave-master" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径没有保持服务停止"; }
+  pass "覆盖 install breaking 失败默认不恢复 DB、停服并保留 migrated.db/快照/恢复提示"
+
+  IBD_RC=0
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+  RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
+  RUN_SYSTEMCTL_HOOK="${IBD_HOOK}" \
+    run_installer_at "${IBD}" "${OPENSSL_BIN}" install --restore-db \
+    > "${SANDBOX}/install-breaking-default-restore.log" 2>&1 || IBD_RC=$?
+  stop_health_server
+  if [ "${IBD_RC}" != "0" ]; then
+    cat "${SANDBOX}/install-breaking-default-restore.log"
+    fail "install breaking 失败后 --restore-db 恢复失败"
+  fi
+  grep -q 'DATA LOSS CONFIRMED' "${SANDBOX}/install-breaking-default-restore.log" \
+    || fail "install 后续 --restore-db 没有明确数据丢失确认"
+  [ "$(sqlite_rows "${IBD}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "old-install-data" ] \
+    || fail "install 后续 --restore-db 没有恢复安装前数据库"
+  [ -z "$(sqlite_rows "${IBD}/var/lib/pierwave/pierwave.db" \
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")" ] \
+    || fail "install 后续 --restore-db 后仍保留迁移表"
+  [ ! -e "${IBD_BAK}/restore-required" ] || fail "install 后续 --restore-db 成功后没有清除恢复标记"
+  [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
+    || fail "install 后续 --restore-db 没有重启旧二进制"
+  pass "install breaking 失败后加 --restore-db 才恢复快照并重启旧二进制"
+else
+  echo "  SKIP install breaking 默认失败用例（缺少 python3）"
 fi
 
 echo "--- 全新 install 不创建 install-* 快照 ---"
@@ -1463,6 +1965,12 @@ printf '%s' "${HELP_TEXT}" | grep -q 'mktemp' \
   || fail "--help 的安全下载命令没有使用 mktemp"
 printf '%s' "${HELP_TEXT}" | grep -q 'PIERWAVE_UPGRADE_BACKUP_KEEP' \
   || fail "--help 没有说明 PIERWAVE_UPGRADE_BACKUP_KEEP"
+printf '%s' "${HELP_TEXT}" | grep -q -- '--maintenance' \
+  || fail "--help 没有说明 --maintenance"
+printf '%s' "${HELP_TEXT}" | grep -q -- '--restore-db' \
+  || fail "--help 没有说明 --restore-db"
+printf '%s' "${HELP_TEXT}" | grep -q '数据丢失确认' \
+  || fail "--help 没有说明 --restore-db 的数据丢失后果"
 if printf '%s' "${HELP_TEXT}" | grep -Eq 'curl[^|]*\|[^|]*(sudo[[:space:]]+)?bash'; then
   fail "--help 仍包含不安全的 curl | bash 下载命令"
 fi

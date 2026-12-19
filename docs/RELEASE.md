@@ -107,6 +107,52 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > run `make check`, then release **both** repositories — only releasing one side leaves the
 > other unable to install.
 
+## 升级兼容性与维护窗口 / Upgrade compatibility and maintenance window
+
+`pierwave-master --schema-compat` 输出 `compatible` 或 `breaking`。安装器在升级/覆盖已有
+安装前用新下载并验签的二进制探测（临时目录、临时数据库、`127.0.0.1:0`、短超时）；只有
+`compatible` 走默认路径，`breaking`、未知输出、非 0 退出与超时都按 breaking 处理。旧版本
+不认识该参数时会启动服务，所以探测必须保持短超时。
+
+- 默认兼容升级失败只回滚二进制 / 前端 / Agent 分发 / unit 并保留数据库（包括快照之后的
+  写入）。快照仍保留作灾难恢复，日志明确提示只有 `--restore-db` 才恢复（会丢弃快照之后
+  的写入，需显式确认）。升级成功日志同样说明回滚保留数据库、只有 `--restore-db` 才恢复。
+- 破坏性升级必须 `--maintenance`，否则在改动前拒绝。维护模式先停服务再做停写数据库快照；
+  失败默认停服、不恢复数据库、保留 `migrated.db` / 快照 / 日志并提示 `--restore-db`；
+  只有 `--restore-db` 才恢复快照并重启旧二进制。
+- 若本次迁移会删除/改名/改变旧列语义（旧二进制无法读新 schema），发布时在
+  `crates/domain/src/lib.rs` 把 `SCHEMA_BREAKING_WITH_PREVIOUS` 改为 `true`，并在发布
+  说明/运维通知里提醒这是 breaking 升级：先安排维护窗口，使用
+  `install.sh upgrade --maintenance`；失败后确认要丢弃快照后的写入才加 `--restore-db`。
+  没有破坏性迁移时保持 `false`，迁移仍遵循“只追加、旧二进制可读新 schema”的兼容规则。
+- `systemctl restart` 是 systemd 提交点：提交点前可取消并完整回滚，提交点后不并发发第二个
+  restart，等当前 job 结束，再由健康检查决定是否回滚；只有回滚流程会再次启动旧版本。
+
+> **English.** `pierwave-master --schema-compat` prints `compatible` or `breaking`. Before an
+> upgrade or reinstall over an existing installation, `install.sh` probes the freshly
+> downloaded, signature-verified binary in a temporary directory with a temporary database, a
+> `127.0.0.1:0` address and a short timeout. Only `compatible` uses the default path;
+> `breaking`, unknown output, a nonzero exit and timeout are all treated as breaking (fail
+> safe). Old binaries ignore the flag and start the service, so the probe must stay short.
+> A failed compatible upgrade rolls back the binary, frontend, Agent distribution and unit
+> but **keeps the database**, including writes made after the snapshot. The snapshot remains
+> for disaster recovery and the log states that only `--restore-db` restores it (discarding
+> writes after the snapshot, with explicit confirmation). The success log also states that
+> rollback keeps the database and only `--restore-db` restores the snapshot. A breaking
+> upgrade requires `--maintenance` and is refused before any change without it. Maintenance
+> mode stops the service before the stopped-writes database snapshot; a failure keeps the
+> service stopped, does not restore the database, keeps `migrated.db` / snapshot / logs and
+> points to `--restore-db`. Only `--restore-db` restores the snapshot and restarts the old
+> binary. When a release contains a destructive migration that an old binary cannot read, set
+> `SCHEMA_BREAKING_WITH_PREVIOUS = true` in `crates/domain/src/lib.rs` and call out the
+> breaking upgrade in the release notes / operator notice: schedule a maintenance window and
+> use `install.sh upgrade --maintenance`; only add `--restore-db` after confirming that writes
+> after the snapshot may be discarded. Keep it `false` otherwise and append migrations only.
+> `systemctl restart` is the systemd commit point: before it a failure can be cancelled and
+> fully rolled back; after it no second restart is issued concurrently — the installer waits
+> for the current job and lets the health check decide; only the rollback path starts the old
+> version again.
+
 ## 发布前必须做的真机验证（现在是发布闸门）
 
 打 `v*` tag 只触发 `.github/workflows/release.yml`。它的第一个 job 是

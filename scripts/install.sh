@@ -66,6 +66,8 @@ readonly DEFAULT_BIND="0.0.0.0"
 
 VERSION=""
 PURGE=0
+MAINTENANCE=0
+RESTORE_DB=0
 WORK_DIR=""
 PORT="${DEFAULT_PORT}"
 PORT_EXPLICIT=0
@@ -83,6 +85,8 @@ UPGRADE_BACKUP_WAL_PRESENT=0
 UPGRADE_BACKUP_SHM_PRESENT=0
 UPGRADE_PREV_VERSION=""
 UPGRADE_TARGET_VERSION=""
+UPGRADE_SCHEMA_COMPAT=""
+UPGRADE_SCHEMA_BREAKING=0
 INSTALL_STATE="idle"
 INSTALL_WAS_EXISTING=0
 INSTALL_HAD_BINARY=0
@@ -92,6 +96,8 @@ INSTALL_BACKUP_DB_PRESENT=0
 INSTALL_BACKUP_WAL_PRESENT=0
 INSTALL_BACKUP_SHM_PRESENT=0
 INSTALL_BACKUP_CONFIG_PRESENT=0
+INSTALL_SCHEMA_COMPAT=""
+INSTALL_SCHEMA_BREAKING=0
 BACKUP_DIR=""
 BACKUP_DB_PRESENT=0
 BACKUP_WAL_PRESENT=0
@@ -99,6 +105,8 @@ BACKUP_SHM_PRESENT=0
 BACKUP_CONFIG_PRESENT=0
 ROLLBACK_MIGRATED_SAVED=0
 ROLLBACK_MIGRATED_PATH=""
+SCHEMA_COMPAT_RESULT="breaking"
+SCHEMA_COMPAT_DETAIL="probe did not run"
 
 # ---------------------------------------------------------------- logging
 function cleanup_work() {
@@ -1264,6 +1272,163 @@ function restore_database_from_backup() {
   return 0
 }
 
+# 破坏性升级失败且操作者没有当场用 --restore-db 确认时，回滚会停服并写这个
+# 标记。标记只表示“有快照等待显式恢复”；后续在 upgrade/install 上加
+# --restore-db 会恢复该快照并重启旧二进制，不需要重新下载目标版本。
+function write_restore_pending_marker() {
+  local dir="$1" kind="$2" marker
+  [ -n "${dir}" ] && [ -d "${dir}" ] || return 1
+  marker="${dir}/restore-required"
+  if ! (
+    umask 077
+    printf 'operation=%s\ncreated_at=%s\n' "${kind}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${marker}"
+  ); then
+    log_error "Could not write the restore marker ${marker}; restore manually from ${dir}. / 无法写入恢复标记 ${marker}；请从 ${dir} 手动恢复。"
+    return 1
+  fi
+  chmod 0600 "${marker}" 2>/dev/null || true
+  return 0
+}
+
+function pending_restore_marker() {
+  local marker="" candidate
+  for candidate in "${BACKUP_ROOT}"/*/restore-required; do
+    [ -f "${candidate}" ] || continue
+    if [ -z "${marker}" ] || [ "${candidate}" -nt "${marker}" ]; then
+      marker="${candidate}"
+    fi
+  done
+  [ -n "${marker}" ] || return 1
+  printf '%s' "${marker}"
+  return 0
+}
+
+function clear_pending_restore_markers() {
+  local marker
+  for marker in "${BACKUP_ROOT}"/*/restore-required; do
+    [ -f "${marker}" ] || continue
+    rm -f "${marker}" 2>/dev/null || true
+  done
+  return 0
+}
+
+# 显式 --restore-db 的恢复路径（破坏性升级失败后留下 restore-required 标记）：
+# 恢复快照、重启已还原的旧二进制并做健康检查。返回 0=已恢复，1=没有待恢复标记，
+# 2=恢复失败（需要人工处理）。
+function recover_pending_database_restore() {
+  local marker dir kind db_present
+  marker="$(pending_restore_marker 2>/dev/null || true)"
+  [ -n "${marker}" ] || return 1
+  dir="${marker%/restore-required}"
+  case "$(basename "${dir}")" in
+    install-*) kind="install" ;;
+    *) kind="upgrade" ;;
+  esac
+  db_present="$(sed -n 's/^db_present=//p' "${dir}/meta.txt" 2>/dev/null | tail -1)"
+  [ -n "${db_present}" ] || db_present=0
+
+  log_warn "Found a failed breaking migration awaiting explicit recovery: ${dir}. Applying --restore-db. / 发现等待显式恢复的破坏性迁移失败：${dir}；正在按 --restore-db 恢复。"
+  log_warn "DATA LOSS CONFIRMED by --restore-db: restoring the pre-${kind} snapshot discards every write made after it. / 已按 --restore-db 显式确认数据丢失：恢复${kind}前快照会丢弃快照之后的全部写入。"
+  "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1 || true
+  if ! restore_database_from_backup "${dir}" "${db_present}" "${kind}"; then
+    log_error "Could not restore the snapshot at ${dir}. / 无法恢复 ${dir} 的快照。"
+    return 2
+  fi
+  if [ -x "${BIN_PATH}" ]; then
+    if ! "${SYSTEMCTL}" restart "${SERVICE_NAME}"; then
+      log_error "Could not restart ${SERVICE_NAME} with the previous version. / 无法用旧版本重启服务。"
+      return 2
+    fi
+    if report_runtime; then
+      rm -f "${marker}" 2>/dev/null || true
+      log_warn "Restored the pre-${kind} database from ${dir}; the previous version is running again. / 已从 ${dir} 恢复${kind}前数据库，旧版本已重新运行。"
+      return 0
+    fi
+    log_error "The database snapshot was restored but the previous version did not become healthy; the restore marker was kept at ${marker}. / 已恢复数据库快照，但旧版本未通过健康检查；恢复标记保留在 ${marker}。"
+    return 2
+  fi
+  "${SYSTEMCTL}" disable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
+  rm -f "${marker}" 2>/dev/null || true
+  log_warn "Restored the pre-${kind} database; there is no previous binary to restart. / 已恢复${kind}前数据库；此前没有可重启的旧二进制。"
+  return 0
+}
+
+# 探测新下载（已验签）二进制的 schema 兼容性。只有输出 compatible 才视为兼容；
+# breaking、未知输出、非 0 退出和超时都按 breaking 处理（fail safe）。旧版本
+# 不认识 --schema-compat 会直接启动服务，所以必须用短超时，并在临时目录、
+# 临时数据库与 127.0.0.1:0 上运行，绝不能碰真实数据或端口。
+# 结果写入 SCHEMA_COMPAT_RESULT（compatible|breaking）与 SCHEMA_COMPAT_DETAIL。
+function probe_schema_compat() {
+  local binary="$1" label="${2:-target}"
+  local dir out err pid i rc=0 output="" reason="" result="breaking" started
+  SCHEMA_COMPAT_RESULT="breaking"
+  SCHEMA_COMPAT_DETAIL="probe did not run"
+  if [ ! -x "${binary}" ]; then
+    SCHEMA_COMPAT_DETAIL="binary is missing or not executable"
+    log_warn "Schema compatibility probe (${label}): ${SCHEMA_COMPAT_DETAIL}; treating as breaking (fail safe) / schema 兼容性探测（${label}）：${SCHEMA_COMPAT_DETAIL}；按 breaking 处理（fail safe）。"
+    return 0
+  fi
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/pierwave-schema-probe.XXXXXX" 2>/dev/null || true)"
+  if [ -z "${dir}" ] || [ ! -d "${dir}" ]; then
+    SCHEMA_COMPAT_DETAIL="could not create a temporary probe directory"
+    log_warn "Schema compatibility probe (${label}): ${SCHEMA_COMPAT_DETAIL}; treating as breaking (fail safe) / schema 兼容性探测（${label}）：无法创建临时探测目录；按 breaking 处理（fail safe）。"
+    return 0
+  fi
+  out="${dir}/stdout"
+  err="${dir}/stderr"
+  (
+    cd "${dir}" || exit 1
+    PIERWAVE_DB="sqlite://${dir}/probe.db?mode=rwc" \
+    PIERWAVE_ADDR="127.0.0.1:0" \
+    PIERWAVE_WEB_DIR="${dir}/web" \
+    PIERWAVE_AGENT_DIST="${dir}/agent-dist" \
+    PIERWAVE_ADMIN_PASSWORD="schema-probe-not-a-real-password" \
+      exec "${binary}" --schema-compat
+  ) >"${out}" 2>"${err}" </dev/null &
+  pid=$!
+  for ((i=0; i<25; i++)); do
+    if ! kill -0 "${pid}" 2>/dev/null; then
+      wait "${pid}" || rc=$?
+      break
+    fi
+    sleep 0.1
+  done
+  if kill -0 "${pid}" 2>/dev/null; then
+    kill -TERM "${pid}" 2>/dev/null || true
+    for ((i=0; i<10; i++)); do
+      kill -0 "${pid}" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+    reason="timed out"
+  elif [ "${rc}" -ne 0 ]; then
+    reason="exited with status ${rc}"
+  fi
+  output="$(head -n 1 "${out}" 2>/dev/null || true)"
+  output="$(printf '%s' "${output}" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  if [ -z "${reason}" ]; then
+    case "${output}" in
+      compatible) result="compatible" ;;
+      breaking) result="breaking" ;;
+      *) reason="unrecognized output (${output:0:120})" ;;
+    esac
+  fi
+  SCHEMA_COMPAT_RESULT="${result}"
+  SCHEMA_COMPAT_DETAIL="${reason}"
+  rm -rf "${dir}" 2>/dev/null || true
+  if [ "${result}" = "compatible" ]; then
+    log_ok "Schema compatibility probe (${label}): compatible (the previous binary can run on the new schema; rollback keeps the database) / schema 兼容性探测（${label}）：compatible（旧二进制可读新 schema；回滚保留数据库）。"
+  else
+    if [ -n "${reason}" ]; then
+      log_warn "Schema compatibility probe (${label}): ${reason}; treating as breaking (fail safe). A maintenance window (--maintenance) is required. / schema 兼容性探测（${label}）：${reason}；按 breaking 处理（fail safe），需要维护窗口（--maintenance）。"
+    else
+      log_warn "Schema compatibility probe (${label}): breaking; a maintenance window (--maintenance) is required. / schema 兼容性探测（${label}）：breaking；需要维护窗口（--maintenance）。"
+    fi
+  fi
+  return 0
+}
+
 function backup_keep_count() {
   local keep="${PIERWAVE_UPGRADE_BACKUP_KEEP:-5}"
   case "${keep}" in
@@ -1332,6 +1497,19 @@ function do_install() {
   require_root
   require_systemd
 
+  # 上一次破坏性升级/安装失败留下了等待显式确认的快照：--restore-db 只做恢复，
+  # 不重新下载或安装。没有待恢复标记时，--restore-db 留给本次失败回滚使用。
+  if [ "${RESTORE_DB:-0}" = "1" ]; then
+    local pending_restore_rc=0
+    recover_pending_database_restore || pending_restore_rc=$?
+    if [ "${pending_restore_rc}" = "0" ]; then
+      exit 0
+    fi
+    if [ "${pending_restore_rc}" != "1" ]; then
+      die "Explicit database restore failed; inspect the output above and the snapshot directory. / 显式恢复数据库失败；请检查上方输出与快照目录。"
+    fi
+  fi
+
   # 初始管理员密码必须与 master 启动参数 / HTTP 建用户保持同一规则（>= 8 字符）。
   # 已有数据或已有 env 时这个 --admin-password 本来就会被忽略：只告警、不保留
   # 这个无效值；全新安装则必须在下载与改动任何文件之前就拒绝。
@@ -1383,6 +1561,23 @@ function do_install() {
 
   verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
+  # 覆盖已有安装前先探测新二进制的 schema 兼容性（全新安装没有旧库可破坏，不探测）。
+  # 任何不是 compatible 的结果都按 breaking 处理；breaking 必须显式维护窗口。
+  INSTALL_SCHEMA_COMPAT=""
+  INSTALL_SCHEMA_BREAKING=0
+  if [ "${was_existing}" = "1" ]; then
+    # 下载的文件还不是可执行位；只在临时工作目录里加，不动已安装的二进制。
+    chmod 0755 "${work}/${asset}" 2>/dev/null || true
+    probe_schema_compat "${work}/${asset}" "install over existing installation"
+    INSTALL_SCHEMA_COMPAT="${SCHEMA_COMPAT_RESULT}"
+    if [ "${SCHEMA_COMPAT_RESULT}" != "compatible" ]; then
+      INSTALL_SCHEMA_BREAKING=1
+      if [ "${MAINTENANCE}" != "1" ]; then
+        die "Refusing to install over the existing installation: the new binary reports breaking schema compatibility or the probe could not confirm compatibility. Breaking installs must run in a maintenance window so writes can be stopped before the snapshot. Rerun with --maintenance after stopping writes; nothing was changed. / 拒绝覆盖已有安装：新二进制报告 breaking schema 兼容性，或探测无法确认兼容。破坏性安装必须进入维护窗口，先停写入再做快照。请在停写后用 --maintenance 重跑；本次未改动任何文件。"
+      fi
+    fi
+  fi
+
   # 先把前端与 Agent 分发目录也下载验签到工作目录，全部成功再改动安装。
   fetch_web "${version}" "${work}" "${sumfile}"
   fetch_agent_dist "${work}"
@@ -1413,8 +1608,20 @@ function do_install() {
         || die "Could not snapshot ${ENV_FILE}; refusing to install over the existing installation. / 无法保存现有配置快照，拒绝覆盖已有安装。"
     fi
 
+    # 维护模式：先停服务，再做停写数据库快照（否则在线 .backup 仍可能与写入并发）。
+    if [ "${MAINTENANCE}" = "1" ]; then
+      log_info "Maintenance mode: stopping ${SERVICE_NAME} before the database snapshot so no writes race the snapshot / 维护模式：先停止 ${SERVICE_NAME}，再对数据库做停写快照"
+      if ! "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1; then
+        die "Maintenance mode: could not stop ${SERVICE_NAME}; install aborted before changing the installation. / 维护模式：无法停止 ${SERVICE_NAME}；已在改动安装前中止安装。"
+      fi
+    fi
+
     # 持久快照：数据库（一致性）+ 现有配置。失败则拒绝安装，现有安装未改动。
     if ! backup_database_snapshot "install" "${INSTALL_PREV_VERSION}" "${version}" 1 "${ENV_FILE}"; then
+      if [ "${MAINTENANCE}" = "1" ]; then
+        log_warn "Database snapshot failed after the maintenance stop; restarting the previous service. / 停服后数据库快照失败，正在重新启动旧服务。"
+        "${SYSTEMCTL}" start "${SERVICE_NAME}" >/dev/null 2>&1 || true
+      fi
       die "Install aborted: the pre-install snapshot failed; the existing installation was not changed. / 安装中止：安装前快照失败，现有安装未改动。"
     fi
     INSTALL_BACKUP_DIR="${BACKUP_DIR}"
@@ -1464,19 +1671,39 @@ function do_install() {
   write_unit
   check_xray
   "${SYSTEMCTL}" enable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
+  # systemd 提交点 / commit point：`systemctl restart` 一旦提交给 PID1 就无法撤回。
+  # 此前失败可由 on_exit/rollback_install 完整回滚旧版本；此后不再并发送出第二个
+  # restart —— 先等当前 restart 返回，再由 report_runtime 的健康检查决定是否回滚
+  # （只有 rollback_install 才会用旧版本再次 restart）。
+  # Do not add a concurrent start/restart while this systemd job may still be running.
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
   if ! report_runtime; then
     die "Installation failed: the service did not become healthy (see errors above). / 安装失败：服务未能通过健康检查（见上方错误）。"
   fi
   INSTALL_STATE="done"
+  clear_pending_restore_markers
   if [ "${was_existing}" = "1" ]; then
-    log_ok "Install snapshot kept at ${INSTALL_BACKUP_DIR} (previous database/config; not auto-pruned; remove manually or with uninstall --purge) / 安装快照保留在 ${INSTALL_BACKUP_DIR}（旧数据库与配置；不会自动清理，可手动删除或用 uninstall --purge）。"
+    log_ok "Install snapshot kept at ${INSTALL_BACKUP_DIR} (previous database/config). On a failed repair install, rollback keeps the database and does not restore this snapshot; only --restore-db restores it and discards writes made after the snapshot. Snapshots are not auto-pruned; remove manually or with uninstall --purge. / 安装快照保留在 ${INSTALL_BACKUP_DIR}（旧数据库与配置）。覆盖安装失败回滚时保留数据库，不恢复该快照；只有 --restore-db 才会恢复（并丢弃快照之后的写入）。快照不会自动清理，可手动删除或用 uninstall --purge。"
   fi
 }
 
 function do_upgrade() {
   require_root
   [ -x "${BIN_PATH}" ] || die "PierWave is not installed. Run 'install' first."
+
+  # 上一次破坏性升级失败留下了等待显式确认的快照：--restore-db 只做恢复，
+  # 不重新下载或升级。没有待恢复标记时，--restore-db 留给本次失败回滚使用。
+  if [ "${RESTORE_DB:-0}" = "1" ]; then
+    local pending_restore_rc=0
+    recover_pending_database_restore || pending_restore_rc=$?
+    if [ "${pending_restore_rc}" = "0" ]; then
+      exit 0
+    fi
+    if [ "${pending_restore_rc}" != "1" ]; then
+      die "Explicit database restore failed; inspect the output above and the snapshot directory. / 显式恢复数据库失败；请检查上方输出与快照目录。"
+    fi
+  fi
+
   ensure_layout
 
   local current version
@@ -1504,6 +1731,21 @@ function do_upgrade() {
   download_optional "${RELEASE_BASE}/${version}/${sumfile}.sig" "${work}/${sumfile}.sig"
   verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
+  # 用新下载（已验签）的二进制判断 schema 兼容性：只有 compatible 才走默认路径，
+  # breaking / 未知 / 超时一律按 breaking 处理，必须显式进入维护模式。
+  UPGRADE_SCHEMA_COMPAT=""
+  UPGRADE_SCHEMA_BREAKING=0
+  # 下载的文件还不是可执行位；只在临时工作目录里加，不动已安装的二进制。
+  chmod 0755 "${work}/${asset}" 2>/dev/null || true
+  probe_schema_compat "${work}/${asset}" "upgrade ${current:-unknown} -> ${version}"
+  UPGRADE_SCHEMA_COMPAT="${SCHEMA_COMPAT_RESULT}"
+  if [ "${SCHEMA_COMPAT_RESULT}" != "compatible" ]; then
+    UPGRADE_SCHEMA_BREAKING=1
+    if [ "${MAINTENANCE}" != "1" ]; then
+      die "Refusing to upgrade ${current:-unknown} -> ${version}: the new binary reports breaking schema compatibility or the probe could not confirm compatibility. Breaking upgrades must run in a maintenance window so writes can be stopped before the snapshot. Rerun with --maintenance after stopping writes; nothing was changed. / 拒绝升级 ${current:-unknown} -> ${version}：新二进制报告 breaking schema 兼容性，或探测无法确认兼容。破坏性升级必须进入维护窗口，先停写入再做快照。请在停写后用 --maintenance 重跑；本次未改动任何文件。"
+    fi
+  fi
+
   fetch_web "${version}" "${work}" "${sumfile}"
   fetch_agent_dist "${work}"
 
@@ -1527,10 +1769,22 @@ function do_upgrade() {
       || die "Could not snapshot ${UNIT_PATH}; refusing to upgrade. / 无法保存现有 systemd unit 快照，拒绝升级。"
   fi
 
+  # 维护模式：在停写快照之前先停服务，确保没有写入与快照并发。
+  if [ "${MAINTENANCE}" = "1" ]; then
+    log_info "Maintenance mode: stopping ${SERVICE_NAME} before the database snapshot so no writes race the snapshot / 维护模式：先停止 ${SERVICE_NAME}，再对数据库做停写快照"
+    if ! "${SYSTEMCTL}" stop "${SERVICE_NAME}" >/dev/null 2>&1; then
+      die "Maintenance mode: could not stop ${SERVICE_NAME}; upgrade aborted before changing the installation. / 维护模式：无法停止 ${SERVICE_NAME}；已在改动安装前中止升级。"
+    fi
+  fi
+
   # 一致性数据库备份必须在启动新版本（以及任何迁移）之前完成。
   # 备份失败时拒绝升级：此时已安装文件还没动（若走了无 sqlite3 的停服复制路径，
   # 备份函数会自行重新启动旧服务）。
   if ! backup_database_for_upgrade; then
+    if [ "${MAINTENANCE}" = "1" ]; then
+      log_warn "Database snapshot failed after the maintenance stop; restarting the previous service. / 停服后数据库快照失败，正在重新启动旧服务。"
+      "${SYSTEMCTL}" start "${SERVICE_NAME}" >/dev/null 2>&1 || true
+    fi
     die "Upgrade aborted: the pre-upgrade database backup failed; the installation was not changed. / 升级中止：升级前数据库备份失败，现有安装未改动。"
   fi
 
@@ -1545,13 +1799,19 @@ function do_upgrade() {
   install_agent_dist
   write_unit
   check_xray
+  # systemd 提交点 / commit point：`systemctl restart` 一旦提交给 PID1 就无法撤回。
+  # 此前失败可由 on_exit/rollback_upgrade 完整回滚旧版本；此后不再并发送出第二个
+  # restart —— 先等当前 restart 返回，再由 report_runtime 的健康检查决定是否回滚
+  # （只有 rollback_upgrade 才会用旧版本再次 restart）。
+  # Do not add a concurrent start/restart while this systemd job may still be running.
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"
   if report_runtime; then
     UPGRADE_STATE="done"
     log_ok "Upgrade finished: ${version} / 升级完成：${version}"
     if [ -n "${UPGRADE_BACKUP_DIR}" ]; then
-      log_ok "Pre-upgrade database snapshot kept at ${UPGRADE_BACKUP_DIR} (upgrade ${current:-unknown} -> ${version}); rollback restores this snapshot and discards later writes. Older upgrade-* snapshots are pruned by PIERWAVE_UPGRADE_BACKUP_KEEP (default 5). / 升级前数据库快照保留在 ${UPGRADE_BACKUP_DIR}（升级 ${current:-unknown} -> ${version}）；回滚会恢复该快照并丢弃快照之后的写入。更旧的 upgrade-* 快照按 PIERWAVE_UPGRADE_BACKUP_KEEP（默认 5）清理。"
+      log_ok "Pre-upgrade database snapshot kept at ${UPGRADE_BACKUP_DIR} (upgrade ${current:-unknown} -> ${version}). Rollback keeps the database and does not restore this snapshot; only --restore-db restores it (and discards writes made after the snapshot). Older upgrade-* snapshots are pruned by PIERWAVE_UPGRADE_BACKUP_KEEP (default 5). / 升级前数据库快照保留在 ${UPGRADE_BACKUP_DIR}（升级 ${current:-unknown} -> ${version}）。回滚保留数据库，不会恢复该快照；只有 --restore-db 才会恢复（并丢弃快照之后的写入）。更旧的 upgrade-* 快照按 PIERWAVE_UPGRADE_BACKUP_KEEP（默认 5）清理。"
     fi
+    clear_pending_restore_markers
     prune_upgrade_backups
   else
     rollback_upgrade
@@ -1607,26 +1867,43 @@ function rollback_upgrade() {
   fi
   "${SYSTEMCTL}" daemon-reload >/dev/null 2>&1 || true
 
-  local db_restored=0
-  if restore_database_from_backup "${UPGRADE_BACKUP_DIR:-}" "${UPGRADE_BACKUP_DB_PRESENT:-0}" "upgrade"; then
-    db_restored=1
-  else
-    log_error "Could not restore the pre-upgrade database from ${UPGRADE_BACKUP_DIR:-unknown}. / 无法恢复升级前数据库。"
-  fi
-  if [ "${db_restored}" = "1" ]; then
-    if [ "${UPGRADE_BACKUP_DB_PRESENT:-0}" = "1" ]; then
-      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
-        log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
-      else
-        log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失。"
-      fi
+  if [ "${RESTORE_DB:-0}" = "1" ]; then
+    # 显式确认的数据丢失路径：只有 --restore-db 才恢复快照。
+    log_warn "Explicit --restore-db: restoring the pre-upgrade database snapshot. DATA LOSS CONFIRMED: writes made after that snapshot will be discarded. / 已按 --restore-db 显式确认恢复升级前数据库快照：快照之后的写入将全部丢弃（数据丢失确认）。"
+    local db_restored=0
+    if restore_database_from_backup "${UPGRADE_BACKUP_DIR:-}" "${UPGRADE_BACKUP_DB_PRESENT:-0}" "upgrade"; then
+      db_restored=1
     else
-      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
-        log_warn "No database existed before the upgrade; the database created by the failed upgrade was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-upgrade snapshot are lost. / 升级前不存在数据库；失败升级创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；升级前快照之后的写入会丢失。"
+      log_error "Could not restore the pre-upgrade database from ${UPGRADE_BACKUP_DIR:-unknown}. / 无法恢复升级前数据库。"
+    fi
+    if [ "${db_restored}" = "1" ]; then
+      if [ "${UPGRADE_BACKUP_DB_PRESENT:-0}" = "1" ]; then
+        if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+          log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
+        else
+          log_warn "Rollback restored the pre-upgrade database snapshot. Writes made after that snapshot are lost. / 回滚已恢复升级前数据库快照：快照之后的写入会丢失。"
+        fi
       else
-        log_warn "No database existed before the upgrade; the database created by the failed upgrade was removed. / 升级前不存在数据库；失败升级创建的数据库已移除。"
+        if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+          log_warn "No database existed before the upgrade; the database created by the failed upgrade was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-upgrade snapshot are lost. / 升级前不存在数据库；失败升级创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；升级前快照之后的写入会丢失。"
+        else
+          log_warn "No database existed before the upgrade; the database created by the failed upgrade was removed. / 升级前不存在数据库；失败升级创建的数据库已移除。"
+        fi
       fi
     fi
+  elif [ "${UPGRADE_SCHEMA_BREAKING:-0}" = "1" ]; then
+    # 破坏性升级失败：默认不恢复数据库，停服，保留迁移后库 / 快照 / 日志。
+    # 旧二进制虽已还原，但可能读不了新 schema，所以不重启，等 --restore-db 显式确认。
+    save_post_failure_database "${UPGRADE_BACKUP_DIR:-}"
+    write_restore_pending_marker "${UPGRADE_BACKUP_DIR:-}" "upgrade" || true
+    log_error "Breaking upgrade failed: the pre-upgrade database was NOT restored and ${SERVICE_NAME} is stopped. The previous binary was restored to ${BIN_PATH} but is not started because it may not read the new schema. / 破坏性升级失败：未自动恢复升级前数据库，${SERVICE_NAME} 已停止。旧二进制已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
+    log_error "Kept for explicit recovery: pre-upgrade snapshot ${UPGRADE_BACKUP_DIR:-none}; migrated database ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}; logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager. / 已保留供显式恢复：升级前快照 ${UPGRADE_BACKUP_DIR:-none}；迁移后的数据库 ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}；日志：journalctl -u ${SERVICE_NAME} -n 100 --no-pager。"
+    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh upgrade --restore-db. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh upgrade --restore-db。"
+    UPGRADE_STATE="restore-required"
+    return 0
+  else
+    # 兼容升级默认路径：保留数据库（包含快照之后的写入），只回滚程序文件。
+    log_warn "Database kept at ${DATA_DIR}/pierwave.db including writes made after the snapshot; the pre-upgrade snapshot at ${UPGRADE_BACKUP_DIR:-none} was NOT auto-restored. If you need to restore it (this discards later writes), use --restore-db (explicit data-loss confirmation). / 数据库保留在 ${DATA_DIR}/pierwave.db（包含快照之后的写入）；升级前快照 ${UPGRADE_BACKUP_DIR:-none} 未自动恢复。如需恢复该快照（会丢弃之后的写入），请使用 --restore-db 显式确认。"
   fi
 
   if ! "${SYSTEMCTL}" restart "${SERVICE_NAME}"; then
@@ -1706,26 +1983,42 @@ function rollback_install() {
   fi
   "${SYSTEMCTL}" daemon-reload >/dev/null 2>&1 || true
 
-  local db_restored=0
-  if restore_database_from_backup "${INSTALL_BACKUP_DIR:-}" "${INSTALL_BACKUP_DB_PRESENT:-0}" "install"; then
-    db_restored=1
-  else
-    log_error "Could not restore the pre-install database from ${INSTALL_BACKUP_DIR:-unknown}. / 无法恢复安装前数据库。"
-  fi
-  if [ "${db_restored}" = "1" ]; then
-    if [ "${INSTALL_BACKUP_DB_PRESENT:-0}" = "1" ]; then
-      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
-        log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
-      else
-        log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失。"
-      fi
+  if [ "${RESTORE_DB:-0}" = "1" ]; then
+    # 显式确认的数据丢失路径：只有 --restore-db 才恢复快照。
+    log_warn "Explicit --restore-db: restoring the pre-install database snapshot. DATA LOSS CONFIRMED: writes made after that snapshot will be discarded. / 已按 --restore-db 显式确认恢复安装前数据库快照：快照之后的写入将全部丢弃（数据丢失确认）。"
+    local db_restored=0
+    if restore_database_from_backup "${INSTALL_BACKUP_DIR:-}" "${INSTALL_BACKUP_DB_PRESENT:-0}" "install"; then
+      db_restored=1
     else
-      if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
-        log_warn "No database existed before the install; the database created by the failed install was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-install snapshot are lost. / 安装前不存在数据库；失败安装创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；安装前快照之后的写入会丢失。"
+      log_error "Could not restore the pre-install database from ${INSTALL_BACKUP_DIR:-unknown}. / 无法恢复安装前数据库。"
+    fi
+    if [ "${db_restored}" = "1" ]; then
+      if [ "${INSTALL_BACKUP_DB_PRESENT:-0}" = "1" ]; then
+        if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+          log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost; the post-migration database was kept at ${ROLLBACK_MIGRATED_PATH} for recovery. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失；迁移后的数据库已保留在 ${ROLLBACK_MIGRATED_PATH} 供恢复。"
+        else
+          log_warn "Rollback restored the pre-install database snapshot. Writes made after that snapshot are lost. / 回滚已恢复安装前数据库快照：快照之后的写入会丢失。"
+        fi
       else
-        log_warn "No database existed before the install; the database created by the failed install was removed. / 安装前不存在数据库；失败安装创建的数据库已移除。"
+        if [ "${ROLLBACK_MIGRATED_SAVED:-0}" = "1" ]; then
+          log_warn "No database existed before the install; the database created by the failed install was kept at ${ROLLBACK_MIGRATED_PATH}. Writes made after the pre-install snapshot are lost. / 安装前不存在数据库；失败安装创建的数据库已保留在 ${ROLLBACK_MIGRATED_PATH}；安装前快照之后的写入会丢失。"
+        else
+          log_warn "No database existed before the install; the database created by the failed install was removed. / 安装前不存在数据库；失败安装创建的数据库已移除。"
+        fi
       fi
     fi
+  elif [ "${INSTALL_SCHEMA_BREAKING:-0}" = "1" ]; then
+    # 破坏性覆盖安装失败：默认不恢复数据库，停服并保留迁移后库 / 快照 / 日志。
+    save_post_failure_database "${INSTALL_BACKUP_DIR:-}"
+    write_restore_pending_marker "${INSTALL_BACKUP_DIR:-}" "install" || true
+    log_error "Breaking install failed: the pre-install database was NOT restored and ${SERVICE_NAME} is stopped. The previous binary was restored to ${BIN_PATH} (when one existed) but is not started because it may not read the new schema. / 破坏性覆盖安装失败：未自动恢复安装前数据库，${SERVICE_NAME} 已停止。旧二进制（若存在）已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
+    log_error "Kept for explicit recovery: pre-install snapshot ${INSTALL_BACKUP_DIR:-none}; migrated database ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}; logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager. / 已保留供显式恢复：安装前快照 ${INSTALL_BACKUP_DIR:-none}；迁移后的数据库 ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}；日志：journalctl -u ${SERVICE_NAME} -n 100 --no-pager。"
+    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh install --restore-db. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh install --restore-db。"
+    INSTALL_STATE="restore-required"
+    return 0
+  else
+    # 兼容覆盖安装默认路径：保留数据库（包含快照之后的写入），只回滚程序文件/配置。
+    log_warn "Database kept at ${DATA_DIR}/pierwave.db including writes made after the snapshot; the pre-install snapshot at ${INSTALL_BACKUP_DIR:-none} was NOT auto-restored. If you need to restore it (this discards later writes), use --restore-db (explicit data-loss confirmation). / 数据库保留在 ${DATA_DIR}/pierwave.db（包含快照之后的写入）；安装前快照 ${INSTALL_BACKUP_DIR:-none} 未自动恢复。如需恢复该快照（会丢弃之后的写入），请使用 --restore-db 显式确认。"
   fi
 
   if [ "${INSTALL_HAD_BINARY:-0}" = "1" ]; then
@@ -1745,7 +2038,7 @@ function rollback_install() {
     fi
   else
     "${SYSTEMCTL}" disable --now "${SERVICE_NAME}" >/dev/null 2>&1 || true
-    log_warn "Restored the pre-install state (there was no previous binary to restart). / 已恢复安装前状态（此前没有可重启的旧二进制）。"
+    log_warn "Restored the pre-install state (there was no previous binary to restart; the database was kept as logged above). / 已恢复安装前状态（此前没有可重启的旧二进制；数据库已按上方日志保留）。"
     INSTALL_STATE="rolled-back"
   fi
 }
@@ -1818,10 +2111,14 @@ Safe download and install / 安全下载并安装:
 
 Commands / 命令:
   install      Install or repair the installation (keeps existing config and data; an
-               existing installation is snapshotted first and rolled back on failure)
-               安装或修复现有安装（保留已有配置与数据；已有安装会先做快照，失败时回滚）
-  upgrade      Upgrade to a newer release (downgrades are refused; failed upgrades roll back)
-               升级到更新版本（拒绝降级；失败会回滚）
+               existing installation is snapshotted first; failure keeps the database unless
+               --restore-db; a breaking schema needs --maintenance)
+               安装或修复现有安装（保留已有配置与数据；已有安装会先做快照，失败时默认保留数据库，
+               只有 --restore-db 才恢复快照；breaking schema 需要 --maintenance）
+  upgrade      Upgrade to a newer release (downgrades are refused; failed upgrades keep the
+               database unless --restore-db; a breaking schema needs --maintenance)
+               升级到更新版本（拒绝降级；失败时默认保留数据库，只有 --restore-db 才恢复快照；
+               breaking schema 需要 --maintenance）
   start        Start the service / 启动服务
   stop         Stop the service / 停止服务
   restart      Restart the service / 重启服务
@@ -1843,6 +2140,17 @@ Options / 选项:
   --bind <addr>          Listen address (default: ${DEFAULT_BIND}) / 监听地址（默认 ${DEFAULT_BIND}）
   --admin-password <pw>  Initial admin password, at least 8 characters (default: random, printed once for a new database)
                          首次建库时的管理员密码，至少 8 个字符（默认随机，仅新库打印一次）
+  --maintenance          Upgrade / reinstall over an existing installation in a maintenance window.
+                         Required when the new binary reports a breaking schema: stops the service
+                         before the stopped-writes database snapshot. A failed breaking upgrade stays
+                         stopped and does not restore the database automatically.
+                         以维护窗口升级/覆盖已有安装。新二进制报告 breaking schema 时必须使用：
+                         先停服务再做停写数据库快照；破坏性升级失败时保持停止且不自动恢复数据库。
+  --restore-db           On a failed upgrade/install rollback (or after a failed breaking upgrade
+                         left a restore marker), explicitly restore the pre-upgrade database snapshot.
+                         DATA LOSS: writes made after that snapshot are discarded.
+                         升级/安装失败回滚时（或破坏性升级失败留下恢复标记后）显式恢复升级前数据库
+                         快照；会丢弃该快照之后的写入（数据丢失确认）。
   --purge                With uninstall: also delete ${DATA_DIR} and ${BACKUP_ROOT}
                          与 uninstall 同用：同时删除 ${DATA_DIR} 与 ${BACKUP_ROOT}
   -h, --help             Show this help / 显示本帮助
@@ -1876,6 +2184,8 @@ while [ $# -gt 0 ]; do
     --port)           PORT="${2:-}"; PORT_EXPLICIT=1; shift 2 ;;
     --bind)           BIND="${2:-}"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="${2:-}"; shift 2 ;;
+    --maintenance)    MAINTENANCE=1; shift ;;
+    --restore-db)     RESTORE_DB=1; shift ;;
     --purge)          PURGE=1; shift ;;
     -h|--help)        usage; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;

@@ -194,35 +194,61 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
-非 0 退出并提示如何补装前端。`upgrade` 健康检查失败时会回滚二进制、前端、Agent 分发目录
-与 unit，并恢复升级前数据库（见下）。已有安装上的 `install` 也会先快照再改动，失败时同样
-回滚。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+非 0 退出并提示如何补装前端。失败时的回滚语义见下；`--restore-db` 只有显式确认才会恢复
+数据库快照。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
 
-**升级前数据库备份 / 失败回滚：** `upgrade` 在启动新版本（以及任何数据库迁移）之前，把
-`/var/lib/pierwave/pierwave.db` 一致性备份到 `/opt/pierwave/backups/upgrade-<时间戳>/`：
+**schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器在改动任何已安装文件之前，用刚下载
+并验签的新二进制运行 `--schema-compat`。探测在临时目录、临时数据库
+（`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`）和 `127.0.0.1:0` 上执行，约 2.5 秒超时
+后终止，不会碰真实数据或端口。只有输出 `compatible` 才按兼容升级处理；`breaking`、未知
+输出、非 0 退出或超时（旧版本不认识这个参数，会直接启动服务）一律按 breaking 处理
+（fail safe），结果会写入日志。全新安装（不存在已有安装/数据）不做探测。
+
+**兼容升级（默认，`compatible`）：** `upgrade` 在启动新版本（以及任何数据库迁移）之前，把
+`/var/lib/pierwave/pierwave.db` 一致性快照到 `/opt/pierwave/backups/upgrade-<时间戳>/`：
 有 `sqlite3` 时用 `.backup`（结果自包含，已合并 WAL 内容）；没有 `sqlite3` 时先停服，再复制
 `pierwave.db` 与 `pierwave.db-wal` / `pierwave.db-shm`。备份目录 0700，数据库与 `meta.txt`
-（记录升级前后版本、备份方式与是否包含 WAL/SHM）均为 0600。**备份失败会直接拒绝升级**，
+（记录升级前后版本、备份方式与是否包含 WAL/SHM）均为 0600。**快照失败会直接拒绝升级**，
 现有安装与数据库保持不变；若已因无 `sqlite3` 停服，会先重新启动旧服务。
-新版本健康检查失败或升级过程中出错时，先停服，把当前（已完成迁移）的数据库另存为
-`<备份目录>/migrated.db`（没有 `sqlite3` 时按原始字节同时保存 `migrated.db-wal` /
-`migrated.db-shm`，均为 0600），再还原二进制、前端、Agent 分发目录、unit 与升级前数据库
-（含 WAL/SHM，恢复后 0600），随后重启并确认旧版本重新通过健康检查。**回滚提示会给出
-`migrated.db` 的路径并明确说明：升级前快照之后的写入会丢失**——回滚恢复的是升级前的库，
-迁移后的库只保留供取证/人工恢复，不会自动合并回去。
-升级成功后继续保留升级前快照（只有 `pierwave.db`，不会生成 `migrated.db`），并按
+新版本健康检查失败或升级过程中出错时，先停服，回滚二进制、前端、Agent 分发目录与 unit，
+随后重启并确认旧版本重新通过健康检查；**数据库保留（包括快照之后的写入）**，不会自动恢复
+快照。快照仍保留作为灾难恢复；日志会明确说明“数据库保留，快照未自动恢复；如需恢复用
+`--restore-db`”。只有显式加 `--restore-db` 才会把当前（已完成迁移）的数据库另存为
+`<快照目录>/migrated.db`（没有 `sqlite3` 时按原始字节同时保存 `migrated.db-wal` /
+`migrated.db-shm`，均为 0600），再恢复升级前快照（含 WAL/SHM，恢复后 0600）；日志会给出
+`migrated.db` 路径并明确提示**快照之后的写入会丢失（数据丢失确认）**。
+升级成功后继续保留升级前快照（只有 `pierwave.db`，不会生成 `migrated.db`），日志说明自动
+回滚保留数据库、不会恢复该快照、只有 `--restore-db` 才恢复，并按
 `PIERWAVE_UPGRADE_BACKUP_KEEP`（默认保留最近 5 个；非数字、`0`、负数会告警并回落 5，
-清理不会因此跳过）清理旧的 `upgrade-*` 快照；回滚失败的备份会保留下来供人工恢复。
+清理不会因此跳过）清理旧的 `upgrade-*` 快照；失败回滚留下的快照会保留下来供恢复。
+
+**破坏性升级（`breaking` 或无法判断）：** 必须加 `--maintenance`，否则会在改动前拒绝并提示
+先安排维护窗口（不创建快照、不停止服务、不替换任何文件）。维护模式先停服务，再对数据库做
+停写快照，然后才安装/启动新版本。失败时默认**不自动恢复数据库**，也不重启旧二进制（旧
+二进制可能读不了新 schema）：服务保持停止，保留 `migrated.db`、升级前快照与日志，并提示用
+`--restore-db` 显式确认。只有 `--restore-db` 才恢复快照并重启旧二进制，并明确提示数据丢失；
+若当场没带 `--restore-db`，快照目录里会留下 `restore-required` 标记，之后在 `upgrade` 或
+`install` 上加 `--restore-db` 即可恢复该快照并重启旧二进制，不会重新下载或升级。兼容升级
+也可以加 `--maintenance`（同样先停服再快照）。
+
+**systemd 提交点 / commit point：** 安装器按“下载验签并落盘到临时区 → 快照 → 写入并
+`systemctl restart` → 健康检查 / 自动回滚”执行。`systemctl restart` 是提交点：一旦交给
+PID1 就无法撤回；提交点之前失败或取消不会启动新版本，可以完整回滚。提交点之后不会再并发
+发出第二个 restart，而是等待当前 job 返回，再由健康检查决定是否回滚；只有回滚流程才会
+用旧版本再次 restart。当前二进制仍是 `/usr/local/bin/pierwave-master`（用工作目录快照
+回滚，不是版本化目录 + `current` 符号链接），但提交点语义相同。
 
 **已有安装上重新 `install`：** 检测到已有二进制 / 配置 / 数据库 / 前端 / Agent 分发 /
 unit 时，`install` 会先在 `/opt/pierwave/backups/install-<时间戳>/` 保存数据库一致性快照
 （`pierwave.db`）与现有配置（`pierwave.env`，0600），并把二进制、前端、Agent 分发目录与
-unit 快照放进工作目录；全部下载、验签和快照都成功后才改动安装。任何健康检查失败或安装
-错误都会回滚到原有安装（还原二进制 / 前端 / Agent 分发 / unit，至少恢复数据库与配置），
-回滚同样会把当前数据库另存为 `install-<时间戳>/migrated.db` 并提示快照之后的写入会丢失。
-快照失败会拒绝安装，现有安装保持不变。`install-*` 快照不参与
-`PIERWAVE_UPGRADE_BACKUP_KEEP` 的自动清理，会保留到人工删除或 `uninstall --purge`。
-全新安装不创建快照，布局与行为不变。
+unit 快照放进工作目录；全部下载、验签和快照都成功后才改动安装。它与 `upgrade` 使用同一套
+schema 探测与回滚规则：目标二进制报告 breaking 时必须 `--maintenance`，否则改动前拒绝。
+兼容失败会回滚二进制 / 前端 / Agent 分发 / unit / 配置，**保留数据库**（包含快照之后的
+写入）并重启旧安装，快照保留；带 `--restore-db` 才恢复快照（数据丢失确认）。breaking 失败
+默认停止服务、不恢复数据库、保留 `migrated.db`/快照并提示 `--restore-db`；只有带
+`--restore-db` 才恢复快照并重启旧二进制。快照失败会拒绝安装，现有安装保持不变。
+`install-*` 快照不参与 `PIERWAVE_UPGRADE_BACKUP_KEEP` 的自动清理，会保留到人工删除或
+`uninstall --purge`。全新安装不创建快照，布局与行为不变。
 
 **端口与重装：** `upgrade` / `status` / `restart` 不带 `--port` 时从
 `/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR`（或 systemd unit 的
@@ -262,9 +288,12 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
 
 **升级 / 卸载：** `upgrade` 更新二进制、`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
-升级前先备份数据库；健康检查失败或升级出错时全部回滚（含数据库与 WAL/SHM）。`uninstall`
-移除二进制、配置、unit、前端与 Agent 分发目录，保留数据目录与 `/opt/pierwave/backups`
-除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；`--with-xray` 安装的 xray 不会被卸载。
+升级前用新二进制探测 `--schema-compat` 并做数据库快照；兼容升级失败时回滚二进制 / 前端 /
+Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--restore-db` 才恢复并丢弃之后的
+写入）；breaking 升级必须 `--maintenance`，失败默认停服、不恢复数据库并提示 `--restore-db`。
+`uninstall` 移除二进制、配置、unit、前端与 Agent 分发目录，保留数据目录与
+`/opt/pierwave/backups` 除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；
+`--with-xray` 安装的 xray 不会被卸载。
 
 > **English.** `install` downloads and verifies the master binary, the
 > `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
@@ -292,29 +321,57 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 > host; the Agent runs `systemctl restart xray` on first push) and never modifies systemd or
 > xray config on its own. `--with-xray` downloads the official binary, verifies the published
 > `.dgst` SHA2-256 and installs it without creating a service or config, then still warns that
-> an `xray` service must be enabled separately. `upgrade` replaces and
-> rolls back binary, frontend, Agent distribution, unit and the pre-upgrade database together.
-> Before starting the new version, `upgrade` takes a consistent backup of
-> `/var/lib/pierwave/pierwave.db` under `/opt/pierwave/backups/upgrade-<timestamp>/`: it uses
-> sqlite3 `.backup` when available, otherwise it stops the service and copies `pierwave.db`
-> together with `-wal` / `-shm`; a `meta.txt` records the source/target versions, method and
-> whether WAL/SHM were captured. Backup dirs are 0700 and the database/metadata files are 0600.
-> A failed backup aborts the upgrade with the installation unchanged; on health-check failure
-> (or any error once the upgrade starts applying) the installer stops the service, restores the
-> binary, frontend, Agent distribution, unit and the pre-upgrade database (including WAL/SHM),
-> then restarts and verifies the previous version is healthy. Before restoring, the current
-> (post-migration) database is saved as `<backup-dir>/migrated.db` (with `-wal` / `-shm` copies
-> on the file-copy path, all 0600); the rollback output prints that path and states explicitly
-> that **writes made after the pre-upgrade snapshot are lost**. The migrated database is kept
-> for inspection/recovery only and is not merged back. Successful upgrades keep the pre-upgrade
-> snapshot (no `migrated.db` is created) and prune older `upgrade-*` snapshots using
+> an `xray` service must be enabled separately. Before changing installed files, the installer
+> probes the freshly downloaded, signature-verified binary with `--schema-compat` in a temporary
+> directory with a temporary database (`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`) and a
+> `127.0.0.1:0` address, with a short (~2.5 s) timeout. Only `compatible` is treated as
+> compatible; `breaking`, unknown output, a nonzero exit and timeout (old binaries ignore the
+> flag and start the service) are all treated as breaking (fail safe) and logged. Fresh
+> installs (no existing installation/data) skip the probe.
+> A compatible upgrade takes a consistent snapshot of `/var/lib/pierwave/pierwave.db` under
+> `/opt/pierwave/backups/upgrade-<timestamp>/` before starting the new version (and any
+> migration): it uses sqlite3 `.backup` when available, otherwise it stops the service and
+> copies `pierwave.db` together with `-wal` / `-shm`; a `meta.txt` records the source/target
+> versions, method and whether WAL/SHM were captured. Backup dirs are 0700 and the
+> database/metadata files are 0600. A failed snapshot aborts the upgrade with the installation
+> unchanged. On health-check failure (or any error once the upgrade starts applying) the
+> installer stops the service, restores the binary, frontend, Agent distribution and unit, then
+> restarts and verifies the previous version is healthy; **the database is kept, including
+> writes made after the snapshot**. The snapshot remains for disaster recovery and is not
+> auto-restored; the log says so and points to `--restore-db`. Only an explicit `--restore-db`
+> restores the snapshot: the current (post-migration) database is first saved as
+> `<backup-dir>/migrated.db` (with `-wal` / `-shm` copies on the file-copy path, all 0600), the
+> snapshot (including WAL/SHM, 0600 after restore) is put back, and the log warns that
+> **writes made after the snapshot are lost (data-loss confirmation)**. Successful upgrades
+> keep the snapshot (no `migrated.db` is created), log that rollback keeps the database and only
+> `--restore-db` restores the snapshot, and prune older `upgrade-*` snapshots using
 > `PIERWAVE_UPGRADE_BACKUP_KEEP` (default 5; non-numeric, zero or negative values warn and
 > fall back to 5, and pruning still runs).
-> Re-running `install` over an existing installation/database first snapshots the database and
-> existing `pierwave.env` under `/opt/pierwave/backups/install-<timestamp>/` and snapshots the
-> binary, frontend, Agent distribution and unit in its work directory. Any install/health
-> failure rolls all of them back (including the same `migrated.db` preservation and
-> “writes after the snapshot are lost” notice). A failed snapshot aborts the install with the
+> A breaking upgrade requires `--maintenance`; without it the installer refuses before any
+> change (no snapshot, no service stop, no file changes) and tells the operator to schedule a
+> maintenance window. Maintenance mode stops the service first, then takes the stopped-writes
+> snapshot, then installs/restarts the new version. A failed breaking upgrade does not restore
+> the database by default and does not restart the old binary (it may not read the new schema):
+> the service stays stopped; `migrated.db`, the pre-upgrade snapshot and logs are kept, and the
+> output points to `--restore-db`. Only `--restore-db` restores the snapshot and restarts the
+> old binary, with an explicit data-loss warning. If it was not supplied in the same run, a
+> `restore-required` marker is left in the snapshot directory; a later `upgrade` / `install`
+> with `--restore-db` restores that snapshot and restarts the old binary without downloading or
+> upgrading again. Compatible upgrades may also use `--maintenance` (stop before snapshot).
+> `systemctl restart` is the systemd **commit point**: once handed to PID 1 it cannot be
+> withdrawn. Failures or cancellation before it can roll back completely and never start the
+> new version; after it the installer never issues a second restart concurrently — it waits for
+> the current job to return and lets the health check decide whether to roll back (only the
+> rollback path starts the old version again). The binary remains
+> `/usr/local/bin/pierwave-master` (rollback uses a work-directory snapshot, not versioned
+> directories plus a `current` symlink), with the same commit-point semantics.
+> Re-running `install` over an existing installation/database uses the same schema-probe and
+> rollback rules: a breaking target requires `--maintenance`; a compatible failure keeps the
+> database and rolls back binary/config/frontend/Agent distribution/unit; a breaking failure
+> stays stopped without restoring the database unless `--restore-db` is given. It first
+> snapshots the database and existing `pierwave.env` under
+> `/opt/pierwave/backups/install-<timestamp>/` and snapshots the binary, frontend, Agent
+> distribution and unit in its work directory. A failed snapshot aborts the install with the
 > existing installation unchanged. `install-*` snapshots are not auto-pruned and remain until
 > removed manually or with `uninstall --purge`; a fresh install creates no snapshot.
 > `uninstall` removes the program

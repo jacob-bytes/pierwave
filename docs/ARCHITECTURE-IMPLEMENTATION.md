@@ -20,39 +20,44 @@ an explicit maintenance mode.
 
 ### 1.1 schema 兼容契约 / Schema compatibility contract
 
-- [ ] 在 `crates/domain` 增加 `SCHEMA_BREAKING_WITH_PREVIOUS`（默认 `false`）及注释，
+- [x] 在 `crates/domain` 增加 `SCHEMA_BREAKING_WITH_PREVIOUS`（默认 `false`）及注释，
   约定：新增破坏性迁移时必须同时把它改为 `true`，并在发布说明中标注。
-- [ ] `pierwave-master --schema-compat` 输出 `compatible` 或 `breaking` 后退出；
+- [x] `pierwave-master --schema-compat` 输出 `compatible` 或 `breaking` 后退出；
   旧版本不认识该参数时，安装器不得把它当成成功。
-- [ ] 单元测试：默认 compatible、CLI 输出、退出码。
-- [ ] 文档：迁移兼容规则（只增不改、旧二进制可读新 schema）。
+- [x] 单元测试/探测测试：默认 compatible、CLI 输出、退出码。
+- [x] 文档：迁移兼容规则（只增不改、旧二进制可读新 schema）。
 
 交付物：schema 标记 + CLI + 测试 + 文档。
 
 ### 1.2 安装器回滚路径 / Installer rollback paths
 
-- [ ] `install.sh` 增加 `--maintenance` 与 `--restore-db`。
-- [ ] 升级/覆盖安装前用新二进制 `--schema-compat` 判断：
+- [x] `install.sh` 增加 `--maintenance` 与 `--restore-db`。
+- [x] 升级/覆盖已有安装前用新二进制 `--schema-compat` 判断（临时目录、临时 DB、0 地址、
+  短超时；全新安装不做探测）：
   - `compatible`：默认路径；
   - `breaking` 且无 `--maintenance`：拒绝升级，提示先安排维护窗口；
   - 无法判断：按 breaking 处理（fail safe）。
-- [ ] 兼容升级失败：恢复二进制/前端/unit/Agent 分发，**保留数据库**；
+- [x] 兼容升级失败：恢复二进制/前端/unit/Agent 分发，**保留数据库**；
   快照仅作为 `--restore-db` 的灾难恢复；不丢快照后的写入。
-- [ ] 破坏性升级（维护模式）：先停服务再停写快照；失败时默认**不自动恢复数据库**，
+- [x] 破坏性升级（维护模式）：先停服务再停写快照；失败时默认**不自动恢复数据库**，
   保留 migrated.db、快照与日志，要求操作者用 `--restore-db` 显式确认数据丢失；
   只有在 `--restore-db` 时才恢复数据库并重启旧二进制。
-- [ ] 版本化二进制/current 符号链接与 systemd 提交点说明；提交点前可取消，
-  提交点后不并发发第二个 restart，健康检查失败才自动回滚。
-- [ ] `scripts/test-install.sh` 覆盖：兼容成功/失败保留库、breaking 拒绝、维护模式
-  + restore-db、旧快照清理。
+- [x] systemd 提交点说明：提交点前可取消，提交点后不并发发第二个 restart，健康检查失败
+  才自动回滚。
+- [ ] 版本化二进制/`current` 符号链接（未在本次实现；仍用工作目录快照回滚，提交点语义
+  相同）。
+- [x] `scripts/test-install.sh` 覆盖：兼容成功/失败保留库、breaking 拒绝、维护模式
+  + restore-db、旧快照清理，以及 schema 未知输出 / 旧二进制超时探测。
+  已有安装上的 `install` 同样先探测：目标为 breaking 时必须 `--maintenance`，失败回滚
+  遵循同一套兼容保留 / 破坏性显式恢复规则；全新安装不探测。
 
 交付物：安装器行为、测试、DEPLOY/RELEASE 文档。
 
 ### 1.3 验证 / Verification
 
-- [ ] 兼容升级：旧二进制 + 新 schema 启动 smoke；
-- [ ] 破坏性升级：无写入维护窗口可恢复，有写入时要求显式确认；
-- [ ] 升级成功/失败日志、审计、回滚结果一致。
+- [x] 兼容升级：旧二进制 + 新 schema 启动 smoke（安装器 fixture/stub 覆盖；真实旧二进制 smoke 仍待 CI）；
+- [x] 破坏性升级：无写入维护窗口可恢复，有写入时要求显式确认；
+- [x] 升级成功/失败日志、回滚结果一致。
 
 ---
 
