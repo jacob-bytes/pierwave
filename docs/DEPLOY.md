@@ -1080,6 +1080,65 @@ realm 子进程崩溃或被 kill 后，Agent 最多等一个心跳周期（15 �
 > pretending the listener is up. A binary that exists but is not executable, or that exits
 > immediately, is reported with its spawn error / exit code.
 
+### 可选：realm per-rule worker（阶段 2 灰度）
+
+默认仍是 `legacy`：一台主机一个 realm 进程、读 `<state_dir>/realm.toml`，行为与
+以前完全一致。要在一台主机上验证「每条规则一个 worker」，在
+`/etc/pierwave-agent/config.toml` 增加：
+
+```toml
+realm_process_mode = "per_rule"   # 默认 "legacy"；拼错/非法值会 warn 并回落 legacy
+realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
+```
+
+改完重启 Agent（`systemctl restart pierwave-agent`）生效；没有新增 CLI 参数，
+主控也不用升级。`per_rule` 下每个 `DesiredForward.id` 有独立配置
+`<state_dir>/realm/<清理后的 rule id>-<64 位哈希>.toml`（0600）、独立 realm
+子进程、独立 bind 探针/目标探针与独立退避。`listen`/`remote` 仍由规则字段
+渲染，证书 `cert`/`key` 路径与 `remote_transport` 的 SNI 不变，`realm_log_level`
+也照旧；realm 的 stderr 仍在 `journalctl -u pierwave-agent` 里。
+
+行为：
+
+- 规则 diff：未变化不重启；新增启动；删除先停 worker 再删配置；修改只重启该
+  worker（别的规则连接/状态不动）；单条启动失败/崩溃只影响自己。
+- 每 worker 独立退避 **5s → 30s → 300s**（稳定运行 60s 后清零）；主循环每 5s
+  做一次重试 tick，15s 心跳做完整对账，所以最坏等待 5s 起的一档退避。
+- 超过 `realm_max_workers` 时拒绝新增规则并在该规则状态里写明确错误
+  （`realm_max_workers=N`），不会悄悄降级；已有 worker 保留。
+- 状态仍按 rule id 合并到面板：`listening/error` 来自 bind 探针，
+  `target_ok/target_error/targets` 来自该 worker 自己的探针；nft 流量仍按 rule
+  id 的 comment 归属（`0.0.0.0`/`::` 规则仍是按端口近似计数）。
+- 空期望态、撤销（`apply([])`）、Agent 退出/Drop 会停掉全部 worker 并清掉
+  `<state_dir>/realm/*.toml`。
+
+灰度与回滚：先只给一台 Agent 打开 `per_rule` 并重启，观察面板状态与
+`journalctl -u pierwave-agent`；确认无误再逐台启用。回滚把
+`realm_process_mode` 改回 `legacy` 后重启 Agent 一次，配置重新合并为
+`realm.toml`；不改数据库/协议。切换模式本身会有一次全部 realm 连接的短暂中断。
+
+剩余限制：默认未翻转（仍 `legacy`）；没有热切换（改配置必须重启 Agent）；
+失败 worker 仍占用一个 worker 名额直到它的规则被删除/修复；nft 计数在
+通配监听地址上仍是近似归属。
+
+> **English.** `realm_process_mode` defaults to `legacy` (one config
+> `<state_dir>/realm.toml` and one realm process per host, unchanged). Set
+> `realm_process_mode = "per_rule"` (invalid values warn and fall back to
+> `legacy`) and optionally `realm_max_workers` (default 32; 0 is treated as 1),
+> then restart the Agent. Each `DesiredForward.id` gets a 0600 config at
+> `<state_dir>/realm/<sanitized-id>-<hash>.toml`, its own realm child, probes and
+> independent 5s→30s→300s backoff (60s stable reset; 5s retry tick plus 15s
+> heartbeat). Unchanged rules are untouched, removed rules stop and clean their
+> config/state, added rules are capped with an explicit error status when the
+> limit is reached, and changed rules restart only their own worker. `listen` /
+> `remote` rendering, certificate paths, SNI and `realm_log_level` stay the
+> same; realm stderr still goes to `journalctl -u pierwave-agent`. Empty apply,
+> revocation, Drop and SIGTERM remove all worker configs and stop the children.
+> Roll back by setting `legacy` and restarting; no database or protocol change.
+> Remaining: default not flipped, no hot switch (restart required), failed
+> workers still occupy a slot until their rule is removed/fixed, and nft
+> attribution for wildcard listen hosts is still approximate.
+
 ## 可选：链路的跳间加密（P15.3）
 
 只对 `engine = realm` 且 **≥2 组**的链生效；入口第一跳、最后一跳到目标仍是明文。

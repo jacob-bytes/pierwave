@@ -65,17 +65,22 @@ an explicit maintenance mode.
 
 ### 2.1 模式开关与 worker 抽象
 
-- [ ] Agent 配置 `realm_process_mode = legacy | per_rule`（默认 legacy，灰度）。
-- [ ] `RealmWorker { rule_id, config_path, process, status, probe }`；
+- [x] Agent 配置 `realm_process_mode = legacy | per_rule`（默认 legacy，灰度；
+  非法值回落 legacy 并 warn）；`realm_max_workers` 默认 32。
+- [x] `RealmWorker { rule_id, config_path, process, status, probe }`；
   `RealmSupervisor` 用 `HashMap<rule_id, RealmWorker>`。
-- [ ] `apply` 做 diff：unchanged/added/removed/changed；配置按单规则渲染。
-- [ ] 状态/探测按 worker 隔离；worker 独立 backoff；进程上限配置。
+- [x] `apply` 做 diff：unchanged 不重启、added 启动、removed 停进程+清配置、
+  changed 只重启该规则；配置按单规则渲染。
+- [x] 状态/探测按 worker 隔离；worker 独立 backoff（5s → 30s → 300s）；
+  进程上限配置 `realm_max_workers`，超限拒绝并写显式错误状态。
 
 ### 2.2 兼容与验收
 
-- [ ] legacy 行为不变（回归测试）。
-- [ ] per_rule：改 A 不重启 B；A 失败不影响 B；新增/删除/reconcile 幂等。
-- [ ] 单机灰度后默认；文档说明 raddr/证书/日志路径。
+- [x] legacy 行为不变（默认 `legacy`，旧回归测试全部通过）。
+- [x] per_rule：改 A 不重启 B；A 失败不影响 B；新增/删除/reconcile 幂等；
+  空规则清理全部 worker 与 `<state_dir>/realm/*.toml`；配置名安全清理。
+- [x] 单机灰度与回滚路径、配置路径/端口/证书/日志说明见 `DEPLOY.md` 与
+  `ARCHITECTURE-BOUNDARIES.md`；**默认仍是 legacy**，尚未翻转。
 
 ### 2.3 计费归属（可选阶段）
 

@@ -106,6 +106,13 @@ pub struct Config {
     /// 排障时可临时改成 `debug`（单连接握手失败在 debug 级）。
     #[serde(default = "default_realm_log_level")]
     pub realm_log_level: String,
+    /// realm 子进程模型：`legacy`（默认，一份配置一个进程）或 `per_rule`
+    /// （每条规则一个独立 worker/配置/退避）。非法值回落 `legacy` 并告警。
+    #[serde(default)]
+    pub realm_process_mode: crate::realm::RealmProcessMode,
+    /// `per_rule` 模式允许的最大 worker 数；默认 32，0 按 1 处理。
+    #[serde(default = "default_realm_max_workers")]
+    pub realm_max_workers: usize,
     /// nftables 引擎的 `nft` 可执行文件；默认从 PATH 取。
     #[serde(default = "default_nft_bin")]
     pub nft_bin: String,
@@ -228,6 +235,9 @@ fn default_realm_bin() -> String {
 }
 fn default_realm_log_level() -> String {
     "warn".into()
+}
+fn default_realm_max_workers() -> usize {
+    crate::realm::DEFAULT_MAX_WORKERS
 }
 fn default_nft_bin() -> String {
     crate::nftables::DEFAULT_BIN.into()
@@ -391,6 +401,8 @@ mod tests {
             forward_bind: default_forward_bind(),
             realm_bin: default_realm_bin(),
             realm_log_level: default_realm_log_level(),
+            realm_process_mode: crate::realm::RealmProcessMode::Legacy,
+            realm_max_workers: default_realm_max_workers(),
             nft_bin: default_nft_bin(),
             conntrack_bin: default_conntrack_bin(),
             state_dir: default_state_dir(),
@@ -696,6 +708,33 @@ mod tests {
         assert_eq!(parsed.realm_bin, "/opt/realm/bin/realm");
         assert_eq!(parsed.realm_log_level, "debug");
         assert_eq!(parsed.state_dir, "/tmp/pierwave-state");
+    }
+
+    #[test]
+    fn realm_process_mode_defaults_to_legacy_and_rejects_unknown_values() {
+        use crate::realm::RealmProcessMode;
+
+        let parsed: Config =
+            toml::from_str("master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n").unwrap();
+        assert_eq!(parsed.realm_process_mode, RealmProcessMode::Legacy);
+        assert_eq!(parsed.realm_max_workers, 32);
+
+        let per_rule: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             realm_process_mode = \"per_rule\"\n\
+             realm_max_workers = 4\n",
+        )
+        .unwrap();
+        assert_eq!(per_rule.realm_process_mode, RealmProcessMode::PerRule);
+        assert_eq!(per_rule.realm_max_workers, 4);
+
+        // 拼写错误必须回落 legacy，而不是悄悄启用新进程模型。
+        let invalid: Config = toml::from_str(
+            "master_url = \"http://127.0.0.1:8787\"\ntoken = \"t\"\n\
+             realm_process_mode = \"per-rule\"\n",
+        )
+        .unwrap();
+        assert_eq!(invalid.realm_process_mode, RealmProcessMode::Legacy);
     }
 
     /// 三种回环写法与 wss 都允许；公网明文 ws:// 默认拒绝。

@@ -1,6 +1,6 @@
 # 架构边界设计 / Architecture boundary designs
 
-状态 / Status: **设计稿，尚未实现 / Design proposal, not implemented**
+状态 / Status: **第 1 节 per-rule worker 已实现（默认仍 legacy）/ Section 1 per-rule workers implemented (default still legacy)；第 2–4 节为设计稿 / sections 2–4 remain design proposals**
 基线 / Baseline: master 0.19.21 / proto-v0.7.0（协议 37）/ agent 0.19.13
 
 本文只讨论仍存在的架构边界，不把这些边界伪装成普通 bug。每一项都给出：
@@ -88,6 +88,51 @@ RealmSupervisor
   - A 启动失败不改变 B 的 `listening` 状态；
   - 删除/新增/reconcile 幂等，配置文件和进程清理干净；
   - `legacy` 回归测试全部通过。
+
+### 实现说明 / Implementation notes
+
+- 开关：Agent 配置 `realm_process_mode = "legacy" | "per_rule"`，缺省/非法值
+  （warn）回落 `legacy`；`realm_max_workers` 缺省 32（0 按 1 处理）。没有新增
+  CLI 参数，也没有主控协议变更。
+- 配置路径：`per_rule` 每 worker 一份
+  `<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml`（权限 0600；rule id 的
+  `/`、`.`、空白等字节转成 `%XX`，再拼 64 位哈希避免超长名与碰撞，不可能
+  逃出该目录）。`legacy` 仍用 `<state_dir>/realm.toml`，逐字节不变。
+- diff：`unchanged` 不触碰进程/状态/探针；`removed` 先停 worker 再删配置与状态；
+  `added` 受 `realm_max_workers` 限制，超限拒绝新增并写显式错误状态
+  （`realm_max_workers=N`），不静默退化；`changed` 只重写并重启该 rule 的
+  worker，渲染/启动/退避失败只影响它自己。重复 apply 幂等。
+- 退避：每 worker 独立 5s → 30s → 300s；主循环每 5s 做一次轻量重试 tick，15s
+  心跳做完整对账（能力门禁）；worker 稳定存活 60s 后失败计数清零。旧进程崩溃
+  后的退出状态仍由监视任务写入，随后按该 worker 自己的退避重试。
+- 状态：`RealmStatusHandle` 按 rule id 合并 `listening/error`（bind 探针）、
+  `target_ok/target_error/targets`（每 worker 自己的目标探针）和按 rule id
+  归属的 nft `traffic_in/traffic_out`；单个 worker 失败只清自己的探针/流量。
+- 清理：`apply(&[])`/撤销停掉全部 worker 并清 `<state_dir>/realm/*.toml`；
+  Drop 与 SIGTERM 退出路径也会同步 kill 记录的 worker PID 并清配置文件。
+- 灰度/回滚：先改单台 Agent 配置并重启 Agent 生效；观察 `journalctl -u
+  pierwave-agent` 与面板状态后再扩大。回滚把 `realm_process_mode` 改回
+  `legacy` 并重启一次，配置重新合并为 `realm.toml`，不涉及数据库/协议。
+  每 worker 配置里的 `listen`/`remote` 仍由规则字段渲染，证书 `cert`/`key`
+  路径、`remote_transport` 的 SNI 与 `realm_log_level` 保持不变；realm stderr
+  仍进 Agent 日志。
+- 仍存限制：默认仍 `legacy`（尚未翻转）；`per_rule` 的 nft 计数仍依赖端口/
+  rule id comment（`0.0.0.0`/`::` 仍只能按端口近似归属）；没有热切换（改配置
+  需重启 Agent）；`per_rule` 上限只约束 Agent 侧 worker，主控端口唯一性约束
+  不变；单机切换模式时会经历一次全部 realm 连接短暂中断。
+
+English summary: the Agent option `realm_process_mode` defaults to `legacy`
+(invalid values warn and fall back); `per_rule` runs one worker per
+`DesiredForward.id` with a 0600 config under
+`<state_dir>/realm/<sanitized-id>-<hash>.toml`, diff-based apply (unchanged is
+untouched, removed cleans config/state, changed restarts only that worker, added
+is capped by `realm_max_workers` default 32 with an explicit rejected status),
+per-worker probes and nft traffic keyed by rule id, independent 5s/30s/300s
+backoff (60s stable reset, 5s retry tick + 15s heartbeat), and full cleanup on
+empty apply/Drop/SIGTERM. Rollback is one Agent restart back to `legacy`; no
+database or protocol change. Remaining: default not flipped yet, nft attribution
+is still port/comment based for wildcard listen hosts, no hot mode switch, and
+switching modes briefly interrupts all realm connections.
 
 ---
 

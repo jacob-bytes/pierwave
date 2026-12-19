@@ -798,6 +798,8 @@ impl ForwardEngines {
             cfg.forward_bind.clone(),
         );
         realm.set_log_level(&cfg.realm_log_level);
+        realm.set_process_mode(cfg.realm_process_mode);
+        realm.set_max_workers(cfg.realm_max_workers);
         // realm 自身没有流量 API；启用可选的 nftables 端口计数（无 nft/权限时
         // 自动退回 null，不影响 realm 数据面）。
         realm.set_nft_bin(cfg.nft_bin.clone());
@@ -854,6 +856,12 @@ impl ForwardEngines {
         self.tunnel.reconcile().await;
     }
 
+    /// 5 秒一次的轻量 realm worker 重试 tick：legacy 为空操作，per_rule 只按
+    /// 各 worker 自己的退避（5s → 30s → 300s）拉起已退出/启动失败的 worker。
+    async fn realm_retry_due(&mut self) {
+        self.realm.retry_due().await;
+    }
+
     /// 本机 nftables 是否可用（心跳上报；旧 Agent 没有这个字段）。
     ///
     /// 探测本身是异步 + 2s 超时 + 60s 缓存：`reconcile()` 刚测过就命中缓存，
@@ -865,6 +873,11 @@ impl ForwardEngines {
     /// 退出信号清理 nftables 表用；nft 规则不会随进程退出自动消失。
     fn nftables_cleanup(&self) -> nftables::NftablesCleanup {
         self.nftables.cleanup_handle()
+    }
+
+    /// 退出信号清理 per_rule worker 子进程与配置文件的同步句柄。
+    fn realm_cleanup(&self) -> realm::RealmCleanup {
+        self.realm.cleanup_handle()
     }
 
     /// 本机 realm 是否支持 transport（心跳上报；按二进制缓存，换二进制会重测）。
@@ -1080,6 +1093,9 @@ async fn main() -> Result<()> {
     // nft 表不会随进程退出自动消失：信号处理任务持有清理句柄，优雅退出时删除。
     let nft_cleanup = forward_engines.nftables_cleanup();
     let nft_cleanup_for_revocation = nft_cleanup.clone();
+    // SIGTERM 路径原来直接 process::exit，不会走 RealmSupervisor 的 Drop；
+    // per_rule 的 worker 子进程与配置由这个句柄同步清理（legacy 为空操作）。
+    let realm_cleanup = forward_engines.realm_cleanup();
     // tc 状态跨重连保留：断线期间安全阀仍要能删掉自己的 qdisc，所以单独起一个
     // 每秒检查一次的看门狗，而不是只在 websocket 的 select 循环里检查。
     let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
@@ -1105,7 +1121,8 @@ async fn main() -> Result<()> {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.cleanup();
             nft_cleanup.cleanup();
-            tracing::info!("收到退出信号，已清理节点限速与 nftables 表");
+            realm_cleanup.cleanup();
+            tracing::info!("收到退出信号，已清理节点限速、nftables 表与 realm worker");
             std::process::exit(0);
         });
     }
@@ -1789,6 +1806,10 @@ async fn run_once(
     let mut awaiting_ack: Option<u64> = None;
 
     let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+    // per_rule worker 的独立退避第一档是 5 秒，不能只靠 15 秒心跳触发。
+    // legacy 模式下 `retry_due` 是空操作，不影响原有行为。
+    let mut realm_retry = tokio::time::interval(realm::WORKER_RETRY_TICK);
+    realm_retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let traffic_interval = cfg.stats_interval_secs.max(1);
     let mut traffic = tokio::time::interval(Duration::from_secs(traffic_interval));
     // 每秒网卡帧独立于 15 秒心跳；首次立即发一帧建立主控的差分基线。
@@ -2210,6 +2231,9 @@ async fn run_once(
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .mark_contact(Instant::now());
+            }
+            _ = realm_retry.tick() => {
+                forwards.realm_retry_due().await;
             }
             _ = traffic.tick() => {
                 if traffic_registered {
