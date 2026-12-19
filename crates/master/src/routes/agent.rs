@@ -275,6 +275,25 @@ async fn handle_with_timeout(
         }
     };
 
+    // 连接已成功登记才写身份：被拒绝的重复实例不能覆盖当前连接的身份。
+    // 写失败只记日志，不阻塞连接；旧 Agent 缺 instance/boot 时 repo 用
+    // COALESCE 保留旧值。
+    if let Err(error) = repo::servers::update_agent_identity(
+        &state.db.pool,
+        &server.id,
+        &hello.hostname,
+        hello.instance_id.as_deref(),
+        hello.boot_id.as_deref(),
+    )
+    .await
+    {
+        tracing::warn!(
+            error = %error,
+            server = %server.name,
+            "update_agent_identity failed"
+        );
+    }
+
     if let Err(e) = repo::servers::mark_online(&state.db.pool, &server.id).await {
         tracing::error!(error = %e, "mark_online failed");
     }
@@ -5331,6 +5350,205 @@ mod ws_tests {
             Some(MasterMessage::Ping)
         ));
         first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 协议 38 / 迁移 0094：握手被接纳后把 hostname / instance_id / boot_id
+    /// 写入 servers，管理端 API 才能展示身份。
+    #[tokio::test]
+    async fn accepted_identified_hello_persists_agent_identity() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut socket = server.connect().await;
+        socket
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-persist",
+                "0.19.15",
+                "inst-persist",
+                "boot-persist",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut socket).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_hostname.as_deref(), Some("hk-persist"));
+        assert_eq!(row.agent_instance_id.as_deref(), Some("inst-persist"));
+        assert_eq!(row.agent_boot_id.as_deref(), Some("boot-persist"));
+
+        socket.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 被拒绝的重复实例（不同主机名立即拒绝 / 同主机名旧连接活着拒绝）
+    /// 都不能覆盖当前连接已经落库的身份。
+    #[tokio::test]
+    async fn rejected_duplicate_does_not_overwrite_agent_identity() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.19.15",
+                "inst-a",
+                "boot-a",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        // 不同主机名：立即拒绝，不能把 hostname 改成 hk-other。
+        let mut other_host = server.connect().await;
+        other_host
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token, "hk-other", "0.19.15", "inst-b", "boot-b",
+            )))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut other_host).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(reason.contains("already connected"), "{reason}");
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_hostname.as_deref(), Some("hk-shared"));
+        assert_eq!(row.agent_instance_id.as_deref(), Some("inst-a"));
+        assert_eq!(row.agent_boot_id.as_deref(), Some("boot-a"));
+
+        // 同主机名、不同实例：旧连接回应 Ping 后拒绝，不能把身份换成 inst-c。
+        let mut same_host = server.connect().await;
+        same_host
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.19.15",
+                "inst-c",
+                "boot-c",
+            )))
+            .await
+            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(3), next_message(&mut first)).await {
+            Ok(Some(MasterMessage::Ping)) => {}
+            other => panic!("旧连接应收到 Ping，实际 {other:?}"),
+        }
+        first
+            .send(ClientMessage::Text(heartbeat_json()))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut same_host).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(reason.contains("already connected"), "{reason}");
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_hostname.as_deref(), Some("hk-shared"));
+        assert_eq!(row.agent_instance_id.as_deref(), Some("inst-a"));
+        assert_eq!(row.agent_boot_id.as_deref(), Some("boot-a"));
+
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 旧 Agent 的 Hello 没有 instance_id / boot_id（None）：hostname 照写，
+    /// 但已有的 instance/boot 身份必须保留，不能被清空。
+    #[tokio::test]
+    async fn legacy_hello_keeps_previous_agent_identity() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut identified = server.connect().await;
+        identified
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-identified",
+                "0.19.15",
+                "inst-a",
+                "boot-a",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut identified).await,
+            Some(MasterMessage::Ack(_))
+        ));
+        identified.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+
+        let mut legacy = server.connect().await;
+        legacy
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-legacy",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut legacy).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_hostname.as_deref(), Some("hk-legacy"));
+        assert_eq!(
+            row.agent_instance_id.as_deref(),
+            Some("inst-a"),
+            "旧 Agent 的 None 不能清掉已记录的 instance"
+        );
+        assert_eq!(
+            row.agent_boot_id.as_deref(),
+            Some("boot-a"),
+            "旧 Agent 的 None 不能清掉已记录的 boot_id"
+        );
+
+        legacy.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 全新服务器的旧 Agent 握手：只写 hostname，instance/boot 保持 NULL。
+    #[tokio::test]
+    async fn legacy_hello_writes_hostname_without_instance_identity() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut legacy = server.connect().await;
+        legacy
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-legacy",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut legacy).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_hostname.as_deref(), Some("hk-legacy"));
+        assert!(row.agent_instance_id.is_none());
+        assert!(row.agent_boot_id.is_none());
+
+        legacy.close(None).await.unwrap();
         wait_status(&state, &server_id, "offline").await;
     }
 

@@ -876,6 +876,14 @@ export interface Server {
 
   /* 以下字段来自 Agent 心跳；从未连过的服务器整组为 null。 */
   agent_version: string | null;
+  /**
+   * 最近一次成功握手接纳的 Agent 身份（协议 38）。旧后端可能不返回这三个
+   * 字段；旧 Agent / 从未握手时为 null。`agent_boot_id` 只留作诊断，不在
+   * 详情里单独展示。
+   */
+  agent_hostname?: string | null;
+  agent_instance_id?: string | null;
+  agent_boot_id?: string | null;
   /** P4：是否允许主控向该服务器下发 Agent 升级；默认关闭。 */
   allow_agent_upgrade: boolean;
   /** P4：期望的 Agent 版本；null 表示当前没有待执行的升级。 */

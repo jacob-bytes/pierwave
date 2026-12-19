@@ -1465,6 +1465,8 @@ const zhCN = {
       hint: "要求服务器已自行安装并运行 Xray。内联模式尚未实现，暂不提供。",
     },
     detail: {
+      agentHostname: "主机名",
+      agentInstance: "Agent 实例",
       configVersion: "配置版本",
       status: "状态",
       load: "负载（1 分钟）",

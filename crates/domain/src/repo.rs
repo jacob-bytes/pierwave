@@ -4025,6 +4025,34 @@ pub mod servers {
         Ok(())
     }
 
+    /// 记录最近一次被接纳的 Agent 握手身份（协议 38，迁移 0094）。
+    ///
+    /// 只能在连接成功注册后调用：被拒绝的重复实例如调用会把当前连接的身份
+    /// 覆盖掉。`hostname` 总是写；`instance_id` / `boot_id` 为 `None`（旧 Agent
+    /// 缺字段）时用 COALESCE 保留库里已有的值，绝不清空。
+    pub async fn update_agent_identity(
+        pool: &SqlitePool,
+        id: &str,
+        hostname: &str,
+        instance_id: Option<&str>,
+        boot_id: Option<&str>,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE servers SET
+                agent_hostname = ?,
+                agent_instance_id = COALESCE(?, agent_instance_id),
+                agent_boot_id = COALESCE(?, agent_boot_id)
+             WHERE id = ?",
+        )
+        .bind(hostname)
+        .bind(instance_id)
+        .bind(boot_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn heartbeat(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
         sqlx::query("UPDATE servers SET last_seen_at = ?, status = 'online' WHERE id = ?")
             .bind(now())
@@ -4375,6 +4403,52 @@ pub mod servers {
             )
             .await
             .unwrap();
+        }
+
+        /// 迁移 0094：成功握手写入三项身份；旧 Agent（None）只覆盖 hostname，
+        /// instance/boot 用 COALESCE 保留旧值，绝不清空。
+        #[tokio::test]
+        async fn update_agent_identity_writes_and_preserves_legacy_values() {
+            let pool = setup().await;
+            let id = create_server(&pool, "hk-1").await;
+
+            let before = find_by_id(&pool, &id).await.unwrap();
+            assert!(before.agent_hostname.is_none());
+            assert!(before.agent_instance_id.is_none());
+            assert!(before.agent_boot_id.is_none());
+
+            update_agent_identity(
+                &pool,
+                &id,
+                "hk-node-a",
+                Some("inst-11111111"),
+                Some("boot-22222222"),
+            )
+            .await
+            .unwrap();
+            let row = find_by_id(&pool, &id).await.unwrap();
+            assert_eq!(row.agent_hostname.as_deref(), Some("hk-node-a"));
+            assert_eq!(row.agent_instance_id.as_deref(), Some("inst-11111111"));
+            assert_eq!(row.agent_boot_id.as_deref(), Some("boot-22222222"));
+
+            // 旧 Agent 不带 instance/boot：hostname 照写，身份不能被清空。
+            update_agent_identity(&pool, &id, "hk-legacy", None, None)
+                .await
+                .unwrap();
+            let row = find_by_id(&pool, &id).await.unwrap();
+            assert_eq!(row.agent_hostname.as_deref(), Some("hk-legacy"));
+            assert_eq!(row.agent_instance_id.as_deref(), Some("inst-11111111"));
+            assert_eq!(row.agent_boot_id.as_deref(), Some("boot-22222222"));
+
+            // 全新的旧 Agent：只写 hostname，instance/boot 保持 NULL。
+            let legacy = create_server(&pool, "legacy").await;
+            update_agent_identity(&pool, &legacy, "legacy-host", None, None)
+                .await
+                .unwrap();
+            let row = find_by_id(&pool, &legacy).await.unwrap();
+            assert_eq!(row.agent_hostname.as_deref(), Some("legacy-host"));
+            assert!(row.agent_instance_id.is_none());
+            assert!(row.agent_boot_id.is_none());
         }
 
         /// 多协议：按节点数降序、同数按名称升序，最多 4 个；其它服务器的节点不混入。

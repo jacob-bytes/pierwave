@@ -112,6 +112,10 @@ import {
 } from "@/components/ui/tooltip";
 import type { CreateServerResponse, Server } from "@/lib/api";
 import {
+  hasAgentIdentity,
+  shortAgentInstanceId,
+} from "@/lib/agentIdentity";
+import {
   displayAgentVersion,
   hasPendingAgentUpgrade,
 } from "@/lib/agentUpgrade";
@@ -611,16 +615,20 @@ type DetailTone = "default" | "primary" | "warning" | "destructive" | "muted";
 function DetailRow({
   label,
   value,
+  title,
   tone = "default",
 }: {
   label: string;
   value: string;
+  /** 悬停时展示的完整值（例如被截短的 Agent 实例 ID）。 */
+  title?: string;
   tone?: DetailTone;
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd
+        title={title}
         className={cn(
           "text-right text-foreground",
           tone === "primary" && "text-primary",
@@ -659,7 +667,7 @@ function LimitedNodesRow({ serverId }: { serverId: string }) {
   );
 }
 
-/** 窄屏折叠列的内容入口；xl 以上所有列都已展开，不再显示。 */
+/** 服务器详情入口；所有宽度都显示（桌面端 xl 以上列已展开也保留详情）。 */
 function ServerDetailsPopover({ server }: { server: Server }) {
   const state = xrayState(server);
   const percent = memoryPercent(server);
@@ -668,6 +676,12 @@ function ServerDetailsPopover({ server }: { server: Server }) {
   const serviceDown = isServiceDown(server);
   const portLabel = portPolicyLabel(server);
   const internalAddress = server.internal_address?.trim() || null;
+  const agentHostname = server.agent_hostname?.trim() || null;
+  const agentInstanceId = server.agent_instance_id?.trim() || null;
+  const showAgentIdentity = hasAgentIdentity(
+    agentHostname,
+    agentInstanceId,
+  );
 
   return (
     <Popover>
@@ -675,7 +689,6 @@ function ServerDetailsPopover({ server }: { server: Server }) {
         <Button
           variant="ghost"
           size="icon-sm"
-          className="xl:hidden"
           aria-label={t("servers.detailsAria", { name: server.name })}
         >
           <InfoIcon className="icon-md" />
@@ -703,6 +716,24 @@ function ServerDetailsPopover({ server }: { server: Server }) {
             value={agentVersionLabel(server)}
             tone={server.agent_version ? "default" : "muted"}
           />
+          {showAgentIdentity ? (
+            <>
+              <DetailRow
+                label={t("servers.detail.agentHostname")}
+                value={agentHostname ?? t("common.notReported")}
+                tone={agentHostname ? "default" : "muted"}
+              />
+              <DetailRow
+                label={t("servers.detail.agentInstance")}
+                value={
+                  shortAgentInstanceId(agentInstanceId) ??
+                  t("common.notReported")
+                }
+                title={agentInstanceId ?? undefined}
+                tone={agentInstanceId ? "default" : "muted"}
+              />
+            </>
+          ) : null}
           {hasPendingAgentUpgrade(server) ? (
             <DetailRow
               label={t("servers.upgradeDialog.target")}

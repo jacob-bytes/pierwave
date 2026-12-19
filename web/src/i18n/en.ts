@@ -1514,6 +1514,8 @@ const en = {
       hint: "Requires Xray to be installed and running on the server. Embedded mode is not implemented yet.",
     },
     detail: {
+      agentHostname: "Hostname",
+      agentInstance: "Agent instance",
       configVersion: "Config version",
       status: "Status",
       load: "Load (1 min)",

@@ -148,6 +148,21 @@ pub struct Server {
     pub created_at: i64,
     /// 以下是 Agent 心跳带来的健康数据；没连过的服务器全是 None。
     pub agent_version: Option<String>,
+    /// 最近一次成功握手接纳的 Agent Hello 上报的主机名（迁移 0094）。
+    /// NULL = 旧库历史行 / 还没由协议 38 握手写入。
+    ///
+    /// `#[sqlx(default)]`：停在 0094 之前 schema 的迁移测试仍会 `SELECT *`，
+    /// 缺列时按 `None` 读取而不是让整行映射失败。
+    #[sqlx(default)]
+    pub agent_hostname: Option<String>,
+    /// 最近一次成功握手接纳的 Agent 持久化实例 ID（协议 38，迁移 0094）。
+    /// NULL = 旧 Agent 未上报或历史行；旧 Agent 重新握手不会清掉已有值。
+    #[sqlx(default)]
+    pub agent_instance_id: Option<String>,
+    /// 最近一次成功握手接纳的 Agent 进程级 boot_id（协议 38，迁移 0094）。
+    /// 只留作诊断，不在服务器详情里单独展示；与流量上报的 `boot_id` 无关。
+    #[sqlx(default)]
+    pub agent_boot_id: Option<String>,
     pub xray_running: Option<bool>,
     pub nginx_running: Option<bool>,
     pub load1: Option<f64>,

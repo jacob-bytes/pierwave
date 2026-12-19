@@ -325,7 +325,7 @@ for (const theme of ["dark", "light"]) {
     const actionsBox = await actions.boundingBox();
     // 操作列只要求「三个动作都完整落在单元格里」，不写死一个拍脑袋的宽度。
     const actionControls = actions.locator("button, a");
-    // `xl:hidden` 的详情入口在 1440 不占位，只校验真正可见的动作。
+    // 详情入口在所有宽度都可见（含 1440），校验所有可见动作都完整落在操作列里。
     assert.ok((await actionControls.count()) >= 3, "操作列动作缺失");
     const controlBoxes = (
       await actionControls.evaluateAll((els) =>

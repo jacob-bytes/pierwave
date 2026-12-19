@@ -5600,4 +5600,55 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
             "服务器删除后不应还能查到"
         );
     }
+
+    /// 迁移 0094：`/api/v1/servers` 自动带出 Agent 身份三字段；从未上报 / 旧库
+    /// 历史行为 null，成功握手写入后原样透出。
+    #[tokio::test]
+    async fn list_exposes_agent_identity_fields() {
+        let (app, state, cookie) = setup().await;
+        let (_, created) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            json!({"name":"hk-1","address":"1.2.3.4"}),
+        )
+        .await;
+        let id = created["server"]["id"].as_str().unwrap().to_string();
+
+        let (status, listed) = get(&app, Some(&cookie), "/api/v1/servers").await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        let item = listed["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
+        for key in ["agent_hostname", "agent_instance_id", "agent_boot_id"] {
+            assert!(item.get(key).is_some(), "列表缺少 {key}: {listed}");
+            assert!(item[key].is_null(), "{key} 未上报时应为 null: {listed}");
+        }
+
+        repo::servers::update_agent_identity(
+            &state.db.pool,
+            &id,
+            "hk-node",
+            Some("inst-1234567890abcdef"),
+            Some("boot-1"),
+        )
+        .await
+        .unwrap();
+
+        let (status, listed) = get(&app, Some(&cookie), "/api/v1/servers").await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        let item = listed["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
+        assert_eq!(item["agent_hostname"], "hk-node");
+        assert_eq!(item["agent_instance_id"], "inst-1234567890abcdef");
+        assert_eq!(item["agent_boot_id"], "boot-1");
+    }
 }

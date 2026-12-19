@@ -114,7 +114,7 @@ an explicit maintenance mode.
 
 - [ ] master 先发 → proto 38 → agent；旧 Agent 兼容窗口；
 - [ ] 测试：重复活实例被拒、同实例重连替换、死旧连接接管、旧 Agent 回归。
-- [ ] UI/日志显示 hostname/instance，拒绝原因可读。
+- [x] UI/日志显示 hostname/instance，拒绝原因可读。
 
 ---
 
