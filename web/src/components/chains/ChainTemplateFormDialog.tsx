@@ -198,8 +198,8 @@ export function ChainTemplateFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:px-6">
           <DialogTitle>
             {editing
               ? t("chainTemplates.form.editTitle")
@@ -210,7 +210,7 @@ export function ChainTemplateFormDialog({
 
         <form
           id="chain-template-form"
-          className="space-y-4"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -444,7 +444,7 @@ export function ChainTemplateFormDialog({
           ) : null}
         </form>
 
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 rounded-none border-border px-4 py-3 sm:px-6">
           <Button
             type="button"
             variant="outline"
