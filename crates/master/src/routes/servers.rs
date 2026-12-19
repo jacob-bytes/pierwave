@@ -5094,7 +5094,23 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
         let item = &body["items"][0];
         assert_eq!(item["apply_status"], "partial");
         assert_eq!(item["apply_version"], 6);
-        assert_eq!(item["apply_error"], partial, "原文必须返回");
+        let expected_shown = partial.replace("[agent.apply_files.partial] ", "");
+        assert_eq!(
+            item["apply_error"], expected_shown,
+            "管理员 API 只去内部标记、保留真实原因"
+        );
+        assert!(
+            !item["apply_error"].as_str().unwrap().contains("[agent."),
+            "展示字段不能带内部标记：{item}"
+        );
+        let stored = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(
+            stored.apply_error.as_deref(),
+            Some(partial),
+            "DB 必须保留原始 apply_error 供排障"
+        );
         assert_eq!(item["apply_partial"]["stage"], "提交 rename / commit");
         assert_eq!(item["apply_partial"]["effective_count"], 2);
         assert_eq!(item["apply_partial"]["total"], 3);

@@ -32,7 +32,7 @@ test("partial exposes stage, effective paths and the 2/3 count", () => {
       "/etc/pierwave/xray/server.crt",
       "/etc/pierwave/xray/server.key",
     ],
-    error: "[agent.apply_files.partial] boom",
+    error: "boom",
   });
 });
 

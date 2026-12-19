@@ -15,6 +15,8 @@
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::models::Node;
+
 /// Agent 上报「部分成功」时使用的稳定标记（文本契约，主控与 Agent 共用）。
 pub const PARTIAL_MARKER: &str = "[agent.apply_files.partial]";
 
@@ -225,6 +227,214 @@ pub fn decide_apply_report(
     } else {
         ApplyReportDecision::Ignore
     }
+}
+
+/// 从 `ApplyResult.error` 文本中识别被点名的节点。
+///
+/// 一台服务器的 apply 是整份配置，但失败往往只涉及其中一个节点（例如端口
+/// 预检的 `端口 20050 已被占用`）。节点列表不能在 `apply_status = failed`
+/// 时给整台服务器的所有节点都加 `node.apply_failed`：只有能从错误文本中
+/// 确定对应的节点才标红；无法确定时返回空，由调用方只保留服务器级失败。
+///
+/// 识别顺序（找到明确的机器可读标识就不再用模糊的节点名）：
+/// 1. 端口：`端口 20050` / `port 20050` / `0.0.0.0:20050` / `[::]:20050`；
+/// 2. inbound tag：节点显式 tag，或节点没有 tag 时渲染出的 `{server}-{port}-{index}`；
+/// 3. 节点名：完整 token（至少 2 个字符，避免单字符误伤）。
+///
+/// 端口被提到但服务器上没有节点监听该端口（例如 API 入站 10085）时不会
+/// 退化成「整台服务器」；这时继续看是否有明确的 tag / 节点名，没有就返回空。
+pub fn node_ids_named_by_apply_error(
+    server_name: &str,
+    nodes: &[&Node],
+    error: &str,
+) -> Vec<String> {
+    if error.trim().is_empty() || nodes.is_empty() {
+        return Vec::new();
+    }
+
+    let ports = error_ports(error);
+    if !ports.is_empty() {
+        let matched: Vec<String> = nodes
+            .iter()
+            .filter(|node| ports.contains(&node.port))
+            .map(|node| node.id.clone())
+            .collect();
+        if !matched.is_empty() {
+            return matched;
+        }
+    }
+
+    let tagged: Vec<String> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(index, node)| {
+            let explicit = node.tag.trim();
+            (!explicit.is_empty() && contains_identifier(error, explicit))
+                || contains_identifier(
+                    error,
+                    &crate::xray::effective_tag(server_name, *index, node),
+                )
+        })
+        .map(|(_, node)| node.id.clone())
+        .collect();
+    if !tagged.is_empty() {
+        return tagged;
+    }
+
+    nodes
+        .iter()
+        .filter(|node| {
+            let name = node.name.trim();
+            name.chars().count() >= 2 && contains_identifier(error, name)
+        })
+        .map(|node| node.id.clone())
+        .collect()
+}
+
+/// 一个标识（tag / 节点名）必须完整出现，不能是另一个更长标识的子串。
+fn contains_identifier(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let boundary =
+        |ch: Option<char>| ch.is_none_or(|ch| !(ch.is_alphanumeric() || ch == '-' || ch == '_'));
+    let mut from = 0;
+    while let Some(offset) = haystack[from..].find(needle) {
+        let start = from + offset;
+        let end = start + needle.len();
+        if boundary(haystack[..start].chars().next_back())
+            && boundary(haystack[end..].chars().next())
+        {
+            return true;
+        }
+        from = start + 1;
+        while from < haystack.len() && !haystack.is_char_boundary(from) {
+            from += 1;
+        }
+    }
+    false
+}
+
+/// 从错误文本里取出可能指代节点监听的端口。
+fn error_ports(error: &str) -> Vec<i64> {
+    let mut ports: Vec<i64> = Vec::new();
+    let mut push = |port: i64| {
+        if (1..=65535).contains(&port) && !ports.contains(&port) {
+            ports.push(port);
+        }
+    };
+
+    // `端口 20050` / `端口：20050`。非数字开头（如「端口预检」）自然跳过。
+    for (index, _) in error.match_indices("端口") {
+        let rest = error[index + "端口".len()..].trim_start_matches(|ch: char| {
+            ch.is_whitespace() || matches!(ch, ':' | '：' | '=' | '#' | '号')
+        });
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if let Ok(port) = digits.parse::<i64>() {
+            push(port);
+        }
+    }
+
+    // `port 20050` / `port: 20050`（大小写不敏感；`port_preflight` 不会命中）。
+    let lower = error.to_ascii_lowercase();
+    for (index, _) in lower.match_indices("port") {
+        if error[..index]
+            .chars()
+            .next_back()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            continue;
+        }
+        let rest = error[index + "port".len()..].trim_start_matches(|ch: char| {
+            ch.is_whitespace() || matches!(ch, ':' | '：' | '=' | '#' | ' ')
+        });
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if let Ok(port) = digits.parse::<i64>() {
+            push(port);
+        }
+    }
+
+    // 地址尾部的 `:20050`：`0.0.0.0:20050`、`[::]:20050`。
+    // 只认看起来像 endpoint 的前缀，避免把时间 `12:30` 当成端口 30。
+    for (index, _) in error.match_indices(':') {
+        let rest = &error[index + 1..];
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if digits.is_empty() || digits.len() > 5 {
+            continue;
+        }
+        if rest[digits.len()..]
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        {
+            continue;
+        }
+        let before = &error[..index];
+        let token = before
+            .rsplit(|ch: char| {
+                ch.is_whitespace()
+                    || matches!(
+                        ch,
+                        '(' | '（' | ',' | '，' | ';' | '；' | '|' | '"' | '\'' | '`'
+                    )
+            })
+            .next()
+            .unwrap_or("");
+        let endpoint_like = token.is_empty()
+            || token.ends_with(']')
+            || token.contains('.')
+            || token.chars().any(|ch| ch.is_ascii_alphabetic());
+        if !endpoint_like {
+            continue;
+        }
+        if let Ok(port) = digits.parse::<i64>() {
+            push(port);
+        }
+    }
+
+    ports
+}
+
+/// 管理员界面展示用的可读错误：去掉内部稳定标记与「回滚前提前上报」这类
+/// 面向协议/排障的措辞。原始字符串仍原样存在 DB 与日志里（供排障），
+/// 这里只用于展示，绝不回写。
+pub fn display_apply_error(error: &str) -> String {
+    let mut text = error.to_string();
+    // 去掉 `[agent.*]` 内部标记；同时吞掉标记后面紧跟的横向空白，避免留下双空格。
+    while let Some(start) = text.find("[agent.") {
+        let Some(rel_end) = text[start..].find(']') else {
+            break;
+        };
+        let mut end = start + rel_end + 1;
+        let bytes = text.as_bytes();
+        while end < text.len() && (bytes[end] == b' ' || bytes[end] == b'\t') {
+            end += 1;
+        }
+        let mut next = String::with_capacity(text.len());
+        next.push_str(&text[..start]);
+        next.push_str(&text[end..]);
+        text = next;
+    }
+    for phrase in [
+        "xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)",
+        "xray 应用失败，回滚前提前上报",
+        "回滚前提前上报 / reported early before rollback",
+        "reported early before rollback",
+        "回滚前提前上报",
+    ] {
+        text = text.replace(phrase, "");
+    }
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            line.trim_start_matches(|ch: char| {
+                ch.is_whitespace() || matches!(ch, '；' | ';' | '，' | ',' | '：' | ':')
+            })
+            .trim_end()
+            .to_string()
+        })
+        .collect();
+    lines.join("\n").trim().to_string()
 }
 
 /// 从 Agent 错误文本里解析「部分成功」详情。
@@ -546,5 +756,173 @@ mod tests {
             ),
             ApplyReportDecision::Ignore
         );
+    }
+
+    // ---- 失败节点归因 / attribution -----------------------------------------
+
+    fn attribution_node(id: &str, tag: &str, name: &str, port: i64) -> Node {
+        Node {
+            id: id.into(),
+            server_id: "server-1".into(),
+            tag: tag.into(),
+            name: name.into(),
+            protocol: "vless".into(),
+            transport: "tcp".into(),
+            security: "none".into(),
+            port,
+            public_port: None,
+            config_json: "{}".into(),
+            enabled: 1,
+            created_at: 1,
+            cert_id: None,
+            bandwidth_kbps: None,
+            tags: "[]".into(),
+            region: None,
+        }
+    }
+
+    fn named_ids(server: &str, nodes: &[Node], error: &str) -> Vec<String> {
+        let refs: Vec<&Node> = nodes.iter().collect();
+        node_ids_named_by_apply_error(server, &refs, error)
+    }
+
+    #[test]
+    fn apply_error_port_marks_only_the_node_listening_on_that_port() {
+        let nodes = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-b", "node-b", "香港 B", 20051),
+            attribution_node("n-c", "node-c", "香港 C", 443),
+        ];
+        for error in [
+            "[agent.apply.early] ... 阶段 / stage: 端口预检 / port preflight；原因 / reason: \
+             [agent.apply.port_preflight] xray 入站端口预检失败: 端口 20050 已被占用 / address in use（tcp 0.0.0.0:20050）：bind",
+            "listen tcp 0.0.0.0:20050: bind: address already in use",
+            "bind failed: port 20050 is already in use",
+            "listen tcp :20050: bind: address in use",
+        ] {
+            assert_eq!(
+                named_ids("hk-1", &nodes, error),
+                vec!["n-a".to_string()],
+                "只应标出端口 20050 的节点：{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn apply_error_port_without_a_matching_node_does_not_mark_everything() {
+        let nodes = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-b", "node-b", "香港 B", 20051),
+        ];
+        // API 入站 10085 不是任何节点：不能退化成整台服务器都标红。
+        let error = "[agent.apply.port_preflight] xray 入站端口预检失败: 端口 10085 已被占用 / address in use（tcp 127.0.0.1:10085）";
+        assert!(named_ids("hk-1", &nodes, error).is_empty());
+        // 时间格式之类的 `12:30` 不能误识别成端口。
+        assert!(named_ids("hk-1", &nodes, r#""ts": "12:30" connection refused"#).is_empty());
+    }
+
+    #[test]
+    fn apply_error_inbound_tag_and_generated_tag_match_only_that_node() {
+        let nodes = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-b", "node-b", "香港 B", 20051),
+        ];
+        assert_eq!(
+            named_ids(
+                "hk-1",
+                &nodes,
+                "xray validate failed: inbound tag \"node-b\" not found"
+            ),
+            vec!["n-b".to_string()]
+        );
+        // `node-b` 不能因是 `node-bb` 的子串而误命中。
+        let with_similar = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-bb", "node-bb", "香港 BB", 20051),
+        ];
+        assert!(named_ids("hk-1", &with_similar, "inbound tag \"node-b\"").is_empty());
+
+        // 节点没填 tag 时，下发给 Agent 的 inbound tag 是 `{server}-{port}-{index}`。
+        let generated = vec![
+            attribution_node("g-a", "", "节点甲", 20050),
+            attribution_node("g-b", "", "节点乙", 20051),
+        ];
+        assert_eq!(
+            named_ids("hk-1", &generated, "inbound tag hk-1-20051-1 failed"),
+            vec!["g-b".to_string()]
+        );
+    }
+
+    #[test]
+    fn apply_error_node_name_is_matched_as_a_whole_token_only() {
+        let nodes = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-b", "node-b", "香港 B", 20051),
+        ];
+        assert_eq!(
+            named_ids("hk-1", &nodes, "节点「香港 B」应用失败：connection refused"),
+            vec!["n-b".to_string()]
+        );
+        // `香港 A` 是 `香港 A2` 的子串，不能把两个都标红。
+        let similar = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-a2", "node-a2", "香港 A2", 20051),
+        ];
+        assert_eq!(
+            named_ids("hk-1", &similar, "节点「香港 A」应用失败"),
+            vec!["n-a".to_string()]
+        );
+    }
+
+    #[test]
+    fn unknown_apply_error_names_no_node() {
+        let nodes = vec![
+            attribution_node("n-a", "node-a", "香港 A", 20050),
+            attribution_node("n-b", "node-b", "香港 B", 20051),
+        ];
+        for error in [
+            "xray failed health check: connection refused",
+            "managed files apply failed: EIO",
+            "context deadline exceeded",
+            "",
+        ] {
+            assert!(
+                named_ids("hk-1", &nodes, error).is_empty(),
+                "未知错误不能给所有节点加 apply_failed：{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn display_apply_error_removes_internal_markers_but_keeps_the_reason() {
+        let early = "[agent.apply.early] xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)；阶段 / stage: 端口预检 / port preflight；原因 / reason: [agent.apply.port_preflight] xray 入站端口预检失败 / xray inbound port preflight failed: 端口 20050 已被占用 / address in use（tcp 0.0.0.0:20050）：bind";
+        let shown = display_apply_error(early);
+        assert!(!shown.contains("[agent."), "{shown}");
+        assert!(!shown.contains("回滚前提前上报"), "{shown}");
+        assert!(!shown.contains("reported early before rollback"), "{shown}");
+        assert!(shown.contains("端口 20050 已被占用"), "{shown}");
+        assert!(
+            shown.contains("阶段 / stage: 端口预检 / port preflight"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("端口 20050 已被占用 / address in use"),
+            "{shown}"
+        );
+        assert_eq!(display_apply_error(&shown), shown, "清理必须是幂等的");
+
+        let final_only = "[agent.apply.port_preflight] xray 入站端口预检失败: 端口 20050 已被占用 / address in use";
+        let shown = display_apply_error(final_only);
+        assert!(!shown.contains("[agent."), "{shown}");
+        assert!(shown.contains("端口 20050 已被占用"), "{shown}");
+
+        // 没有内部标记的普通错误原样保留（展示层不改写真实原因）。
+        for plain in [
+            "xray 启动失败：listen tcp 0.0.0.0:443: bind: address already in use",
+            "invalid request user id",
+            "受管文件应用失败：EIO",
+        ] {
+            assert_eq!(display_apply_error(plain), plain);
+        }
     }
 }

@@ -5,10 +5,12 @@
  * - `partial` 是「提交阶段失败，失败点之前的文件已生效」，不是整体失败；
  * - `effective_count` 由后端派生，但前端仍按 `effective.length` 兜底，避免
  *   旧缓存或手写数据少一个字段就把计数显示错；
- * - `apply_error` 是错误原文，失败时**原样展示**，这里不做改写或截断。
+ * - `apply_error` 展示前只去掉内部标记与协议样板句（`applyErrorText`），
+ *   真正的失败原因原样保留、不截断；DB / API 仍是原文。
  */
 
 import type { ServerApplyPartial, ServerApplyStatus } from "./api.ts";
+import { applyErrorText } from "./applyErrorText.ts";
 
 export type ApplyFailureStatus = "partial" | "failed";
 
@@ -65,7 +67,7 @@ export function applySummary(server: ApplyServerFields): ApplySummary | null {
   const error =
     typeof server.apply_error === "string" &&
     server.apply_error.trim().length > 0
-      ? server.apply_error
+      ? applyErrorText(server.apply_error)
       : null;
 
   if (status === "failed") {

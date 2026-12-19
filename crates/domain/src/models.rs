@@ -298,7 +298,10 @@ pub struct Server {
     pub apply_status: Option<String>,
     /// 最近一次 `ApplyResult.error` 的原文；成功时为 `None`。
     ///
-    /// 非 `partial` 的错误**直接展示这段原文**，主控不改写、不截断。
+    /// DB 里保存原文（排障用）；对外序列化时只去掉 `[agent.*]` 内部标记与
+    /// 「回滚前提前上报」样板句（`crate::apply::display_apply_error`），真正原因
+    /// 原样保留、不截断。
+    #[serde(serialize_with = "apply_error_for_display")]
     pub apply_error: Option<String>,
     /// 最近一次 `ApplyResult.version`：Agent 已收敛（或尝试收敛）到的配置版本。
     pub apply_version: Option<i64>,
@@ -317,6 +320,18 @@ pub struct Server {
 }
 
 /// `apply_partial` 的对外形态：解析后的 JSON 对象；`None` / 坏 JSON 一律 `null`。
+/// 管理员 API 展示用的 `apply_error`：DB 原文只在序列化时去掉内部标记，
+/// 不写回、不截断真实失败原因。
+fn apply_error_for_display<S>(raw: &Option<String>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match raw {
+        Some(text) => serializer.serialize_some(&crate::apply::display_apply_error(text)),
+        None => serializer.serialize_none(),
+    }
+}
+
 fn apply_partial_json_as_value<S>(raw: &Option<String>, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,

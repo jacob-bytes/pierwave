@@ -110,8 +110,9 @@ NULL, show nothing.
 接口返回 502 `apply.failed`（不是只「保存成功」）；渲染失败返回真实错误码（如
 `server.nic_address_unavailable`）；没有 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`。失败批次最多自动重试 3 次并保留断流对账的脏标记。
-所属服务器 `apply_status` 为 `failed` / `partial` 的节点在列表带 `node.apply_failed`
-问题标记、在订阅里被跳过；`NULL` / `ok` 的节点保持可见。
+所属服务器 `apply_status` 为 `failed` / `partial` 时，能被错误文本点名的节点在列表带
+`node.apply_failed` 问题标记（第十轮起只标出错节点，见下文）；订阅仍按服务器级失败
+跳过；`NULL` / `ok` 的节点保持可见。
 
 English: node, custom outbound and routing-rule writes mark the server dirty and enter
 a coalescing queue (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`, default 2500ms): writes to
@@ -123,9 +124,10 @@ reports `failed` / `partial` the API returns 502 `apply.failed` (not a plain "sa
 render failures return their real code (e.g. `server.nic_address_unavailable`).
 Without an Agent ACK (offline / timeout) it returns 200 with `applied=false,
 apply_pending=true`. Failed batches retry up to 3 times and keep the enforcement
-dirty flag. Nodes on a server whose `apply_status` is `failed` / `partial` get a
-`node.apply_failed` problem in the list and are skipped in subscriptions; `NULL` /
-`ok` nodes stay visible.
+dirty flag. When a server's `apply_status` is `failed` / `partial`, nodes named by
+the error text get a `node.apply_failed` problem in the list (round 10 narrows this
+to the failing node, see below); subscriptions still skip the server; `NULL` / `ok`
+nodes stay visible.
 
 ## 写路径补充：forward / chain 合并、连接池与 realm 重启边界（第七轮后续） / Write-path follow-ups: forward / chain coalescing, connection pool and realm restart limits
 
@@ -569,3 +571,185 @@ Fixed by the follow-up agent lane: the Agent heartbeat's `xray_running`,
 `xray_unit` config key (default `xray`, empty falls back to `xray`); a custom
 unit also requires `restart_command` / `xray_stop_command` to be updated. See
 "xray systemd unit name" in [`AGENT-STATE.md`](AGENT-STATE.md).
+
+## 第十轮：逐台独立调度、失败节点归因与管理员可读错误 / Round 10: per-server scheduling, failed-node attribution and readable admin errors
+
+### 写批次不再等整批屏障 / No whole-batch barrier
+
+`write_apply` 的 worker 只负责「到期取出 + 为每台服务器 spawn 一个独立任务」，
+**不再 await 整批结果**。每个独立任务先取得一个全局信号量许可
+（`MAX_CONCURRENT_APPLIES = 4`），然后自己完成渲染、下发、等待匹配版本的
+`ApplyResult`、ACK 超时与失败重试；任务结束再把本轮结论交给所有等待的写请求。
+因此一台慢 / 超时（默认 30s）服务器不会再挡住之后到期的健康服务器：健康写入
+在它自己的去抖窗口后即可下发并确认，慢服务器仍按自己的超时变成 pending。
+
+同一台服务器有 in-flight 标记：上一批还在等 ACK / 超时时，新写入只排队，
+上一批结束（成功、失败或超时）后才取下下一版本，避免同一服务器并发下发两份
+配置或重复任务。失败批次的重试仍按服务器自己的 `attempts` 计数（最多
+`MAX_RETRIES = 3`，`port_preflight` / `address in use` 确定性失败不重试），
+且只有在没有新写入排队时才会把失败批次重新排入重试。手动「应用配置」的
+`flush_now` 遇到该服务器正在 in-flight 时不会抢跑（返回 `None`，调用方走原
+路径）。
+
+多服务器写响应按请求里的服务器顺序汇总：`apply_targets` 每台服务器一项，
+`applied=false` + lenient 路径的 `apply_failures` 同一台服务器也恰好一项，
+`server_id` / `config_version` / `apply_status` / `apply_error` 与对应
+`apply_targets` 一致；成功服务器仍在 `apply_targets` 里，不会被漏掉。
+失败只分发一次给同一合并窗口的所有等待者，重试不会额外产生告警 / 审计
+（队列本身不写审计；同版本早期 / 最终失败去重仍由第九轮的
+`decide_apply_report` 保证）。测试：一台 800ms 超时服务器不阻塞之后到期的
+健康服务器（旧整批实现会等满 800ms）、并发上限、同一服务器在飞期间排队
+不重复下发、合并等待者只收到一个失败结果且只自动重试一次、多服务器
+lenient 响应的 per-server 一致性与版本。
+
+English: the `write_apply` worker now only takes due servers and **spawns one
+independent task per server**; it never awaits a whole batch. Each task first
+acquires a global semaphore permit (`MAX_CONCURRENT_APPLIES = 4`), then renders,
+publishes, waits for the matching `ApplyResult`, handles its own ACK timeout
+and retries, and finally hands the result to all waiting write requests. A slow
+or timed-out (30s default) server can no longer block a healthy server that
+becomes due later: the healthy write is dispatched and confirmed after its own
+debounce window while the slow server still turns pending on its own timeout.
+
+An in-flight marker per server means a new write queues instead of starting a
+second apply while the previous batch waits for ACK / timeout; after the
+previous batch ends (ok, failure or timeout) the next version is taken. Failed
+batches keep their own `attempts` retry budget (up to `MAX_RETRIES = 3`;
+deterministic `port_preflight` / `address in use` failures do not retry), and
+are re-queued only when no newer write is already pending. Manual "Apply
+config" `flush_now` does not race an in-flight server (returns `None` and the
+caller uses its normal path).
+
+Multi-server write responses aggregate in request server order:
+`apply_targets` has exactly one entry per server and the lenient
+`apply_failures` list has exactly one entry per failed server, with the same
+`server_id` / `config_version` / `apply_status` / `apply_error` as its target;
+successful servers remain in `apply_targets`. A failure is fanned out once to
+all waiters of the coalesced window and retries do not add alert / audit
+entries (the queue itself records no audit; round 9's `decide_apply_report`
+still dedupes same-version early / final results). Tests cover: a slow server
+timing out at 800ms not blocking a later-due healthy server (the old barrier
+would wait the full 800ms), the concurrency cap, a write queued for an
+in-flight server not duplicating / reordering the next version, coalesced
+waiters receiving one failure and only one automatic retry, and per-server
+consistency plus versions in a multi-server lenient response.
+
+### `node.apply_failed` 只标出错误点名的节点 / Attribute `node.apply_failed` to the named node only
+
+`server.apply_status = failed / partial` 仍然保留在服务器行；但节点列表不再
+把整台服务器的所有节点都标 `node.apply_failed`。主控从原始
+`ApplyResult.error` 里识别：端口（`端口 20050 已被占用`、`port 443 ...`、
+`0.0.0.0:443` / `[::]:443` 这类端点）匹配该服务器的 `nodes.port`；inbound
+tag 匹配节点显式 tag（或节点 tag 为空时渲染出的 `{server_name}-{port}-{index}`）；
+节点名按完整 token 匹配（至少 2 个字符，不能是更长名称的子串）。优先用端口，
+其次 tag，最后节点名；端口被提到但没有任何节点监听它（例如 API 入站 10085）
+或无法确定（普通健康检查失败、`EIO`）时**不给任何节点加** `node.apply_failed`，
+只保留服务器级失败。错误同时提到多个可识别节点时才会标多个。订阅仍按服务器级
+`apply_status` 跳过失败服务器上的全部节点（沿用第七轮验收口径）。
+
+节点问题的展示文本先用 `pierwave_domain::apply::display_apply_error` 去掉
+内部标记；DB 里的 `servers.apply_error` 原文不变。测试（domain 纯函数）覆盖
+端口 / tag / 生成 tag / 节点名 / 子串不误伤 / API 10085 / 未知错误；
+master 集成测试覆盖两节点服务器只红一个节点，以及未知错误时两个节点都不标、
+服务器级 `apply_status=failed` 与原文仍在。
+
+English: `server.apply_status = failed / partial` stays on the server row, but
+the node list no longer marks every node of that server with
+`node.apply_failed`. The master identifies from the raw `ApplyResult.error`:
+ports (`端口 20050 已被占用`, `port 443 ...`, endpoints such as `0.0.0.0:443` /
+`[::]:443`) against `nodes.port`; inbound tags against the explicit node tag
+(or the rendered `{server_name}-{port}-{index}` when the tag is empty); node
+names as whole tokens (at least 2 characters, never a substring of a longer
+name). Ports win over tags and tags win over names. If a port is mentioned but
+no node listens on it (e.g. the 10085 API inbound), or nothing can be
+determined (an ordinary health-check failure, `EIO`), **no** node gets
+`node.apply_failed` and only the server-level failure remains. Multiple nodes
+are marked only when the error clearly names multiple nodes. Subscriptions
+still skip all nodes of a server whose `apply_status` failed (the round 7
+accepted behaviour).
+
+Node problem display text is cleaned of internal markers with
+`pierwave_domain::apply::display_apply_error`; the stored
+`servers.apply_error` stays raw. Domain unit tests cover port / tag / generated
+tag / node name / no substring false positives / API 10085 / unknown errors;
+the master integration test covers a two-node server where only one node goes
+red, plus an unknown error marking neither node while the server-level
+`apply_status=failed` and the raw error remain.
+
+### 管理员可读错误 / Readable admin errors
+
+管理员界面展示 `apply_error` 前用 `web/src/lib/applyErrorText.ts` 去掉
+`[agent.apply.early]`、`[agent.apply.port_preflight]`、`[agent.apply_files.*]`
+等内部标记，以及「xray 应用失败，回滚前提前上报 / xray apply failed
+(reported early before rollback)」这类写给协议 / 排障的样板句；阶段、端口、
+“已被占用 / address in use”和 xray 输出等真正原因原样保留。没有这些标记的
+普通错误（包括首尾空白、缩进）原样返回。它用于服务器 / 节点应用结果面板、
+全局等待红框与 toast、会员写路径 `apply_failures` 列表、节点问题 tooltip
+和节点表单的 `apply_pending` 提示。管理员 API 的展示字段（`server.apply_error`、
+写响应的 `apply_error` / `apply_targets` / `apply_failures` / 502
+`params.apply_error`）也在序列化时调用同一清理；**DB 与日志里的 `apply_error`
+仍是原文**（排障用），不写回、不截断真实原因。测试：`applyErrorText.test.mjs` 覆盖 early + port
+preflight 组合、仅 port preflight、受管文件标记、幂等、普通错误不变；
+`applyProgress.test.mjs` 覆盖等待红框 / 失败列表的展示值。
+
+English: before showing `apply_error`, the admin UI runs
+`web/src/lib/applyErrorText.ts`: it removes internal markers such as
+`[agent.apply.early]`, `[agent.apply.port_preflight]` and
+`[agent.apply_files.*]`, plus the protocol / diagnostics boilerplate "xray
+应用失败，回滚前提前上报 / xray apply failed (reported early before
+rollback)". The stage, port, "address in use" and xray output — the real cause —
+remain. Plain errors without these markers are returned verbatim (including
+leading / trailing whitespace and indentation). The helper is used by the
+server / node apply-status panels, the global wait red box and toasts, the
+membership `apply_failures` list, node problem tooltips and the node form's
+`apply_pending` toast. The admin API display fields (`server.apply_error`, write
+response `apply_error` / `apply_targets` / `apply_failures` / 502
+`params.apply_error`) run the same cleanup when serialized; **DB and logs keep
+the raw `apply_error`** for troubleshooting and are never rewritten. Tests: `applyErrorText.test.mjs`
+covers early + port preflight, port-only, managed-file markers, idempotence and
+unchanged plain errors; `applyProgress.test.mjs` covers the displayed wait red
+box / failure list.
+
+### e2e 与 API 10085 / e2e and API port 10085
+
+e2e 在启动 Agent 前先把 `$WORK/xray/config.json` 预置成「已有 Xray」的旧配置
+（`scripts/e2e.sh`，f50 / cb0 修复），其中包含 `tag=api`、
+`listen=127.0.0.1`、`port=10085`，因此首次纳管时 10085 是同端口 / 同传输层的
+旧监听，端口预检会跳过它，不会把 10085 当成新端口而报占用。如果 e2e 仍打印
+`FAIL: Agent 没有落盘 xray 配置` 或 `FAIL: Agent 没有在 60s 内应用新配置`：
+
+1. 检查预置的 `$WORK/xray/config.json` 是否存在、是合法 JSON，并在 Agent 启动前
+   就含 `api` 入站 `127.0.0.1:10085`；文件缺失 / 被覆盖 / 无法解析时预检会把
+   10085 当作新监听，若本机已有进程占用就返回 `[agent.apply.port_preflight]
+   ... 端口 10085 已被占用 / address in use`，Agent 不会写配置。
+2. 查占用：`ss -ltnup 'sport = :10085'`，或 macOS 上
+   `sudo lsof -nP -iTCP:10085 -sTCP:LISTEN`；停掉占用进程（或恢复旧配置）后
+   重跑。e2e 的假 stats 不依赖真实 10085，但配置结构断言要求 api 入站为
+   `127.0.0.1:10085`，不要改成别的端口。
+3. 看 `$WORK/agent.log` 是否有 `port_preflight` / `端口 10085`，以及
+   `$WORK/xray/config.json` 的版本是否推进。
+
+这是排查说明，不改产品代码也不改 e2e 脚本。
+
+English: before starting the Agent, e2e pre-seeds `$WORK/xray/config.json` with
+an existing-Xray old config (`scripts/e2e.sh`, f50 / cb0 fix) containing the
+`tag=api`, `listen=127.0.0.1`, `port=10085` inbound. On first adoption 10085 is
+therefore an old listener on the same port / transport, so the port preflight
+skips it instead of treating 10085 as a new port in use. If e2e still prints
+`FAIL: Agent 没有落盘 xray 配置` or `FAIL: Agent 没有在 60s 内应用新配置`:
+
+1. Check `$WORK/xray/config.json` exists, is valid JSON and already contains the
+   `api` inbound `127.0.0.1:10085` before the Agent starts. If it is missing,
+   overwritten or unparsable the preflight treats 10085 as new; when something
+   already listens there it returns `[agent.apply.port_preflight] ... 端口 10085
+   已被占用 / address in use` and the Agent writes no config.
+2. Check the listener with `ss -ltnup 'sport = :10085'` or, on macOS,
+   `sudo lsof -nP -iTCP:10085 -sTCP:LISTEN`; stop the holder (or restore the old
+   config) and rerun. e2e's fake stats do not need a real 10085 listener, but
+   the config-shape assertion requires the api inbound to be
+   `127.0.0.1:10085`, so do not switch it to another port.
+3. Look for `port_preflight` / `端口 10085` in `$WORK/agent.log` and check that
+   `$WORK/xray/config.json` advances to the new version.
+
+This is a troubleshooting note only; neither product code nor the e2e scripts
+change.

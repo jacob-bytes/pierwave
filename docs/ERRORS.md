@@ -1528,6 +1528,23 @@ Subscription rendering skips nodes on servers whose `apply_status` is `failed` /
 `partial`; `NULL` (never reported, for old Agents) and `ok` are kept, so a saved
 but not-listening node is never shown as a normal connectable node.
 
+第十轮补充：`node.apply_failed` 只在能从 `ApplyResult.error` 确定对应节点时出现
+（端口、inbound tag 或完整节点名）；无法确定（如普通健康检查失败）时不给任何节点
+加标记，只保留服务器级 `apply_status=failed` / `apply_error`。管理员界面会去掉
+`[agent.apply.early]` / `[agent.apply.port_preflight]` 等内部标记与「回滚前提前上报」
+样板句后再展示；管理员 API 的响应字段也在序列化时同样清洗，DB 与日志里的
+`apply_error` 仍是原文。详见 [`APPLY-STATUS.md`](APPLY-STATUS.md) 第十轮。
+
+English (round 10): `node.apply_failed` appears only when the
+`ApplyResult.error` identifies the node (port, inbound tag or full node name).
+When it cannot be determined (e.g. an ordinary health-check failure), no node is
+marked and only the server-level `apply_status=failed` / `apply_error` remains.
+The admin UI strips internal markers such as `[agent.apply.early]` /
+`[agent.apply.port_preflight]` and the "reported early before rollback"
+boilerplate before display; admin API response fields run the same cleanup on
+serialization, while DB and log `apply_error` stay raw. See round 10 in
+[`APPLY-STATUS.md`](APPLY-STATUS.md).
+
 ### 规则策略校验 / Rule-policy validation
 
 保存规则模板时逐条用与渲染相同的规则解析器检查语法与目标策略，未知策略返回

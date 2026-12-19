@@ -121,6 +121,15 @@ xray 真的可用。重启成功后用 `stats_query_command`（默认
 `health_check_attempts`。任何一次命令超时都按失败处理，不会无限阻塞心跳。
 `stats_query_command` 为空时跳过探测并 `warn`。
 
+健康失败有稳定分类：`connection refused`（进程 / API 端口没在监听）、
+`timeout`（单次探针超时）与 `other`，最终错误都会写出 `分类 / kind`。**看门狗**
+与**配置未变时的启动恢复探测**（心跳/重连发现已应用但进程不可用）遇到
+`connection refused` 时只探一次就立即进入重启 / 重新应用，不再等满
+`health_check_attempts`（默认省掉后续约 8.8s）；`timeout` 与其它失败仍按
+`health_check_attempts` 重试。**重启 / 应用之后的启动健康检查仍保留完整启动
+宽限**：`connection refused` 也按 attempts 重试，避免刚启动还没监听 API 的
+xray 被误判为失败并触发回滚。
+
 A zero exit status from `restart_command` only means the service manager accepted
 the request. After a successful restart the Agent probes `stats_query_command`
 (default `xray api statsquery --server=127.0.0.1:10085`).
@@ -139,6 +148,17 @@ start is not misjudged at 1.2s. Increase `health_check_timeout_ms` or
 `health_check_attempts` if a node needs longer. Any timeout counts as a failure and
 never blocks the heartbeat indefinitely. An empty `stats_query_command` skips the
 probe with a warning.
+
+Health failures carry a stable classification: `connection refused` (no process / API
+listener), `timeout` (one probe timed out) or `other`; the final error includes
+`分类 / kind`. The **watchdog** and the **recovery probe when the applied config is
+unchanged** (a heartbeat / reconnect finds the applied process unavailable) fail on
+the first `connection refused` attempt and immediately restart / reapply, instead of
+waiting through all `health_check_attempts` (about 8.8s by default); `timeout` and
+other failures still retry up to `health_check_attempts`. **The startup health check
+after a restart / apply keeps the full grace window**: even `connection refused` is
+retried for all attempts, so a just-started xray that is not listening on its API yet
+is not misjudged and rolled back.
 
 健康检查失败（或 restart 本身失败 / 超时）时：
 
@@ -385,6 +405,10 @@ apply 写下清单后才置 true。主控撤销会删除受管配置并清空清
 连续不健康 / 重启失败按 `5s → 30s → 5min` 退避，任何一次健康检查通过后重置回
 正常周期。
 
+看门狗的前置探测属于恢复探测：若 `stats_query_command` 输出
+`connection refused`，只尝试一次便立即执行 `restart_command`；`timeout` 或其它
+失败仍按 `health_check_attempts` 重试。重启后的复查使用启动宽限（完整重试）。
+
 检查沿用 `stats_query_command`（为空时退回 `systemctl is-active <xray_unit>`，默认
 `xray`）。不健康时
 直接执行既有 `restart_command`（受 `restart_timeout_secs` 约束），然后再次健康检查；
@@ -434,6 +458,11 @@ managed config and clears the manifest/caches, so a later process restart is sti
 false; after re-pairing, the first successful apply rewrites the manifest and
 re-enables the watchdog. Consecutive unhealthy checks / failed restarts back off
 `5s → 30s → 5min`; any healthy probe resets the normal interval.
+
+The watchdog's initial probe is a recovery probe: when `stats_query_command` reports
+`connection refused` it gives up after one attempt and runs `restart_command`
+immediately; `timeout` or other failures still retry `health_check_attempts` times.
+The probe after restart uses the startup grace window (full retries).
 
 The check reuses `stats_query_command` (falling back to
 `systemctl is-active <xray_unit>`, default `xray`, when empty). When unhealthy it runs the existing
@@ -811,21 +840,30 @@ allowlist.
 删表时都不会把未真正写入内核的规则记为生效；只有成功后才切换快照（失败的
 apply 保留旧快照，下一次成功后再按旧快照清理）。
 
-每条被删除/变化的旧规则按**旧** `listen_port` 与**旧**协议生成命令（按
-`(协议, 端口, 方向, 地址族)` 去重）：对 IPv4/IPv6 分别执行
-`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口>` 与 `--sport <旧端口>`，
-复用 `run_command_capture_with_timeout`（5 秒超时、`kill_on_drop`、仅在
-spawn 阶段重试）。命令在表重建/删除成功之后执行；
-`conntrack` 缺失、无权限、非零退出或超时只 `warn`，不改写 `listening` /
-`error`，也不阻断后续规则收敛。清空期望态的 `cleanup()`、撤销/停服时的表删除
-与退出清理句柄 `NftablesCleanup` 也按共享的当前生效快照清理；快照被取走后重复
-调用幂等。只清理被删除/变化旧规则的端口，不碰其它规则的端口。
+每条被删除/变化的旧规则按**旧** `listen_port`、**旧**协议和**旧**实际监听地址
+生成命令（按 `(协议, 端口, 地址族, orig-dst)` 去重）。实际监听地址取规则自己的
+`listen_host`，为空时回退全局 `forward_bind`；只有它是具体且非通配的 IPv4/IPv6
+地址时才执行清理，地址族由监听地址决定：
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口> --orig-dst <监听地址>`。
+命令只匹配原始方向的目的端口（入站方向），**不再使用 `--sport`**，因此不会
+误删本机源端口等于旧端口的出站连接或其它服务（例如出站 HTTPS、
+Docker/WireGuard NAT、Agent→主控 wss）。复用
+`run_command_capture_with_timeout`（5 秒超时、`kill_on_drop`、仅在 spawn 阶段
+重试）。命令在表重建/删除成功之后执行；`conntrack` 缺失、无权限、非零退出或
+超时只 `warn`，不改写 `listening` / `error`，也不阻断后续规则收敛。清空期望态
+的 `cleanup()`、撤销/停服时的表删除与退出清理句柄 `NftablesCleanup` 也按共享的
+当前生效快照清理；快照被取走后重复调用幂等。只清理被删除/变化旧规则的端口，
+不碰其它规则的端口。
+
+监听地址是通配 `0.0.0.0` / `::`（或无法解析为具体 IP 的字符串，例如主机名）
+时**跳过清理并记 `warn`**：无法用 `--orig-dst` 安全限定，只按端口清理等于恢复
+到「误伤本机所有同端口流量」的旧行为，因此宁可不主动断旧连接。
 
 边界：依赖 `conntrack` 工具（默认从 PATH 解析，配置 `conntrack_bin` 可覆盖）；
-没有它时旧连接无法被 Agent 主动切断，只能自然关闭或等条目过期。conntrack 只按
-旧端口过滤，可能误删同端口（或源/目的端口等于旧监听端口）上与旧规则无关的
-连接；前提是主控保证转发端口唯一。正常退出走清理句柄，进程被 kill -9 或崩溃
-时无法保证清理。
+没有它时旧连接无法被 Agent 主动切断，只能自然关闭或等条目过期。清理按
+「监听地址 + 端口」过滤，仍可能误删发往同一监听地址/端口、与旧规则无关的连接；
+通配监听地址的规则不做清理，旧连接会保留到自然关闭或条目过期。正常退出走清理
+句柄，进程被 kill -9 或崩溃时无法保证清理。
 
 English: after every successful `nft -f`, `NftablesSupervisor` keeps a snapshot of
 the rules that were **actually active** (rule id plus old `listen_port`,
@@ -840,10 +878,17 @@ never marks a rule as active; the snapshot is swapped only after success, so a
 failed apply keeps the old snapshot for the next successful comparison.
 
 For every removed/changed old rule the Agent generates commands keyed by the **old**
-`listen_port` and **old** protocol (deduplicated by
-`(protocol, port, direction, address family)`), for both IPv4 and IPv6:
-`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port>` and `--sport <old port>`,
-reusing `run_command_capture_with_timeout` (5s timeout, `kill_on_drop`, retry only at the
+`listen_port`, **old** protocol and **old** effective listen address (deduplicated
+by `(protocol, port, address family, orig-dst)`). The effective address uses the
+rule's own `listen_host`, falling back to the global `forward_bind` when empty.
+Cleanup runs only when that is a concrete, non-wildcard IPv4/IPv6 address; the
+family follows the listen address:
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port> --orig-dst <listen ip>`.
+Commands match only the original-direction destination port (inbound) and use
+**no `--sport`**, so they cannot delete local outbound connections or other
+services whose source port equals the old port (for example outbound HTTPS,
+Docker/WireGuard NAT, or the Agent→master wss connection). They reuse
+`run_command_capture_with_timeout` (5s timeout, `kill_on_drop`, retry only at the
 spawn stage). Commands run after the table rebuild/delete succeeds; missing,
 unprivileged, nonzero-exit or timed-out `conntrack` only logs `warn`, never changes
 `listening` / `error` and never blocks later convergence. The empty-desired
@@ -852,13 +897,19 @@ unprivileged, nonzero-exit or timed-out `conntrack` only logs `warn`, never chan
 out makes repeated calls idempotent. Only ports of removed/changed old rules are
 cleaned; other rules' ports are never touched.
 
+A wildcard listen address (`0.0.0.0` / `::`) or any string that is not a concrete
+IP (for example a hostname) **skips cleanup and logs `warn`**: there is no safe way
+to scope `--orig-dst`, and port-only cleanup would restore the old behavior that
+deletes every same-port flow on the host. Skipping leaves old connections to close
+naturally instead.
+
 Boundaries: this depends on the `conntrack` tool (resolved from PATH by default,
 overridable with `conntrack_bin`). Without it old connections cannot be cut by the
-Agent and remain until they close or their entry expires. conntrack filters only by
-the old port and may delete unrelated same-port connections (or flows whose source
-or destination port equals the old listen port); it relies on the master's unique
-forward-port guarantee. Normal exit uses the cleanup handle; kill -9 or a crash
-cannot be guaranteed to clean up.
+Agent and remain until they close or their entry expires. Cleanup filters by listen
+address + port and may still delete unrelated connections to that same address/port;
+rules with a wildcard listen address are not cleaned at all and keep their old
+connections until they close or their entries expire. Normal exit uses the cleanup
+handle; kill -9 or a crash cannot be guaranteed to clean up.
 
 ## 隧道握手与拨号重试 / Tunnel handshake and dial retries
 
@@ -1129,6 +1180,9 @@ whenever the master installer template changes.
   与 `require_process_running` / 看门狗健康回退按配置的 unit 判断；
   配置未变且健康不重启、配置未变但不健康会重启且不改指纹、
   重启/健康检查命令卡住会超时回滚、健康预算覆盖 1.2s 以上的慢启动、
+  健康失败稳定分类（connection refused / timeout / other）、看门狗与恢复探测
+  遇 refused 只探一次即重启而 timeout 仍重试、apply 启动宽限对 refused 仍
+  重试满 attempts、
   `restart_command` 为空会标记待重启并在补上命令后真正重启、换 token/服务器
   不恢复旧转发、离线缓存恢复监听、无缓存不建监听；`wss://` 本地 TLS 握手与
   `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
@@ -1161,7 +1215,9 @@ whenever the master installer template changes.
   新增/重复 apply 不调用 conntrack；删除规则只按旧端口清理；端口变化只清理旧
   端口；单目标/多目标目标变化按旧端口去重清理一次；旧 TCP 规则不碰 UDP；
   both→TCP 仍按旧协议清理 UDP；从未成功生效的规则不清理；conntrack 失败/缺失
-  不阻断 apply；清空期望态与退出清理句柄按旧端口清理且重复调用幂等。
+  不阻断 apply；清空期望态与退出清理句柄按旧端口清理且重复调用幂等；
+  参数含 `--orig-dst`、无 `--sport`、IPv4/IPv6 地址族跟随监听地址、通配
+  `0.0.0.0` / `::` 跳过清理、同端口多目标/多规则去重。
 - `tunnel::supervisor`：UDP/QUIC 中继的 payload 字节按正确方向计入
   `traffic_in/out`，入口 / 出口端点各计本端，多跳不重复；原有 TCP 计数不变。
 - `install_migrate`：旧默认 unit 刷新 / 当前模板保持 / 手改 unit 保留；config
@@ -1188,7 +1244,10 @@ whenever the master installer template changes.
   the configured unit; unchanged config with a healthy xray skips the restart; unchanged
   config with an unhealthy xray restarts without changing the fingerprint; stuck
   restart / health commands time out and roll back; the health budget covers a slow
-  start beyond 1.2s; an empty `restart_command` marks a pending restart and retries
+  start beyond 1.2s; health failures are classified stably (connection refused /
+  timeout / other), the watchdog and recovery probes restart after a single refused
+  attempt while timeouts still retry, and the apply startup grace retries refused for
+  all attempts; an empty `restart_command` marks a pending restart and retries
   once a command is configured; a token / server change never restores old forwards;
   cached rules restore listeners offline; no cache means no listeners; local `wss://`
   TLS and loopback `ws://` connections; the xray validation temp file is
@@ -1237,7 +1296,9 @@ whenever the master installer template changes.
   rule never touches UDP; both→TCP still cleans the old UDP mapping; rules that
   never became active are not cleaned; missing / failing conntrack does not block
   apply; empty-desired cleanup and the exit cleanup handle clean old ports and are
-  idempotent on repeat.
+  idempotent on repeat; arguments include `--orig-dst` and no `--sport`, the address
+  family follows the listen address (IPv4/IPv6), wildcard `0.0.0.0` / `::` skips
+  cleanup, and same-port multi-target / multi-rule plans are deduplicated.
 - `tunnel::supervisor`: UDP/QUIC relay payload bytes feed `traffic_in/out` in
   the right direction, each entry/exit endpoint counts only its own side, and a
   multi-hop chain does not double count; existing TCP accounting is unchanged.
@@ -1248,8 +1309,10 @@ whenever the master installer template changes.
 ## 仍存风险 / Residual risks
 
 - nftables 已有连接依赖可选的 `conntrack` 工具清理：未安装、无权限或执行失败只
-  warn，旧连接会保留到自然关闭或条目过期。清理只按旧端口过滤，可能影响同端口
-  无关连接（依赖主控端口唯一）；策略/权重变化也会按目标变化触发清理。
+  warn，旧连接会保留到自然关闭或条目过期。清理按监听地址 + 旧端口过滤，可能
+  影响发往同一监听地址/端口的无关连接（依赖主控端口唯一）；监听地址为通配
+  `0.0.0.0` / `::` 的规则跳过清理，旧连接保留到自然关闭或条目过期。策略/权重
+  变化也会按目标变化触发清理。
 - v2 已解决同秒冲突；但升级期遇到只认 v1 的旧服务端时，回退后的 v1 proof
   仍然一秒只能产生一个，同一秒内的大量重连会按秒排队。服务端对 v1 的接受
   没有截止日期，旧 proof 的重放窗口仍由重放缓存 + ±300s 时间戳兜住。
@@ -1285,9 +1348,11 @@ whenever the master installer template changes.
 
 - nftables established connections rely on the optional `conntrack` tool for cleanup:
   if it is missing, unprivileged or fails, the Agent only warns and old connections
-  remain until they close or their entry expires. Cleanup filters only by the old
-  port and may affect unrelated same-port connections (relying on unique forward
-  ports); strategy/weight changes also trigger cleanup as target changes.
+  remain until they close or their entry expires. Cleanup filters by listen address +
+  old port and may affect unrelated connections to that address/port (relying on
+  unique forward ports); rules with a wildcard `0.0.0.0` / `::` listen address skip
+  cleanup and keep old connections until they close or expire. Strategy/weight
+  changes also trigger cleanup as target changes.
 - v2 fixes the same-second collision; when the peer is a v1-only legacy server, the
   fallback proof still yields one usable dial per second, so a burst of reconnects
   queues up by second. The server accepts v1 with no planned cut-off; the replay

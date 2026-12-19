@@ -1522,7 +1522,7 @@ fn default_stream(node: &Node) -> Value {
     })
 }
 
-fn effective_tag(server_name: &str, index: usize, node: &Node) -> String {
+pub(crate) fn effective_tag(server_name: &str, index: usize, node: &Node) -> String {
     let tag = node.tag.trim();
     if !tag.is_empty() {
         return tag.to_string();

@@ -1,6 +1,7 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ApiError, type Node, type NodeProblem } from "@/lib/api";
+import { applyErrorText } from "@/lib/applyErrorText";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
@@ -13,9 +14,11 @@ export function visibleNodeProblems(node: Node): NodeProblem[] {
 }
 
 function nodeProblemDetail(problem: NodeProblem): string {
-  return errorText(
-    new ApiError(problem.message, 400, problem.code, problem.params),
-    problem.message,
+  return applyErrorText(
+    errorText(
+      new ApiError(problem.message, 400, problem.code, problem.params),
+      problem.message,
+    ),
   );
 }
 

@@ -1857,6 +1857,7 @@ mod tests {
         use pierwave_proto::MasterMessage;
 
         const RAW: &str = "[agent.port_preflight] port 443 is already in use";
+        const SHOWN: &str = "port 443 is already in use";
 
         let ctx = setup().await;
         let state = ctx
@@ -1934,7 +1935,12 @@ mod tests {
             assert_eq!(failures.len(), 1, "{body}");
             assert_eq!(failures[0]["server_id"], server.id.as_str(), "{body}");
             assert_eq!(failures[0]["server_name"], "hk-store-fail", "{body}");
-            assert_eq!(failures[0]["apply_error"], RAW, "{body}");
+            assert_eq!(failures[0]["apply_error"], SHOWN, "{body}");
+            assert_eq!(body["apply_error"], SHOWN, "{body}");
+            assert!(
+                !body.to_string().contains("[agent."),
+                "管理员响应不带内部标记：{body}"
+            );
         };
 
         // 兑换码：第一次 200 + applied=false，但码已消费；第二次仍是「无效」。

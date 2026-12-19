@@ -1998,7 +1998,7 @@ async fn run_once(
                             // 配置指纹一致只说明「不需要换配置」，不说明「进程还活着」。
                             // 跳过 restart 前先做一次轻量健康检查；不健康就按现有
                             // 重启 + 回滚逻辑重新应用，但**不改指纹/版本判断**。
-                            match check_xray_health(
+                            match check_xray_health_recovery(
                                 &health_command(&cfg.stats_query_command),
                                 HealthPolicy::from_config(cfg),
                             ) {
@@ -2402,7 +2402,7 @@ async fn apply_state_with_reporter(
     // 检查。失败只把本轮降级为「需要重新应用」，不改缓存指纹，也不据此判定
     // 配置发生了变化。
     if unchanged {
-        match check_xray_health(
+        match check_xray_health_recovery(
             &health_command(&cfg.stats_query_command),
             HealthPolicy::from_config(cfg),
         ) {
@@ -2949,6 +2949,108 @@ impl Default for HealthPolicy {
     }
 }
 
+/// 单次健康探测的稳定失败分类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HealthFailureKind {
+    /// 探针输出明确包含 connection refused：xray 的 API 端口没有进程监听，
+    /// 通常就是进程没在跑。
+    ConnectionRefused,
+    /// 单次探针命令超时：可能只是启动慢或命令卡住，需要继续重试。
+    Timeout,
+    /// 其它失败（非零退出但没有 refused、命令缺失、被停止等）。
+    Other,
+}
+
+impl HealthFailureKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::ConnectionRefused => "connection refused",
+            Self::Timeout => "timeout",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// 健康检查重试模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HealthCheckMode {
+    /// 刚重启/刚应用后的启动宽限：任何失败都按 attempts 重试，避免误判慢启动。
+    StartupGrace,
+    /// 看门狗 / 配置未变时的恢复探测：connection refused 说明进程没在跑，
+    /// 立即失败交给调用方重启；timeout / 其它失败仍按 attempts 重试。
+    Recovery,
+}
+
+/// 一次健康检查失败（稳定分类 + 实际尝试次数 + 最后一次输出）。
+#[derive(Debug, Clone)]
+struct HealthCheckFailure {
+    kind: HealthFailureKind,
+    attempts: u32,
+    detail: String,
+}
+
+impl HealthCheckFailure {
+    fn into_anyhow(self, command: &str) -> anyhow::Error {
+        anyhow::anyhow!(
+            "xray 健康检查失败 / xray health check failed（`{command}`，{} 次尝试 / attempts，分类 / kind: {}）：{}",
+            self.attempts,
+            self.kind.label(),
+            self.detail
+        )
+    }
+}
+
+/// 从健康探针输出中提取稳定分类：只有明确出现 connection refused 才走快速
+/// 恢复路径，其余非零退出保持保守的重试语义。
+fn classify_health_failure(detail: &str) -> HealthFailureKind {
+    if detail.to_ascii_lowercase().contains("connection refused") {
+        HealthFailureKind::ConnectionRefused
+    } else {
+        HealthFailureKind::Other
+    }
+}
+
+/// 单次健康探针（带超时）。超时是类型化的 `ProgramWait::TimedOut`，不依赖
+/// 错误文案判断；connection refused 则从命令 stdout/stderr 中稳定识别。
+fn probe_xray_health_once(command: &str, timeout: Duration) -> Result<(), HealthCheckFailure> {
+    match run_program_wait(command, None, Some(timeout), None) {
+        Ok(ProgramWait::Exited(out)) if out.status.success() => Ok(()),
+        Ok(ProgramWait::Exited(out)) => {
+            let output = command_output(&out);
+            let detail = if output.is_empty() {
+                format!("退出码 {} / exit code {}", out.status, out.status)
+            } else {
+                format!("退出码 {}：{output}", out.status)
+            };
+            let kind = classify_health_failure(&detail);
+            Err(HealthCheckFailure {
+                kind,
+                attempts: 1,
+                detail,
+            })
+        }
+        Ok(ProgramWait::TimedOut { limit }) => Err(HealthCheckFailure {
+            kind: HealthFailureKind::Timeout,
+            attempts: 1,
+            detail: format!(
+                "命令超时（{}ms），已终止 / command timed out after {}ms and was killed",
+                limit.as_millis(),
+                limit.as_millis()
+            ),
+        }),
+        Ok(ProgramWait::Stopped) => Err(HealthCheckFailure {
+            kind: HealthFailureKind::Other,
+            attempts: 1,
+            detail: "健康探针被停止 / health probe stopped".to_string(),
+        }),
+        Err(error) => Err(HealthCheckFailure {
+            kind: HealthFailureKind::Other,
+            attempts: 1,
+            detail: format!("{error:#}"),
+        }),
+    }
+}
+
 /// 一次 xray 配置应用的命令与超时参数。
 struct XrayApplyPolicy<'a> {
     test_command: &'a str,
@@ -3361,34 +3463,51 @@ fn rollback_xray(
 /// 否则必须成功退出才算健康。每次命令都有独立超时，短暂启动延迟用有限次
 /// 重试吸收；总预算见 [`HealthPolicy`]。
 fn check_xray_health(command: &str, policy: HealthPolicy) -> Result<()> {
+    check_xray_health_with_mode(command, policy, HealthCheckMode::StartupGrace)
+        .map_err(|failure| failure.into_anyhow(command))
+}
+
+/// 看门狗 / 配置未变时的恢复探测：connection refused 立即失败（调用方马上
+/// 重启），timeout 等其它失败继续按 [`HealthPolicy`] 重试。
+fn check_xray_health_recovery(command: &str, policy: HealthPolicy) -> Result<()> {
+    check_xray_health_with_mode(command, policy, HealthCheckMode::Recovery)
+        .map_err(|failure| failure.into_anyhow(command))
+}
+
+fn check_xray_health_with_mode(
+    command: &str,
+    policy: HealthPolicy,
+    mode: HealthCheckMode,
+) -> Result<(), HealthCheckFailure> {
     if command.trim().is_empty() {
         tracing::warn!(
             "stats_query_command 为空，跳过 xray 健康检查 / stats_query_command is empty; skipping the xray health check"
         );
         return Ok(());
     }
-    let mut last = String::from("没有可用的输出 / no output");
+    let mut last: Option<HealthCheckFailure> = None;
     for attempt in 1..=policy.attempts {
-        match run_program_bounded(command, None, policy.command_timeout) {
-            Ok(out) if out.status.success() => return Ok(()),
-            Ok(out) => {
-                let detail = command_output(&out);
-                last = if detail.is_empty() {
-                    format!("退出码 {} / exit code {}", out.status, out.status)
-                } else {
-                    format!("退出码 {}：{detail}", out.status)
-                };
+        match probe_xray_health_once(command, policy.command_timeout) {
+            Ok(()) => return Ok(()),
+            Err(mut failure) => {
+                failure.attempts = attempt;
+                let fast_fail = mode == HealthCheckMode::Recovery
+                    && failure.kind == HealthFailureKind::ConnectionRefused;
+                last = Some(failure);
+                if fast_fail {
+                    break;
+                }
             }
-            Err(error) => last = error.to_string(),
         }
         if attempt < policy.attempts {
             std::thread::sleep(policy.interval);
         }
     }
-    anyhow::bail!(
-        "xray 健康检查失败 / xray health check failed（`{command}`，{} 次尝试 / attempts）：{last}",
-        policy.attempts
-    )
+    Err(last.unwrap_or_else(|| HealthCheckFailure {
+        kind: HealthFailureKind::Other,
+        attempts: 0,
+        detail: "没有可用的输出 / no output".to_string(),
+    }))
 }
 
 /// `restart_command` 为空时，要求旧进程确实还在运行。
@@ -3443,7 +3562,7 @@ fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
     let health = health_command(&cfg.stats_query_command);
     let policy = HealthPolicy::from_config(cfg);
     let xray_unit = cfg.xray_unit_name();
-    let probe = || -> Result<()> {
+    let probe = |recovery: bool| -> Result<()> {
         if health.trim().is_empty() {
             if unit_active(xray_unit) {
                 Ok(())
@@ -3452,12 +3571,14 @@ fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
                     "systemctl is-active {xray_unit} 显示进程未运行 / systemctl is-active {xray_unit} reports the process is not running"
                 )
             }
+        } else if recovery {
+            check_xray_health_recovery(&health, policy)
         } else {
             check_xray_health(&health, policy)
         }
     };
 
-    let Err(error) = probe() else {
+    let Err(error) = probe(true) else {
         return WatchdogCheck::Healthy;
     };
     if cfg.restart_command.trim().is_empty() {
@@ -3478,7 +3599,7 @@ fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
         "xray 看门狗检测到进程不可用，正在重启 / xray watchdog found an unhealthy process; restarting"
     );
     match restart_xray(&cfg.restart_command, timeout) {
-        Ok(true) => match probe() {
+        Ok(true) => match probe(false) {
             Ok(()) => {
                 tracing::info!(
                     "xray 看门狗重启后健康检查通过 / xray is healthy after the watchdog restart"
@@ -9995,6 +10116,192 @@ mod tests {
             HealthPolicy::from_config(&zero).command_timeout,
             Duration::from_secs(2)
         );
+    }
+
+    /// 健康失败分类必须稳定：只有明确的 connection refused 算快速路径，
+    /// 其它文本（包括 timeout）不能被误分。
+    #[test]
+    fn health_failure_classification_is_stable() {
+        assert_eq!(
+            classify_health_failure(
+                "rpc error: dial tcp 127.0.0.1:10085: connect: connection refused"
+            ),
+            HealthFailureKind::ConnectionRefused
+        );
+        assert_eq!(
+            classify_health_failure("Connection refused (os error 111)"),
+            HealthFailureKind::ConnectionRefused
+        );
+        assert_eq!(
+            classify_health_failure("i/o timeout"),
+            HealthFailureKind::Other
+        );
+        assert_eq!(classify_health_failure(""), HealthFailureKind::Other);
+    }
+
+    /// 恢复探测（看门狗 / 配置未变）遇到 connection refused 时只能尝试一次，
+    /// 不能等满 attempts × interval；否则进程已停的节点恢复很慢。
+    #[cfg(unix)]
+    #[test]
+    fn recovery_health_check_fast_fails_on_connection_refused() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.calls");
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nprintf 'rpc error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\nexit 1\n",
+                log.display()
+            ),
+        );
+        let policy = HealthPolicy {
+            attempts: 5,
+            interval: Duration::from_secs(1),
+            command_timeout: Duration::from_secs(5),
+        };
+        let failure = check_xray_health_with_mode(
+            health.to_str().unwrap(),
+            policy,
+            HealthCheckMode::Recovery,
+        )
+        .unwrap_err();
+        assert_eq!(failure.kind, HealthFailureKind::ConnectionRefused);
+        assert_eq!(failure.attempts, 1, "connection refused 必须立即失败");
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1,
+            "不能等待后续重试"
+        );
+        let message = failure.into_anyhow(health.to_str().unwrap()).to_string();
+        assert!(message.contains("connection refused"), "{message}");
+    }
+
+    /// apply 刚重启后的启动宽限不能回归：connection refused 仍要按 attempts
+    /// 重试，避免刚启动还没监听 API 的 xray 被误判。
+    #[cfg(unix)]
+    #[test]
+    fn startup_grace_health_check_still_retries_connection_refused() {
+        let dir = TempDir::new();
+        let log = dir.path().join("health.calls");
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nprintf 'rpc error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\nexit 1\n",
+                log.display()
+            ),
+        );
+        let policy = HealthPolicy {
+            attempts: 3,
+            interval: Duration::from_millis(1),
+            command_timeout: Duration::from_secs(5),
+        };
+        let failure = check_xray_health_with_mode(
+            health.to_str().unwrap(),
+            policy,
+            HealthCheckMode::StartupGrace,
+        )
+        .unwrap_err();
+        assert_eq!(failure.kind, HealthFailureKind::ConnectionRefused);
+        assert_eq!(failure.attempts, 3, "启动宽限必须用满 attempts");
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            3
+        );
+    }
+
+    /// timeout 不参与 refused 快速路径，即使在看门狗/恢复模式下也要按
+    /// attempts 重试。
+    #[cfg(unix)]
+    #[test]
+    fn recovery_health_check_still_retries_timeout() {
+        let policy = HealthPolicy {
+            attempts: 3,
+            interval: Duration::from_millis(1),
+            command_timeout: Duration::from_millis(500),
+        };
+        let started = Instant::now();
+        let failure =
+            check_xray_health_with_mode("sleep 30", policy, HealthCheckMode::Recovery).unwrap_err();
+        assert_eq!(failure.kind, HealthFailureKind::Timeout);
+        assert_eq!(failure.attempts, 3, "timeout 必须仍按 attempts 重试");
+        assert!(failure.detail.contains("超时"), "{}", failure.detail);
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "超时后必须杀掉探针子进程"
+        );
+    }
+
+    /// 看门狗发现 connection refused（xray 已停）时只探一次就重启；重启后的
+    /// 健康检查仍走启动宽限并能通过。
+    #[cfg(unix)]
+    #[test]
+    fn watchdog_restarts_quickly_on_connection_refused() {
+        let dir = TempDir::new();
+        let healthy = dir.path().join("xray-alive");
+        let restart_log = dir.path().join("restarts");
+        let health_log = dir.path().join("health.calls");
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\necho r >> \"{}\"\ntouch \"{}\"\nexit 0\n",
+                restart_log.display(),
+                healthy.display()
+            ),
+        );
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\necho h >> \"{}\"\nif [ -f \"{}\" ]; then exit 0; fi\nprintf 'rpc error: dial tcp 127.0.0.1:10085: connect: connection refused\\n' >&2\nexit 1\n",
+                health_log.display(),
+                healthy.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"{}\"\n\
+             restart_timeout_secs = 30\n\
+             health_check_attempts = 5\n\
+             health_check_interval_ms = 500\n\
+             health_check_timeout_ms = 5000\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            restart.display(),
+            health.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        assert_eq!(
+            xray_watchdog_check(&cfg),
+            WatchdogCheck::RestartAttempted { recovered: true }
+        );
+        assert_eq!(
+            std::fs::read_to_string(&health_log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            2,
+            "重启前只探一次（refused 立即失败），重启后再探一次成功"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&restart_log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+        assert!(healthy.exists());
     }
 
     /// restart_command 为空时只写配置、不重启；不能把旧进程健康当成重启成功。

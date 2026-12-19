@@ -26,6 +26,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { Node, NodeWriteResponse, Server } from "@/lib/api";
+import { applyErrorText } from "@/lib/applyErrorText";
 import { errorText } from "@/lib/errors";
 import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatJsonObject, parseJsonConfig } from "@/lib/json";
@@ -555,12 +556,15 @@ export function NodeFormDialog({
       // 只有 Agent 确认 ok 才算成功下发；尚未确认（离线 / 超时）要明确提示，
       // 不能只弹「保存成功」。确认失败会直接走到 catch（接口返回非 2xx）。
       if (result.applied === false) {
+        const applyError = result.apply_error
+          ? applyErrorText(result.apply_error)
+          : "";
         toast.warning(
           t(
-            result.apply_error
+            applyError
               ? "nodes.form.applyFailedPending"
               : "nodes.form.applyPending",
-            { name: result.node.name, error: result.apply_error ?? "" },
+            { name: result.node.name, error: applyError },
           ),
         );
       } else if (isEdit) {

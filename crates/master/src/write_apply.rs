@@ -12,15 +12,14 @@
 //! 失败批次会再排入重试队列（最多 [`MAX_RETRIES`] 次），并保留断流对账的脏
 //! 标记；手动 apply 或下一次写入会重新开始计数。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use futures_util::StreamExt;
 use serde_json::Value;
-use tokio::sync::{oneshot, Notify};
+use tokio::sync::{oneshot, Notify, Semaphore};
 use tokio::time::Instant;
 
 use crate::error::AppError;
@@ -75,12 +74,22 @@ impl ApplyFailure {
 }
 
 impl ApplyFailure {
+    /// 转成 HTTP 错误前清洗管理员展示文案：内部标记 / 早期上报样板句
+    /// 不进响应。`params.apply_error` 原值已经用于重试分类（`is_deterministic`），
+    /// DB / 日志里的原文也不变。
     pub fn into_app_error(self) -> AppError {
+        let params = self.params.map(|mut params| {
+            if let Some(Value::String(error)) = params.get_mut("apply_error") {
+                let cleaned = crate::routes::desired::display_apply_error(error);
+                *error = cleaned;
+            }
+            params
+        });
         AppError::Coded {
             status: self.status,
             code: self.code,
-            params: self.params,
-            message: self.message,
+            params,
+            message: crate::routes::desired::display_apply_error(&self.message),
         }
     }
 }
@@ -143,11 +152,22 @@ struct PendingBatch {
     attempts: u8,
 }
 
+#[derive(Default)]
+struct QueueState {
+    pending: HashMap<String, PendingBatch>,
+    /// 已被取出、尚未结束的服务器。同一台服务器的下一批写入必须等上一批
+    /// 结束（ACK / 超时 / 失败重试都算）后再取出，不能并发下发两份配置。
+    running: HashSet<String>,
+}
+
 struct Inner {
-    pending: Mutex<HashMap<String, PendingBatch>>,
+    state: Mutex<QueueState>,
     notify: Notify,
     window: Duration,
     started: AtomicBool,
+    /// 全局并发上限。每个到期服务器的独立任务在执行前先取得一个许可，
+    /// 超过上限的任务在自己那里等待，绝不占住 worker。
+    concurrency: Semaphore,
 }
 
 /// 每台服务器一个待处理批次；`Clone` 共享同一份状态。
@@ -160,10 +180,11 @@ impl WriteApplyQueue {
     pub fn new(window: Duration) -> Self {
         Self {
             inner: Arc::new(Inner {
-                pending: Mutex::new(HashMap::new()),
+                state: Mutex::new(QueueState::default()),
                 notify: Notify::new(),
                 window,
                 started: AtomicBool::new(false),
+                concurrency: Semaphore::new(MAX_CONCURRENT_APPLIES),
             }),
         }
     }
@@ -178,12 +199,13 @@ impl WriteApplyQueue {
     ) -> oneshot::Receiver<Result<ApplyConfirmation, ApplyFailure>> {
         let (tx, rx) = oneshot::channel();
         {
-            let mut pending = self
+            let mut queue_state = self
                 .inner
-                .pending
+                .state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let batch = pending
+            let batch = queue_state
+                .pending
                 .entry(server_id.to_string())
                 .or_insert_with(|| PendingBatch {
                     deadline: Instant::now() + self.inner.window,
@@ -220,62 +242,81 @@ impl WriteApplyQueue {
                     }
                     None => queue.inner.notify.notified().await,
                 }
-                let due = queue.take_due();
-                // 同一窗口里到期的服务器并发下发（最多 MAX_CONCURRENT_APPLIES
-                // 台），逐台 await 会让两台坏节点的 30s ACK 超时串行叠加。
-                // 顺序无要求；每台仍各自保留版本 / 状态 / 错误。
-                let results = futures_util::stream::iter(due)
-                    .map(|(server_id, batch)| {
-                        let state = state.clone();
-                        async move {
-                            let result = process_batch(&state, &server_id, &batch.base_url).await;
-                            (server_id, batch, result)
-                        }
-                    })
-                    .buffer_unordered(MAX_CONCURRENT_APPLIES)
-                    .collect::<Vec<_>>()
-                    .await;
-                for (server_id, batch, result) in results {
-                    let failed = result.is_err();
-                    let retry = match &result {
-                        Err(failure) => batch.attempts < MAX_RETRIES && !failure.is_deterministic(),
-                        Ok(_) => false,
-                    };
-                    for waiter in batch.waiters {
-                        let _ = waiter.send(result.clone());
-                    }
-                    if failed {
-                        tracing::error!(
-                            server_id,
-                            attempts = batch.attempts,
-                            retry,
-                            deterministic = !retry && batch.attempts < MAX_RETRIES,
-                            "写路径 apply 失败"
-                        );
-                        state.enforcement.mark_server_dirty(&server_id);
-                        if retry {
-                            let mut pending = queue
-                                .inner
-                                .pending
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner());
-                            pending.entry(server_id).or_insert_with(|| PendingBatch {
-                                deadline: Instant::now() + queue.inner.window,
-                                base_url: batch.base_url.clone(),
-                                waiters: Vec::new(),
-                                attempts: batch.attempts + 1,
-                            });
-                            queue.inner.notify.notify_one();
-                        }
-                    }
+                // worker 只做到期取出与 spawn：每台服务器的 ACK 等待、超时、
+                // 重试都在各自任务里完成。绝不 await 整批结果，所以一台慢 /
+                // 超时服务器不会阻塞之后到期的健康服务器。
+                for (server_id, batch) in queue.take_due() {
+                    let task_queue = queue.clone();
+                    let task_state = state.clone();
+                    tokio::spawn(async move {
+                        let _permit = task_queue
+                            .inner
+                            .concurrency
+                            .acquire()
+                            .await
+                            .expect("write_apply semaphore is never closed");
+                        let result = process_batch(&task_state, &server_id, &batch.base_url).await;
+                        task_queue.complete_batch(&task_state, &server_id, batch, result);
+                    });
                 }
             }
         });
     }
 
+    /// 一次独立任务的收尾：分发给本轮等待者、记录失败 / 排队重试，并释放
+    /// 该服务器的 in-flight 标记（让在飞期间排队的下一批可以接着处理）。
+    fn complete_batch(
+        &self,
+        state: &AppState,
+        server_id: &str,
+        batch: PendingBatch,
+        result: Result<ApplyConfirmation, ApplyFailure>,
+    ) {
+        let failed = result.is_err();
+        let retry = match &result {
+            Err(failure) => batch.attempts < MAX_RETRIES && !failure.is_deterministic(),
+            Ok(_) => false,
+        };
+        for waiter in batch.waiters {
+            let _ = waiter.send(result.clone());
+        }
+        if failed {
+            tracing::error!(
+                server_id,
+                attempts = batch.attempts,
+                retry,
+                deterministic = !retry && batch.attempts < MAX_RETRIES,
+                "写路径 apply 失败"
+            );
+            state.enforcement.mark_server_dirty(server_id);
+        }
+        {
+            let mut queue_state = self
+                .inner
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            // 在飞期间同一服务器的新写入已经排了一个批次时，不覆盖它（新写入
+            // 仍按自己的窗口去抖）；没有新写入才把失败批次重新排进重试。
+            if failed && retry && !queue_state.pending.contains_key(server_id) {
+                queue_state.pending.insert(
+                    server_id.to_string(),
+                    PendingBatch {
+                        deadline: Instant::now() + self.inner.window,
+                        base_url: batch.base_url.clone(),
+                        waiters: Vec::new(),
+                        attempts: batch.attempts + 1,
+                    },
+                );
+            }
+            queue_state.running.remove(server_id);
+        }
+        self.inner.notify.notify_one();
+    }
+
     /// 手动「应用配置」：如果这台服务器有排队中的写入批次，立即取出来应用，
     /// 并把结果交给所有等待中的写请求；没有排队批次时返回 `None`，调用方走
-    /// 原来的同步 apply 路径。
+    /// 原来的同步 apply 路径。该服务器正在执行上一批时不抢跑，交给原路径。
     pub async fn flush_now(
         &self,
         state: &AppState,
@@ -283,13 +324,18 @@ impl WriteApplyQueue {
         base_url: &str,
     ) -> Option<Result<ApplyConfirmation, ApplyFailure>> {
         let batch = {
-            let mut pending = self
+            let mut queue_state = self
                 .inner
-                .pending
+                .state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            pending.remove(server_id)
-        }?;
+            if queue_state.running.contains(server_id) {
+                return None;
+            }
+            let batch = queue_state.pending.remove(server_id)?;
+            queue_state.running.insert(server_id.to_string());
+            batch
+        };
         let result = process_batch(state, server_id, base_url).await;
         let failed = result.is_err();
         for waiter in batch.waiters {
@@ -298,34 +344,55 @@ impl WriteApplyQueue {
         if failed {
             state.enforcement.mark_server_dirty(server_id);
         }
+        {
+            let mut queue_state = self
+                .inner
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            queue_state.running.remove(server_id);
+        }
+        self.inner.notify.notify_one();
         Some(result)
     }
 
     fn next_deadline(&self) -> Option<Instant> {
-        self.inner
-            .pending
+        let queue_state = self
+            .inner
+            .state
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .values()
-            .map(|batch| batch.deadline)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        queue_state
+            .pending
+            .iter()
+            .filter(|(server_id, _)| !queue_state.running.contains(*server_id))
+            .map(|(_, batch)| batch.deadline)
             .min()
     }
 
     fn take_due(&self) -> Vec<(String, PendingBatch)> {
         let now = Instant::now();
-        let mut pending = self
+        let mut queue_state = self
             .inner
-            .pending
+            .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let due: Vec<String> = pending
+        let due: Vec<String> = queue_state
+            .pending
             .iter()
-            .filter(|(_, batch)| batch.deadline <= now)
+            .filter(|(server_id, batch)| {
+                batch.deadline <= now && !queue_state.running.contains(*server_id)
+            })
             .map(|(server_id, _)| server_id.clone())
             .collect();
-        due.into_iter()
-            .filter_map(|server_id| pending.remove(&server_id).map(|batch| (server_id, batch)))
-            .collect()
+        let mut taken = Vec::with_capacity(due.len());
+        for server_id in due {
+            if let Some(batch) = queue_state.pending.remove(&server_id) {
+                queue_state.running.insert(server_id.clone());
+                taken.push((server_id, batch));
+            }
+        }
+        taken
     }
 }
 
@@ -514,6 +581,305 @@ mod tests {
         assert!(
             elapsed >= Duration::from_millis(500),
             "超过并发上限的批次必须排队，实际 {elapsed:?}"
+        );
+    }
+
+    /// 一台服务器早已在等 ACK（最坏 30s）时，之后到期的健康服务器仍要马上
+    /// 独立下发并完成：worker 不能 await 上一批，否则健康写入会被慢服务器
+    /// 的 ACK 超时拖住（旧实现表现为整批屏障）。
+    #[tokio::test]
+    async fn a_slow_server_does_not_block_a_later_healthy_server() {
+        use pierwave_proto::MasterMessage;
+
+        const BASE: &str = "http://127.0.0.1:8787";
+        let (state, ids) =
+            state_with_servers(2, Duration::from_millis(30), Duration::from_millis(800)).await;
+        let mut slow_sub = state.hub.subscribe(&ids[0]);
+        let mut healthy_sub = state.hub.subscribe(&ids[1]);
+
+        // 1) 慢服务器先到期，进入等待 ACK 的独立任务（永远不回）。
+        let slow_rx = state.write_apply.enqueue(&state, &ids[0], BASE);
+        let MasterMessage::Desired(slow_desired) = slow_sub.receiver.recv().await.unwrap() else {
+            panic!("expected desired state for slow server");
+        };
+        assert_eq!(slow_desired.version, 1);
+
+        // 2) 此时再写健康服务器：它应在一个窗口后独立下发，而不是等慢服务器 800ms 超时。
+        let started = tokio::time::Instant::now();
+        let healthy_rx = state.write_apply.enqueue(&state, &ids[1], BASE);
+        let MasterMessage::Desired(healthy_desired) =
+            tokio::time::timeout(Duration::from_millis(400), healthy_sub.receiver.recv())
+                .await
+                .expect("健康服务器必须能独立到期，不能被慢批次的 ACK 等待阻塞")
+                .unwrap()
+        else {
+            panic!("expected desired state for healthy server");
+        };
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: ids[1].clone(),
+            version: healthy_desired.version,
+            status: "ok".to_string(),
+            error: None,
+        });
+        let healthy = tokio::time::timeout(Duration::from_millis(400), healthy_rx)
+            .await
+            .expect("健康服务器应尽快拿到确认")
+            .expect("队列不应关闭")
+            .expect("健康服务器应 confirmed");
+        assert!(healthy.applied, "健康服务器必须 applied");
+        assert_eq!(
+            healthy.version, healthy_desired.version,
+            "健康服务器的版本必须对应本次下发的 Desired"
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "健康写入被慢服务器阻塞了：{:?}",
+            started.elapsed()
+        );
+
+        // 3) 慢服务器最终按自己的 ACK 超时变成 pending，版本仍是它那一份。
+        let slow = slow_rx.await.expect("队列不应关闭").expect("超时不是失败");
+        assert!(slow.pending && !slow.applied);
+        assert_eq!(slow.version, slow_desired.version);
+    }
+
+    /// 同一台服务器上一批还在等 ACK 时，新的写入必须先排队；等前一批结束后
+    /// 才下发下一版本，不能同时跑两份配置、也不能丢掉第二次写入。
+    #[tokio::test]
+    async fn a_running_server_queues_the_next_write_instead_of_duplicating_it() {
+        use pierwave_proto::MasterMessage;
+
+        const BASE: &str = "http://127.0.0.1:8787";
+        let (state, ids) =
+            state_with_servers(1, Duration::from_millis(20), Duration::from_millis(800)).await;
+        let mut sub = state.hub.subscribe(&ids[0]);
+
+        let first_rx = state.write_apply.enqueue(&state, &ids[0], BASE);
+        let MasterMessage::Desired(first_desired) = sub.receiver.recv().await.unwrap() else {
+            panic!("expected first desired state");
+        };
+        // 第一批在等 ACK 期间再次写入：只排队，不能并发下发第二个 Desired。
+        let second_rx = state.write_apply.enqueue(&state, &ids[0], BASE);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(160), sub.receiver.recv())
+                .await
+                .is_err(),
+            "同一服务器在上一批未结束时不能有第二份并发 apply"
+        );
+
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: ids[0].clone(),
+            version: first_desired.version,
+            status: "ok".to_string(),
+            error: None,
+        });
+        let first = first_rx
+            .await
+            .expect("队列不应关闭")
+            .expect("First apply should confirm");
+        assert!(first.applied);
+        assert_eq!(first.version, first_desired.version);
+
+        let MasterMessage::Desired(second_desired) =
+            tokio::time::timeout(Duration::from_millis(400), sub.receiver.recv())
+                .await
+                .expect("上一批结束后应继续处理排队的第二次写入")
+                .unwrap()
+        else {
+            panic!("expected second desired state");
+        };
+        assert!(
+            second_desired.version > first_desired.version,
+            "第二次下发必须是新版本：first={} second={}",
+            first_desired.version,
+            second_desired.version
+        );
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: ids[0].clone(),
+            version: second_desired.version,
+            status: "ok".to_string(),
+            error: None,
+        });
+        let second = second_rx
+            .await
+            .expect("队列不应关闭")
+            .expect("Second apply should confirm");
+        assert!(second.applied);
+        assert_eq!(second.version, second_desired.version);
+
+        assert!(
+            tokio::time::timeout(Duration::from_millis(120), sub.receiver.recv())
+                .await
+                .is_err(),
+            "不应有重复任务 / 第三次下发"
+        );
+    }
+
+    /// 多服务器 lenient 写响应：`apply_failures` 与 `apply_targets` 对每台服务器
+    /// 各出现一次（server 顺序稳定、版本 / 状态 / 原始错误一致），成功的服务器
+    /// 不会被漏掉；失败只记一条，不会因重试或并发调度重复。
+    #[tokio::test]
+    async fn lenient_response_lists_each_server_once_with_matching_versions_and_errors() {
+        use pierwave_proto::MasterMessage;
+
+        const RAW: &str = "[agent.apply.port_preflight] xray 入站端口预检失败: 端口 20050 已被占用 / address in use";
+        const SHOWN: &str = "xray 入站端口预检失败: 端口 20050 已被占用 / address in use";
+        let (state, ids) =
+            state_with_servers(2, Duration::from_millis(30), Duration::from_millis(500)).await;
+        let mut ok_sub = state.hub.subscribe(&ids[0]);
+        let mut fail_sub = state.hub.subscribe(&ids[1]);
+
+        let ok_state = state.clone();
+        let ok_server = ids[0].clone();
+        let ok_responder = tokio::spawn(async move {
+            let MasterMessage::Desired(desired) = ok_sub.receiver.recv().await.unwrap() else {
+                panic!("expected desired state for the healthy server");
+            };
+            let _ = ok_state.apply_events.send(crate::state::ApplyEvent {
+                server_id: ok_server,
+                version: desired.version,
+                status: "ok".to_string(),
+                error: None,
+            });
+        });
+        let fail_state = state.clone();
+        let fail_server = ids[1].clone();
+        let fail_responder = tokio::spawn(async move {
+            let MasterMessage::Desired(desired) = fail_sub.receiver.recv().await.unwrap() else {
+                panic!("expected desired state for the failing server");
+            };
+            let _ = fail_state.apply_events.send(crate::state::ApplyEvent {
+                server_id: fail_server,
+                version: desired.version,
+                status: "failed".to_string(),
+                error: Some(RAW.to_string()),
+            });
+        });
+
+        let headers = axum::http::HeaderMap::new();
+        let confirmation = desired::write_apply_servers_lenient(&state, &headers, &ids)
+            .await
+            .expect("lenient write path must not return an HTTP error");
+        ok_responder.await.unwrap();
+        fail_responder.await.unwrap();
+
+        let value = desired::with_write_fields(serde_json::json!({"ok": true}), &confirmation);
+        let failures = value["apply_failures"].as_array().unwrap();
+        assert_eq!(failures.len(), 1, "{value}");
+        assert_eq!(failures[0]["server_id"], ids[1].as_str(), "{value}");
+        assert_eq!(failures[0]["apply_error"], SHOWN, "{value}");
+        assert!(
+            !failures[0]["apply_error"]
+                .as_str()
+                .unwrap()
+                .contains("[agent."),
+            "响应展示不带内部标记：{value}"
+        );
+        assert_eq!(failures[0]["apply_status"], "failed", "{value}");
+
+        let targets = value["apply_targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 2, "每台服务器各一个 apply_target：{value}");
+        let target_ids: Vec<&str> = targets
+            .iter()
+            .map(|target| target["server_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            target_ids,
+            ids.iter().map(String::as_str).collect::<Vec<_>>()
+        );
+        let ok_target = targets
+            .iter()
+            .find(|t| t["server_id"] == ids[0].as_str())
+            .unwrap();
+        let fail_target = targets
+            .iter()
+            .find(|t| t["server_id"] == ids[1].as_str())
+            .unwrap();
+        assert_eq!(ok_target["apply_status"], "ok", "{value}");
+        assert_eq!(
+            ok_target["config_version"], confirmation.targets[0].config_version,
+            "{value}"
+        );
+        assert_eq!(
+            fail_target["apply_status"], failures[0]["apply_status"],
+            "{value}"
+        );
+        assert_eq!(
+            fail_target["config_version"], failures[0]["config_version"],
+            "{value}"
+        );
+        assert_eq!(
+            fail_target["apply_error"], failures[0]["apply_error"],
+            "{value}"
+        );
+        assert_eq!(value["applied"], false, "{value}");
+        assert_eq!(value["apply_status"], "partial", "{value}");
+    }
+
+    /// 合并窗口里的多个等待者共享**同一个**失败结果；失败批次只自动重试一次，
+    /// 重试成功后不再产生更多 Desired（不会有重复任务 / 重复失败通知）。
+    #[tokio::test]
+    async fn coalesced_waiters_share_one_failure_and_the_batch_retries_once() {
+        use pierwave_proto::MasterMessage;
+
+        const BASE: &str = "http://127.0.0.1:8787";
+        const RAW: &str = "xray failed health check: connection refused";
+        let (state, ids) =
+            state_with_servers(1, Duration::from_millis(30), Duration::from_millis(500)).await;
+        let mut sub = state.hub.subscribe(&ids[0]);
+
+        let first = state.write_apply.enqueue(&state, &ids[0], BASE);
+        let second = state.write_apply.enqueue(&state, &ids[0], BASE);
+        let MasterMessage::Desired(desired) = sub.receiver.recv().await.unwrap() else {
+            panic!("expected desired state");
+        };
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: ids[0].clone(),
+            version: desired.version,
+            status: "failed".to_string(),
+            error: Some(RAW.to_string()),
+        });
+        for receiver in [first, second] {
+            let failure = receiver
+                .await
+                .expect("队列不应关闭")
+                .expect_err("Agent 回报失败时写请求必须得到失败");
+            assert!(failure.message.contains(RAW), "{}", failure.message);
+            assert_eq!(failure.code, "apply.failed");
+        }
+
+        // 失败批次按自己的窗口重试一次；不会为两个等待者各排一个重试。
+        let MasterMessage::Desired(retry) =
+            tokio::time::timeout(Duration::from_millis(400), sub.receiver.recv())
+                .await
+                .expect("失败后应自动重试一次")
+                .unwrap()
+        else {
+            panic!("expected retry desired state");
+        };
+        assert!(
+            retry.version > desired.version,
+            "重试必须 bump 新版本：first={} retry={}",
+            desired.version,
+            retry.version
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(160), sub.receiver.recv())
+                .await
+                .is_err(),
+            "一次失败只能排一个重试任务"
+        );
+        let _ = state.apply_events.send(crate::state::ApplyEvent {
+            server_id: ids[0].clone(),
+            version: retry.version,
+            status: "ok".to_string(),
+            error: None,
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(160), sub.receiver.recv())
+                .await
+                .is_err(),
+            "重试成功后不再有重复下发"
         );
     }
 }

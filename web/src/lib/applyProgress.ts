@@ -6,6 +6,8 @@
  * 这里只放纯函数，便于 node:test 覆盖版本比较与超时边界。
  */
 
+import { applyErrorText } from "./applyErrorText.ts";
+
 export const APPLY_POLL_INTERVAL_MS = 1500;
 /** 写请求已经等过主控的 ACK 超时；这里再给后台重试留一个明确的上限。 */
 export const APPLY_FOLLOW_TIMEOUT_MS = 30_000;
@@ -82,7 +84,7 @@ export function applyFailuresFromResponse(value: unknown): ApplyFailureSummary[]
       typeof item.server_id === "string" ? item.server_id : "";
     const error =
       typeof item.apply_error === "string" && item.apply_error.trim().length > 0
-        ? item.apply_error
+        ? applyErrorText(item.apply_error)
         : "";
     if (!serverId && !error) continue;
     failures.push({
@@ -251,5 +253,7 @@ export function applyProgressError(
   server: ApplyProgressServerFields | null | undefined,
 ): string | null {
   const error = server?.apply_error;
-  return typeof error === "string" && error.trim().length > 0 ? error : null;
+  return typeof error === "string" && error.trim().length > 0
+    ? applyErrorText(error)
+    : null;
 }

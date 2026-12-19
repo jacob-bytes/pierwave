@@ -274,16 +274,20 @@ still emitted).
   退出会断开它当前持有的全部转发连接，不存在单独保留旧连接的路径。
 - **nftables 引擎**：数据面在内核 DNAT，Agent 重建 `inet pierwave` 表。表重建
   成功后，对**之前确实成功生效、本次被删除或修改**的旧规则，按旧 `listen_port`
-  与旧协议对 IPv4/IPv6 逐个执行
-  `conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口>` 和
-  `--sport <旧端口>`，立即切断旧映射；之后的新连接按新表匹配。规则未变化的端口、
-  协议与目标（含多目标任一项、域名解析后的地址、权重）不会清理；新增规则和
-  重复下发同一份期望态也不调用 conntrack。清理依赖 PATH 中的 `conntrack` 工具
-  （配置项 `conntrack_bin` 可覆盖）；未安装、无权限、失败或超时只记 warn，不影响
-  规则进入 listening，但此时旧连接仍会保留到自然关闭或 conntrack 条目过期——这是
-  明确的剩余边界。清理只按**旧端口**过滤，不碰其它规则/其它端口；它依赖主控的
-  端口唯一校验，同端口上与旧规则无关的连接（以及源或目的端口恰好等于旧监听端口
-  的其它流）也可能被一并删除。正常退出时退出清理句柄也会按当前生效规则清理；
+  与旧协议、旧的实际监听地址，执行
+  `conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <旧端口> --orig-dst <监听地址>`，
+  立即切断入站方向的旧映射；之后的新连接按新表匹配。地址族由监听地址决定，
+  **不再使用 `--sport`**，因此不会误删本机源端口等于旧端口的出站连接（例如
+  出站 HTTPS、Docker/WireGuard NAT、Agent→主控 wss）。实际监听地址取规则自己的
+  `listen_host`，为空时回退全局 `forward_bind`；监听地址是通配 `0.0.0.0` / `::`
+  （或无法解析成具体 IP）时跳过清理并记 warn，旧连接保留到自然关闭或条目过期。
+  规则未变化的端口、协议与目标（含多目标任一项、域名解析后的地址、权重）不会
+  清理；新增规则和重复下发同一份期望态也不调用 conntrack。清理依赖 PATH 中的
+  `conntrack` 工具（配置项 `conntrack_bin` 可覆盖）；未安装、无权限、失败或超时
+  只记 warn，不影响规则进入 listening，但此时旧连接仍会保留到自然关闭或
+  conntrack 条目过期——这是明确的剩余边界。清理按**监听地址 + 旧端口**过滤，
+  不碰其它规则/其它端口；它依赖主控的端口唯一校验，同一监听地址/端口上与旧规则
+  无关的连接也可能被一并删除。正常退出时退出清理句柄也会按当前生效规则清理；
   异常崩溃不保证清理。
 
 English: for the **native** engine the Agent registers every accepted TCP
@@ -303,19 +307,26 @@ there is no path that keeps them alive.
 For the **nftables** engine the data plane is kernel DNAT and the Agent rebuilds the
 `inet pierwave` table. After a successful table rebuild, every old rule that was
 previously **actually active** and is now removed or changed triggers cleanup for
-its old `listen_port` and old protocols for both IPv4 and IPv6 via
-`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port>` and `--sport <old port>`,
-cutting the old mapping immediately; later new connections match the new table.
+its old `listen_port`, old protocols and old effective listen address via
+`conntrack -D -f ipv4|ipv6 -p tcp|udp --dport <old port> --orig-dst <listen ip>`,
+cutting the old inbound mapping immediately; later new connections match the new
+table. The address family follows the listen address, and **no `--sport`** is used,
+so local outbound connections whose source port equals the old port are not deleted
+(for example outbound HTTPS, Docker/WireGuard NAT, or the Agent→master wss
+connection). The effective address uses the rule's own `listen_host`, falling back
+to global `forward_bind`; a wildcard `0.0.0.0` / `::` listen address (or anything
+that is not a concrete IP) skips cleanup with a warning, leaving old connections
+until they close or their entry expires.
 Unchanged rules (port, protocol, targets including
 any multi-target member, resolved address or weight) are left alone, and neither new
 rules nor repeated applies of the same desired state invoke conntrack. Cleanup
 depends on the `conntrack` tool in PATH (override with `conntrack_bin`). Missing,
 unprivileged, failing or timed-out commands only warn and never change the rule's
 listening status; in that case old connections remain until they close or their
-conntrack entry expires — an explicit remaining boundary. Cleanup filters only by
-the **old port**, never by other rules or other ports; it relies on the master's
-port-uniqueness guarantee, and unrelated connections on the same port (or flows whose
-source or destination port happens to equal the old listen port) may be deleted too.
+conntrack entry expires — an explicit remaining boundary. Cleanup filters by
+**listen address + old port**, never by other rules or other ports; it relies on the
+master's port-uniqueness guarantee, and unrelated connections to the same listen
+address/port may be deleted too.
 The normal-exit cleanup handle also cleans conntrack for currently active rules; an
 abnormal crash cannot be guaranteed to clean anything.
 

@@ -13,6 +13,7 @@ import type {
   ApplyWriteResponseFields,
 } from "./applyProgress";
 import { ApiError } from "./apiError";
+import { applyErrorText } from "./applyErrorText";
 
 export interface ApplyFailureSnapshot {
   version: number;
@@ -83,7 +84,7 @@ export function applyFailureFromError(
       : null;
   return {
     version,
-    error: raw ?? fallback,
+    error: applyErrorText(raw ?? fallback) || null,
     status,
   };
 }

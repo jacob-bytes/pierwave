@@ -1053,6 +1053,12 @@ async fn wait_for_apply_event(
     }
 }
 
+/// 管理员响应 / 展示用的 `apply_error`：去掉内部标记与早期上报样板句，
+/// 保留真实原因。DB 里的原文不动。
+pub fn display_apply_error(error: &str) -> String {
+    pierwave_domain::apply::display_apply_error(error)
+}
+
 /// 把写路径的 apply 结果附到响应 JSON：`applied=false` / `apply_pending=true`
 /// 时前端不能当作「已成功下发」。
 pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> Value {
@@ -1062,8 +1068,8 @@ pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> 
     value["warnings"] = serde_json::json!(confirmation.warnings);
     value["apply_status"] = serde_json::json!(confirmation.apply_status);
     value["delivered"] = serde_json::json!(confirmation.delivered);
-    if let Some(error) = &confirmation.apply_error {
-        value["apply_error"] = serde_json::json!(error);
+    if let Some(error) = confirmation.apply_error.as_deref() {
+        value["apply_error"] = serde_json::json!(display_apply_error(error));
     }
     if !confirmation.targets.is_empty() {
         value["apply_targets"] = serde_json::json!(confirmation
@@ -1074,7 +1080,10 @@ pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> 
                     "server_id": target.server_id,
                     "config_version": target.config_version,
                     "apply_status": target.apply_status,
-                    "apply_error": target.apply_error,
+                    "apply_error": target
+                        .apply_error
+                        .as_deref()
+                        .map(display_apply_error),
                 })
             })
             .collect::<Vec<_>>());
@@ -1088,7 +1097,7 @@ pub fn with_write_fields(mut value: Value, confirmation: &ApplyConfirmation) -> 
                 "server_name": failure.server_name,
                 "config_version": failure.config_version,
                 "apply_status": failure.apply_status,
-                "apply_error": failure.apply_error,
+                "apply_error": display_apply_error(&failure.apply_error),
             })
         })
         .collect::<Vec<_>>());

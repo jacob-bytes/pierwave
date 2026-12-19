@@ -628,13 +628,35 @@ async fn node_problems_by_id<'a>(
         })
         .collect();
 
-    // 服务器最近一次 ApplyResult 失败时，节点列表也要标出「已保存但应用失败」，
-    // 避免坏节点看起来完全正常。
+    // 服务器最近一次 ApplyResult 失败时，只给错误文本点名的节点加
+    // `node.apply_failed`：一台服务器的 apply 是整份配置，但端口预检等错误往往
+    // 只涉及一个节点。无法确定时保留服务器级失败（server.apply_error），不能把
+    // 整台服务器的所有节点都标红。
     let server_states: HashMap<String, Server> = repo::servers::list(&state.db.pool)
         .await?
         .into_iter()
         .map(|server| (server.id.clone(), server))
         .collect();
+    let mut failed_node_ids: HashSet<String> = HashSet::new();
+    for server in server_states.values() {
+        if !matches!(
+            server.apply_status.as_deref(),
+            Some("failed") | Some("partial")
+        ) {
+            continue;
+        }
+        let error = server.apply_error.as_deref().unwrap_or_default();
+        let server_nodes: Vec<&Node> = nodes
+            .iter()
+            .copied()
+            .filter(|node| node.server_id == server.id)
+            .collect();
+        failed_node_ids.extend(pierwave_domain::apply::node_ids_named_by_apply_error(
+            &server.name,
+            &server_nodes,
+            error,
+        ));
+    }
     let mut problems = HashMap::new();
     for node in nodes {
         let mut found = Vec::new();
@@ -644,14 +666,13 @@ async fn node_problems_by_id<'a>(
         if let Some(problem) = xray::node_tls_cert_issue(node, &node_certs) {
             found.push(NodeProblemView::from(problem));
         }
-        if let Some(server) = server_states.get(&node.server_id) {
-            if matches!(
-                server.apply_status.as_deref(),
-                Some("failed") | Some("partial")
-            ) {
+        if failed_node_ids.contains(&node.id) {
+            if let Some(server) = server_states.get(&node.server_id) {
                 let error = server
                     .apply_error
-                    .clone()
+                    .as_deref()
+                    .filter(|text| !text.trim().is_empty())
+                    .map(pierwave_domain::apply::display_apply_error)
                     .filter(|text| !text.trim().is_empty())
                     .unwrap_or_else(|| "服务器配置应用失败".to_string());
                 found.push(NodeProblemView {
@@ -4214,6 +4235,127 @@ mod tests {
             !text.contains("vless-reality"),
             "apply 失败的节点不应出现在订阅里：{text}"
         );
+    }
+
+    async fn seed_failure_test_node(
+        state: &AppState,
+        server_id: &str,
+        tag: &str,
+        port: i64,
+    ) -> Node {
+        seed_node(
+            state,
+            server_id,
+            SeedNode {
+                tag,
+                protocol: "vless",
+                transport: "tcp",
+                security: "none",
+                config: json!({
+                    "settings": {"clients": [], "decryption": "none"},
+                    "stream": {"network": "tcp", "security": "none"}
+                }),
+                enabled: true,
+                cert_id: None,
+                port,
+            },
+        )
+        .await
+    }
+
+    /// 一台服务器两个节点、错误点名端口 20050：只有监听该端口的节点行标
+    /// `node.apply_failed`；同一服务器上另一个节点保持干净。展示文本去掉内部
+    /// 标记，但 DB 里的原始 apply_error 不动（排障用）。
+    #[tokio::test]
+    async fn apply_failure_marks_only_the_node_named_by_the_error() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let named = seed_failure_test_node(&state, &server_id, "node-20050", 20050).await;
+        let other = seed_failure_test_node(&state, &server_id, "node-20051", 20051).await;
+
+        const RAW: &str = "[agent.apply.early] xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)；阶段 / stage: 端口预检 / port preflight；原因 / reason: [agent.apply.port_preflight] xray 入站端口预检失败 / xray inbound port preflight failed: 端口 20050 已被占用 / address in use（tcp 0.0.0.0:20050）：bind";
+        let report = pierwave_domain::apply::ApplyReport::from_result(1, false, Some(RAW));
+        repo::servers::save_apply_report(&state.db.pool, &server_id, &report)
+            .await
+            .unwrap();
+
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+        let (status, list) = request(&app, Some(&cookie), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let items = list["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2, "{list}");
+        let problem_for = |id: &str| -> Option<Value> {
+            items.iter().find(|item| item["id"] == id).and_then(|item| {
+                item["problems"]
+                    .as_array()
+                    .and_then(|problems| {
+                        problems
+                            .iter()
+                            .find(|problem| problem["code"] == "node.apply_failed")
+                    })
+                    .cloned()
+            })
+        };
+        let marked = problem_for(&named.id).expect("错误点名的节点必须标 apply_failed");
+        assert!(
+            problem_for(&other.id).is_none(),
+            "不能把同一服务器上未出错的节点也标红：{list}"
+        );
+        let shown = marked["params"]["error"].as_str().unwrap();
+        assert!(!shown.contains("[agent."), "{shown}");
+        assert!(!shown.contains("回滚前提前上报"), "{shown}");
+        assert!(shown.contains("端口 20050 已被占用"), "{shown}");
+        let message = marked["message"].as_str().unwrap();
+        assert!(!message.contains("[agent."), "{message}");
+        assert!(!message.contains("回滚前提前上报"), "{message}");
+
+        // 原始错误原样留在 DB（以及服务器级失败），排障不受展示清理影响。
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.apply_status.as_deref(), Some("failed"));
+        assert_eq!(server.apply_error.as_deref(), Some(RAW));
+    }
+
+    /// 无法从错误文本确定节点时（普通健康检查失败）：不给任何节点加
+    /// `node.apply_failed`，只保留服务器级 `apply_status=failed` / `apply_error`。
+    #[tokio::test]
+    async fn unknown_apply_failure_keeps_only_the_server_level_failure() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let a = seed_failure_test_node(&state, &server_id, "node-a", 20050).await;
+        let b = seed_failure_test_node(&state, &server_id, "node-b", 20051).await;
+
+        const RAW: &str = "xray failed health check: connection refused";
+        let report = pierwave_domain::apply::ApplyReport::from_result(1, false, Some(RAW));
+        repo::servers::save_apply_report(&state.db.pool, &server_id, &report)
+            .await
+            .unwrap();
+
+        let uri = format!("/api/v1/servers/{server_id}/nodes");
+        let (status, list) = request(&app, Some(&cookie), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        for id in [&a.id, &b.id] {
+            let item = list["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == id.as_str())
+                .unwrap();
+            assert!(
+                item["problems"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|problem| problem["code"] != "node.apply_failed"),
+                "未知错误不能给所有节点加 apply_failed：{list}"
+            );
+        }
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.apply_status.as_deref(), Some("failed"));
+        assert_eq!(server.apply_error.as_deref(), Some(RAW));
     }
 
     #[tokio::test]
