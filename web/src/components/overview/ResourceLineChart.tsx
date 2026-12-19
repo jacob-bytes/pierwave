@@ -168,7 +168,7 @@ export function ResourceLineChart({
         size="sm"
         icon={ActivityIcon}
         title={t("overview.serverHealth.resourceEmpty")}
-        className="py-12"
+        className="flex-1 py-12"
       />
     );
   }

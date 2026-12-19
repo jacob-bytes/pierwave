@@ -159,3 +159,9 @@ test("分页文案中英成对", () => {
     );
   }
 });
+
+test("当前资源空态填满卡片剩余高度，不在说明下方留白", () => {
+  assert.match(view, /<CardContent className="flex min-h-0 min-w-0 flex-1/);
+  const line = read("components/overview/ResourceLineChart.tsx");
+  assert.match(line, /className="flex-1 py-12"/);
+});

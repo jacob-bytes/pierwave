@@ -1284,7 +1284,7 @@ function CurrentResourcesCard({
         </div>
       </CardHeader>
 
-      <CardContent className="min-w-0 p-2 sm:p-4">
+      <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-4">
         <ResourceLineChart
           key={`${metric}-${defaultVisibleIds.join(",")}`}
           data={chartData}
