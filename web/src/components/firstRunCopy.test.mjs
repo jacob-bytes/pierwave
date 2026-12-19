@@ -3,7 +3,6 @@
  * - onboarding 三步写明 HTTPS / Xray / Agent 安装包前置条件；
  * - 安装命令不可用时展示提示，而不是坏命令；
  * - token 长期有效、重置失效，不再出现「删除服务器重新创建」；
- * - 管理员首次密码说明无找回方式与重置路径；
  * - 空状态页的实时速率提示保持中性。
  */
 import assert from "node:assert/strict";
@@ -134,15 +133,11 @@ test("install command notices are shown as notices, not as copyable commands", (
   }
 });
 
-test("first-run login hint explains there is no recovery path", () => {
-  const zhHint = value(zh, "login.hint");
-  const enHint = value(en, "login.hint");
-  assert.match(zhHint, /无找回|无法找回/);
-  assert.match(zhHint, /PIERWAVE_ADMIN_PASSWORD/);
-  assert.match(zhHint, /重置/);
-  assert.match(enHint, /cannot be recovered/i);
-  assert.match(enHint, /PIERWAVE_ADMIN_PASSWORD/);
-  assert.match(enHint, /reinitialize/i);
+test("login page omits the admin password recovery hint", () => {
+  assert.equal(value(zh, "login.hint"), undefined);
+  assert.equal(value(en, "login.hint"), undefined);
+  assert.doesNotMatch(read("pages/Login.tsx"), /login\.hint/);
+  assert.doesNotMatch(read("pages/LoginSkeleton.tsx"), /login\.hint/);
 });
 
 test("empty status page uses neutral live-rate wording", () => {

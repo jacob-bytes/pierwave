@@ -214,7 +214,6 @@ const zhCN = {
     passwordPlaceholder: "请输入密码",
     submit: "登录",
     submitting: "登录中…",
-    hint: "管理员密码在首次安装输出中只打印一次，也可在首次建库前设置 PIERWAVE_ADMIN_PASSWORD（或安装时传 --admin-password）。忘记后无找回入口：由其他管理员在「用户」页重置；单管理员时重新初始化数据库并设置新密码。",
     failed: "登录失败，请检查网络后重试",
     statusLink: "查看服务状态",
     pageTitle: "登录",

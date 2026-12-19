@@ -222,7 +222,6 @@ const en = {
     passwordPlaceholder: "Enter your password",
     submit: "Sign in",
     submitting: "Signing in…",
-    hint: "The administrator password is printed once in the first install output. You can also set PIERWAVE_ADMIN_PASSWORD before the database is first created, or pass --admin-password to the installer. A forgotten password cannot be recovered: another administrator can reset it on the Users page; a sole administrator must reinitialize the database with a new password.",
     failed: "Sign-in failed. Check your network and try again.",
     statusLink: "View service status",
     pageTitle: "Sign in",

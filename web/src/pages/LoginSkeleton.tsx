@@ -62,9 +62,7 @@ export function LoginSkeleton({ label }: { label: string }) {
           {/* 提示行用真实文案（不可见）占位：中英文换行的行数不同，
               只有按真实文本排版才能保证加载完成时卡片不上下移动。 */}
           <div aria-hidden="true" className="relative mt-4">
-            <p className="invisible flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs">
-              <span>{t("login.hint")}</span>
-              <span className="text-border">|</span>
+            <p className="invisible flex items-center justify-center text-center text-xs">
               <span>{t("login.statusLink")}</span>
             </p>
             <div className="absolute inset-x-0 top-0 flex justify-center">

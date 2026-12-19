@@ -2,7 +2,6 @@
  * 最新节点走查回归：
  * - 问题标记另起一行，不再挤占名称宽度；
  * - 新建 / 编辑 / 删除文案与实际「即时下发、组合可改」一致；
- * - 登录页管理员密码提示指向首次安装输出 / env，而不是服务端日志；
  * - 协议切换保留旧 REALITY 配置（纯逻辑见 protocols.test.mjs）。
  */
 import assert from "node:assert/strict";
@@ -77,13 +76,7 @@ test("node copy matches the immediate-apply, editable-combination model", () => 
   assert.equal(en.nodes.form.enabledOn, "Enabled immediately after saving");
 });
 
-test("login hint points to the first-install output and env instead of server logs", () => {
-  assert.match(zh.login.hint, /首次安装输出/);
-  assert.match(zh.login.hint, /PIERWAVE_ADMIN_PASSWORD/);
-  assert.match(zh.login.hint, /--admin-password/);
-  assert.doesNotMatch(zh.login.hint, /见服务端日志/);
-  assert.match(en.login.hint, /first install output/i);
-  assert.match(en.login.hint, /PIERWAVE_ADMIN_PASSWORD/);
-  assert.match(en.login.hint, /--admin-password/);
-  assert.doesNotMatch(en.login.hint, /printed in the server log/i);
+test("login page no longer shows the admin password hint", () => {
+  assert.equal(zh.login.hint, undefined);
+  assert.equal(en.login.hint, undefined);
 });
