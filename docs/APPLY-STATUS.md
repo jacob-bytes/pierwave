@@ -453,9 +453,13 @@ Agent 在写任何受管文件 / xray 配置、重启 xray **之前**先预检�
 释放。bind 失败立即返回带端口与 `address in use`、稳定标记
 `[agent.apply.port_preflight]` 的错误，不写配置、不重启、不回滚（旧节点持续可用），
 仍走现有早期 + 最终 `ApplyResult`，不写已应用缓存。主控按 `port_preflight` 标记
-判定确定性失败、不自动重试。**剩余竞态**：探测 socket 释放到 xray 真正 bind
-之间仍可能被其它进程抢占，该情况继续走原有的校验 / 重启 / 健康检查失败回滚路径。
-预检时机、解析规则、跳过规则与竞态边界详见
+判定确定性失败、不自动重试。在真正备份 / 替换并重启 xray 之前（临时配置已写、
+校验通过），再用此刻磁盘上尚未被覆盖的旧配置与同一份新配置做第二次相同预检；
+仍发现占用就删除本次暂存的临时配置，不备份、不替换、不重启、不回滚，线上配置
+与旧节点保持原样，错误仍带 `port_preflight` 标记。**剩余竞态**：第二次预检把
+窗口收窄到探测 socket 释放与 xray 真正 bind 之间的极小时间差，竞态仍未消除；
+该情况继续走原有的校验 / 重启 / 健康检查失败回滚路径。预检时机、解析规则、
+跳过规则与竞态边界详见
 [`AGENT-STATE.md`](AGENT-STATE.md) 的「入站端口预检（第九轮）」。
 
 English: before writing any managed file or xray config, or restarting xray, the
@@ -468,10 +472,17 @@ immediately. A failed bind returns an error with the port, `address in use` and
 the stable `[agent.apply.port_preflight]` marker without writing config,
 restarting or rolling back (old nodes keep working), still via the existing
 early + final `ApplyResult` and without an applied-config cache write. The
-master treats `port_preflight` as deterministic and does not auto-retry.
-**Residual race**: another process can still grab the port between releasing the
-probe socket and xray's real bind; that case follows the existing validate /
-restart / health-check rollback path. See "Inbound port preflight (round 9)" in
+master treats `port_preflight` as deterministic and does not auto-retry. Just
+before taking a backup / replacing the config and restarting xray (temp config
+written, validation passed), the same preflight runs a second time using the
+old config still on disk (not overwritten yet) and the same new config; if it
+still finds the port taken, the staged temp config is deleted and no backup,
+replacement, restart or rollback happens — the live config and old nodes stay
+untouched and the error keeps the `port_preflight` marker. **Residual race**:
+the second preflight narrows the window to the tiny gap between releasing the
+probe socket and xray's real bind, but the race still exists; that case follows
+the existing validate / restart / health-check rollback path. See "Inbound port
+preflight (round 9)" in
 [`AGENT-STATE.md`](AGENT-STATE.md) for timing, parsing, skip rules and the race
 boundary.
 

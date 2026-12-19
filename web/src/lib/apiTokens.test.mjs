@@ -145,6 +145,15 @@ test("无属主旧 token：只统计仍生效的；UI 带双语提示与批量�
       );
     }
     assert.ok(messages.settings.apiTokens.legacyDesc.includes("{count}"));
+    const legacyDesc = messages.settings.apiTokens.legacyDesc;
+    assert.match(legacyDesc, /read/);
+    assert.match(legacyDesc, /admin/);
+    assert.match(legacyDesc, /401/);
+    assert.doesNotMatch(
+      legacyDesc,
+      /仍可用|keep working/,
+      "提示不能再声称无属主 read token 仍可用",
+    );
   }
 });
 

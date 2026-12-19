@@ -351,6 +351,53 @@ mod http_tests {
         )
     }
 
+    async fn assert_token_revoked(
+        app: &Router,
+        state: &AppState,
+        id: &str,
+        token: &str,
+        context: &str,
+    ) {
+        let (status, body, _) = request(
+            app,
+            Auth::Bearer(token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{context}: {body}");
+        assert_eq!(body["code"], "api_token.invalid", "{context}: {body}");
+        let row = repo::api_tokens::get(&state.db.pool, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some(), "{context}: token 必须落库吊销");
+    }
+
+    async fn assert_token_active(
+        app: &Router,
+        state: &AppState,
+        id: &str,
+        token: &str,
+        context: &str,
+    ) {
+        let (status, body, _) = request(
+            app,
+            Auth::Bearer(token),
+            Method::GET,
+            "/api/v1/health",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{context}: {body}");
+        let row = repo::api_tokens::get(&state.db.pool, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_none(), "{context}: token 不应被误伤");
+    }
+
     /// 核心断言：创建返回一次明文；列表不出现明文/哈希；库里只有哈希。
     #[tokio::test]
     async fn create_returns_plaintext_once_but_list_and_db_never_do() {
@@ -956,10 +1003,10 @@ mod http_tests {
         );
     }
 
-    /// 自己改密：只有该账号名下的 token（含 admin scope）被吊销；
-    /// 其他用户的 token 与无属主旧 token 不受影响。
+    /// 管理员自助改密：该账号名下 token 与全部无属主旧 token（read + admin）
+    /// 一起失效；其他用户的 token 保留。
     #[tokio::test]
-    async fn changing_password_revokes_owned_tokens_but_keeps_others_and_legacy() {
+    async fn changing_password_revokes_owned_and_unowned_tokens_but_keeps_others() {
         let (app, state, cookie) = setup().await;
         let (admin_token, admin_token_id) =
             create_token(&app, &cookie, "admin-bound", "admin", None).await;
@@ -968,12 +1015,16 @@ mod http_tests {
         let (bob_token, bob_token_id) =
             create_token(&app, &bob_cookie, "bob-token", "read", None).await;
 
-        let (legacy, legacy_token) =
-            repo::api_tokens::create(&state.db.pool, "legacy", "read", None)
+        let (legacy_read, legacy_read_token) =
+            repo::api_tokens::create(&state.db.pool, "legacy-read", "read", None)
+                .await
+                .unwrap();
+        let (legacy_admin, legacy_admin_token) =
+            repo::api_tokens::create(&state.db.pool, "legacy-admin", "admin", None)
                 .await
                 .unwrap();
         assert!(
-            legacy.owner_user_id.is_none(),
+            legacy_read.owner_user_id.is_none() && legacy_admin.owner_user_id.is_none(),
             "旧的无属主 token 保持 owner_user_id = NULL"
         );
 
@@ -987,61 +1038,38 @@ mod http_tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
 
-        let (status, body, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&admin_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &admin_token_id,
+            &admin_token,
+            "改密必须把 owned token 落库吊销",
         )
         .await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-        assert_eq!(body["code"], "api_token.invalid");
-        let revoked = repo::api_tokens::get(&state.db.pool, &admin_token_id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(
-            revoked.revoked_at.is_some(),
-            "改密必须把 owned token 落库吊销"
-        );
-
-        let (status, body, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&bob_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy_read.id,
+            &legacy_read_token,
+            "管理员改密后无属主 read token 必须失效",
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "不能误伤其他用户的 token：{body}");
-        let bob_row = repo::api_tokens::get(&state.db.pool, &bob_token_id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(bob_row.revoked_at.is_none());
-
-        let (status, body, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy_admin.id,
+            &legacy_admin_token,
+            "管理员改密后无属主 admin token 必须失效",
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::OK,
-            "无属主旧 token 必须继续兼容：{body}"
-        );
-        let legacy_row = repo::api_tokens::get(&state.db.pool, &legacy.id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(
-            legacy_row.revoked_at.is_none(),
-            "改密不能误吊销无属主旧 token"
-        );
+        assert_token_active(
+            &app,
+            &state,
+            &bob_token_id,
+            &bob_token,
+            "不能误伤其他用户的 token",
+        )
+        .await;
     }
 
     /// 管理员重置他人密码 / 停用 / 删除目标用户时，目标用户 token 全部吊销，
@@ -1290,12 +1318,23 @@ mod http_tests {
         assert_eq!(body["code"], "api_token.invalid");
     }
 
-    /// 管理员改密 / 停用 / 删除时：无属主的 **admin-scope** 旧 token 必须失效；
-    /// 无属主 read token 与其它用户的 token 保留（显式批量吊销才能清 read）。
+    /// 管理员改密 / 停用 / 删除 / 降级时：同一事务内吊销全部无属主旧 token
+    /// （read + admin）；其他用户的 token 保留。
     #[tokio::test]
-    async fn admin_credential_changes_revoke_unowned_admin_tokens_only() {
+    async fn admin_credential_changes_revoke_all_unowned_tokens() {
         let (app, state, admin_cookie) = setup().await;
         let pool = &state.db.pool;
+        let (carol_id, _carol_cookie) = user_with_cookie(&state, "carol", "user").await;
+        let (carol_row, carol_token) =
+            repo::api_tokens::create_owned(pool, "carol-read", "read", None, Some(&carol_id))
+                .await
+                .unwrap();
+        let carol_token_id = carol_row.id.clone();
+        let (bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (bob_token, bob_token_id) =
+            create_token(&app, &bob_cookie, "bob-admin", "admin", None).await;
+
+        // 主管理员自助改密：全部无属主 token（read + admin）都吊销。
         let (legacy_admin, legacy_admin_token) =
             repo::api_tokens::create(pool, "legacy-admin", "admin", None)
                 .await
@@ -1304,10 +1343,6 @@ mod http_tests {
             repo::api_tokens::create(pool, "legacy-read", "read", None)
                 .await
                 .unwrap();
-        let (bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
-        let (bob_token, _) = create_token(&app, &bob_cookie, "bob-admin", "admin", None).await;
-
-        // 管理员（主管理员）改密：只吊销无属主 admin-scope token。
         let (status, body, _) = request(
             &app,
             Auth::Cookie(&admin_cookie),
@@ -1317,58 +1352,46 @@ mod http_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-
-        let (status, body, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy_admin_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy_admin.id,
+            &legacy_admin_token,
+            "改密后旧 admin token 必须失效",
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::UNAUTHORIZED,
-            "改密后旧 admin token 必须失效：{body}"
-        );
-        assert_eq!(body["code"], "api_token.invalid");
-        let row = repo::api_tokens::get(pool, &legacy_admin.id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(row.revoked_at.is_some(), "无属主 admin token 必须落库吊销");
-
-        let (status, body, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy_read_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy_read.id,
+            &legacy_read_token,
+            "改密后旧 read token 必须失效",
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "无属主 read token 继续兼容：{body}");
-        let row = repo::api_tokens::get(pool, &legacy_read.id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(row.revoked_at.is_none());
-        let (status, body, _) = request(
+        assert_token_active(
             &app,
-            Auth::Bearer(&bob_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &bob_token_id,
+            &bob_token,
+            "其它管理员的 token 不能被误伤",
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::OK,
-            "其它管理员的 token 不能被误伤：{body}"
-        );
+        assert_token_active(
+            &app,
+            &state,
+            &carol_token_id,
+            &carol_token,
+            "其它用户的 token 不能被误伤",
+        )
+        .await;
 
-        // 停用另一名管理员（bob）也吊销无属主 admin token。
-        let (legacy2, legacy2_token) =
-            repo::api_tokens::create(pool, "legacy-admin-2", "admin", None)
+        // 停用管理员 bob：同样吊销全部无属主 token；bob 自有 token 一并吊销。
+        let (legacy2_admin, legacy2_admin_token) =
+            repo::api_tokens::create(pool, "legacy2-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy2_read, legacy2_read_token) =
+            repo::api_tokens::create(pool, "legacy2-read", "read", None)
                 .await
                 .unwrap();
         let (status, body, _) = request(
@@ -1380,42 +1403,49 @@ mod http_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let (status, _, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy2_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy2_admin.id,
+            &legacy2_admin_token,
+            "停用管理员后旧 admin token 必须失效",
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::UNAUTHORIZED,
-            "停用管理员后旧 admin token 必须失效"
-        );
-        let row = repo::api_tokens::get(pool, &legacy2.id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(row.revoked_at.is_some());
-        let (status, _, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy_read_token),
-            Method::GET,
-            "/api/v1/health",
-            None,
+            &state,
+            &legacy2_read.id,
+            &legacy2_read_token,
+            "停用管理员后旧 read token 必须失效",
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::OK,
-            "停用管理员不应误伤无属主 read token"
-        );
+        assert_token_revoked(
+            &app,
+            &state,
+            &bob_token_id,
+            &bob_token,
+            "停用管理员必须吊销其自有 token",
+        )
+        .await;
+        assert_token_active(
+            &app,
+            &state,
+            &carol_token_id,
+            &carol_token,
+            "停用管理员不能误伤其他用户的 token",
+        )
+        .await;
 
-        // 删除另一名管理员（dave）同样吊销无属主 admin token。
-        let (dave_id, _) = user_with_cookie(&state, "dave", "admin").await;
-        let (legacy3, legacy3_token) =
-            repo::api_tokens::create(pool, "legacy-admin-3", "admin", None)
+        // 删除管理员 dave：同样吊销全部无属主 token。
+        let (dave_id, dave_cookie) = user_with_cookie(&state, "dave", "admin").await;
+        let (dave_token, dave_token_id) =
+            create_token(&app, &dave_cookie, "dave-admin", "admin", None).await;
+        let (legacy3_admin, legacy3_admin_token) =
+            repo::api_tokens::create(pool, "legacy3-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy3_read, legacy3_read_token) =
+            repo::api_tokens::create(pool, "legacy3-read", "read", None)
                 .await
                 .unwrap();
         let (status, body, _) = request(
@@ -1427,25 +1457,144 @@ mod http_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let (status, _, _) = request(
+        assert_token_revoked(
             &app,
-            Auth::Bearer(&legacy3_token),
-            Method::GET,
-            "/api/v1/health",
+            &state,
+            &legacy3_admin.id,
+            &legacy3_admin_token,
+            "删除管理员后旧 admin token 必须失效",
+        )
+        .await;
+        assert_token_revoked(
+            &app,
+            &state,
+            &legacy3_read.id,
+            &legacy3_read_token,
+            "删除管理员后旧 read token 必须失效",
+        )
+        .await;
+        assert_token_revoked(
+            &app,
+            &state,
+            &dave_token_id,
+            &dave_token,
+            "删除管理员必须吊销其自有 token",
+        )
+        .await;
+        assert_token_active(
+            &app,
+            &state,
+            &carol_token_id,
+            &carol_token,
+            "删除管理员不能误伤其他用户的 token",
+        )
+        .await;
+
+        // 降级管理员 erin：同样吊销全部无属主 token。
+        let (erin_id, _erin_cookie) = user_with_cookie(&state, "erin", "admin").await;
+        let (legacy4_admin, legacy4_admin_token) =
+            repo::api_tokens::create(pool, "legacy4-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy4_read, legacy4_read_token) =
+            repo::api_tokens::create(pool, "legacy4-read", "read", None)
+                .await
+                .unwrap();
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{erin_id}"),
+            Some(json!({ "role": "user" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_token_revoked(
+            &app,
+            &state,
+            &legacy4_admin.id,
+            &legacy4_admin_token,
+            "降级管理员后旧 admin token 必须失效",
+        )
+        .await;
+        assert_token_revoked(
+            &app,
+            &state,
+            &legacy4_read.id,
+            &legacy4_read_token,
+            "降级管理员后旧 read token 必须失效",
+        )
+        .await;
+        assert_token_active(
+            &app,
+            &state,
+            &carol_token_id,
+            &carol_token,
+            "降级管理员不能误伤其他用户的 token",
+        )
+        .await;
+    }
+
+    /// 批量停用超额管理员同样吊销全部无属主旧 token（read + admin）。
+    #[tokio::test]
+    async fn batch_disable_over_quota_admin_revokes_all_unowned_tokens() {
+        let (app, state, admin_cookie) = setup().await;
+        let pool = &state.db.pool;
+        let admin_id = repo::users::list(pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|user| user.username == "admin")
+            .unwrap()
+            .id;
+        let (legacy_admin, legacy_admin_token) =
+            repo::api_tokens::create(pool, "batch-legacy-admin", "admin", None)
+                .await
+                .unwrap();
+        let (legacy_read, legacy_read_token) =
+            repo::api_tokens::create(pool, "batch-legacy-read", "read", None)
+                .await
+                .unwrap();
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{admin_id}"),
+            Some(json!({ "quota_bytes": 100 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        repo::users::add_used_bytes(pool, &admin_id, 100)
+            .await
+            .unwrap();
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::POST,
+            "/api/v1/users/batch-disable-over-quota",
             None,
         )
         .await;
-        assert_eq!(
-            status,
-            StatusCode::UNAUTHORIZED,
-            "删除管理员后旧 admin token 必须失效"
-        );
-        assert!(repo::api_tokens::get(pool, &legacy3.id)
-            .await
-            .unwrap()
-            .unwrap()
-            .revoked_at
-            .is_some());
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["disabled"], 1, "{body}");
+        assert_token_revoked(
+            &app,
+            &state,
+            &legacy_admin.id,
+            &legacy_admin_token,
+            "批量停用超额管理员后旧 admin token 必须失效",
+        )
+        .await;
+        assert_token_revoked(
+            &app,
+            &state,
+            &legacy_read.id,
+            &legacy_read_token,
+            "批量停用超额管理员后旧 read token 必须失效",
+        )
+        .await;
     }
 
     /// 显式批量吊销：无属主 read+admin 都清掉，有属主 token 保留；幂等 + 审计。

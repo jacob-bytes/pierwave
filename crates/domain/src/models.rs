@@ -122,8 +122,8 @@ pub struct ApiToken {
     pub scope: String,
     /// 创建者用户 id（迁移 0090）。
     ///
-    /// `None` 表示迁移前的无属主旧 token：保留兼容，不会随某个账号的
-    /// 改密/停用被误吊销。新 token 一定绑定创建者。
+    /// `None` 表示迁移前的无属主旧 token：不按某个具体账号的属主关系吊销，
+    /// 但管理员凭据变化时会保守地全部吊销；新 token 一定绑定创建者。
     pub owner_user_id: Option<String>,
     pub created_at: i64,
     /// 最近一次通过 Bearer 使用的时间（异步批量写回）；NULL = 从未使用。

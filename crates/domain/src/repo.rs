@@ -1264,7 +1264,7 @@ pub mod users {
             .is_some_and(|status| status != "active");
         let ts = now();
         let mut tx = WriteTx::begin(pool).await?;
-        // 记录变更前的角色：管理员被停用/降级时也要清掉无属主的 admin token。
+        // 记录变更前的角色：管理员被停用/降级时也要清掉全部无属主 token。
         let was_admin: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx.conn())
@@ -1299,7 +1299,7 @@ pub mod users {
         // 停用账号（status 变为非 active）时，同一事务里吊销它名下的 API Token：
         // 之后即使重新启用，旧 token 也不会复活。
         // 无属主旧 token 无法归属到账号：管理员被停用（或被降级）时保守地吊销
-        // 全部无属主 admin-scope token；无属主 read token 与其它用户 token 保留。
+        // 全部无属主 token（read + admin）；其它用户 token 保留。
         if disabled {
             super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
         }
@@ -1310,7 +1310,7 @@ pub mod users {
         let was_admin = was_admin.as_deref() == Some("admin");
         let is_admin = now_role.as_deref() == Some("admin");
         if (was_admin && (disabled || !is_admin)) || (disabled && is_admin) {
-            super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
+            super::api_tokens::revoke_all_unowned_in(tx.conn(), ts).await?;
         }
         tx.commit().await?;
         find_by_id_opt(pool, id).await
@@ -1359,7 +1359,7 @@ pub mod users {
     /// 至少一个账号时才清理，避免空跑时做无意义的全表删除。
     pub async fn disable_over_quota(pool: &SqlitePool, now: i64) -> anyhow::Result<u64> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-        // 这次批量停用是否包含管理员：包含时也要清掉无属主 admin-scope token。
+        // 这次批量停用是否包含管理员：包含时也要清掉全部无属主 token。
         let admin_over_quota: Option<String> = sqlx::query_scalar(&format!(
             "SELECT id FROM users WHERE role = 'admin' AND {OVER_QUOTA_PREDICATE} LIMIT 1"
         ))
@@ -1384,8 +1384,8 @@ pub mod users {
             )
             .execute(&mut *tx)
             .await?;
-            // 停用账号名下的 API Token 同样吊销；只匹配有属主的行，
-            // 无属主 read 旧 token 不会被误伤。
+            // 停用账号名下的 API Token 同样吊销：先按属主清理，再在本次
+            // 停用了管理员时清掉全部无属主旧 token。
             sqlx::query(
                 "UPDATE api_tokens SET revoked_at = ?
                  WHERE revoked_at IS NULL
@@ -1395,7 +1395,7 @@ pub mod users {
             .execute(&mut *tx)
             .await?;
             if admin_over_quota.is_some() {
-                super::api_tokens::revoke_all_unowned_admin_in(&mut tx, now).await?;
+                super::api_tokens::revoke_all_unowned_in(&mut tx, now).await?;
             }
         }
         tx.commit().await?;
@@ -1444,10 +1444,9 @@ pub mod users {
         // 同一事务提交，避免「密码已换、token 还能用」的窗口。
         if updated {
             super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
-            // 无属主 admin-scope 旧 token 无法归属：管理员改密时一并吊销；
-            // 无属主 read token 保持兼容（显式批量吊销才清理）。
+            // 无属主旧 token 无法归属：管理员改密时一并吊销全部（read + admin）。
             if target_role.as_deref() == Some("admin") {
-                super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
+                super::api_tokens::revoke_all_unowned_in(tx.conn(), ts).await?;
             }
         }
         tx.commit().await?;
@@ -1461,7 +1460,7 @@ pub mod users {
     /// 保留已删除用户的转发监听，直到下一次全量对账。
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<UserDeleteOutcome> {
         let mut tx = WriteTx::begin(pool).await?;
-        // 删除管理员时也要清理无属主 admin-scope token（角色必须在删除前读）。
+        // 删除管理员时也要清理全部无属主 token（角色必须在删除前读）。
         let target_role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx.conn())
@@ -1527,7 +1526,7 @@ pub mod users {
             let ts = now();
             super::api_tokens::revoke_all_for_owner_in(tx.conn(), id, ts).await?;
             if target_role.as_deref() == Some("admin") {
-                super::api_tokens::revoke_all_unowned_admin_in(tx.conn(), ts).await?;
+                super::api_tokens::revoke_all_unowned_in(tx.conn(), ts).await?;
             }
         }
         tx.commit().await?;
@@ -3354,9 +3353,10 @@ pub mod api_tokens {
 
     /// 吊销**所有无属主旧 token**（`owner_user_id IS NULL`，含 read / admin）。
     ///
-    /// 管理端「批量吊销无属主 token」操作使用：这些 token 无法归属到账号，
-    /// 改密 / 停用账号时无法按属主自动吊销，只能由管理员显式清理后重新创建。
-    /// 幂等：已吊销的行不重复写 `revoked_at`。
+    /// 两处使用：管理端显式「批量吊销无属主 token」，以及管理员改密 / 停用 /
+    /// 删除 / 降级时的保守兜底。这些 token 无法归属到账号，任何管理员凭据
+    /// 生命周期变化都可能意味着旧凭据已外泄，因此全部吊销、不再区分 scope；
+    /// 有属主的其它用户 token 不受影响。幂等：已吊销的行不重复写 `revoked_at`。
     pub async fn revoke_all_unowned(pool: &SqlitePool) -> anyhow::Result<u64> {
         let mut conn = pool.acquire().await?;
         revoke_all_unowned_in(&mut conn, now()).await
@@ -3370,27 +3370,6 @@ pub mod api_tokens {
         let res = sqlx::query(
             "UPDATE api_tokens SET revoked_at = ?
              WHERE owner_user_id IS NULL AND revoked_at IS NULL",
-        )
-        .bind(at)
-        .execute(&mut *conn)
-        .await?;
-        Ok(res.rows_affected())
-    }
-
-    /// 管理员改密 / 停用 / 删除（或降级）时：吊销所有**无属主的 admin-scope**
-    /// 旧 token。
-    ///
-    /// 无属主 token 没有创建者，无法只吊销「这个管理员的」；`admin` scope 等同
-    /// 管理员会话，风险最高，所以任何管理员凭据生命周期变化都保守地全部吊销。
-    /// **不吊销无属主的 read token**（监控 / 健康检查集成继续兼容），也不影响
-    /// 有属主的其它用户 token。需要清理 read 旧 token 时走显式批量吊销。
-    pub(crate) async fn revoke_all_unowned_admin_in(
-        conn: &mut sqlx::SqliteConnection,
-        at: i64,
-    ) -> anyhow::Result<u64> {
-        let res = sqlx::query(
-            "UPDATE api_tokens SET revoked_at = ?
-             WHERE owner_user_id IS NULL AND scope = 'admin' AND revoked_at IS NULL",
         )
         .bind(at)
         .execute(&mut *conn)

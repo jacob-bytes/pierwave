@@ -534,8 +534,8 @@ pub async fn api_token_middleware(
     }
 
     // 无属主旧 token：鉴权通过但明确标记，便于反代 / 客户端 / 审计识别。
-    // 这是「标记」不是静默放行：管理员随时可批量吊销，或改密/停用管理员
-    // 触发 admin-scope 旧 token 自动吊销（见 repo::users）。
+    // 这是「标记」不是静默放行：管理员随时可批量吊销，或改密/停用/删除/降级
+    // 管理员触发全部无属主旧 token 自动吊销（见 repo::users）。
     let legacy_unowned = principal.owner_user_id.is_none();
     request.extensions_mut().insert(principal);
     let mut response = next.run(request).await;

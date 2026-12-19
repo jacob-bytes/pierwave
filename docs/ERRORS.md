@@ -392,13 +392,18 @@ code in `error.data.code`; every other endpoint puts it in the response `code`.
 
 API Token 的 `owner_user_id` 为空表示迁移 0090 之前的无属主旧 token；新 token
 绑定创建者。属主被停用 / 删除 / 改密时其名下的 token 会被吊销，鉴权时还会校验
-属主存在且 `status = active`，失败返回 `401 api_token.invalid`。详见
+属主存在且 `status = active`，失败返回 `401 api_token.invalid`。管理员改密、
+停用、删除或降级时，全部无属主旧 token（read 与 admin）会在同一事务内吊销；
+使用它们的监控等集成需重新签发并绑定账号。详见
 [API-TOKENS.md](./API-TOKENS.md#属主与自动吊销)。
 
 An empty `owner_user_id` marks a legacy ownerless token created before migration
 0090; new tokens are bound to their creator. Disabling / deleting / changing the
 password of an owner revokes their tokens, and authentication also verifies that
-the owner exists and is `active`, failing with `401 api_token.invalid`. See
+the owner exists and is `active`, failing with `401 api_token.invalid`. Changing
+an administrator's password, disabling, deleting or demoting an administrator
+revokes every ownerless legacy token (read and admin) in the same transaction;
+integrations such as monitoring must reissue the tokens bound to an account. See
 [API-TOKENS.md](./API-TOKENS.md#ownership-and-automatic-revocation).
 
 `api_token.mcp_requires_admin` 只出现在 `POST /mcp` 的 JSON-RPC error 里（HTTP 403，

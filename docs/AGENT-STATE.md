@@ -313,20 +313,33 @@ Master cooperation (this lane does not modify master):
   `apply_files`、不回滚：运行中的 xray 与旧节点不受影响。错误带稳定 ASCII 标记
   `[agent.apply.port_preflight]`、端口、传输层、地址和 `address in use`（其它 bind
   失败也按端口无法绑定提前失败，保留系统错误文本）。
+- **第二次预检（收窄 TOCTOU）**：第一次预检之后，`apply_files`、序列化、写
+  临时配置和 `xray test` 校验仍可能耗时。在 `apply_xray_attempt` 真正备份 /
+  替换 / 重启之前（临时配置已写、校验已通过）用**此刻磁盘上的旧配置**（还没
+  被覆盖）与同一份新配置再调用一次 `preflight_path`：旧配置仍占着的同
+  `(port, transport)` 一样跳过，不会把当前运行端口误报成冲突。仍发现
+  `AddrInUse` 时删除本次暂存的 `*.new.json` 临时配置并立即失败（阶段
+  `PortPreflight`），不备份、不替换、不重启、不回滚，线上配置与旧节点保持
+  原样；错误仍带 `[agent.apply.port_preflight]` 标记并走现有的早期 + 最终
+  `ApplyResult`。正常路径会多过一次预检后照常重启。
 - 失败仍走现有 `ApplyResult`：先发 `[agent.apply.early]` 早期失败
   （`阶段 / stage: 端口预检 / port preflight`），再发最终失败，两者都带
   `port_preflight` 标记；不写 `xray-applied.json`，同一版本重发仍会重新预检。
-- **竞态剩余**：预检 socket 释放到 xray 真正 bind 之间存在时间差（TOCTOU），端口可能
-  被别的进程抢走；此时预检通过，仍走原来的校验 / 重启 / 健康检查失败回滚路径，最坏
-  仍会中断一次。预检只覆盖能确定性发现的冲突：旧配置不可读或已过期时会被当成没有旧
-  端口（若端口确由运行中的 xray 占用会报占用），解析不了的 `listen` 地址告警后跳过，
-  按 `port + transport` 跳过也可能漏掉「旧配置只监听旧地址、新地址上另有进程」的冲突。
-  它不能替代 xray 自己的校验与健康检查。
+- **竞态剩余**：第二次预检把检查推进到替换 / 重启前，但两次预检都**没有消除**
+  竞态——探测 socket 释放到 xray 真正 bind 之间仍存在极小的时间差（TOCTOU），
+  端口仍可能在这最后一刻被别的进程抢走；此时预检通过，仍走原来的校验 / 重启 /
+  健康检查失败回滚路径，最坏仍会中断一次。预检只覆盖能确定性发现的冲突：旧配置
+  不可读或已过期时会被当成没有旧端口（若端口确由运行中的 xray 占用会报占用），
+  解析不了的 `listen` 地址告警后跳过，按 `port + transport` 跳过也可能漏掉
+  「旧配置只监听旧地址、新地址上另有进程」的冲突。它不能替代 xray 自己的校验与
+  健康检查。
 
 主控按错误里的 `port_preflight` 标记（或 `address in use` 文本）判定确定性失败、不自动
 重试；协议字段不变。测试覆盖：外部占用新端口时不写配置 / 不重启 / 旧监听仍可连接；
 当前同端口（含地址变化与 API 10085）不误报；空闲新端口通过并释放探测绑定；UDP 与
-API 端口；错误含端口与 `address in use`。
+API 端口；第一次预检通过后由测试 hook 在两次预检之间占住端口（第二次预检冲突）
+时不备份 / 不替换 / 不重启、清理暂存临时配置且旧配置与旧节点保持可用；正常路径
+照常重启；错误含端口与 `address in use`。
 
 English: when a bad node's port is already held by another process, the old flow
 still wrote the config, restarted xray, failed health, rolled back and restarted
@@ -353,18 +366,34 @@ now preflights the inbound listeners of `DesiredState.xray` at the very beginnin
   `[agent.apply.port_preflight]`, the port, transport, endpoint and
   `address in use` (other bind failures also fail early as "cannot bind",
   keeping the OS error text).
+- **Second preflight (narrows TOCTOU)**: after the first preflight,
+  `apply_files`, serialization, writing the temp config and the `xray test`
+  validation can still take time. Immediately before `apply_xray_attempt`
+  really takes a backup / replaces / restarts xray (temp config written and
+  validated), call `preflight_path` again with the **old config currently on
+  disk** (not overwritten yet) and the same new config: `(port, transport)`
+  pairs still held by the old config are skipped exactly as before, so the
+  currently running ports are not reported as conflicts. If `AddrInUse` is
+  still found, delete this attempt's staged `*.new.json` temp config and fail
+  immediately (stage `PortPreflight`) without a backup, replacement, restart
+  or rollback: the live config and old nodes stay untouched, and the error
+  keeps the `[agent.apply.port_preflight]` marker and the existing early +
+  final `ApplyResult`. The normal path runs the extra preflight and restarts
+  as usual.
 - Failure uses the existing `ApplyResult`: an `[agent.apply.early]` early failure
   (`阶段 / stage: 端口预检 / port preflight`) followed by the final failure, both
   carrying the `port_preflight` marker; `xray-applied.json` is not written and
   replaying the same version preflights again.
-- **Residual race**: between dropping the probe socket and xray really binding
-  there is a TOCTOU window in which another process can take the port; the
-  preflight then passes and the ordinary validate / restart / health-check
-  rollback path still runs (at worst one interruption). The preflight only catches
-  deterministic conflicts: an unreadable or stale old config looks like "no old
-  ports" (if a running xray really holds the port it is reported as in use),
-  unparsable `listen` addresses are skipped with a warning, and skipping by
-  `port + transport` can miss "old config listens on one address, another
+- **Residual race**: the second preflight moves the check up to just before
+  replacement / restart, but **neither preflight eliminates** the race — there
+  is still a tiny TOCTOU window between dropping the probe socket and xray
+  really binding, in which another process can take the port; the preflight
+  then passes and the ordinary validate / restart / health-check rollback path
+  still runs (at worst one interruption). The preflight only catches
+  deterministic conflicts: an unreadable or stale old config looks like "no
+  old ports" (if a running xray really holds the port it is reported as in
+  use), unparsable `listen` addresses are skipped with a warning, and skipping
+  by `port + transport` can miss "old config listens on one address, another
   process holds a different address of the same port". It does not replace
   xray's own validation and health check.
 
@@ -374,7 +403,10 @@ cover: an externally occupied new port writes nothing, restarts nothing and the
 old listener stays connectable; a port currently used by xray (including address
 changes and API 10085) is not reported; a free new port passes and the probe
 binding is released; UDP and API ports; the error carries the port and
-`address in use`.
+`address in use`; with a test hook grabbing the port between the two preflights
+(first passes, second conflicts) nothing is backed up / replaced / restarted,
+the staged temp config is cleaned up and the old config plus old node stay
+usable; the normal path still restarts.
 
 ## 周期看门狗 / Periodic watchdog
 

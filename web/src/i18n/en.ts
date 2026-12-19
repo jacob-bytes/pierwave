@@ -3051,7 +3051,7 @@ const en = {
       legacyBadge: "Ownerless legacy token",
       legacyTitle: "Ownerless legacy tokens detected",
       legacyDesc:
-        "{count} legacy token(s) have no owner (created before migration 0090) and cannot follow an account. Changing a password, disabling or deleting an administrator automatically revokes ownerless admin-scoped tokens; ownerless read tokens keep working. Revoke them in bulk and recreate them. Integrations using them stop working immediately — check and update them first.",
+        "{count} legacy token(s) have no owner (created before migration 0090) and cannot follow an account. Changing an administrator's password, disabling, deleting or demoting an administrator automatically revokes every ownerless legacy token (read and admin scopes). Scripts, monitoring or MCP integrations using them will immediately receive 401 — reissue the tokens and bind them to an account.",
       revokeUnowned: "Revoke all ownerless tokens",
       revokeUnownedTitle: "Revoke every ownerless legacy token?",
       revokeUnownedDesc:

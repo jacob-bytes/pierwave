@@ -2927,7 +2927,7 @@ const zhCN = {
       legacyBadge: "无属主旧 Token",
       legacyTitle: "检测到无属主旧 Token",
       legacyDesc:
-        "有 {count} 个无属主旧 Token 无法关联到账号（迁移 0090 之前创建）。改密 / 停用 / 删除管理员时，admin scope 的旧 Token 会自动吊销；read 旧 Token 仍可用，建议批量吊销后重新创建。使用这些 Token 的集成会立即失效，请先确认并更新。",
+        "有 {count} 个无属主旧 Token 无法关联到账号（迁移 0090 之前创建）。管理员改密、停用、删除或降级时，全部无属主旧 Token（含 read 与 admin scope）会自动吊销。使用它们的脚本、监控或 MCP 集成会立即返回 401，需要重新签发并绑定账号。",
       revokeUnowned: "批量吊销无属主 Token",
       revokeUnownedTitle: "吊销全部无属主旧 Token？",
       revokeUnownedDesc:
