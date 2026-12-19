@@ -19,7 +19,8 @@ clippy:
 	cargo clippy --workspace --all-targets --quiet -- -D warnings
 
 test:
-	cargo test --workspace --quiet
+	# 默认限制测试并行度，避免端口/计时敏感用例在高并发下互相干扰；可显式覆盖。
+	RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo test --workspace --quiet
 
 build:
 	cargo build --workspace
