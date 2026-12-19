@@ -56,6 +56,14 @@ use std::time::Duration;
 /// 编译期打进二进制的迁移集合；恢复校验用它判断「当前程序支持到哪一版」。
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
+/// 本版本是否存在与上一发布不兼容的破坏性迁移。
+///
+/// 约定：迁移默认只增不改，上一版二进制必须能读取新 schema；如果确实需要
+/// 删除/改名/改变旧列语义，必须在同一改动中把它设为 `true`，并在发布说明
+/// 标注需要维护窗口。`pierwave-master --schema-compat` 与安装器据此选择
+/// 回滚是否保留数据库。
+pub const SCHEMA_BREAKING_WITH_PREVIOUS: bool = false;
+
 /// 文件型库的连接池上限。
 ///
 /// SQLite 仍然是**单写者**：写事务串行执行，连接数只影响并发读与等待写锁的

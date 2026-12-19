@@ -90,6 +90,21 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // 升级兼容性探测：安装器在替换/重启前调用，决定回滚是否可以保留数据库。
+    // 输出 compatible | breaking；旧版本不认识该参数时会启动主控，安装器按
+    // “无法判断”处理（fail safe）。
+    if args.iter().any(|arg| arg == "--schema-compat") {
+        println!(
+            "{}",
+            if pierwave_domain::SCHEMA_BREAKING_WITH_PREVIOUS {
+                "breaking"
+            } else {
+                "compatible"
+            }
+        );
+        return Ok(());
+    }
+
     // 真机验证辅助子命令（scripts/verify-xray.sh 与 bootstrap 使用）：
     //   pierwave-master verify-xray combos|case|client-case ...
     // 自包含：bootstrap 只下载脚本与 master 二进制，不需要源码树或 cargo。

@@ -1,0 +1,123 @@
+# 架构边界实现计划 / Architecture boundary implementation plan
+
+设计稿见 [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARIES.md)。
+本文件只描述实施顺序、每步的交付物与验收；不改变设计结论。
+
+The design proposal is in [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARIES.md).
+This file tracks implementation order, deliverables and acceptance only.
+
+状态 / Status: **进行中 / in progress**
+基线 / Baseline: master 0.19.21 / proto-v0.7.0 / agent 0.19.13
+
+---
+
+## 阶段 1：升级回滚语义 / Phase 1: upgrade rollback semantics
+
+目标：默认升级不因回滚恢复数据库而丢快照后的写入；破坏性迁移必须显式维护模式。
+
+Goal: compatible upgrades keep the database on rollback; breaking migrations require
+an explicit maintenance mode.
+
+### 1.1 schema 兼容契约 / Schema compatibility contract
+
+- [ ] 在 `crates/domain` 增加 `SCHEMA_BREAKING_WITH_PREVIOUS`（默认 `false`）及注释，
+  约定：新增破坏性迁移时必须同时把它改为 `true`，并在发布说明中标注。
+- [ ] `pierwave-master --schema-compat` 输出 `compatible` 或 `breaking` 后退出；
+  旧版本不认识该参数时，安装器不得把它当成成功。
+- [ ] 单元测试：默认 compatible、CLI 输出、退出码。
+- [ ] 文档：迁移兼容规则（只增不改、旧二进制可读新 schema）。
+
+交付物：schema 标记 + CLI + 测试 + 文档。
+
+### 1.2 安装器回滚路径 / Installer rollback paths
+
+- [ ] `install.sh` 增加 `--maintenance` 与 `--restore-db`。
+- [ ] 升级/覆盖安装前用新二进制 `--schema-compat` 判断：
+  - `compatible`：默认路径；
+  - `breaking` 且无 `--maintenance`：拒绝升级，提示先安排维护窗口；
+  - 无法判断：按 breaking 处理（fail safe）。
+- [ ] 兼容升级失败：恢复二进制/前端/unit/Agent 分发，**保留数据库**；
+  快照仅作为 `--restore-db` 的灾难恢复；不丢快照后的写入。
+- [ ] 破坏性升级（维护模式）：先停服务再停写快照；失败时默认**不自动恢复数据库**，
+  保留 migrated.db、快照与日志，要求操作者用 `--restore-db` 显式确认数据丢失；
+  只有在 `--restore-db` 时才恢复数据库并重启旧二进制。
+- [ ] 版本化二进制/current 符号链接与 systemd 提交点说明；提交点前可取消，
+  提交点后不并发发第二个 restart，健康检查失败才自动回滚。
+- [ ] `scripts/test-install.sh` 覆盖：兼容成功/失败保留库、breaking 拒绝、维护模式
+  + restore-db、旧快照清理。
+
+交付物：安装器行为、测试、DEPLOY/RELEASE 文档。
+
+### 1.3 验证 / Verification
+
+- [ ] 兼容升级：旧二进制 + 新 schema 启动 smoke；
+- [ ] 破坏性升级：无写入维护窗口可恢复，有写入时要求显式确认；
+- [ ] 升级成功/失败日志、审计、回滚结果一致。
+
+---
+
+## 阶段 2：realm per-rule worker / Phase 2: realm per-rule workers
+
+### 2.1 模式开关与 worker 抽象
+
+- [ ] Agent 配置 `realm_process_mode = legacy | per_rule`（默认 legacy，灰度）。
+- [ ] `RealmWorker { rule_id, config_path, process, status, probe }`；
+  `RealmSupervisor` 用 `HashMap<rule_id, RealmWorker>`。
+- [ ] `apply` 做 diff：unchanged/added/removed/changed；配置按单规则渲染。
+- [ ] 状态/探测按 worker 隔离；worker 独立 backoff；进程上限配置。
+
+### 2.2 兼容与验收
+
+- [ ] legacy 行为不变（回归测试）。
+- [ ] per_rule：改 A 不重启 B；A 失败不影响 B；新增/删除/reconcile 幂等。
+- [ ] 单机灰度后默认；文档说明 raddr/证书/日志路径。
+
+### 2.3 计费归属（可选阶段）
+
+- [ ] 显式 `listen_host` + nft `--orig-dst` + rule id 注释（Phase 1 已做部分）。
+- [ ] 若需精确归因，实现 Agent 前端 byte-counting proxy（默认关闭，单独验收）。
+
+---
+
+## 阶段 3：同主机双 Agent / Phase 3: dual agents on one host
+
+### 3.1 协议 38
+
+- [ ] `AgentHello` 增加可选 `instance_id`、`boot_id`；
+  `PROTOCOL_VERSION` 37 → 38（只增不改）。
+- [ ] Agent 持久化 `instance_id`（`state_dir/instance-id`, 0600），Hello 发送；
+- [ ] 主控 Hub 保存连接身份；旧 Agent 缺字段保留 legacy 顶替行为。
+
+### 3.2 冲突处理
+
+- [ ] 无连接/过期 → 接受；
+- [ ] 相同 `(instance_id, boot_id)` → 同实例重连，替换；
+- [ ] 不同身份且旧连接活着 → Ping 旧连接，2s 有 Pong 则拒绝新连接 1008；
+- [ ] 旧连接不响应 → 接管；记录谁被拒绝/替换。
+
+### 3.3 发布与验收
+
+- [ ] master 先发 → proto 38 → agent；旧 Agent 兼容窗口；
+- [ ] 测试：重复活实例被拒、同实例重连替换、死旧连接接管、旧 Agent 回归。
+- [ ] UI/日志显示 hostname/instance，拒绝原因可读。
+
+---
+
+## 阶段 4：其他边界收口 / Phase 4: related boundaries
+
+- [ ] 端口预检：保留两次预检，文档明确无法完全消除 TOCTOU。
+- [ ] 500 server_ids：Web >128 用 POST；legacy GET 需反代放大或明确报错。
+- [ ] 每个阶段的发布说明、兼容矩阵、回滚脚本一起更新。
+
+---
+
+## 发布节奏 / Release cadence
+
+```
+阶段 1: master 0.19.22（无协议变更）
+阶段 2: agent 0.19.14（无协议变更，灰度开关）
+阶段 3: master 0.19.23 + proto-v0.8.0 + agent 0.19.15（协议 38）
+阶段 4: 仅在文档/安装器/测试中收口
+```
+
+任何协议变更都必须 master/proto/agent 三件套一起发布；每个阶段保留 legacy 回退。
