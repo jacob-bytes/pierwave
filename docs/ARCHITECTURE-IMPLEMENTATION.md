@@ -93,17 +93,22 @@ an explicit maintenance mode.
 
 ### 3.1 协议 38
 
-- [ ] `AgentHello` 增加可选 `instance_id`、`boot_id`；
+- [x] `AgentHello` 增加可选 `instance_id`、`boot_id`；
   `PROTOCOL_VERSION` 37 → 38（只增不改）。
-- [ ] Agent 持久化 `instance_id`（`state_dir/instance-id`, 0600），Hello 发送；
-- [ ] 主控 Hub 保存连接身份；旧 Agent 缺字段保留 legacy 顶替行为。
+- [x] Agent 持久化 `instance_id`（`state_dir/instance-id`, 0600），Hello 发送；
+- [x] 主控 Hub 保存连接身份；旧 Agent 缺字段保留 legacy 顶替行为。
+
+实现备注：`AgentHello.boot_id` 是每次进程启动新生成的 UUID；现有
+`AgentContext.boot_id` / `TrafficSampler.boot_id()` 是**持久化流量幂等身份**，
+继续用于 `TrafficReport.boot_id`，语义不变。`state_dir/instance-id` 损坏/为空
+时备份为 `instance-id.corrupt-<unix_secs>[-N]` 后重建（见 `AGENT-STATE.md`）。
 
 ### 3.2 冲突处理
 
-- [ ] 无连接/过期 → 接受；
-- [ ] 相同 `(instance_id, boot_id)` → 同实例重连，替换；
-- [ ] 不同身份且旧连接活着 → Ping 旧连接，2s 有 Pong 则拒绝新连接 1008；
-- [ ] 旧连接不响应 → 接管；记录谁被拒绝/替换。
+- [x] 无连接/过期 → 接受；
+- [x] 相同 `(instance_id, boot_id)` → 同实例重连，替换；
+- [x] 不同身份且旧连接活着 → Ping 旧连接，2s 有 Pong 则拒绝新连接 1008；
+- [x] 旧连接不响应 → 接管；记录谁被拒绝/替换。
 
 ### 3.3 发布与验收
 

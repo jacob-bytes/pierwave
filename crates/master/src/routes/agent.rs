@@ -20,7 +20,9 @@ use pierwave_proto::{
 
 use crate::enforcement::RemovalCandidate;
 use crate::routes::public_url::{self, PublicBaseKind};
-use crate::state::{AppState, DisconnectReason};
+use crate::state::{
+    AgentHelloIdentity, AgentSubscribeOutcome, AgentSubscription, AppState, DisconnectReason,
+};
 
 /// Agent 连上后必须在此时限内发出 Hello，否则直接关闭。
 ///
@@ -37,6 +39,8 @@ const AGENT_MAX_FRAME: usize = 1024 * 1024;
 const AGENT_TOKEN_MAX_LEN: usize = 128;
 const AGENT_HOSTNAME_MAX_LEN: usize = 255;
 const AGENT_VERSION_MAX_LEN: usize = 64;
+/// 协议 38 的实例身份字段上限（UUID 36 字节，留余量给未来格式）。
+const AGENT_IDENTITY_MAX_LEN: usize = 128;
 
 /// 主控通知「服务器已删除」的私有 Close code（Agent 侧同步识别）。
 ///
@@ -54,6 +58,12 @@ const AGENT_CLOSE_TOKEN_RESET: u16 = 4005;
 /// 接管，否则 token 会被一个永远不报文的旧 TCP 连接永久占住。
 const AGENT_DUPLICATE_STALE_SECS: i64 = 45;
 
+/// 同 hostname、不同身份时向旧连接发 Ping 后等待其活动的窗口。
+///
+/// 期间旧连接收到任意 AgentMessage（Ping 会让 Agent 立即发心跳）就会更新
+/// 活动计数；2s 内无活动才允许新连接接管（旧连接半开/已死）。
+const AGENT_DUPLICATE_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
 pub async fn ws(
     ws: WebSocketUpgrade,
     headers: HeaderMap,
@@ -63,7 +73,14 @@ pub async fn ws(
     State(state): State<AppState>,
 ) -> Response {
     let peer = peer.map(|Extension(ConnectInfo(addr))| addr.ip());
-    upgrade(ws, state, headers, peer, AGENT_HELLO_TIMEOUT)
+    upgrade(
+        ws,
+        state,
+        headers,
+        peer,
+        AGENT_HELLO_TIMEOUT,
+        AGENT_DUPLICATE_PROBE_TIMEOUT,
+    )
 }
 
 /// 握手：设置帧/消息上限，并在升级后按给定超时等待 Hello。
@@ -75,10 +92,20 @@ fn upgrade(
     headers: HeaderMap,
     peer: Option<IpAddr>,
     hello_timeout: Duration,
+    duplicate_probe_timeout: Duration,
 ) -> Response {
     ws.max_message_size(AGENT_MAX_MESSAGE)
         .max_frame_size(AGENT_MAX_FRAME)
-        .on_upgrade(move |socket| handle_with_timeout(socket, state, headers, peer, hello_timeout))
+        .on_upgrade(move |socket| {
+            handle_with_timeout(
+                socket,
+                state,
+                headers,
+                peer,
+                hello_timeout,
+                duplicate_probe_timeout,
+            )
+        })
 }
 
 /// Agent 反向连入：第一条消息必须是 Hello(token)。
@@ -90,6 +117,7 @@ async fn handle_with_timeout(
     headers: HeaderMap,
     peer: Option<IpAddr>,
     hello_timeout: Duration,
+    duplicate_probe_timeout: Duration,
 ) {
     // 与 HTTP 共用同一套 IP 信任边界：非可信反代直连无视 XFF，只有可信反代（默认回环）才采信。
     // 限流键用规范化后的 /64（IPv6）或 IPv4 地址；没有可用地址时跳过 IP 限流。
@@ -180,27 +208,72 @@ async fn handle_with_timeout(
     let existing_stale = server
         .last_seen_at
         .is_none_or(|seen| time::now() - seen > AGENT_DUPLICATE_STALE_SECS);
-    let mut subscription =
-        match state
-            .hub
-            .subscribe_agent(&server.id, &hello.hostname, existing_stale)
-        {
-            Some(subscription) => subscription,
-            None => {
+    // 协议 38：带身份的握手走冲突矩阵；旧 Agent（缺字段）在 hub 内保持
+    // hostname-only 的替换语义。可能出现最长 2s 的旧连接 Ping 探测。
+    let hello_identity = AgentHelloIdentity::new(hello.instance_id.clone(), hello.boot_id.clone());
+    let outcome = state
+        .hub
+        .subscribe_agent_identified(
+            &server.id,
+            &hello.hostname,
+            hello_identity.clone(),
+            existing_stale,
+            duplicate_probe_timeout,
+        )
+        .await;
+    let mut subscription: AgentSubscription = match outcome {
+        AgentSubscribeOutcome::Accepted {
+            subscription,
+            replaced,
+        } => {
+            let legacy_identity = !hello_identity.is_complete()
+                || replaced
+                    .as_ref()
+                    .is_some_and(|prev| prev.instance_id.is_none() || prev.boot_id.is_none());
+            if let Some(prev) = replaced {
+                tracing::info!(
+                    server = %server.name,
+                    hostname = %hello.hostname,
+                    instance = hello_identity.instance_id.as_deref().unwrap_or("-"),
+                    boot_id = hello_identity.boot_id.as_deref().unwrap_or("-"),
+                    replaced_hostname = prev.hostname.as_deref().unwrap_or("-"),
+                    replaced_instance = prev.instance_id.as_deref().unwrap_or("-"),
+                    replaced_boot_id = prev.boot_id.as_deref().unwrap_or("-"),
+                    "replaced previous agent connection"
+                );
+            }
+            if legacy_identity {
                 tracing::warn!(
                     server = %server.name,
                     hostname = %hello.hostname,
-                    "rejected duplicate agent connection with the same token"
+                    instance = hello_identity.instance_id.as_deref().unwrap_or("-"),
+                    boot_id = hello_identity.boot_id.as_deref().unwrap_or("-"),
+                    "legacy agent missing instance identity; using hostname-only conflict handling"
                 );
-                reject(
-                    &mut socket,
-                    "another agent instance is already connected with this token",
-                    close_code::POLICY,
-                )
-                .await;
-                return;
             }
-        };
+            subscription
+        }
+        AgentSubscribeOutcome::Rejected { reason, current } => {
+            tracing::warn!(
+                server = %server.name,
+                hostname = %hello.hostname,
+                instance = hello_identity.instance_id.as_deref().unwrap_or("-"),
+                boot_id = hello_identity.boot_id.as_deref().unwrap_or("-"),
+                reason = ?reason,
+                current_hostname = current.hostname.as_deref().unwrap_or("-"),
+                current_instance = current.instance_id.as_deref().unwrap_or("-"),
+                current_boot_id = current.boot_id.as_deref().unwrap_or("-"),
+                "rejected duplicate agent connection with the same token"
+            );
+            reject(
+                &mut socket,
+                "another agent instance is already connected with this token",
+                close_code::POLICY,
+            )
+            .await;
+            return;
+        }
+    };
 
     if let Err(e) = repo::servers::mark_online(&state.db.pool, &server.id).await {
         tracing::error!(error = %e, "mark_online failed");
@@ -236,6 +309,11 @@ async fn handle_with_timeout(
             frame = socket.recv() => {
                 match frame {
                     Some(Ok(Message::Text(text))) => {
+                        // 活动计数只递增当前登记连接（按 sender 校验），
+                        // 被顶替的旧连接继续上报不会污染新连接。
+                        state
+                            .hub
+                            .note_agent_activity(&server.id, &subscription.sender);
                         if let Some(reply) =
                             handle_agent_message(&state, &server.id, &agent_version, &text).await
                         {
@@ -453,6 +531,16 @@ fn hello_field_overflow(hello: &AgentHello) -> Option<(&'static str, usize)> {
             "agent_version",
             hello.agent_version.len(),
             AGENT_VERSION_MAX_LEN,
+        ),
+        (
+            "instance_id",
+            hello.instance_id.as_deref().map_or(0, str::len),
+            AGENT_IDENTITY_MAX_LEN,
+        ),
+        (
+            "boot_id",
+            hello.boot_id.as_deref().map_or(0, str::len),
+            AGENT_IDENTITY_MAX_LEN,
         ),
     ]
     .into_iter()
@@ -4616,7 +4704,15 @@ mod ws_tests {
         State((state, hello_timeout)): State<(AppState, Duration)>,
     ) -> Response {
         let peer = peer.map(|Extension(ConnectInfo(addr))| addr.ip());
-        upgrade(ws, state, headers, peer, hello_timeout)
+        // 测试把探测窗口缩到 200ms：冲突用例不用真的等 2s，超时接管也能覆盖。
+        upgrade(
+            ws,
+            state,
+            headers,
+            peer,
+            hello_timeout,
+            Duration::from_millis(200),
+        )
     }
 
     fn hello_json(token: &str, hostname: &str, agent_version: &str) -> String {
@@ -4626,8 +4722,46 @@ mod ws_tests {
             agent_version: agent_version.into(),
             xray_mode: "external".into(),
             capabilities: Vec::new(),
+            instance_id: None,
+            boot_id: None,
         }))
         .unwrap()
+    }
+
+    fn hello_json_with_identity(
+        token: &str,
+        hostname: &str,
+        agent_version: &str,
+        instance_id: &str,
+        boot_id: &str,
+    ) -> String {
+        serde_json::to_string(&AgentMessage::Hello(AgentHello {
+            token: token.into(),
+            hostname: hostname.into(),
+            agent_version: agent_version.into(),
+            xray_mode: "external".into(),
+            capabilities: Vec::new(),
+            instance_id: Some(instance_id.into()),
+            boot_id: Some(boot_id.into()),
+        }))
+        .unwrap()
+    }
+
+    /// 最小合法心跳：Ping 探测期间旧 Agent 回的就是心跳。
+    fn heartbeat_json() -> String {
+        serde_json::json!({
+            "type": "heartbeat",
+            "seq": 1,
+            "uptime_secs": 1,
+            "load1": 0.0,
+            "mem_used": 0,
+            "mem_total": 0,
+            "disk_used": 0,
+            "disk_total": 0,
+            "xray_running": true,
+            "nginx_running": true,
+        })
+        .to_string()
     }
 
     async fn next_message(socket: &mut WsClient) -> Option<MasterMessage> {
@@ -4850,6 +4984,8 @@ mod ws_tests {
             agent_version: "v".repeat(version),
             xray_mode: "external".into(),
             capabilities: Vec::new(),
+            instance_id: None,
+            boot_id: None,
         };
 
         assert_eq!(
@@ -4871,6 +5007,22 @@ mod ws_tests {
         assert_eq!(
             hello_field_overflow(&hello(0, 0, AGENT_VERSION_MAX_LEN + 1)),
             Some(("agent_version", AGENT_VERSION_MAX_LEN))
+        );
+
+        let mut with_identity = hello(0, 0, 0);
+        with_identity.instance_id = Some("i".repeat(AGENT_IDENTITY_MAX_LEN));
+        with_identity.boot_id = Some("b".repeat(AGENT_IDENTITY_MAX_LEN));
+        assert_eq!(hello_field_overflow(&with_identity), None);
+        with_identity.instance_id = Some("i".repeat(AGENT_IDENTITY_MAX_LEN + 1));
+        assert_eq!(
+            hello_field_overflow(&with_identity),
+            Some(("instance_id", AGENT_IDENTITY_MAX_LEN))
+        );
+        with_identity.instance_id = None;
+        with_identity.boot_id = Some("b".repeat(AGENT_IDENTITY_MAX_LEN + 1));
+        assert_eq!(
+            hello_field_overflow(&with_identity),
+            Some(("boot_id", AGENT_IDENTITY_MAX_LEN))
         );
     }
 
@@ -4969,6 +5121,209 @@ mod ws_tests {
         );
 
         // 当前连接仍是 hk-first：没有被顶替，也没有被标离线。
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ping)
+        ));
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 协议 38：同一 `(instance_id, boot_id)` 的进程重连直接替换旧连接。
+    #[tokio::test]
+    async fn identified_same_instance_reconnect_replaces_old_connection() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut old = server.connect().await;
+        old.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.19.15",
+            "inst-a",
+            "boot-a",
+        )))
+        .await
+        .unwrap();
+        assert!(matches!(
+            next_message(&mut old).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut new = server.connect().await;
+        new.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.19.15",
+            "inst-a",
+            "boot-a",
+        )))
+        .await
+        .unwrap();
+        assert!(matches!(
+            next_message(&mut new).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        wait_closed(&mut old).await;
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut new).await,
+            Some(MasterMessage::Ping)
+        ));
+        new.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 协议 38：同 hostname 的不同身份实例，旧连接仍响应 Ping（回心跳）时
+    /// 拒绝新连接 1008，且不能踢掉旧连接。
+    #[tokio::test]
+    async fn identified_duplicate_same_host_is_rejected_while_old_answers_ping() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.19.15",
+                "inst-a",
+                "boot-a",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut second = server.connect().await;
+        second
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.19.15",
+                "inst-b",
+                "boot-b",
+            )))
+            .await
+            .unwrap();
+
+        // 主控向旧连接发 Ping；真实 Agent 收到 Ping 会立即回心跳。
+        match tokio::time::timeout(Duration::from_secs(3), next_message(&mut first)).await {
+            Ok(Some(MasterMessage::Ping)) => {}
+            other => panic!("旧连接应收到 Ping，实际 {other:?}"),
+        }
+        first
+            .send(ClientMessage::Text(heartbeat_json()))
+            .await
+            .unwrap();
+
+        let (code, reason) = wait_close_code(&mut second).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(
+            reason.contains("already connected"),
+            "Close 原因要说明是重复实例: {reason}"
+        );
+
+        // 旧连接仍是当前连接，没有被顶替或标离线。
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ping)
+        ));
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 协议 38：同 hostname 的不同身份实例，旧连接不响应 Ping（半开/已死）
+    /// 时新连接在探测窗口后接管。
+    #[tokio::test]
+    async fn identified_duplicate_same_host_takes_over_when_old_is_silent() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut old = server.connect().await;
+        old.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.19.15",
+            "inst-a",
+            "boot-a",
+        )))
+        .await
+        .unwrap();
+        assert!(matches!(
+            next_message(&mut old).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut new = server.connect().await;
+        new.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.19.15",
+            "inst-b",
+            "boot-b",
+        )))
+        .await
+        .unwrap();
+        let ack = tokio::time::timeout(Duration::from_secs(3), next_message(&mut new))
+            .await
+            .expect("探测窗口后应拿到 Ack")
+            .expect("连接不能提前关闭");
+        assert!(matches!(ack, MasterMessage::Ack(_)));
+
+        // 旧连接被替换并收到 Close。
+        wait_closed(&mut old).await;
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut new).await,
+            Some(MasterMessage::Ping)
+        ));
+        new.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 协议 38：hostname 不同的重复实例立即拒绝（不 Ping，不踢旧连接）。
+    #[tokio::test]
+    async fn identified_duplicate_from_another_host_is_rejected_without_kicking_current() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token, "hk-first", "0.19.15", "inst-a", "boot-a",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut second = server.connect().await;
+        second
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-second",
+                "0.19.15",
+                "inst-b",
+                "boot-b",
+            )))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut second).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(reason.contains("already connected"), "{reason}");
+
         wait_status(&state, &server_id, "online").await;
         assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
         assert!(matches!(

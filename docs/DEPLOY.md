@@ -1139,6 +1139,34 @@ realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 > workers still occupy a slot until their rule is removed/fixed, and nft
 > attribution for wildcard listen hosts is still approximate.
 
+## 协议 38：同主机双 Agent / Protocol 38: dual Agents on one host
+
+协议 38 给 `AgentHello` 增加可选的 `instance_id`（持久化 UUID，
+`<state_dir>/instance-id`，0600）与 `boot_id`（每次进程启动新随机 UUID）。
+旧 Agent 缺字段仍按 legacy 的 hostname-only 行为处理；同 hostname 的不同身份
+只有在旧连接 2s 内对 Ping 无活动时才允许接管，旧连接有活动时新连接被拒绝
+1008。`instance-id` 损坏/为空会备份为 `instance-id.corrupt-<unix_secs>[-N]`
+后重建。`TrafficReport.boot_id` 的持久流量幂等语义保持不变。
+
+发布顺序：**先 master → 再 proto 38 → 最后 agent**。先升级主控，使其能解析
+旧 Agent 缺字段的 Hello 并识别新字段；随后发布协议 crate；最后升级 Agent
+开始携带身份。旧 Agent 的兼容路径至少保留一个版本；回滚时先回滚 Agent
+（新字段是可选增量），再回滚 proto / master。
+
+> **English.** Protocol 38 adds optional `AgentHello.instance_id` (a persistent
+> UUID at `<state_dir>/instance-id`, mode 0600) and `AgentHello.boot_id` (a fresh
+> random UUID per process start). Legacy Agents without these fields keep the
+> hostname-only behavior. A different identity on the same hostname may take over
+> only if the old connection shows no activity after a Ping within 2s; otherwise
+> the new connection is rejected with 1008. A corrupt/empty `instance-id` is
+> backed up as `instance-id.corrupt-<unix_secs>[-N]` and regenerated.
+> `TrafficReport.boot_id` keeps its persistent traffic-idempotency semantics.
+> Roll out in the order **master → proto 38 → agent**: upgrade the master first so
+> it accepts legacy Hellos without the fields and understands the new ones, then
+> publish the protocol crate, then upgrade Agents. Keep the legacy compatibility
+> path for at least one release; roll back Agents first (the fields are optional
+> additions), then proto / master.
+
 ## 可选：链路的跳间加密（P15.3）
 
 只对 `engine = realm` 且 **≥2 组**的链生效；入口第一跳、最后一跳到目标仍是明文。

@@ -209,13 +209,19 @@ switching modes briefly interrupts all realm connections.
 AgentHello {
   ...existing fields...
   instance_id: Option<String>,  // 持久化 UUID，首次启动生成，state_dir/instance-id (0600)
-  boot_id: Option<String>,      // 当前进程 UUID（现有内部 boot_id）
+  boot_id: Option<String>,      // 当前进程 UUID，每次启动新随机；不复用持久化流量 boot_id
 }
 ```
 
 - `instance_id` 持久化：同一安装重启后保持不变；复制 state_dir 会复制它（视为同实例，
   见冲突处理）。
-- `boot_id` 每次进程启动变化，用于区分“同一实例重连/重启”和“另一个进程”。
+- `boot_id` 每次进程启动变化，是**新的**进程级随机 UUID，用于区分“同一实例的
+  进程重连”和“另一个进程”。
+- **重要更正**：现有 `AgentContext.boot_id` / `TrafficSampler.boot_id()`（以及
+  `TrafficReport.boot_id` / `traffic-state.json` 里的 `boot_id`）是**持久化的
+  流量幂等身份**，跨进程重启/升级保持不变（用于 `(server_id, boot_id, seq)`
+  去重和未确认报告重放）。它**不是** Hello 的进程级 `boot_id`，两者不得混用，
+  现有流量字段和语义保持不变。
 - 主控连接身份扩展为 `(server_id, instance_id, boot_id)`；在 `AgentHub` 保存当前连接。
 
 ### 冲突处理 / Conflict resolution
@@ -225,12 +231,19 @@ AgentHello {
 1. 没有当前连接 / 当前连接已过期（心跳 >45s）→ 接受，替换过期连接。
 2. 当前连接存在且 `(instance_id, boot_id)` 相同 → 这是同一进程的重连，接受替换。
 3. 当前连接存在且身份不同 →
-   - 对旧连接发一次 Ping，等待 Pong（例如 2s）；
-   - 旧连接仍响应 → **拒绝**新连接 1008，reason `another agent instance is already
-     connected with this token`；不踢旧连接；
+   - 对旧连接发一次 Ping 并等待最多 2s；旧连接收到任何 AgentMessage（Ping 会让
+     Agent 立即发心跳）都会更新该连接的活动计数；
+   - 旧连接有活动（仍响应）→ **拒绝**新连接 1008，reason `another agent instance is
+     already connected with this token`；不踢旧连接；
    - 旧连接不响应（半开/已死）→ 接受新连接并替换。
-4. 旧 Agent（无 instance_id）→ 保留当前顶替行为并记 warning；在最低支持版本提高后
-   强制要求协议 38，旧 Agent 升级前不被拒绝。
+   - 主机名不同 → 沿用现有立即拒绝，不进入 Ping 探测。
+4. 旧 Agent（无 instance_id）或新旧混合（任一连接缺 `instance_id` / `boot_id`）→
+   保留当前 hostname-only 顶替行为并记 warning（同 hostname 允许替换、不同
+   hostname 立即拒绝）；在最低支持版本提高后强制要求协议 38，旧 Agent 升级前
+   不被拒绝。
+
+实现备注：活动计数按“当前登记连接的 sender”校验，被顶替的旧连接继续上报不会
+覆盖新连接；拒绝/替换日志带 server、hostname、instance 与 boot_id。
 
 这样覆盖两个场景：
 

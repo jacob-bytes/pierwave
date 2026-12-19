@@ -16,12 +16,14 @@ user credentials / private key contents are not duplicated on disk.
 | `xray-applied.json` | `version`、`config_sha256`、`fingerprint`、受管文件路径与内容哈希、`server_id`、`token_fingerprint`、`restart_pending` | 判断「配置没变且进程健康，不要重启 xray」；记录待重启状态 |
 | `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes`、`server_id`、`token_fingerprint` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速；身份不匹配则丢弃 |
 | `traffic-state.json` | `boot_id`、`seq`、pending 报告（`deltas`、`reset`、对应快照）、冻结队列、已确认基线、token 指纹、`server_id` | 进程重启 / 升级后重发未确认流量并延续基线；ack 后清理 pending |
+| `instance-id` | 持久化的 Agent 实例 UUID（协议 38，与 token 无关） | `AgentHello.instance_id`，用于同主机双 Agent 冲突判定；重启沿用 |
 
 | File | Contents | Purpose |
 |---|---|---|
 | `xray-applied.json` | `version`, `config_sha256`, `fingerprint`, managed-file paths + content hashes, `server_id`, `token_fingerprint`, `restart_pending` | Skip needless xray restarts when the config and process are healthy; remember a pending restart |
 | `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes`, `server_id`, `token_fingerprint` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable; discard on identity mismatch |
 | `traffic-state.json` | `boot_id`, `seq`, pending report (`deltas`, `reset`, snapshot), frozen queue, acknowledged baseline, token fingerprint, `server_id` | Replay unacknowledged traffic and continue the baseline after a process restart / upgrade; the pending entry is cleared on ack |
+| `instance-id` | persistent Agent instance UUID (protocol 38, independent of the token) | `AgentHello.instance_id` for same-host dual-Agent conflict detection; reused across restarts |
 
 `fingerprint` 覆盖 xray 配置与全部受管文件（按路径排序后计算，模式也参与）。
 启动时先校验磁盘上的 xray 配置与受管文件哈希；被手工改过或删掉时整份缓存失效，
@@ -44,6 +46,22 @@ fingerprint, or a legacy cache without identity fields, is discarded at load. If
 the token matches but the ack reports a different `server_id`, the cache is
 discarded and offline-restored forwards are stopped. Forwarding rules from a
 previous token / server are never carried into a new deployment.
+
+`instance-id`（协议 38）是另一个持久文件：首次启动生成随机 UUID，文件 0600、目录
+0700，重启沿用，与 token 无关。空文件或非法 UUID 会先备份为
+`instance-id.corrupt-<unix_secs>[-N]` 再重建；读写失败记 error 并回退到进程级
+随机实例身份（不阻断 Agent 启动）。Hello 的 `boot_id` 是当前进程的随机 UUID，
+每次启动变化；`traffic-state.json` 里的 `boot_id` 仍是跨重启不变的流量幂等
+身份，语义不变。
+
+English: `instance-id` (protocol 38) is a separate persistent file, created with a
+random UUID on first start (0600 file, 0700 directory), reused across restarts and
+independent of the token. Empty files or invalid UUIDs are backed up as
+`instance-id.corrupt-<unix_secs>[-N]` and regenerated; read/write failures log an
+error and fall back to a per-process random instance id without blocking Agent
+startup. `AgentHello.boot_id` is a fresh per-process random UUID on every start,
+while `boot_id` in `traffic-state.json` remains the persistent traffic idempotency
+identity.
 
 ## 何时重启 xray / When xray restarts
 

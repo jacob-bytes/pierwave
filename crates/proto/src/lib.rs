@@ -5,7 +5,18 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 37;
+pub const PROTOCOL_VERSION: u32 = 38;
+
+/// 主控开始识别 Agent 实例身份（[`AgentHello::instance_id`] /
+/// [`AgentHello::boot_id`]）的最低 Agent 协议版本（协议 38）。
+///
+/// 字段是**纯增量**且可选：旧 Agent 的 JSON 缺少这两个字段，反序列化成
+/// `None`，主控走 legacy 的 hostname-only 顶替路径；新 Agent 每次握手都带上
+/// 持久化的 `instance_id` 与当前进程的 `boot_id`。主控据此区分「同一实例
+/// 重连」和「同主机上的另一个实例」，后者只有在旧连接不再响应 Ping 时才
+/// 允许接管。`boot_id` 与流量上报里的 [`TrafficReport::boot_id`] 不是同一个
+/// 语义：后者是持久化的流量幂等身份，跨进程重启不变。
+pub const AGENT_IDENTITY_PROTOCOL_VERSION: u32 = 38;
 
 /// 主控开始把 DNS 解析结果固定进期望态的最低 Agent 协议版本（协议 36）：
 /// `DesiredForward.resolved_ip`（单目标兼容字段）与
@@ -99,6 +110,17 @@ pub struct AgentHello {
     pub xray_mode: String,
     #[serde(default)]
     pub capabilities: Vec<String>,
+    /// 持久化的 Agent 安装实例 UUID（`state_dir/instance-id`）。同一安装重启
+    /// 不变；复制 state_dir 会复制它。旧 Agent 缺少该字段 → `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
+    /// 当前 Agent **进程**启动时生成的随机 UUID，每次进程启动变化。用于区分
+    /// 同一实例的进程重连和同主机上的另一个进程。旧 Agent 缺少该字段 → `None`。
+    ///
+    /// 不要与 [`TrafficReport::boot_id`] 混淆：后者是持久化的流量幂等身份，
+    /// 用来跨重启重放未确认的流量报告，重启后保持不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -979,11 +1001,76 @@ mod tests {
             agent_version: "0.1.0".into(),
             xray_mode: "external".into(),
             capabilities: vec!["xray".into()],
+            instance_id: None,
+            boot_id: None,
         });
         let json = serde_json::to_string(&msg).unwrap();
         assert!(json.contains("\"type\":\"hello\""));
         let back: AgentMessage = serde_json::from_str(&json).unwrap();
         assert!(matches!(back, AgentMessage::Hello(_)));
+    }
+
+    /// 协议 38：实例身份字段是纯增量。旧 Agent 的 Hello 没有这两个字段，
+    /// 必须照旧解析成 `None`（走 legacy hostname-only 路径）；新 Agent 的
+    /// `instance_id`（持久化）与 `boot_id`（进程级）必须原样往返。
+    #[test]
+    fn agent_hello_identity_roundtrips_and_legacy_hello_still_parses() {
+        let old = r#"{
+            "type": "hello",
+            "token": "t",
+            "hostname": "hk-1",
+            "agent_version": "0.19.13",
+            "xray_mode": "external",
+            "capabilities": ["xray"]
+        }"#;
+        let parsed: AgentMessage = serde_json::from_str(old).unwrap();
+        let AgentMessage::Hello(hello) = parsed else {
+            panic!("旧 Hello 必须仍然解析为 Hello");
+        };
+        assert_eq!(hello.instance_id, None);
+        assert_eq!(hello.boot_id, None);
+
+        let new = AgentMessage::Hello(AgentHello {
+            token: "t".into(),
+            hostname: "hk-1".into(),
+            agent_version: "0.19.15".into(),
+            xray_mode: "external".into(),
+            capabilities: vec!["xray".into()],
+            instance_id: Some("11111111-1111-4111-8111-111111111111".into()),
+            boot_id: Some("22222222-2222-4222-8222-222222222222".into()),
+        });
+        let value = serde_json::to_value(&new).unwrap();
+        assert_eq!(value["instance_id"], "11111111-1111-4111-8111-111111111111");
+        assert_eq!(value["boot_id"], "22222222-2222-4222-8222-222222222222");
+        let back: AgentMessage = serde_json::from_value(value).unwrap();
+        let AgentMessage::Hello(back) = back else {
+            panic!("新 Hello 必须往返为 Hello");
+        };
+        assert_eq!(
+            back.instance_id.as_deref(),
+            Some("11111111-1111-4111-8111-111111111111")
+        );
+        assert_eq!(
+            back.boot_id.as_deref(),
+            Some("22222222-2222-4222-8222-222222222222")
+        );
+    }
+
+    /// `None` 必须省略键：旧 Agent 的 Hello JSON 形状不变。
+    #[test]
+    fn agent_hello_without_identity_serializes_the_legacy_shape() {
+        let hello = AgentHello {
+            token: "t".into(),
+            hostname: "hk-1".into(),
+            agent_version: "0.19.13".into(),
+            xray_mode: "external".into(),
+            capabilities: Vec::new(),
+            instance_id: None,
+            boot_id: None,
+        };
+        let value = serde_json::to_value(&hello).unwrap();
+        assert!(value.get("instance_id").is_none(), "{value}");
+        assert!(value.get("boot_id").is_none(), "{value}");
     }
 
     /// 协议 33：每秒网卡帧必须与既有消息用同一套 `type` tag，
@@ -1132,8 +1219,12 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 37,
-            "隧道 DNS pin（resolved_ip）是线协议增量，必须升协议版本"
+            PROTOCOL_VERSION, 38,
+            "Agent 实例身份（instance_id/boot_id）是线协议增量，必须升协议版本"
+        );
+        assert_eq!(
+            AGENT_IDENTITY_PROTOCOL_VERSION, 38,
+            "主控从协议 38 起识别 Agent 持久化 instance_id 与进程级 boot_id"
         );
         assert_eq!(
             TRAFFIC_ACK_PROTOCOL_VERSION, 35,

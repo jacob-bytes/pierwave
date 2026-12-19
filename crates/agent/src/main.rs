@@ -61,7 +61,15 @@ const DEFAULT_BACKUP_SUFFIX: &str = ".bak";
 ///
 /// 打包成一个结构体送给 `run_once`，避免参数列表继续膨胀（clippy 上限 7 个）。
 struct AgentContext {
-    boot_id: String,
+    /// 持久化的**流量幂等身份**（`TrafficSampler::boot_id()`），跨进程重启
+    /// 不变，用于 `TrafficReport.boot_id` 和主控 `(server_id, boot_id, seq)`
+    /// 去重。与 Hello 的进程级 `boot_id` 不是同一个语义，绝不能混用。
+    traffic_boot_id: String,
+    /// 持久化的 Agent 实例 UUID（`state_dir/instance-id`，协议 38）。
+    instance_id: String,
+    /// 当前进程启动生成的随机 UUID，放进 `AgentHello.boot_id`（协议 38），
+    /// 每次进程启动变化。
+    process_boot_id: String,
     system_info: system_info::SystemInfo,
     /// CPU 使用率采样器跨重连常驻：重连后第一次心跳也能给出相对上一次的值，
     /// 不必每次都从「没有基线」重新开始。
@@ -1034,7 +1042,7 @@ async fn main() -> Result<()> {
     }
 
     // 断线重连：指数退避，上限 60s。
-    // boot_id / 流量 seq / 采样基线都放在重连循环外：进程级身份不变，
+    // 流量幂等身份 / seq / 采样基线都放在重连循环外：同一进程内不变，
     // 重连后既不会换 id，也不会把已经上报过的累计流量再报一遍。
     let local = LocalState::load(&cfg);
     // 流量待确认状态（pending / 冻结队列 / 已确认基线 / boot_id）跨进程恢复。
@@ -1044,7 +1052,23 @@ async fn main() -> Result<()> {
         Path::new(&cfg.state_dir),
         &state::token_fingerprint(&cfg.token),
     );
-    let boot_id = sampler.boot_id().to_string();
+    // 流量幂等身份（持久化在 traffic-state.json，跨进程重启沿用）。
+    // 注意：它与 Hello.boot_id（协议 38 的进程级身份）语义不同，不能混用。
+    let traffic_boot_id = sampler.boot_id().to_string();
+    // 协议 38：持久化实例身份（state_dir/instance-id）。首次启动生成，
+    // 后续启动沿用；I/O 失败时记 error 并回退到进程级随机值，不阻断启动。
+    let instance_id = match state::load_or_create_instance_id(Path::new(&cfg.state_dir)) {
+        Ok(instance_id) => instance_id,
+        Err(error) => {
+            tracing::error!(
+                path = %state::instance_id_path(Path::new(&cfg.state_dir)).display(),
+                %error,
+                "读取或生成 Agent 实例身份失败，回退为进程级随机身份 / failed to load or create the agent instance id; falling back to an ephemeral id"
+            );
+            uuid::Uuid::new_v4().to_string()
+        }
+    };
+    let process_boot_id = new_process_boot_id();
     let xray = Arc::new(XrayControl::new());
     // 进程重启（尤其主控不可达）时不能等首份期望态才启用看门狗：只有本 Agent
     // 写的已应用清单仍与磁盘一致，才说明这台主机上的 xray 配置是受管的。
@@ -1055,7 +1079,9 @@ async fn main() -> Result<()> {
         );
     }
     let context = AgentContext {
-        boot_id,
+        traffic_boot_id,
+        instance_id,
+        process_boot_id,
         system_info,
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local,
@@ -1771,6 +1797,27 @@ fn exit_after_upgrade(tc_manager: &Arc<Mutex<tc::TcManager>>, version: &str) -> 
     std::process::exit(0);
 }
 
+/// 协议 38：每次 Agent 进程启动生成一个新随机 UUID，作为 `AgentHello.boot_id`。
+///
+/// 必须与 `TrafficSampler::boot_id()`（持久化流量幂等身份）区分：后者跨进程
+/// 重启不变，用来重放未确认流量报告；这个值每次启动都变。
+fn new_process_boot_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// 构造握手 Hello：协议 38 带上持久 `instance_id` 与进程级 `boot_id`。
+fn agent_hello(cfg: &Config, context: &AgentContext) -> AgentHello {
+    AgentHello {
+        token: cfg.token.clone(),
+        hostname: hostname(),
+        agent_version: AGENT_VERSION.into(),
+        xray_mode: cfg.xray_mode.clone(),
+        capabilities: vec!["xray".into(), "nginx".into()],
+        instance_id: Some(context.instance_id.clone()),
+        boot_id: Some(context.process_boot_id.clone()),
+    }
+}
+
 async fn run_once(
     cfg: &Config,
     context: &AgentContext,
@@ -1779,20 +1826,14 @@ async fn run_once(
     tc_manager: &Arc<Mutex<tc::TcManager>>,
     forwards: &mut ForwardEngines,
 ) -> Result<()> {
-    let boot_id = &context.boot_id;
+    let boot_id = &context.traffic_boot_id;
     let system_info = &context.system_info;
     let url = cfg.ws_url();
     let (mut ws, _) = tokio_tungstenite::connect_async(&url)
         .await
         .with_context(|| format!("连接主控失败: {url}"))?;
 
-    let hello = AgentMessage::Hello(AgentHello {
-        token: cfg.token.clone(),
-        hostname: hostname(),
-        agent_version: AGENT_VERSION.into(),
-        xray_mode: cfg.xray_mode.clone(),
-        capabilities: vec!["xray".into(), "nginx".into()],
-    });
+    let hello = AgentMessage::Hello(agent_hello(cfg, context));
     ws.send(Message::Text(serde_json::to_string(&hello)?))
         .await?;
 
@@ -2572,6 +2613,7 @@ fn harden_existing_secret_files(cfg: &Config, config_path: &Path) {
         // A4/A6 的状态缓存：前者只有哈希，后者含隧道 hop_secret 与转发目标。
         state::applied_path(state_dir),
         state::desired_path(state_dir),
+        state::instance_id_path(state_dir),
         traffic::state_path(state_dir),
     ];
     for path in paths {
@@ -4605,6 +4647,76 @@ mod tests {
         toml::from_str(&toml).unwrap()
     }
 
+    fn test_context(
+        state_dir: &Path,
+        instance_id: &str,
+        process_boot_id: &str,
+        traffic_boot_id: &str,
+    ) -> AgentContext {
+        AgentContext {
+            traffic_boot_id: traffic_boot_id.into(),
+            instance_id: instance_id.into(),
+            process_boot_id: process_boot_id.into(),
+            system_info: system_info::SystemInfo::default(),
+            cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
+            local: test_local(state_dir),
+            xray: Arc::new(XrayControl::new()),
+            upgrade: Arc::new(UpgradeControl::new()),
+            started: std::time::Instant::now(),
+        }
+    }
+
+    /// 协议 38：Hello 带持久 `instance_id` 与每次启动变化的进程级 `boot_id`；
+    /// 同一实例的两次启动 instance_id 不变、boot_id 变化，且都与持久流量
+    /// `boot_id` 分离（不改流量幂等身份）。
+    #[test]
+    fn agent_hello_carries_instance_and_per_process_boot_id() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let instance = state::load_or_create_instance_id(dir.path()).unwrap();
+        let token_fp = state::token_fingerprint(&cfg.token);
+        let mut sampler = TrafficSampler::load(dir.path(), &token_fp);
+        // bind_server 会把当前流量状态（含持久化 boot_id）写到 traffic-state.json。
+        assert!(sampler.bind_server("srv-a"));
+        let traffic_boot_id = sampler.boot_id().to_string();
+
+        let first_boot = new_process_boot_id();
+        let first = test_context(dir.path(), &instance, &first_boot, &traffic_boot_id);
+        let hello = agent_hello(&cfg, &first);
+        assert_eq!(hello.instance_id.as_deref(), Some(instance.as_str()));
+        assert_eq!(hello.boot_id.as_deref(), Some(first_boot.as_str()));
+        assert_eq!(
+            uuid::Uuid::parse_str(hello.boot_id.as_deref().unwrap())
+                .unwrap()
+                .to_string(),
+            first_boot,
+            "Hello.boot_id 必须是规范 UUID"
+        );
+        assert_ne!(
+            hello.boot_id.as_deref(),
+            Some(first.traffic_boot_id.as_str()),
+            "Hello.boot_id 不能复用持久化的流量 boot_id"
+        );
+
+        // 模拟同一 state_dir 的下一次进程启动：instance_id 沿用，进程级
+        // boot_id 必须变化（同一安装的合法重启/重连）。
+        let second_boot = new_process_boot_id();
+        assert_ne!(second_boot, first_boot);
+        let second = test_context(dir.path(), &instance, &second_boot, &traffic_boot_id);
+        let hello2 = agent_hello(&cfg, &second);
+        assert_eq!(hello2.instance_id.as_deref(), Some(instance.as_str()));
+        assert_eq!(hello2.boot_id.as_deref(), Some(second_boot.as_str()));
+        assert_ne!(hello.boot_id, hello2.boot_id);
+
+        // 旧流量幂等身份：进程重启后 TrafficSampler 仍恢复同一个 boot_id。
+        let reloaded = TrafficSampler::load(dir.path(), &token_fp);
+        assert_eq!(
+            reloaded.boot_id(),
+            traffic_boot_id,
+            "进程级 Hello.boot_id 不得影响持久化的流量 boot_id"
+        );
+    }
+
     fn caps(
         realm_bin: &Path,
         realm_transport: Option<bool>,
@@ -5627,7 +5739,9 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
         let context = AgentContext {
-            boot_id: "test-boot".into(),
+            traffic_boot_id: "test-boot".into(),
+            instance_id: "test-instance".into(),
+            process_boot_id: "test-process-boot".into(),
             system_info: system_info::SystemInfo::default(),
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
@@ -5835,7 +5949,9 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
         let context = AgentContext {
-            boot_id: "test-boot".into(),
+            traffic_boot_id: "test-boot".into(),
+            instance_id: "test-instance".into(),
+            process_boot_id: "test-process-boot".into(),
             system_info: system_info::SystemInfo::default(),
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
@@ -6047,7 +6163,9 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
         let context = AgentContext {
-            boot_id: "test-boot".into(),
+            traffic_boot_id: "test-boot".into(),
+            instance_id: "test-instance".into(),
+            process_boot_id: "test-process-boot".into(),
             system_info: system_info::SystemInfo::default(),
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),
@@ -8541,7 +8659,9 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
         let context = AgentContext {
-            boot_id: "test-boot".into(),
+            traffic_boot_id: "test-boot".into(),
+            instance_id: "test-instance".into(),
+            process_boot_id: "test-process-boot".into(),
             system_info: system_info::SystemInfo::default(),
             cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
             local: test_local(dir.path()),

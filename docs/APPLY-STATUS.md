@@ -200,6 +200,21 @@ enabled, the all-connections reset above is now per rule (only the changed rule
 restarts); `legacy` behavior is unchanged. See `DEPLOY.md` and
 `ARCHITECTURE-BOUNDARIES.md` for rollout and rollback.
 
+**阶段 3 更新（协议 38）**：`AgentHello` 新增可选 `instance_id`（持久化
+`state_dir/instance-id` UUID）与 `boot_id`（每次进程启动新随机 UUID），
+`ApplyResult` / 期望态形状不变，旧 Agent 缺字段兼容。发布顺序为
+**master → proto 38 → agent**（先让主控兼容缺字段 Hello，再发布协议 crate，
+最后升级 Agent）；回滚先 Agent。冲突矩阵与 legacy 语义见
+`ARCHITECTURE-BOUNDARIES.md` §3 与 `DEPLOY.md`。
+
+English: **Phase 3 update (protocol 38)**: `AgentHello` adds optional
+`instance_id` (persistent `state_dir/instance-id` UUID) and `boot_id` (fresh
+random UUID per process start); `ApplyResult` and desired-state shapes are
+unchanged and legacy Agents missing the fields remain compatible. Roll out in
+the order **master → proto 38 → agent** (master first for legacy Hello
+compatibility, then the protocol crate, then Agents); roll back Agents first.
+See section 3 of `ARCHITECTURE-BOUNDARIES.md` and `DEPLOY.md`.
+
 **Connection pool**: `AppState.write_tx_gate` limits concurrent `BEGIN IMMEDIATE`
 transactions to 2; queued requests wait on the semaphore without holding a pool
 connection, leaving 6 connections for in-transaction validation and normal reads.

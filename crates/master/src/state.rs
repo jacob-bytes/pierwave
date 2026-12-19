@@ -1144,6 +1144,111 @@ impl PublicStatusCache {
     }
 }
 
+/// Hello 里的可选 Agent 实例身份（协议 38）。
+///
+/// 两个字段都是可选的：旧 Agent 不带任何身份，`is_complete()` 为 false，
+/// 主控继续按 legacy 的 hostname-only 规则处理。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AgentHelloIdentity {
+    /// 持久化 UUID（`state_dir/instance-id`），同一安装重启不变。
+    pub instance_id: Option<String>,
+    /// 当前进程启动 UUID，每次进程启动变化。
+    pub boot_id: Option<String>,
+}
+
+impl AgentHelloIdentity {
+    /// 归一化 Hello 字段：首尾空白去掉，空串按「缺字段」处理（legacy）。
+    pub fn new(instance_id: Option<String>, boot_id: Option<String>) -> Self {
+        fn normalize(value: Option<String>) -> Option<String> {
+            value
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        }
+        Self {
+            instance_id: normalize(instance_id),
+            boot_id: normalize(boot_id),
+        }
+    }
+
+    /// 两个字段都齐全才算可比较的实例身份。
+    ///
+    /// 缺任一字段都走 legacy 路径（只比较 hostname），避免旧 Agent 或
+    /// 半升级报文被误升级为严格的拒绝。
+    pub fn is_complete(&self) -> bool {
+        self.instance_id.is_some() && self.boot_id.is_some()
+    }
+
+    /// 是否同一个持久实例的同一个进程。
+    fn same_instance_process(&self, other: &Self) -> bool {
+        self.is_complete()
+            && other.is_complete()
+            && self.instance_id == other.instance_id
+            && self.boot_id == other.boot_id
+    }
+}
+
+/// 日志 / 测试用的当前连接身份摘要。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AgentConnectionInfo {
+    pub hostname: Option<String>,
+    pub instance_id: Option<String>,
+    pub boot_id: Option<String>,
+}
+
+/// 拒绝新连接的原因（调用方据此记录日志并用 1008 关闭）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRejectReason {
+    /// 同一 hostname、身份不同，旧连接在探测窗口内仍有活动（心跳）。
+    InstanceActive,
+    /// hostname 不同；沿用原来的立即拒绝。
+    OtherHost,
+}
+
+/// 带身份握手的准入结果。
+pub enum AgentSubscribeOutcome {
+    Accepted {
+        subscription: AgentSubscription,
+        /// 被这次连接顶替的旧连接；`None` 表示之前没有登记。
+        replaced: Option<AgentConnectionInfo>,
+    },
+    Rejected {
+        reason: AgentRejectReason,
+        current: AgentConnectionInfo,
+    },
+}
+
+/// 等待旧连接响应 Ping 时捕获的待探测登记。
+struct AgentProbeTarget {
+    sender: broadcast::Sender<MasterMessage>,
+    activity: Arc<AtomicU64>,
+    base: u64,
+    current: AgentConnectionInfo,
+}
+
+/// 同主机重复实例探活：Ping 后最多等 `probe_timeout`；期间旧连接每收到
+/// 一条 AgentMessage（包括 Ping 触发的心跳）就递增活动计数。
+///
+/// 返回 true 表示旧连接仍活着，应拒绝新连接；false 表示可以接管。
+async fn probe_old_connection(target: &AgentProbeTarget, probe_timeout: Duration) -> bool {
+    let _ = target.sender.send(MasterMessage::Ping);
+    let deadline = tokio::time::Instant::now() + probe_timeout;
+    loop {
+        if target.activity.load(Ordering::Acquire) != target.base {
+            return true;
+        }
+        // 旧连接已经没有任何订阅者，活动通道关闭：按 dead 处理，允许替换。
+        if target.sender.receiver_count() == 0 {
+            return false;
+        }
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
+            return false;
+        }
+        let sleep_for = (deadline - now).min(Duration::from_millis(10));
+        tokio::time::sleep(sleep_for).await;
+    }
+}
+
 /// 已连接 Agent 的期望态广播中心。
 ///
 /// 主控只在 `apply` 时广播完整配置，Agent 收敛失败会回 `ApplyResult`，
@@ -1177,6 +1282,30 @@ struct AgentRegistration {
     /// 用来识别「同一个 token 被第二台主机的 Agent 使用」：不同主机且当前
     /// 连接仍新鲜时拒绝新连接，避免两个实例互相顶替形成死循环。
     hostname: Option<String>,
+    /// 协议 38 的持久化实例身份；缺失 = 旧 Agent / legacy 登记。
+    instance_id: Option<String>,
+    /// 协议 38 的进程级身份；缺失 = 旧 Agent / legacy 登记。
+    boot_id: Option<String>,
+    /// 当前连接收到的 AgentMessage 计数。试探重复实例时用它判断旧连接
+    /// 是否对 Ping 有响应；只递增当前登记的连接，防止旧连接覆盖新连接。
+    activity: Arc<AtomicU64>,
+}
+
+impl AgentRegistration {
+    fn info(&self) -> AgentConnectionInfo {
+        AgentConnectionInfo {
+            hostname: self.hostname.clone(),
+            instance_id: self.instance_id.clone(),
+            boot_id: self.boot_id.clone(),
+        }
+    }
+
+    fn identity(&self) -> AgentHelloIdentity {
+        AgentHelloIdentity {
+            instance_id: self.instance_id.clone(),
+            boot_id: self.boot_id.clone(),
+        }
+    }
 }
 
 /// 一次 Agent 连接的订阅凭证；Drop 时自动从 hub 注销。
@@ -1202,24 +1331,35 @@ impl AgentHub {
     /// 由旧连接的 [`AgentSubscription::drop`] 清理。
     ///
     /// 测试入口没有 hostname，保持原有「新连接顶替旧连接」语义；
-    /// 真实 Agent 连接请用 [`Self::subscribe_agent`]。
+    /// 真实 Agent 连接请用 [`Self::subscribe_agent_identified`]。
     #[cfg(test)]
     pub fn subscribe(&self, server_id: &str) -> AgentSubscription {
         let mut registrations = self
             .registrations
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        Self::insert_subscription(&mut registrations, self, server_id, None)
+        Self::insert_subscription(
+            &mut registrations,
+            self,
+            server_id,
+            None,
+            AgentHelloIdentity::default(),
+        )
     }
 
-    /// 真实 Agent 连接用：同一 token 已经有另一台主机的连接、且对方仍新鲜时
-    /// 拒绝新连接并返回 `None`，不顶替旧连接。
+    /// 旧版（协议 37 前）hostname-only 准入语义，保留给回归测试与旧调用方。
+    /// 真实 Agent 连接现在走 [`Self::subscribe_agent_identified`]（它内部对
+    /// 缺身份的旧 Agent 复用同样的 hostname-only 规则）。
+    ///
+    /// 同一 token 已经有另一台主机的连接、且对方仍新鲜时拒绝新连接并返回
+    /// `None`，不顶替旧连接。
     ///
     /// * 同主机允许替换：Agent 重连 / 进程重启的常规路径；
     /// * 不同主机但旧连接已新鲜度超时（`existing_stale`）允许替换：旧 TCP
     ///   半开时不能永久占着 token；
     /// * 不同主机且旧连接仍有心跳：返回 None，由调用方用明确的 Close reason
     ///   拒绝第二个实例（不踢掉第一个）。
+    #[cfg(test)]
     pub fn subscribe_agent(
         &self,
         server_id: &str,
@@ -1249,7 +1389,183 @@ impl AgentHub {
             } else {
                 Some(hostname.to_string())
             },
+            AgentHelloIdentity::default(),
         ))
+    }
+
+    /// 协议 38 带身份的握手准入（真实连接使用；保留 [`Self::subscribe_agent`] 的
+    /// 旧语义和旧测试不回归）。
+    ///
+    /// 冲突矩阵：
+    /// * 当前无登记 / `existing_stale`（DB `last_seen_at` 超过 45s）/ 旧连接
+    ///   的广播接收者已关闭 → 接受并替换；
+    /// * 当前连接与新的 `(instance_id, boot_id)` 相同 → 同进程重连，接受替换；
+    /// * 新旧任一缺 `instance_id` 或 `boot_id` → legacy：同 hostname 允许替换，
+    ///   不同 hostname 立即拒绝；
+    /// * 身份不同且 hostname 不同 → 立即拒绝（不 Ping）；
+    /// * 身份不同但 hostname 相同 → Ping 旧连接并最多等 `probe_timeout`：
+    ///   有活动则拒绝新连接（不踢旧连接）；无活动或活动通道关闭则接管。
+    pub async fn subscribe_agent_identified(
+        &self,
+        server_id: &str,
+        hostname: &str,
+        identity: AgentHelloIdentity,
+        existing_stale: bool,
+        probe_timeout: Duration,
+    ) -> AgentSubscribeOutcome {
+        let hostname = hostname.trim();
+        let hostname_opt = (!hostname.is_empty()).then(|| hostname.to_string());
+        let new_identity = AgentHelloIdentity::new(identity.instance_id, identity.boot_id);
+
+        // 极少数并发替换会在探测期间改变当前连接；重新分类最多 4 轮，
+        // 避免拿着已经失效的旧 sender 做决定。
+        for _ in 0..4 {
+            let probe = {
+                let mut registrations = self
+                    .registrations
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+                let mut probe = None;
+                if let Some(existing) = registrations.get(server_id) {
+                    let current = existing.info();
+                    let dead = existing.sender.receiver_count() == 0;
+                    if !existing_stale && !dead {
+                        let existing_identity = existing.identity();
+                        if existing_identity.same_instance_process(&new_identity) {
+                            // 同一实例同一进程的重连：接受替换。
+                        } else if !existing_identity.is_complete() || !new_identity.is_complete() {
+                            // 旧 Agent（或半升级报文）：保留 hostname-only 语义。
+                            if let Some(current_host) = existing.hostname.as_deref() {
+                                if !current_host.eq_ignore_ascii_case(hostname) {
+                                    return AgentSubscribeOutcome::Rejected {
+                                        reason: AgentRejectReason::OtherHost,
+                                        current,
+                                    };
+                                }
+                            }
+                        } else if existing.hostname.as_deref().is_some_and(|current_host| {
+                            !current_host.eq_ignore_ascii_case(hostname)
+                        }) {
+                            return AgentSubscribeOutcome::Rejected {
+                                reason: AgentRejectReason::OtherHost,
+                                current,
+                            };
+                        } else {
+                            let activity = existing.activity.clone();
+                            probe = Some(AgentProbeTarget {
+                                sender: existing.sender.clone(),
+                                base: activity.load(Ordering::Acquire),
+                                activity,
+                                current,
+                            });
+                        }
+                    }
+                }
+
+                if let Some(probe) = probe {
+                    Some(probe)
+                } else {
+                    let replaced = registrations.get(server_id).map(AgentRegistration::info);
+                    let subscription = Self::insert_subscription(
+                        &mut registrations,
+                        self,
+                        server_id,
+                        hostname_opt.clone(),
+                        new_identity.clone(),
+                    );
+                    return AgentSubscribeOutcome::Accepted {
+                        subscription,
+                        replaced,
+                    };
+                }
+            };
+
+            let Some(probe) = probe else {
+                break;
+            };
+            if probe_old_connection(&probe, probe_timeout).await {
+                return AgentSubscribeOutcome::Rejected {
+                    reason: AgentRejectReason::InstanceActive,
+                    current: probe.current,
+                };
+            }
+
+            // 探测结束后确认登记没被别的握手续写；只有仍是同一个旧 sender
+            // 且活动计数没有在边界时刻增加时，才允许替换。
+            let mut registrations = self
+                .registrations
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(existing) = registrations.get(server_id) else {
+                continue;
+            };
+            if !existing.sender.same_channel(&probe.sender) {
+                continue;
+            }
+            if existing.activity.load(Ordering::Acquire) != probe.base {
+                return AgentSubscribeOutcome::Rejected {
+                    reason: AgentRejectReason::InstanceActive,
+                    current: existing.info(),
+                };
+            }
+            let replaced = Some(existing.info());
+            let subscription = Self::insert_subscription(
+                &mut registrations,
+                self,
+                server_id,
+                hostname_opt,
+                new_identity,
+            );
+            return AgentSubscribeOutcome::Accepted {
+                subscription,
+                replaced,
+            };
+        }
+
+        let current = self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(server_id)
+            .map(AgentRegistration::info)
+            .unwrap_or_default();
+        AgentSubscribeOutcome::Rejected {
+            reason: AgentRejectReason::InstanceActive,
+            current,
+        }
+    }
+
+    /// 当前连接收到一条 AgentMessage 时调用；只递增「当前登记」那条连接的
+    /// 活动计数，被顶替的旧连接继续上报不会污染新连接。
+    ///
+    /// 返回 true 表示确实计入了当前连接。
+    pub fn note_agent_activity(
+        &self,
+        server_id: &str,
+        sender: &broadcast::Sender<MasterMessage>,
+    ) -> bool {
+        let registrations = self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match registrations.get(server_id) {
+            Some(registration) if registration.sender.same_channel(sender) => {
+                registration.activity.fetch_add(1, Ordering::AcqRel);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// 当前连接的身份摘要（日志 / 测试用）。
+    #[cfg(test)]
+    pub fn connection_info(&self, server_id: &str) -> Option<AgentConnectionInfo> {
+        self.registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(server_id)
+            .map(AgentRegistration::info)
     }
 
     fn insert_subscription(
@@ -1257,6 +1573,7 @@ impl AgentHub {
         hub: &AgentHub,
         server_id: &str,
         hostname: Option<String>,
+        identity: AgentHelloIdentity,
     ) -> AgentSubscription {
         let (sender, receiver) = broadcast::channel(AGENT_CHANNEL_CAPACITY);
         let (disconnect, disconnect_rx) = watch::channel(DisconnectReason::Replaced);
@@ -1266,6 +1583,9 @@ impl AgentHub {
                 sender: sender.clone(),
                 disconnect,
                 hostname,
+                instance_id: identity.instance_id,
+                boot_id: identity.boot_id,
+                activity: Arc::new(AtomicU64::new(0)),
             },
         );
         if let Some(old) = replaced {
@@ -1538,6 +1858,22 @@ impl AppState {
 mod tests {
     use super::*;
 
+    fn identity(instance_id: &str, boot_id: &str) -> AgentHelloIdentity {
+        AgentHelloIdentity::new(Some(instance_id.into()), Some(boot_id.into()))
+    }
+
+    fn expect_accepted(
+        outcome: AgentSubscribeOutcome,
+    ) -> (AgentSubscription, Option<AgentConnectionInfo>) {
+        match outcome {
+            AgentSubscribeOutcome::Accepted {
+                subscription,
+                replaced,
+            } => (subscription, replaced),
+            AgentSubscribeOutcome::Rejected { .. } => panic!("连接应被接受"),
+        }
+    }
+
     /// Agent 首次拉取/安装约 9–11s、端口失败约 14s；8s 会把正常成功误报成
     /// `apply_pending`。默认等待必须覆盖最坏耗时，并仍可通过
     /// `PIERWAVE_APPLY_ACK_TIMEOUT_MS` 覆盖。
@@ -1631,6 +1967,310 @@ mod tests {
             .subscribe_agent("server-1", "HK-A", false)
             .expect("same host may reconnect");
         assert!(!hub.is_current("server-1", &old.sender));
+        assert!(hub.is_current("server-1", &new.sender));
+    }
+
+    /// 协议 38：同一持久实例的同一进程（instance_id + boot_id 相同）重连，
+    /// 直接替换旧连接，不需要等待探测。
+    #[tokio::test]
+    async fn identified_same_instance_process_reconnect_replaces_old_connection() {
+        let hub = AgentHub::default();
+        let (mut old, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(100),
+            )
+            .await,
+        );
+        assert!(replaced.is_none());
+        let old_sender = old.sender.clone();
+
+        let (new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(100),
+            )
+            .await,
+        );
+        let prev = replaced.expect("必须记录被替换的旧连接");
+        assert_eq!(prev.hostname.as_deref(), Some("hk-a"));
+        assert_eq!(prev.instance_id.as_deref(), Some("inst-a"));
+        assert_eq!(prev.boot_id.as_deref(), Some("boot-1"));
+        assert!(!hub.is_current("server-1", &old_sender));
+        assert!(hub.is_current("server-1", &new.sender));
+        tokio::time::timeout(Duration::from_secs(1), old.disconnect.changed())
+            .await
+            .expect("旧连接必须收到断开信号")
+            .expect("旧连接必须收到断开信号");
+        assert_eq!(*old.disconnect.borrow(), DisconnectReason::Replaced);
+        assert_eq!(
+            hub.connection_info("server-1").unwrap().boot_id.as_deref(),
+            Some("boot-1")
+        );
+    }
+
+    /// 协议 38：同 hostname 的另一个实例（或复制的 state_dir 的另一进程）在
+    /// 旧连接仍响应 Ping 时被拒绝，且旧连接保持不变（不踢旧连接）。
+    #[tokio::test]
+    async fn identified_different_instance_same_host_is_rejected_while_old_answers_ping() {
+        let hub = AgentHub::default();
+        let (mut old, _) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_secs(2),
+            )
+            .await,
+        );
+        let old_sender = old.sender.clone();
+        let hub_for_old = hub.clone();
+        let old_task = tokio::spawn(async move {
+            let message = tokio::time::timeout(Duration::from_secs(2), old.receiver.recv())
+                .await
+                .expect("旧连接必须收到 Ping")
+                .expect("当前连接不能关闭广播通道");
+            assert!(matches!(message, MasterMessage::Ping));
+            // 模拟旧连接的 handler：收到 AgentMessage（这里是 Ping 触发的心跳）
+            // 更新活动计数。
+            assert!(hub_for_old.note_agent_activity("server-1", &old.sender));
+            old
+        });
+
+        let outcome = hub
+            .subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-b", "boot-2"),
+                false,
+                Duration::from_secs(2),
+            )
+            .await;
+        let old = old_task.await.unwrap();
+        match outcome {
+            AgentSubscribeOutcome::Rejected { reason, current } => {
+                assert_eq!(reason, AgentRejectReason::InstanceActive);
+                assert_eq!(current.hostname.as_deref(), Some("hk-a"));
+                assert_eq!(current.instance_id.as_deref(), Some("inst-a"));
+                assert_eq!(current.boot_id.as_deref(), Some("boot-1"));
+            }
+            AgentSubscribeOutcome::Accepted { .. } => panic!("活着的旧连接存在时新连接必须被拒绝"),
+        }
+        assert!(
+            hub.is_current("server-1", &old_sender),
+            "被拒绝的新连接不能顶替或踢掉旧连接"
+        );
+        assert_eq!(hub.publish("server-1", MasterMessage::Ping), 1);
+        drop(old);
+    }
+
+    /// 协议 38：同 hostname 的另一个实例在探测窗口内没有任何活动（旧连接
+    /// 半开/已死）时允许接管，并记录被替换的连接信息。
+    #[tokio::test]
+    async fn identified_different_instance_same_host_takes_over_when_old_is_silent() {
+        let hub = AgentHub::default();
+        let (mut old, _) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(100),
+            )
+            .await,
+        );
+        let old_sender = old.sender.clone();
+        let started = Instant::now();
+        let (new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-b", "boot-2"),
+                false,
+                Duration::from_millis(60),
+            )
+            .await,
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "探测窗口必须是给定上限，不能一直等"
+        );
+        let prev = replaced.expect("接管必须记录被替换的旧连接");
+        assert_eq!(prev.instance_id.as_deref(), Some("inst-a"));
+        assert_eq!(prev.boot_id.as_deref(), Some("boot-1"));
+        assert!(!hub.is_current("server-1", &old_sender));
+        assert!(hub.is_current("server-1", &new.sender));
+        tokio::time::timeout(Duration::from_secs(1), old.disconnect.changed())
+            .await
+            .expect("旧连接必须收到断开信号")
+            .expect("旧连接必须收到断开信号");
+        assert_eq!(*old.disconnect.borrow(), DisconnectReason::Replaced);
+    }
+
+    /// 协议 38：hostname 不同的身份冲突仍按原行为立即拒绝，不进入 Ping 探测。
+    #[tokio::test]
+    async fn identified_different_hostname_is_rejected_without_probing() {
+        let hub = AgentHub::default();
+        let (mut old, _) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(100),
+            )
+            .await,
+        );
+        let old_sender = old.sender.clone();
+        let outcome = hub
+            .subscribe_agent_identified(
+                "server-1",
+                "hk-b",
+                identity("inst-b", "boot-2"),
+                false,
+                Duration::from_secs(2),
+            )
+            .await;
+        match outcome {
+            AgentSubscribeOutcome::Rejected { reason, current } => {
+                assert_eq!(reason, AgentRejectReason::OtherHost);
+                assert_eq!(current.hostname.as_deref(), Some("hk-a"));
+            }
+            AgentSubscribeOutcome::Accepted { .. } => panic!("不同 hostname 必须立即拒绝"),
+        }
+        assert!(
+            old.receiver.try_recv().is_err(),
+            "不同 hostname 不应发 Ping"
+        );
+        assert!(hub.is_current("server-1", &old_sender));
+    }
+
+    /// 协议 38：旧 Agent 缺 instance_id/boot_id，或新旧混合（任一身份不完整）
+    /// 时保持原来的 hostname-only 语义：同 hostname 允许替换。
+    #[tokio::test]
+    async fn legacy_and_mixed_identity_hellos_keep_same_hostname_replacement() {
+        let hub = AgentHub::default();
+        let old = hub
+            .subscribe_agent("server-1", "hk-a", false)
+            .expect("legacy first connection accepted");
+        let old_sender = old.sender.clone();
+        let (new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(50),
+            )
+            .await,
+        );
+        assert_eq!(
+            replaced.expect("旧连接应被替换").instance_id,
+            None,
+            "旧连接没有身份，必须走 legacy 而不是探测/拒绝"
+        );
+        assert!(!hub.is_current("server-1", &old_sender));
+        assert!(hub.is_current("server-1", &new.sender));
+
+        // 反过来：当前连接带身份，新 Hello 缺 boot_id（半升级报文）→ legacy，
+        // 同 hostname 仍直接替换，不升级为拒绝。
+        let old_sender = new.sender.clone();
+        let (legacy_new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                AgentHelloIdentity::new(Some("inst-b".into()), None),
+                false,
+                Duration::from_secs(2),
+            )
+            .await,
+        );
+        assert_eq!(
+            replaced.expect("应替换带身份的旧连接").boot_id.as_deref(),
+            Some("boot-1")
+        );
+        assert!(!hub.is_current("server-1", &old_sender));
+        assert!(hub.is_current("server-1", &legacy_new.sender));
+        // 新连接是 legacy：活动计数更新仍然生效（说明登记成功）。
+        assert!(hub.note_agent_activity("server-1", &legacy_new.sender));
+    }
+
+    /// 协议 38：旧连接 last_seen_at 过期（existing_stale）时，即便身份/主机名
+    /// 不同也允许接管，避免半开连接永久占住 token。
+    #[tokio::test]
+    async fn identified_stale_connection_can_be_taken_over_by_another_instance() {
+        let hub = AgentHub::default();
+        let (old, _) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_millis(100),
+            )
+            .await,
+        );
+        let old_sender = old.sender.clone();
+        let (new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-b",
+                identity("inst-b", "boot-2"),
+                true,
+                Duration::from_secs(2),
+            )
+            .await,
+        );
+        assert_eq!(
+            replaced.expect("过期连接可被替换").instance_id.as_deref(),
+            Some("inst-a")
+        );
+        assert!(!hub.is_current("server-1", &old_sender));
+        assert!(hub.is_current("server-1", &new.sender));
+    }
+
+    /// 协议 38：探测期间旧连接断开（活动通道关闭）→ 允许新连接接管。
+    #[tokio::test]
+    async fn identified_takeover_succeeds_when_old_connection_drops_during_probe() {
+        let hub = AgentHub::default();
+        let (old, _) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-a", "boot-1"),
+                false,
+                Duration::from_secs(2),
+            )
+            .await,
+        );
+        let old_sender = old.sender.clone();
+        let drop_task = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            drop(old);
+        });
+        let (new, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                identity("inst-b", "boot-2"),
+                false,
+                Duration::from_millis(500),
+            )
+            .await,
+        );
+        drop_task.await.unwrap();
+        assert!(
+            replaced.is_none(),
+            "旧订阅 Drop 后登记已删除，接管时没有可替换的登记"
+        );
+        assert!(!hub.is_current("server-1", &old_sender));
         assert!(hub.is_current("server-1", &new.sender));
     }
 

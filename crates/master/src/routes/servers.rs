@@ -5467,6 +5467,8 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
                 agent_version: "0.14.2".into(),
                 xray_mode: "external".into(),
                 capabilities: Vec::new(),
+                instance_id: None,
+                boot_id: None,
             },
         ))
         .unwrap();
