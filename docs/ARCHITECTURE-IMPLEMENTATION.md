@@ -84,7 +84,8 @@ an explicit maintenance mode.
 
 ### 2.3 计费归属（可选阶段）
 
-- [ ] 显式 `listen_host` + nft `--orig-dst` + rule id 注释（Phase 1 已做部分）。
+- [x] 显式 `listen_host` + nft 地址匹配 + rule id comment（已实现并有单测；
+  未指定 listen_host 时仍是端口/本机地址近似）。
 - [ ] 若需精确归因，实现 Agent 前端 byte-counting proxy（默认关闭，单独验收）。
 
 ---
