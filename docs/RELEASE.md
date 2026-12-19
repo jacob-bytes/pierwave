@@ -184,11 +184,11 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | breaking 升级 | 必须 `--maintenance`；失败默认停服、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**建议版本组合（待拍板）**：master `0.19.22` + `proto-v0.8.0`（协议 38）+ Agent
-`0.19.14`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
-所有未发布改动一起发时，schema 标记仍是 `compatible`，但包含 0094 可空列迁移。
+**本次已确认版本组合**：master `0.20.0` + `proto-v0.8.0`（协议 38）+ Agent
+`0.20.0`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
+schema 标记仍是 `compatible`，包含 0094 可空列迁移。
 
-> **English.** Versions above are proposals; the owner decides. New master + old agent
+> **English.** Confirmed for this release: master 0.20.0, proto-v0.8.0 and Agent 0.20.0. New master + old agent
 > falls back to hostname-only replacement. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
 > master ignores the new Hello fields. `0094_agent_identity` is additive and nullable, so

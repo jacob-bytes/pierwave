@@ -130,10 +130,9 @@ an explicit maintenance mode.
 ## 发布节奏 / Release cadence
 
 ```
-阶段 1–4 当前都在 main 上、尚未发布：
-  建议一批：master 0.19.22 + proto-v0.8.0（协议 38）+ agent 0.19.14
-  具体版本号由项目所有者决定；若分两批，先发无协议变更的回滚/realm，
-  再发协议 38（master → proto → agent 三件套）。
+阶段 1–4 已确认一起发布：
+  master 0.20.0 + proto-v0.8.0（协议 38）+ agent 0.20.0
+  发布顺序：master → proto → agent（三件套）。
 ```
 
 任何协议变更都必须 master/proto/agent 三件套一起发布；每个阶段保留 legacy 回退。
