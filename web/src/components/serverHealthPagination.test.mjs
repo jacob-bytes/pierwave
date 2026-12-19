@@ -96,6 +96,8 @@ test("KPI 取 summary_only 的全量口径，不随分页变化", () => {
   );
   // summary_only 没有 7 天可用率 / 异常拆分时用不依赖明细的文案。
   assert.match(view, /overview\.serverHealth\.uptimeHintNoWeek/);
+  assert.match(view, /overview\.serverHealth\.samplingCoverage/);
+  assert.match(view, /overview\.serverHealth\.samplingHint/);
   assert.match(view, /overview\.serverHealth\.anomalyHintSummary/);
   assert.match(view, /overview\.serverHealth\.diskHintNoName/);
 });
@@ -139,6 +141,10 @@ test("分页文案中英成对", () => {
     "anomalyTruncated",
     "anomalyLoadedOnly",
     "uptimeHintNoWeek",
+    "samplingCoverage",
+    "samplingHint",
+    "samplingHintNone",
+    "samplingHintUnknown",
     "anomalyHintSummary",
     "anomalyHintSummaryNone",
     "diskHintNoName",

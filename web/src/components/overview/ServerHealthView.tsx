@@ -347,7 +347,7 @@ function ServerHealthBody({
   );
   const uptimeHint =
     kpi.uptime7d === null
-      ? t("overview.serverHealth.uptimeHintNoWeek", { n: sampleServers })
+      ? t("overview.serverHealth.uptimeHintNoWeek")
       : t(
           sampleServers === 1
             ? "overview.serverHealth.uptimeHintOne"
@@ -357,6 +357,14 @@ function ServerHealthBody({
             n: sampleServers,
           },
         );
+  const samplingHint =
+    kpi.serversWithoutSamples === null
+      ? t("overview.serverHealth.samplingHintUnknown")
+      : kpi.serversWithoutSamples > 0
+        ? t("overview.serverHealth.samplingHint", {
+            n: kpi.serversWithoutSamples,
+          })
+        : t("overview.serverHealth.samplingHintNone");
   const hasBreakdown =
     kpi.offlineServers !== null && kpi.resourceServers !== null;
   const anomalyHint = hasBreakdown
@@ -408,10 +416,18 @@ function ServerHealthBody({
     <div className="space-y-4" data-server-health>
       <ChainKpiGrid data-server-kpis>
         <ChainKpiCell
-          className="col-span-2"
           label={t("overview.serverHealth.uptime24")}
           value={formatPercent(kpi.uptime24h)}
           hint={uptimeHint}
+        />
+        <ChainKpiCell
+          label={t("overview.serverHealth.samplingCoverage")}
+          value={
+            kpi.serversWithoutSamples === null
+              ? "—"
+              : `${sampleServers} / ${scopeCount}`
+          }
+          hint={samplingHint}
         />
         <ChainKpiCell
           label={t("overview.serverHealth.anomalyServers")}
@@ -1504,7 +1520,7 @@ function EmptyServerHealth() {
 function ServerHealthSkeleton() {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <ChainKpiSkeletonGrid cells={3} />
+      <ChainKpiSkeletonGrid cells={4} />
       <Card className="gap-4">
         <CardHeader>
           <Skeleton className="h-4 w-32" />

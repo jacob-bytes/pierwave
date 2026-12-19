@@ -88,15 +88,19 @@ test("KPI 唯一栅格：390 2×2、桌面 4 列、28px 数字、13px 副行、�
   }
 });
 
-test("资源状态三格：首格 col-span-2 补满 4 列，390 占满第一行", () => {
+test("资源状态四格：在线率 / 采样覆盖 / 异常 / 磁盘，桌面 4 列", () => {
   const start = server.indexOf("<ChainKpiGrid");
   const grid = server.slice(start, server.indexOf("</ChainKpiGrid>", start));
-  assert.match(grid, /className="col-span-2"/, "ServerHealthView");
   assert.equal(
     (grid.match(/<ChainKpiCell/g) ?? []).length,
-    3,
-    "ServerHealthView must render exactly three KPI cells",
+    4,
+    "ServerHealthView must render four KPI cells",
   );
+  assert.ok(
+    !grid.includes("col-span-2"),
+    "four health KPI cells must not span columns",
+  );
+  assert.match(grid, /overview\.serverHealth\.samplingCoverage/);
 });
 
 test("成本四格：桌面 4 列、390 2×2，首格不再跨列", () => {
