@@ -153,6 +153,33 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > for the current job and lets the health check decide; only the rollback path starts the old
 > version again.
 
+## 待发布兼容矩阵 / Pending compatibility matrix
+
+> 版本号是**建议**，由项目所有者确认。当前 main 含阶段 1–4 的未发布改动。
+
+| 组合 | 行为 |
+|---|---|
+| 新 master + 旧 Agent（协议 < 38） | Hello 缺 `instance_id/boot_id` → legacy hostname-only 顶替；仍可用，无实例身份 UI |
+| 新 master + 新 Agent（协议 38） | 持久 `instance_id` + 进程 `boot_id`；同主机重复活实例经 Ping 拒绝，死连接可接管 |
+| 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
+| 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
+| 新 master/Agent + 旧数据库 | `0094_agent_identity` 只加可空列；旧二进制可读（`--schema-compat` 仍为 compatible） |
+| 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
+| breaking 升级 | 必须 `--maintenance`；失败默认停服、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复 |
+| realm per_rule | Agent 本地 opt-in `realm_process_mode = per_rule`，默认 legacy；不改变主控协议 |
+
+**建议版本组合（待拍板）**：master `0.19.22` + `proto-v0.8.0`（协议 38）+ Agent
+`0.19.14`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
+所有未发布改动一起发时，schema 标记仍是 `compatible`，但包含 0094 可空列迁移。
+
+> **English.** Versions above are proposals; the owner decides. New master + old agent
+> falls back to hostname-only replacement. New master + new agent (protocol 38) uses a
+> persistent instance id and a per-process boot id with a 2s active-connection probe. Old
+> master ignores the new Hello fields. `0094_agent_identity` is additive and nullable, so
+> `--schema-compat` remains `compatible`. Compatible rollback keeps the database;
+> `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`.
+> realm per_rule is an Agent-local opt-in and does not change the master protocol.
+
 ## 发布前必须做的真机验证（现在是发布闸门）
 
 打 `v*` tag 只触发 `.github/workflows/release.yml`。它的第一个 job 是

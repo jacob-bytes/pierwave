@@ -113,26 +113,26 @@ an explicit maintenance mode.
 ### 3.3 发布与验收
 
 - [ ] master 先发 → proto 38 → agent；旧 Agent 兼容窗口；
-- [ ] 测试：重复活实例被拒、同实例重连替换、死旧连接接管、旧 Agent 回归。
+- [x] 测试：重复活实例被拒、同实例重连替换、死旧连接接管、旧 Agent 回归。
 - [x] UI/日志显示 hostname/instance，拒绝原因可读。
 
 ---
 
 ## 阶段 4：其他边界收口 / Phase 4: related boundaries
 
-- [ ] 端口预检：保留两次预检，文档明确无法完全消除 TOCTOU。
-- [ ] 500 server_ids：Web >128 用 POST；legacy GET 需反代放大或明确报错。
-- [ ] 每个阶段的发布说明、兼容矩阵、回滚脚本一起更新。
+- [x] 端口预检：保留两次预检，文档明确无法完全消除 TOCTOU（AGENT-STATE / APPLY-STATUS）。
+- [x] 500 server_ids：Web >128 用 POST；legacy GET 需反代放大或明确报错（OVERVIEW-SERVER-FILTER）。
+- [x] 每个阶段的发布说明、兼容矩阵、回滚脚本一起更新（RELEASE.md 待发布兼容矩阵）。
 
 ---
 
 ## 发布节奏 / Release cadence
 
 ```
-阶段 1: master 0.19.22（无协议变更）
-阶段 2: agent 0.19.14（无协议变更，灰度开关）
-阶段 3: master 0.19.23 + proto-v0.8.0 + agent 0.19.15（协议 38）
-阶段 4: 仅在文档/安装器/测试中收口
+阶段 1–4 当前都在 main 上、尚未发布：
+  建议一批：master 0.19.22 + proto-v0.8.0（协议 38）+ agent 0.19.14
+  具体版本号由项目所有者决定；若分两批，先发无协议变更的回滚/realm，
+  再发协议 38（master → proto → agent 三件套）。
 ```
 
 任何协议变更都必须 master/proto/agent 三件套一起发布；每个阶段保留 legacy 回退。
