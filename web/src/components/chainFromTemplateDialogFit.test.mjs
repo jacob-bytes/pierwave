@@ -122,3 +122,12 @@ test("the footer keeps both actions inside the dialog", () => {
   );
   assert.match(source, /type="submit"[\s\S]*?form="chain-from-template-form"/);
 });
+
+test("admin template dialog supports choosing the target from a node", () => {
+  const source = read("components/chains/ChainFromTemplateDialog.tsx");
+  assert.match(source, /useAllNodes\(/);
+  assert.match(source, /matchTargetNode\(/);
+  assert.match(source, /nodeTargetValue\(/);
+  assert.match(source, /t\("chains\.form\.targetModeNode"\)/);
+  assert.match(source, /readOnly=\{targetMode === "node"\}/);
+});

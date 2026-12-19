@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { ChainTemplate, CreateChainFromTemplateInput } from "@/lib/api";
+import { matchTargetNode, nodeTargetValue } from "@/lib/chainTarget";
 import { isTemplateUnsupported } from "@/lib/chainTemplateCreate";
 import { errorText } from "@/lib/errors";
 import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
@@ -37,8 +38,9 @@ import {
   templateHopCount,
   templatePath,
 } from "@/lib/myChains";
-import { useCreateChain } from "@/lib/queries";
+import { useAllNodes, useCreateChain } from "@/lib/queries";
 import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
+import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -65,13 +67,27 @@ export function ChainFromTemplateDialog({
 }) {
   useI18n();
   const create = useCreateChain();
+  const allNodes = useAllNodes();
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? "");
   const [entryPort, setEntryPort] = useState("");
   const [targetHost, setTargetHost] = useState("");
   const [targetPort, setTargetPort] = useState("");
+  // 目标区：手动填写 / 从节点选择。与新建转发链一致，选中节点只回填
+  // target_host + target_port；落库契约不变。
+  const [targetMode, setTargetMode] = useState<"manual" | "node">("manual");
+  const [selectedNodeId, setSelectedNodeId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const notified = useRef(false);
+  const targetNodes = useMemo(
+    () =>
+      (allNodes.data ?? []).filter(
+        (node) =>
+          typeof node.server_address === "string" &&
+          node.server_address.trim() !== "",
+      ),
+    [allNodes.data],
+  );
 
   // 模板列表是异步加载的：打开对话框时可能还没到，到了以后默认选第一张。
   useEffect(() => {
@@ -86,6 +102,23 @@ export function ChainFromTemplateDialog({
   const pending = create.isPending;
   const blocked =
     unsupported || loadingTemplates || Boolean(templatesError) || !template;
+
+  function handleTargetModeChange(next: "manual" | "node") {
+    setTargetMode(next);
+    if (next !== "node") return;
+    const matched = matchTargetNode(targetHost, targetPort, targetNodes);
+    if (matched) setSelectedNodeId(matched.id);
+  }
+
+  function handleTargetNodeSelect(nodeId: string) {
+    const node = targetNodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    const value = nodeTargetValue(node);
+    setSelectedNodeId(nodeId);
+    setTargetHost(value.target_host);
+    setTargetPort(String(value.target_port));
+    setError(null);
+  }
 
   function markUnsupported() {
     setUnsupported(true);
@@ -293,7 +326,71 @@ export function ChainFromTemplateDialog({
             />
           </FormField>
 
-          <div className="grid min-w-0 gap-4 sm:grid-cols-[1fr_7rem]">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium">
+                {t("chains.form.target")}
+              </span>
+              <div
+                role="group"
+                aria-label={t("chains.form.targetModeAria")}
+                className="inline-flex items-center gap-0.5 rounded-md border border-border bg-background/60 p-0.5"
+              >
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={targetMode === "manual" ? "secondary" : "ghost"}
+                  aria-pressed={targetMode === "manual"}
+                  disabled={pending}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => handleTargetModeChange("manual")}
+                  className="h-6 rounded-sm px-2 type-micro"
+                >
+                  {t("chains.form.targetModeManual")}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={targetMode === "node" ? "secondary" : "ghost"}
+                  aria-pressed={targetMode === "node"}
+                  disabled={pending}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => handleTargetModeChange("node")}
+                  className="h-6 rounded-sm px-2 type-micro"
+                >
+                  {t("chains.form.targetModeNode")}
+                </Button>
+              </div>
+            </div>
+
+            {targetMode === "node" ? (
+              <Select
+                value={selectedNodeId}
+                onValueChange={handleTargetNodeSelect}
+                disabled={pending || allNodes.isPending}
+              >
+                <SelectTrigger
+                  className="h-8 w-full"
+                  aria-label={t("chains.form.targetNodeAria")}
+                >
+                  <SelectValue
+                    placeholder={t("chains.form.targetNodePlaceholder")}
+                  />
+                </SelectTrigger>
+                <SelectContent className="max-w-[min(90vw,36rem)]">
+                  {targetNodes.map((node) => {
+                    const label = `${node.name ?? ""} · ${node.server_name ?? ""}:${node.port}`;
+                    return (
+                      <SelectItem key={node.id} value={node.id} title={label}>
+                        <span className="truncate">{label}</span>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            ) : null}
+
+            <div className="grid min-w-0 gap-4 sm:grid-cols-[1fr_7rem]">
             <FormField
               label={t("chains.templateCreate.targetHost")}
               htmlFor="chain-from-template-target-host"
@@ -305,8 +402,18 @@ export function ChainFromTemplateDialog({
                 value={targetHost}
                 autoComplete="off"
                 disabled={pending}
+                readOnly={targetMode === "node"}
+                aria-readonly={targetMode === "node"}
                 placeholder={t("chains.templateCreate.targetHostPlaceholder")}
-                onChange={(event) => setTargetHost(event.target.value)}
+                onChange={(event) => {
+                  if (selectedNodeId) setSelectedNodeId("");
+                                setTargetHost(event.target.value);
+                }}
+                className={cn(
+                  "font-mono",
+                  targetMode === "node" &&
+                    "bg-muted/40 text-muted-foreground",
+                )}
               />
             </FormField>
             <FormField
@@ -321,10 +428,21 @@ export function ChainFromTemplateDialog({
                 inputMode="numeric"
                 autoComplete="off"
                 disabled={pending}
+                readOnly={targetMode === "node"}
+                aria-readonly={targetMode === "node"}
                 placeholder="443"
-                onChange={(event) => setTargetPort(event.target.value)}
+                onChange={(event) => {
+                  if (selectedNodeId) setSelectedNodeId("");
+                                setTargetPort(event.target.value);
+                }}
+                className={cn(
+                  "font-mono tabular-nums",
+                  targetMode === "node" &&
+                    "bg-muted/40 text-muted-foreground",
+                )}
               />
             </FormField>
+            </div>
           </div>
 
           {error ? (
