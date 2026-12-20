@@ -64,6 +64,32 @@ test("validateBackupFile rejects unsupported names, empty files and >512MB", () 
   );
 });
 
+test("validateBackupFile uses the effective /backup/info max_bytes limit", () => {
+  const twoGiB = 2 * 1024 * 1024 * 1024;
+  // 默认 2 GiB 上限：512 MB 以上仍可上传，超过 2 GiB 才拒绝。
+  assert.equal(
+    validateBackupFile({ name: "pierwave.db.gz.enc", size: 512 * 1024 * 1024 + 1 }, twoGiB),
+    null,
+  );
+  assert.equal(
+    validateBackupFile({ name: "pierwave.db.gz.enc", size: twoGiB }, twoGiB),
+    null,
+  );
+  assert.equal(
+    validateBackupFile({ name: "pierwave.db.gz.enc", size: twoGiB + 1 }, twoGiB),
+    "tooLarge",
+  );
+  // 自定义上限同样生效，不再写死 512 MB。
+  assert.equal(
+    validateBackupFile({ name: "pierwave.db", size: 1025 }, 1024),
+    "tooLarge",
+  );
+  assert.equal(
+    validateBackupFile({ name: "pierwave.db", size: 1024 }, 1024),
+    null,
+  );
+});
+
 test("restorePath only sends force=true after explicit confirmation", () => {
   assert.equal(restorePath(), "/api/v1/backup/restore");
   assert.equal(restorePath(false), "/api/v1/backup/restore");

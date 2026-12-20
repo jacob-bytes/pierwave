@@ -40,6 +40,17 @@ test("pending admin orders show mark-paid and cancel, with confirmation copy", (
   assert.match(orders, /t\("orders\.cancelDesc"\)/);
 });
 
+test("paid admin orders can still be cancelled before fulfillment", () => {
+  assert.match(
+    orders,
+    /if \(action === "fulfill"\) \{[\s\S]{0,700}setConfirm\(\{ order, action: "cancel" \}\)[\s\S]{0,200}t\("orders\.cancel"\)/,
+  );
+  assert.match(
+    orders,
+    /if \(action === "fulfill"\) \{[\s\S]{0,300}t\("orders\.fulfill"\)/,
+  );
+});
+
 test("cancel copy is bilingual and includes the consequence", () => {
   for (const locale of [zh, en]) {
     for (const key of [

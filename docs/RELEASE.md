@@ -288,15 +288,17 @@ cargo check --workspace        # 让 Cargo.lock 跟上
 Agent 仓同理：在 `pierwave-agent` 仓库根目录把它自己的 `[workspace.package].version` 改成
 Agent 的版本号，**不要**改主控的 `Cargo.toml`。
 
-主控版本会出现在 `/api/v1/health` 里，面板左下角和设置页都读它；Agent 版本由心跳上报、
-服务器列表显示。不 bump 就会看到「发布 v0.19.x、面板显示旧版本」的错位。
+主控版本由已认证的 `/api/v1/version` 返回，面板左下角和设置页都读它（匿名
+`/api/v1/health` 不再暴露版本）；Agent 版本由心跳上报、服务器列表显示。不 bump
+就会看到「发布 v0.19.x、面板显示旧版本」的错位。
 
 `proto-v0.1.0` / `common-v0.2.1` 这类共享 tag 是给 Agent 仓固定依赖用的源码 tag，不触发发布
 workflow。改协议或公共工具时先发对应 tag、再升 Agent 仓的依赖，最后才发 Agent。
 
 > **English.** Each track bumps its own `[workspace.package].version`; never bump the
 > master version while releasing the agent, or vice versa. The master version is returned by
-> `/api/v1/health` and shown in the sidebar and settings; the agent reports its version in
+> the authenticated `/api/v1/version` endpoint (the anonymous `/api/v1/health` no longer
+> exposes it) and shown in the sidebar and settings; the agent reports its version in
 > heartbeats and it shows up in the server list. Shared tags such as `proto-v0.1.0` and
 > `common-v0.2.1` pin source dependencies for the agent repository and do not trigger a
 > release workflow: cut them first when the protocol or shared helpers change, bump the

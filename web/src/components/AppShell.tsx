@@ -76,7 +76,12 @@ import {
 import { useTheme } from "@/lib/useTheme";
 import type { ThemeMode } from "@/lib/theme";
 import { pendingOrderBadge } from "@/lib/navBadge";
-import { useHealth, useLogout, useOrders, usePanelName } from "@/lib/queries";
+import {
+  useLogout,
+  useOrders,
+  usePanelName,
+  useServerVersion,
+} from "@/lib/queries";
 
 type NavItem = {
   to: string;
@@ -434,7 +439,7 @@ export default function AppShell({ user }: { user: SessionUser }) {
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const logout = useLogout();
-  const health = useHealth();
+  const serverVersion = useServerVersion();
   const panelName = usePanelName();
   const queryClient = useQueryClient();
   const fetching = useIsFetching() > 0;
@@ -483,7 +488,7 @@ export default function AppShell({ user }: { user: SessionUser }) {
         ? t(sectionTitleKey(meSection.id))
         : null;
   const roleText = user.role === "admin" ? t("roles.admin") : t("roles.user");
-  const rawVersion = health.data?.version?.trim();
+  const rawVersion = serverVersion.data?.version?.trim();
   const versionLabel = rawVersion
     ? rawVersion.toLowerCase().startsWith("v")
       ? rawVersion

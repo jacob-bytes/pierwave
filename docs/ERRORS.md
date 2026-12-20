@@ -208,6 +208,7 @@ makes startup fail before the admin is created.
 | `rule_template.rule_too_long` | 第 {index} 条规则超过 {max} 个字符 | index, max |
 | `rule_template.last_rule_must_be_match` | 最后一条规则必须以大写 MATCH 开头 | — |
 | `rule_template.default_undeletable` | 默认规则模板不能删除，请先把其它模板设为默认 | — |
+| `rule_template.default_required` | 至少需要保留一个默认规则模板 | — |
 | `subscribe.not_found` | 订阅不存在 | — |
 | `subscribe.format_unsupported` | 不支持的订阅格式：{target} | target |
 | `subscribe.rate_limited` | 订阅请求过于频繁，请稍后再试 | Too many subscription requests, please retry later | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |

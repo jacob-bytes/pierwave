@@ -36,7 +36,8 @@
 ## API 契约（前端与后端共同遵守）
 
 ```
-GET    /api/v1/health
+GET    /api/v1/health               (公开：status / panel_name；不含版本)
+GET    /api/v1/version              (已认证：{version})
 POST   /api/v1/auth/login          {username,password} -> {user}
 POST   /api/v1/auth/logout         -> {ok:true}
 GET    /api/v1/auth/me             -> {user}
@@ -377,6 +378,8 @@ GET   /api/v1/packages        items[] 含 node_ids / node_count
   未知用户名也校验一个固定的 dummy Argon2 哈希，避免用响应耗时枚举账号。
 - 输入上限：`username` ≤ 128 字节、`password` ≤ 256 字节（UTF-8）；超限直接 400
   （`auth.username_too_long` / `auth.password_too_long`），**不进限流表、也不跑 Argon2**。
+- 同一 256 字节密码上限也适用于用户创建 / 管理员改密 / 自助改密等所有设置密码入口
+  （领域层 `users::create` / `set_password` 兜底），避免写入后登录被 400 锁死。
 - 限流表有 4096 条硬上限：超过后按「最久未活动」淘汰到 3/4，已锁定的条目最后才被淘汰，
   避免攻击者靠灌新用户名把别人的锁定记录挤掉。
 - 登录成功清零该 key 的计数。

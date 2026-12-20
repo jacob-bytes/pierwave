@@ -88,7 +88,7 @@ read scope 的定位是**健康检查与监控探针**，不是「能看大部�
 
 | 路径 | 说明 |
 |---|---|
-| `/api/v1/health` | 面板存活、版本与名称 |
+| `/api/v1/health` | 面板存活与名称（不含版本） |
 | `/api/v1/public/status` | 公开状态页（本身无需登录） |
 
 除这两个路径外的所有 `/api/v1/*` GET 一律返回 `403 api_token.sensitive_endpoint`，
@@ -99,6 +99,10 @@ users / subscriptions / agent-upgrades/batches。要读业务数据请用 admin 
 被放行。`SENSITIVE_READ_PREFIXES` / `SENSITIVE_READ_DETAIL_PREFIXES` 仍保留为纵深
 防御名单：即使未来某个接口被加进 allowlist，只要它在敏感名单里仍会被拒绝。
 allowlist 与敏感名单集中定义在 `crates/master/src/auth.rs`。
+
+匿名 `/api/v1/health` 不再返回版本号；登录后读取面板版本用
+`GET /api/v1/version`（任何已认证会话，返回 `{ "version": "..." }`）。read scope
+token 仍只允许 `/api/v1/health` 与 `/api/v1/public/status`，不包含版本接口。
 
 ### 鉴权与限流
 
@@ -248,7 +252,7 @@ read-mostly account. It allows exactly two paths:
 
 | Path | Purpose |
 |---|---|
-| `/api/v1/health` | Panel liveness, version and name |
+| `/api/v1/health` | Panel liveness and name (no version) |
 | `/api/v1/public/status` | Public status page (public anyway) |
 
 Every other `/api/v1/*` GET returns `403 api_token.sensitive_endpoint`, including
@@ -261,6 +265,11 @@ Matching is **exact**: `/api/v1/health/extra` and
 `SENSITIVE_READ_DETAIL_PREFIXES` remain as defense-in-depth: even if an endpoint is
 added to the allowlist later, it is still denied when present in the sensitive lists.
 The allowlist and sensitive lists live in `crates/master/src/auth.rs`.
+
+The anonymous `/api/v1/health` no longer returns a version. After login, the panel
+version is available from `GET /api/v1/version` (any authenticated session; returns
+`{ "version": "..." }`). Read-scoped tokens are still limited to
+`/api/v1/health` and `/api/v1/public/status`, not the version endpoint.
 
 ### Auth and rate limiting
 

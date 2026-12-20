@@ -1013,6 +1013,9 @@ pub mod users {
     }
 
     pub async fn create(pool: &SqlitePool, input: NewUser) -> anyhow::Result<User> {
+        // 领域层兜底：任何创建 / 改密入口都不能写入超过登录上限的密码，
+        // 否则登录接口会以 400 拒绝而账号再也进不去。
+        crate::password::validate_max_bytes(&input.password)?;
         let id = Uuid::new_v4().to_string();
         let hash = crate::password::hash(&input.password)?;
         let short_code = new_short_code();
@@ -1473,6 +1476,7 @@ pub mod users {
 
     /// 返回是否真的改到了行。
     pub async fn set_password(pool: &SqlitePool, id: &str, password: &str) -> anyhow::Result<bool> {
+        crate::password::validate_max_bytes(password)?;
         let hash = crate::password::hash(password)?;
         let ts = now();
         let mut tx = WriteTx::begin(pool).await?;
@@ -1943,6 +1947,21 @@ pub mod rule_templates {
                 .await?;
         if exists.is_none() {
             return Ok(None);
+        }
+        if input.is_default == Some(false) && exists == Some(1) {
+            let other_defaults: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM rule_templates WHERE is_default = 1 AND id <> ?",
+            )
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if other_defaults == 0 {
+                return Err(crate::error::DomainError::new(
+                    "rule_template.default_required",
+                    "至少需要保留一个默认规则模板 / At least one default rule template is required",
+                )
+                .into());
+            }
         }
         if input.is_default == Some(true) {
             sqlx::query("UPDATE rule_templates SET is_default = 0 WHERE id <> ?")
@@ -14986,8 +15005,9 @@ pub mod user_packages {
 
 /// 自助商店：订单与兑换码（迁移 0076，契约见 `docs/STORE.md`）。
 ///
-/// 状态机为 `pending -> paid -> fulfilled` 与用户自助取消的
-/// `pending -> cancelled`；`mark_paid` 只接受 pending，`fulfill` 只接受 paid，
+/// 状态机为 `pending -> paid -> fulfilled`、用户自助取消的
+/// `pending -> cancelled` 与管理端的 `pending|paid -> cancelled`；
+/// `mark_paid` 只接受 pending，`fulfill` 只接受 paid，
 /// 但 fulfilled 重复调用会**幂等**返回既有实例，取消已 cancelled 的订单也
 /// **幂等**返回当前订单（`already_cancelled`）。`cancelled` 是终态。
 ///
@@ -15275,10 +15295,12 @@ pub mod store {
         Ok(CancelOrderOutcome::Cancelled(updated))
     }
 
-    /// 管理端取消：`pending -> cancelled`，与用户自助取消共用状态机语义。
+    /// 管理端取消：`pending` 或 `paid`（未 fulfilled）→ `cancelled`。
     ///
     /// 不校验归属（管理端能看到全部订单）；已 cancelled 幂等返回当前订单，
-    /// paid / fulfilled 返回 `Conflict`，不存在返回 `NotFound`。
+    /// fulfilled 返回 `Conflict`，不存在返回 `NotFound`。`paid` 订单尚未开通
+    /// 套餐实例，也没有任何库存 / 配额 / 兑换 / 流水副作用，因此取消只改订单
+    /// 状态与 `cancelled_at`，保留 `paid_at`，不做退款或其它回滚。
     pub async fn cancel_order(
         pool: &SqlitePool,
         id: &str,
@@ -15293,13 +15315,13 @@ pub mod store {
             return Ok(CancelOrderOutcome::NotFound);
         };
         match order.status.as_str() {
-            "pending" => {}
+            "pending" | "paid" => {}
             "cancelled" => return Ok(CancelOrderOutcome::AlreadyCancelled(order)),
             _ => return Ok(CancelOrderOutcome::Conflict(order)),
         }
         let updated_rows = sqlx::query(
             "UPDATE orders SET status = 'cancelled', cancelled_at = ?
-             WHERE id = ? AND status = 'pending'",
+             WHERE id = ? AND status IN ('pending', 'paid')",
         )
         .bind(at)
         .bind(id)

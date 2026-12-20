@@ -140,16 +140,21 @@ pub async fn mark_paid(
     }
 }
 
-/// 管理端：`POST /api/v1/orders/{id}/cancel`（pending → cancelled）。
+/// 管理端：`POST /api/v1/orders/{id}/cancel`（pending / paid → cancelled）。
 ///
 /// 与用户端取消共用 `CancelOrderOutcome` 的状态机语义：已 cancelled 幂等
-/// 返回当前订单且不重复写审计；paid / fulfilled 返回 409；不存在返回 404。
+/// 返回当前订单且不重复写审计；fulfilled 返回 409；不存在返回 404。
+/// 尚未 fulfilled 的 paid 订单可以取消，且因为还没开通实例，没有需要回滚的
+/// 库存 / 配额 / 兑换 / 流水；`paid_at` 保留，不做退款。
 pub async fn cancel_order(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
+    let from_status = store_repo::find_order(&state.db.pool, &id)
+        .await?
+        .map(|order| order.status);
     match store_repo::cancel_order(&state.db.pool, &id, repo::now()).await? {
         store_repo::CancelOrderOutcome::Cancelled(order) => {
             crate::audit::record(
@@ -161,7 +166,7 @@ pub async fn cancel_order(
                     "user_id": &order.user_id,
                     "package_id": &order.package_id,
                     "amount_cents": order.amount_cents,
-                    "from": "pending",
+                    "from": from_status.as_deref().unwrap_or("pending"),
                     "to": "cancelled",
                     "by": "admin",
                 }),
@@ -177,7 +182,9 @@ pub async fn cancel_order(
             Some(json!({ "id": id })),
             "订单不存在 / Order not found",
         )),
-        store_repo::CancelOrderOutcome::Conflict(order) => Err(order_conflict(&order, "pending")),
+        store_repo::CancelOrderOutcome::Conflict(order) => {
+            Err(order_conflict(&order, "pending|paid"))
+        }
     }
 }
 
@@ -1174,7 +1181,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["order"]["status"], "pending");
 
-        // paid 之后管理端也不能取消（409 order.status_conflict）。
+        // paid（未 fulfilled）允许管理员取消：只改订单状态，不动套餐实例。
         let next_id = body["order"]["id"].as_str().unwrap().to_string();
         let (status, body) = request(
             &ctx.app,
@@ -1185,6 +1192,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        let paid_at = body["order"]["paid_at"].as_i64().unwrap();
         let (status, body) = request(
             &ctx.app,
             Some(&ctx.admin_cookie),
@@ -1193,9 +1201,92 @@ mod tests {
             None,
         )
         .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "cancelled");
+        assert_eq!(body["already_cancelled"], false);
+        let paid_cancelled_at = body["order"]["cancelled_at"].as_i64().unwrap();
+        assert!(paid_cancelled_at > 0);
+        assert_eq!(
+            body["order"]["paid_at"], paid_at,
+            "取消 paid 订单要保留 paid_at，不做退款/抹账"
+        );
+
+        // 重复取消仍是既有契约的幂等 200：不重复写审计、不改 cancelled_at。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{next_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["already_cancelled"], true);
+        assert_eq!(body["order"]["cancelled_at"], paid_cancelled_at);
+        let entries = repo::audit::list(&ctx.state.db.pool, 50).await.unwrap();
+        let next_cancel_entries: Vec<_> = entries
+            .iter()
+            .filter(|entry| {
+                entry.action == "order.cancel" && entry.target.as_deref() == Some(next_id.as_str())
+            })
+            .collect();
+        assert_eq!(
+            next_cancel_entries.len(),
+            1,
+            "重复取消 paid 订单不得重复写审计"
+        );
+        assert_eq!(
+            next_cancel_entries[0].detail.as_ref().unwrap()["from"],
+            "paid"
+        );
+
+        // fulfilled 才是终态：管理员也不能取消（409），订单本身不被改动。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let fulfilled_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{fulfilled_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{fulfilled_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{fulfilled_id}/cancel"),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert_eq!(body["code"], "order.status_conflict");
-        assert_eq!(body["params"]["current_status"], "paid");
+        assert_eq!(body["params"]["current_status"], "fulfilled");
+        assert_eq!(body["params"]["required_status"], "pending|paid");
+        let fulfilled = repo::store::find_order(&ctx.state.db.pool, &fulfilled_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fulfilled.status, "fulfilled");
+        assert!(fulfilled.cancelled_at.is_none());
 
         // 不存在的订单 404 order.not_found。
         let (status, body) = request(

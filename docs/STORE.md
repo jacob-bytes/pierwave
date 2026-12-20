@@ -140,31 +140,37 @@ Returns `{ "items": [Order...] }`, newest first. `status` is optional; invalid v
 return `400 order.status_invalid`.
 
 已取消订单仍会出现在管理端列表（可用 `?status=cancelled` 筛选），行内只读。
-管理员也可以取消仍为 `pending` 的订单（见 2.3）；已支付 / 已开通订单不允许任何
-一方取消，避免出现"退款但套餐仍在"的半状态。
+管理员也可以取消 `pending` 或 `paid`（尚未 `fulfilled`）的订单（见 2.3）；
+已开通的 `fulfilled` 订单不允许任何一方取消。用户自助取消仍只允许 `pending`。
 
 Cancelled orders stay visible in the admin list (filter with `?status=cancelled`).
-An administrator may also cancel a `pending` order (see 2.3); paid/fulfilled orders
-cannot be cancelled by either side (which would leave a half-state where the
-instance exists but the order is cancelled).
+An administrator may also cancel `pending` or `paid` (not yet fulfilled) orders
+(see 2.3); a fulfilled order cannot be cancelled by either side. User self-service
+cancellation remains `pending` only.
 
 ### 2.3 `POST /api/v1/orders/{id}/cancel`
 
-管理员取消 **pending** 订单，与会员自助取消共用同一状态机与审计动作：
-`pending → cancelled`，写入 `cancelled_at`。请求体可为空 JSON。
+管理员取消 **pending 或 paid（未 fulfilled）** 订单，与会员自助取消共用同一
+状态机与审计动作：`pending|paid → cancelled`，写入 `cancelled_at`。请求体可为空 JSON。
 
 - 成功返回 `{ "order": Order, "already_cancelled": false }`。
 - 已 `cancelled` → 幂等 `200`，返回当前订单 + `already_cancelled: true`，不改
   `cancelled_at`，不重复写审计。
-- `paid` / `fulfilled` → `409 order.status_conflict`（`required_status = "pending"`）。
+- `fulfilled` → `409 order.status_conflict`（`required_status = "pending|paid"`）；
+  `paid` 可以取消（尚未开通套餐实例）。
 - 不存在 → `404 order.not_found`；非管理员 → `403`。
-- 取消只释放 pending 唯一索引，不动套餐实例 / 订阅 / 兑换码；审计动作仍是
-  `order.cancel`（target = 订单 id，detail 增加 `"by": "admin"`）。
+- 取消只改订单状态并释放 pending 唯一索引，不动套餐实例 / 订阅 / 兑换码；
+  `paid` 取消保留 `paid_at`，**不自动退款**，也不存在库存 / 配额 / 兑换 / 流水
+  回滚（paid 尚未开通实例，没有这些副作用）。审计动作仍是
+  `order.cancel`（target = 订单 id，detail 增加 `"by": "admin"`，`from` 为原状态）。
 
-Cancels a **pending** order as an administrator, sharing the member cancel state
-machine and audit action. Already-cancelled orders are idempotent; paid/fulfilled
-orders return `409 order.status_conflict`; missing orders return `404 order.not_found`.
-The audit entry is still `order.cancel` with `"by": "admin"` in its detail.
+Cancels a **pending or paid (not yet fulfilled)** order as an administrator, sharing
+the member cancel state machine and audit action. Already-cancelled orders are
+idempotent; fulfilled orders return `409 order.status_conflict`; missing orders
+return `404 order.not_found`. Cancelling a paid order keeps `paid_at`, issues no
+automatic refund, and has no inventory/quota/redeem/ledger rollback because no
+package instance was created. The audit entry is still `order.cancel` with
+`"by": "admin"` and the original status in `from`.
 
 ### 2.4 `POST /api/v1/orders/{id}/mark-paid`
 
@@ -369,12 +375,14 @@ Only the owner and only `pending` orders can be cancelled. The response is
 1. **币种**：订单与商店价格只支持 CNY；数据库 `orders.currency` 有
    `CHECK (currency = 'CNY')`，接口层拒绝其它币种。
 2. **金额服务端计算**：下单价格取 `packages.price_cents`，客户端字段被忽略。
-3. **状态严格迁移**：`pending → paid → fulfilled`，或用户自助 `pending → cancelled`；
-   `cancelled` / `fulfilled` 都是终态。`mark-paid` 不接受非 pending，`fulfill`
-   不接受非 paid；取消已 cancelled 幂等，paid / fulfilled 取消返回 409。
+3. **状态严格迁移**：`pending → paid → fulfilled`，或用户自助 `pending → cancelled`、
+   管理员 `pending|paid → cancelled`；`cancelled` / `fulfilled` 都是终态。
+   `mark-paid` 不接受非 pending，`fulfill` 不接受非 paid；取消已 cancelled 幂等，
+   fulfilled 取消返回 409（paid 可由管理员取消，用户自助仍只允许 pending）。
    Strict status machine: `pending → paid → fulfilled` or user-driven
-   `pending → cancelled`; both `cancelled` and `fulfilled` are terminal. Repeat cancel
-   is idempotent; cancelling paid / fulfilled returns 409.
+   `pending → cancelled` / admin `pending|paid → cancelled`; both `cancelled` and
+   `fulfilled` are terminal. Repeat cancel is idempotent; cancelling fulfilled
+   returns 409 (admins may cancel paid; users may only cancel pending).
 4. **fulfill 幂等**：`assigned_package_instance_id` 是唯一凭据，重复调用返回同一实例。
 5. **兑换码单次使用**：并发下只有一个事务能把 `used_at` 从 NULL 改成时间戳。
 6. **用户隔离**：所有 `/me/*` 端点只使用 `CurrentUser`，没有可指向别人的参数。
@@ -384,16 +392,14 @@ Only the owner and only `pending` orders can be cancelled. The response is
 9. **套餐删除**：订单与兑换码不对 `packages` 建外键；历史（fulfilled / cancelled）
    订单保留。但删除前在同一个写事务里检查用户实例引用与 `pending` / `paid`
    未完成订单：有则 400 `package.in_use` / `package.open_orders` 阻止删除，必须
-   先取消或完成开通，不能先删套餐再把订单卡在 paid（`fulfill` 会返回
-   `order.package_unavailable`，而 paid 又不能取消）。`order.package_unavailable`
-   只作为历史异常数据的兜底。
+   先取消（管理员可取消 pending 或 paid）或完成开通，不能先删套餐再把订单卡在
+   paid。`order.package_unavailable` 只作为历史异常数据的兜底。
 
    **Package deletion:** orders and redeem codes have no FK to `packages`, and
    historical (fulfilled / cancelled) orders stay. Deletion now checks user
    instances and `pending` / `paid` open orders in the same write transaction and
-   returns 400 `package.in_use` / `package.open_orders`; cancel or fulfill open
-   orders first, so a paid order is never stranded where `fulfill` fails with
-   `order.package_unavailable` and cancellation is no longer allowed.
+   returns 400 `package.in_use` / `package.open_orders`; cancel (admins can cancel
+   pending or paid) or fulfill open orders first, so a paid order is never stranded:
    `order.package_unavailable` remains only a fallback for legacy corrupt data.
 
 ---
@@ -440,7 +446,9 @@ Only the owner and only `pending` orders can be cancelled. The response is
   `routes::store::tests::order_transitions_are_strict_and_fulfill_is_idempotent`
 - 取消成功 / 非本人 404 / 重复取消幂等 / 取消后重下同套餐 / 管理端可见 cancelled /
   审计只写一次：`routes::store::tests::cancel_order_is_scoped_idempotent_and_frees_the_pending_slot`
-- 已支付 / 已开通不可取消（409）：`routes::store::tests::paid_and_fulfilled_orders_cannot_be_cancelled`
+- 用户侧已支付 / 已开通不可取消（409）：`routes::store::tests::paid_and_fulfilled_orders_cannot_be_cancelled`
+- 管理员取消已支付订单、重复取消幂等、fulfilled 409：
+  `routes::store::tests::admin_can_cancel_a_pending_order_with_member_semantics_and_audit`
 - 兑换码生成、大小写/空白归一化、单次使用、列表过滤 / generation, normalization,
   single use, filters：`routes::store::tests::redeem_codes_generate_once_and_are_case_insensitive`
 - 过期 / 不存在 / 格式非法返回同一错误 / one indistinguishable error：

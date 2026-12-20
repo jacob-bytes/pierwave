@@ -63,6 +63,7 @@ fn validate_password(password: &str) -> AppResult<()> {
             format!("密码至少 {min} 位"),
         ));
     }
+    pierwave_domain::password::validate_max_bytes(password)?;
     Ok(())
 }
 
@@ -3823,5 +3824,139 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "新密码应能登录");
+    }
+
+    /// 登录上限 256 UTF-8 字节必须与所有设置密码入口一致：303 字节拒绝，
+    /// 256 字节能创建 / 改密并登录，UTF-8 继续按字节而不是字符计数。
+    #[tokio::test]
+    async fn password_max_bytes_is_enforced_for_every_write_entrypoint() {
+        let (app, state, admin_cookie) = setup().await;
+        let too_long = "a".repeat(303);
+        let max_ascii = "b".repeat(256);
+
+        // 创建：超长 400，且不能留下账号。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({ "username": "toolong", "password": too_long })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "auth.password_too_long", "{body}");
+        assert_eq!(body["params"]["max_bytes"], 256, "{body}");
+        assert!(repo::users::find_by_username(&state.db.pool, "toolong")
+            .await
+            .unwrap()
+            .is_none());
+
+        // 边界：256 字节可以创建，也可以用同一个密码登录。
+        let (status, created) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({ "username": "longpw", "password": max_ascii })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let user_id = created["user"]["id"].as_str().unwrap().to_string();
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "longpw", "password": max_ascii })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "256 字节的密码必须能登录");
+
+        // 管理员改密：303 字节拒绝，旧密码仍然可用。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{user_id}"),
+            Some(json!({ "password": too_long })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "auth.password_too_long", "{body}");
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "longpw", "password": max_ascii })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "拒绝超长改密后旧密码必须仍能登录");
+
+        // UTF-8 按字节：85 个汉字 = 255 字节可设置；86 个 = 258 字节拒绝。
+        let ascii_user_id = user_id;
+        let (token, _) = repo::sessions::create(&state.db.pool, &ascii_user_id, 3600, None)
+            .await
+            .unwrap();
+        let user_cookie = format!("{}={token}", crate::auth::SESSION_COOKIE);
+        let too_long_utf8 = "密".repeat(86);
+        let max_utf8 = "密".repeat(85);
+        let (status, body) = request(
+            &app,
+            Some(&user_cookie),
+            Method::POST,
+            "/api/v1/me/password",
+            Some(json!({ "old_password": max_ascii, "new_password": too_long_utf8 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "auth.password_too_long", "{body}");
+        let (status, body) = request(
+            &app,
+            Some(&user_cookie),
+            Method::POST,
+            "/api/v1/me/password",
+            Some(json!({ "old_password": max_ascii, "new_password": max_utf8 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "longpw", "password": max_utf8 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "255 字节的 UTF-8 密码必须能登录");
+
+        // 自助改密超长被拒后，刚设置的密码不被覆盖。
+        let (token, _) = repo::sessions::create(&state.db.pool, &ascii_user_id, 3600, None)
+            .await
+            .unwrap();
+        let user_cookie = format!("{}={token}", crate::auth::SESSION_COOKIE);
+        let (status, body) = request(
+            &app,
+            Some(&user_cookie),
+            Method::POST,
+            "/api/v1/me/password",
+            Some(json!({ "old_password": max_utf8, "new_password": too_long })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "auth.password_too_long", "{body}");
+        let (status, _) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "longpw", "password": max_utf8 })),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "拒绝超长自助改密后旧密码必须仍能登录"
+        );
     }
 }

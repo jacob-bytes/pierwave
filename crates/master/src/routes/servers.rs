@@ -980,10 +980,24 @@ pub async fn update(
     )
     .await;
 
+    // 这些字段进入期望态渲染：节点监听地址依赖 nic_name，链目标依赖
+    // address / internal_address，Agent 自升级计划依赖 allow_agent_upgrade。
+    // 只有它们的值真的变化时才走「保存即下发」的写队列，避免只改名称、
+    // 分组或计费字段也每次 bump 配置版本。
+    let desired_changed = before.as_ref().is_some_and(|previous| {
+        previous.address != server.address
+            || previous.internal_address != server.internal_address
+            || previous.nic_name != server.nic_name
+            || previous.allow_agent_upgrade != server.allow_agent_upgrade
+    });
+
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
-    Ok(Json(
-        json!({ "server": server_view(&server, &base, None)? }),
-    ))
+    let mut value = json!({ "server": server_view(&server, &base, None)? });
+    if desired_changed {
+        let confirmation = super::desired::write_apply_lenient(&state, &headers, &id).await?;
+        value = super::desired::with_write_fields(value, &confirmation);
+    }
+    Ok(Json(value))
 }
 
 /// 重置连接令牌：旧 token 立即失效，新明文 token 只在这里返回一次。
@@ -5475,6 +5489,142 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
         assert_eq!(patched["server"]["nic_name"], "eth0");
         assert_eq!(patched["server"]["nic_unverified"], true);
         assert_eq!(patched["server"]["interfaces"], json!([]));
+    }
+
+    /// 影响期望态渲染的字段变化才重新下发（bump config_version）；只改名称 /
+    /// 分组 / 国家等 UI 字段不能误触发一次 apply。
+    #[tokio::test]
+    async fn desired_field_server_patch_republishes_but_ui_fields_do_not() {
+        let (app, state, cookie) = setup().await;
+        let (_, created) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            json!({
+                "name": "hk-1",
+                "address": "1.2.3.4",
+                "internal_address": "10.0.0.1",
+            }),
+        )
+        .await;
+        let id = created["server"]["id"].as_str().unwrap().to_string();
+        let uri = format!("/api/v1/servers/{id}");
+        let read_version = || {
+            let pool = state.db.pool.clone();
+            let id = id.clone();
+            async move {
+                repo::servers::find_by_id(&pool, &id)
+                    .await
+                    .unwrap()
+                    .config_version
+            }
+        };
+
+        let initial = read_version().await;
+
+        // 纯展示 / 校验字段：保存成功但不改变期望态版本。
+        for payload in [
+            json!({ "name": "hk-renamed" }),
+            json!({ "group_name": "ap-east" }),
+            json!({ "country_code": "HK" }),
+            json!({ "public_visible": false }),
+        ] {
+            let (status, body) = send(&app, &cookie, Method::PATCH, &uri, payload.clone()).await;
+            assert_eq!(status, StatusCode::OK, "{payload} -> {body}");
+            assert_eq!(
+                read_version().await,
+                initial,
+                "无关字段 {payload} 不应触发 apply"
+            );
+            assert!(
+                body.get("config_version").is_none(),
+                "未触发 apply 的响应不应出现 config_version：{body}"
+            );
+        }
+
+        // 内网地址：旧 -> 新，走既有 write_apply 队列并 bump 版本。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "internal_address": "10.0.0.2" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["server"]["internal_address"], "10.0.0.2", "{body}");
+        assert_eq!(body["config_version"], initial + 1, "{body}");
+        assert_eq!(read_version().await, initial + 1);
+
+        // 同一个值再 PATCH 回来不算变化，不再 bump。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "internal_address": "10.0.0.2" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(read_version().await, initial + 1);
+        assert!(body.get("config_version").is_none(), "{body}");
+
+        // 公网地址与允许升级同样进入期望态（链目标 / Agent 升级计划）。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "address": "1.2.3.5" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], initial + 2, "{body}");
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "allow_agent_upgrade": true }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], initial + 3, "{body}");
+
+        // 网卡名：上报列表后改为有效网卡会改变监听地址，必须 bump。
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.9.5",
+            &repo::servers::HealthSnapshot {
+                interfaces_json: r#"[{"name":"eth0","addresses":["10.0.0.2"]}]"#.into(),
+                interfaces_reported: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "nic_name": "eth0" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["config_version"], initial + 4, "{body}");
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &uri,
+            json!({ "nic_name": "eth0" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(read_version().await, initial + 4);
     }
 
     // ---- 重置 token / 删除服务器：断开已建立的 Agent 连接 ----

@@ -115,3 +115,29 @@ test("backup.export_too_large has paired error entries", () => {
     }
   }
 });
+
+test("BackupCard uses /backup/info max_bytes for upload validation and copy", () => {
+  const source = read("BackupCard.tsx");
+  // 恢复表单拿到的上限来自 info，与导出共用同一个 backupExportLimitBytes。
+  assert.match(
+    source,
+    /<RestoreForm[\s\S]{0,160}uploadLimitBytes=\{exportLimitBytes\}/,
+  );
+  assert.match(
+    source,
+    /function RestoreForm\(\{[\s\S]{0,240}uploadLimitBytes/,
+  );
+  // 选择文件与提交前第二步预检都传同一个上限。
+  assert.match(source, /validateBackupFile\(next, uploadLimitBytes\)/);
+  assert.match(source, /validateBackupFile\(file, uploadLimitBytes\)/);
+  assert.match(
+    source,
+    /fileProblemText\(problem, uploadLimitBytes\)/,
+  );
+  assert.match(
+    source,
+    /t\("settings\.backup\.chooseHint", \{\s*size: formatBytes\(uploadLimitBytes\)/,
+  );
+  // 413 等错误兜底显示的也是 info 给的上限，而不是固定 512 MB。
+  assert.match(source, /size: formatBytes\(exportLimitBytes\)/);
+});

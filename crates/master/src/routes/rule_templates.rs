@@ -149,6 +149,9 @@ async fn ensure_name_available(
 
 /// 并发下仍可能撞唯一索引：把数据库错误翻译成 400 中文，而不是 500。
 fn map_name_conflict(error: anyhow::Error) -> AppError {
+    if let Some(domain) = AppError::from_domain_chain(&error) {
+        return domain;
+    }
     if format!("{error:#}").contains("UNIQUE constraint failed: rule_templates.name") {
         AppError::coded("rule_template.name_taken", None, "规则模板名称已存在")
     } else {
@@ -866,5 +869,99 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    /// 默认模板可以切换，但不能把最后一个默认取消成「全站无默认」。
+    #[tokio::test]
+    async fn updating_cannot_unset_the_last_default_template() {
+        let (app, _state, cookie) = setup().await;
+        let items = list_templates(&app, &cookie).await;
+        let default = items
+            .iter()
+            .find(|item| item["is_default"] == true)
+            .expect("迁移必须有一个默认模板")
+            .clone();
+        let default_id = default["id"].as_str().unwrap().to_string();
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{default_id}"),
+            Some(json!({ "is_default": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "rule_template.default_required", "{body}");
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("至少需要保留一个默认"),
+            "{body}"
+        );
+        let items = list_templates(&app, &cookie).await;
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| item["is_default"] == true)
+                .count(),
+            1,
+            "拒绝后默认模板必须原样保留：{items:?}"
+        );
+        assert_eq!(template_by_name(&items, "默认")["is_default"], true);
+
+        // 创建新的默认仍正常切换。
+        let (status, created) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/rule-templates",
+            Some(json!({
+                "name": "新默认",
+                "rules": ["MATCH,DIRECT"],
+                "is_default": true,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let new_default_id = created["template"]["id"].as_str().unwrap().to_string();
+        let items = list_templates(&app, &cookie).await;
+        assert_eq!(template_by_name(&items, "默认")["is_default"], false);
+        assert_eq!(template_by_name(&items, "新默认")["is_default"], true);
+
+        // 切换后取消新默认也同样是拒绝（它现在是唯一默认）。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{new_default_id}"),
+            Some(json!({ "is_default": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "rule_template.default_required", "{body}");
+
+        // 设另一个普通模板为默认：仍只保留一个默认且请求成功。
+        let (status, created) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/rule-templates",
+            Some(json!({ "name": "备用", "rules": ["MATCH,PROXY"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let backup_id = created["template"]["id"].as_str().unwrap().to_string();
+        let (status, patched) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{backup_id}"),
+            Some(json!({ "is_default": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        assert_eq!(patched["template"]["is_default"], true);
     }
 }

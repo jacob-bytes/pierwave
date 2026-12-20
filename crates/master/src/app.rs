@@ -279,6 +279,7 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/api/v1/health", get(routes::system::health))
+        .route("/api/v1/version", get(routes::system::version))
         // 公开状态页：无需登录；关闭开关由 handler 自身判断并返回 404。
         .route(
             "/api/v1/public/status",
@@ -2030,5 +2031,67 @@ mod tests {
                 .contains("unused"),
             "原始 detail 必须保留：{body}"
         );
+    }
+
+    /// 匿名 health 只给存活与公开名称，不再泄露版本；版本改由已认证接口返回。
+    #[tokio::test]
+    async fn anonymous_health_hides_version_and_authenticated_version_returns_it() {
+        let (app, _state, admin, bob) = auth_test_app().await;
+
+        let (status, _headers, bytes) = read_response(
+            &app,
+            api_request(Method::GET, "/api/v1/health", None, None, None, false),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], "ok", "{body}");
+        assert!(body["panel_name"].is_string(), "{body}");
+        assert!(
+            body.get("version").is_none(),
+            "匿名 health 不能返回版本号：{body}"
+        );
+
+        // 带会话的 health 同样只返回公开字段（版本走专用认证接口）。
+        let (status, _headers, bytes) = read_response(
+            &app,
+            api_request(
+                Method::GET,
+                "/api/v1/health",
+                Some(&admin),
+                None,
+                None,
+                false,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(body.get("version").is_none(), "{body}");
+
+        // 版本接口要求登录；普通用户与管理员都可以读取。
+        let (status, _headers, _bytes) = read_response(
+            &app,
+            api_request(Method::GET, "/api/v1/version", None, None, None, false),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        for cookie in [&admin, &bob] {
+            let (status, _headers, bytes) = read_response(
+                &app,
+                api_request(
+                    Method::GET,
+                    "/api/v1/version",
+                    Some(cookie),
+                    None,
+                    None,
+                    false,
+                ),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["version"], env!("CARGO_PKG_VERSION"), "{body}");
+        }
     }
 }

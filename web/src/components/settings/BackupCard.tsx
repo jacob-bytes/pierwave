@@ -101,17 +101,20 @@ function backupErrorText(
     }
     if (error.status === 413) {
       return t("settings.backup.tooLarge", {
-        size: formatBytes(BACKUP_MAX_BYTES),
+        size: formatBytes(exportLimitBytes),
       });
     }
   }
   return errorText(error, fallback);
 }
 
-function fileProblemText(problem: BackupFileProblem): string {
+function fileProblemText(
+  problem: BackupFileProblem,
+  limitBytes: number = BACKUP_MAX_BYTES,
+): string {
   if (problem === "tooLarge") {
     return t("settings.backup.tooLarge", {
-      size: formatBytes(BACKUP_MAX_BYTES),
+      size: formatBytes(limitBytes),
     });
   }
   if (problem === "empty") return t("settings.backup.emptyFile");
@@ -183,9 +186,12 @@ function PendingNotice({
  */
 function RestoreForm({
   onScheduled,
+  uploadLimitBytes,
 }: {
   /** 恢复已调度：把 warning 与「将回退的内容」一起交给父组件常驻展示。 */
   onScheduled: (result: RestoreBackupResponse) => void;
+  /** 后端 `/backup/info` 的 `max_bytes`：显示与本地预检使用同一上限。 */
+  uploadLimitBytes: number;
 }) {
   const restoreBackup = useRestoreBackup();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -224,10 +230,10 @@ function RestoreForm({
       return;
     }
 
-    const problem = validateBackupFile(next);
+    const problem = validateBackupFile(next, uploadLimitBytes);
     if (problem) {
       setFile(null);
-      setFileError(fileProblemText(problem));
+      setFileError(fileProblemText(problem, uploadLimitBytes));
       // 允许用户修好后重新选同一个文件：清空 input 的值。
       event.target.value = "";
       return;
@@ -239,10 +245,10 @@ function RestoreForm({
   const submitRestore = (force: boolean) => {
     if (!file || restoreBackup.isPending) return;
 
-    // 第二步预检：选文件后文件可能被替换，提交前再挡一次 512 MB。
-    const problem = validateBackupFile(file);
+    // 第二步预检：选文件后文件可能被替换，提交前再按后端上限挡一次。
+    const problem = validateBackupFile(file, uploadLimitBytes);
     if (problem) {
-      setFileError(fileProblemText(problem));
+      setFileError(fileProblemText(problem, uploadLimitBytes));
       return;
     }
 
@@ -270,6 +276,7 @@ function RestoreForm({
             force
               ? t("settings.backup.forceError")
               : t("settings.backup.uploadError"),
+            uploadLimitBytes,
           );
           if (force) {
             setForceError(message);
@@ -316,7 +323,7 @@ function RestoreForm({
           className="text-xs text-muted-foreground"
         >
           {t("settings.backup.chooseHint", {
-            size: formatBytes(BACKUP_MAX_BYTES),
+            size: formatBytes(uploadLimitBytes),
           })}
         </p>
       </div>
@@ -514,7 +521,7 @@ function RestoreForm({
  *
  * 下载先读成 Blob，超限时能把 `backup.export_too_large` 显示成可读提示；
  * 恢复必须把文件作为原始字节 POST，不能套 FormData。上传前在本地挡掉
- * 错误扩展名、空文件与 >512 MB。
+ * 错误扩展名、空文件与超过 `/backup/info` 报告的上限。
  *
  * 与其它 tab 同一套结构：每个分组一张独立卡片（数据库大小与下载 / 恢复数据），
  * 破坏性按钮不与下载并排。
@@ -800,7 +807,10 @@ export function BackupCard() {
             </div>
           </>
         ) : (
-          <RestoreForm onScheduled={handleRestoreScheduled} />
+          <RestoreForm
+            onScheduled={handleRestoreScheduled}
+            uploadLimitBytes={exportLimitBytes}
+          />
         )}
       </SettingsGroup>
 

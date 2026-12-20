@@ -782,7 +782,7 @@ const en = {
       scope: "{n} users are over quota",
       noTargets: "No users to disable",
       criteria:
-        "A user is over quota when their account quota or any unexpired package instance has reached its limit.",
+        "A user is over quota only when their account quota is used up or every active package instance has been exhausted (no usable instance remains).",
       countError: "Could not count over-quota users",
       confirmTitle: "Confirm bulk disable",
       confirmDesc: "This will disable {n} over-quota users.",
@@ -1726,6 +1726,14 @@ const en = {
       actionsAria: "More actions for {name}",
       notReady404: "The controller does not expose the Agent upgrade API yet. Try again later.",
     },
+    deleteDialog: {
+      title: "Delete server",
+      desc: "Deleting “{name}” cannot be undone. Its nodes, outbounds, forwards and routing rules are deleted with it, and connected Agents are disconnected.",
+      action: "Delete server",
+      deleting: "Deleting…",
+      success: "Server deleted",
+      error: "Could not delete the server. Please try again.",
+    },
     editDialog: {
       title: "Edit server",
       desc: "Server settings for “{name}”.",
@@ -2383,9 +2391,9 @@ const en = {
     fulfillSuccess: "Package activated",
     fulfillError: "Could not activate the package. Try again.",
     cancel: "Cancel order",
-    cancelTitle: "Cancel this pending order?",
+    cancelTitle: "Cancel this order?",
     cancelDesc:
-      "Cancelling is final and does not activate the package or change the subscription. The same package can be ordered again.",
+      "Cancelling is final and does not activate the package or change the subscription. Cancelling a paid order does not issue an automatic refund. The same package can be ordered again.",
     cancelSuccess: "Order cancelled",
     cancelError: "Could not cancel the order. Try again.",
     readonly: "Read-only",
@@ -3372,7 +3380,7 @@ const en = {
       sizeHint:
         "Includes users, packages, nodes, certificates and all configuration.",
       download: "Download backup",
-      downloadHint: "The browser downloads a .db.gz snapshot directly.",
+      downloadHint: "The browser downloads an encrypted .db.gz.enc snapshot directly (plain .db.gz when encryption is off).",
       downloading: "Downloading…",
       downloadError: "Could not download the backup. Please try again.",
       exportBlocked:
@@ -4644,7 +4652,7 @@ const en = {
         title: "Redeem a package",
         desc: "Enter the code an administrator sent you.",
         code: "Redeem code",
-        codePlaceholder: "e.g. A1B2-C3D4",
+        codePlaceholder: "e.g. K7M2Q4X6T3V5W7Y2Z4A6B3CD",
         codeRequired: "Enter a redeem code",
         submit: "Redeem",
         submitting: "Redeeming…",
@@ -5620,6 +5628,7 @@ const en = {
       "Rule {index} uses unknown policy “{policy}”: use a built-in policy (PROXY / DIRECT / REJECT, etc.) or a group name defined by a subscription template",
     "rule_template.last_rule_must_be_match": "The last rule must start with an uppercase MATCH",
     "rule_template.default_undeletable": "The default rule template cannot be deleted; set another template as default first",
+    "rule_template.default_required": "At least one default rule template is required",
     "subscribe.not_found": "Subscription not found",
     "subscribe.format_unsupported": "Unsupported subscription format: {target}",
     "subscribe.rate_limited":

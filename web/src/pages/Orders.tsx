@@ -188,13 +188,23 @@ export default function OrdersPage() {
     }
     if (action === "fulfill") {
       return (
-        <Button
-          size="xs"
-          disabled={pending}
-          onClick={() => setConfirm({ order, action })}
-        >
-          {t("orders.fulfill")}
-        </Button>
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            size="xs"
+            disabled={pending}
+            onClick={() => setConfirm({ order, action })}
+          >
+            {t("orders.fulfill")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={pending}
+            onClick={() => setConfirm({ order, action: "cancel" })}
+          >
+            {t("orders.cancel")}
+          </Button>
+        </div>
       );
     }
     return (

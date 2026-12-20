@@ -22,6 +22,7 @@ import {
   TerminalIcon,
   TrendingUpIcon,
   TriangleAlertIcon,
+  Trash2Icon,
   WaypointsIcon,
   WorkflowIcon,
   XIcon,
@@ -49,6 +50,7 @@ import {
 import { NicBadge } from "@/components/servers/NicBadge";
 import { NicField } from "@/components/servers/NicField";
 import { ServerCommandsDialog } from "@/components/servers/ServerCommandsDialog";
+import { DeleteServerDialog } from "@/components/servers/DeleteServerDialog";
 import { ServerEditDialog } from "@/components/servers/ServerEditDialog";
 import { ServerTokenResetDialog } from "@/components/servers/ServerTokenResetDialog";
 import { ServerTrendSheet } from "@/components/servers/ServerTrendSheet";
@@ -1070,6 +1072,7 @@ export default function ServersPage() {
   const [resetTokenServerId, setResetTokenServerId] = useState<string | null>(
     null,
   );
+  const [deleteServerId, setDeleteServerId] = useState<string | null>(null);
   const [trendServerId, setTrendServerId] = useState<string | null>(null);
   // 抽屉的 open 与「哪台服务器」分开：关闭时只收起 Sheet，保留服务端数据
   // 与关闭动画；下一次从另一行打开时再替换 id。
@@ -1351,6 +1354,8 @@ export default function ServersPage() {
     items.find((server) => server.id === commandsServerId) ?? null;
   const resetTokenServer =
     items.find((server) => server.id === resetTokenServerId) ?? null;
+  const deleteServer =
+    items.find((server) => server.id === deleteServerId) ?? null;
   const trendServer =
     items.find((server) => server.id === trendServerId) ?? null;
   const onlineCount = visibleItems.filter(
@@ -1656,6 +1661,14 @@ export default function ServersPage() {
             <DropdownMenuItem onSelect={() => setEditServerId(server.id)}>
               <PencilIcon className="icon-sm" />
               {t("servers.agentUpgrade.edit")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setDeleteServerId(server.id)}
+            >
+              <Trash2Icon className="icon-sm" />
+              {t("servers.deleteDialog.action")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -2728,6 +2741,19 @@ export default function ServersPage() {
           server={resetTokenServer}
           onOpenChange={(open) => {
             if (!open) setResetTokenServerId(null);
+          }}
+        />
+      ) : null}
+
+      {deleteServer ? (
+        <DeleteServerDialog
+          open
+          server={deleteServer}
+          onOpenChange={(open) => {
+            if (!open) setDeleteServerId(null);
+          }}
+          onDeleted={(id) => {
+            setSelection((current) => current.filter((item) => item !== id));
           }}
         />
       ) : null}

@@ -456,7 +456,8 @@ export interface TelegramUnbindResponse {
 
 export interface Health {
   status: string;
-  version: string;
+  /** 旧主控会带版本；新主控只在已认证的 `/api/v1/version` 返回。 */
+  version?: string;
   /** 面板名称（公开接口，登录页在未鉴权时也要显示）。 */
   panel_name?: string;
 }
@@ -3715,6 +3716,7 @@ export interface ChangePasswordInput {
 
 export const api = {
   health: () => request<Health>("/api/v1/health"),
+  version: () => request<{ version: string }>("/api/v1/version"),
   /**
    * P10：公开状态页。无需登录；设置里关闭开关时后端返回 404
    * （code `public_status.disabled`），页面按「状态页已关闭」处理。
@@ -4074,6 +4076,11 @@ export const api = {
     request<{ server: Server }>(`/api/v1/servers/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
+    }),
+  /** 删除服务器；被链 / 模板 / 快照引用时后端 409 且不会删除。 */
+  deleteServer: (id: string) =>
+    request<{ ok: boolean }>(`/api/v1/servers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
     }),
   /** 重置配对 token：旧 token 立即失效，已安装的 Agent 会断开。 */
   resetServerToken: (id: string) =>

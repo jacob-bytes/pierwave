@@ -4,7 +4,7 @@
 # 检查项：
 #   - `--version` 输出与仓库 Cargo.toml 的 workspace version 一致；
 #   - 用临时 SQLite、临时 web fixture（<div id="root"></div>）、随机回环端口启动；
-#   - 轮询 /api/v1/health，断言 status=ok 且 version 与 Cargo 版本一致；
+#   - 轮询 /api/v1/health，断言 status=ok 且匿名响应不暴露 version（--version 已单独校验）；
 #   - 断言 / 返回 text/html 且包含 id="root"；
 #   - 任一项失败都打印主控日志并以非零退出。
 #
@@ -268,11 +268,11 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as fh:
     data = json.load(fh)
 assert data.get("status") == "ok", data
-assert data.get("version") == sys.argv[2], (data.get("version"), sys.argv[2])
-print("aarch64 health ok:", data.get("version"))
+assert "version" not in data, "anonymous health must not expose the version"
+print("aarch64 health ok")
 PY
 then
-  fail "health 响应不符合预期（status 必须为 ok，version 必须为 ${expected}）"
+  fail "health 响应不符合预期（status 必须为 ok，匿名响应不得含 version）"
 fi
 
 if ! curl -fsS --max-time 10 -D "$headers_file" -o "$body_file" "http://127.0.0.1:${port}/"; then

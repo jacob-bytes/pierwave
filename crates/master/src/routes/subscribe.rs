@@ -510,7 +510,7 @@ mod tests {
     use tower::ServiceExt;
 
     use pierwave_domain::models::{Patch, UserPackageView};
-    use pierwave_domain::repo::rule_templates::{NewRuleTemplate, UpdateRuleTemplate};
+    use pierwave_domain::repo::rule_templates::NewRuleTemplate;
     use pierwave_domain::repo::users::NewUser;
     use pierwave_domain::repo::{nodes::NewNode, packages, rule_templates, servers, user_packages};
     use pierwave_domain::Db;
@@ -2559,20 +2559,12 @@ mod tests {
     #[tokio::test]
     async fn missing_default_template_falls_back_to_builtin_rules() {
         let (app, state, short_code) = setup().await;
-        let seeded = rule_templates::find_default(&state.db.pool)
+        // 正常写路径现在拒绝取消最后一个默认；这里直接改库模拟历史 / 损坏
+        // 数据，验证订阅渲染仍会回落到内置规则。
+        sqlx::query("UPDATE rule_templates SET is_default = 0")
+            .execute(&state.db.pool)
             .await
-            .unwrap()
-            .expect("迁移应带默认模板");
-        rule_templates::update(
-            &state.db.pool,
-            &seeded.id,
-            UpdateRuleTemplate {
-                is_default: Some(false),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
+            .unwrap();
 
         let (status, _headers, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
         assert_eq!(status, StatusCode::OK);

@@ -1058,8 +1058,10 @@ pub async fn update(
 
     let server = load_server(&state, &existing.server_id).await?;
 
-    // 改端口同样要落在所属服务器的允许集合内；不限制时是 no-op。
-    if let Some(port) = req.port {
+    // 端口实际变化时才校验服务器的允许集合：服务器范围收紧后，旧节点
+    // 仅改名 / 停用 / 编辑其它字段时可以原样带回旧端口，不能因此 400。
+    // 不限制时是 no-op。
+    if let Some(port) = req.port.filter(|port| *port != existing.port) {
         PortPolicy::from_server(&server).ensure_allowed(
             "node.port_not_allowed",
             port,
@@ -3842,6 +3844,116 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 服务器端口范围收紧后：旧节点带着未变的旧端口仍可改名 / 停用 / 改其它
+    /// 字段；只有端口实际改到范围外才 400，新建仍按新范围校验。
+    #[tokio::test]
+    async fn tightened_port_policy_only_rejects_an_actual_port_change() {
+        let (app, _state, cookie) = setup().await;
+        let (status, created) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/servers",
+            Some(json!({
+                "name": "tighten",
+                "address": "1.2.3.4",
+                "port_start": 30000,
+                "port_end": 31000,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let server_id = created["server"]["id"].as_str().unwrap().to_string();
+        let mut payload = vless_node();
+        payload["port"] = json!(30005);
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            Some(payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_id = body["node"]["id"].as_str().unwrap().to_string();
+
+        // 收紧范围，旧端口 30005 落到了新范围之外。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}"),
+            Some(json!({ "port_start": 40000, "port_end": 41000 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_uri = format!("/api/v1/nodes/{node_id}");
+
+        // 原样带回旧端口 + 改名：200。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &node_uri,
+            Some(json!({ "name": "renamed", "port": 30005 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["node"]["name"], "renamed", "{body}");
+
+        // 原样带回旧端口 + 停用：200。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &node_uri,
+            Some(json!({ "enabled": false, "port": 30005 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["node"]["enabled"], 0, "{body}");
+
+        // 不传 port 改其它字段：保持原有行为 200。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &node_uri,
+            Some(json!({ "name": "renamed-again" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 端口实际改到新范围外：仍 400 node.port_not_allowed。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &node_uri,
+            Some(json!({ "port": 30006 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.port_not_allowed", "{body}");
+        assert_eq!(body["params"]["port"], 30006, "{body}");
+
+        // 新建仍在范围外：400。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            Some({
+                let mut node = vless_node();
+                node["port"] = json!(30007);
+                node
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "node.port_not_allowed", "{body}");
     }
 
     async fn create_server_with(

@@ -865,6 +865,7 @@ pub async fn change_password(
             format!("新密码至少 {min} 位"),
         ));
     }
+    password::validate_max_bytes(&req.new_password)?;
 
     if !repo::users::set_password(&state.db.pool, &user.0.id, &req.new_password).await? {
         return Err(AppError::not_found("user.not_found", None, "资源不存在"));
@@ -2543,6 +2544,10 @@ mod tests {
             body["usage"]["remaining_bytes"], 4_800,
             "新卡剩余 = 5000 - 200：{body}"
         );
+        assert_eq!(
+            body["user"]["quota_exceeded"], false,
+            "旧卡用尽 + 新卡仍有额度时不能报账户超额：{body}"
+        );
 
         // 新卡也用尽：没有生效实例，remaining 归零且状态 exhausted。
         user_packages::set_used_bytes(&state.db.pool, &new.id, 5_000)
@@ -2684,6 +2689,59 @@ mod tests {
             body["package"]["traffic_limit"], 3_000,
             "不能只显示最新卡的 2000 限额：{body}"
         );
+        assert_eq!(body["user"]["quota_exceeded"], false, "{body}");
+        assert_eq!(body["nodes"].as_array().unwrap().len(), 1, "{body}");
+    }
+
+    /// P2 #5 回归：两张 active 卡叠加时，聚合已用超过「最新单卡限额」也不能
+    /// 误报超额——后端仍为 active（仍有可用节点），门户必须读 usage.status。
+    #[tokio::test]
+    async fn summary_two_active_cards_do_not_falsely_report_exhausted_against_newest_limit() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "stacked-cards", "user").await;
+        let now = repo::now();
+        let older = give_package(
+            &state,
+            &user_id,
+            "旧的大卡",
+            Some(5_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &older.id, 4_000)
+            .await
+            .unwrap();
+        let newer = give_package(
+            &state,
+            &user_id,
+            "新的小卡",
+            Some(1_000),
+            Some(now + 10 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &newer.id, 200)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 4_200)
+            .await
+            .unwrap();
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["usage"]["status"], "active",
+            "旧前端用 4200 >= 最新卡 1000 会误报，但聚合额度仍剩 1800 且节点可用：{body}"
+        );
+        assert_eq!(body["usage"]["used_bytes"], 4_200, "{body}");
+        assert_eq!(body["usage"]["quota_bytes"], 6_000, "{body}");
+        assert_eq!(body["usage"]["remaining_bytes"], 1_800, "{body}");
+        assert_eq!(body["package"]["traffic_limit"], 6_000, "{body}");
         assert_eq!(body["user"]["quota_exceeded"], false, "{body}");
         assert_eq!(body["nodes"].as_array().unwrap().len(), 1, "{body}");
     }

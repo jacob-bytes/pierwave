@@ -28,7 +28,6 @@ pub struct LoginRequest {
 
 /// 登录输入上限（UTF-8 字节数）。超限直接 400，不进入限流表、也不跑 Argon2。
 pub const MAX_USERNAME_BYTES: usize = 128;
-pub const MAX_PASSWORD_BYTES: usize = 256;
 
 /// 未知用户也校验一次固定 Argon2 哈希，让两个分支的耗时接近。
 ///
@@ -472,15 +471,7 @@ pub async fn login(
             ),
         ));
     }
-    if req.password.len() > MAX_PASSWORD_BYTES {
-        return Err(AppError::coded(
-            "auth.password_too_long",
-            Some(json!({ "max_bytes": MAX_PASSWORD_BYTES })),
-            format!(
-                "密码最多 {MAX_PASSWORD_BYTES} 字节 / Password must be at most {MAX_PASSWORD_BYTES} bytes"
-            ),
-        ));
-    }
+    password::validate_max_bytes(&req.password)?;
 
     let username = req.username.trim();
     // 限流键用 /64 聚合后的地址；审计/设备用完整地址。两者都来自同一份
@@ -1328,7 +1319,7 @@ mod tests {
         );
         assert_eq!(state.login_throttle.len(), 0, "超长输入不能进限流表");
 
-        let password = "p".repeat(MAX_PASSWORD_BYTES + 1);
+        let password = "p".repeat(password::MAX_BYTES + 1);
         let (status, _, body) = login(&app, "admin", &password, ip).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         let message = body["error"].as_str().unwrap();
@@ -1343,7 +1334,7 @@ mod tests {
         let username = "u".repeat(MAX_USERNAME_BYTES);
         let (status, _, _) = login(&app, &username, "whatever", ip).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let password = "p".repeat(MAX_PASSWORD_BYTES);
+        let password = "p".repeat(password::MAX_BYTES);
         let (status, _, _) = login(&app, "admin", &password, ip).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }

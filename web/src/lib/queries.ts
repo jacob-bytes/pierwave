@@ -363,6 +363,8 @@ export const queryKeys = {
   apiTokens: ["api-tokens"] as const,
   /** P17：版本更新状态（master 最新版本 + Agent 版本分布）。 */
   updates: ["updates"] as const,
+  /** 已认证的面板版本（侧边栏展示；匿名 health 不再暴露）。 */
+  serverVersion: ["server-version"] as const,
   /** P7：备份信息（当前库大小 + 待恢复状态），与设置分开缓存。 */
   backupInfo: ["backup", "info"] as const,
   /** 异地备份（WebDAV）状态；上传/保存后手动失效。 */
@@ -397,6 +399,16 @@ export function useHealth() {
   return useQuery<Health>({
     queryKey: queryKeys.health,
     queryFn: api.health,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** 登录后的面板版本；与公开 health（只有状态 / 名称）分开请求。 */
+export function useServerVersion() {
+  return useQuery<{ version: string }>({
+    queryKey: queryKeys.serverVersion,
+    queryFn: api.version,
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -1672,6 +1684,21 @@ export function useUpdateServer() {
         current?.map((item) =>
           item.id === server.id ? { ...item, ...server } : item,
         ),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+    },
+  });
+}
+
+/** 删除服务器；成功后刷新列表，调用方负责清理本地选择状态。 */
+export function useDeleteServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation<{ ok: boolean }, Error, { id: string }>({
+    mutationFn: async ({ id }) => api.deleteServer(id),
+    onSuccess: (_result, { id }) => {
+      queryClient.setQueryData<Server[]>(queryKeys.servers, (current) =>
+        current?.filter((server) => server.id !== id),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },

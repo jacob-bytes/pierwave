@@ -2,11 +2,11 @@
  * P7：备份与恢复的前端预检，见 docs/PLAN.md「P7：备份与恢复」。
  *
  * 后端会再校验文件头、必要表与迁移版本；这里只挡掉明显不合法的输入，
- * 避免把 0 字节、错误扩展名或超过 512 MB 的文件发出去。
+ * 避免把 0 字节、错误扩展名或超过后端上限的文件发出去。
  */
 import { ApiError } from "./apiError.ts";
 
-/** 与后端一致的 512 MB 上限。 */
+/** 旧后端未返回 `max_bytes` 时的保守兜底；新前端优先使用 info 的实际上限。 */
 export const BACKUP_MAX_BYTES = 512 * 1024 * 1024;
 
 /**
@@ -100,13 +100,20 @@ export function isBackupFileName(name: string): boolean {
 /**
  * 上传前检查，返回第一个问题；合法时返回 `null`。
  * 先看扩展名，再挡空文件，最后才是体积上限。
+ *
+ * `maxBytes` 必须传 `/api/v1/backup/info` 的 `max_bytes`（默认 2 GiB，可由
+ * `PIERWAVE_BACKUP_MAX_BYTES` / `PIERWAVE_MAX_BACKUP_MB` 调整）；省略时只用于
+ * 旧后端 / 单元测试的 512 MB 兼容兜底。
  */
-export function validateBackupFile(file: {
-  name: string;
-  size: number;
-}): BackupFileProblem | null {
+export function validateBackupFile(
+  file: {
+    name: string;
+    size: number;
+  },
+  maxBytes: number = BACKUP_MAX_BYTES,
+): BackupFileProblem | null {
   if (!isBackupFileName(file.name)) return "unsupported";
   if (file.size <= 0) return "empty";
-  if (file.size > BACKUP_MAX_BYTES) return "tooLarge";
+  if (file.size > maxBytes) return "tooLarge";
   return null;
 }
