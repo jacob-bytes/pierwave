@@ -106,3 +106,55 @@ automatically" switch; public CAs or ACME are recommended for production.
 `cert_id` (and no explicit certificate in the fragment), or whose bound certificate no
 longer exists, is skipped by apply, filtered out of subscriptions, and marked as "TLS
 certificate missing, skipped" in the node list. All three use the same check.
+
+## 7. 下发的证书 / 私钥清理 / Cleaning up deployed certificates and keys
+
+Agent 的 `apply_files` 仍是「全部写 `.new` 临时文件 → 逐个 rename”；这一步失败
+不会触碰线上文件，也不会清理任何旧证书。成功写入的路径会并入 `state_dir` 下的
+`managed-files.json`（0600，只含路径与内容哈希，不含证书内容）。旧状态目录没有这份
+清单时，从 `xray-applied.json.files` 迁移；token 或 `server_id` 不匹配则整份忽略。
+
+只有整轮 apply 成功（xray 校验、重启、健康检查通过且不在 `restart_pending`）后，
+才清理「历史清单里记录、但最新 Desired files 已不再包含」的旧路径。清理前逐项
+验证：词法路径必须在允许根目录内（拒绝 `..` / 越界）；目标必须是普通文件、不是
+符号链接；父目录真实路径必须在允许根目录内；当前内容哈希必须与清单一致。当前
+期望文件、外部文件、被用户改过内容的文件、符号链接与越界路径一律保留（不再追踪
+的条目会从清单移除）；权限等暂时性删除失败保留条目，下一次成功 apply 重试。
+清理自身失败只记 warn，不把已经成功的 apply 变成失败。
+
+**顺序与回滚。** 文件先落盘、再应用转发与 xray 配置。apply 在 xray 校验失败、
+重启失败、健康检查失败并回滚，或 `restart_command` 为空（`restart_pending`）时
+都不会清理旧证书/私钥，回滚后的旧配置仍能引用它们；只有后续真正成功的一轮才清理。
+`managed-files.json` 记录本轮已写入的文件（包括 xray 最终失败的情况），因此下一次
+成功收敛仍能清理那些不再期望的路径。启动时不会扫描目录删除「看起来像证书」的
+文件；清理候选只来自这份持久化清单。
+
+### English
+
+Agent `apply_files` still stages every managed file as a `.new` temp file and renames
+it only after all writes succeed; a failure in this step touches neither live files
+nor any old certificate. Successfully written paths are merged into
+`state_dir/managed-files.json` (0600; paths and content hashes only, no certificate
+content). A legacy state dir without this manifest migrates from
+`xray-applied.json.files`; a token or `server_id` mismatch discards the whole manifest.
+
+Stale paths (recorded in the historical manifest but absent from the latest desired
+files) are cleaned only after the whole apply succeeds — xray validation, restart and
+health checks passed, and the state is not `restart_pending`. Before deleting, each
+candidate is checked: the lexical path must be inside an allowed root (no `..` or
+out-of-root paths); the target must be a regular file, not a symlink; the parent's
+resolved path must still be inside an allowed root; and the current content hash must
+match the manifest. Current desired files, unrelated external files, user-replaced
+files, symlinks and out-of-root paths are always kept (those entries stop being
+tracked); transient failures such as permissions keep the record for the next
+successful apply. Cleanup failures only log a warning and never turn a successful
+apply into a failure.
+
+**Ordering and rollback.** Files land first, then forwards and xray apply. When xray
+validation, restart or health checks fail and roll back, or when `restart_command` is
+empty (`restart_pending`), no old certificate or key is cleaned, so the rolled-back old
+config can still reference them. Only a later genuinely successful apply cleans up.
+The manifest records files written in that round (even if xray later fails), so the
+next successful convergence can still remove paths no longer desired. Startup never
+scans directories for "certificate-looking" files: candidates come only from this
+persistent manifest.

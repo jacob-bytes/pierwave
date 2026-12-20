@@ -1,0 +1,12 @@
+-- 迁移 0100：兑换码作废时间。
+--
+-- 管理员可以显式作废尚未使用的兑换码（`revoked_at` 非空）。作废与已使用
+-- 分开记录：`used_at` 仍只表示真实兑换，作废码永远不能被兑换、也不再出现在
+-- `unused=true` 的可兑换列表里。历史的已使用码与未使用码该列为 NULL，保持
+-- 原有语义不变。
+--
+-- English: migration 0100 adds `redeem_codes.revoked_at` for explicit
+-- revocation of unused codes. Revocation is separate from `used_at`: revoked
+-- codes cannot be redeemed and disappear from `unused=true`, while historical
+-- used/unused rows keep their existing meaning.
+ALTER TABLE redeem_codes ADD COLUMN revoked_at INTEGER NULL;

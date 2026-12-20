@@ -3247,6 +3247,20 @@ export function useCreateRedeemCodes() {
   });
 }
 
+/** 作废一个未使用兑换码；成功后失效该套餐的兑换码列表。 */
+export function useRevokeRedeemCode() {
+  const queryClient = useQueryClient();
+
+  return useMutation<{ ok: true }, Error, { code: string; packageId: string }>({
+    mutationFn: (input) => api.revokeRedeemCode(input.code),
+    onSuccess: (_result, input) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["redeem-codes", input.packageId],
+      });
+    },
+  });
+}
+
 /** 某套餐的兑换码；`enabled = false` 时不请求（收起状态）。 */
 export function useRedeemCodes(packageId: string, unused = true, enabled = true) {
   return useQuery<RedeemCode[]>({

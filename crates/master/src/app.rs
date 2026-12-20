@@ -533,6 +533,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::store::list_redeem_codes).post(routes::store::create_redeem_codes),
         )
         .route(
+            "/api/v1/redeem-codes/{code}/revoke",
+            post(routes::store::revoke_redeem_code),
+        )
+        .route(
             "/api/v1/rule-templates",
             get(routes::rule_templates::list).post(routes::rule_templates::create),
         )

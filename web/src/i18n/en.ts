@@ -2136,7 +2136,7 @@ const en = {
       surfboard: "Surfboard",
       loon: "Loon",
       qx: "Quantumult X",
-      singbox: "sing-box",
+      singbox: "sing-box (fragment, legacy only)",
       shadowrocket: "Shadowrocket",
       v2ray: "V2Ray",
       "singbox-full": "sing-box (full config)",
@@ -2147,8 +2147,12 @@ const en = {
         "Surge-compatible: exported as a Surge profile with an Egern header; proprietary Egern fields would need a dedicated adapter",
       mihomo:
         "Complete config with DNS, IPv6 and selector + auto proxy groups",
+      singbox:
+        "Legacy fragment with a block outbound that sing-box 1.13+ refuses to load; choose sing-box (full config) for current clients",
       singboxFull:
-        "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c",
+        "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c on 1.13+",
+      singboxLegacyNotice:
+        "sing-box 1.13 and newer reject the block outbound in this legacy fragment. Use sing-box (full config) instead; the fragment is kept only for older clients.",
       surgeFull:
         "Complete profile with [General] / [Proxy] / [Proxy Group] / [Rule]",
     },
@@ -2178,7 +2182,7 @@ const en = {
       direction: "Direction",
       ratio: "Node ratio",
       scope: "Node scope",
-      userCount: "Users",
+      userCount: "Active instances",
       actions: "Actions",
     },
     scope: {
@@ -2194,8 +2198,8 @@ const en = {
       day: "{n} day",
       longTerm: "Long-term",
     },
-    userCount: "{n} users",
-    userCountOne: "{n} user",
+    userCount: "{n} active",
+    userCountOne: "{n} active",
     loadFailed: "Package templates failed to load",
     loadError:
       "Could not load package templates. Check your network and try again.",
@@ -2205,10 +2209,10 @@ const en = {
     emptyAction: "New package",
     delete: {
       title: "Delete package template",
-      desc: "Delete “{name}”? This cannot be undone. If users are still bound, unbind them first.",
+      desc: "Delete “{name}”? This cannot be undone. Instances still within their active period block deletion; unbind them or wait until they expire. Expired, disabled and exhausted instances are removed with the template, while order snapshots are kept.",
       success: "Package template deleted",
       error: "Could not delete the package template. Please try again.",
-      disabledTitle: "{n} users are still using it; unbind them first",
+      disabledTitle: "{n} active instances are still in use; unbind them or wait until they expire",
     },
     actionsAria: "Actions for {name}",
     speedLimit: {
@@ -2359,6 +2363,16 @@ const en = {
       unusedLoadFailed: "Could not load unused codes",
       expiresAt: "Expires {date}",
       noExpiry: "No expiry",
+      revoke: "Revoke",
+      revokeAria: "Revoke redeem code {code}",
+      revokeTitle: "Revoke this redeem code?",
+      revokeDesc:
+        "A revoked code can no longer be redeemed; the record is kept. This cannot be undone.",
+      revokeAction: "Revoke code",
+      revoking: "Revoking…",
+      revokeSuccess: "Redeem code revoked",
+      revokeError: "Could not revoke the redeem code. Try again.",
+      revokedStatus: "Revoked",
     },
   },
   orders: {
@@ -2376,9 +2390,11 @@ const en = {
     emptyFilteredDesc: "Try another status filter.",
     columns: {
       user: "User",
+      id: "Order ID",
       package: "Package",
       amount: "Amount",
       status: "Status",
+      note: "Note",
       createdAt: "Time",
       actions: "Actions",
     },
@@ -2861,7 +2877,7 @@ const en = {
         stash: "Stash (Clash-compatible)",
         surge: "Surge (fragment)",
         "surge-full": "Surge (full profile)",
-        singbox: "sing-box (fragment)",
+        singbox: "sing-box (fragment, legacy only)",
         "singbox-full": "sing-box (full config)",
         surfboard: "Surfboard (Surge-compatible)",
         loon: "Loon (INI)",
@@ -3425,6 +3441,14 @@ const en = {
       confirmLabel:
         "I understand this overwrites all current data and takes effect after the controller restarts",
       confirmHint: "You must tick the confirmation before uploading.",
+      confirmListLabel:
+        "After the restore, passwords, API tokens and login sessions return to their state at backup time:",
+      confirmPasswords:
+        "Passwords revert to their backup-time values; passwords changed after the backup revert to the old ones.",
+      confirmTokens:
+        "API tokens return to their backup-time state; tokens issued or revoked after the backup are restored or invalidated.",
+      confirmSessions:
+        "Login sessions return to their backup-time state; sessions issued after the backup are signed out, and old sessions may become valid again.",
       upload: "Upload and schedule restore",
       uploading: "Uploading…",
       uploadedToast:
@@ -3512,6 +3536,8 @@ const en = {
       encrypt: {
         label: "Encrypt backup files",
         exportHint: "Exports use the current encryption setting.",
+        keyNotice:
+          "Encrypted backups are bound to this host's data/secret.key and can only be restored with the same secret.key. If the host is lost, back up secret.key as well; the backup file alone cannot decrypt the data.",
         offWarning:
           "Encryption is off: downloads and uploads are plaintext .db.gz files, and anyone who obtains one can read all business data.",
         saved: "Backup encryption setting saved",
@@ -5638,9 +5664,11 @@ const en = {
     "package.node_ratio_invalid": "Node ratio must be greater than 0 and at most {max}",
     "package.node_scope_invalid": "Node id cannot be empty",
     "package.node_not_found": "Nodes not found: {node_ids}",
-    "package.in_use": "This package is still in use by {references} users and cannot be deleted",
+    "package.in_use": "This package still has {references} active instance(s) in use and cannot be deleted (expired, disabled or exhausted instances do not count)",
     "package.open_orders":
       "This package still has {count} open order(s); cancel or fulfill them before deleting it",
+    "package.open_redeem_codes":
+      "This package still has {count} unused redeem code(s); revoke them from the package's Redeem codes dialog before deleting the template",
     "package_instance.batch_renew_days_invalid": "Renewal days must be between {min} and {max}",
     "rule_template.not_found": "Rule template not found",
     "rule_template.reference_not_found": "The referenced rule template does not exist",
@@ -5808,6 +5836,9 @@ const en = {
     "redeem_code.expires_at_invalid": "The redeem code expiry must be in the future",
     "redeem_code.creator_missing":
       "This API token has no owner user and cannot create redeem codes",
+    "redeem_code.used":
+      "This redeem code has already been used and cannot be revoked",
+    "redeem_code.not_found": "Redeem code not found",
     "server.country_code_invalid":
       "Invalid country code: use a two-letter ISO 3166-1 code (e.g. CN / US / JP), or leave it empty",
     "server.metrics_range_invalid": "range must be one of {allowed}",

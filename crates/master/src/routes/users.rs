@@ -2225,15 +2225,26 @@ mod tests {
             .unwrap();
         let view = |id: &str| views.iter().find(|item| item.id == id).unwrap();
 
-        // 基准必须是「现在」：若从原到期时间起算，过期卡仍会落在 now 之前。
-        let lower = before + 30 * 86_400;
-        let upper = after + 30 * 86_400;
+        // 基准必须是「现在」所在业务日（不是原到期时间），且到期时刻对齐
+        // UTC+8 日末（与单卡续期同一个 helper）。
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
         for id in [&expired_a, &expired_b] {
             let item = view(id);
             let expires_at = item.expires_at.expect("续期后应有到期时间");
             assert!(
-                expires_at >= lower && expires_at <= upper,
-                "续期基准不是当前时间：expires_at={expires_at}, lower={lower}, upper={upper}"
+                expires_at == expected_before || expires_at == expected_after,
+                "批量续期必须对齐业务日末：expires_at={expires_at}, expected={expected_before}/{expected_after}"
+            );
+            assert_eq!(
+                pierwave_domain::time::business_day(expires_at),
+                pierwave_domain::time::business_day(before) + 30,
+                "批量续期后应落在 now 起第 30 个 UTC+8 自然日"
+            );
+            assert_eq!(
+                pierwave_domain::time::end_of_business_day(expires_at),
+                expires_at,
+                "到期时刻必须是当日 23:59:59"
             );
             assert_eq!(item.status, "active");
         }
@@ -2292,6 +2303,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn batch_renew_uses_the_shared_end_of_business_day_calculator() {
+        let (_app, state, _admin) = setup().await;
+        let package_id = seed_package(&state, "日末卡").await;
+        let user_id = seed_user(&state, "bob").await;
+        // UTC 2024-01-01 00:00:00 = UTC+8 2024-01-01 08:00:00。
+        let fixed_now = 1_704_067_200;
+        let expired = bind_instance(&state, &user_id, &package_id, Some(fixed_now - 1)).await;
+
+        let updated = repo::user_packages::batch_renew_expired(&state.db.pool, 30, fixed_now)
+            .await
+            .unwrap();
+        assert_eq!(updated, 1);
+        let view = repo::user_packages::list_views_by_user(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|item| item.id == expired)
+            .unwrap();
+        assert_eq!(
+            view.expires_at,
+            Some(pierwave_domain::time::end_of_business_day_after(
+                fixed_now, 30
+            )),
+            "批量续期与单卡续期必须共用 end_of_business_day_after"
+        );
+        // 重复执行幂等：续期后不再满足「已过期」，天数不叠加。
+        let again = repo::user_packages::batch_renew_expired(&state.db.pool, 7, fixed_now)
+            .await
+            .unwrap();
+        assert_eq!(again, 0);
+        let unchanged = repo::user_packages::list_views_by_user(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|item| item.id == expired)
+            .unwrap();
+        assert_eq!(unchanged.expires_at, view.expires_at);
+    }
+
+    #[tokio::test]
     async fn concurrent_batch_renew_extends_each_instance_only_once() {
         let (app, state, admin) = setup().await;
         let package_id = seed_package(&state, "月卡").await;
@@ -2332,9 +2383,11 @@ mod tests {
             .unwrap()
             .expires_at
             .unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
         assert!(
-            expires_at >= before + 30 * 86_400 && expires_at <= after + 30 * 86_400,
-            "并发请求把天数叠加了：expires_at={expires_at}"
+            expires_at == expected_before || expires_at == expected_after,
+            "并发请求把天数叠加了：expires_at={expires_at}, expected={expected_before}/{expected_after}"
         );
     }
 

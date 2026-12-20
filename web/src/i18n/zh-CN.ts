@@ -2051,7 +2051,7 @@ const zhCN = {
       surfboard: "Surfboard",
       loon: "Loon",
       qx: "Quantumult X",
-      singbox: "sing-box",
+      singbox: "sing-box（片段，仅兼容旧版）",
       shadowrocket: "Shadowrocket",
       v2ray: "V2Ray",
       "singbox-full": "sing-box（完整配置）",
@@ -2061,8 +2061,12 @@ const zhCN = {
       egern:
         "Surge 兼容：按 Surge profile 导出，文件头带 Egern 标识；若 Egern 要求专有字段，需要单独适配",
       mihomo: "完整配置：含 DNS、IPv6，以及「节点选择 / 自动选择」两个分组",
+      singbox:
+        "旧版片段：含 block 出站，sing-box 1.13+ 会拒绝加载；新客户端请选「sing-box（完整配置）」",
       singboxFull:
-        "完整配置：含 DNS、mixed 入站与路由，可直接 sing-box run -c",
+        "完整配置：含 DNS、mixed 入站与路由，可直接 sing-box run -c；sing-box 1.13+ 请用这个",
+      singboxLegacyNotice:
+        "sing-box 1.13 及更新版本会拒绝这段旧片段里的 block 出站。请改用「sing-box（完整配置）」；片段仅为兼容旧版保留。",
       surgeFull: "完整配置：含 [General] / [Proxy] / [Proxy Group] / [Rule] 四段",
     },
     ruleTemplateFollowShort: "跟随：{name}",
@@ -2090,7 +2094,7 @@ const zhCN = {
       direction: "方向",
       ratio: "节点倍率",
       scope: "节点范围",
-      userCount: "在用人数",
+      userCount: "在用实例",
       actions: "操作",
     },
     scope: {
@@ -2106,8 +2110,8 @@ const zhCN = {
       day: "{n} 天",
       longTerm: "长期",
     },
-    userCount: "{n} 人",
-    userCountOne: "{n} 人",
+    userCount: "{n} 个有效实例",
+    userCountOne: "{n} 个有效实例",
     loadFailed: "套餐模板加载失败",
     loadError: "加载套餐模板失败，请检查网络后重试",
     emptyTitle: "还没有套餐模板",
@@ -2115,10 +2119,10 @@ const zhCN = {
     emptyAction: "新建套餐",
     delete: {
       title: "删除套餐模板",
-      desc: "确定删除「{name}」？删除后不可恢复；如果还有用户绑定，需要先解绑。",
+      desc: "确定删除「{name}」？删除后不可恢复；仍在有效期的实例会阻止删除，需先解绑或等待过期。过期、停用、用尽的实例会随模板清理，订单快照保留。",
       success: "套餐模板已删除",
       error: "删除套餐模板失败，请稍后重试",
-      disabledTitle: "还有 {n} 个用户在用，需先解绑",
+      disabledTitle: "还有 {n} 个有效实例在用，需先解绑或等待过期",
     },
     actionsAria: "操作 {name}",
     speedLimit: {
@@ -2257,6 +2261,15 @@ const zhCN = {
       unusedLoadFailed: "未使用码加载失败",
       expiresAt: "到期 {date}",
       noExpiry: "长期有效",
+      revoke: "作废",
+      revokeAria: "作废兑换码 {code}",
+      revokeTitle: "作废这个兑换码？",
+      revokeDesc: "作废后该兑换码不能再兑换，记录仍保留；此操作不可撤销。",
+      revokeAction: "确认作废",
+      revoking: "作废中…",
+      revokeSuccess: "兑换码已作废",
+      revokeError: "作废兑换码失败，请稍后重试",
+      revokedStatus: "已作废",
     },
   },
   orders: {
@@ -2274,9 +2287,11 @@ const zhCN = {
     emptyFilteredDesc: "换一个状态筛选试试。",
     columns: {
       user: "用户",
+      id: "订单号",
       package: "套餐",
       amount: "金额",
       status: "状态",
+      note: "备注",
       createdAt: "时间",
       actions: "操作",
     },
@@ -2746,7 +2761,7 @@ const zhCN = {
         stash: "Stash（Clash 兼容）",
         surge: "Surge（片段）",
         "surge-full": "Surge（完整 profile）",
-        singbox: "sing-box（片段）",
+        singbox: "sing-box（片段，仅兼容旧版）",
         "singbox-full": "sing-box（完整配置）",
         surfboard: "Surfboard（Surge 兼容）",
         loon: "Loon（INI）",
@@ -3273,6 +3288,13 @@ const zhCN = {
       clearFile: "清除选择",
       confirmLabel: "我明白这会覆盖当前全部数据，并且需要重启主控后生效",
       confirmHint: "勾选确认后才能上传。",
+      confirmListLabel: "恢复后，密码、API Token 与登录会话都会回到备份时的状态：",
+      confirmPasswords:
+        "用户的密码回到备份时的值；备份后改过的密码会变回旧密码。",
+      confirmTokens:
+        "API Token 回到备份时的状态；备份后新签发或吊销的 Token 会恢复 / 失效。",
+      confirmSessions:
+        "登录会话回到备份时的状态；备份后新登录的会话会被注销，旧会话可能重新生效。",
       upload: "上传并安排恢复",
       uploading: "上传中…",
       uploadedToast: "备份已上传，重启主控后生效",
@@ -3352,6 +3374,8 @@ const zhCN = {
       encrypt: {
         label: "加密备份文件",
         exportHint: "导出时使用当前加密设置。",
+        keyNotice:
+          "加密备份绑定本机 data/secret.key：只能用同一份 secret.key 恢复。主机丢失时请同时备份 secret.key；只有备份文件无法恢复加密数据。",
         offWarning:
           "已关闭加密：下载与上传的备份是明文 .db.gz，任何拿到文件的人都能读取全部业务数据。",
         saved: "备份加密设置已保存",
@@ -5364,9 +5388,11 @@ const zhCN = {
     "package.node_ratio_invalid": "节点倍率必须大于 0 且不超过 {max}",
     "package.node_scope_invalid": "节点 id 不能为空",
     "package.node_not_found": "节点不存在：{node_ids}",
-    "package.in_use": "该套餐还有 {references} 个用户在用，无法删除",
+    "package.in_use": "该套餐还有 {references} 个有效实例在用，无法删除（过期、停用或用尽的实例不算）",
     "package.open_orders":
       "该套餐还有 {count} 个未完成订单（待支付或已支付未开通），请先取消或开通后再删除",
+    "package.open_redeem_codes":
+      "该套餐还有 {count} 个未使用的兑换码，请先在套餐的「兑换码」里作废后再删除模板",
     "package_instance.batch_renew_days_invalid": "续期天数必须在 {min}-{max} 天之间",
     "rule_template.not_found": "规则模板不存在",
     "rule_template.reference_not_found": "引用的规则模板不存在",
@@ -5504,6 +5530,8 @@ const zhCN = {
     "redeem_code.count_invalid": "单次生成数量必须在 {min}-{max} 之间",
     "redeem_code.expires_at_invalid": "兑换码有效期必须晚于当前时间",
     "redeem_code.creator_missing": "该 API Token 未绑定创建者用户，无法生成兑换码",
+    "redeem_code.used": "该兑换码已被使用，不能作废",
+    "redeem_code.not_found": "兑换码不存在",
     "server.country_code_invalid": "国家/地区代码无效：请填写 ISO 3166-1 两位字母代码（如 CN / US / JP），或留空",
     "server.metrics_range_invalid": "range 只能是 {allowed} 之一",
     "session.not_found": "会话不存在或已失效",

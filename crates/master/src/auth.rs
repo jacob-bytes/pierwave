@@ -153,9 +153,17 @@ impl FromRequestParts<AppState> for CurrentUser {
             .get(SESSION_COOKIE)
             .map(|c| c.value().to_string())
             .ok_or(AppError::Unauthorized)?;
-        let authenticated = repo::sessions::authenticate(&state.db.pool, &token)
-            .await?
-            .ok_or(AppError::Unauthorized)?;
+        // 鉴权时按「当前设置」的会话有效期复核 created_at：管理员把 TTL 调短
+        // 后，已签发但超过新期限的旧会话会在下一次请求立即失效。
+        let session_ttl_secs = state
+            .settings
+            .get_or_load(&state.db)
+            .await
+            .session_ttl_secs();
+        let authenticated =
+            repo::sessions::authenticate_with_ttl(&state.db.pool, &token, session_ttl_secs)
+                .await?
+                .ok_or(AppError::Unauthorized)?;
 
         // 低频写回 last_seen_at：默认 60 秒最多一次，失败只记日志，不影响请求。
         let now = repo::now();
@@ -371,8 +379,14 @@ async fn has_valid_session_cookie(state: &AppState, headers: &HeaderMap) -> bool
     let Some(cookie) = jar.get(SESSION_COOKIE) else {
         return false;
     };
+    let session_ttl_secs = state
+        .settings
+        .get_or_load(&state.db)
+        .await
+        .session_ttl_secs();
     matches!(
-        repo::sessions::authenticate(&state.db.pool, cookie.value()).await,
+        repo::sessions::authenticate_with_ttl(&state.db.pool, cookie.value(), session_ttl_secs)
+            .await,
         Ok(Some(_))
     )
 }

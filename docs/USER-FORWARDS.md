@@ -24,6 +24,12 @@
   `forward.target_host_unresolvable`，不再放行；任一解析结果命中禁止范围或
   私有/共享网段（RFC1918、fc00::/7、100.64/10）400 `forward.target_host_forbidden`。
   管理员管理端接口不受影响。
+- **自连校验（与管理员转发同一份地址推断）**：目标命中服务器
+  `address` / `internal_address` / 上报网卡 IP / `address` 域名解析 IP / 回环 /
+  IPv4-mapped 写法，且与**自动分配后**的监听端口相同 → 400 `forward.self_loop`
+  （`params.port`）。成员创建 / 更新（历史自连行重新启用）都会检查；同机不同端口、
+  其它主机同端口仍是合法目标。回环字面量仍会先被上面更严格的 SSRF 规则以
+  `forward.target_host_forbidden` 拒绝。
 - 用户只能看 / 停用 / 删除自己的转发；管理员用原有
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - **计费必须开启**：成员自助创建或更新转发时 `count_traffic = false` 一律
@@ -57,6 +63,14 @@
   resolved address inside the forbidden ranges or a private/shared range
   (RFC1918, fc00::/7, 100.64/10) returns 400 `forward.target_host_forbidden`.
   Administrator endpoints are unaffected.
+- **Self-loop check (same address inference as admin forwards)**: a target that
+  matches the server's `address` / `internal_address` / reported NIC IPs / resolved
+  `address` hostname / loopback / IPv4-mapped spelling and equals the **allocated**
+  listen port returns 400 `forward.self_loop` (`params.port`). Member create and
+  update (including re-enabling a legacy self-loop row) both check; the same host
+  on a different port and a different host on the same port remain valid targets.
+  Loopback literals are still rejected earlier by the stricter SSRF rule with
+  `forward.target_host_forbidden`.
 - Users can only list / toggle / delete their own rules. Administrators keep using
   `/api/v1/servers/{id}/forwards` for every rule.
 - Touching someone else's rule returns 404 `me.forward_not_found` (not 403, to avoid
@@ -339,6 +353,42 @@ master's port-uniqueness guarantee, and unrelated connections to the same listen
 address/port may be deleted too.
 The normal-exit cleanup handle also cleans conntrack for currently active rules; an
 abnormal crash cannot be guaranteed to clean anything.
+
+### Agent 侧收敛与失败重试 / Agent-side convergence and retries
+
+- **nftables 解析失败按规则隔离。** `apply_resolved` 逐条解析目标；失败规则只
+  上报自己的 `listening=false` + 原因，不进入成功快照，其余规则仍照常写入
+  `inet pierwave`。nftables 的整表 `delete table` + 重建是原子事务，无法只替换
+  一条规则同时保留其它规则的 counter；因此成功规则集合的语义快照与上次写入内核
+  的快照一致时不再下发整表，只刷新状态与 counter（一条坏规则持续失败也不会让
+  健康规则每次心跳重建、计数归零）。坏规则恢复或成功规则语义变化时才原子重建
+  一次并补齐它；`needs_retry` 让心跳继续重新解析失败规则，恢复后自动重试。
+- **native 绑定失败按规则退避重试。** 心跳 `ForwardEngines::reconcile` 现在会
+  调用 native 的 `reconcile`：只为退避到期的失败规则重试绑定（5s → 10s → … 封顶
+  5min），不重建其它已监听的规则；首次失败 warn，后续重试仅 debug，端口释放后
+  到期的下一轮心跳自动恢复。只差 UDP 位的失败走同一套退避并在现有 TCP 监听上
+  只补 UDP；期望态变化（同 id 的配置变化）会清除旧退避立即尝试。各引擎对账互相
+  独立，一个引擎的失败不会阻塞其它引擎。
+
+English: **per-rule nftables resolver isolation.** `apply_resolved` resolves targets
+per rule; a failing rule reports its own `listening=false` + reason and never enters
+the successful snapshot, while healthy rules still apply to `inet pierwave`. A whole
+`delete table` + rebuild is one atomic nftables transaction and has no stable way to
+replace one rule while keeping other rules' counters, so when the semantic snapshot of
+successful rules matches the last kernel snapshot the table is not re-sent at all —
+only status and counters are refreshed. A persistently broken rule therefore no
+longer resets healthy rules' counters every heartbeat. When the broken rule recovers
+or a healthy rule's semantics change, the whole table is atomically rebuilt once;
+`needs_retry` keeps resolving failed rules on subsequent heartbeats and retries their
+recovery automatically. **Per-rule native bind retry with backoff.** The heartbeat
+`ForwardEngines::reconcile` now calls the native `reconcile`, which retries binding
+only failed rules whose backoff is due (5s → 10s → … capped at 5min) without
+rebuilding other listening rules. The first failure logs a warning and later attempts
+only debug; once the port is released the next due heartbeat recovers it. UDP-only
+failures use the same backoff and only add the UDP socket on top of the existing TCP
+listener; a desired-state change for the same id clears the old backoff and retries
+immediately. Engine reconciles are independent, so one engine's failure never blocks
+another.
 
 ### 触发与收敛 / Trigger and convergence
 

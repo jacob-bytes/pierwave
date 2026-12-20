@@ -460,3 +460,17 @@ other session of that user while keeping the current cookie session signed in
 resetting **another user's** password or disabling an account still revokes all
 of the target's sessions. A self password change made through an API Token has
 no current cookie session to keep, so all sessions are revoked.
+
+## 会话有效期调短的生效时机 / Shortening the session TTL
+
+`sessions.expires_at` 在签发时按当时 TTL 固定；管理端 `session_ttl_hours` 调短
+后，鉴权路径会再用 `created_at + 当前 TTL` 复核（`repo::sessions::authenticate_with_ttl`）。
+旧会话在下一次受保护请求就返回 401 / 失效；未超过新期限的会话继续有效。调长
+TTL 不延长旧会话（仍受原 `expires_at` 上限）。测试：
+`settings::tests::shortening_session_ttl_invalidates_already_issued_sessions_on_next_check`。
+
+The stored `expires_at` is fixed at sign-in, but authentication additionally
+enforces `created_at + current session_ttl_secs`. After an administrator shortens
+`session_ttl_hours`, existing sessions fail on their next protected request;
+extending the TTL does not extend old sessions beyond their stored expiry.
+

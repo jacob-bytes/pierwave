@@ -36,6 +36,7 @@ export const SUBSCRIPTION_FORMAT_DESCRIPTIONS: Partial<
 > = {
   egern: "subscriptions.formatDescriptions.egern",
   mihomo: "subscriptions.formatDescriptions.mihomo",
+  singbox: "subscriptions.formatDescriptions.singbox",
   "singbox-full": "subscriptions.formatDescriptions.singboxFull",
   "surge-full": "subscriptions.formatDescriptions.surgeFull",
 };

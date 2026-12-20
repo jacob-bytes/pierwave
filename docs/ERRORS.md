@@ -197,9 +197,12 @@ makes startup fail before the admin is created.
 | `package.node_ratio_invalid` | 节点倍率必须大于 0 且不超过 {max} | max |
 | `package.node_scope_invalid` | 节点 id 不能为空 | — |
 | `package.node_not_found` | 节点不存在：{node_ids} | node_ids |
-| `package.in_use` | 该套餐还有 {references} 个用户在用，无法删除 | references |
+| `package.in_use` | 该套餐还有 {references} 个有效实例在用，无法删除（过期、停用或用尽的实例不算） | references |
 | `package.open_orders` | 该套餐还有 {count} 个未完成订单（待支付或已支付未开通），请先取消或开通后再删除 | count |
+| `package.open_redeem_codes` | 该套餐还有 {count} 个未使用的兑换码，请先作废后再删除模板 | count |
 | `package_instance.batch_renew_days_invalid` | 续期天数必须在 {min}-{max} 天之间 | max, min |
+| `redeem_code.used` | 该兑换码已被使用，不能作废 | — |
+| `redeem_code.not_found` | 兑换码不存在 | — |
 | `rule_template.not_found` | 规则模板不存在 | — |
 | `rule_template.reference_not_found` | 引用的规则模板不存在 | — |
 | `rule_template.name_required` | 规则模板名称不能为空 | — |

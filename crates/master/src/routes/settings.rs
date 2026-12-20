@@ -3213,6 +3213,68 @@ mod tests {
         );
     }
 
+    /// 会话有效期调短后，已签发且仍按旧 TTL 有效的会话在下一次请求就失效；
+    /// 未到新期限的会话仍可用。
+    #[tokio::test]
+    async fn shortening_session_ttl_invalidates_already_issued_sessions_on_next_check() {
+        let (app, state, admin, _bob) = setup().await;
+        let admin_id = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+
+        // 模拟 2 小时前签发的会话：原 1 小时 expires_at 已通过（这里保持
+        // expires_at 在未来，只把 created_at 回拨，验证的是「当前 TTL」这道新闸）。
+        sqlx::query("UPDATE sessions SET created_at = created_at - 7200 WHERE user_id = ?")
+            .bind(&admin_id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+
+        // 默认 720h 下仍然有效。
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/auth/me", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 调短到 1 小时：同一 Cookie 下一次请求立即 401。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"session_ttl_hours": 1})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _, _) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/auth/me", None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "旧会话必须按新 TTL 失效");
+
+        // 新签发的会话按新 TTL 正常可用。
+        let (status, headers, body) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({"username": "admin", "password": "devpass"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let fresh = headers
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_string();
+        let (status, _, _) =
+            request(&app, Some(&fresh), Method::GET, "/api/v1/auth/me", None).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
     #[tokio::test]
     async fn alert_settings_default_and_round_trip() {
         let (app, _state, admin, _bob) = setup().await;

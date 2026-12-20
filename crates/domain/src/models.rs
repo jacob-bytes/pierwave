@@ -1074,7 +1074,8 @@ pub struct Package {
     /// 每个用户最多能创建多少条自助链；0 = 不允许（迁移 0046 默认值）。
     pub chain_limit: i64,
     pub created_at: i64,
-    /// 当前仍引用该套餐模板的实例数。
+    /// 当前仍**有效**（`package_status_at == active`）的实例数；过期 /
+    /// 停用 / 用尽的历史实例不算，也不再阻止删除模板。
     ///
     /// `packages::list` / `find_by_id` 用一条聚合查询带出，前端删除前据此提前禁用按钮。
     pub user_count: i64,
@@ -1247,6 +1248,8 @@ pub struct RedeemCode {
     pub expires_at: Option<i64>,
     pub used_by: Option<String>,
     pub used_at: Option<i64>,
+    /// 管理端显式作废时间（迁移 0100）；与 `used_at` 分开记录。
+    pub revoked_at: Option<i64>,
 }
 
 /// 套餐实例视图：join 套餐模板带出名称与「生效额度」。

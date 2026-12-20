@@ -2309,6 +2309,35 @@ pub mod sessions {
         .await?)
     }
 
+    /// 按 token 查会话，并同时按**当前设置**的会话有效期判定。
+    ///
+    /// `sessions.expires_at` 只在签发时按当时的 TTL 写入；管理员把
+    /// `session_ttl_hours` 调短后，旧会话原本仍会一直有效到旧到期时间。
+    /// 这里在鉴权时额外要求 `created_at + current_ttl_secs > now`：缩短 TTL
+    /// 后，已有会话在下次检查时按新 TTL 失效；调长 TTL 也不会延长既有会话
+    /// （仍受原 `expires_at` 上限约束）。
+    pub async fn authenticate_with_ttl(
+        pool: &SqlitePool,
+        token: &str,
+        ttl_secs: i64,
+    ) -> anyhow::Result<Option<SessionAuth>> {
+        let hash = crate::password::sha256_hex(token);
+        let now = now();
+        Ok(sqlx::query_as::<_, SessionAuth>(
+            "SELECT u.*, s.id AS session_id, s.last_seen_at AS session_last_seen_at
+             FROM users u
+             JOIN sessions s ON s.user_id = u.id
+             WHERE s.token_hash = ? AND s.expires_at > ?
+               AND s.created_at + ? > ? AND u.status = 'active'",
+        )
+        .bind(hash)
+        .bind(now)
+        .bind(ttl_secs.max(0))
+        .bind(now)
+        .fetch_optional(pool)
+        .await?)
+    }
+
     pub async fn user_for_token(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
         Ok(authenticate(pool, token).await?.map(|row| row.user))
     }
@@ -14012,12 +14041,26 @@ pub mod packages {
     }
 
     pub async fn find_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Package>> {
+        // 口径与 `package_status_at` 的 `active` 完全一致：原始状态 active、
+        // 未过期、且额度未用尽。过期 / 停用 / 用尽的实例只留在历史里，
+        // 不再算「在用」，也不再阻止删除模板。
+        let now = now();
         let package = sqlx::query_as::<_, Package>(
             "SELECT p.*,
-                    (SELECT COUNT(*) FROM user_packages up WHERE up.package_id = p.id) AS user_count
+                    (SELECT COUNT(*)
+                     FROM user_packages up
+                     JOIN packages p2 ON p2.id = up.package_id
+                     WHERE up.package_id = p.id
+                       AND up.status = 'active'
+                       AND (up.expires_at IS NULL OR up.expires_at > ?)
+                       AND (COALESCE(up.quota_override, up.quota_bytes_snapshot, p2.quota_bytes) IS NULL
+                            OR COALESCE(up.quota_override, up.quota_bytes_snapshot, p2.quota_bytes) <= 0
+                            OR up.used_bytes < COALESCE(up.quota_override, up.quota_bytes_snapshot, p2.quota_bytes))
+                    ) AS user_count
              FROM packages p
              WHERE p.id = ?",
         )
+        .bind(now)
         .bind(id)
         .fetch_optional(pool)
         .await?;
@@ -14031,17 +14074,25 @@ pub mod packages {
 
     /// 列表用一次 LEFT JOIN 聚合出引用数，避免前端/后端各来一轮 N+1。
     pub async fn list(pool: &SqlitePool) -> anyhow::Result<Vec<Package>> {
+        let now = now();
         let mut items = sqlx::query_as::<_, Package>(
             "SELECT p.id, p.name, p.quota_bytes, p.period_days, p.direction, p.node_ratio,
                     p.speed_limit_kbps, p.rule_template_id, p.subscription_template_id,
                     p.forward_limit, p.chain_limit,
                     p.store_visible, p.price_cents, p.store_sort, p.store_note,
-                    p.created_at, COUNT(up.id) AS user_count
+                    p.created_at,
+                    COUNT(CASE WHEN up.status = 'active'
+                                 AND (up.expires_at IS NULL OR up.expires_at > ?)
+                                 AND (COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) IS NULL
+                                      OR COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) <= 0
+                                      OR up.used_bytes < COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes))
+                               THEN 1 END) AS user_count
              FROM packages p
              LEFT JOIN user_packages up ON up.package_id = p.id
              GROUP BY p.id
              ORDER BY p.created_at DESC, p.rowid DESC",
         )
+        .bind(now)
         .fetch_all(pool)
         .await?;
         fill_scope(pool, &mut items).await?;
@@ -14212,13 +14263,26 @@ pub mod packages {
         .await?)
     }
 
-    /// 仍被多少张套餐实例引用；删除前用它给出业务错误而不是外键报错。
+    /// 仍被多少张**当前有效**的套餐实例引用（`package_status_at == active`）。
+    /// 过期 / 停用 / 用尽的历史实例不算引用，也不再阻止删除模板。
     pub async fn count_references(pool: &SqlitePool, id: &str) -> anyhow::Result<i64> {
+        let now = now();
         Ok(
-            sqlx::query_scalar("SELECT COUNT(*) FROM user_packages WHERE package_id = ?")
-                .bind(id)
-                .fetch_one(pool)
-                .await?,
+            sqlx::query_scalar(
+                "SELECT COUNT(*)
+                 FROM user_packages up
+                 JOIN packages p ON p.id = up.package_id
+                 WHERE up.package_id = ?
+                   AND up.status = 'active'
+                   AND (up.expires_at IS NULL OR up.expires_at > ?)
+                   AND (COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) IS NULL
+                        OR COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) <= 0
+                        OR up.used_bytes < COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes))",
+            )
+            .bind(id)
+            .bind(now)
+            .fetch_one(pool)
+            .await?,
         )
     }
 
@@ -14227,10 +14291,13 @@ pub mod packages {
     pub enum DeleteOutcome {
         Deleted,
         NotFound,
-        /// 还有用户在用的套餐实例（旧口径：400 package.in_use）。
+        /// 还有当前有效（active）的套餐实例（400 package.in_use）；
+        /// 过期 / 停用 / 用尽的历史实例不再阻止删除。
         InUse(i64),
         /// 还有 pending / paid 未开通的订单：删除后订单会卡在 paid 且无法开通。
         OpenOrders(i64),
+        /// 还有仍可兑换的未用码：删除模板会让它们静默失效，先作废或兑换。
+        OpenRedeemCodes(i64),
     }
 
     /// 原子地删除套餐：同一事务里检查引用与未完成订单，再删行。
@@ -14247,11 +14314,22 @@ pub mod packages {
         if !exists {
             return Ok(DeleteOutcome::NotFound);
         }
-        let references: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM user_packages WHERE package_id = ?")
-                .bind(id)
-                .fetch_one(tx.conn())
-                .await?;
+        let now = now();
+        let references: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)
+             FROM user_packages up
+             JOIN packages p ON p.id = up.package_id
+             WHERE up.package_id = ?
+               AND up.status = 'active'
+               AND (up.expires_at IS NULL OR up.expires_at > ?)
+               AND (COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) IS NULL
+                    OR COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) <= 0
+                    OR up.used_bytes < COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes))",
+        )
+        .bind(id)
+        .bind(now)
+        .fetch_one(tx.conn())
+        .await?;
         if references > 0 {
             return Ok(DeleteOutcome::InUse(references));
         }
@@ -14268,6 +14346,28 @@ pub mod packages {
         if open_orders > 0 {
             return Ok(DeleteOutcome::OpenOrders(open_orders));
         }
+        // 未使用、未作废且未过期的兑换码仍可被兑换：删除模板会让它们静默
+        // 失效，必须先显式作废（或等过期 / 兑换），给出明确错误而不是吞掉。
+        let open_codes: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM redeem_codes
+             WHERE package_id = ? AND used_at IS NULL AND revoked_at IS NULL
+               AND (expires_at IS NULL OR expires_at > ?)",
+        )
+        .bind(id)
+        .bind(now)
+        .fetch_one(tx.conn())
+        .await?;
+        if open_codes > 0 {
+            return Ok(DeleteOutcome::OpenRedeemCodes(open_codes));
+        }
+        // 没有有效的 active 实例了，但历史上过期 / 停用 / 用尽的实例行仍
+        // 通过 `user_packages.package_id` 引用模板（旧外键无 CASCADE）。
+        // 与「删除模板只保留订单快照」一致：随模板删除这些不再生效的实例，
+        // 避免外键报错，同时订单里的套餐名 / 条款快照不受影响。
+        sqlx::query("DELETE FROM user_packages WHERE package_id = ?")
+            .bind(id)
+            .execute(tx.conn())
+            .await?;
         sqlx::query("DELETE FROM packages WHERE id = ?")
             .bind(id)
             .execute(tx.conn())
@@ -14678,7 +14778,8 @@ pub mod user_packages {
 
     /// 批量续期所有**已过期**的实例，返回实际改动的行数。
     ///
-    /// 到期时间统一按 `now + days×86400` 计算：基准是「现在」，不是原到期
+    /// 到期时间按与单卡 / 其它续期相同的 [`crate::time::end_of_business_day_after`]
+    /// 对齐到 UTC+8 业务日末（23:59:59）：基准是「现在」所在业务日，不是原到期
     /// 时间（`expires_at + days×86400` 会让过期很久的卡仍然过期）。
     ///
     /// 并发保证：条件 `expires_at <= now` 在写入时重新求值，单条 `UPDATE`
@@ -14690,8 +14791,7 @@ pub mod user_packages {
         days: i64,
         now: i64,
     ) -> anyhow::Result<u64> {
-        let extension = days.max(0).saturating_mul(crate::time::SECONDS_PER_DAY);
-        let new_expires_at = now.saturating_add(extension);
+        let new_expires_at = crate::time::end_of_business_day_after(now, days.max(0));
 
         let mut conn = pool.acquire().await?;
         sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
@@ -15592,7 +15692,8 @@ pub mod store {
             sql.push_str(" AND package_id = ?");
         }
         match unused {
-            Some(true) => sql.push_str(" AND used_at IS NULL"),
+            // 「未使用」只包含仍可兑换的码：作废码不再出现在可兑换列表。
+            Some(true) => sql.push_str(" AND used_at IS NULL AND revoked_at IS NULL"),
             Some(false) => sql.push_str(" AND used_at IS NOT NULL"),
             None => {}
         }
@@ -15603,6 +15704,49 @@ pub mod store {
             query = query.bind(package_id);
         }
         Ok(query.fetch_all(pool).await?)
+    }
+
+    /// 管理端显式作废兑换码的结果。
+    #[derive(Debug)]
+    pub enum RevokeRedeemOutcome {
+        Revoked,
+        AlreadyRevoked,
+        /// 已被用户兑换的码不能作废（历史使用记录必须保留）。
+        Used,
+        NotFound,
+    }
+
+    /// 作废一个尚未使用的兑换码。只设置 `revoked_at`，不删除记录。
+    pub async fn revoke_redeem_code(
+        pool: &SqlitePool,
+        raw_code: &str,
+        at: i64,
+    ) -> anyhow::Result<RevokeRedeemOutcome> {
+        let Some(code) = crate::redeem_code::normalize(raw_code) else {
+            return Ok(RevokeRedeemOutcome::NotFound);
+        };
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(row) =
+            sqlx::query_as::<_, RedeemCode>("SELECT * FROM redeem_codes WHERE code = ?")
+                .bind(&code)
+                .fetch_optional(&mut *tx)
+                .await?
+        else {
+            return Ok(RevokeRedeemOutcome::NotFound);
+        };
+        if row.used_at.is_some() {
+            return Ok(RevokeRedeemOutcome::Used);
+        }
+        if row.revoked_at.is_some() {
+            return Ok(RevokeRedeemOutcome::AlreadyRevoked);
+        }
+        sqlx::query("UPDATE redeem_codes SET revoked_at = ? WHERE code = ? AND used_at IS NULL")
+            .bind(at)
+            .bind(&code)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(RevokeRedeemOutcome::Revoked)
     }
 
     /// 兑换：校验码、创建套餐实例、标记已用、写一条 provider=redeem 的订单，
@@ -15631,6 +15775,9 @@ pub mod store {
         };
         if row.used_at.is_some() {
             return Ok(RedeemOutcome::Invalid("used"));
+        }
+        if row.revoked_at.is_some() {
+            return Ok(RedeemOutcome::Invalid("revoked"));
         }
         if row.expires_at.is_some_and(|expires_at| expires_at <= at) {
             return Ok(RedeemOutcome::Invalid("expired"));
@@ -28555,6 +28702,8 @@ mod schema_upgrade_confirmation_and_redeem_tests {
 
         apply_migration(&pool, 96).await;
         apply_migration(&pool, 97).await;
+        // 正常升级路径会继续跑到最新迁移；这里的 `SELECT *` 需要 0100 的列。
+        apply_migration(&pool, 100).await;
 
         let rows = store::list_redeem_codes(&pool, Some("pkg-1"), None)
             .await

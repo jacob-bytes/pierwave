@@ -16,7 +16,7 @@ test("common clients map onto existing subscription formats only", () => {
     [
       ["clashVerge", "clash"],
       ["shadowrocket", "shadowrocket"],
-      ["singbox", "singbox"],
+      ["singbox", "singbox-full"],
       ["v2rayn", "v2ray"],
     ],
   );

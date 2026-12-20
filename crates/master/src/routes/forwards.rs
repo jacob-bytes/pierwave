@@ -195,13 +195,14 @@ async fn server_local_hosts(state: &AppState, server: &Server) -> Vec<String> {
     hosts
 }
 
-/// 管理员转发的自连校验：除了既有「通配监听 + 回环地址同端口」判断外，
-/// 目标命中本服务器 `address` / `internal_address` / 网卡 IP（或目标域名
-/// 解析到这些地址）且端口相同也会拒绝，返回既有稳定错误码 `forward.self_loop`。
+/// 转发自连校验：除了既有「通配监听 + 回环地址同端口」判断外，目标命中
+/// 本服务器 `address` / `internal_address` / 网卡 IP（或目标域名解析到这些
+/// 地址）且端口相同也会拒绝，返回既有稳定错误码 `forward.self_loop`。
 ///
-/// 端口不同时直接放行，不做任何 DNS 解析。解析结果只用于提高检出率，
-/// 失败不阻止管理员保存（管理员仍可填写解析失败的主机名）。
-async fn ensure_admin_forward_not_self_loop(
+/// 管理员转发与成员自助转发共用这一份地址推断。端口不同时直接放行，不做
+/// 任何 DNS 解析；解析失败不阻止保存（管理员仍可填写解析失败的主机名，
+/// 成员写路径的解析失败已由 `ensure_member_target_allowed` 提前拒绝）。
+async fn ensure_forward_not_self_loop(
     state: &AppState,
     server: &Server,
     listen_port: i64,
@@ -424,7 +425,7 @@ pub async fn create(
         req.listen_port,
         &server.name,
     )?;
-    ensure_admin_forward_not_self_loop(
+    ensure_forward_not_self_loop(
         &state,
         &server,
         req.listen_port,
@@ -634,7 +635,7 @@ pub async fn update(
     // 端口或目标任一变化都要重新查自连，否则「先把目标改成自己」能绕过
     // 创建时的检查。只改名字 / 启用状态不重新校验历史规则。
     if req.listen_port.is_some() || req.target_host.is_some() || req.target_port.is_some() {
-        ensure_admin_forward_not_self_loop(
+        ensure_forward_not_self_loop(
             &state,
             &server,
             final_listen_port,
@@ -1089,6 +1090,10 @@ pub async fn me_create(
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     let listen_port = allocate_user_port(&state, &server, &target_host, req.target_port).await?;
+    // 自动分配后的端口才是真实监听端口：成员不能用「服务器公网 / 内网地址 +
+    // 刚分到的端口」把转发指回自己（与管理员转发的地址推断完全一致）。
+    ensure_forward_not_self_loop(&state, &server, listen_port, &target_host, req.target_port)
+        .await?;
     let name = forwards::default_owner_name(&target_host, req.target_port);
     let conflict_name = name.clone();
     let id = repo::forwards::create_in(
@@ -1181,6 +1186,16 @@ pub async fn me_update(
     // 成员不能借 PATCH 把计费关掉；在写库之前拒绝。
     ensure_member_billing_enabled(req.count_traffic)?;
     let server = load_server(&state, &existing.server_id).await?;
+    // 成员目前只能改启用 / 计费，不能改目标；不过历史数据里可能存在自连行，
+    // 任何更新（尤其重新启用）都按当前服务器地址再校验一次，避免旧洞被复用。
+    ensure_forward_not_self_loop(
+        &state,
+        &server,
+        existing.listen_port,
+        &existing.target_host,
+        existing.target_port,
+    )
+    .await?;
     let forward = repo::forwards::update(
         &state.db.pool,
         &id,
@@ -2779,6 +2794,111 @@ mod tests {
             );
         }
         assert!(items.iter().any(|item| item["id"] == first_id.as_str()));
+    }
+
+    /// 成员转发的自连校验：目标命中服务器 address / internal_address /
+    /// 网卡地址 / 解析 IP / 回环 / IPv4-mapped，且与**自动分配后**的监听
+    /// 端口相同 → forward.self_loop；不同端口或其它主机仍是合法目标。
+    #[tokio::test]
+    async fn member_forward_rejects_self_loop_with_the_allocated_port() {
+        let (app, state, _admin, server_id) = setup().await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let package =
+            create_forward_package(&state, "self-loop", 20, std::slice::from_ref(&server_id)).await;
+        bind_user_to_package(&state, &alice_id, &package).await;
+        repo::servers::set_internal_address(&state.db.pool, &server_id, Some("10.10.0.2"))
+            .await
+            .unwrap();
+        let health = repo::servers::HealthSnapshot {
+            interfaces_json: r#"[{"name":"eth0","addresses":["192.168.50.7"]}]"#.into(),
+            interfaces_reported: true,
+            ..Default::default()
+        };
+        repo::servers::update_health(&state.db.pool, &server_id, "test-agent", &health)
+            .await
+            .unwrap();
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "self.example" => Ok(vec!["1.2.3.4".parse().unwrap()]),
+                "public.example" => Ok(vec!["203.0.113.9".parse().unwrap()]),
+                other => Err(std::io::Error::other(format!("no fixture for {other}"))),
+            };
+            Box::pin(async move { result })
+        });
+
+        // 无端口限制时第一个自动分配端口是 20000：把它作为目标端口即自连。
+        for host in [
+            "1.2.3.4",
+            "[::ffff:1.2.3.4]",
+            "10.10.0.2",
+            "192.168.50.7",
+            "self.example",
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/forwards",
+                Some(user_forward_body(&server_id, host, 20_000)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(body["code"], "forward.self_loop", "host={host} body={body}");
+            assert_eq!(body["params"]["port"], 20_000, "host={host} body={body}");
+        }
+
+        // 同机不同目标端口 / 不同主机同端口仍是合法目标（不误伤）。
+        for (host, target_port) in [
+            ("1.2.3.4", 443),
+            ("203.0.113.9", 20_000),
+            ("public.example", 20_000),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/forwards",
+                Some(user_forward_body(&server_id, host, target_port)),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "host={host} port={target_port} body={body}"
+            );
+        }
+
+        // 历史数据里的自连行（旧洞写入）在成员更新 / 重新启用时同样被拦下，
+        // 避免把已保存的自连规则再次下发。
+        let legacy = repo::forwards::create_owned(
+            &state.db.pool,
+            &server_id,
+            repo::forwards::NewForward {
+                name: "legacy-self".into(),
+                listen_port: 20_101,
+                target_host: "1.2.3.4".into(),
+                target_port: 20_101,
+                enabled: true,
+                count_traffic: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+            &alice_id,
+            20,
+        )
+        .await
+        .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/forwards/{}", legacy.id),
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.self_loop", "{body}");
     }
 
     /// 成员自助转发的目标地址拒绝 loopback / unspecified / link-local /

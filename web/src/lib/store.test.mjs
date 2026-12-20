@@ -244,12 +244,13 @@ test("order status tones reuse the shared four-state palette", () => {
 test("order display fields tolerate flat and nested backend shapes", () => {
   assert.equal(orderUsername({ username: "kenji" }), "kenji");
   assert.equal(orderUsername({ user: { username: "mio" } }), "mio");
-  // 后端 Order 只有 user_id：优先用用户列表补全，查不到时退回 id 前 8 位。
+  // 后端 Order 只有 user_id：优先用用户列表补全；查不到时显示完整 id，
+  // 不再截 8 位（用户超过 200 人时分页列表补不到，前 8 位会撞）。
   const names = new Map([["u-1", "kenji"]]);
   assert.equal(orderUsername({ user_id: "u-1" }, names), "kenji");
   assert.equal(
     orderUsername({ user_id: "3f2a9c1d-aaaa-bbbb" }, names),
-    "3f2a9c1d",
+    "3f2a9c1d-aaaa-bbbb",
   );
   assert.equal(orderUsername({}), "—");
   assert.equal(orderPackageName({ package_name: "50G" }), "50G");

@@ -962,6 +962,16 @@ pub async fn delete(
                 ),
             ));
         }
+        repo::packages::DeleteOutcome::OpenRedeemCodes(count) => {
+            return Err(AppError::coded(
+                "package.open_redeem_codes",
+                Some(json!({ "count": count })),
+                format!(
+                    "该套餐还有 {count} 个未使用的兑换码，请先作废后再删除模板 / \
+                     This package still has {count} unused redeem code(s); revoke them before deleting the template"
+                ),
+            ));
+        }
     }
     if let Some(removed) = removed {
         crate::audit::record(
@@ -1347,6 +1357,148 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["ok"], true);
+    }
+
+    /// 「在用人数 / user_count」与删除保护只统计当前有效（active）实例：
+    /// 过期 / 停用 / 用尽的历史实例不再算在用，也不再阻止删除模板（删除模板
+    /// 会一并清掉这些历史实例，订单快照仍保留）。
+    #[tokio::test]
+    async fn package_user_count_and_delete_only_consider_active_instances() {
+        let (app, state, cookie, _server_id, _nodes) = setup().await;
+        let package_id = create_package(
+            &app,
+            &cookie,
+            json!({"name": "在用口径卡", "quota_bytes": 1000}),
+        )
+        .await;
+        let user = users::create(
+            &state.db.pool,
+            NewUser {
+                username: "package-active-check".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package = repo::packages::find_by_id(&state.db.pool, &package_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let now = repo::now();
+        let create_instance = |expires_at: Option<i64>| {
+            let pool = state.db.pool.clone();
+            let user_id = user.id.clone();
+            let package = package.clone();
+            async move {
+                user_packages::create(
+                    &pool,
+                    &user_id,
+                    NewUserPackage {
+                        package_id: package.id.clone(),
+                        quota_override: None,
+                        expires_at,
+                        reset_day: None,
+                    },
+                    &package,
+                )
+                .await
+                .unwrap()
+                .id
+            }
+        };
+        create_instance(None).await;
+        create_instance(Some(now - 3600)).await;
+        create_instance(Some(now + 86_400)).await;
+        let disabled = create_instance(None).await;
+        repo::user_packages::update(
+            &state.db.pool,
+            &disabled,
+            repo::user_packages::UpdateUserPackage {
+                status: Some("disabled".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let exhausted = create_instance(None).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &exhausted, 1000)
+            .await
+            .unwrap();
+        // 有效实例 = 未过期的 active 且未用尽：无限期和 future 两张。
+        let (status, body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(package_item(&body, &package_id)["user_count"], 2, "{body}");
+
+        // 有有效实例时删除仍被明确拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{package_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.in_use", "{body}");
+        assert_eq!(body["params"]["references"], 2, "{body}");
+
+        // 把两张有效实例过期化：只剩过期 / 停用 / 用尽的历史实例。
+        let active_ids: Vec<String> = user_packages::list_views_by_user(&state.db.pool, &user.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|item| item.status == "active" && item.expires_at.is_none_or(|at| at > now))
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(active_ids.len(), 2);
+        for id in &active_ids {
+            user_packages::update(
+                &state.db.pool,
+                id,
+                repo::user_packages::UpdateUserPackage {
+                    expires_at: pierwave_domain::models::Patch::Value(now - 1),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let (status, body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            package_item(&body, &package_id)["user_count"],
+            0,
+            "过期 / 停用 / 用尽不再算在用：{body}"
+        );
+
+        // 模板可删除；历史实例随模板清理，不留 FK 500。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{package_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(repo::packages::find_by_id(&state.db.pool, &package_id)
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            user_packages::list_views_by_user(&state.db.pool, &user.id)
+                .await
+                .unwrap()
+                .len(),
+            0,
+            "模板删除后不再残留引用已被删除模板的历史实例"
+        );
     }
 
     /// 改套餐限速必须触发所有带节点的服务器重新下发（不能只让带链的服务器

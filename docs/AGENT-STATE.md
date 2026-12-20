@@ -14,6 +14,7 @@ user credentials / private key contents are not duplicated on disk.
 | 文件 / File | 内容 / Contents | 用途 / Purpose |
 |---|---|---|
 | `xray-applied.json` | `version`、`config_sha256`、`fingerprint`、受管文件路径与内容哈希、`server_id`、`token_fingerprint`、`restart_pending` | 判断「配置没变且进程健康，不要重启 xray」；记录待重启状态 |
+| `managed-files.json` | `files`（Agent 曾经受管写入的路径 + 内容哈希）、`server_id`、`token_fingerprint` | 仅用于安全清理已从期望态移除的旧证书/私钥；旧状态目录从 `xray-applied.json.files` 迁移，身份不匹配则丢弃 |
 | `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes`、`server_id`、`token_fingerprint` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速；身份不匹配则丢弃 |
 | `traffic-state.json` | `boot_id`、`seq`、pending 报告（`deltas`、`reset`、对应快照）、冻结队列、已确认基线、token 指纹、`server_id` | 进程重启 / 升级后重发未确认流量并延续基线；ack 后清理 pending |
 | `instance-id` | 持久化的 Agent 实例 UUID（协议 38，与 token 无关） | `AgentHello.instance_id`，用于同主机双 Agent 冲突判定；重启沿用 |
@@ -22,6 +23,7 @@ user credentials / private key contents are not duplicated on disk.
 | File | Contents | Purpose |
 |---|---|---|
 | `xray-applied.json` | `version`, `config_sha256`, `fingerprint`, managed-file paths + content hashes, `server_id`, `token_fingerprint`, `restart_pending` | Skip needless xray restarts when the config and process are healthy; remember a pending restart |
+| `managed-files.json` | `files` (paths Agent has managed-written + content hashes), `server_id`, `token_fingerprint` | Safely remove stale certificates/private keys no longer in the desired state; legacy state dirs migrate from `xray-applied.json.files`, identity mismatches are discarded |
 | `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes`, `server_id`, `token_fingerprint` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable; discard on identity mismatch |
 | `traffic-state.json` | `boot_id`, `seq`, pending report (`deltas`, `reset`, snapshot), frozen queue, acknowledged baseline, token fingerprint, `server_id` | Replay unacknowledged traffic and continue the baseline after a process restart / upgrade; the pending entry is cleared on ack |
 | `instance-id` | persistent Agent instance UUID (protocol 38, independent of the token) | `AgentHello.instance_id` for same-host dual-Agent conflict detection; reused across restarts |
@@ -31,6 +33,27 @@ user credentials / private key contents are not duplicated on disk.
 启动时先校验磁盘上的 xray 配置与受管文件哈希；被手工改过或删掉时整份缓存失效，
 下一次期望态会重新收敛，避免把坏状态永久当成「已经应用」。
 缓存损坏、目录只读等情况只 `warn`，不影响 Agent 启动。
+
+**受管文件清理 / Managed-file cleanup.** `managed-files.json` 是跨版本的历史
+清单：只有「清单里记录过 + 内容哈希仍一致 + 不是符号链接 + 普通文件 + 父目录
+真实路径仍在允许根目录内 + 不在最新 Desired files 里」的旧路径才会被删除。
+当前期望文件、外部文件、被用户替换过内容的文件、符号链接与越界路径都拒绝删除；
+删除失败保留清单，等下一次成功 apply 重试。清理只在整轮 apply 成功（xray 校验、
+重启/健康检查通过且不是 `restart_pending` 状态）后执行，apply 失败、回滚或
+`restart_command` 为空时旧文件一律保留；旧清单缺失时从
+`xray-applied.json.files` 迁移，token/server 不匹配则忽略，绝不据此删文件。
+
+**Managed-file cleanup.** `managed-files.json` is a cross-version historical
+manifest. A stale path is deleted only when it was recorded there, its content
+hash still matches, it is a regular file (not a symlink), its parent resolves
+inside an allowed root, and it is absent from the latest desired files. Current
+desired files, unrelated external files, files replaced by the user, symlinks and
+out-of-root paths are never deleted. Deletion failures keep the record for the next
+successful apply. Cleanup runs only after the whole apply succeeds (xray validation
+and restart/health checks passed, and not `restart_pending`); failed applies,
+rollbacks and an empty `restart_command` keep old files untouched. A missing
+manifest migrates from `xray-applied.json.files`; token/server mismatches discard
+it and never delete anything.
 
 两份缓存都记录 `server_id`（来自注册 Ack）与 `token_fingerprint`（token 的
 SHA-256，**不存明文**）。加载时 token 指纹不匹配、或旧版本缓存没有身份字段，

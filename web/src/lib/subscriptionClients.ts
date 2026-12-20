@@ -4,7 +4,7 @@
  * 客户端快捷项只映射到后端已有的订阅格式，不新增 target：
  * - Clash Verge / mihomo → `clash`（默认格式，链接不带 `target`）
  * - Shadowrocket → `shadowrocket`
- * - sing-box → `singbox`
+ * - sing-box → `singbox-full`（完整配置；1.13+ 拒绝旧片段里的 block 出站）
  * - v2rayN → `v2ray`
  *
  * 只有能可靠识别的格式才生成 deep link：stash / surge / egern 等没有通用
@@ -15,7 +15,7 @@ import type { SubscriptionFormat } from "./subscriptionFormats.ts";
 export const SUBSCRIPTION_CLIENTS = [
   { id: "clashVerge", format: "clash" },
   { id: "shadowrocket", format: "shadowrocket" },
-  { id: "singbox", format: "singbox" },
+  { id: "singbox", format: "singbox-full" },
   { id: "v2rayn", format: "v2ray" },
 ] as const satisfies ReadonlyArray<{
   id: string;

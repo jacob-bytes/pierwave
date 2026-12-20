@@ -232,6 +232,16 @@ function SubscriptionCard({
           </div>
         </div>
 
+        {format === "singbox" ? (
+          <p
+            data-slot="me-subscription-singbox-legacy"
+            role="note"
+            className="rounded-md border border-warning/25 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed text-warning"
+          >
+            {t("subscriptions.formatDescriptions.singboxLegacyNotice")}
+          </p>
+        ) : null}
+
         <div data-slot="me-subscription-import" className="space-y-2">
           <div
             data-slot="me-subscription-clients"

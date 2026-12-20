@@ -372,6 +372,44 @@ pub async fn list_redeem_codes(
     Ok(Json(json!({ "items": items })))
 }
 
+/// 管理端：`POST /api/v1/redeem-codes/{code}/revoke`。
+///
+/// 只作废尚未使用、尚未作废的兑换码；已兑换的码返回明确 400。
+pub async fn revoke_redeem_code(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(code): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    match store_repo::revoke_redeem_code(&state.db.pool, &code, repo::now()).await? {
+        store_repo::RevokeRedeemOutcome::Revoked => {
+            crate::audit::record(
+                &state,
+                &user.0,
+                "redeem_code.revoke",
+                &code,
+                json!({ "revoked": true }),
+            )
+            .await;
+            Ok(Json(json!({ "ok": true, "revoked": true })))
+        }
+        // 重复点击幂等：已经作废的码仍返回成功，不报 500。
+        store_repo::RevokeRedeemOutcome::AlreadyRevoked => {
+            Ok(Json(json!({ "ok": true, "already_revoked": true })))
+        }
+        store_repo::RevokeRedeemOutcome::Used => Err(AppError::coded(
+            "redeem_code.used",
+            None,
+            "该兑换码已被使用，不能作废 / This redeem code has already been used and cannot be revoked",
+        )),
+        store_repo::RevokeRedeemOutcome::NotFound => Err(AppError::not_found(
+            "redeem_code.not_found",
+            None,
+            "兑换码不存在 / Redeem code not found",
+        )),
+    }
+}
+
 /// 用户端：`GET /api/v1/me/store`。
 ///
 /// 只返回 `store_visible = 1 AND price_cents > 0` 的套餐，按
@@ -1703,6 +1741,166 @@ mod tests {
             .unwrap();
         assert_eq!(views.len(), 1);
         assert_eq!(views[0].status, "active");
+    }
+
+    /// 兑换码作废：作废后不可兑换、从未使用列表消失、保留 revoked_at；
+    /// 重复作废幂等，已使用的码拒绝作废；未用码阻止删除套餐模板，作废后放行。
+    #[tokio::test]
+    async fn redeem_codes_can_be_revoked_and_block_template_deletion() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "周卡", Some(7), Some(700), 0, true, None).await;
+        let codes = generate_codes(&ctx, &package.id, 3).await;
+
+        // alice 先用掉第一个。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": codes[0] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 作废一个未用码。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/redeem-codes/{}/revoke", codes[1]),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["revoked"], true);
+        // 重复作废幂等。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/redeem-codes/{}/revoke", codes[1]),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["already_revoked"], true);
+
+        // 未用列表只剩 codes[2]；全部列表里 codes[1] 带 revoked_at。
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}&unused=true", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(body["items"].as_array().unwrap().len(), 1, "{body}");
+        assert_eq!(body["items"][0]["code"], codes[2]);
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}", package.id),
+            None,
+        )
+        .await;
+        let revoked = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["code"] == codes[1].as_str())
+            .unwrap();
+        assert!(!revoked["revoked_at"].is_null(), "{body}");
+        assert!(revoked["used_at"].is_null(), "{body}");
+
+        // 作废码无法兑换；已使用的码不能作废。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": codes[1] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "store.redeem_invalid");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/redeem-codes/{}/revoke", codes[0]),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "redeem_code.used");
+
+        // 该套餐还有 alice 的 active 实例，删除仍按有效实例阻止。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.in_use", "{body}");
+
+        // 单独一张无实例的模板：有未用码阻止删除，作废后即可删除。
+        let clean = make_package(&ctx.state, "一次性", Some(1), Some(100), 0, true, None).await;
+        let one = generate_codes(&ctx, &clean.id, 1).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", clean.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.open_redeem_codes", "{body}");
+        assert_eq!(body["params"]["count"], 1, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/redeem-codes/{}/revoke", one[0]),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", clean.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 已过期的未用码不会阻止删除（不需要为历史过期码逐条作废）。
+        let old = make_package(&ctx.state, "过期码", Some(1), Some(100), 0, true, None).await;
+        repo::store::create_redeem_codes(
+            &ctx.state.db.pool,
+            &old.id,
+            &ctx.alice_id,
+            1,
+            Some(repo::now() - 1),
+            repo::now() - 10,
+        )
+        .await
+        .unwrap();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", old.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]

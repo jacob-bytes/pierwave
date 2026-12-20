@@ -448,6 +448,14 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 
 ### 5.3 `singbox-full`：完整可运行配置 / Complete, runnable config
 
+> **Web UI 默认 / Web UI default**：用户订阅页的「sing-box」客户端快捷项现在指向
+> `singbox-full`（完整配置）；旧 `singbox` 片段仍保留在格式下拉里，并标为
+> 「仅兼容旧版」，选中时提示 sing-box 1.13+ 会拒绝其中的 `block` 出站。
+> The sing-box client shortcut on the user subscription page now selects
+> `singbox-full`; the legacy `singbox` fragment remains selectable, is labelled
+> “legacy only”, and shows a notice that sing-box 1.13+ rejects its `block`
+> outbound.
+
 `?target=singbox` 只输出片段（`log.level` + `outbounds` + `route`）；`?target=singbox-full`
 补成可直接 `sing-box run -c` 的完整配置（面向 sing-box 1.12+ 的新配置格式）：
 

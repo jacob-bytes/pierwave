@@ -115,6 +115,16 @@ async function serverScopedRequest<T>(
 export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 /**
+ * 「立即备份」（同步生成并上传到 WebDAV）的超时。
+ *
+ * 后端 `remote_backup::run_now` 单次 WebDAV 上传上限 300s、最多 3 次并带
+ * 2s/4s 指数退避（约 906s），再加核对远端目录 / 清理旧文件；同步接口最长
+ * 约 15 分钟。普通写请求 45s 会把「已上传成功」误报成失败，这里按后端
+ * 上限给 16 分钟，并保留少量收尾余量。
+ */
+export const BACKUP_REMOTE_RUN_TIMEOUT_MS = 16 * 60_000;
+
+/**
  * P7：上传备份文件。
  *
  * body 直接是文件字节（不套 FormData），所以不能复用 `request`：
@@ -2356,6 +2366,8 @@ export interface RedeemCode {
   package_id?: string | null;
   expires_at?: number | null;
   used_at?: number | null;
+  /** 管理端显式作废时间；与 used_at 分开记录（迁移 0100）。 */
+  revoked_at?: number | null;
   created_at?: number | null;
 }
 
@@ -4338,6 +4350,8 @@ export const api = {
       run: () =>
         request<RemoteBackupRunResult>("/api/v1/backup/remote/run", {
           method: "POST",
+          // 不能用通用写请求的 45s：同步上传可能持续到约 15 分钟。
+          signal: AbortSignal.timeout(BACKUP_REMOTE_RUN_TIMEOUT_MS),
         }),
     },
   },
@@ -4657,6 +4671,12 @@ export const api = {
    * 兑换码列表。`unused` 省略 = 全部；`true` = 只看未用；`false` = 只看已用
    * （与后端契约一致，不要把 `false` 当成「省略」）。
    */
+  /** 作废尚未使用的兑换码；重复作废幂等。 */
+  revokeRedeemCode: (code: string) =>
+    request<{ ok: true; revoked?: boolean; already_revoked?: boolean }>(
+      `/api/v1/redeem-codes/${encodeURIComponent(code)}/revoke`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
   redeemCodes: (packageId: string, unused?: boolean) => {
     const params = new URLSearchParams({ package_id: packageId });
     if (unused !== undefined) params.set("unused", String(unused));

@@ -443,19 +443,40 @@ Only the owner and only `pending` orders can be cancelled. The response is
    `terms_snapshot`。套餐改名 / 改价 / 改模板条款不影响历史订单，也不影响
    未开通订单的开通内容；历史无快照订单回退当前模板值。
 9. **套餐删除**：订单与兑换码不对 `packages` 建外键；历史（fulfilled / cancelled）
-   订单保留。但删除前在同一个写事务里检查用户实例引用与 `pending` / `paid`
-   未完成订单：有则 400 `package.in_use` / `package.open_orders` 阻止删除，必须
-   先取消（管理员可取消 pending 或 paid）或完成开通，不能先删套餐再把订单卡在
-   paid。`order.package_unavailable` 只作为历史异常数据的兜底。
+   订单保留。但删除前在同一个写事务里检查**当前有效（active）**用户实例、
+   `pending` / `paid` 未完成订单与仍可兑换的未用码：有则 400
+   `package.in_use` / `package.open_orders` / `package.open_redeem_codes` 阻止删除。
+   过期 / 停用 / 用尽的实例不再算 `user_count` 或阻止删除（删除模板会随模板清理
+   这些历史实例，订单快照保留）；未用码必须先显式作废（或兑换 / 等过期）。
+   `order.package_unavailable` 只作为历史异常数据的兜底。
 
    **Package deletion:** orders and redeem codes have no FK to `packages`, and
-   historical (fulfilled / cancelled) orders stay. Deletion now checks user
-   instances and `pending` / `paid` open orders in the same write transaction and
-   returns 400 `package.in_use` / `package.open_orders`; cancel (admins can cancel
-   pending or paid) or fulfill open orders first, so a paid order is never stranded:
-   `order.package_unavailable` remains only a fallback for legacy corrupt data.
+   historical (fulfilled / cancelled) orders stay. Deletion checks **active** user
+   instances, `pending` / `paid` open orders and still-redeemable unused codes in
+   the same write transaction, returning 400 `package.in_use` /
+   `package.open_orders` / `package.open_redeem_codes`. Expired, disabled and
+   exhausted instances no longer count toward `user_count` or block deletion
+   (they are removed with the template; order snapshots stay), and unused codes
+   must be revoked / redeemed / expired first. `order.package_unavailable`
+   remains only a fallback for legacy corrupt data.
 
-10. **同模板续期 / Same-template renewal**：同用户已有同模板 `active` 且未过期
+10. **兑换码作废 / Redeem-code revocation**：`POST /api/v1/redeem-codes/{code}/revoke`
+    只作废未使用的码（设置 `revoked_at`，记录保留、重复调用幂等）；已使用的码 400
+    `redeem_code.used`，不存在 404 `redeem_code.not_found`。`unused=true` 不再包含
+    作废码，兑换时作废码与不存在/已用统一返回 `store.redeem_invalid`（防枚举）。
+    `revoke` / `revoked_at` 由迁移 `0100_redeem_code_revoked_at.sql` 追加。
+    Redeem codes can be revoked with `POST /api/v1/redeem-codes/{code}/revoke`:
+    only unused codes are revoked (`revoked_at`, rows kept, repeat calls
+    idempotent); used codes return 400 `redeem_code.used`, unknown codes 404
+    `redeem_code.not_found`. `unused=true` excludes revoked codes and redeeming a
+    revoked code shares `store.redeem_invalid` with missing/used codes.
+11. **批量续期对齐日末 / Batch renewal aligns to day end**：`batch_renew_expired` 与
+    单卡 / 其它续期共用 `end_of_business_day_after(now, days)`（UTC+8 23:59:59），
+    不再用 `now + days×86400`；重复调用仍幂等。Admin order list shows the full
+    order id (with copy) and the order note; the user-name fallback keeps the full
+    `user_id` instead of the first 8 characters so lists beyond 200 users are not
+    ambiguous.
+12. **同模板续期 / Same-template renewal**：同用户已有同模板 `active` 且未过期
     实例时，新实例到期 = 这些实例最晚到期与 now 的较晚者 + `period_days`；
     已过期实例不作基线；不同模板并行从 now 起算；`period_days = null` 永久、
     `0` 保持原语义。兑换码兑换、订单开通、管理员人工绑卡三条创建路径口径一致。

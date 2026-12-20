@@ -622,3 +622,25 @@ reason on its next start.
 > and plaintext export/restore paths (see `docs/QUALITY.md`), and
 > `scripts/verify-upgrade.sh` covers restoring a pre-encryption `.db.gz` backup
 > on the upgraded version.
+
+## 恢复与超时的界面契约 / Restore and timeout UI contract
+
+- 加密备份绑定本机 `data/secret.key`：设置页「当前数据库大小」卡与下载按钮旁
+  **常驻**中英双语提示——加密备份只能用同一份 `secret.key` 恢复，主机丢失时
+  必须同时备份 `secret.key`（只有备份文件无法解密）。Encrypted backups are bound
+  to this host's `data/secret.key`: the settings page shows a persistent bilingual
+  notice that the same `secret.key` is required to restore, and that the key must
+  be backed up too when the host is lost.
+- 恢复确认框逐条列出：用户的密码、API Token、登录会话全部回到备份时的状态
+  （备份后改过的密码会变回旧密码，新 Token 可能失效 / 恢复，新会话被注销）。
+  The restore confirmation lists the consequences for passwords, API tokens and
+  login sessions, not only settings diffs.
+- 「立即备份」`POST /api/v1/backup/remote/run` 是同步接口：后端单次 WebDAV 上传
+  300s、最多 3 次并带 2s/4s 退避（约 906s ≈ 15 分钟），前端改用
+  `BACKUP_REMOTE_RUN_TIMEOUT_MS = 16 * 60_000` 的专用超时，不再套普通写请求的
+  45s。Immediate backup uses a dedicated 16-minute frontend timeout covering the
+  synchronous backend limit (300s × 3 attempts + backoff).
+- 会话有效期调短：`sessions.authenticate_with_ttl` 在每次鉴权时额外要求
+  `created_at + 当前 session_ttl_secs > now`，已签发会话在下一次请求就按新 TTL
+  失效；调长 TTL 不会延长旧会话的 `expires_at`。见 `docs/SESSIONS.md`。
+

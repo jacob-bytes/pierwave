@@ -386,6 +386,16 @@ function RestoreForm({
           <p className="text-xs text-muted-foreground">
             {t("settings.backup.confirmHint")}
           </p>
+          <div className="space-y-1 text-xs leading-relaxed text-destructive/90">
+            <p className="font-medium">
+              {t("settings.backup.confirmListLabel")}
+            </p>
+            <ul className="list-disc space-y-0.5 pl-4">
+              <li>{t("settings.backup.confirmPasswords")}</li>
+              <li>{t("settings.backup.confirmTokens")}</li>
+              <li>{t("settings.backup.confirmSessions")}</li>
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -679,6 +689,12 @@ export function BackupCard() {
           </p>
           <p className="text-xs text-muted-foreground">
             {t("settings.backup.encrypt.exportHint")}
+          </p>
+          <p
+            data-slot="backup-secret-key-notice"
+            className="rounded-md border border-warning/25 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed text-warning"
+          >
+            {t("settings.backup.encrypt.keyNotice")}
           </p>
         </div>
 

@@ -267,8 +267,8 @@ export function orderAmountText(order: OrderLike): string {
  * 订单用户名。
  *
  * 后端 `Order` 只带 `user_id`，没有用户名：管理端用同一页加载的
- * 用户列表（id → username）补全；查不到时退回 `user_id` 前 8 位，
- * 不渲染成一个看不出是谁的「—」。
+ * 用户列表（id → username）补全；查不到时显示完整 `user_id`（不截 8 位，
+ * 避免用户超过一页后不同订单看起来像同一个人），由调用方截断 / 悬停显示。
  */
 export function orderUsername(
   order: OrderLike,
@@ -278,7 +278,7 @@ export function orderUsername(
   if (direct) return direct;
   const id = order.user_id ?? order.user?.id ?? null;
   if (!id) return "—";
-  return userNames?.get(id) ?? id.slice(0, 8);
+  return userNames?.get(id) ?? id;
 }
 
 /** 套餐名优先取订单快照：套餐改名后，历史订单仍显示下单时的名字。 */

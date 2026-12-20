@@ -5,6 +5,16 @@ import { CopyButton } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -21,7 +31,11 @@ import {
   REDEEM_CODE_COUNT_MAX,
   REDEEM_CODE_COUNT_MIN,
 } from "@/lib/store";
-import { useCreateRedeemCodes, useRedeemCodes } from "@/lib/queries";
+import {
+  useCreateRedeemCodes,
+  useRedeemCodes,
+  useRevokeRedeemCode,
+} from "@/lib/queries";
 import { dateInputToUnixEndOfDay, formatDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
@@ -46,11 +60,34 @@ export function RedeemCodesDialog({
   const [expires, setExpires] = useState("");
   const [generated, setGenerated] = useState<{ code: string }[] | null>(null);
   const [showUnused, setShowUnused] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const createCodes = useCreateRedeemCodes();
+  const revokeCode = useRevokeRedeemCode();
   const unused = useRedeemCodes(packageItem.id, true, open && showUnused);
   // 兑换码与商店上架是独立端点：商店端点未就绪也不阻塞生成。
   const countValid = isValidRedeemCount(count);
   const pending = createCodes.isPending;
+
+  function confirmRevoke() {
+    if (!revokeTarget || revokeCode.isPending) return;
+    const code = revokeTarget;
+    revokeCode.mutate(
+      { code, packageId: packageItem.id },
+      {
+        onSuccess: () => {
+          setRevokeTarget(null);
+          setRevokeError(null);
+          toast.success(t("packages.redeem.revokeSuccess"));
+        },
+        onError: (error) => {
+          setRevokeError(
+            errorText(error, t("packages.redeem.revokeError")),
+          );
+        },
+      },
+    );
+  }
 
   function handleGenerate() {
     if (!countValid || pending) return;
@@ -255,6 +292,21 @@ export function RedeemCodesDialog({
                           label={item.code}
                           iconOnly
                         />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="text-destructive"
+                          aria-label={t("packages.redeem.revokeAria", {
+                            code: item.code,
+                          })}
+                          onClick={() => {
+                            setRevokeError(null);
+                            setRevokeTarget(item.code);
+                          }}
+                        >
+                          {t("packages.redeem.revoke")}
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -271,6 +323,55 @@ export function RedeemCodesDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog
+        open={revokeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && revokeCode.isPending) return;
+          if (!open) {
+            setRevokeTarget(null);
+            setRevokeError(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("packages.redeem.revokeTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("packages.redeem.revokeDesc")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {revokeTarget ? (
+            <p className="break-all rounded bg-muted/40 px-2 py-1 font-mono text-xs">
+              {revokeTarget}
+            </p>
+          ) : null}
+          {revokeError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {revokeError}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokeCode.isPending}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokeCode.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmRevoke();
+              }}
+            >
+              {revokeCode.isPending
+                ? t("packages.redeem.revoking")
+                : t("packages.redeem.revokeAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

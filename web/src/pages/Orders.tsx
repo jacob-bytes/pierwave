@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ReceiptTextIcon, RefreshCwIcon } from "lucide-react";
 import {
+  CopyButton,
   EmptyState,
   ListError,
   ListErrorRow,
@@ -73,7 +74,7 @@ import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 8;
 
 type StatusFilter = OrderStatus | "all";
 
@@ -245,6 +246,32 @@ export default function OrdersPage() {
     );
   }
 
+  function renderOrderId(order: Order) {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="max-w-[180px] break-all font-mono text-[11px] leading-relaxed text-muted-foreground">
+          {order.id}
+        </span>
+        <CopyButton
+          value={order.id}
+          label={t("orders.columns.id")}
+          iconOnly
+        />
+      </span>
+    );
+  }
+
+  function renderNote(order: Order) {
+    const note = order.note?.trim();
+    return note ? (
+      <span className="block max-w-[220px] break-words whitespace-pre-wrap text-[13px]">
+        {note}
+      </span>
+    ) : (
+      <span className="text-xs text-muted-foreground">—</span>
+    );
+  }
+
   function renderRow(order: Order) {
     return (
       <TableRow
@@ -255,6 +282,7 @@ export default function OrdersPage() {
         <TableCell sticky="left" className="px-4">
           {renderUser(order)}
         </TableCell>
+        <TableCell className="px-4">{renderOrderId(order)}</TableCell>
         <TableCell className="max-w-[220px] px-4">
           <span className="block truncate text-[13px]">
             {orderPackageName(order)}
@@ -265,6 +293,9 @@ export default function OrdersPage() {
         </TableCell>
         <TableCell className="px-4">
           <OrderStatusBadge status={order.status} />
+        </TableCell>
+        <TableCell className="hidden px-4 xl:table-cell">
+          {renderNote(order)}
         </TableCell>
         <TableCell className="hidden px-4 xl:table-cell">{renderTime(order)}</TableCell>
         <TableCell sticky="right" className="px-4">
@@ -285,8 +316,27 @@ export default function OrdersPage() {
         actions={actionFor(order) ? renderActions(order) : undefined}
         fields={[
           {
+            label: t("orders.columns.id"),
+            value: (
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="break-all font-mono text-[11px]">
+                  {order.id}
+                </span>
+                <CopyButton
+                  value={order.id}
+                  label={t("orders.columns.id")}
+                  iconOnly
+                />
+              </span>
+            ),
+          },
+          {
             label: t("orders.columns.package"),
             value: orderPackageName(order),
+          },
+          {
+            label: t("orders.columns.note"),
+            value: renderNote(order),
           },
           {
             label: t("orders.columns.amount"),
@@ -390,9 +440,11 @@ export default function OrdersPage() {
                   <TableRow>
                     {[
                       t("orders.columns.user"),
+                      t("orders.columns.id"),
                       t("orders.columns.package"),
                       t("orders.columns.amount"),
                       t("orders.columns.status"),
+                      t("orders.columns.note"),
                       t("orders.columns.createdAt"),
                       t("orders.columns.actions"),
                     ].map((label, index, columns) => (
@@ -407,10 +459,10 @@ export default function OrdersPage() {
                         }
                         className={cn(
                           "h-9 px-4 text-xs font-[550] tracking-wide text-muted-foreground",
-                          index === 2 && "text-right",
-                          // 1024 侧栏展开后约 736px：时间列次要，xl（1440）恢复；
-                          // 用户、套餐、金额、状态与操作（含取消）始终可见。
-                          index === 4 && "hidden xl:table-cell",
+                          index === 3 && "text-right",
+                          // 1024 侧栏展开后约 736px：备注与时间列次要，xl（1440）
+                          // 恢复；用户、订单号、套餐、金额、状态与操作始终可见。
+                          (index === 5 || index === 6) && "hidden xl:table-cell",
                         )}
                       >
                         {label}
