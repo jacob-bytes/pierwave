@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  ArrowRightIcon,
   ArrowRightLeftIcon,
   ArrowUpCircleIcon,
   CheckIcon,
@@ -690,45 +691,41 @@ function ServerNodeSummaryRow({ server }: { server: Server }) {
 
   return (
     <div
-      className="flex items-start justify-between gap-3"
+      className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-[13px]"
       data-server-node-summary
     >
-      <dt className="shrink-0 text-muted-foreground">{t("nodes.title")}</dt>
-      <dd className="min-w-0 text-right">
+      <div className="flex items-start justify-between gap-3">
+        <span className="shrink-0 text-muted-foreground">
+          {t("nodes.title")}
+        </span>
+        <span className="min-w-0 text-right text-foreground">{text}</span>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        {chips.protocols.map((protocol) => (
+          <Badge
+            key={protocol}
+            variant="outline"
+            className="h-5 border-border/70 px-1.5 font-mono text-[11px] font-normal tracking-wide text-muted-foreground"
+          >
+            {protocol}
+          </Badge>
+        ))}
+        {chips.overflow > 0 ? (
+          <span
+            className="text-[11px] text-muted-foreground"
+            aria-label={t("nodes.index.moreProtocols", { n: chips.overflow })}
+          >
+            {t("nodes.index.protocolOverflow", { n: chips.overflow })}
+          </span>
+        ) : null}
         <Link
           to={`/servers/${server.id}/nodes`}
-          className="group inline-flex min-w-0 max-w-full flex-col items-end rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          aria-label={t("nodes.index.manage")}
+          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-[11px] font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/40"
         >
-          <span className="text-foreground group-hover:text-primary group-hover:underline">
-            {text}
-          </span>
-          {chips.protocols.length > 0 ? (
-            <span className="mt-1 flex flex-wrap justify-end gap-1">
-              {chips.protocols.map((protocol) => (
-                <Badge
-                  key={protocol}
-                  variant="outline"
-                  className="h-5 border-border/70 px-1.5 font-mono text-[11px] font-normal tracking-wide text-muted-foreground"
-                >
-                  {protocol}
-                </Badge>
-              ))}
-              {chips.overflow > 0 ? (
-                <span
-                  className="text-[11px] text-muted-foreground"
-                  aria-label={t("nodes.index.moreProtocols", { n: chips.overflow })}
-                >
-                  {t("nodes.index.protocolOverflow", { n: chips.overflow })}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-          <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground">
-            {t("nodes.index.manage")} →
-          </span>
+          {t("nodes.index.manage")}
+          <ArrowRightIcon className="size-3" aria-hidden="true" />
         </Link>
-      </dd>
+      </div>
     </div>
   );
 }
@@ -763,7 +760,8 @@ function ServerDetailsPopover({ server }: { server: Server }) {
       <PopoverContent
         align="end"
         collisionPadding={8}
-        className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto"
+        data-server-details-popover
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto p-3.5"
       >
         <PopoverHeader>
           <PopoverTitle className="text-sm">{server.name}</PopoverTitle>
@@ -776,7 +774,7 @@ function ServerDetailsPopover({ server }: { server: Server }) {
             </div>
           ) : null}
         </PopoverHeader>
-        <dl className="flex flex-col gap-2 text-[13px]">
+        <dl className="flex flex-col gap-2.5 text-[13px]">
           <DetailRow
             label={t("servers.agentVersion")}
             value={agentVersionLabel(server)}

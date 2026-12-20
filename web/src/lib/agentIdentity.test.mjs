@@ -85,6 +85,14 @@ test("详情入口所有宽度可见，aria-label 不变", () => {
     "<PopoverContent",
   );
   assert.match(trigger, /aria-label=\{t\("servers\.detailsAria", \{ name: server\.name \}\)\}/);
+  // 详情 Popover 放宽并增加内边距，节点摘要改为独立浅底卡片。
+  assert.match(servers, /w-\[min\(22rem,calc\(100vw-1rem\)\)\]/);
+  assert.match(servers, /data-server-details-popover/);
+  assert.match(servers, /overflow-y-auto p-3\.5/);
+  assert.match(servers, /flex flex-col gap-2\.5 text-\[13px\]/);
+  assert.match(servers, /data-server-node-summary/);
+  assert.match(servers, /rounded-lg border border-border\/70 bg-muted\/20/);
+
 });
 
 test("DetailRow 支持 title，且保留既有 tone 行为", () => {
