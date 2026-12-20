@@ -163,7 +163,7 @@ test("a dismissal hides only its own kind for 24 hours", () => {
 
 test("bilingual copy matches the required wording and has every key", () => {
   assert.equal(zh.me.renewal.expired, "套餐已过期，转发与订阅可能已停止");
-  assert.equal(zh.me.renewal.exhausted, "套餐流量已用尽");
+  assert.equal(zh.me.renewal.exhausted, "可用额度已用尽，节点暂时不可用");
   assert.equal(zh.me.renewal.expiringSoon, "套餐将在 {days} 天后到期");
   assert.equal(zh.me.renewal.expiringSoonOne, "套餐将在 1 天后到期");
   assert.equal(zh.me.renewal.usageHigh, "本月流量已用 {percent}%");
@@ -174,7 +174,10 @@ test("bilingual copy matches the required wording and has every key", () => {
     en.me.renewal.expired,
     "Your package has expired; forwarding and subscriptions may have stopped",
   );
-  assert.equal(en.me.renewal.exhausted, "Your package traffic is used up");
+  assert.equal(
+    en.me.renewal.exhausted,
+    "Your available quota is used up; nodes are unavailable",
+  );
   assert.equal(en.me.renewal.expiringSoon, "Your package expires in {days} days");
   assert.equal(en.me.renewal.expiringSoonOne, "Your package expires in 1 day");
   assert.equal(

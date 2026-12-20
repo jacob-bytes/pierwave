@@ -353,7 +353,13 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     let grants: Vec<xray::Grant> = pairs
         .iter()
         .map(|pair| {
-            xray::Grant::limited(&secret, &pair.user_id, &pair.node_id, pair.speed_limit_kbps)
+            xray::Grant::limited_with_credential_version(
+                &secret,
+                &pair.user_id,
+                &pair.node_id,
+                pair.speed_limit_kbps,
+                pair.credential_version,
+            )
         })
         .collect();
 

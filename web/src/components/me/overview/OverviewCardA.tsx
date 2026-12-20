@@ -203,7 +203,10 @@ export default function OverviewCardA({
   }
 
   const days = usage.days_left;
-  const limit = plan.traffic_limit;
+  const limit =
+    usage.quota_bytes !== undefined
+      ? usage.quota_bytes
+      : plan.traffic_limit;
   const unlimited = limit === null || limit <= 0;
   const totalLabel = unlimited
     ? t("me.overview.unlimited")

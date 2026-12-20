@@ -65,7 +65,8 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 /// 0096 只给 `enforcement_events` 增加带默认值的可空列；0097 把 0095 改为
 /// 可空的 `redeem_codes.created_by` 恢复为 `NOT NULL`（迁移内回填 NULL，
 /// 删除用户时由应用先转移归属）。最终 schema 与上一版二进制的
-/// `RedeemCode.created_by: String` 兼容，无需维护窗口。
+/// `RedeemCode.created_by: String` 兼容；0098 只给 `users` 追加带默认值 0 的
+/// `subscription_credential_version`，旧版二进制 `SELECT *` 仍兼容，无需维护窗口。
 pub const SCHEMA_BREAKING_WITH_PREVIOUS: bool = false;
 
 /// 文件型库的连接池上限。

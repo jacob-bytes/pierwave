@@ -217,7 +217,8 @@ pub(crate) async fn subscription_nodes_report(
     // （与「未绑定套餐」的 FAQ 语义一致）。可见节点集合直接复用下发配置的
     // `authorization::eligible_pairs`，套餐节点范围不会在订阅端再写一遍。
     let allowed = repo::authorization::eligible_node_ids_for_user(pool, user_id).await?;
-    render_nodes(pool, &allowed, user_id, secret).await
+    let credential_version = repo::users::subscription_credential_version(pool, user_id).await?;
+    render_nodes(pool, &allowed, user_id, secret, credential_version).await
 }
 
 /// 按「范围 ∩ enabled」选出节点，并记录无法渲染的数量。
@@ -229,20 +230,50 @@ async fn render_nodes(
     allowed: &HashSet<String>,
     credential_user: &str,
     secret: &str,
+    credential_version: i64,
 ) -> AppResult<RenderedSubscriptionNodes> {
     let mut nodes = Vec::new();
     let mut sources = Vec::new();
     let mut unavailable = 0usize;
     let rows = repo::nodes::list_enabled_with_server(pool).await?;
-    // 口径：订阅只包含「没有明确应用失败」的服务器上的节点。最近一次
-    // ApplyResult 为 failed / partial 时整台服务器的节点都视为不可用（apply 是
-    // 整台服务器一份配置）；NULL（从未上报，旧 Agent / 尚未下发）与 ok 保留。
-    let apply_failed_servers: HashSet<String> = repo::servers::list_apply_states(pool)
-        .await?
-        .into_iter()
-        .filter(|(_, status)| matches!(status.as_deref(), Some("failed") | Some("partial")))
-        .map(|(id, _)| id)
-        .collect();
+    // 最近一次 ApplyResult 为 failed / partial 时只摘除错误文本**点名**的节点
+    // （复用 `apply::node_ids_named_by_apply_error`：端口 → inbound tag → 节点名，
+    // 与节点列表的 `node.apply_failed` 完全同一套归因）。同服务器其它节点
+    // 继续订阅：一台服务器上新增坏节点不再让整台机器的健康节点从会员订阅
+    // 集体消失。
+    //
+    // 无法归因（错误文本没有可识别节点 / 没点名任何本服务器节点）时保持
+    // 保守策略：整台服务器都不发布。因为此时无法证明配置是整机失败还是
+    // 某个新节点导致，宁可不发也不能发布不健康节点；仅当错误能确切归因到
+    // 一个（或多个）节点时，其它节点才保留。NULL（从未上报 / 尚未下发）与
+    // ok 的服务器不受影响。
+    let servers = repo::servers::list(pool).await?;
+    let mut failed_node_ids: HashSet<String> = HashSet::new();
+    let mut unattributable_failed_servers: HashSet<String> = HashSet::new();
+    for server in &servers {
+        if !matches!(
+            server.apply_status.as_deref(),
+            Some("failed") | Some("partial")
+        ) {
+            continue;
+        }
+        let error = server.apply_error.as_deref().unwrap_or_default();
+        let server_nodes: Vec<&pierwave_domain::models::Node> = rows
+            .iter()
+            .filter(|row| row.node.server_id == server.id)
+            .map(|row| &row.node)
+            .collect();
+        let named = pierwave_domain::apply::node_ids_named_by_apply_error(
+            &server.name,
+            &server_nodes,
+            error,
+        );
+        if named.is_empty() {
+            unattributable_failed_servers.insert(server.id.clone());
+        } else {
+            failed_node_ids.extend(named);
+        }
+    }
     // 与 apply 共用「TLS 节点必须有可用证书」这一条：apply 会跳过旧 TLS
     // 节点，订阅也不能把它发出去，否则客户端会出现「订阅里有、服务器上没有」。
     let mut cert_ids: Vec<String> = rows
@@ -274,11 +305,13 @@ async fn render_nodes(
         if !allowed.contains(&row.node.id) {
             continue;
         }
-        if apply_failed_servers.contains(&row.node.server_id) {
+        if unattributable_failed_servers.contains(&row.node.server_id)
+            || failed_node_ids.contains(&row.node.id)
+        {
             tracing::warn!(
                 node = %row.node.id,
                 server_id = %row.node.server_id,
-                "所属服务器最近一次配置应用失败，订阅跳过该节点"
+                "节点自身或所属服务器最近一次配置应用失败，订阅跳过该节点"
             );
             unavailable += 1;
             continue;
@@ -294,7 +327,13 @@ async fn render_nodes(
             continue;
         }
         // 缺字段/脏片段的节点在这里被跳过并记 warn，订阅本身照常渲染。
-        match SubNode::from_node(&row.node, &row.server_address, credential_user, secret) {
+        match SubNode::from_node_with_version(
+            &row.node,
+            &row.server_address,
+            credential_user,
+            secret,
+            credential_version,
+        ) {
             Some(node) => {
                 nodes.push(node);
                 sources.push(row);
@@ -356,7 +395,7 @@ pub(crate) async fn subscription_nodes_for_package(
 ) -> AppResult<Vec<SubNode>> {
     let allowed = repo::authorization::eligible_node_ids_for_package(pool, package_id).await?;
     let preview_user = format!("package-preview:{package_id}");
-    Ok(render_nodes(pool, &allowed, &preview_user, secret)
+    Ok(render_nodes(pool, &allowed, &preview_user, secret, 0)
         .await?
         .nodes)
 }
@@ -407,6 +446,25 @@ async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
         .map(|item| u64::try_from(item.used_bytes.max(0)).unwrap_or(0))
         .fold(0u64, u64::saturating_add);
     let expire = active.iter().filter_map(|item| item.expires_at).max();
+    // 账户总额度是覆盖所有卡的硬闸（与 eligible_pairs / /me/summary 同一判定：
+    // users.used_bytes >= users.quota_bytes）。闸已用满时订阅实际 0 节点，
+    // 流量头不能再显示「新卡还剩 100G」：改用账户口径的已用 / 总额度，
+    // 与门户的 exhausted / remaining=0 一致。账户闸未用满时仍按生效实例聚合，
+    // 保留「旧卡用尽、新卡重新计」的历史口径。
+    if user
+        .quota_bytes
+        .is_some_and(|quota| user.used_bytes >= quota)
+    {
+        let account_used = u64::try_from(user.used_bytes.max(0))
+            .unwrap_or(u64::MAX)
+            .max(used);
+        return Ok(TrafficInfo {
+            upload: 0,
+            download: account_used,
+            total: user.quota_bytes.and_then(|quota| u64::try_from(quota).ok()),
+            expire,
+        });
+    }
     let total = subscribe::clamped_total(aggregate_quota(&active), user.quota_bytes);
 
     Ok(TrafficInfo {
@@ -712,6 +770,148 @@ mod tests {
             "默认规则必须与升级前逐字节一致：{body}"
         );
         assert!(!body.contains("禁用节点"), "禁用节点不应导出");
+    }
+
+    /// 坏节点只摘除错误文本点名的那个节点：同一台服务器上的其它健康节点仍
+    /// 出现在订阅里；无法归因到具体节点时保持保守（整台服务器不发布）。
+    #[tokio::test]
+    async fn failed_apply_only_removes_the_attributed_node() {
+        let (app, state, short_code) = setup().await;
+        let server = repo::servers::list(&state.db.pool).await.unwrap().remove(0);
+        let nodes: Vec<_> = repo::nodes::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|node| node.enabled == 1)
+            .collect();
+        assert_eq!(nodes.len(), 2, "setup 应有两节点");
+        let failed_name = nodes[0].name.clone();
+        let healthy_name = nodes[1].name.clone();
+
+        // 端口 443 只匹配第一个节点；第二个节点（8443）必须继续订阅。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                1,
+                false,
+                Some("xray 入站端口预检失败: 端口 443 已被占用 / address in use (tcp 0.0.0.0:443)"),
+            ),
+        )
+        .await
+        .unwrap();
+
+        let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            !body.contains(&failed_name),
+            "被错误点名的节点必须摘除：{body}"
+        );
+        assert!(
+            body.contains(&healthy_name),
+            "同服务器其它健康节点必须继续订阅：{body}"
+        );
+
+        // 无法确定失败节点（健康检查 / EIO 等）时保守策略明确：不发布该服务器
+        // 的任何节点（不能证明哪个节点是健康的，宁可不发）。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                2,
+                false,
+                Some("xray failed health check: connection refused"),
+            ),
+        )
+        .await
+        .unwrap();
+        let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            !body.contains(&failed_name) && !body.contains(&healthy_name),
+            "未知错误不能猜节点，整台服务器保守不发布：{body}"
+        );
+    }
+
+    /// 端口冲突类确定性失败不进入写队列重试；周期自愈函数要在冲突消失后
+    /// 重新渲染并下发新版本，Agent 回报 ok 后订阅自动恢复、apply_status=ok。
+    #[tokio::test]
+    async fn failed_apply_self_heals_after_the_conflict_is_gone() {
+        let (app, state, short_code) = setup().await;
+        let server = repo::servers::list(&state.db.pool).await.unwrap().remove(0);
+        let nodes: Vec<_> = repo::nodes::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|node| node.enabled == 1)
+            .collect();
+        let failed_name = nodes[0].name.clone();
+        let healthy_name = nodes[1].name.clone();
+
+        // 一次初始 apply 拿到真实版本号（v1）与快照。
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        // 模拟端口占用导致的 failed；apply_version == config_version（真实写路径
+        // publish 后才收到 ApplyResult 的状态）。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                1,
+                false,
+                Some("xray 入站端口预检失败: 端口 443 已被占用 / address in use"),
+            ),
+        )
+        .await
+        .unwrap();
+        let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains(&failed_name), "{body}");
+        assert!(body.contains(&healthy_name), "{body}");
+
+        // 周期自愈：需要 Agent 在线（hub 有订阅者）。
+        let mut subscription = state.hub.subscribe(&server.id);
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 1, "failed 服务器应被周期任务重发");
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("自愈重发应在 3s 内广播")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2, "重发必须 bump 新版本让 Agent 重新应用");
+
+        // 冲突进程已退出：Agent 回报新版本 ok。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(2, true, None),
+        )
+        .await
+        .unwrap();
+        let after = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(
+            after.apply_status.as_deref(),
+            Some("ok"),
+            "自愈成功后应回到 ok"
+        );
+        let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body.contains(&failed_name),
+            "节点删掉冲突后应恢复订阅：{body}"
+        );
+        assert!(body.contains(&healthy_name), "{body}");
     }
 
     async fn user_with_quota(state: &AppState, username: &str, quota_bytes: Option<i64>) -> User {

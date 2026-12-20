@@ -149,10 +149,97 @@ pub async fn summary(
         repo::stats::subject_totals(&state.db.pool, &user.0.id, now).await?;
 
     let primary = primary_package(&packages, now);
+    // 用量口径必须同时覆盖两条授权条件：
+    // 1. `users.quota_bytes` 是跨套餐总闸（与 `eligible_pairs` 同一 SQL 比较
+    //    `users.used_bytes >= users.quota_bytes`）。总闸用满时即使刚绑了新卡、
+    //    生效实例自己的 used_bytes 还是 0，该用户也已经 0 节点——summary 必须
+    //    显示 exhausted / remaining=0，不能拿生效实例的小计伪装 active。
+    // 2. 没有触发账户总闸时，沿用生效实例口径：used = 生效实例 used_bytes 之和，
+    //    quota = `clamped_total(aggregate_quota(active), users.quota_bytes)`，
+    //    覆盖「旧卡用尽 + 新卡重新计」与多张生效卡累加。
+    // 没有任何生效实例但有历史套餐时 used/quota 展示全部历史套餐聚合，
+    // remaining 仍归零（与文档约定一致）；完全没有套餐时 remaining 为 null。
+    let account_exceeded = user
+        .0
+        .quota_bytes
+        .is_some_and(|quota| user.0.used_bytes >= quota);
+    let active_packages: Vec<UserPackageView> = packages
+        .iter()
+        .filter(|item| item.status_at(now) == "active")
+        .cloned()
+        .collect();
+    let active_used_bytes = active_packages
+        .iter()
+        .map(|item| item.used_bytes.max(0))
+        .fold(0i64, i64::saturating_add);
+    let active_limit = pierwave_domain::subscribe::clamped_total(
+        pierwave_domain::models::aggregate_quota(&active_packages),
+        user.0.quota_bytes,
+    )
+    .and_then(|limit| i64::try_from(limit).ok());
+
+    let (used_bytes, effective_limit) = if account_exceeded {
+        // 总闸是当前实际束缚：已用 / 上限都按账户聚合展示（explains exhausted）。
+        (
+            user.0.used_bytes.max(0).max(active_used_bytes),
+            user.0.quota_bytes,
+        )
+    } else if !active_packages.is_empty() {
+        (active_used_bytes, active_limit)
+    } else if !packages.is_empty() {
+        // 全部实例已耗尽 / 过期 / 停用：仍把账号下各卡聚合展示，避免出现
+        // 「已用 0 / 某张卡额度」的误导组合。
+        let historical_used = packages
+            .iter()
+            .map(|item| item.used_bytes.max(0))
+            .fold(0i64, i64::saturating_add);
+        let historical_limit = pierwave_domain::subscribe::clamped_total(
+            pierwave_domain::models::aggregate_quota(&packages),
+            user.0.quota_bytes,
+        )
+        .and_then(|limit| i64::try_from(limit).ok());
+        (historical_used, historical_limit)
+    } else {
+        (0, None)
+    };
+
+    let status = if user.0.status != "active" {
+        "disabled"
+    } else if primary.is_none() {
+        "none"
+    } else if account_exceeded {
+        "exhausted"
+    } else if !active_packages.is_empty()
+        && effective_limit.is_some_and(|limit| limit > 0 && used_bytes >= limit)
+    {
+        // 聚合额度（含账户闸）已到顶：和授权结果保持一致，不能显示 active 而节点为空。
+        "exhausted"
+    } else {
+        primary.map(|item| item.status_at(now)).unwrap_or("none")
+    };
+    let remaining_bytes = if status == "exhausted" {
+        Some(0)
+    } else if !active_packages.is_empty() {
+        effective_limit.and_then(|limit| {
+            if limit > 0 {
+                Some((limit - used_bytes).max(0))
+            } else {
+                None
+            }
+        })
+    } else if packages.is_empty() {
+        None
+    } else {
+        Some(0)
+    };
+
     let package = primary.map(|item| {
         json!({
             "name": item.package_name,
-            "traffic_limit": item.quota_bytes,
+            // 生效总额度（多卡聚合 / 账户闸 / 历史回退），与 usage.quota_bytes
+            // 同一个值；旧客户端只看这个字段也不会再拿「最新一张卡限额」
+            // 去对比所有卡的已用量。
+            "traffic_limit": effective_limit,
             "expires_at": item.expires_at,
             // 主套餐档位：只取主套餐实例引用模板的 `packages.speed_limit_kbps`，
             // 不做跨套餐/跨节点收敛；`0` / `null` 都表示不限。
@@ -165,47 +252,6 @@ pub async fn summary(
     // 这里看授权结果；`null` = 当前没有可用节点，或所有可用节点都不限速。
     let effective_speed_limit_kbps =
         repo::authorization::strictest_speed_limit_for_user(&state.db.pool, &user.0.id).await?;
-
-    // 用量只聚合**当前生效中的套餐实例**，与订阅头 / 断流资格同一口径。
-    // 不能用 `users.used_bytes` 这种终身累计值：旧卡用尽再买新卡时，新卡会
-    // 一上来就被算成 100%。生效实例为空（旧卡已用尽 / 已过期 / 无套餐）时
-    // 不再拿旧历史去对比新卡额度：有套餐但没有生效实例 → remaining = 0。
-    let active_packages: Vec<UserPackageView> = packages
-        .iter()
-        .filter(|item| item.status_at(now) == "active")
-        .cloned()
-        .collect();
-    let used_bytes = active_packages
-        .iter()
-        .map(|item| item.used_bytes.max(0))
-        .fold(0i64, i64::saturating_add);
-    let traffic_limit = pierwave_domain::subscribe::clamped_total(
-        pierwave_domain::models::aggregate_quota(&active_packages),
-        user.0.quota_bytes,
-    )
-    .and_then(|limit| i64::try_from(limit).ok());
-    let remaining_bytes = if !active_packages.is_empty() {
-        traffic_limit.and_then(|limit| {
-            if limit > 0 {
-                Some((limit - used_bytes).max(0))
-            } else {
-                None
-            }
-        })
-    } else if packages.is_empty() {
-        None
-    } else {
-        Some(0)
-    };
-    let status = if user.0.status != "active" {
-        "disabled"
-    } else if primary.is_none() {
-        "none"
-    } else if user.0.quota_bytes.is_some_and(|quota| used_bytes >= quota) {
-        "exhausted"
-    } else {
-        primary.map(|item| item.status_at(now)).unwrap_or("none")
-    };
 
     // 节点可见性与订阅端点走同一套授权 SQL **以及同一套渲染过滤**：
     // 缺 REALITY 公钥 / SS 密码 / 服务器地址的节点不会出现在订阅里，
@@ -284,15 +330,18 @@ pub async fn summary(
             "email": null,
             "role": user.0.role,
             "short_code": short_code,
-            "used_bytes": used_bytes,
+            // 账户级累计用量（与 users.quota_bytes 同一个判定维度）。
+            "used_bytes": user.0.used_bytes,
             "quota_bytes": user.0.quota_bytes,
-            "quota_exceeded": user.0.quota_bytes.is_some_and(|quota| used_bytes >= quota),
+            "quota_exceeded": account_exceeded,
         },
         "package": package,
         // 当前授权节点中最严的限速档位（kbps）；`null` = 无可用节点或全部不限。
         "effective_speed_limit_kbps": effective_speed_limit_kbps,
         "usage": {
             "used_bytes": used_bytes,
+            // 生效总额度（多卡聚合 / 账户总闸 / 历史回退）；null = 不限或没有套餐。
+            "quota_bytes": effective_limit,
             "remaining_bytes": remaining_bytes,
             "days_left": days_left(primary.and_then(|item| item.expires_at), now),
             "status": status,
@@ -741,10 +790,14 @@ pub async fn subscription_alert(
     })))
 }
 
-/// 重置自己的订阅短码：旧链接立即失效，返回新 URL。
+/// 重置自己的订阅短码与凭据世代：旧链接立即 404、旧节点 UUID 同时轮换，
+/// 返回新 URL。
 ///
-/// 只改会话用户这一行；`id` 不接受任何请求参数。审计里只记「谁在什么时候重置」，
-/// 不记短码本身（短码泄漏等于送人流量，审计表不该成为泄漏面）。
+/// 只改会话用户这一行；`id` 不接受任何请求参数。凭据世代在同一 `UPDATE`
+/// 中原子 +1，之后订阅渲染与 desired / Xray client 都派生新 UUID / SS 密码；
+/// 这里立即触发一次全量下发，让服务器上的旧 client 也失效（失败由写队列
+/// 重试 + 60 秒失败 apply 自愈兜底，不把已提交的重置变成错误响应）。
+/// 审计里只记「谁在什么时候重置」，不记短码 / 凭据本身。
 pub async fn reset_subscription(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -762,6 +815,17 @@ pub async fn reset_subscription(
         json!({ "updated_at": updated_at }),
     )
     .await;
+
+    // 旧链接 404 之外还必须让节点上的旧 UUID / SS 密码失效：重新 render + apply
+    // 所有有期望态的服务器。失败不能让已提交的凭据轮换回滚（响应仍 200），
+    // 留日志并依赖既有队列重试 / 失败 apply 自愈。
+    if let Err(error) = super::desired::write_apply_all_servers(&state, &headers).await {
+        tracing::warn!(
+            user_id = %user.0.id,
+            error = %error,
+            "重置订阅凭据后重新下发失败；新凭据已落库，后台重试会继续收敛"
+        );
+    }
 
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Subscription).await?;
     Ok(Json(json!({
@@ -1540,6 +1604,20 @@ mod tests {
         )
         .await
         .unwrap();
+    }
+
+    async fn set_account_quota(state: &AppState, user_id: &str, quota_bytes: i64) {
+        repo::users::update(
+            &state.db.pool,
+            user_id,
+            repo::users::UpdateUser {
+                quota_bytes: pierwave_domain::models::Patch::Value(quota_bytes),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .expect("测试用户必须存在");
     }
 
     async fn seed_daily(state: &AppState, subject: &str, weighted: u64) {
@@ -2401,6 +2479,10 @@ mod tests {
         assert_eq!(body["usage"]["status"], "none");
         assert_eq!(body["usage"]["used_bytes"], 0);
         assert!(body["usage"]["remaining_bytes"].is_null());
+        assert!(
+            body["usage"]["quota_bytes"].is_null(),
+            "无套餐的额度口径仍是 null：{body}"
+        );
         assert!(body["usage"]["days_left"].is_null());
         assert_eq!(body["nodes"].as_array().unwrap().len(), 0);
     }
@@ -2475,6 +2557,175 @@ mod tests {
         assert_eq!(body["usage"]["remaining_bytes"], 0, "{body}");
     }
 
+    /// 账户总额度是覆盖所有卡的硬闸：旧卡用满 + 新卡 100G，但总限额 1.3MB
+    /// 已用尽时授权结果是 0 节点；summary 必须 exhausted / remaining 0，
+    /// 不能拿新卡自己的 0 用量显示 active / 还剩 1.3MB。
+    #[tokio::test]
+    async fn summary_account_quota_gate_overrides_an_active_new_card() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "account-gate", "user").await;
+        let now = repo::now();
+        set_account_quota(&state, &user_id, 1_300_000).await;
+
+        let old = give_package(
+            &state,
+            &user_id,
+            "旧卡",
+            Some(1_300_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &old.id, 1_300_000)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 1_300_000)
+            .await
+            .unwrap();
+        // 新绑的 100G 卡自身 active、used_bytes=0，但账户总闸已经到顶。
+        give_package(
+            &state,
+            &user_id,
+            "新卡 100G",
+            Some(100_000_000_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "exhausted", "{body}");
+        assert_eq!(body["usage"]["remaining_bytes"], 0, "{body}");
+        assert_eq!(
+            body["usage"]["used_bytes"], 1_300_000,
+            "账户总闸耗尽时用量按账户聚合展示：{body}"
+        );
+        assert_eq!(
+            body["usage"]["quota_bytes"], 1_300_000,
+            "生效额度应是账户总闸：{body}"
+        );
+        assert_eq!(
+            body["package"]["traffic_limit"], 1_300_000,
+            "旧客户端读的 traffic_limit 也必须是生效总额度：{body}"
+        );
+        assert_eq!(body["user"]["quota_exceeded"], true, "{body}");
+        assert_eq!(
+            body["nodes"].as_array().unwrap().len(),
+            0,
+            "总闸耗尽时授权本来就没有节点：{body}"
+        );
+
+        // 订阅与流量头同口径：0 节点，Userinfo 不再显示新卡还有 100G。
+        let code = body["user"]["short_code"].as_str().unwrap().to_string();
+        let (status, headers, sub_body) = sub_get(&app, &code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{sub_body}");
+        assert!(
+            !sub_body.contains("vless://"),
+            "账户总闸耗尽不应渲染任何节点：{sub_body}"
+        );
+        let userinfo = headers
+            .get("subscription-userinfo")
+            .and_then(|value| value.to_str().ok())
+            .expect("必须有流量头");
+        assert!(userinfo.contains("download=1300000"), "{userinfo}");
+        assert!(userinfo.contains("total=1300000"), "{userinfo}");
+    }
+
+    /// 无账户总限额时多张生效卡按账号聚合 used / quota，而不是最新的那一张。
+    #[tokio::test]
+    async fn summary_multiple_active_cards_aggregate_used_and_quota() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "multi-active", "user").await;
+        let now = repo::now();
+        let first = give_package(
+            &state,
+            &user_id,
+            "月卡",
+            Some(1_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &first.id, 100)
+            .await
+            .unwrap();
+        let second = give_package(
+            &state,
+            &user_id,
+            "加油包",
+            Some(2_000),
+            Some(now + 10 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &second.id, 200)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 300)
+            .await
+            .unwrap();
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "active", "{body}");
+        assert_eq!(body["usage"]["used_bytes"], 300, "{body}");
+        assert_eq!(body["usage"]["quota_bytes"], 3_000, "{body}");
+        assert_eq!(body["usage"]["remaining_bytes"], 2_700, "{body}");
+        assert_eq!(
+            body["package"]["traffic_limit"], 3_000,
+            "不能只显示最新卡的 2000 限额：{body}"
+        );
+        assert_eq!(body["user"]["quota_exceeded"], false, "{body}");
+        assert_eq!(body["nodes"].as_array().unwrap().len(), 1, "{body}");
+    }
+
+    /// 全部卡都耗尽时 status exhausted / remaining 0，且 used / quota 仍是
+    /// 账号下各卡的聚合（不能显示 0 / 最新卡）。
+    #[tokio::test]
+    async fn summary_all_cards_exhausted_aggregates_used_and_quota() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "all-exhausted", "user").await;
+        let now = repo::now();
+        for (name, quota) in [("卡 A", 1_000), ("卡 B", 2_000)] {
+            let instance = give_package(
+                &state,
+                &user_id,
+                name,
+                Some(quota),
+                Some(now + 30 * 86_400),
+                Some(vec![node.clone()]),
+            )
+            .await;
+            user_packages::set_used_bytes(&state.db.pool, &instance.id, quota)
+                .await
+                .unwrap();
+        }
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 3_000)
+            .await
+            .unwrap();
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "exhausted", "{body}");
+        assert_eq!(body["usage"]["remaining_bytes"], 0, "{body}");
+        assert_eq!(body["usage"]["used_bytes"], 3_000, "{body}");
+        assert_eq!(body["usage"]["quota_bytes"], 3_000, "{body}");
+        assert_eq!(body["package"]["traffic_limit"], 3_000, "{body}");
+    }
+
     /// 重置订阅：只换自己的短码、旧链接立即 404、写审计。
     #[tokio::test]
     async fn reset_subscription_rotates_only_own_token_and_audits() {
@@ -2483,7 +2734,7 @@ mod tests {
         let state = AppState::new(db, "web/dist");
         let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
         let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
-        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (server_id, node) = make_server_node(&state, "hk", "n1").await;
         give_package(
             &state,
             &alice_id,
@@ -2513,6 +2764,31 @@ mod tests {
             .short_code;
         let app = crate::app::router(state.clone());
 
+        // 重置前先记下订阅里的节点凭据（vless 的 uuid / trojan 的 password）。
+        let old_version = alice.subscription_credential_version;
+        assert_eq!(old_version, 0, "新用户默认世代 0（历史派生）");
+        let (status, _, old_uri_body) = sub_get(&app, &old_code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{old_uri_body}");
+        let old_uuid = old_uri_body
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("vless://")
+                    .and_then(|rest| rest.split_once('@'))
+                    .map(|(uuid, _)| uuid.to_string())
+            })
+            .expect("uri 订阅必须包含 vless 节点");
+        assert_eq!(
+            old_uuid,
+            pierwave_domain::credentials::sub_uuid(
+                &pierwave_domain::credentials::master_secret(&state.db.pool, state.db.secret_key())
+                    .await
+                    .unwrap(),
+                &alice_id,
+                &node
+            ),
+            "未重置用户的凭据必须保持历史派生不变"
+        );
+
         let (status, body) = post(
             &app,
             Some(&alice_cookie),
@@ -2532,12 +2808,54 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND, "旧订阅链接必须立即失效");
         let (status, _, _) = sub_get(&app, &new_code, None).await;
         assert_eq!(status, StatusCode::OK, "新订阅链接必须可用");
+        let (status, _, new_uri_body) = sub_get(&app, &new_code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{new_uri_body}");
+        let new_uuid = new_uri_body
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("vless://")
+                    .and_then(|rest| rest.split_once('@'))
+                    .map(|(uuid, _)| uuid.to_string())
+            })
+            .expect("新订阅必须包含 vless 节点");
+        assert_ne!(new_uuid, old_uuid, "重置链接必须轮换节点 UUID");
+        assert!(
+            !new_uri_body.contains(&old_uuid),
+            "新订阅里不能再出现旧凭据：{new_uri_body}"
+        );
+        let alice_after = repo::users::find_by_id(&state.db.pool, &alice_id)
+            .await
+            .unwrap();
+        assert_eq!(
+            alice_after.subscription_credential_version, 1,
+            "重置必须原子递增凭据世代"
+        );
+        // desired / Xray client 也走同一世代：旧 UUID 必须不再被下发。
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        let desired = crate::routes::desired::render(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let desired_json = serde_json::to_string(&desired.xray).unwrap();
+        assert!(
+            !desired_json.contains(&old_uuid),
+            "重置后的 desired 不能再下发旧 UUID"
+        );
+        assert!(
+            desired_json.contains(&new_uuid),
+            "重置后的 desired 必须下发新 UUID：{desired_json}"
+        );
 
         // 只对自己生效。
         let bob_after = repo::users::find_by_id(&state.db.pool, &bob_id)
             .await
             .unwrap();
         assert_eq!(bob_after.short_code, bob_code, "不能改到别人");
+        assert_eq!(
+            bob_after.subscription_credential_version, 0,
+            "不能轮换别人的凭据世代"
+        );
         let (status, _, _) = sub_get(&app, &bob_code, None).await;
         assert_eq!(status, StatusCode::OK);
 

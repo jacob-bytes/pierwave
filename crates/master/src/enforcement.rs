@@ -785,6 +785,50 @@ async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result
     Ok(())
 }
 
+/// 失败 apply 的周期自愈：每 60 秒找一次 `apply_status = failed / partial` 的
+/// 服务器，对仍在线且「最近一次失败对应的就是当前配置版本」的机器重新下发。
+///
+/// 写队列只自动重试一次（确定性端口冲突甚至会跳过），失败原因（例如占用端口
+/// 的外部进程退出）消失后没有事件源能触发重新 apply，会一直失败到管理员手动
+/// 操作。这里绕过「期望态指纹没变就跳过」的优化，调用 [`retry_apply_server`]
+/// 重新渲染并 bump 新版本，让 Agent 再尝试一次；成功后 ApplyResult 会把
+/// `apply_status` 写回 `ok`，订阅端的失败节点过滤随之自动恢复。
+///
+/// 只重试 `apply_version == config_version` 的机器：若已有更新的版本正在下发
+/// （config_version 已 bump、Agent 还没回报），不要插队重复 bump；若上一次
+/// 重试仍在等 Agent 回报，apply_version 还是旧值，本轮自然跳过，最多每个
+/// 失败版本重发一次。离线服务器不空转（重连补发同一版本会让 Agent 重新应用）。
+pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize> {
+    let servers = repo::servers::list_apply_failures(&state.db.pool).await?;
+    let mut retried = 0usize;
+    for server in servers {
+        if server.apply_version != Some(server.config_version) {
+            continue;
+        }
+        if !state.hub.is_connected(&server.id) {
+            continue;
+        }
+        match retry_apply_server(state, &server).await {
+            Ok(()) => {
+                retried += 1;
+                tracing::info!(
+                    server = %server.name,
+                    apply_status = ?server.apply_status,
+                    "失败 apply 周期自愈：已重新下发期望态"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    server = %server.name,
+                    error = %error,
+                    "失败 apply 周期自愈：重新下发失败，下一轮再试"
+                );
+            }
+        }
+    }
+    Ok(retried)
+}
+
 /// 对单台服务器执行一次断流 apply。
 ///
 /// 关键点：

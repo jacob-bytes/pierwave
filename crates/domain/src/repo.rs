@@ -1048,6 +1048,12 @@ pub mod users {
 
     /// 用户自助重置订阅：只改 `id` 指定的这一行，返回新短码与时间戳。
     ///
+    /// 同一条 `UPDATE` 里把 `subscription_credential_version` 加一：
+    /// 短码轮换只让旧链接 404，节点上的旧 UUID / SS2022 密码仍会连通；把
+    /// 凭据世代一起递增，订阅、desired / Xray client 的下一次派生就全部换新，
+    /// 旧凭据在服务器重新 apply 后失效。单条语句保证两者要么一起生效，
+    /// 要么（唯一索引冲突时）一起不生效；冲突重试不会重复递增。
+    ///
     /// 唯一索引冲突理论上只有 16^10 分之一，但并发/倒霉时不能 500：
     /// 换一个短码重试，最多 5 次。**不接受任何调用方传入的用户 id 之外的过滤条件**，
     /// 越权由路由层取会话用户保证。
@@ -1060,7 +1066,8 @@ pub mod users {
             let ts = now();
             let result = sqlx::query(
                 "UPDATE users
-                 SET short_code = ?, short_code_updated_at = ?, updated_at = ?
+                 SET short_code = ?, short_code_updated_at = ?, updated_at = ?,
+                     subscription_credential_version = subscription_credential_version + 1
                  WHERE id = ?",
             )
             .bind(&short_code)
@@ -1078,6 +1085,20 @@ pub mod users {
             }
         }
         anyhow::bail!("生成订阅短码连续冲突")
+    }
+
+    /// 读取用户的订阅凭据世代；用户不存在时按 0（不存在本身在授权层已无节点）。
+    pub async fn subscription_credential_version(
+        pool: &SqlitePool,
+        id: &str,
+    ) -> anyhow::Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT subscription_credential_version FROM users WHERE id = ?")
+                .bind(id)
+                .fetch_optional(pool)
+                .await?
+                .unwrap_or(0),
+        )
     }
 
     pub async fn find_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<User> {
@@ -4006,8 +4027,9 @@ pub mod servers {
 
     /// 每台服务器的最近一次 `ApplyResult` 状态：`(server_id, apply_status)`。
     ///
-    /// 订阅渲染用它把「应用失败 / 部分成功」的服务器上的节点过滤掉，避免用户
-    /// 拿到订阅里存在、服务器却没监听的假节点。只取两列，不读整行服务器。
+    /// 只取两列的轻量状态查询（诊断 / 旧调用方）。订阅的失败节点过滤改用
+    /// [`list`] 取服务器名与错误文本，再用 `apply::node_ids_named_by_apply_error`
+    /// 做单节点归因，不能只看状态列把整台服务器摘掉。
     pub async fn list_apply_states(
         pool: &SqlitePool,
     ) -> anyhow::Result<Vec<(String, Option<String>)>> {
@@ -4016,6 +4038,18 @@ pub mod servers {
                 .fetch_all(pool)
                 .await?,
         )
+    }
+
+    /// 最近一次 `ApplyResult` 为 `failed` / `partial` 的服务器，供 60 秒级
+    /// 自动重试任务重新下发（失败原因消失后自愈，不依赖管理员手动 apply）。
+    pub async fn list_apply_failures(pool: &SqlitePool) -> anyhow::Result<Vec<Server>> {
+        Ok(sqlx::query_as::<_, Server>(
+            "SELECT * FROM servers
+             WHERE apply_status IN ('failed', 'partial')
+             ORDER BY created_at ASC, id ASC",
+        )
+        .fetch_all(pool)
+        .await?)
     }
 
     /// 当前 `status = 'online'` 的服务器。
@@ -15687,6 +15721,9 @@ pub mod authorization {
     pub struct EligiblePair {
         pub user_id: String,
         pub node_id: String,
+        /// 该用户的订阅凭据世代（迁移 0098）：desired / Xray client 必须用它
+        /// 派生 UUID / SS2022 密钥，与订阅渲染保持同一份凭据。
+        pub credential_version: i64,
         /// 该用户在该节点上的近似限速档位（kbps）；`None` = 不限。
         ///
         /// 同一用户可能有多张可用套餐都覆盖这个节点，取**最严格**的一档
@@ -15699,6 +15736,7 @@ pub mod authorization {
     struct Candidate {
         user_id: String,
         node_id: String,
+        credential_version: i64,
         package_status: String,
         expires_at: Option<i64>,
         quota_bytes: Option<i64>,
@@ -15735,6 +15773,7 @@ pub mod authorization {
     ) -> anyhow::Result<Vec<EligiblePair>> {
         let rows = sqlx::query_as::<_, Candidate>(
             "SELECT u.id AS user_id, n.id AS node_id,
+                    u.subscription_credential_version AS credential_version,
                     up.status AS package_status,
                     up.expires_at,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
@@ -15788,6 +15827,7 @@ pub mod authorization {
             pairs.push(EligiblePair {
                 user_id: row.user_id,
                 node_id: row.node_id,
+                credential_version: row.credential_version,
                 speed_limit_kbps: limit,
             });
         }

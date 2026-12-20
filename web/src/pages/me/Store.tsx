@@ -40,7 +40,12 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { StoreOrder, StorePackage, UserPackageView } from "@/lib/api";
+import type {
+  MeUsage,
+  StoreOrder,
+  StorePackage,
+  UserPackageView,
+} from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { meErrorText } from "@/lib/meError";
@@ -76,12 +81,15 @@ function activeInstances(packages: readonly UserPackageView[]): UserPackageView[
  * 顶部当前套餐条：名称、剩余天数、已用 / 额度。
  *
  * 多张生效套餐时按最早到期日取第一张，并用「另有 N 个生效套餐」补充；
- * 用量优先计入较早开通的套餐（这里没有开通时间，最早到期日是最接近的代理）。
+ * 已用 / 额度使用 `/me/summary` 的账号级聚合口径（`usage.used_bytes` /
+ * `usage.quota_bytes`），不再只拿第一张卡的额度对比所有卡的用量。
  */
 function CurrentPackageBar({
   instances,
+  usage,
 }: {
   instances: readonly UserPackageView[];
+  usage?: MeUsage;
 }) {
   const { t } = useI18n();
   if (instances.length === 0) return null;
@@ -91,10 +99,15 @@ function CurrentPackageBar({
   );
   const primary = sorted[0];
   const days = daysRemaining(primary.expires_at);
+  const usedBytes = usage?.used_bytes ?? primary.used_bytes;
+  const quotaBytes =
+    usage?.quota_bytes !== undefined
+      ? usage.quota_bytes
+      : primary.quota_bytes;
   const quota =
-    primary.quota_bytes === null || primary.quota_bytes <= 0
+    quotaBytes === null || quotaBytes <= 0
       ? t("me.store.facts.unlimited")
-      : formatBytes(primary.quota_bytes);
+      : formatBytes(quotaBytes);
 
   return (
     <Card size="sm" data-slot="me-store-current" className="py-0">
@@ -119,7 +132,7 @@ function CurrentPackageBar({
           </span>
           <span className="text-sm text-muted-foreground tabular-nums">
             {t("me.store.currentBar.usedOf", {
-              used: formatBytes(primary.used_bytes),
+              used: formatBytes(usedBytes),
               quota,
             })}
           </span>
@@ -400,7 +413,7 @@ export default function MeStorePage() {
         data-slot="me-store"
         className="animate-in fade-in-0 space-y-4 duration-150"
       >
-        <CurrentPackageBar instances={current} />
+        <CurrentPackageBar instances={current} usage={summary.data?.usage} />
 
         {store.isPending ? (
           <div className={GRID_CLASS}>

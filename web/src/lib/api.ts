@@ -3233,7 +3233,11 @@ export interface MeSummaryUser {
 /** 概览卡用的主套餐（多张卡时后端取「最新可用」，否则取最新一张）。 */
 export interface MePackageSummary {
   name: string;
-  /** 生效额度；null / 0 都表示不限。 */
+  /**
+   * 生效总额度：多张生效卡累加，再受账户 `users.quota_bytes` 总闸约束；
+   * 总闸已耗尽时等于账户总额度；全部耗尽时是历史卡的聚合额度。
+   * null / 0 都表示不限。
+   */
   traffic_limit: number | null;
   /** Unix 秒；null = 永不过期。 */
   expires_at: number | null;
@@ -3248,6 +3252,12 @@ export interface MePackageSummary {
 /** 已用 / 剩余 / 剩余天数 / 状态，全部由后端算好。 */
 export interface MeUsage {
   used_bytes: number;
+  /**
+   * 与 `used_bytes` 同一个展示口径的生效总额度（多卡聚合 / 账户总闸 /
+   * 历史回退）；null = 不限或没有套餐。旧后端不返回时退回
+   * `package.traffic_limit`。
+   */
+  quota_bytes?: number | null;
   /** 不限量时为 null；用尽时为 0。 */
   remaining_bytes: number | null;
   /** 已过期 = 0，永不过期 = null。 */

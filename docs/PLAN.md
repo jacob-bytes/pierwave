@@ -320,7 +320,24 @@ See [SUBSCRIBE.md](SUBSCRIBE.md#42-节点地址与端口--node-address-and-port)
    - `UserView` 增加 `quota_exceeded: bool`（后端算，前端不猜）；
    - 用户列表/详情显示「已超出总额度」；
    - `/me/summary` 的 `user` 也带这个字段，用户端横幅提示。
+   - 第十四轮起 `/me/summary` 的 `usage` 与授权同口径：账户总闸命中时
+     `status = "exhausted"`、`remaining_bytes = 0`，`usage.used_bytes` /
+     `usage.quota_bytes` / `package.traffic_limit` 用账户聚合值
+     （`users.used_bytes` / `users.quota_bytes`）；未命中时才按当前生效实例
+     聚合。新增 `usage.quota_bytes`（多卡聚合，不再是主 / 最新卡单卡额度），
+     前端概览、续费提醒与门店当前套餐条统一读它；订阅 `Subscription-Userinfo`
+     同步采用同一口径。
 4. 恢复：依赖既有的双向对账（5 分钟）+ 管理端动作触发的脏标记。
+
+**EN (round 14).** `/me/summary` now follows the same account gate as
+authorization: when `users.quota_bytes` is exhausted, `usage.status` is
+`"exhausted"`, `remaining_bytes` is 0, and `usage.used_bytes` /
+`usage.quota_bytes` / `package.traffic_limit` show the account-level aggregate
+(`users.used_bytes` / `users.quota_bytes`); otherwise they aggregate the active
+instances. The new `usage.quota_bytes` carries the multi-card effective total
+(no longer the primary/newest card's own quota) and is used by the overview,
+renewal notice and store current-package bar; the subscription
+`Subscription-Userinfo` header uses the same rule.
 
 ### 不做
 

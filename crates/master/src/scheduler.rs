@@ -22,6 +22,12 @@ const RESET_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// 对账只标记脏，真正的 apply 由去抖 worker 合并执行。
 const ENFORCEMENT_RECONCILE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
+/// 失败 apply 自愈周期：60 秒重试一次 failed / partial 的服务器。
+///
+/// 写队列的自动重试只有一次，确定性失败（端口占用）还会直接跳过；坏节点
+/// 的失败原因消失后靠这轮周期任务重新 render / publish，订阅端随之恢复。
+const FAILED_APPLY_RETRY_INTERVAL: Duration = Duration::from_secs(60);
+
 /// 过期会话清理：每小时扫一次库即可，清理量与登录量成正比、单次很轻。
 const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -1342,6 +1348,25 @@ pub fn spawn_enforcement_reconcile(state: AppState) -> tokio::task::JoinHandle<(
                 }
                 Ok(_) => tracing::debug!("断流对账：没有发现需要移除的用户"),
                 Err(error) => tracing::error!(error = %error, "断流对账失败"),
+            }
+        }
+    })
+}
+
+/// 启动失败 apply 周期自愈；不依赖 `PIERWAVE_ENFORCE`（即使断流关闭，
+/// 配置应用失败也要能在原因消失后自动恢复）。
+pub fn spawn_failed_apply_retry(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(FAILED_APPLY_RETRY_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            match enforcement::retry_failed_applies_once(&state).await {
+                Ok(retried) if retried > 0 => {
+                    tracing::info!(servers = retried, "失败 apply 自愈轮次已重新下发");
+                }
+                Ok(_) => tracing::debug!("失败 apply 自愈：没有需要重试的服务器"),
+                Err(error) => tracing::error!(error = %error, "失败 apply 自愈轮次失败"),
             }
         }
     })

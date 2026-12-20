@@ -101,11 +101,26 @@ impl SubNode {
     /// 一条脏数据不能把整个用户的订阅打挂。
     ///
     /// `user_id` / `secret` 用于注入派生凭据（每个 `(user, node)` 一个子账户）。
+    ///
+    /// 等价于凭据世代 0。生产订阅路径用 [`SubNode::from_node_with_version`]
+    /// 传入 `users.subscription_credential_version`，重置订阅后旧凭据会随
+    /// 世代一起轮换。
     pub fn from_node(
         node: &Node,
         server_address: &str,
         user_id: &str,
         secret: &str,
+    ) -> Option<Self> {
+        Self::from_node_with_version(node, server_address, user_id, secret, 0)
+    }
+
+    /// 同 [`SubNode::from_node`]，但把用户订阅凭据世代纳入 UUID / SS2022 派生。
+    pub fn from_node_with_version(
+        node: &Node,
+        server_address: &str,
+        user_id: &str,
+        secret: &str,
+        credential_version: i64,
     ) -> Option<Self> {
         let server = server_address.trim();
         if server.is_empty() {
@@ -241,7 +256,7 @@ impl SubNode {
 
         // 凭据：vless/vmess 用派生 UUID，trojan/ss 用同一个 UUID 当密码，
         // 保证一个 (user, node) 只有一个可替换的凭据。
-        let uuid = credentials::sub_uuid(secret, user_id, &node.id);
+        let uuid = credentials::sub_uuid_versioned(secret, user_id, &node.id, credential_version);
         match protocol {
             "vless" => {
                 params.insert("uuid".into(), uuid.clone());
@@ -270,7 +285,13 @@ impl SubNode {
                 // * SS2022：每用户密钥，长度必须随方法（AES-128 = 16，AES-256 = 32）；
                 // * 旧 AEAD：用户密码就是 UUID。
                 let user_password = if let Some(key_len) = xray::ss2022_key_len(&method) {
-                    credentials::ss2022_user_key_len(secret, user_id, &node.id, key_len)
+                    credentials::ss2022_user_key_len_versioned(
+                        secret,
+                        user_id,
+                        &node.id,
+                        key_len,
+                        credential_version,
+                    )
                 } else {
                     uuid.clone()
                 };
@@ -4095,6 +4116,68 @@ mod tests {
         assert_eq!(sub.param("sni"), Some("www.example.com"));
         assert_eq!(sub.param("public_key"), Some("public-key-xyz"));
         assert_eq!(sub.param("short_id"), Some("deadbeef"));
+    }
+
+    #[test]
+    fn from_node_with_version_rotates_uuid_and_ss2022_password_together() {
+        let vless = fragment_node(
+            "version-node",
+            "香港 01",
+            "vless",
+            "tcp",
+            "none",
+            443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        );
+        let legacy = SubNode::from_node(&vless, "1.2.3.4", "user-1", "secret").unwrap();
+        let v0 = SubNode::from_node_with_version(&vless, "1.2.3.4", "user-1", "secret", 0).unwrap();
+        assert_eq!(
+            v0.param("uuid"),
+            Some(credentials::sub_uuid("secret", "user-1", "version-node").as_str())
+        );
+        let v1 = SubNode::from_node_with_version(&vless, "1.2.3.4", "user-1", "secret", 1).unwrap();
+        assert_ne!(
+            v1.param("uuid"),
+            legacy.param("uuid"),
+            "重置后订阅里的 UUID 必须换新"
+        );
+        assert_eq!(
+            v1.param("uuid"),
+            Some(credentials::sub_uuid_versioned("secret", "user-1", "version-node", 1).as_str())
+        );
+
+        let method = "2022-blake3-aes-256-gcm";
+        let server_key = ss_server_key(32);
+        let ss = fragment_node(
+            "version-ss",
+            "香港 SS",
+            "shadowsocks",
+            "tcp",
+            "none",
+            8388,
+            json!({"settings": {"method": method, "password": server_key, "network": "tcp"}}),
+        );
+        let old_ss = SubNode::from_node(&ss, "1.2.3.4", "user-1", SS_SECRET).unwrap();
+        let new_ss =
+            SubNode::from_node_with_version(&ss, "1.2.3.4", "user-1", SS_SECRET, 1).unwrap();
+        assert_ne!(
+            new_ss.param("password"),
+            old_ss.param("password"),
+            "SS2022 密码也必须随凭据世代轮换"
+        );
+        assert_eq!(
+            new_ss.param("password"),
+            Some(
+                credentials::ss2022_user_key_len_versioned(
+                    SS_SECRET,
+                    "user-1",
+                    "version-ss",
+                    32,
+                    1
+                )
+                .as_str()
+            )
+        );
     }
 
     #[test]

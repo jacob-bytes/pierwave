@@ -74,6 +74,50 @@ uuid      = 前 16 字节，按 RFC 4122 写成 UUIDv4 形式
 > config, then have users refresh their subscription. A client that still holds a cached
 > subscription just sees "wrong password"; nothing recovers automatically.
 
+### 2.1 每用户凭据世代与重置订阅 / Per-user credential generation and link reset
+
+短码轮换只让旧链接 404，节点上已下发的 client（UUID / trojan 密码 / SS2022
+每用户密钥）仍然连通。迁移 `0098_subscription_credential_version.sql` 给
+`users` 增加 `subscription_credential_version INTEGER NOT NULL DEFAULT 0`：
+
+- 世代 0 的派生与历史实现逐字节一致：UUID 仍是
+  `HMAC(master_secret, "v1/{user_id}/{node_id}")`，SS2022 仍是
+  `HMAC(master_secret, "ss2022/{user_id}/{node_id}")`。升级不改变任何未重置
+  用户的凭据，也不需要重写旧数据。
+- 世代 `n > 0` 的派生域是 `v1/g{n}/{user_id}/{node_id}`（SS2022 同理
+  `ss2022/g{n}/...`），同一用户的 UUID 与 SS2022 密钥一起变化；不同用户、
+  不同节点之间仍然隔离，不重置时稳定。
+- `POST /api/v1/me/subscription/reset` 在**同一条 UPDATE** 里轮换短码并把
+  `subscription_credential_version + 1`（唯一索引冲突重试时旧行未改，不会
+  重复递增）。订阅渲染（`SubNode::from_node_with_version`）与期望态 / Xray
+  client（`Grant::limited_with_credential_version` + `EligiblePair.credential_version`）
+  使用同一个世代，因此重置后旧 UUID 既不在新订阅里、也不再被 desired 下发。
+  重置还会触发一次 `write_apply_all_servers`，让服务器上的旧 client 尽快失效
+  （失败留在日志里由队列重试 / 失败 apply 自愈兜底，响应与审计形状不变）。
+
+**EN.** Rotating the short code only makes the old URL 404; the client UUID /
+trojan password / SS2022 per-user key already installed on the nodes stays valid.
+Migration `0098_subscription_credential_version.sql` adds
+`users.subscription_credential_version INTEGER NOT NULL DEFAULT 0`:
+
+- generation 0 keeps the historical derivation byte-for-byte (UUID
+  `HMAC(master_secret, "v1/{user_id}/{node_id}")`, SS2022
+  `HMAC(master_secret, "ss2022/{user_id}/{node_id}")`), so upgrading never
+  invalidates an existing user's clients and needs no data rewrite;
+- generation `n > 0` derives from `v1/g{n}/{user_id}/{node_id}` (and
+  `ss2022/g{n}/...` for SS2022). The user's UUID and SS2022 keys rotate
+  together, while different users / nodes stay isolated and the value is stable
+  until the next reset;
+- `POST /api/v1/me/subscription/reset` bumps the generation in the **same
+  UPDATE** that rotates the short code (a unique-index retry never increments
+  twice). Subscription rendering (`SubNode::from_node_with_version`) and
+  desired-state / Xray clients (`Grant::limited_with_credential_version` plus
+  `EligiblePair.credential_version`) use the same generation, so the old UUID
+  disappears from both the new subscription and the next desired state. The
+  reset also triggers `write_apply_all_servers` so the running server clients
+  change promptly; failures are logged and left to the queue retry / failed
+  apply self-heal, while the response and audit shape stay unchanged.
+
 > 为什么不存表：存表意味着每次加节点要给所有用户插 N 行（拼车场景下是 O(用户×节点)），
 > 而且节点删除要级联清理。派生法在扩容时是 O(1)。
 
@@ -115,13 +159,25 @@ GET /api/v1/sub/{short_code}?target=singbox
   - `expire` = 同一批实例里最晚的 `expires_at`；
 - 没有生效套餐时明确返回 `total=0`、used=0，并省略 `expire`——账户级额度不会冒充
   套餐额度，客户端不会误显示「不限量」。
+- 账户级 `users.quota_bytes` 是覆盖所有卡的**硬闸**（与授权 SQL 同一判定：
+  `users.used_bytes >= users.quota_bytes` 即全站 0 节点）。闸已用满时，即使
+  刚绑的新卡自身 `used_bytes = 0`、额度 100G，流量头也不能显示新卡还有额度：
+  used 改用账户聚合的 `users.used_bytes`，total 用 `users.quota_bytes`（订阅头
+  与 summary 同一口径）。闸未用满时仍按生效实例聚合，保留「旧卡用尽、新卡
+  重新计」的历史口径。
 
 `GET /api/v1/me/summary` 的 `usage.used_bytes` / `usage.remaining_bytes` 与本节的
-订阅头同一口径：只聚合当前 `status = active` 的实例，额度用
-`clamped_total(aggregate_quota(active), users.quota_bytes)`；不能使用
-`users.used_bytes` 这类终身累计值（旧卡用尽后买新卡会显示 remaining 0）。没有生效
-实例但用户仍有历史套餐时 `remaining_bytes = 0`（exhausted），完全没有套餐时为
-`null`。
+订阅头同一口径：闸未满时只聚合当前 `status = active` 的实例，额度用
+`clamped_total(aggregate_quota(active), users.quota_bytes)`；账户闸用满时
+`usage.status = "exhausted"`、`remaining_bytes = 0`，`usage.used_bytes` /
+`usage.quota_bytes` 与 `package.traffic_limit` 取账户聚合口径
+（`users.used_bytes` / `users.quota_bytes`）。`usage.quota_bytes` 是新增字段，
+与 `package.traffic_limit` 同值（多张生效卡累加，不再是主套餐 / 最新卡的
+单卡额度），前端与旧客户端都按它展示 used/quota。没有生效实例但仍有历史套餐时
+used/quota 聚合全部历史实例、`remaining_bytes = 0`（exhausted）；完全没有套餐时
+`remaining_bytes = null`、`usage.quota_bytes = null`。summary 的 `user.used_bytes`
+仍是账号累计值，`user.quota_exceeded` 使用 `users.used_bytes >= users.quota_bytes`
+的账户总闸判定（与授权一致）。
 - 内容不允许缓存：`Cache-Control: no-store`。
 - `short_code` 不是密钥，但泄漏等于送人流量，所以支持一键重置短码。
 
@@ -138,13 +194,27 @@ GET /api/v1/sub/{short_code}?target=singbox
   - `expire` is the latest `expires_at` among the same instances;
   - with no active package the header explicitly returns `total=0` and used 0 and omits
     `expire`; the account quota never masquerades as a package quota.
+  - the account-level `users.quota_bytes` is a **hard gate over all cards** (the
+    same `users.used_bytes >= users.quota_bytes` condition as authorization). Once
+    it is exhausted, a newly bound 100G card with its own `used_bytes = 0` still
+    cannot be used, so the header switches to account-level figures: used =
+    `users.used_bytes`, total = `users.quota_bytes`. While the gate is not exhausted,
+    the active-instance aggregation above still applies.
 
 `GET /api/v1/me/summary`'s `usage.used_bytes` / `usage.remaining_bytes` use the
-same aggregation: only currently `status = active` instances, with
-`clamped_total(aggregate_quota(active), users.quota_bytes)`. Never use lifetime
-`users.used_bytes`, otherwise a new card after an exhausted old one shows
-`remaining: 0`. With no active instance but historical packages,
-`remaining_bytes = 0` (exhausted); with no package at all it is `null`.
+same aggregation. While the account gate is not exhausted: only currently
+`status = active` instances, with
+`clamped_total(aggregate_quota(active), users.quota_bytes)`. When the account gate
+is exhausted: `usage.status = "exhausted"`, `remaining_bytes = 0`, and
+`usage.used_bytes` / `usage.quota_bytes` / `package.traffic_limit` use the
+account-level `users.used_bytes` / `users.quota_bytes`. `usage.quota_bytes` is a
+new field equal to `package.traffic_limit` (the aggregate of active cards, no
+longer the primary/newest card's own quota), used by the UI for used/quota. With
+no active instance but historical packages, used/quota aggregate all historical
+instances and `remaining_bytes = 0` (exhausted); with no package at all both
+`remaining_bytes` and `usage.quota_bytes` are `null`. `user.used_bytes` stays the
+account lifetime value and `user.quota_exceeded` mirrors the same
+`users.used_bytes >= users.quota_bytes` gate as authorization.
 - Responses must not be cached: `Cache-Control: no-store`.
 - `short_code` is not a secret key, but leaking it gives away traffic; resetting it
   invalidates the old link immediately.
@@ -1313,8 +1383,12 @@ GET /api/v1/me/security/subscription-alert
 `MATCH,香港` 在没有任何订阅模板定义「香港」组时被拒绝。动态地区组不再算内置策略。
 渲染侧未知策略不再静默回落 `FINAL,DIRECT`：有模板兜底组时映射到该组，否则
 （无模板 / 旧硬编码分组）回落到真实存在的 `PROXY` 组；已知的 `DIRECT` / `REJECT*`
-语义与地区组映射保持不变。订阅还会跳过最近一次 `apply_status` 为 `failed` /
-`partial` 的服务器上的节点（`NULL` / `ok` 保留）。
+语义与地区组映射保持不变。最近一次 `apply_status` 为 `failed` / `partial` 时，
+订阅只摘除 `apply_error` 点名的节点（与 `node.apply_failed` 共用
+`apply::node_ids_named_by_apply_error` 的端口 / inbound tag / 节点名归因），
+同服务器其它节点继续发布；错误文本无法归因到具体节点时整台服务器保守不发布
+（不能证明哪个节点健康）。`NULL` / `ok` 的服务器不受影响。失败 apply 由
+60 秒周期任务重新下发，冲突消失后 `apply_status` 回到 `ok`、订阅自动恢复。
 
 English: rule templates validate target policies on save. Only built-in policies
 (`PROXY` / `AUTO` / `DIRECT` / `REJECT*` / `PASS` / `COMPATIBLE`) and group names
@@ -1325,5 +1399,12 @@ Dynamic region groups are no longer treated as built-ins. On the render side an
 unknown policy no longer silently becomes `FINAL,DIRECT`: it maps to the
 template's fallback group when present, otherwise to the real `PROXY` group
 (no template / legacy hard-coded groups); known `DIRECT` / `REJECT*` semantics
-and region-group mappings are unchanged. Subscriptions also skip nodes on servers
-whose latest `apply_status` is `failed` / `partial` (`NULL` / `ok` kept).
+and region-group mappings are unchanged. When the latest `apply_status` is
+`failed` / `partial`, subscriptions remove only the nodes named by `apply_error`
+(the same port / inbound-tag / node-name attribution as `node.apply_failed`,
+reusing `apply::node_ids_named_by_apply_error`) and keep the server's other
+nodes. An error that cannot be attributed to a specific node conservatively
+withholds the whole server (there is no proof which node is healthy). `NULL` /
+`ok` servers are unaffected. Failed applies are re-sent by a 60-second periodic
+task, so once the conflict is gone `apply_status` returns to `ok` and the
+subscription recovers automatically.

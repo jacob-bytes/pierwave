@@ -175,16 +175,22 @@ xray 真的可用。重启成功后用 `stats_query_command`（默认
 | `health_check_attempts` | `5` | 最多尝试次数 / maximum attempts |
 | `health_check_interval_ms` | `300` | 两次尝试之间的间隔 / delay between attempts |
 | `health_check_timeout_ms` | `2000` | **单次**健康检查命令的超时 / timeout for one probe |
+| `health_check_startup_grace_ms` | `5000` | StartupGrace 下端口不可达时的**最小总宽限窗口**；0 = 关闭最小窗口、只按 attempts × interval / minimum total startup-grace window for an unreachable port; 0 disables it |
 
 默认窗口取决于 stats API 端口是否可达（都可在 `config.toml` 调整）：
 
 - 端口不可达且健康命令能解析出 `--server`：启动宽限下每次只做 300ms TCP
   探测、不运行命令，按 `health_check_attempts` / `health_check_interval_ms`
-  重试。默认 5 次、300ms 间隔，本机连接被拒绝时约 **1.2s** 失败（旧路径要等
-  5×2s 的命令超时，约 10s）；如果每次探测都等满 300ms 超时，上界约
-  `5×300ms + 4×300ms ≈ 2.7s`。慢机启动超过这个窗口时，在 `config.toml`
-  调大 `health_check_attempts`（例如 `health_check_attempts = 10`）或
-  `health_check_interval_ms`；后者同时是重试之间的间隔。
+  重试；attempts 用完后如果还没到 `health_check_startup_grace_ms`（默认
+  5000ms），仍每 `health_check_interval_ms` 重试 TCP 探测，到窗口结束才最终
+  失败（`unreachable`，`attempts` 为实际尝试次数）。有效窗口是
+  `max(attempts × interval, startup_grace)`：默认 5 次 / 300ms 时本机连接被
+  拒绝约 **5s** 失败（旧命令路径约 10s），不再是上一轮的约 1.2–2.7s。
+  窗口内端口一旦打开就改走原命令的 attempts / timeout 检查。慢机可调大
+  `health_check_startup_grace_ms`（默认 5000ms，至少 5s 的慢启动不会再被
+  2–3s 误判回滚），或调大 `health_check_attempts` /
+  `health_check_interval_ms`。`health_check_startup_grace_ms = 0` 表示关闭
+  最小窗口、只按 attempts × interval 失败（旧行为）；每次探测仍只等 300ms。
 - 端口可达但原命令本身慢 / 卡住：每次命令仍受 `health_check_timeout_ms`
   （默认 2000ms）约束，总窗口约 `5×2s + 4×300ms ≈ 11.2s`；需要更久时调大
   `health_check_timeout_ms` 或 `health_check_attempts`。任何一次命令超时都按
@@ -206,12 +212,13 @@ xray 真的可用。重启成功后用 `stats_query_command`（默认
 `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖成 `true` 等无该参数的命令）或主机名解析
 失败时不做 TCP 探测，保留原命令路径，但输出里的 `failed to dial` 同样归为
 `unreachable`，恢复模式一样立即失败。**启动宽限（重启 / 应用之后的健康检查）
-也先做同样的 300ms TCP 探测**：端口不可达时不执行原命令，但**不会立即 break**，
-仍按 `health_check_attempts` / `health_check_interval_ms` 重试满（最终失败为
-`unreachable`、`attempts` 为实际尝试次数）；端口可达才运行原命令，
-`connection refused` / `failed to dial` / `timeout` 等失败仍按原 attempts 重试。
-这样刚启动还没监听 API 的 xray 仍有宽限，默认 refused 窗口也从约 10s 降到约
-1.2s。
+也先做同样的 300ms TCP 探测**：端口不可达时不执行原命令；attempts /
+interval 用完后仍继续探测到 `health_check_startup_grace_ms`（默认 5000ms）
+结束才失败（`unreachable`、`attempts` 为实际次数）。端口可达才运行原命令，
+`connection refused` / `failed to dial` / `timeout` 等失败仍按原 attempts /
+timeout 重试，不再叠加最小窗口。**Recovery（看门狗 / 配置未变时的恢复探测）
+不受这个窗口影响**，仍 attempts=1 快速失败。这样刚启动还没监听 API 的 xray
+至少有 5s 宽限，默认 refused 失败约 5s（仍快于旧命令路径的约 10s）。
 
 **看门狗**与**配置未变时的恢复探测**（心跳/重连发现已应用但进程不可用）遇到
 `connection refused` 或 `unreachable` 时只探一次就立即进入重启 / 重新应用，
@@ -230,6 +237,7 @@ The health-check budget is configurable and is no longer the old 1.2s total:
 | `health_check_attempts` | `5` | Maximum attempts |
 | `health_check_interval_ms` | `300` | Delay between attempts |
 | `health_check_timeout_ms` | `2000` | Timeout for one probe |
+| `health_check_startup_grace_ms` | `5000` | **Minimum total startup-grace window** for an unreachable stats port under StartupGrace; 0 disables it and uses only attempts × interval |
 
 The default window depends on whether the stats API port is reachable (both
 settings live in `config.toml`):
@@ -237,12 +245,18 @@ settings live in `config.toml`):
 - Unreachable port with a parseable `--server`: during startup grace each attempt
   only does the 300ms TCP probe and skips the command, retrying
   `health_check_attempts` times with `health_check_interval_ms` between attempts.
-  The default 5 attempts / 300ms interval gives about **1.2s** to fail on a local
-  connection refused (the old path waited through 5×2s of command timeouts, about
-  10s); if every probe uses its full 300ms timeout the bound is about
-  `5×300ms + 4×300ms ≈ 2.7s`. On a slow host whose startup exceeds this window,
-  increase `health_check_attempts` (for example `health_check_attempts = 10`) or
-  `health_check_interval_ms` in `config.toml`; the latter is also the retry delay.
+  Once attempts are exhausted, an unreachable port is still re-probed every
+  `health_check_interval_ms` until `health_check_startup_grace_ms` (default
+  5000ms) ends (final kind `unreachable`, `attempts` is the real count). The
+  effective window is `max(attempts × interval, startup_grace)`: with defaults
+  5 attempts / 300ms a local connection refused fails at about **5s** (the old
+  command path took about 10s), not the ~1.2–2.7s of the previous round. As soon
+  as the port opens inside the window, the original command's attempts / timeout
+  checks apply. On slow hosts raise `health_check_startup_grace_ms` (a 2–3s Xray
+  start is no longer misjudged), or `health_check_attempts` /
+  `health_check_interval_ms`. `health_check_startup_grace_ms = 0` disables the
+  minimum window (attempts × interval only), and each probe still waits at most
+  300ms.
 - Reachable port but a slow / stuck command: each command still has
   `health_check_timeout_ms` (default 2000ms), so the total window is about
   `5×2s + 4×300ms ≈ 11.2s`; increase `health_check_timeout_ms` or
@@ -270,13 +284,15 @@ no such argument) or a hostname does not resolve, no TCP probe is done: the
 original command path stays, but `failed to dial` in its output is still
 `unreachable` and recovery still fails immediately. **The startup grace check
 after a restart / apply also does the same 300ms TCP probe**: an unreachable port
-skips the command but does **not** break immediately — it retries for all
-`health_check_attempts` with `health_check_interval_ms` (the final failure is
-`unreachable` with `attempts` equal to the real attempt count); only a reachable
-port runs the command, whose `connection refused` / `failed to dial` / `timeout`
-failures still retry for all attempts. A just-started xray not yet listening on
-its API therefore keeps its grace window, while the default refused window drops
-from about 10s to about 1.2s.
+skips the command; after attempts / interval are exhausted it keeps probing until
+`health_check_startup_grace_ms` (default 5000ms) ends (final kind `unreachable`,
+`attempts` the real attempt count). Only a reachable port runs the command, whose
+`connection refused` / `failed to dial` / `timeout` failures still retry for all
+attempts within the original command timeout budget — the minimum window is not
+added on top. **Recovery (watchdog / unchanged-config probe) ignores this
+window** and still fails fast with attempts=1. A just-started xray now has at
+least a 5s grace window, and the default refused window is about 5s (still
+faster than the old ~10s command path).
 
 The **watchdog** and the **recovery probe when the applied config is unchanged**
 (a heartbeat / reconnect finds the applied process unavailable) fail on the first
@@ -531,6 +547,47 @@ binding is released; UDP and API ports; the error carries the port and
 (first passes, second conflicts) nothing is backed up / replaced / restarted,
 the staged temp config is cleaned up and the old config plus old node stay
 usable; the normal path still restarts.
+
+### 预检失败也应用转发（第十四轮）/ Forward changes applied on preflight failure (round 14)
+
+xray 入站端口预检失败时，旧流程在 `apply_state_with_reporter` 里提前返回，
+`forwards.apply` 根本不会执行：主控已经删除 / 更新了转发（接口返回 200
+`applied=false`），Agent 的旧监听却仍然占着端口，只有手动再应用才会消失。
+现在预检失败路径会**先按新的 `DesiredState.forwards` 收敛独立转发引擎**
+（native / realm / nftables / tunnel，含删除与更新），并把这次期望态写进本地
+`desired` 缓存（离线启动恢复也能恢复转发），然后才返回失败结果。xray 配置、
+受管文件、重启与回滚仍不触碰，运行中的旧 xray 节点不受影响。
+
+失败结果仍是 `ok=false`（不谎报全部成功，协议不变），错误文本追加稳定标记
+`[agent.apply.forwards_applied]` 与双语说明「转发变更已应用（与 xray 无关，
+xray 仍失败）」。`apply_files` 失败仍是整轮直接失败、不改动转发状态（realm
+证书路径依赖尚未落盘的受管文件），保持既有语义。测试：旧转发监听建立后，
+新 xray 配置因占用端口预检失败，同时期望态删除该转发 → 失败结果带
+`port_preflight` 与 `[agent.apply.forwards_applied]`、状态里不再有该转发、旧
+监听端口已不可连接，且线上 xray 配置未被改写。
+
+English: when the xray inbound port preflight failed, the old flow returned from
+`apply_state_with_reporter` early and never ran `forwards.apply`: the master had
+deleted / updated a forward (the write API returned 200 `applied=false`), but the
+Agent's old listener still held the port until a manual re-apply. The preflight
+failure path now first converges the independent forward engines
+(native / realm / nftables / tunnel, including removals and updates) to the new
+`DesiredState.forwards`, and caches this desired state locally (so offline
+startup restore also brings the forwards back), before returning the failure
+result. The xray config, managed files, restart and rollback are still untouched,
+so running old xray nodes are unaffected.
+
+The result is still `ok=false` (it must not claim full success; the wire protocol
+is unchanged) and the error text appends the stable marker
+`[agent.apply.forwards_applied]` plus a bilingual note that forward changes were
+applied independently of xray while xray still failed. An `apply_files` failure
+still fails the whole round without touching forward state (realm certificate
+paths depend on managed files that were not written), preserving the existing
+semantics. Test: after an old forward listener is established, a new xray config
+fails preflight on an occupied port while the desired state removes that forward
+→ the failure carries `port_preflight` and `[agent.apply.forwards_applied]`, the
+status no longer contains the forward, the old listen port is closed, and the
+live xray config is unchanged.
 
 ## 周期看门狗 / Periodic watchdog
 
@@ -1147,13 +1204,17 @@ not a dispatch gate.
   没有 pending 时直接暂存并**立即** `ws.send` + flush，然后才执行 apply/restart；
   已有 pending 等 ack 时不覆盖它，而是把快照排进 frozen 队列，等 pending
   ack 后按顺序生成后续 `seq`——即使 xray 重启、计数归零，这段增量也不会丢；
-- 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`，也不重复发送；
+- 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`；未超过
+  `traffic_ack_timeout_ms`（默认 10000ms，0 按默认）前不重复发送，超时后
+  仍用同一个 `seq` 重发同一份 pending（主控按 `(server_id, boot_id, seq)`
+  幂等去重）。主控一次落库失败不回 Ack 不会让当前连接永久停报，心跳继续；
   冻结队列中的快照在前一份被确认前不占用新 `seq`；
 - 发送后保留 pending；未确认期间不重新采样，新快照不能混进同一个 `seq`；
 - 只有 `boot_id` 与本地一致、`seq` 与 pending 一致的 `TrafficAck` 才 ack；
   错误或过期的 `seq` 直接忽略，pending 保持不变；匹配 ack 后若冻结队列非空，
   立即生成并发送下一份报告，不等下一个 60s 采样周期；
-- 主控落库失败/事务回滚不会发 ack。断线、确认写失败或**进程退出/重启**时
+- 主控落库失败/事务回滚不会发 ack。超时重发只在**同一连接**上重发同一个
+  `seq` 的同一份待确认报告；断线、确认写失败或**进程退出/重启**时
   Agent 保留磁盘上的 pending 与冻结队列，重启后用**同一个 `boot_id` / `seq`**
   重发同一份增量；主控按 `(server_id, boot_id, seq)` 幂等去重，不会重复计费；
 - **持久化**：`state_dir/traffic-state.json`（0600、原子写）记录 `boot_id`、
@@ -1167,7 +1228,10 @@ not a dispatch gate.
   只 `warn`，上报继续；
 - 主控协议 < 35（旧主控）没有确认消息：保持旧行为，`ws.send` 成功即 ack，
   并记一条 warn；否则 pending 永远无人确认，Agent 会卡死；
-- 长时间不 ack 不额外推进、不丢 pending：等确认或按现有重连逻辑重发；
+- 长时间不 ack 不额外推进、不丢 pending：未超时等确认；超时后按
+  `traffic_ack_timeout_ms` 在同一连接重发同一个 `seq`（继续回心跳）；
+  断线后仍按现有重连路径重发。只有连接写失败（连接层错误）才返回 Err 结束
+  当前连接循环并重连；无 Ack 只是暂态失败，不会关闭连接；
 - Agent 自升级退出当前进程前：先 `freeze` 当前计数，再补发 pending 并排空
   冻结队列，在上限 2 秒内等待匹配的 `TrafficAck`。等不到时不再丢失：pending
   与冻结队列已持久化，新进程启动后用同一个 `boot_id` / `seq` 重发（旧主控仍按
@@ -1193,8 +1257,12 @@ after the transaction commits, and only a matching ack advances the baseline.
   reports in order, so even an xray restart that resets counters does not lose
   that delta.
 - While `awaiting_ack` is set, pending is neither overwritten nor resampled, and
-  the same `seq` is not sent again. Frozen snapshots take no new `seq` until the
-  previous report is acknowledged.
+  the same `seq` is not sent again before `traffic_ack_timeout_ms` (default
+  10000ms; 0 uses the default) expires. After the timeout the same `seq` and the
+  same pending report are resent (the master deduplicates by `(server_id,
+  boot_id, seq)`), so one missing Ack from a failed master commit no longer
+  stops reporting on the live connection; heartbeats continue. Frozen snapshots
+  take no new `seq` until the previous report is acknowledged.
 - A sent report stays pending; no new sample is taken while it is unacknowledged,
   so a newer snapshot can never be merged into the same `seq`.
 - Only an ack whose `boot_id` matches the local one and whose `seq` matches the
@@ -1202,8 +1270,9 @@ after the transaction commits, and only a matching ack advances the baseline.
   leaves pending untouched. After a matching ack, a non-empty frozen queue is
   immediately turned into the next report and sent without waiting for the next
   60s sampling tick.
-- A failed write or rolled-back transaction produces no ack. On a disconnect, a
-  failed ack write, or a **process exit / restart**, the Agent keeps the pending
+- A failed write or rolled-back transaction produces no ack. The timeout resend
+  resends the same pending report with the same `seq` on the **same connection**;
+  on a disconnect, a failed ack write, or a **process exit / restart**, the Agent keeps the pending
   report and frozen queue on disk and replays the same delta with the **same
   `boot_id` / `seq`** after restart; the master deduplicates by
   `(server_id, boot_id, seq)`, so nothing is billed twice.
@@ -1222,8 +1291,12 @@ after the transaction commits, and only a matching ack advances the baseline.
 - An old master (< 35) has no ack message: the Agent keeps the old behavior
   (advance on a successful send) and logs a warning, otherwise pending would
   never clear and sampling would stall.
-- A missing ack never advances or drops pending; the Agent waits or resends on
-  the existing reconnect path.
+- A missing ack never advances or drops pending: before the timeout the Agent
+  waits; after `traffic_ack_timeout_ms` it resends the same `seq` on the same
+  connection (heartbeats keep flowing); after a disconnect it resends on the
+  existing reconnect path. Only a connection write failure (a real connection
+  error) returns Err and ends the current connection loop; a missing ack is a
+  transient failure and never closes the connection.
 - Before self-upgrade exits the current process it calls `freeze`, resends pending,
   drains the frozen queue and waits up to 2 seconds in total for the matching
   `TrafficAck`. Reaching the deadline no longer loses data: pending and the frozen
@@ -1304,14 +1377,19 @@ advances nor resets the normal heartbeat sequence: normal heartbeats still start
   pending 并排空冻结队列（协议 35+ 等确认，总上限 2 秒）、清理自己的 qdisc 后
   退出，由 systemd 拉起新版本重新收敛。
 - 撤销 / 停服 / 退出会让调度器停止：不再开始新尝试，正在等待网络下载的尝试会被
-  取消（此时尚未落盘）；校验通过后的同步落盘、注册看门狗、替换与重启前还会
-  检查共享 `stop` 标志，命中就清理暂存、取消看门狗，必要时还原旧二进制并退出，
-  避免停服后的升级继续覆盖二进制。升级重启命令通过
-  `run_program_until_stopped` 每 10ms 检查共享 `stop` 并受
-  `restart_timeout_secs` 超时约束：stop/超时会杀掉子进程；重启命令执行中或之后
-  收到 stop 还会取消看门狗、还原旧二进制并清理暂存。残留窗口：`systemctl`
-  已交给 PID1 的 restart job 不能撤回，且服务可能先被 systemd 停掉而来不及
-  完成回滚。后台任务不阻止进程退出，主循环也不 join 它。
+  取消（此时尚未落盘）；校验通过后的暂存、备份、注册看门狗与替换前检查点仍
+  读取共享 `stop` 标志，命中就清理暂存、取消看门狗，必要时还原旧二进制。
+- **提交点**：`rename` 成功把新二进制换上即视为已提交（
+  `UpgradeContext.committed` / `UpgradeControl.committed` 置位）。从这一刻起
+  停止信号不能再取消替换或把旧二进制换回去：自升级 `systemctl restart` 会停掉
+  当前 service 并向本进程发 SIGTERM，信号处理仍置 stop 让调度器退出，但
+  upgrade 状态机看到 committed 后忽略它，不再回滚、也不杀重启命令（restart
+  只受 `restart_timeout_secs` 约束）；pending、backup 与看门狗保留给新进程。
+  新进程连上主控并收到 Ack 后才 `confirm_upgrade`；若新版本起不来，仍由看门狗
+  超时回滚。升级 worker 在 committed 之后也不会因 stop 取消正在进行的 attempt。
+  提交前收到 stop 仍清理暂存、取消看门狗并停在替换前（不会替换）。
+- 残留窗口：最后一次提交前检查与 rename 之间仍有极小竞态；`systemctl` 已交给
+  PID1 的 restart job 不能撤回。后台任务不阻止进程退出，主循环也不 join 它。
 - 没有 `agent_upgrade` 计划时行为与之前一致。
 
 自升级只替换二进制，新版本启动时会做一次幂等的安装模板迁移：
@@ -1381,17 +1459,27 @@ loop no longer awaits an attempt:
   starts the new binary.
 - Revocation / shutdown / exit stops the scheduler: no new attempt starts and an
   in-flight attempt waiting on the network download is cancelled (nothing has been
-  written to disk at that point). After verification, the synchronous stage / backup
-  / watchdog-registration / replace / pre-restart checkpoints also read the shared
-  `stop` flag and clean up staging, cancel the watchdog, and if needed restore the
-  old binary before returning. The upgrade restart command is now bounded by
-  `restart_timeout_secs` and polls the shared `stop` flag every 10ms through
-  `run_program_until_stopped`: stop or timeout kills the child; a stop during or
-  after the restart command also cancels the watchdog, restores the old binary and
-  cleans staging. Residual window: a `systemctl` restart job already handed to
-  PID1 cannot be withdrawn, and systemd may stop the service before the rollback
-  runs. The background task never blocks process exit and the main loop does not
-  join it.
+  written to disk at that point). After verification, the synchronous stage /
+  backup / watchdog-registration / pre-replace checkpoints also read the shared
+  `stop` flag: on a stop they clean up staging, cancel the watchdog and, if
+  needed, restore the old binary.
+- **Commit point**: a successful `rename` of the new binary is the point of no
+  return (`UpgradeContext.committed` / `UpgradeControl.committed` is set). From
+  then on a stop signal can neither cancel the replacement nor restore the old
+  binary: the self-upgrade `systemctl restart` stops the current service and
+  sends SIGTERM to this process; the signal handler still sets stop so the
+  scheduler exits, but the upgrade state machine sees committed and ignores it
+  for rollback, and does not kill the restart command either (the restart is
+  bounded only by `restart_timeout_secs`). Pending, backup and the watchdog are
+  kept for the new process; `confirm_upgrade` runs only after the new process
+  connects and receives the master Ack, and a new version that fails to start
+  is still rolled back by the watchdog timeout. The upgrade worker also no
+  longer cancels an in-flight attempt on stop once committed. A stop before
+  commit still cleans staging, cancels the watchdog and stops before replacing.
+- Residual window: a tiny race remains between the last pre-commit check and the
+  rename; a `systemctl` restart job already handed to PID1 cannot be withdrawn.
+  The background task never blocks process exit and the main loop does not join
+  it.
 - Without an `agent_upgrade` plan the behavior is unchanged.
 
 Since a self-upgrade replaces only the binary, a new version performs one idempotent
@@ -1555,12 +1643,25 @@ whenever the master installer template changes.
   is still observed at the pre-write checkpoint after verification, leaving
   binary, pending marker, staging and backup untouched; a hung restart command is
   killed at `restart_timeout`; a stop set while the restart command is running
-  kills it, cancels the watchdog and restores the old binary.
+  after the replacement was committed is ignored (the new binary stays, backup /
+  pending remain, and the restart command is not killed).
 - `traffic` persistence: restart replays the same `boot_id` / `seq`, ack clears
   pending and advances the baseline without double billing, corrupt /
   inconsistent / foreign-token state degrades to a fresh baseline, ack binding
   discards pending from another server, and the frozen queue survives a restart
-  in order.
+  in order. Also: an Ack timeout resends the same `seq` and the same pending
+  delta without advancing the baseline, and a real WebSocket connection whose
+  master skips the first Ack still answers Ping with a Heartbeat and resends the
+  same `boot_id` / `seq`.
+- health startup grace: a closed stats port is probed until the minimum
+  `health_check_startup_grace_ms` window ends (not merely attempts × interval),
+  the original command is not executed meanwhile, a port that opens inside the
+  window succeeds on the next probe, and Recovery ignores the window with
+  attempts=1; `health_check_startup_grace_ms = 0` keeps the attempts-only
+  behavior.
+- preflight failure still applies forward removals / updates and appends
+  `[agent.apply.forwards_applied]` to the `ok=false` result while the live xray
+  config stays untouched.
 - `nftables` / `realm` timeouts: `run_nft_capture` returns on time and kills the
   nft child; a realm counter sync timeout keeps the last `traffic_in/out` and
   spawns no nft inside the 60s backoff window.
@@ -1609,15 +1710,16 @@ whenever the master installer template changes.
   只 warn，进程（尤其升级退出）仍可能丢掉尚未落盘的 pending。若主控已提交但
   ack 丢失，且超过 24 小时回执保留期才重发同一个 `seq`，仍可能按既有回执策略
   重复入账一次。连接断开 / 重连与应用 / 升级退出不再依赖内存：退出前 2 秒
-  等待只是尽快拿到 ack，超时也不丢。
+  等待只是尽快拿到 ack，超时也不丢。主控不回 Ack 时同一连接不会永久停报：
+  `traffic_ack_timeout_ms` 超时后会重发同一 `seq` 的 pending 并继续心跳。
 - 后台升级任务在网络下载 await 点被取消之外，校验通过后的同步阶段会在
-  落盘前、暂存后、备份后/替换前、看门狗注册后、rename 后/重启前检查共享 `stop`
-  标志（命中则清理暂存、取消看门狗、必要时还原旧二进制）。重启命令现在由
-  `run_program_until_stopped` 轮询 stop 并受 `restart_timeout_secs` 超时约束
-  （超时 / stop 杀子进程）；stop 发生在重启命令执行中或之后会取消看门狗并
-  还原旧二进制。剩余窗口：`systemctl` 已提交给 PID1 的 restart job 无法撤回，
-  systemd 可能先停掉本进程而来不及回滚；以及检查点与紧邻同步操作之间的极短
-  竞态；主循环此后不会再调度新尝试。
+  落盘前、暂存后、备份后/替换前、看门狗注册后检查共享 `stop` 标志（命中则
+  清理暂存、取消看门狗、必要时还原旧二进制并停在替换前）。**rename 成功即
+  提交**：之后即使 stop 置位（自升级 `systemctl restart` 的 SIGTERM）也不
+  回滚旧二进制、不清理 pending / backup、不杀重启命令（只受
+  `restart_timeout_secs` 约束），worker 也不因 stop 取消正在进行的 attempt。
+  剩余窗口：最后一次检查点与 rename 之间的极小竞态；`systemctl` 已提交给
+  PID1 的 restart job 无法撤回；新版本若起不来由看门狗超时回滚。
 - 同 token 的两个 Agent 仍会互相顶替（主控协议未改，不做拒绝/去重）：Agent 只能
   靠 5s→300s 退避与重复部署诊断降低频率；彻底消除需主控拒绝第二连接并提示，或
   运维停掉重复实例。
@@ -1662,15 +1764,16 @@ whenever the master installer template changes.
   only a best-effort chance to receive the ack; a timeout loses nothing.
 - Besides cancellation at network download await points, the post-verification
   synchronous phase checks the shared `stop` flag before writing to disk, after
-  staging, after backup / before replace, after watchdog registration, and after
-  rename / before restart. The restart command is now polled by
-  `run_program_until_stopped` and bounded by `restart_timeout_secs` (stop or
-  timeout kills the child); a stop during or after the restart command cancels
-  the watchdog and restores the old binary. Remaining windows: a `systemctl`
-  restart job already submitted to PID1 cannot be withdrawn, systemd may stop this
-  process before the rollback runs, and the tiny race between a checkpoint and its
-  immediately following synchronous operation. The main loop schedules no further
-  attempts afterwards.
+  staging, after backup / before replace, and after watchdog registration (a stop
+  cleans staging, cancels the watchdog and, if needed, restores the old binary
+  before replacing). **A successful `rename` is the commit point**: after that,
+  even a stop (the SIGTERM from the self-upgrade `systemctl restart`) does not
+  restore the old binary, clean pending / backup, or kill the restart command
+  (bounded only by `restart_timeout_secs`), and the worker does not cancel an
+  in-flight attempt on stop. Remaining windows: the tiny race between the last
+  checkpoint and the rename, and a `systemctl` restart job already submitted to
+  PID1 cannot be withdrawn; a new version that fails to start is still rolled
+  back by the watchdog timeout.
 - Two Agents sharing one token still replace each other (the master protocol is
   unchanged: no rejection or de-duplication). The Agent only lowers the frequency
   with 5s→300s backoff and duplicate-deployment diagnostics; removing the loop needs

@@ -4710,7 +4710,7 @@ const en = {
     renewal: {
       expired:
         "Your package has expired; forwarding and subscriptions may have stopped",
-      exhausted: "Your package traffic is used up",
+      exhausted: "Your available quota is used up; nodes are unavailable",
       expiringSoon: "Your package expires in {days} days",
       expiringSoonOne: "Your package expires in 1 day",
       usageHigh: "You have used {percent}% of this month's traffic",
@@ -4724,7 +4724,7 @@ const en = {
       expires: "Expires",
       trafficLimit: "Package quota",
       usage: "Traffic used",
-      overQuota: "You have exceeded the package quota; nodes are paused",
+      overQuota: "Your available quota is used up; nodes are paused",
       used: "Usage",
       usedOfLimit: "Used / quota",
       unlimited: "Unlimited",

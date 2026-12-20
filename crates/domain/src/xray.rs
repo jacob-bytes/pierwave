@@ -35,13 +35,42 @@ pub struct Grant {
 
 impl Grant {
     /// 派生一个 (user, node) 子账户；同一个三元组永远得到同一份凭据。
+    ///
+    /// 等价于凭据世代 0（历史派生，升级兼容）。生产路径用
+    /// [`Grant::with_credential_version`] 把 `users.subscription_credential_version`
+    /// 纳入派生，重置订阅后旧 client 才会真正失效。
     pub fn new(secret: &str, user_id: &str, node_id: &str) -> Self {
+        Self::with_credential_version(secret, user_id, node_id, 0)
+    }
+
+    /// 派生一个带用户凭据世代的 (user, node) 子账户。
+    ///
+    /// UUID 与 SS2022 密钥一起随世代轮换；`credential_version = 0` 与历史
+    /// [`Grant::new`] 逐字节一致。
+    pub fn with_credential_version(
+        secret: &str,
+        user_id: &str,
+        node_id: &str,
+        credential_version: i64,
+    ) -> Self {
         Self {
             user_id: user_id.to_string(),
             node_id: node_id.to_string(),
-            uuid: credentials::sub_uuid(secret, user_id, node_id),
-            ss_key: credentials::ss2022_user_key_len(secret, user_id, node_id, 32),
-            ss_key_128: credentials::ss2022_user_key_len(secret, user_id, node_id, 16),
+            uuid: credentials::sub_uuid_versioned(secret, user_id, node_id, credential_version),
+            ss_key: credentials::ss2022_user_key_len_versioned(
+                secret,
+                user_id,
+                node_id,
+                32,
+                credential_version,
+            ),
+            ss_key_128: credentials::ss2022_user_key_len_versioned(
+                secret,
+                user_id,
+                node_id,
+                16,
+                credential_version,
+            ),
             speed_limit_kbps: None,
         }
     }
@@ -64,7 +93,18 @@ impl Grant {
         node_id: &str,
         speed_limit_kbps: Option<i64>,
     ) -> Self {
-        let mut grant = Self::new(secret, user_id, node_id);
+        Self::limited_with_credential_version(secret, user_id, node_id, speed_limit_kbps, 0)
+    }
+
+    /// 同 [`Grant::limited`]，并把订阅凭据世代纳入 UUID / SS2022 密钥派生。
+    pub fn limited_with_credential_version(
+        secret: &str,
+        user_id: &str,
+        node_id: &str,
+        speed_limit_kbps: Option<i64>,
+        credential_version: i64,
+    ) -> Self {
+        let mut grant = Self::with_credential_version(secret, user_id, node_id, credential_version);
         grant.speed_limit_kbps = speed_limit_kbps.filter(|kbps| *kbps > 0);
         grant
     }
@@ -1906,6 +1946,31 @@ mod tests {
             }
         }
         grants
+    }
+
+    #[test]
+    fn grants_rotate_both_uuid_and_ss_keys_with_the_credential_version() {
+        let legacy = Grant::new(SECRET, "user-1", "node-1");
+        let v0 = Grant::with_credential_version(SECRET, "user-1", "node-1", 0);
+        assert_eq!(v0.uuid, legacy.uuid);
+        assert_eq!(v0.ss_key, legacy.ss_key);
+        assert_eq!(v0.ss_key_128, legacy.ss_key_128);
+
+        let v1 =
+            Grant::limited_with_credential_version(SECRET, "user-1", "node-1", Some(50_000), 1);
+        assert_ne!(v1.uuid, legacy.uuid, "显示在客户端里的 UUID 必须换新");
+        assert_ne!(v1.ss_key, legacy.ss_key, "SS2022 密码必须一起轮换");
+        assert_ne!(v1.ss_key_128, legacy.ss_key_128);
+        assert_eq!(v1.speed_limit_kbps, Some(50_000));
+        // 其它用户 / 其它节点不受这个用户的世代影响。
+        assert_eq!(
+            Grant::with_credential_version(SECRET, "user-2", "node-1", 0).uuid,
+            Grant::new(SECRET, "user-2", "node-1").uuid
+        );
+        assert_eq!(
+            Grant::with_credential_version(SECRET, "user-1", "node-2", 0).uuid,
+            Grant::new(SECRET, "user-1", "node-2").uuid
+        );
     }
 
     #[test]

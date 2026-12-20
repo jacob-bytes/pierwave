@@ -1384,6 +1384,7 @@ mod tests {
             status: "active".into(),
             short_code: String::new(),
             short_code_updated_at: 0,
+            subscription_credential_version: 0,
             quota_bytes: None,
             used_bytes: 0,
             rule_template_id: None,

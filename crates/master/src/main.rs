@@ -329,6 +329,7 @@ async fn main() -> anyhow::Result<()> {
     // 断流：流量上报实时标记 + 每 5 分钟过期对账，统一交给去抖 worker 收敛。
     let _enforce_worker = enforcement::spawn_worker(state.clone());
     let _enforce_reconcile = scheduler::spawn_enforcement_reconcile(state.clone());
+    let _failed_apply_retry = scheduler::spawn_failed_apply_retry(state.clone());
     let _upgrade_sweep = scheduler::spawn_upgrade_sweep(state.clone());
     // 心跳超时巡检：每 60 秒扫一次 last_seen_at，假死/黑洞连接的服务器标离线并告警。
     let _heartbeat_watchdog = scheduler::spawn_heartbeat_watchdog(state.clone());

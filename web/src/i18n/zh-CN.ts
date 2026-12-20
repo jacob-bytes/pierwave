@@ -4469,7 +4469,7 @@ const zhCN = {
     },
     renewal: {
       expired: "套餐已过期，转发与订阅可能已停止",
-      exhausted: "套餐流量已用尽",
+      exhausted: "可用额度已用尽，节点暂时不可用",
       expiringSoon: "套餐将在 {days} 天后到期",
       expiringSoonOne: "套餐将在 1 天后到期",
       usageHigh: "本月流量已用 {percent}%",
@@ -4483,7 +4483,7 @@ const zhCN = {
       expires: "到期",
       trafficLimit: "套餐额度",
       usage: "已用流量",
-      overQuota: "已超出套餐额度，节点将暂停使用",
+      overQuota: "可用额度已用尽，节点已暂停使用",
       used: "已用额度",
       usedOfLimit: "已用 / 总额度",
       unlimited: "不限",

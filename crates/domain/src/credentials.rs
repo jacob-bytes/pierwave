@@ -13,6 +13,11 @@
 //! * Shadowsocks 2022 的每用户密钥走**独立前缀** `ss2022/`：它和 vless 的 UUID
 //!   是两套凭据，不能共用同一段密钥材料（否则泄漏一个等于泄漏另一个）；
 //! * 派生是纯函数，同一对 `(user, node)` 在任何一次重启后都得到同一个凭据。
+//! * 每个用户还有订阅凭据世代 `users.subscription_credential_version`（迁移
+//!   0098）。世代 0 保持上面历史派生**逐字节不变**（旧库升级后已下发的
+//!   client 不会因为升级而失效）；用户重置订阅链接时世代 +1，派生域变成
+//!   `v1/g{version}/{user_id}/{node_id}`（SS2022 同理），该用户所有节点的
+//!   UUID / 密码同时轮换，其他用户与其他世代互不影响。
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -23,6 +28,18 @@ use crate::secret_box::{self, SecretKey};
 
 /// settings 表里 master secret 的键名；版本号写在键里，便于整体轮换。
 pub const MASTER_SECRET_KEY: &str = "hmac_secret_v1";
+
+/// 订阅凭据世代：0 = 历史派生（升级兼容）；重置订阅链接后单调递增。
+///
+/// 与 `users.subscription_credential_version` 同一个整数；负数 / 脏值按 0
+/// 处理（历史数据没有该列时也走 0），不会 panic。
+pub fn credential_context(domain: &str, user_id: &str, node_id: &str, version: i64) -> String {
+    if version <= 0 {
+        format!("{domain}/{user_id}/{node_id}")
+    } else {
+        format!("{domain}/g{version}/{user_id}/{node_id}")
+    }
+}
 
 /// 32 字节随机 secret。用两个 UUIDv4 拼出来，不额外引入 rand。
 const SECRET_LEN: usize = 32;
@@ -48,9 +65,17 @@ pub async fn master_secret(pool: &SqlitePool, key: &SecretKey) -> anyhow::Result
 
 /// 某个用户在某节点上的子账户 UUID（稳定、可归因）。
 pub fn sub_uuid(secret: &str, user_id: &str, node_id: &str) -> String {
+    sub_uuid_versioned(secret, user_id, node_id, 0)
+}
+
+/// 同 [`sub_uuid`]，但把用户的订阅凭据世代纳入派生域。
+///
+/// `version <= 0` 与历史 [`sub_uuid`] 完全一致；`version > 0` 是重置订阅后
+/// 的新凭据（同一用户的所有节点一起变化，不同用户 / 节点仍互相隔离）。
+pub fn sub_uuid_versioned(secret: &str, user_id: &str, node_id: &str, version: i64) -> String {
     let mut mac =
         Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC 接受任意长度密钥，不会失败");
-    mac.update(format!("v1/{user_id}/{node_id}").as_bytes());
+    mac.update(credential_context("v1", user_id, node_id, version).as_bytes());
     let digest = mac.finalize().into_bytes();
 
     let mut bytes = [0u8; 16];
@@ -86,12 +111,25 @@ pub fn sub_email(user_id: &str, node_tag: &str) -> String {
 /// **派生域**是 `ss2022/{user_id}/{node_id}`，和 [`sub_uuid`] 的 `v1/` 明确分开：
 /// 两套凭据由同一份 master secret 派生，但绝不能互相泄露等价关系。
 pub fn ss2022_user_key_len(secret: &str, user_id: &str, node_id: &str, key_len: usize) -> String {
+    ss2022_user_key_len_versioned(secret, user_id, node_id, key_len, 0)
+}
+
+/// 同 [`ss2022_user_key_len`]，但把用户的订阅凭据世代纳入派生域。
+///
+/// UUID 与 SS2022 密码必须一起轮换：只换 UUID 会让旧 SS 密码继续可用。
+pub fn ss2022_user_key_len_versioned(
+    secret: &str,
+    user_id: &str,
+    node_id: &str,
+    key_len: usize,
+    version: i64,
+) -> String {
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
 
     let mut mac =
         Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC 接受任意长度密钥，不会失败");
-    mac.update(format!("ss2022/{user_id}/{node_id}").as_bytes());
+    mac.update(credential_context("ss2022", user_id, node_id, version).as_bytes());
     let digest = mac.finalize().into_bytes();
     // 只允许 16 / 32 两个合法长度；异常输入截到摘要长度，绝不 panic。
     let key_len = key_len.clamp(1, digest.len());
@@ -162,6 +200,24 @@ mod tests {
         assert_ne!(base, sub_uuid(SECRET, "user-1", "node-2"));
         assert_ne!(base, sub_uuid(SECRET, "user-2", "node-1"));
         assert_ne!(base, sub_uuid("another-secret", "user-1", "node-1"));
+    }
+
+    #[test]
+    fn version_zero_keeps_the_historical_derivation_and_positive_versions_rotate() {
+        let legacy = sub_uuid(SECRET, "user-1", "node-1");
+        // 旧库 / 未重置用户必须继续拿到同一个 UUID（升级不能踢掉已下发 client）。
+        assert_eq!(sub_uuid_versioned(SECRET, "user-1", "node-1", 0), legacy);
+        assert_eq!(sub_uuid_versioned(SECRET, "user-1", "node-1", -3), legacy);
+
+        let v1 = sub_uuid_versioned(SECRET, "user-1", "node-1", 1);
+        let v2 = sub_uuid_versioned(SECRET, "user-1", "node-1", 2);
+        assert_ne!(v1, legacy, "重置后旧 UUID 必须失效");
+        assert_ne!(v2, v1, "每次重置都要再换一代");
+        // 稳定：同一世代重复派生不变。
+        assert_eq!(sub_uuid_versioned(SECRET, "user-1", "node-1", 1), v1);
+        // 隔离：不同用户 / 不同节点在同一世代仍然不同。
+        assert_ne!(v1, sub_uuid_versioned(SECRET, "user-2", "node-1", 1));
+        assert_ne!(v1, sub_uuid_versioned(SECRET, "user-1", "node-2", 1));
     }
 
     #[test]
@@ -268,6 +324,32 @@ mod tests {
         assert_ne!(base, ss2022_user_key(SECRET, "user-1", "node-2"));
         assert_ne!(base, ss2022_user_key(SECRET, "user-2", "node-1"));
         assert_ne!(base, ss2022_user_key("another-secret", "user-1", "node-1"));
+    }
+
+    #[test]
+    fn ss2022_key_rotates_with_the_credential_generation() {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine;
+
+        let legacy = ss2022_user_key_len(SECRET, "user-1", "node-1", 32);
+        assert_eq!(
+            ss2022_user_key_len_versioned(SECRET, "user-1", "node-1", 32, 0),
+            legacy
+        );
+        let v1 = ss2022_user_key_len_versioned(SECRET, "user-1", "node-1", 32, 1);
+        assert_ne!(v1, legacy, "只换 UUID 不够：旧 SS2022 密码也必须失效");
+        assert_eq!(STANDARD.decode(&v1).unwrap().len(), 32);
+        let v1_128 = ss2022_user_key_len_versioned(SECRET, "user-1", "node-1", 16, 1);
+        assert_eq!(STANDARD.decode(&v1_128).unwrap().len(), 16);
+        assert_ne!(v1_128, ss2022_user_key_len(SECRET, "user-1", "node-1", 16));
+        assert_ne!(
+            v1,
+            ss2022_user_key_len_versioned(SECRET, "user-2", "node-1", 32, 1)
+        );
+        assert_ne!(
+            v1,
+            ss2022_user_key_len_versioned(SECRET, "user-1", "node-2", 32, 1)
+        );
     }
 
     #[test]

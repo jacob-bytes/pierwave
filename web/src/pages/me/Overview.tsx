@@ -116,9 +116,13 @@ export default function MeOverviewPage() {
   const traffic = useMeTraffic(PLAN_TRAFFIC_DAYS);
 
   const { package: plan, usage } = summary;
-  const limit = plan?.traffic_limit ?? null;
-  const unlimited = limit === null || limit <= 0;
-  const overQuota = !unlimited && usage.used_bytes >= limit;
+  const limit =
+    usage.quota_bytes !== undefined
+      ? usage.quota_bytes
+      : (plan?.traffic_limit ?? null);
+  // 以后端算好的状态为准：只有 exhausted 才提示「节点已暂停」，仍有可用
+  // 节点（active）时即便旧客户端按自己的限额算会超标也不能误报。
+  const overQuota = usage.status === "exhausted";
   const expiryTone = daysTone(usage.days_left);
 
   const cardProps: OverviewCardProps = {

@@ -190,8 +190,14 @@ pub struct UpgradeContext {
     pub watchdog: Option<WatchdogConfig>,
     /// 撤销 / 停服的共享停止标志。下载 await 点由外层取消；验证通过后的
     /// 同步落盘、注册看门狗、替换与重启阶段也在检查点读取它，尽量在写盘前
-    /// 或重启前退出。`None` = 测试/无外部停止控制。
+    /// 或替换前退出。替换（rename）成功即视为已提交：之后 stop 标志不能再
+    /// 取消这次替换，也不能把旧二进制换回来。`None` = 测试/无外部停止控制。
     pub stop: Option<Arc<AtomicBool>>,
+    /// 已提交标记：rename 成功后由 `run` 置 true，并跨升级 worker 共享。
+    /// 自升级的 `systemctl restart` 会向当前进程发 SIGTERM，信号处理路径
+    /// 同样会置 stop；worker 用此标记区分「尚未提交，可以撤销」与
+    /// 「已经提交，停止信号只是重启的一部分」。`None` = 测试不需要。
+    pub committed: Option<Arc<AtomicBool>>,
 }
 
 /// 纯逻辑：目标版本比当前新才升级。
@@ -603,6 +609,16 @@ pub async fn run<D: Downloader + ?Sized>(
         };
     }
 
+    // rename 成功 = 替换已提交。从这里开始，任何停止信号（包括自升级
+    // `systemctl restart` 向当前进程发出的 SIGTERM）都不能再取消这次替换或
+    // 把旧二进制换回去；否则重启后的服务又会运行旧版本，甚至循环升级。
+    mark_committed(ctx);
+    if stop_requested(ctx) {
+        tracing::warn!(
+            "升级已提交（二进制已替换）：忽略停止信号，不回滚旧二进制 / upgrade already committed (binary replaced); ignoring the stop signal instead of rolling back"
+        );
+    }
+
     tracing::info!(version = %plan.version, "agent binary replaced, restarting");
     // 注意：这里**不能**根据重启命令的非 0 退出码回滚。
     // `systemctl restart` 会停掉当前 service 的 cgroup，命令自己也可能被一起杀掉，
@@ -610,21 +626,11 @@ pub async fn run<D: Downloader + ?Sized>(
     // 重启是否真的成功交给看门狗判断：新进程 120 秒内没有 Ack 写 upgrade-ok
     // 才会回滚。命令失败只记日志，进程照常退出，systemd 的 Restart=always 会拉起。
     //
-    // 但**共享 stop 置位**（撤销/停服）不是普通的命令失败：worker 必须杀掉
-    // 命令、取消看门狗并把旧二进制换回去，不能让撤销后的进程继续触发重启。
-    // 重启命令本身现在受 `restart_timeout` 约束，并由 `run_program_until_stopped`
-    // 每 10ms 检查 stop；不再和旧实现一样阻塞到 systemctl 自己退出。
+    // 替换已经提交，restart 命令本身只受 `restart_timeout` 约束，不再因为
+    // stop 标志被杀：自升级的 `systemctl restart` 会停掉当前 service 并给
+    // 本进程发 SIGTERM，那个信号不是撤销。若这里把 stop 当撤销而回滚，就会
+    // 把刚升级好的版本又换回旧二进制。是否成功仍交给看门狗与新进程 Ack。
     let restart = run_restart_controlled(ctx);
-    if stop_requested(ctx) {
-        return rollback_stopped_restart(
-            ctx,
-            &new_path,
-            &pending_marker,
-            &helper_path,
-            &backup_path,
-            registered_watchdog.as_deref(),
-        );
-    }
     match restart {
         Ok(()) => tracing::info!(
             version = %plan.version,
@@ -639,37 +645,6 @@ pub async fn run<D: Downloader + ?Sized>(
     Ok(UpgradeOutcome::Upgraded {
         version: plan.version.clone(),
     })
-}
-
-/// 重启命令执行期间 / 之后发现 stop：取消看门狗、还原旧二进制并清理暂存。
-///
-/// 只能尽力恢复：若 systemd 已经把重启任务派发出去，杀掉 `systemctl` 客户端
-/// 不能撤回 PID1 上已入队的 job；但把旧二进制换回去后，即便服务被拉起也
-/// 不会运行刚替换的新版本（详见 docs/AGENT-STATE.md 的剩余窗口）。
-fn rollback_stopped_restart(
-    ctx: &UpgradeContext,
-    new_path: &Path,
-    pending_marker: &Path,
-    helper_path: &Path,
-    backup_path: &Path,
-    registered_watchdog: Option<&str>,
-) -> Result<UpgradeOutcome> {
-    if let Some(unit) = registered_watchdog {
-        stop_watchdog(unit);
-    }
-    let rollback = rollback_installed(&ctx.current_exe, backup_path, &ctx.state_dir);
-    cleanup_staging(new_path, pending_marker, helper_path);
-    tracing::warn!(
-        "升级在重启命令执行中被撤销/停服停止，已终止重启并还原旧二进制 / upgrade stopped while the restart command was running; restart killed and previous binary restored"
-    );
-    match rollback {
-        Ok(()) => Err(anyhow!(
-            "升级已停止（撤销/停服），已终止重启并还原旧二进制 / upgrade stopped (revoked/shutdown); restart killed and previous binary restored"
-        )),
-        Err(re) => Err(anyhow!(
-            "升级已停止（撤销/停服），已终止重启，但还原旧二进制失败（{re}）/ upgrade stopped (revoked/shutdown); restart killed but restoring the previous binary failed ({re})"
-        )),
-    }
 }
 
 async fn download_utf8<D: Downloader + ?Sized>(
@@ -1080,19 +1055,17 @@ fn run_restart(command: &str) -> Result<()> {
     bail!("`{command}` 执行失败（{}）：{detail}", out.status)
 }
 
-/// 升级 worker 的 restart：受 stop 与 `restart_timeout` 双重约束。
+/// 升级 worker 的 restart：只受 `restart_timeout` 约束。
 ///
-/// 与看门狗回滚路径的 [`run_restart`] 不同，这里命令可以被 stop 立即杀掉
-/// （`run_program_until_stopped` 轮询共享标志并 kill 子进程）。
+/// 此函数只会在替换已提交后调用，所以不能再用共享 stop 杀它（自升级的
+/// SIGTERM 不能取消已提交的替换）。与看门狗回滚路径的 [`run_restart`] 一样
+/// 用 bounded 版本，但保留 timeout 留给测试 / 运维作为硬上限。
 fn run_restart_controlled(ctx: &UpgradeContext) -> Result<()> {
     let command = &ctx.restart_command;
     if command.trim().is_empty() {
         bail!("升级重启命令为空");
     }
-    let out = match ctx.stop.as_deref() {
-        Some(stop) => crate::run_program_until_stopped(command, stop, ctx.restart_timeout)?,
-        None => crate::run_program_bounded(command, None, ctx.restart_timeout)?,
-    };
+    let out = crate::run_program_bounded(command, None, ctx.restart_timeout)?;
     if out.status.success() {
         return Ok(());
     }
@@ -1147,6 +1120,13 @@ fn stop_requested(ctx: &UpgradeContext) -> bool {
     ctx.stop
         .as_ref()
         .is_some_and(|stop| stop.load(Ordering::SeqCst))
+}
+
+/// 标记「二进制替换已提交」。之后 stop 只是停服 / 重启信号，不再回滚。
+fn mark_committed(ctx: &UpgradeContext) {
+    if let Some(committed) = &ctx.committed {
+        committed.store(true, Ordering::SeqCst);
+    }
 }
 
 fn marker_age_secs(marker: &Path) -> Option<u64> {
@@ -1299,6 +1279,7 @@ mod tests {
             public_key: public.into(),
             watchdog: None,
             stop: None,
+            committed: None,
         }
     }
 
@@ -1450,11 +1431,12 @@ mod tests {
         );
     }
 
-    /// 重启命令执行中收到撤销/停服 stop：必须杀掉命令、取消看门狗并还原
-    /// 旧二进制，不能把新版本留在磁盘上让撤销后重启继续生效。
+    /// 重启命令执行中收到 stop（等价于自升级 `systemctl restart` 向当前进程
+    /// 发出的 SIGTERM）：替换已经提交，不能杀掉重启命令、不能清 pending /
+    /// 删除备份，更不能把旧二进制换回来（否则重启后又是旧版本、可能循环升级）。
     #[cfg(unix)]
     #[tokio::test]
-    async fn stop_during_restart_kills_command_and_restores_previous_binary() {
+    async fn stop_during_committed_restart_is_ignored_and_keeps_new_binary() {
         use std::os::unix::fs::PermissionsExt;
 
         let dir = TempDir::new();
@@ -1470,11 +1452,11 @@ mod tests {
             .with(&target.asset_url, asset);
 
         let marker = dir.path().join("restart-started");
-        let script = dir.path().join("hang-restart.sh");
+        let script = dir.path().join("restart.sh");
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\necho started > {}\nexec sleep 30\n",
+                "#!/bin/sh\necho started > {}\nsleep 0.4\nexit 0\n",
                 marker.display()
             ),
         )
@@ -1482,14 +1464,17 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let stop = Arc::new(AtomicBool::new(false));
+        let committed = Arc::new(AtomicBool::new(false));
         let mut ctx = context(&live, &state, "0.5.0", &public);
         ctx.stop = Some(stop.clone());
+        ctx.committed = Some(committed.clone());
         ctx.restart_command = script.display().to_string();
-        ctx.restart_timeout = Duration::from_secs(10);
+        ctx.restart_timeout = Duration::from_secs(5);
 
         let marker_seen = Arc::new(Mutex::new(None::<Instant>));
         let stopper = {
             let stop = Arc::clone(&stop);
+            let committed = Arc::clone(&committed);
             let marker = marker.clone();
             let marker_seen = Arc::clone(&marker_seen);
             std::thread::spawn(move || {
@@ -1499,42 +1484,43 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 *marker_seen.lock().unwrap() = Some(Instant::now());
+                assert!(
+                    committed.load(Ordering::SeqCst),
+                    "重启命令启动前必须先标记替换已提交"
+                );
                 stop.store(true, Ordering::SeqCst);
             })
         };
 
         let started = Instant::now();
-        let err = run(&target, &ctx, &downloader).await.unwrap_err();
+        let outcome = run(&target, &ctx, &downloader).await.unwrap();
         stopper.join().unwrap();
 
-        assert!(
-            format!("{err:#}").contains("停止"),
-            "应返回明确的停止原因：{err:#}"
+        assert_eq!(
+            outcome,
+            UpgradeOutcome::Upgraded {
+                version: "0.6.0".into()
+            },
+            "已提交的升级不能因为 stop 变成取消"
         );
         let marker_time = marker_seen.lock().unwrap().expect("restart 命令已启动");
         assert!(
-            marker_time.elapsed() < Duration::from_secs(5),
-            "stop 后必须终止卡住的 restart 命令，实际 {:?}（总耗时 {:?}）",
+            marker_time.elapsed() >= Duration::from_millis(300),
+            "stop 不能杀掉已提交替换后的 restart 命令，实际 {:?}（总耗时 {:?}）",
             marker_time.elapsed(),
             started.elapsed()
         );
+        assert_eq!(read(&live), asset, "已提交的替换不能被 stop 回滚成旧二进制");
         assert_eq!(
-            read(&live),
+            read(&with_suffix(&live, BACKUP_SUFFIX)),
             b"old-agent",
-            "撤销后必须把新二进制还原成旧版本"
+            "备份必须留给看门狗 / 新进程确认使用"
         );
         assert!(
-            !with_suffix(&live, BACKUP_SUFFIX).exists(),
-            "回滚后备份应已消费"
+            state.join(PENDING_MARKER_FILE).exists(),
+            "pending 必须保留给新进程启动 / Ack 确认"
         );
-        assert!(
-            !state.join(PENDING_MARKER_FILE).exists(),
-            "回滚后不能残留升级进行中标记"
-        );
-        assert!(
-            !with_suffix(&live, NEW_SUFFIX).exists(),
-            "回滚后不能残留 .new"
-        );
+        assert!(committed.load(Ordering::SeqCst));
     }
 
     #[tokio::test]

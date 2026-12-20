@@ -15,6 +15,11 @@ pub struct User {
     pub short_code: String,
     /// 订阅短码最后一次被重置的时间（Unix 秒）；建号时 = `created_at`。
     pub short_code_updated_at: i64,
+    /// 订阅凭据世代（迁移 0098）：0 = 历史派生；每次重置订阅链接 +1，
+    /// 让该用户全部节点的 UUID / SS2022 密码一起轮换。内部字段，不对外序列化。
+    #[serde(skip)]
+    #[sqlx(default)]
+    pub subscription_credential_version: i64,
     pub quota_bytes: Option<i64>,
     pub used_bytes: i64,
     /// 用户级规则模板绑定；`null` = 跟随当前套餐 / 全局默认。
@@ -1968,6 +1973,7 @@ mod view_tests {
                 status: "active".into(),
                 short_code: "abc".into(),
                 short_code_updated_at: 0,
+                subscription_credential_version: 0,
                 quota_bytes: None,
                 used_bytes: 0,
                 rule_template_id: None,

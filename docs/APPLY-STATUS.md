@@ -111,8 +111,10 @@ NULL, show nothing.
 `server.nic_address_unavailable`）；没有 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`。失败批次最多自动重试 1 次并保留断流对账的脏标记。
 所属服务器 `apply_status` 为 `failed` / `partial` 时，能被错误文本点名的节点在列表带
-`node.apply_failed` 问题标记（第十轮起只标出错节点，见下文）；订阅仍按服务器级失败
-跳过；`NULL` / `ok` 的节点保持可见。
+`node.apply_failed` 问题标记（第十轮起只标出错节点，见下文）。订阅只摘除被错误
+点名的节点，同服务器其它节点继续发布；错误无法归因到任何节点时整台服务器保守
+不发布（安全优先；不可能证明哪个节点健康）。`NULL` / `ok` 的节点保持可见。
+失败 apply 还有 60 秒周期的后台重试，冲突消失后自动恢复（见第十四轮）。
 
 English: node, custom outbound and routing-rule writes mark the server dirty and enter
 a coalescing queue (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`, default 2500ms): writes to
@@ -126,8 +128,12 @@ Without an Agent ACK (offline / timeout) it returns 200 with `applied=false,
 apply_pending=true`. Failed batches retry once and keep the enforcement
 dirty flag. When a server's `apply_status` is `failed` / `partial`, nodes named by
 the error text get a `node.apply_failed` problem in the list (round 10 narrows this
-to the failing node, see below); subscriptions still skip the server; `NULL` / `ok`
-nodes stay visible.
+to the failing node, see below). Subscriptions remove only those named nodes and
+keep the rest of the server; an error that cannot be attributed to a specific
+node conservatively withholds the whole server (there is no proof which node is
+healthy). `NULL` / `ok` nodes stay visible. Failed applies are retried by a
+60-second background task and recover automatically once the conflict is gone
+(round 14).
 
 ## 写路径补充：forward / chain 合并、连接池与 realm 重启边界（第七轮后续） / Write-path follow-ups: forward / chain coalescing, connection pool and realm restart limits
 
@@ -690,8 +696,9 @@ tag 匹配节点显式 tag（或节点 tag 为空时渲染出的 `{server_name}-
 节点名按完整 token 匹配（至少 2 个字符，不能是更长名称的子串）。优先用端口，
 其次 tag，最后节点名；端口被提到但没有任何节点监听它（例如 API 入站 10085）
 或无法确定（普通健康检查失败、`EIO`）时**不给任何节点加** `node.apply_failed`，
-只保留服务器级失败。错误同时提到多个可识别节点时才会标多个。订阅仍按服务器级
-`apply_status` 跳过失败服务器上的全部节点（沿用第七轮验收口径）。
+只保留服务器级失败。错误同时提到多个可识别节点时才会标多个。从第十四轮起，订阅
+用同一套归因只摘除被错误点名的节点；未点名的节点继续订阅，无法归因时才保守地
+整台服务器不发布（不再无条件按服务器级失败跳过全部节点）。
 
 节点问题的展示文本先用 `pierwave_domain::apply::display_apply_error` 去掉
 内部标记、早期报告的协议样板句与 `阶段 / stage: …；原因 / reason: …` 包装，
@@ -712,8 +719,9 @@ no node listens on it (e.g. the 10085 API inbound), or nothing can be
 determined (an ordinary health-check failure, `EIO`), **no** node gets
 `node.apply_failed` and only the server-level failure remains. Multiple nodes
 are marked only when the error clearly names multiple nodes. Subscriptions
-still skip all nodes of a server whose `apply_status` failed (the round 7
-accepted behaviour).
+reuse the same attribution to remove only the nodes named by the error; the
+server's other nodes stay subscribed, and only an unattributable error withholds
+the whole server (round 14 replaces the unconditional round-7 whole-server skip).
 
 Node problem display text is cleaned of internal markers, the early-report
 protocol boilerplate and the `阶段 / stage: …；原因 / reason: …` wrapper with
@@ -812,6 +820,12 @@ This is a troubleshooting note only; neither product code nor the e2e scripts
 change.
 
 ## 验收修复：恢复探测、通配 conntrack 与统计 API 端口提示 / Acceptance fixes: recovery probe, wildcard conntrack and stats API role hint
+
+> 注：本条里的 StartupGrace 约 1.2s 窗口已被第十四轮的最小总宽限窗口
+> （`health_check_startup_grace_ms` 默认 5000ms）取代，见本文件末尾「第十四轮
+> Agent 审查修复」。 / Note: the ~1.2s StartupGrace window below is superseded by
+> the round-14 minimum total grace window (`health_check_startup_grace_ms`,
+> default 5000ms); see "Round 14 Agent review fixes" at the end of this file.
 
 - **恢复快路径与启动宽限快速失败**：看门狗与配置未变时的恢复探测在运行
   `stats_query_command` 前，从 `--server=<host:port>` / `--server <host:port>`
@@ -1105,3 +1119,152 @@ elapsed process uptime, disk total / used > 0, every capability field present
 deserializes with matching values; `heartbeat_probe_does_not_advance_or_reset_normal_sequence`
 asserts normal seq 1→2→3 with probe always 0; the same integration test asserts
 the first normal heartbeat is `seq=1`.
+
+## 第十四轮 Agent 审查修复 / Round 14 Agent review fixes
+
+**1. 启动宽限最小窗口**：上一轮把端口不可达时的 StartupGrace 缩短到
+`attempts × interval`（默认约 1.2–2.7s），慢 VPS 上 Xray 启动 2–3s 会被误判
+回滚。新增 `health_check_startup_grace_ms`（默认 `5000`，0 = 关闭最小窗口）：
+StartupGrace 下 TCP 探测失败在 attempts 用完后仍按 `health_check_interval_ms`
+继续探测，到 `max(attempts × interval, startup_grace)` 的最宽条件满足才失败；
+端口一旦打开仍按原命令的 attempts / timeout 检查。Recovery（看门狗 / 配置未变
+恢复探测）不受影响，仍 attempts=1 快速失败。默认 closed-port 失败约 5s
+（仍快于旧命令路径约 10s）。测试覆盖：closed port 到宽限结束才失败且不执行
+命令、端口在宽限内打开成功、Recovery 忽略宽限仍快速失败、旧 attempts 窗口
+（grace=0）兼容、配置默认值 / 覆盖。
+
+**2. xray 预检失败不再跳过转发删除 / 更新**：原 `apply_state_with_reporter`
+在入站端口预检失败时提前返回，未执行 `forwards.apply`，主控已删除转发（写接口
+200 `applied=false`）但旧监听仍占端口。现在预检失败路径先按新的 `forwards`
+收敛 native / realm / nftables / tunnel 引擎（含删除、更新）并写入本地
+desired 缓存，再返回 `ok=false` 的 `ApplyResult`；错误文本追加稳定标记
+`[agent.apply.forwards_applied]` 与双语说明，不谎报全部成功、不改 xray 配置 /
+受管文件 / 重启 / 回滚。`apply_files` 失败仍保持原有「整轮失败、不动转发」
+语义。测试：建立旧监听后新 xray 配置因占用端口预检失败且期望态删除转发 →
+状态清空、旧端口不可连接、错误含两个 marker、线上 xray 配置不变。
+
+**3. 自升级重启被当成撤销而回滚**：升级 `rename` 成功即进入已提交状态
+（`UpgradeContext.committed` / `UpgradeControl.committed`）。自升级
+`systemctl restart` 停掉当前 service 发出的 SIGTERM 仍会置 stop 让调度器退出，
+但 upgrade 状态机在 committed 后忽略 stop：不回滚旧二进制、不清理 pending /
+backup、不杀重启命令（只受 `restart_timeout_secs` 约束）；worker 在 committed
+后也不再因 stop 取消正在进行的 attempt。提交前的 stop 仍清理暂存、取消看门狗
+并停在替换前。新进程 Ack 后 `confirm_upgrade`，起不来仍由看门狗回滚。测试：
+替换提交后的 stop 下 `run` 返回 Upgraded、线上保持新二进制、backup / pending
+保留、重启命令未被杀；下载阶段 stop 仍取消且不落盘的旧测试保留。
+
+**4. 主控一次落库失败后当前连接永久停报**：协议 35+ Agent 发送 Traffic 后置
+`awaiting_ack`，旧实现无超时，主控一次落库失败不 Ack 后该连接后续所有采样都
+被 `awaiting_ack` 挡住（心跳仍在，但流量永久停报）。新增
+`traffic_ack_timeout_ms`（默认 `10000`，0 按默认）：超时后 warn、保留 pending、
+不推进基线，在同一连接重发**同一个 `seq`** 的同一份报告（主控按
+`(server_id, boot_id, seq)` 幂等去重）；新增独立重试 tick，收到匹配 Ack 才
+推进。只有连接写失败才返回 Err 重连；无 Ack 是暂态失败，不关闭连接、不停止
+心跳 / 采样。测试：单元测试超时后重发同一 seq 同一份增量且 pending 不变；
+真实 WebSocket 测试主控第一次不回 Ack、发 Ping 仍收到 Heartbeat、超时后收到
+同 boot_id / seq 的重发并 Ack。
+
+English: **1. Minimum startup-grace window.** The previous round shortened
+StartupGrace with an unreachable port to `attempts × interval` (about
+1.2–2.7s by default), so a slow VPS Xray taking 2–3s to start was rolled back
+by mistake. New `health_check_startup_grace_ms` (default `5000`, 0 disables the
+minimum window): under StartupGrace, failed TCP probes keep retrying every
+`health_check_interval_ms` after attempts are exhausted until the widest
+condition `max(attempts × interval, startup_grace)` holds; once the port opens
+the original command attempts / timeout apply. Recovery (watchdog /
+unchanged-config probe) ignores the window and still fails fast with attempts=1.
+The default closed-port failure is about 5s (still faster than the old ~10s
+command path). Tests: a closed port fails only when the grace window ends and
+runs no command; a port opening inside the window succeeds; Recovery ignores
+the window and still fails fast; the old attempts window (grace=0) is
+compatible; config default / override.
+
+**2. xray preflight failure no longer skips forward removal / update.** The old
+`apply_state_with_reporter` returned early on inbound port preflight failure
+without running `forwards.apply`, so a forward deleted by the master (write API
+200 `applied=false`) kept its old listener. The preflight-failure path now
+converges native / realm / nftables / tunnel engines to the new `forwards`
+(including removals and updates) and caches the desired state before returning
+the `ok=false` `ApplyResult`; the error appends the stable marker
+`[agent.apply.forwards_applied]` and a bilingual note. It never claims full
+success and does not touch xray config / managed files / restart / rollback.
+An `apply_files` failure still keeps the original "whole round fails, forwards
+untouched" semantics. Test: an old listener exists, the new xray config fails
+preflight on an occupied port and the desired state deletes the forward →
+status is cleared, the old port is closed, both markers are in the error, and
+the live xray config is unchanged.
+
+**3. Self-upgrade restart was treated as revocation and rolled back.** A
+successful `rename` is the commit point (`UpgradeContext.committed` /
+`UpgradeControl.committed`). The SIGTERM from the self-upgrade
+`systemctl restart` stopping the current service still sets stop for the
+scheduler, but the upgrade state machine ignores stop once committed: it does
+not restore the old binary, clean pending / backup, or kill the restart command
+(bounded only by `restart_timeout_secs`); the worker also no longer cancels an
+in-flight attempt on stop once committed. A stop before commit still cleans
+staging, cancels the watchdog and stops before replacing. The new process calls
+`confirm_upgrade` after Ack; a new version that fails to start is still rolled
+back by the watchdog. Tests: with stop after the replacement is committed,
+`run` returns Upgraded, the live binary stays new, backup / pending remain, and
+the restart command is not killed; the old download-stage stop test (cancel,
+nothing written) is kept.
+
+**4. One failed master commit stopped traffic reporting for the whole
+connection.** For protocol 35+ the Agent sets `awaiting_ack` after sending a
+Traffic report; the old code had no timeout, so one failed master commit (no
+Ack) blocked every later sample on that connection (heartbeats continued, but
+traffic reports stopped permanently). New `traffic_ack_timeout_ms` (default
+`10000`, 0 uses the default): on timeout warn, keep pending, do not advance the
+baseline, and resend the **same `seq`** with the same report on the same
+connection (the master deduplicates by `(server_id, boot_id, seq)`); a
+dedicated retry tick is added and only a matching Ack advances. Only a
+connection write failure returns Err and reconnects; a missing Ack is a
+transient failure that does not close the connection or stop heartbeats /
+sampling. Tests: a unit test verifies the timeout resends the same seq and same
+delta while pending is unchanged; a real WebSocket test has the master not Ack
+the first Traffic, still receives a Heartbeat reply to Ping, then receives the
+resent same boot_id / seq after the timeout and Acks it.
+
+## 第十四轮：失败节点隔离与 60 秒 apply 自愈 / Round 14: failed-node isolation and 60-second apply self-heal
+
+**根因 / Root cause.** 订阅渲染按整台服务器的 `apply_status = failed / partial`
+跳过全部节点：一个端口被占用的坏节点会让同服务器其它健康节点从所有会员订阅里
+一起消失。写队列最多只自动重试 1 次，确定性失败（`port_preflight` / `address in
+use`）还会直接跳过；失败后也没有负责「失败原因消失后重新 apply」的定时任务，
+只能等管理员手动应用。
+
+Subscriptions skipped every node of a server whose `apply_status` was
+`failed / partial`, so one bad node could make a whole server disappear from all
+member subscriptions. The write queue retries only once and skips deterministic
+failures (port conflicts) altogether; no periodic task re-applied after the
+conflict disappeared, leaving recovery to a manual admin apply.
+
+**修复 / Fix.**
+
+- 订阅（`routes/subscribe.rs::render_nodes`）复用
+  `apply::node_ids_named_by_apply_error` 的同一套归因（端口 → inbound tag →
+  节点名）只摘除被错误文本点名的节点；同服务器其它节点继续发布。错误文本无法
+  归因到任何节点（普通健康检查失败、`EIO` 等）时保持保守：整台服务器不发布
+  （无法证明哪个节点健康，不能发布不健康节点）。`NULL` / `ok` 与结构性过滤
+  （缺 TLS 证书 / 非法节点配置）不变。
+- 新增 `repo::servers::list_apply_failures` 与
+  `enforcement::retry_failed_applies_once`：对 `apply_status = failed / partial`、
+  `apply_version == config_version`（当前失败版本已收敛到 Agent）且 Agent 在线的
+  服务器重新渲染并 `publish` 一个新版本。`scheduler::spawn_failed_apply_retry`
+  每 60 秒跑一轮，且**不依赖** `PIERWAVE_ENFORCE`；Agent 回报新版本 `ok` 后
+  `apply_status` 回 `ok`，订阅端的失败节点过滤随即自动恢复。离线服务器不空转，
+  重连补发会让它重新应用；已有更新版本在途时不会插队重复 bump。
+- 典型流程：坏节点端口冲突 → 服务端 vN `failed`（订阅只摘除该节点、其它节点
+  仍在）→ 占用进程退出 → 60 秒周期任务重新下发 vN+1 → Agent 回报 `ok` → 服务器
+  `apply_status = ok`、订阅恢复全部节点。
+
+**测试 / Tests.** `routes::subscribe::tests::failed_apply_only_removes_the_attributed_node`
+（点名节点被摘除、同服务器节点保留；未知错误整台保守不发布）、
+`routes::subscribe::tests::failed_apply_self_heals_after_the_conflict_is_gone`
+（失败 → 周期自愈重新下发新版本 → 回报 ok → apply_status=ok → 订阅恢复）。
+
+**仍存边界 / Remaining limitations.** 归因是文本启发式：只用错误文本里的端口 /
+tag / 节点名；无法归因时整台服务器保守隐藏，可能牺牲健康节点的可用性以换取不发布
+不健康节点。周期固定 60 秒、不按失败次数退避；长期存在的永久性失败会每分钟重发
+一次（仅在线且当前失败版本匹配时），日志会较密。没有节点级健康探测，也没有
+「失败隔离白名单」之类的额外机制。
