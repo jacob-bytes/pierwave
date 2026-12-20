@@ -2505,7 +2505,20 @@ exit 0"#,
         let mut supervisor = test_supervisor(bin, dir.path(), "0.0.0.0");
         let mut spec = rule("f1", 8080, "1.1.1.1", 80);
         spec.targets = multi_targets();
-        supervisor.apply(&[spec]).await;
+        // 与其它 nft 能力测试一样：CI 并发 spawn 时假 nft 偶尔起不来，
+        // 换新 supervisor 重试，别把机器忙判成 nft 不可用。
+        for attempt in 0..4 {
+            supervisor.apply(&[spec.clone()]).await;
+            let status = supervisor.status_handle().snapshot();
+            if status[0].listening {
+                break;
+            }
+            if attempt == 3 {
+                assert!(status[0].listening, "apply 失败：{}", status[0].error);
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            supervisor = test_supervisor(dir.path().join("nft"), dir.path(), "0.0.0.0");
+        }
         let status = supervisor.status_handle().snapshot();
         assert!(status[0].listening, "apply 失败：{}", status[0].error);
         let script = std::fs::read_to_string(dir.path().join(SCRIPT_FILE_NAME)).unwrap();

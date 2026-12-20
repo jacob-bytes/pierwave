@@ -305,7 +305,7 @@ jobs:
 
           data = json.load(open(sys.argv[1], encoding="utf-8"))
           assert data.get("status") == "ok", data
-          print("musl health ok", data.get("version"))
+          print("musl health ok")
           PY
           curl -fsS http://127.0.0.1:18989/ | grep -q 'id="root"'
           echo "musl 主控已实际启动并返回 SPA / musl master started and served the SPA"
@@ -457,8 +457,8 @@ jobs:
 
           data = json.load(open("/tmp/health.json", encoding="utf-8"))
           assert data.get("status") == "ok", data
-          assert data.get("version"), data
-          print("health ok", data["version"])
+          assert "version" not in data, "anonymous health must not expose the version"
+          print("health ok")
           PY
 
           # 前端是在镜像构建阶段产出的：根路径能返回 SPA 才证明 web build 进镜像了。

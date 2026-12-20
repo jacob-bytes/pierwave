@@ -99,8 +99,8 @@ jobs:
 
           data = json.load(open(sys.argv[1], encoding="utf-8"))
           assert data.get("status") == "ok", data
-          assert data.get("version"), data
-          print("release health ok", data["version"])
+          assert "version" not in data, "anonymous health must not expose the version"
+          print("release health ok")
           PY
           curl -fsS http://127.0.0.1:18990/ | grep -q 'id="root"'
           echo "release smoke ok: ${got}"
@@ -303,7 +303,7 @@ jobs:
               tail -50 "$work/master.log"
               exit 1
             fi
-            python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert d.get("status") == "ok", d; print("musl artifact health ok", d.get("version"))' "$work/health.json"
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert d.get("status") == "ok", d; assert "version" not in d, d; print("musl artifact health ok")' "$work/health.json"
             curl -fsS http://127.0.0.1:18991/ | grep -q 'id="root"'
             echo "musl artifact actually started and served the SPA"
           fi

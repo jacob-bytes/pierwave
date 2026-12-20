@@ -3812,6 +3812,7 @@ mod enforcement_tests {
             panic!("expected desired state");
         };
         assert_eq!(desired.version, 2);
+        wait_pending_count(&fixture.state, 1).await;
 
         // Agent 应用失败：不能产生「已移除」成功事件/告警，事件保留 pending。
         let failed = serde_json::json!({
