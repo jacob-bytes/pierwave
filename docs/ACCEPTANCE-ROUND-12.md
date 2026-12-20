@@ -1,5 +1,10 @@
 # 第十二轮验收中等项修复 / Round 12 acceptance medium-severity fixes
 
+> 后续状态 / Follow-up: 本文件记录验收当时的状态。此后 `546611a7` 已用 `0096`
+> pending 事件 + ApplyResult 确认修复第 7 项；`0ce888cf` 修了并发测试与用户徽标
+> 文案；`be6ddae9` 将写路径自动重试上限降为 1 次。
+
+
 本轮只改 `crates/domain`、`crates/master`、`web/src` 与文档；不改 protocol / agent /
 scripts，不提交、不发版。下表先给结论，随后逐项列出根因、修复与测试。
 
