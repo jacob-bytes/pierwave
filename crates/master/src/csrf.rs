@@ -10,7 +10,9 @@
 //!   `X-Forwarded-Proto`）同源，否则 403；
 //! * 没有 `Origin`：`Sec-Fetch-Site: cross-site` 拒绝；
 //! * 两者都没有：视为 curl / CLI 等非浏览器客户端，保持放行；
-//! * `Authorization: Bearer` 请求不经过 Cookie 会话，直接放行。
+//! * 只有**不带会话 Cookie 的纯 Bearer** 请求直接放行；只要请求带了会话
+//!   Cookie，就必须通过同源校验——即使同时附带无效 / 任意的
+//!   `Authorization: Bearer`，也不能绕过 CSRF 校验。
 //!
 //! 同源判定包含 scheme / host / port。反代必须透传 `X-Forwarded-Proto` 与
 //! `X-Forwarded-Host`（或保留原始 `Host`），否则 HTTPS 页面会被判成跨源。
@@ -39,13 +41,6 @@ fn is_mutating(method: &Method) -> bool {
         || method == Method::DELETE
 }
 
-/// Bearer 请求不走 Cookie 会话：跨站表单无法附加 `Authorization`，无需 CSRF 校验。
-fn has_bearer(headers: &HeaderMap) -> bool {
-    header_str(headers, header::AUTHORIZATION.as_str())
-        .and_then(|value| value.split_whitespace().next())
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("bearer"))
-}
-
 fn has_session_cookie(headers: &HeaderMap) -> bool {
     CookieJar::from_headers(headers)
         .get(SESSION_COOKIE)
@@ -53,11 +48,12 @@ fn has_session_cookie(headers: &HeaderMap) -> bool {
 }
 
 /// 全局 CSRF 中间件。只对携带会话 Cookie 的写请求生效。
+///
+/// 「携带 Cookie」按请求头是否存在判断，不取决于该 Cookie 最终是否能通过
+/// 会话鉴权；因此 Cookie + 任意 Bearer 头仍走同源校验，纯 Bearer（无 Cookie）
+/// 才跳过。
 pub async fn csrf_middleware(request: Request<Body>, next: Next) -> Response {
-    if !is_mutating(request.method())
-        || has_bearer(request.headers())
-        || !has_session_cookie(request.headers())
-    {
+    if !is_mutating(request.method()) || !has_session_cookie(request.headers()) {
         return next.run(request).await;
     }
 
@@ -377,6 +373,30 @@ mod tests {
         let app = app().await;
         let mut case = Case::new();
         case.origin = Some("https://evil.example.net");
+        // 纯 Bearer：请求里没有会话 Cookie，浏览器跨站表单也附加不了它。
+        case.cookie = false;
+        case.bearer = true;
+        assert_eq!(status(&app, case).await, StatusCode::OK);
+    }
+
+    /// 只要带了会话 Cookie，任意 / 无效的 Bearer 头都不能跳过同源校验。
+    #[tokio::test]
+    async fn cookie_with_any_bearer_header_still_requires_same_origin() {
+        let app = app().await;
+        let mut case = Case::new();
+        case.origin = Some("https://evil.example.net");
+        case.bearer = true;
+        let response = app.clone().oneshot(case.request()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "auth.csrf_rejected");
+
+        // 同源 Cookie 会话（哪怕同时带 Bearer）正常通过。
+        let mut case = Case::new();
+        case.origin = Some("http://panel.example.com");
         case.bearer = true;
         assert_eq!(status(&app, case).await, StatusCode::OK);
     }

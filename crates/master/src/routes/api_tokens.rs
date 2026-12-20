@@ -1723,4 +1723,210 @@ mod http_tests {
             "审计不能出现明文"
         );
     }
+
+    /// 管理员降级后自己名下的 admin token 立即失效，read token 保留；
+    /// 即使重新升回管理员，已吊销的 admin token 也不会复活。
+    #[tokio::test]
+    async fn demoting_admin_revokes_admin_tokens_but_keeps_read_tokens() {
+        let (app, state, admin_cookie) = setup().await;
+        let (bob_id, bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (bob_admin_token, bob_admin_token_id) =
+            create_token(&app, &bob_cookie, "bob-admin", "admin", None).await;
+        let (bob_read_token, bob_read_token_id) =
+            create_token(&app, &bob_cookie, "bob-read", "read", None).await;
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "role": "user" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        assert_token_revoked(
+            &app,
+            &state,
+            &bob_admin_token_id,
+            &bob_admin_token,
+            "降级后自己的 admin token 必须失效",
+        )
+        .await;
+        assert_token_active(
+            &app,
+            &state,
+            &bob_read_token_id,
+            &bob_read_token,
+            "降级不能吊销普通 read token",
+        )
+        .await;
+
+        // 失效的 admin token 不能列用户，也不能把自己升回管理员。
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_admin_token),
+            Method::GET,
+            "/api/v1/users",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_admin_token),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "role": "admin" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        // auth 兜底：即使有未吊销的 admin token（绕过路由直接写入），
+        // 属主当前 role 不是 admin 时也不能鉴权通过。
+        let (fallback_row, fallback_token) = repo::api_tokens::create_owned(
+            &state.db.pool,
+            "bob-stale-admin",
+            "admin",
+            None,
+            Some(&bob_id),
+        )
+        .await
+        .unwrap();
+        assert!(fallback_row.revoked_at.is_none());
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&fallback_token),
+            Method::GET,
+            "/api/v1/users",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "普通用户自有 admin token 不能获得管理员能力：{body}"
+        );
+
+        // 重新升回管理员：旧 admin token 仍被吊销，不会复活；read token 保留。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "role": "admin" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&bob_admin_token),
+            Method::GET,
+            "/api/v1/users",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "重新升回管理员不能让已吊销 token 复活：{body}"
+        );
+        let row = repo::api_tokens::get(&state.db.pool, &bob_admin_token_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(row.revoked_at.is_some());
+        assert_token_active(
+            &app,
+            &state,
+            &bob_read_token_id,
+            &bob_read_token,
+            "重新升回管理员后 read token 仍应可用",
+        )
+        .await;
+    }
+
+    /// 用自己的 admin token（以及 Cookie）降级 / 禁用 / 删除自己都必须被拒绝；
+    /// 防护比较的是 token 属主用户 id，而不是 token id。其他管理员仍可操作。
+    #[tokio::test]
+    async fn self_protection_uses_token_owner_and_blocks_cookie_and_token() {
+        let (app, state, admin_cookie) = setup().await;
+        let admin_id = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+        let (admin_token, _) = create_token(&app, &admin_cookie, "self-admin", "admin", None).await;
+
+        // 唯一管理员 + 自己名下 admin token：三个自锁操作全部 400。
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::PATCH,
+            &format!("/api/v1/users/{admin_id}"),
+            Some(json!({ "role": "user" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "user.cannot_demote_self");
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::PATCH,
+            &format!("/api/v1/users/{admin_id}"),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "user.cannot_disable_self");
+
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::DELETE,
+            &format!("/api/v1/users/{admin_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "user.cannot_delete_self");
+
+        // Cookie 会话同样禁止。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/users/{admin_id}"),
+            Some(json!({ "role": "user" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "user.cannot_demote_self");
+
+        let row = repo::users::find_by_id(&state.db.pool, &admin_id)
+            .await
+            .unwrap();
+        assert_eq!(row.role, "admin");
+        assert_eq!(row.status, "active");
+
+        // 其他管理员可被正常降级：防护没有误伤。
+        let (bob_id, _bob_cookie) = user_with_cookie(&state, "bob", "admin").await;
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&admin_token),
+            Method::PATCH,
+            &format!("/api/v1/users/{bob_id}"),
+            Some(json!({ "role": "user" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            repo::users::find_by_id(&state.db.pool, &bob_id)
+                .await
+                .unwrap()
+                .role,
+            "user"
+        );
+    }
 }

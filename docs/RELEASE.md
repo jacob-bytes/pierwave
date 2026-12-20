@@ -180,19 +180,22 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
 | 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
 | 新 master/Agent + 旧数据库 | `0094_agent_identity` 只加可空列；旧二进制可读（`--schema-compat` 仍为 compatible） |
+| 新 master/Agent + 旧数据库（0095） | `0095` 重建 `redeem_codes`、`created_by` 可空并 `ON DELETE SET NULL`；旧二进制无法读 NULL，`--schema-compat` 为 breaking，升级需 `--maintenance` |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
 | breaking 升级 | 必须 `--maintenance`；失败默认停服、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
 **本次已确认版本组合**：master `0.20.0` + `proto-v0.8.0`（协议 38）+ Agent
 `0.20.0`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
-schema 标记仍是 `compatible`，包含 0094 可空列迁移。
+schema 标记在包含 0095 后为 `breaking`（见上表）；仅包含 0094 时是 `compatible`。
 
 > **English.** Confirmed for this release: master 0.20.0, proto-v0.8.0 and Agent 0.20.0. New master + old agent
 > falls back to hostname-only replacement. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
-> master ignores the new Hello fields. `0094_agent_identity` is additive and nullable, so
-> `--schema-compat` remains `compatible`. Compatible rollback keeps the database;
+> master ignores the new Hello fields. `0094_agent_identity` is additive and nullable;
+> `0095_redeem_code_creator_nullable` rebuilds `redeem_codes` with a nullable
+> `created_by` and `ON DELETE SET NULL`, so with 0095 `--schema-compat` is
+> `breaking` and the upgrade requires `--maintenance`. Compatible rollback keeps the database;
 > `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`.
 > realm per_rule is the Agent-local default with an explicit `legacy` fallback and does not change the master protocol.
 

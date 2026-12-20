@@ -73,7 +73,7 @@ pub struct Config {
     /// 0 按默认 2000ms 处理。
     #[serde(default = "default_health_check_timeout_ms")]
     pub health_check_timeout_ms: u64,
-    /// xray 周期健康检查间隔（毫秒）；默认 15s，0 = 关闭看门狗。
+    /// xray 周期健康检查间隔（毫秒）；默认 5s，0 = 关闭看门狗。
     ///
     /// 与配置变更无关：即使没有新的期望态，进程被外部杀掉后也会在下一个
     /// 周期重新执行 `restart_command` 拉起。测试可调到很短模拟自愈。
@@ -94,6 +94,12 @@ pub struct Config {
     /// 流量采样间隔（秒）；生产默认 60，e2e 会调到 1
     #[serde(default = "default_stats_interval_secs")]
     pub stats_interval_secs: u64,
+    /// 单次流量统计命令（`xray api statsquery`）的超时（毫秒）；默认 2000，
+    /// 0 按默认 2000ms 处理。超时按采样失败处理，不推进基线、不丢 pending；
+    /// 命令带 `--server` 时执行前还会做 300ms 短超时 TCP 探测，端口不可达
+    /// 立即跳过。
+    #[serde(default = "default_stats_query_timeout_ms")]
+    pub stats_query_timeout_ms: u64,
     /// 端口转发的监听地址；默认监听所有网卡。
     /// 只对内网开放转发时改成内网 IP（例如 `192.168.1.10` 或 `10.0.0.5`）。
     #[serde(default = "default_forward_bind")]
@@ -207,6 +213,9 @@ fn default_stats_query_command() -> String {
 fn default_stats_interval_secs() -> u64 {
     60
 }
+fn default_stats_query_timeout_ms() -> u64 {
+    crate::traffic::DEFAULT_STATS_QUERY_TIMEOUT_MS
+}
 fn default_restart_timeout_secs() -> u64 {
     60
 }
@@ -220,7 +229,7 @@ fn default_health_check_timeout_ms() -> u64 {
     2000
 }
 fn default_xray_watchdog_interval_ms() -> u64 {
-    15_000
+    5_000
 }
 fn default_xray_watchdog_enabled() -> bool {
     true
@@ -399,6 +408,7 @@ mod tests {
             tc_interface: None,
             tc_state_path: default_tc_state_path(),
             stats_interval_secs: default_stats_interval_secs(),
+            stats_query_timeout_ms: default_stats_query_timeout_ms(),
             forward_bind: default_forward_bind(),
             realm_bin: default_realm_bin(),
             realm_log_level: default_realm_log_level(),
@@ -568,6 +578,7 @@ mod tests {
             "不要依赖 statsquery 的 pattern 语义，过滤交给 Rust 侧"
         );
         assert_eq!(parsed.stats_interval_secs, 60);
+        assert_eq!(parsed.stats_query_timeout_ms, 2_000);
     }
 
     /// 重启/健康检查必须有有限预算：默认单次 2s × 5 次，而不是旧的总共 1.2s；
@@ -580,7 +591,7 @@ mod tests {
         assert_eq!(parsed.health_check_attempts, 5);
         assert_eq!(parsed.health_check_interval_ms, 300);
         assert_eq!(parsed.health_check_timeout_ms, 2000);
-        assert_eq!(parsed.xray_watchdog_interval_ms, 15_000);
+        assert_eq!(parsed.xray_watchdog_interval_ms, 5_000);
         assert!(parsed.xray_watchdog_enabled);
     }
 
@@ -593,7 +604,8 @@ mod tests {
              health_check_interval_ms = 500\n\
              health_check_timeout_ms = 3000\n\
              xray_watchdog_interval_ms = 250\n\
-             xray_watchdog_enabled = false\n",
+             xray_watchdog_enabled = false\n\
+             stats_query_timeout_ms = 1200\n",
         )
         .unwrap();
         assert_eq!(parsed.restart_timeout_secs, 20);
@@ -602,6 +614,7 @@ mod tests {
         assert_eq!(parsed.health_check_timeout_ms, 3000);
         assert_eq!(parsed.xray_watchdog_interval_ms, 250);
         assert!(!parsed.xray_watchdog_enabled);
+        assert_eq!(parsed.stats_query_timeout_ms, 1200);
     }
 
     #[test]

@@ -23,6 +23,14 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
 - 属主用户被**停用、删除或修改密码**时，其名下所有未吊销 token（包括 admin scope）
   立即吊销；用户自助改密与管理员重置他人密码/停用目标用户走同一套规则。
   重新启用账号不会让旧 token 复活。
+- 属主管理员被**降级为普通用户**时，只吊销其名下仍生效的 `admin` scope token；
+  普通 `read` token 保留。重新升回管理员不会让已吊销的 admin token 复活。
+  鉴权另有兜底：属主当前 `role != admin` 时 admin scope token 返回 401；无属主
+  旧 token 按上面的旧 token 兼容规则处理。
+- **不能用自己的 admin token 自锁**：降级 / 禁用 / 删除自己的防护比较真实操作者
+  用户 id（Cookie 用户或 token 的 `owner_user_id`），而不是 token id；Cookie 与
+  API Token 同等返回 400 `user.cannot_demote_self` / `user.cannot_disable_self` /
+  `user.cannot_delete_self`，其他管理员仍可被正常操作。
 - 其他用户的 token 不受影响。
 - 迁移 `0090_api_token_owner.sql` 之前的旧 token 没有创建者记录，`owner_user_id`
   为 `null`，列表里以 `owner_user_id: null` 标记。通过这种无属主 admin token
@@ -161,6 +169,17 @@ limited to health checks and public status (see below).
   password changes and an administrator resetting another user's password or
   disabling that user follow the same rule. Re-enabling the account does not
   revive old tokens.
+- Demoting an owner from administrator to regular user revokes every active
+  `admin`-scoped token of that owner while keeping `read` tokens. Re-promoting the
+  owner never revives revoked admin tokens. Authentication also checks the
+  owner's **current** role as a fallback: an admin-scoped token whose owner is
+  not an administrator returns 401 (`owner_user_id = null` legacy tokens keep the
+  compatibility rule above).
+- **Self-lockout protection uses the real actor**: demote / disable / delete self
+  compares the acting user id (the Cookie user, or an API token's
+  `owner_user_id`), not the token id. Cookie sessions and API tokens both get
+  400 `user.cannot_demote_self` / `user.cannot_disable_self` /
+  `user.cannot_delete_self`; other administrators remain operable.
 - Other users' tokens are unaffected.
 - Tokens created before migration `0090_api_token_owner.sql` have no recorded
   creator and keep `owner_user_id = null`, marked by `owner_user_id: null` in the

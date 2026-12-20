@@ -299,10 +299,21 @@ pub async fn create_redeem_codes(
         }
     }
 
+    // 兑换码的 created_by 有 `REFERENCES users(id)` 外键：API Token 的合成
+    // 身份 id 是 token id，不是用户 id，直接写入会外键失败变成 500。必须用
+    // token 属主用户 id；无属主的迁移前旧 token 没有可归属创建者，明确 400。
+    let created_by = user.creator_user_id().ok_or_else(|| {
+        AppError::coded(
+            "redeem_code.creator_missing",
+            None,
+            "该 API Token 未绑定创建者用户，无法生成兑换码 / \
+             This API token has no owner user and cannot create redeem codes",
+        )
+    })?;
     let codes = store_repo::create_redeem_codes(
         &state.db.pool,
         &package.id,
-        &user.0.id,
+        created_by,
         req.count,
         req.expires_at,
         now,
@@ -699,6 +710,41 @@ mod tests {
             Value::Null
         } else {
             serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, value)
+    }
+
+    async fn request_bearer(
+        app: &Router,
+        token: &str,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let body = match body {
+            Some(body) => {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
         };
         (status, value)
     }
@@ -2030,5 +2076,169 @@ mod tests {
         assert!(retried.is_err(), "确定性端口预检失败不能重试：{retried:?}");
 
         responder.abort();
+    }
+
+    /// admin scope API Token 生成兑换码：created_by 必须是 token 的属主用户
+    /// （不是 token id）；无属主旧 token 返回明确 400，不能因外键失败变成 500。
+    #[tokio::test]
+    async fn admin_token_creates_redeem_codes_with_owner_and_unowned_is_rejected() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月卡", Some(30), Some(1000), 0, true, None).await;
+        let admin_id = repo::users::find_by_username(&ctx.state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+        let (_row, admin_token) = repo::api_tokens::create_owned(
+            &ctx.state.db.pool,
+            "admin-redeemer",
+            "admin",
+            None,
+            Some(&admin_id),
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = request_bearer(
+            &ctx.app,
+            &admin_token,
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": package.id, "count": 2 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["count"], 2);
+
+        let rows = store_repo::list_redeem_codes(&ctx.state.db.pool, Some(&package.id), None)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in &rows {
+            assert_eq!(
+                row.created_by.as_deref(),
+                Some(admin_id.as_str()),
+                "created_by 必须落 token 属主用户 id，不能是 token id"
+            );
+        }
+
+        // 迁移前遗留的无属主 admin token：没有可归属的创建者，明确 400。
+        let (_legacy, legacy_token) =
+            repo::api_tokens::create(&ctx.state.db.pool, "legacy-admin", "admin", None)
+                .await
+                .unwrap();
+        let (status, body) = request_bearer(
+            &ctx.app,
+            &legacy_token,
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": package.id, "count": 1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "redeem_code.creator_missing");
+        assert_eq!(
+            store_repo::list_redeem_codes(&ctx.state.db.pool, Some(&package.id), None)
+                .await
+                .unwrap()
+                .len(),
+            2,
+            "被拒绝的请求不能留下半批兑换码"
+        );
+    }
+
+    /// 删除生成兑换码的管理员不能级联删掉兑换码：3 个码（含已用记录）都保留，
+    /// 未用码仍可兑换。
+    #[tokio::test]
+    async fn deleting_redeem_code_creator_preserves_codes_and_used_records() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "季卡", Some(90), Some(3000), 0, true, None).await;
+        let (dave_id, dave_cookie) = make_user(&ctx.state, "dave", "admin").await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&dave_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": package.id, "count": 3 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let codes: Vec<String> = body["codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(codes.len(), 3);
+
+        // alice 先用掉第一个码，产生一条已使用记录。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": codes[0] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{dave_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 3, "删除生成者后 3 个兑换码必须都还在：{body}");
+        for item in items {
+            assert!(
+                item["created_by"].is_null(),
+                "生成者删除后归属为 null：{item}"
+            );
+        }
+        let used = items
+            .iter()
+            .find(|item| item["code"] == codes[0].as_str())
+            .expect("已使用的兑换码记录必须保留");
+        assert_eq!(used["used_by"], ctx.alice_id);
+        assert!(!used["used_at"].is_null());
+
+        // 未用码仍然可以正常兑换。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": codes[1] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}&unused=true", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["items"].as_array().unwrap().len(),
+            1,
+            "两个已用、一个未用：{body}"
+        );
     }
 }

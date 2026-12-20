@@ -548,7 +548,9 @@ heartbeat flips the server back to `online` automatically. The sweep only change
   `auth.csrf_rejected`；
 - 无 `Origin` 但 `Sec-Fetch-Site: cross-site`：拒绝；
 - 无 `Origin` 且无 `Sec-Fetch-Site`（curl / CLI）：放行；
-- `Authorization: Bearer` 请求不经过 Cookie 会话，不受影响。
+- 只有**不带会话 Cookie 的纯 Bearer** 请求跳过校验；只要请求带了
+  `pierwave_session` Cookie，即使同时附带任意 / 无效的 `Authorization`，
+  `Origin` 不匹配仍返回 403 `auth.csrf_rejected`。
 
 English: only a **trusted reverse proxy** may set the client address. Loopback is
 trusted by default; for a LAN/VPN proxy set `PIERWAVE_TRUSTED_PROXIES` to a
@@ -561,7 +563,10 @@ Cookie-session `POST`/`PUT`/`PATCH`/`DELETE` requests must be same-origin: a
 present `Origin` must match the request Host (honouring `X-Forwarded-Host` and
 `X-Forwarded-Proto`), or the request is rejected with `403` +
 `auth.csrf_rejected`; without `Origin`, `Sec-Fetch-Site: cross-site` is rejected
-while header-less CLI requests are allowed. Bearer requests are unaffected.
+while header-less CLI requests are allowed. Only a pure Bearer request **without**
+the session Cookie skips CSRF validation; any request carrying
+`pierwave_session` is still checked even if it also has an arbitrary / invalid
+`Authorization: Bearer` header.
 
 **公开状态页限流 / Public status rate limiting**：`GET /api/v1/public/status` 与
 `GET /api/v1/public/status/{id}` 按客户端 IP 限流，默认每 IP **每分钟 60 次**，

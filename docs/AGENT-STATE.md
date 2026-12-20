@@ -498,13 +498,13 @@ usable; the normal path still restarts.
 ## 周期看门狗 / Periodic watchdog
 
 只在下发期望态或心跳时检查不足以覆盖「xray 被外部杀掉」：没有新配置就不会
-apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗，默认每 15 秒检查
+apply，断线时也没有心跳。Agent 进程启动后有一个独立看门狗，默认每 5 秒检查
 一次 xray：
 
 | 配置项 / Key | 默认 / Default | 含义 / Meaning |
 |---|---|---|
 | `xray_watchdog_enabled` | `true` | 是否允许看门狗自动拉起 xray；`false` = 显式关闭 / allow the watchdog to bring xray back; `false` disables it |
-| `xray_watchdog_interval_ms` | `15000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
+| `xray_watchdog_interval_ms` | `5000` | 检查间隔（毫秒）；`0` = 关闭 / check interval in ms; `0` disables |
 
 启动时看门狗**只认本 Agent 自己写下的已应用清单** `state_dir/xray-applied.json`：
 它在成功 apply 后以同目录临时文件 + fsync + rename 原子落盘，含
@@ -539,6 +539,11 @@ apply 写下清单后才置 true。主控撤销会删除受管配置并清空清
 即便随后进程重启，启动判定也因无缓存/无配置而为 false。测试可把间隔调到几十
 毫秒并注入假的健康 / 重启脚本。
 
+流量采样（`TrafficSampler`）复用同一 `--server` 解析和 300ms TCP 探测；每次
+`statsquery` 还受 `stats_query_timeout_ms`（默认 `2000`，0 按默认处理）超时保护。
+端口不可达、探测超时或命令超时都按采样失败跳过本轮：不推进基线、不产生
+pending、不丢已有 pending / 冻结快照。
+
 **有意停机**：看门狗只看 xray 是否健康，不区分「崩溃」和运维手动
 `systemctl stop xray`。需要维护窗口时显式设置 `xray_watchdog_enabled = false`
 （或 `xray_watchdog_interval_ms = 0`）后再停服；否则手动停机也会被视为故障并在
@@ -548,12 +553,12 @@ apply 写下清单后才置 true。主控撤销会删除受管配置并清空清
 When checks only run on desired-state delivery or heartbeat, killing xray
 externally is never noticed: no new desired state means no apply, and a
 disconnected agent has no heartbeat. The Agent process therefore runs an
-independent watchdog, checking xray every 15 seconds by default:
+independent watchdog, checking xray every 5 seconds by default:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `xray_watchdog_enabled` | `true` | Allow the watchdog to bring xray back; `false` disables it |
-| `xray_watchdog_interval_ms` | `15000` | Check interval in ms; `0` disables |
+| `xray_watchdog_interval_ms` | `5000` | Check interval in ms; `0` disables |
 
 At startup the watchdog trusts **only the Agent-written applied manifest**
 `state_dir/xray-applied.json`: after a successful apply it is persisted atomically
@@ -597,6 +602,12 @@ watchdog, waits for the lock, stops xray, removes managed config and clears cach
 so the service is not brought back after revocation and the startup decision stays
 false even if the process restarts later. Tests can shorten the interval and inject
 fake health / restart scripts.
+
+Traffic sampling (`TrafficSampler`) reuses the same `--server` parsing and 300ms
+TCP probe; each `statsquery` is also bounded by `stats_query_timeout_ms` (default
+`2000`; `0` means the default). An unreachable port, probe timeout or command
+timeout skips the round as a failed sample: the baseline is not advanced, no
+pending is created, and existing pending / frozen snapshots are kept.
 
 **Intentional downtime**: the watchdog only asks whether xray is healthy and cannot
 distinguish a crash from an operator running `systemctl stop xray`. Set

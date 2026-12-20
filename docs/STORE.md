@@ -2,15 +2,17 @@
 
 套餐自助购买与兑换码开通。数据模型见迁移
 [`0076_store.sql`](../crates/domain/migrations/0076_store.sql) 与
-[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)，
+[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
+与 [`0095_redeem_code_creator_nullable.sql`](../crates/domain/migrations/0095_redeem_code_creator_nullable.sql)，
 本文是接口与业务规则的唯一契约。
 
 Self-service package purchase and redeem-code activation. The schema lives in migration
 [`0076_store.sql`](../crates/domain/migrations/0076_store.sql) and
-[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql);
+[`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
+and [`0095_redeem_code_creator_nullable.sql`](../crates/domain/migrations/0095_redeem_code_creator_nullable.sql);
 this document is the contract for the APIs and business rules.
 
-- 版本 / Version: 迁移 0076 + 0092（只追加）/ migrations 0076 + 0092 (append-only)
+- 版本 / Version: 迁移 0076 + 0092 + 0095（只追加）/ migrations 0076 + 0092 + 0095 (append-only)
 - 币种 / Currency: 仅人民币 `CNY` / CNY only
 - 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
 
@@ -63,7 +65,7 @@ CREATE UNIQUE INDEX idx_orders_pending_unique
 |---|---|
 | `code` | 主键；大写 base32（`A-Z2-7`），16–24 位 / primary key; uppercase base32, 16–24 chars |
 | `package_id` | 可兑换的套餐；不建外键 / package to redeem; no FK |
-| `created_by` | 生成该码的管理员 / admin who generated it |
+| `created_by` | 生成该码的管理员；可空，生成者删除后 `ON DELETE SET NULL`（迁移 0095）/ admin who generated it; nullable, `ON DELETE SET NULL` after creator deletion (migration 0095) |
 | `created_at` | 生成时间 / created time |
 | `expires_at` | `NULL` = 永不过期 / never expires |
 | `used_by` / `used_at` | 同时为空表示未用 / both NULL until redeemed |
@@ -72,6 +74,12 @@ CREATE UNIQUE INDEX idx_orders_pending_unique
 
 生成规则：15 字节系统随机数 → 24 个大写 base32 字符；够 120 bit 熵，且落在
 16–24 位约束内。数据库额外用 CHECK 约束保证「大写 + 长度」。
+
+生成者归属取真实用户 id：管理员 Cookie 直接用会话用户；admin scope API Token
+用 token 的 `owner_user_id`（不能把 token id 写进 `created_by`，否则外键失败）。
+迁移前的无属主旧 admin token 没有可归属创建者，返回 400
+`redeem_code.creator_missing`。删除生成兑换码的管理员时，迁移 0095 用
+`ON DELETE SET NULL` 保留全部兑换码（含已使用记录与未用码），未用码仍可兑换。
 
 Generation: 15 random bytes → 24 uppercase base32 characters (120 bits of entropy,
 inside the 16–24 char contract). CHECK constraints enforce uppercase and length.
@@ -110,6 +118,8 @@ are JSON.
 - `store_note` 去首尾空白，空串归一成 `null`，超 500 字符 `400 store.note_too_long`。
 - 返回 `{ "package": { ...含 store_visible/price_cents/store_sort/store_note... } }`。
 - 套餐不存在 → `404 package.not_found`。
+- 管理员 Cookie 或 admin scope API Token 均可；无属主旧 token → `400
+  redeem_code.creator_missing`（不返回 500）。
 
 ### 2.2 `GET /api/v1/orders?status=`
 
@@ -384,6 +394,7 @@ Only the owner and only `pending` orders can be cancelled. The response is
 | 409 | `order.package_unavailable` | 履约时套餐已删除 / package deleted before fulfillment |
 | 400 | `redeem_code.count_invalid` | 数量不在 1–100 / count out of range |
 | 400 | `redeem_code.expires_at_invalid` | 有效期不晚于当前时间 / expiry not in the future |
+| 400 | `redeem_code.creator_missing` | API Token 未绑定创建者用户，不能生成兑换码 / API token has no owner user and cannot create redeem codes |
 | 404 | `package.not_found` | 套餐不存在（沿用既有码）/ package not found |
 
 错误响应形状（沿用全站约定 / standard envelope）：
@@ -421,4 +432,8 @@ Only the owner and only `pending` orders can be cancelled. The response is
   `routes::store::tests::store_endpoints_are_scoped_to_the_session_user`
 - 生成参数校验与权限 / generation validation and permissions：
   `routes::store::tests::redeem_code_generation_validates_input`
+- admin token 生成归属属主 / 无属主 token 明确 400：
+  `routes::store::tests::admin_token_creates_redeem_codes_with_owner_and_unowned_is_rejected`
+- 删除生成者保留 3 个兑换码与已用记录 / deleting creator preserves codes:
+  `routes::store::tests::deleting_redeem_code_creator_preserves_codes_and_used_records`
 - 码格式纯逻辑 / code format unit tests：`pierwave_domain::redeem_code::tests::*`

@@ -503,7 +503,12 @@ pub async fn login(
     // 单个来源仍然只有 max_attempts 次机会。普通用户保持完整三维锁定。
     let lockout_scope = match user.as_ref() {
         Some(user) if user.role == "admin" => LockoutScope::Source,
-        _ => LockoutScope::Account,
+        Some(_) => LockoutScope::Account,
+        // 不存在的用户名只按 (用户名, IP) 计数：不能让匿名攻击者用 5 次
+        // 「用户不存在」失败填满共享 IP 桶（Docker 反代后所有客户端同一 IP），
+        // 从而把同 IP 的真实管理员锁在门外。同一用户名在同一来源的暴力
+        // 尝试仍然会被锁定。
+        None => LockoutScope::PairOnly,
     };
 
     // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
@@ -1263,6 +1268,47 @@ mod tests {
         let (status, _, body) = login(&app, "admin", "wrong-password", "192.0.2.99").await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert_eq!(body["error"], "用户名或密码错误");
+    }
+
+    /// 不存在用户的失败不能通过共享 IP 桶把同 IP 的真实管理员锁死；
+    /// 同一 (用户名, IP) 的暴力尝试仍然按阈值 429。
+    #[tokio::test]
+    async fn unknown_user_failures_do_not_lock_admin_on_shared_ip() {
+        let (app, _state) = setup().await;
+        let ip = "203.0.113.240";
+
+        // 同一不存在用户名连续错 5 次：该 (用户名, IP) 被限流。
+        for _ in 0..5 {
+            let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (status, _, _) = login(&app, "nobody-here", "whatever", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "同一用户名暴力仍必须被限流"
+        );
+
+        // 共享 IP 上真实管理员用正确密码仍可登录。
+        let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "不存在用户的失败不能锁死同 IP 管理员：{body}"
+        );
+
+        // 匿名者轮换 5 个不存在用户名，同样不能锁住共享 IP 上的管理员。
+        let ip2 = "203.0.113.241";
+        for index in 0..5 {
+            let (status, _, _) = login(&app, &format!("ghost-{index}"), "whatever", ip2).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (status, _, body) = login(&app, "admin", "devpass", ip2).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "匿名轮换用户名不能锁死共享 IP 管理员：{body}"
+        );
     }
 
     /// 超长输入必须是 400，且不能进限流表（否则攻击者可以用超长用户名灌表）。

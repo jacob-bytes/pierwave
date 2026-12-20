@@ -1049,10 +1049,16 @@ async fn main() -> Result<()> {
     // 流量待确认状态（pending / 冻结队列 / 已确认基线 / boot_id）跨进程恢复。
     // 文件绑定 token 指纹，换 token 时丢弃；换服务器时在注册 Ack 处
     // `bind_server` / `reset` 再丢弃，绝不把旧服务器的增量报给新服务器。
+    let stats_query_timeout_ms = if cfg.stats_query_timeout_ms == 0 {
+        traffic::DEFAULT_STATS_QUERY_TIMEOUT_MS
+    } else {
+        cfg.stats_query_timeout_ms
+    };
     let mut sampler = TrafficSampler::load(
         Path::new(&cfg.state_dir),
         &state::token_fingerprint(&cfg.token),
-    );
+    )
+    .with_query_timeout(Duration::from_millis(stats_query_timeout_ms));
     // 流量幂等身份（持久化在 traffic-state.json，跨进程重启沿用）。
     // 注意：它与 Hello.boot_id（协议 38 的进程级身份）语义不同，不能混用。
     let traffic_boot_id = sampler.boot_id().to_string();
@@ -3113,7 +3119,7 @@ fn health_command_is_overridden() -> bool {
 ///
 /// 支持 `[::1]:10085` 与裸 IPv6 `::1:10085`（最后一个冒号切分端口），也支持
 /// 主机名（由调用方解析）。解析不到返回 `None`，保留原健康命令路径。
-fn parse_health_server_target(command: &str) -> Option<(String, u16)> {
+pub(crate) fn parse_health_server_target(command: &str) -> Option<(String, u16)> {
     fn trim_quotes(value: &str) -> &str {
         value.trim_matches(|c| c == '"' || c == '\'')
     }
@@ -3943,7 +3949,7 @@ fn xray_watchdog_should_restore_on_startup(cfg: &Config, local: &LocalState) -> 
 }
 
 /// 进程级周期看门狗：首次成功应用配置后才开始，每 `xray_watchdog_interval_ms`
-/// 检查一次，默认 15s。
+/// 检查一次，默认 5s。
 ///
 /// 独立于期望态下发与 WebSocket 心跳：即使断线或没有配置变更，被外部杀掉的
 /// xray 也会在下一个周期被 `restart_command` 拉起。不过刚纳管、还没成功应用

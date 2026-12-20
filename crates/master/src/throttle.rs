@@ -138,6 +138,12 @@ pub enum LockoutScope {
     Account,
     /// 管理员账号：只保留 `(用户名, IP)` + IP，不做跨 IP 的账号级锁定。
     Source,
+    /// 只占用 `(用户名, IP)` 一个桶。
+    ///
+    /// 用于不存在用户的登录尝试与改密码的旧密码校验：未知用户名不能污染
+    /// 共享 IP 桶把同 IP 的真实管理员一起锁死，也不能建跨 IP 的账号桶。
+    /// 同一来源对同一用户名的暴力尝试仍按阈值锁定。
+    PairOnly,
 }
 
 /// 三个聚合维度；`Pair` 是调用方传入的原始键，另外两个用于跨 IP / 跨账号聚合。
@@ -973,6 +979,7 @@ fn scopes_for(key: &Key, scope: LockoutScope) -> ([EntryKey; 3], usize) {
     let len = match scope {
         LockoutScope::Account => 3,
         LockoutScope::Source => 2,
+        LockoutScope::PairOnly => 1,
     };
     (entries, len)
 }

@@ -5756,6 +5756,8 @@ const en = {
     "query.server_ids_too_many": "At most {max} server_ids per request (got {count})",
     "redeem_code.count_invalid": "The number of codes must be between {min} and {max}",
     "redeem_code.expires_at_invalid": "The redeem code expiry must be in the future",
+    "redeem_code.creator_missing":
+      "This API token has no owner user and cannot create redeem codes",
     "server.country_code_invalid":
       "Invalid country code: use a two-letter ISO 3166-1 code (e.g. CN / US / JP), or leave it empty",
     "server.metrics_range_invalid": "range must be one of {allowed}",

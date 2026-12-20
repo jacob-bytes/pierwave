@@ -20,8 +20,10 @@ use pierwave_domain::{password, repo};
 
 use crate::auth::{CurrentUser, SESSION_COOKIE};
 use crate::error::{AppError, AppResult};
+use crate::routes::auth::ClientIp;
 use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
+use crate::throttle::{Key, LockoutScope, ThrottleKey};
 
 const DEFAULT_EVENTS_LIMIT: i64 = 20;
 const MAX_EVENTS_LIMIT: i64 = 200;
@@ -751,10 +753,23 @@ pub async fn reset_subscription(
 /// 修改自己的密码：校验旧密码 → 更新 hash → 吊销其它会话（保留当前 token）。
 pub async fn change_password(
     State(state): State<AppState>,
+    ip: ClientIp,
     user: CurrentUser,
     jar: CookieJar,
     Json(req): Json<ChangePassword>,
 ) -> AppResult<Json<Value>> {
+    // 旧密码校验也要限流：按 (用户名, IP) 单独计数，不占用登录失败桶，
+    // 避免拿到会话的人靠暴力猜旧密码提权，也不会把正常登录连坐锁死。
+    let ip_key =
+        ip.0.map(|addr| addr.throttle_key())
+            .unwrap_or(ThrottleKey::Unknown);
+    let key = Key::new(user.0.username.clone(), ip_key);
+    if let Err(retry_after) = state
+        .password_change_throttle
+        .reserve(&key, LockoutScope::PairOnly)
+    {
+        return Err(AppError::TooManyAttempts(retry_after));
+    }
     if !password::verify(&req.old_password, &user.0.password_hash) {
         return Err(AppError::WrongPassword);
     }
@@ -770,6 +785,7 @@ pub async fn change_password(
     if !repo::users::set_password(&state.db.pool, &user.0.id, &req.new_password).await? {
         return Err(AppError::not_found("user.not_found", None, "资源不存在"));
     }
+    state.password_change_throttle.clear(&key);
 
     let token = jar
         .get(SESSION_COOKIE)
@@ -1224,6 +1240,53 @@ mod tests {
         let (status, body) = login(&app, "alice", "newpassword123").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["user"]["username"], "alice");
+    }
+
+    /// 改密码时旧密码错误必须限流：连续错旧密码触发 429；正常正确旧密码
+    /// 的新上下文仍能成功改密。
+    #[tokio::test]
+    async fn wrong_old_password_attempts_are_rate_limited() {
+        let (app, _state, cookie, _alice_id) = setup().await;
+        let body = json!({
+            "old_password": "wrong-password",
+            "new_password": "newpassword123"
+        });
+        for attempt in 1..=5 {
+            let (status, body) =
+                post(&app, Some(&cookie), "/api/v1/me/password", body.clone()).await;
+            assert_eq!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "第 {attempt} 次错误旧密码应是 401：{body}"
+            );
+            assert_eq!(body["code"], "auth.wrong_password");
+        }
+        // 第 6 次即使旧密码正确也直接 429（锁定期内不跑 Argon2）。
+        let (status, body) = post(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/password",
+            json!({"old_password": "password123", "new_password": "newpassword123"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(body["code"], "auth.too_many_attempts");
+
+        // 密码没有被改掉，原密码仍可登录。
+        let (status, body) = login(&app, "alice", "password123").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 新上下文中正确旧密码仍然正常改密。
+        let (fresh_app, _fresh_state, fresh_cookie, _fresh_id) = setup().await;
+        let (status, body) = post(
+            &fresh_app,
+            Some(&fresh_cookie),
+            "/api/v1/me/password",
+            json!({"old_password": "password123", "new_password": "newpassword123"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["ok"], true);
     }
 
     // ------------------------------------------------------------------

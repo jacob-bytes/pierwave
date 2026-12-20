@@ -5456,6 +5456,7 @@ const zhCN = {
     "query.server_ids_too_many": "server_ids 一次最多 {max} 个（当前 {count} 个）",
     "redeem_code.count_invalid": "单次生成数量必须在 {min}-{max} 之间",
     "redeem_code.expires_at_invalid": "兑换码有效期必须晚于当前时间",
+    "redeem_code.creator_missing": "该 API Token 未绑定创建者用户，无法生成兑换码",
     "server.country_code_invalid": "国家/地区代码无效：请填写 ISO 3166-1 两位字母代码（如 CN / US / JP），或留空",
     "server.metrics_range_invalid": "range 只能是 {allowed} 之一",
     "session.not_found": "会话不存在或已失效",

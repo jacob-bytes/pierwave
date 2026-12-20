@@ -262,6 +262,24 @@ AgentHello {
 实现备注：活动计数按“当前登记连接的 sender”校验，被顶替的旧连接继续上报不会
 覆盖新连接；拒绝/替换日志带 server、hostname、instance 与 boot_id。
 
+**探测回包与 token 复核 / Probe replies and token re-check**：`seq = 0` 的心跳
+是 Agent 对 Ping 的兜底回包（全零、缺 nftables / tunnel 能力字段），只计入连接
+活动，主控不把它当健康快照落库；正常心跳 `seq >= 1` 仍按原逻辑更新全部健康数据。
+冲突探测结束后、登记身份 / 标在线 / 下发 Ack 之前，主控重新读取服务器行并比较
+token 哈希：探测等待期间 token 已被轮换或服务器行已被删除时，关闭握手
+（POLICY，不 Ack、不登记），新 token 可正常连接；未轮换则原路径成功。
+
+English: A `seq = 0` heartbeat is the Agent's fallback reply to a conflict-probe
+Ping. It only counts as connection activity and is never persisted as a health
+snapshot (otherwise its all-zero values and missing nftables / tunnel capability
+fields would erase existing uptime / memory / disk / capability data); normal
+`seq >= 1` heartbeats keep updating health as before. After the conflict probe and
+before identity registration / marking online / sending the Ack, the master
+re-reads the server row and compares the token hash. If the token was rotated or
+the server was deleted during the probe wait, the handshake is rejected with
+POLICY (no Ack, no registration); the new token can still connect normally.
+Without rotation the original path succeeds.
+
 这样覆盖两个场景：
 
 - 同一 state_dir 的合法重启：旧 socket 已死/不回应，新 boot_id 接管；

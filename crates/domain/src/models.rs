@@ -1174,7 +1174,9 @@ pub struct Order {
 pub struct RedeemCode {
     pub code: String,
     pub package_id: String,
-    pub created_by: String,
+    /// 生成者；生成者账号被删除后保留兑换码并置为 `NULL`
+    /// （迁移 0095 的 `ON DELETE SET NULL`）。
+    pub created_by: Option<String>,
     pub created_at: i64,
     pub expires_at: Option<i64>,
     pub used_by: Option<String>,

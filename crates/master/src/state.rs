@@ -1675,6 +1675,8 @@ pub struct AppState {
     pub apply_ack_timeout: Duration,
     /// 登录失败限流；阈值每次登录时从设置表刷新。
     pub login_throttle: Arc<LoginThrottle>,
+    /// 自助改密码时旧密码校验失败的独立限流（按用户名 + IP，不占用登录桶）。
+    pub password_change_throttle: Arc<LoginThrottle>,
     /// 认证失败的 IP 维度限流（Bearer / Agent Hello）；进程内计数。
     pub ip_throttle: Arc<IpThrottle>,
     /// 公开状态页的按 IP 读取限流（与认证失败计数表完全分开）。
@@ -1753,6 +1755,7 @@ impl AppState {
             apply_events: broadcast::channel(128).0,
             apply_ack_timeout: apply_ack_timeout_from_env(),
             login_throttle: Arc::new(LoginThrottle::default()),
+            password_change_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),
             subscription_read_throttle: Arc::new(

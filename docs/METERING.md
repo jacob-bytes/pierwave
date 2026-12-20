@@ -42,14 +42,23 @@ xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>" -reset=false
   `boot_id` 会换，去重键挡不住）。同 token/server 的 Agent 重启会恢复基线与
   `boot_id` / `seq`，从已确认基线继续差分；空快照同样算「基线已建立」，
   不能下一轮又退回首轮语义；
-- 基线建立后才第一次出现的 email（例如首次空快照后出现的用户）：无法区分「新建用户」
-  与「对齐时快照漏掉的存量用户」，按不重复计费优先，只对齐该 email 的基线、不上报
-  累计值，从下一轮起正常差分；
+- 基线建立后才第一次出现的 email（新建用户，或建立基线时计数为 0 / 快照未列出的
+  存量用户）从 0 起算，把当前累计值整段作为 delta 上报（例如首次出现 100/200 →
+  上报 100/200；下一轮只报增量），不能吞掉第一段流量；此前没有任何报告覆盖这些
+  字节，不会重复计费。没有观察到计数器倒退，不置 `reset`；
 - pending / 冻结队列随持久化状态恢复：重启后用**同一个 `boot_id` / `seq`** 重发
   同一份增量（主控按 `(server_id, boot_id, seq)` 去重）；`TrafficAck` 提交后
   pending 从文件清掉并写回新基线。换 token / 服务器或主控撤销时丢弃该文件；
 - `delta = now - last`；**若 `now < last` 说明 Xray 重启过，计数器归零** → `delta = now` 并记一次 warn；
 - 只上报 delta 非零的项，`TrafficReport { seq, boot_id, deltas }` 走已有的 WS 通道；
+- **统计命令超时保护**：单次 `stats_query_command` 默认最多等 2s
+  （`stats_query_timeout_ms` 可配，0 按默认 2000ms 处理）。执行前若命令带
+  `--server=<host:port>` / `--server <host:port>`（支持 IPv6 字面量），先做
+  300ms 短超时 TCP 探测；端口不可达/拒绝/探测超时立即按采样失败跳过本轮，
+  不再等 `xray api statsquery` 内部约 3s 的 dial 超时。端口可达才执行命令，
+  不误伤正常采样。探测失败、命令超时、非零退出、非法 JSON 都按采样失败处理：
+  不推进基线、不产生 pending、不丢已有 pending / 冻结快照，下一轮重试；已有
+  pending 时 `next_report` 根本不采样，直接重发同一 `seq`；
 - 失败不 panic：命令失败/输出不是 JSON → 记 warn，跳过本轮，不覆盖已有基线；
   若首次采样就失败，下一轮成功时仍按「只建立基线」处理。
 
@@ -66,16 +75,31 @@ again, and the master cannot catch it because its dedup key
 same token/server restores the baseline and the same `boot_id` / `seq` and
 continues diffing from the acknowledged baseline. An empty snapshot also counts
 as an established baseline, so the next round cannot fall back to first-sample
-semantics. An email first seen after the baseline may be a newly created user
-or a pre-existing user missing from the alignment snapshot; to avoid double
-billing it only aligns its own baseline and reports nothing, then diffs
-normally from the following round. A failed sample never overwrites the
-baseline; if the first sample fails, the next successful one still only aligns
-the baseline. Pending / frozen snapshots are restored after restart and replayed
-with the same `boot_id` / `seq` (the master deduplicates by
+semantics. An email first seen after the baseline (a newly created user, or a
+pre-existing user whose counter was 0 / absent from the alignment snapshot)
+starts from 0: its current cumulative value is reported in full as the delta
+(e.g. first seen 100/200 → report 100/200; later rounds diff normally). No
+earlier report covered those bytes, so this cannot double-bill, and no counter
+decrease was observed so `reset` stays false. A failed sample never overwrites
+the baseline; if the first sample fails, the next successful one still only
+aligns the baseline. Pending / frozen snapshots are restored after restart and
+replayed with the same `boot_id` / `seq` (the master deduplicates by
 `(server_id, boot_id, seq)`); a committed `TrafficAck` clears pending from the
 file and persists the new baseline. A token/server change or master revocation
 discards the file.
+
+**Stats command timeout protection**: one `stats_query_command` invocation
+waits at most 2s by default (`stats_query_timeout_ms`, configurable; `0` means
+the 2000ms default). Before running it, if the command contains
+`--server=<host:port>` / `--server <host:port>` (IPv6 literals supported), the
+Agent does its own 300ms TCP probe; an unreachable / refused / timed-out probe
+skips the round as a failed sample immediately instead of waiting for the
+roughly 3s dial timeout inside `xray api statsquery`. Only a reachable port
+runs the command, so normal sampling is not affected. Probe failure, command
+timeout, non-zero exit and invalid JSON are all treated as sampling failures:
+the baseline is unchanged, no pending report is created, existing pending /
+frozen snapshots are preserved, and the next round retries. While a report is
+pending, `next_report` does not sample at all and replays the same `seq`.
 
 ### 协议 35：上报确认 / Protocol 35: report acknowledgement
 

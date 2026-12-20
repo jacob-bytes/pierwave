@@ -1309,6 +1309,12 @@ pub mod users {
             .await?;
         let was_admin = was_admin.as_deref() == Some("admin");
         let is_admin = now_role.as_deref() == Some("admin");
+        // 管理员降级为普通用户：吊销其名下仍生效的 admin scope token。
+        // 普通用户自己的 read token 保留；重新升回管理员也不会让这些已吊销的
+        // admin token 复活（revoked_at 是永久的）。
+        if was_admin && !is_admin {
+            super::api_tokens::revoke_admin_for_owner_in(tx.conn(), id, ts).await?;
+        }
         if (was_admin && (disabled || !is_admin)) || (disabled && is_admin) {
             super::api_tokens::revoke_all_unowned_in(tx.conn(), ts).await?;
         }
@@ -1318,11 +1324,15 @@ pub mod users {
 
     /// 「超额用户」的唯一判定，供预检计数与批量停用共用。
     ///
-    /// 口径与 `UserView::quota_exceeded` / `models::package_status_at` 一致：
-    /// * 账户总额度：`quota_bytes` 非空且 `used_bytes >= quota_bytes`；
-    /// * 套餐实例：原始状态 active、**未过期**、生效额度 > 0 且用量已达额度
-    ///   （额度 0 = 不限；已过期实例属于 expired，不算超额）。
-    /// * 只匹配非 disabled 账号：重复 / 并发执行不会把同一个人算两次。
+    /// 账户总额度：`quota_bytes` 非空且 `used_bytes >= quota_bytes`。
+    ///
+    /// 套餐实例复用断流口径 [`crate::models::package_status_at`]：只有
+    /// **当前所有仍然有效的实例都已耗尽（没有任何可用实例）** 才命中，
+    /// 与 `repo::enforcement::list_unusable_users`「只要还有一张可用卡就保留」
+    /// 一致。旧卡用尽但新卡还有剩余额度、未过期、仍可用的用户不会被批量停用；
+    /// 已过期实例仍按 expired 处理（不算用尽），额度 0 = 不限。
+    ///
+    /// 只匹配非 disabled 账号：重复 / 并发执行不会把同一个人算两次。
     const OVER_QUOTA_PREDICATE: &str = "users.status <> 'disabled'
          AND (
              (users.quota_bytes IS NOT NULL AND users.used_bytes >= users.quota_bytes)
@@ -1334,8 +1344,21 @@ pub mod users {
                    AND up.status = 'active'
                    AND (up.expires_at IS NULL OR up.expires_at > ?)
                    AND COALESCE(up.quota_override, p.quota_bytes) > 0
-                   AND up.used_bytes >= COALESCE(up.quota_override, p.quota_bytes)
+                 AND up.used_bytes >= COALESCE(up.quota_override, p.quota_bytes)
              )
+         )
+         AND NOT EXISTS (
+             SELECT 1
+             FROM user_packages up
+             JOIN packages p ON p.id = up.package_id
+             WHERE up.user_id = users.id
+               AND up.status = 'active'
+               AND (up.expires_at IS NULL OR up.expires_at > ?)
+               AND (
+                   COALESCE(up.quota_override, p.quota_bytes) IS NULL
+                   OR COALESCE(up.quota_override, p.quota_bytes) <= 0
+                   OR up.used_bytes < COALESCE(up.quota_override, p.quota_bytes)
+               )
          )";
 
     /// 当前超额且仍未停用的用户数；批量停用对话框用它展示影响范围。
@@ -1343,6 +1366,7 @@ pub mod users {
         Ok(sqlx::query_scalar(&format!(
             "SELECT COUNT(*) FROM users WHERE {OVER_QUOTA_PREDICATE}"
         ))
+        .bind(now)
         .bind(now)
         .fetch_one(pool)
         .await?)
@@ -1364,12 +1388,14 @@ pub mod users {
             "SELECT id FROM users WHERE role = 'admin' AND {OVER_QUOTA_PREDICATE} LIMIT 1"
         ))
         .bind(now)
+        .bind(now)
         .fetch_optional(&mut *tx)
         .await?;
         let res = sqlx::query(&format!(
             "UPDATE users SET status = 'disabled', updated_at = ?
              WHERE {OVER_QUOTA_PREDICATE}"
         ))
+        .bind(now)
         .bind(now)
         .bind(now)
         .execute(&mut *tx)
@@ -3331,7 +3357,14 @@ pub mod api_tokens {
              WHERE t.token_hash = ?
                AND t.revoked_at IS NULL
                AND (t.expires_at IS NULL OR t.expires_at > ?)
-               AND (t.owner_user_id IS NULL OR (u.id IS NOT NULL AND u.status = 'active'))",
+               AND (
+                   t.owner_user_id IS NULL
+                   OR (
+                       u.id IS NOT NULL
+                       AND u.status = 'active'
+                       AND (t.scope <> 'admin' OR u.role = 'admin')
+                   )
+               )",
         )
         .bind(hash)
         .bind(at)
@@ -3397,6 +3430,26 @@ pub mod api_tokens {
         let res = sqlx::query(
             "UPDATE api_tokens SET revoked_at = ?
              WHERE owner_user_id = ? AND revoked_at IS NULL",
+        )
+        .bind(at)
+        .bind(owner_user_id)
+        .execute(&mut *conn)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    /// 只吊销某个用户名下 `admin` scope 的未吊销 token。
+    ///
+    /// 用于管理员降级：普通 token 保留，admin token 立即失效；已吊销的记录
+    /// 不会因为重新升回管理员而复活。
+    pub(crate) async fn revoke_admin_for_owner_in(
+        conn: &mut sqlx::SqliteConnection,
+        owner_user_id: &str,
+        at: i64,
+    ) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "UPDATE api_tokens SET revoked_at = ?
+             WHERE owner_user_id = ? AND scope = 'admin' AND revoked_at IS NULL",
         )
         .bind(at)
         .bind(owner_user_id)
@@ -3572,6 +3625,16 @@ pub mod servers {
             sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = ?")
                 .bind(id)
                 .fetch_one(pool)
+                .await?,
+        )
+    }
+
+    /// 按 id 查服务器；不存在返回 `None`（不把 `RowNotFound` 当内部错误）。
+    pub async fn find_by_id_opt(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Server>> {
+        Ok(
+            sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = ?")
+                .bind(id)
+                .fetch_optional(pool)
                 .await?,
         )
     }

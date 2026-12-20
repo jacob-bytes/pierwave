@@ -298,6 +298,14 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 同一来源 IP 仍然在阈值后 429，另一个未锁定的来源可以正常登录；普通用户保持
 完整的三维锁定（`(用户名, IP)` + 跨 IP 账号级 + IP），防止多 IP 撞库。
 
+**不存在的用户名只按 `(用户名, IP)` 限流**：找不到用户的登录尝试不占用共享 IP
+桶或跨 IP 账号桶，因此匿名者对不存在用户名连续失败 5 次不能把同 IP（如 Docker
+反代后共享来源地址）的真实管理员锁在门外；同一 `(用户名, IP)` 的暴力尝试仍在
+阈值后 429，现有未知用户防枚举行为不变。`POST /api/v1/me/password` 的旧密码
+校验失败另用独立 `(用户名, IP)` 限流器（默认同样 5 次 / 15 分钟）：连续错旧密码
+触发 `429 auth.too_many_attempts`，成功改密清零，不占用登录失败桶；正确旧密码
+在阈值内的正常上下文仍可改密。
+
 > **English.** Login throttling now reserves an attempt atomically before Argon2:
 > the reservation is the count, a failed password does not count twice, and a
 > successful login clears the reservation. Concurrent requests serialize on the
@@ -315,6 +323,18 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 > are audited / alerted, the same source IP is still locked at the threshold, and
 > another unlocked source can still sign in. Regular users keep the full
 > three-bucket lockout (`(username, IP)` + cross-IP account + IP).
+>
+> **Unknown usernames are limited only by `(username, IP)`**: login attempts for a
+> non-existent user do not consume the shared IP bucket or the cross-IP account
+> bucket, so five anonymous failures against unknown users cannot lock a real
+> administrator behind the same IP (for example a shared Docker proxy source).
+> Brute force against one `(username, IP)` still gets 429 after the threshold, and
+> the existing anti-enumeration response is unchanged. Wrong old passwords on
+> `POST /api/v1/me/password` use a separate `(username, IP)` throttle (also 5
+> failures / 15 minutes by default): repeated wrong old passwords return
+> `429 auth.too_many_attempts`, a successful change clears it, it never consumes
+> the login-failure buckets, and the correct old password still succeeds within
+> the threshold.
 
 ## English
 

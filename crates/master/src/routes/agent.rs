@@ -275,6 +275,43 @@ async fn handle_with_timeout(
         }
     };
 
+    // 冲突探测可能等待最长 2s；期间 token 可能已被管理员轮换、服务器行也可能
+    // 已被删除。hub 在探测成功后已经建立了订阅，这里必须再读一次最新行并
+    // 比较 token 哈希：不匹配就立即 drop 订阅并拒绝，绝不能登记身份 / 标在线 /
+    // 发 Ack，否则旧 token 的握手会在轮换后复活并占住新 token 的位置。
+    let token_hash = pierwave_domain::password::sha256_hex(&hello.token);
+    let token_recheck = repo::servers::find_by_id_opt(&state.db.pool, &server.id).await;
+    match token_recheck {
+        Ok(Some(latest)) if latest.token_hash == token_hash => {}
+        Ok(latest) => {
+            let deleted = latest.is_none();
+            tracing::warn!(
+                server = %server.name,
+                hostname = %hello.hostname,
+                deleted,
+                "agent token no longer valid after conflict probe; rejecting handshake"
+            );
+            let was_current = state.hub.is_current(&server.id, &subscription.sender);
+            drop(subscription);
+            // token 被轮换时旧登记已被本次握手替换，旧连接退出时不会再把服务器
+            // 标离线；这里补上，避免留下「online 但没有任何 Agent 连接」的假象。
+            if was_current && !deleted {
+                if let Err(error) = repo::servers::mark_offline(&state.db.pool, &server.id).await {
+                    tracing::error!(error = %error, "mark_offline after token recheck failed");
+                }
+                state.chain_health.invalidate();
+            }
+            reject(&mut socket, "invalid token", close_code::POLICY).await;
+            return;
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "agent token recheck failed after conflict probe");
+            drop(subscription);
+            reject(&mut socket, "temporary auth error", close_code::ERROR).await;
+            return;
+        }
+    }
+
     // 连接已成功登记才写身份：被拒绝的重复实例不能覆盖当前连接的身份。
     // 写失败只记日志，不阻塞连接；旧 Agent 缺 instance/boot 时 repo 用
     // COALESCE 保留旧值。
@@ -612,6 +649,19 @@ async fn handle_agent_message(
 ) -> Option<MasterMessage> {
     match serde_json::from_str::<AgentMessage>(text) {
         Ok(AgentMessage::Heartbeat(hb)) => {
+            // 协议 38 的冲突探测 Ping 回包：Agent 在来不及采样时回的是
+            // `seq = 0` 的全零兜底心跳（缺 nftables / tunnel 能力字段）。
+            // 它只用于证明旧连接仍活着，不能当正常健康快照落库，否则会清空
+            // 已有的 uptime / 内存 / 磁盘 / 能力字段约 15 秒。活动计数已由
+            // receive loop 的 note_agent_activity 计入，这里直接忽略。
+            if hb.seq == 0 {
+                tracing::debug!(
+                    server_id,
+                    xray = hb.xray_running,
+                    "ignoring seq=0 probe heartbeat without persisting health"
+                );
+                return None;
+            }
             // 先序列化网卡列表再逐个 move hb 的字段，避免部分移动。
             let interfaces_json = crate::nic::encode_interfaces(&hb.interfaces);
             let health = repo::servers::HealthSnapshot {
@@ -5929,5 +5979,370 @@ mod ws_tests {
             other => panic!("expected invalid token after clear, got {other:?}"),
         }
         wait_closed(&mut socket).await;
+    }
+
+    /// 协议 38：Ping 探查回包（seq = 0 的全零兜底心跳）只能证明连接活着，
+    /// 不能覆盖已有健康快照；正常 seq >= 1 心跳仍按原逻辑更新。
+    #[tokio::test]
+    async fn seq_zero_probe_heartbeat_does_not_overwrite_health() {
+        let (state, _unused_id, _token) = state_with_server().await;
+        let state = &state;
+        let (server, _) = repo::servers::create(&state.db.pool, "hk-seq0", "1.2.3.4", "external")
+            .await
+            .unwrap();
+
+        let healthy = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 1,
+            "agent_version": "0.20.1",
+            "protocol_version": 38,
+            "arch": "aarch64",
+            "os_name": "Debian",
+            "os_version": "12",
+            "virt": "kvm",
+            "realm_available": true,
+            "realm_transport": true,
+            "nftables_available": true,
+            "tunnel_available": true,
+            "uptime_secs": 7200,
+            "load1": 0.5,
+            "cpu_percent": 12.5,
+            "conn_count": 7,
+            "process_count": 9,
+            "latency_ms": 23,
+            "mem_used": 400,
+            "mem_total": 800,
+            "disk_used": 50,
+            "disk_total": 100,
+            "xray_running": true,
+            "nginx_running": true,
+        })
+        .to_string();
+        handle_agent_message(state, &server.id, "0.20.0", &healthy).await;
+        let before = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(before.uptime_secs, Some(7200));
+        assert_eq!(before.nftables_available, Some(true));
+        assert_eq!(before.tunnel_available, Some(true));
+
+        // Agent 对 Ping 的兜底回包：seq = 0、全零，且缺 nftables / tunnel 能力。
+        let probe = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 0,
+            "agent_version": "9.9.9",
+            "uptime_secs": 0,
+            "load1": 0.0,
+            "mem_used": 0,
+            "mem_total": 0,
+            "disk_used": 0,
+            "disk_total": 0,
+            "xray_running": false,
+            "nginx_running": false,
+        })
+        .to_string();
+        handle_agent_message(state, &server.id, "0.20.0", &probe).await;
+        let after = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(
+            after.agent_version.as_deref(),
+            Some("0.20.1"),
+            "探测回包不能改回版本"
+        );
+        assert_eq!(after.uptime_secs, before.uptime_secs);
+        assert_eq!(after.mem_used, before.mem_used);
+        assert_eq!(after.mem_total, before.mem_total);
+        assert_eq!(after.disk_used, before.disk_used);
+        assert_eq!(after.disk_total, before.disk_total);
+        assert_eq!(after.nftables_available, Some(true));
+        assert_eq!(after.tunnel_available, Some(true));
+        assert_eq!(after.protocol_version, before.protocol_version);
+        assert_eq!(after.cpu_percent, before.cpu_percent);
+        assert_eq!(after.xray_running, Some(true));
+        assert_eq!(after.health_at, before.health_at);
+        assert_eq!(after.last_seen_at, before.last_seen_at);
+
+        // 正常 seq >= 1 心跳仍会更新所有健康字段。
+        let next = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 2,
+            "agent_version": "0.20.2",
+            "uptime_secs": 7300,
+            "load1": 0.7,
+            "mem_used": 500,
+            "mem_total": 900,
+            "disk_used": 60,
+            "disk_total": 110,
+            "xray_running": true,
+            "nginx_running": false,
+        })
+        .to_string();
+        handle_agent_message(state, &server.id, "0.20.2", &next).await;
+        let updated = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(updated.uptime_secs, Some(7300));
+        assert_eq!(updated.mem_used, Some(500));
+        assert_eq!(updated.mem_total, Some(900));
+        assert_eq!(updated.disk_used, Some(60));
+        assert_eq!(updated.nginx_running, Some(false));
+        assert_eq!(updated.agent_version.as_deref(), Some("0.20.2"));
+        assert!(updated.health_at >= before.health_at);
+    }
+
+    /// 协议 38：重复实例探测路径上旧连接回 seq = 0 心跳证明存活时，
+    /// 新连接被拒绝，旧连接的已有健康数据不能被探测回包清空。
+    #[tokio::test]
+    async fn duplicate_probe_seq_zero_heartbeat_preserves_health() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.20.1",
+                "inst-a",
+                "boot-a",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+        first
+            .send(ClientMessage::Text(
+                serde_json::json!({
+                    "type": "heartbeat",
+                    "seq": 1,
+                    "agent_version": "0.20.1",
+                    "protocol_version": 38,
+                    "nftables_available": true,
+                    "tunnel_available": true,
+                    "uptime_secs": 999,
+                    "load1": 0.5,
+                    "mem_used": 111,
+                    "mem_total": 222,
+                    "disk_used": 33,
+                    "disk_total": 44,
+                    "xray_running": true,
+                    "nginx_running": true,
+                })
+                .to_string(),
+            ))
+            .await
+            .unwrap();
+        let mut healthy = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        for _ in 0..200 {
+            healthy = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap();
+            if healthy.uptime_secs == Some(999) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(healthy.uptime_secs, Some(999), "正常心跳应先落库");
+
+        let mut second = server.connect().await;
+        second
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.20.1",
+                "inst-b",
+                "boot-b",
+            )))
+            .await
+            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(3), next_message(&mut first)).await {
+            Ok(Some(MasterMessage::Ping)) => {}
+            other => panic!("旧连接应收到 Ping，实际 {other:?}"),
+        }
+        // 真实 Agent 对 Ping 的兜底回包：seq = 0 全零且没有能力字段。
+        first
+            .send(ClientMessage::Text(
+                serde_json::json!({
+                    "type": "heartbeat",
+                    "seq": 0,
+                    "agent_version": "9.9.9",
+                    "uptime_secs": 0,
+                    "load1": 0.0,
+                    "mem_used": 0,
+                    "mem_total": 0,
+                    "disk_used": 0,
+                    "disk_total": 0,
+                    "xray_running": false,
+                    "nginx_running": false,
+                })
+                .to_string(),
+            ))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut second).await;
+        assert_eq!(code, close_code::POLICY);
+        assert!(reason.contains("already connected"), "{reason}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.uptime_secs, Some(999), "seq=0 不能清空 uptime");
+        assert_eq!(row.mem_used, Some(111));
+        assert_eq!(row.mem_total, Some(222));
+        assert_eq!(row.disk_used, Some(33));
+        assert_eq!(row.disk_total, Some(44));
+        assert_eq!(row.nftables_available, Some(true));
+        assert_eq!(row.tunnel_available, Some(true));
+        assert_eq!(row.agent_version.as_deref(), Some("0.20.1"));
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 冲突探测期间 token 被轮换：旧 token 的握手不能登记 / Ack，
+    /// 新 token 仍可正常连接。
+    #[tokio::test]
+    async fn token_rotated_during_conflict_probe_rejects_old_handshake() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut old = server.connect().await;
+        old.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.20.0",
+            "inst-a",
+            "boot-a",
+        )))
+        .await
+        .unwrap();
+        assert!(matches!(
+            next_message(&mut old).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut candidate = server.connect().await;
+        candidate
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.20.0",
+                "inst-b",
+                "boot-b",
+            )))
+            .await
+            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(3), next_message(&mut old)).await {
+            Ok(Some(MasterMessage::Ping)) => {}
+            other => panic!("旧连接应收到 Ping，实际 {other:?}"),
+        }
+
+        let (_, new_token) = repo::servers::rotate_token(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .expect("服务器应存在");
+        state
+            .hub
+            .disconnect(&server_id, DisconnectReason::TokenReset);
+
+        // 拒绝时先发 Error 再 Close，全程不能出现 Ack。
+        let first_frame =
+            tokio::time::timeout(Duration::from_secs(3), next_message(&mut candidate))
+                .await
+                .expect("拒绝应及时返回")
+                .expect("应收到错误消息");
+        match first_frame {
+            MasterMessage::Error { message } => assert_eq!(message, "invalid token"),
+            other => panic!("旧 token 不能拿到 Ack 或成功握手，实际 {other:?}"),
+        }
+        let end = tokio::time::timeout(Duration::from_secs(3), next_message(&mut candidate))
+            .await
+            .unwrap();
+        assert!(end.is_none(), "拒绝后必须关闭，实际 {end:?}");
+
+        let mut fresh = server.connect().await;
+        fresh
+            .send(ClientMessage::Text(hello_json(
+                &new_token,
+                "hk-shared",
+                "0.20.0",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(3), next_message(&mut fresh))
+                .await
+                .unwrap(),
+            Some(MasterMessage::Ack(_))
+        ));
+        wait_status(&state, &server_id, "online").await;
+        fresh.close(None).await.unwrap();
+    }
+
+    /// 冲突探测期间服务器被删除：旧 token 握手同样不能登记 / Ack。
+    #[tokio::test]
+    async fn server_deleted_during_conflict_probe_rejects_old_handshake() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut old = server.connect().await;
+        old.send(ClientMessage::Text(hello_json_with_identity(
+            &token,
+            "hk-shared",
+            "0.20.0",
+            "inst-a",
+            "boot-a",
+        )))
+        .await
+        .unwrap();
+        assert!(matches!(
+            next_message(&mut old).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let mut candidate = server.connect().await;
+        candidate
+            .send(ClientMessage::Text(hello_json_with_identity(
+                &token,
+                "hk-shared",
+                "0.20.0",
+                "inst-b",
+                "boot-b",
+            )))
+            .await
+            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(3), next_message(&mut old)).await {
+            Ok(Some(MasterMessage::Ping)) => {}
+            other => panic!("旧连接应收到 Ping，实际 {other:?}"),
+        }
+
+        assert!(repo::servers::delete(&state.db.pool, &server_id)
+            .await
+            .unwrap());
+        state
+            .hub
+            .disconnect(&server_id, DisconnectReason::ServerDeleted);
+
+        let first_frame =
+            tokio::time::timeout(Duration::from_secs(3), next_message(&mut candidate))
+                .await
+                .expect("拒绝应及时返回")
+                .expect("应收到错误消息");
+        assert!(
+            matches!(first_frame, MasterMessage::Error { .. }),
+            "服务器删除后旧握手不能拿到 Ack，实际 {first_frame:?}"
+        );
+        wait_closed(&mut candidate).await;
+        wait_closed(&mut old).await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 0);
+        assert!(repo::servers::find_by_id_opt(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .is_none());
     }
 }

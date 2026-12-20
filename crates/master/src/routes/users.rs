@@ -359,15 +359,18 @@ pub async fn update(
         }
     };
 
-    // 防止管理员把自己锁在门外。
-    if id == user.0.id && role.as_deref() == Some("user") {
+    // 防止管理员把自己锁在门外。比较的是真实操作者用户 id：API Token 的
+    // 合成身份 id 是 token id，必须用 token 的属主用户 id 才能拦住
+    // 「用自己名下的 admin token 降级 / 禁用 / 删除自己」。
+    let is_self = user.creator_user_id() == Some(id.as_str());
+    if is_self && role.as_deref() == Some("user") {
         return Err(AppError::coded(
             "user.cannot_demote_self",
             None,
             "不能把自己降级为普通用户",
         ));
     }
-    if id == user.0.id && status.as_deref() == Some("disabled") {
+    if is_self && status.as_deref() == Some("disabled") {
         return Err(AppError::coded(
             "user.cannot_disable_self",
             None,
@@ -472,7 +475,7 @@ pub async fn delete(
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
 
-    if id == user.0.id {
+    if user.creator_user_id() == Some(id.as_str()) {
         return Err(AppError::coded(
             "user.cannot_delete_self",
             None,
@@ -2586,6 +2589,119 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["count"], 0);
+    }
+
+    /// 批量停用必须按断流口径「所有有效实例都耗尽」才命中：旧卡超额 +
+    /// 一张仍有额度的新卡不能误停；账户额度超限但仍有可用卡的也不误停。
+    #[tokio::test]
+    async fn batch_disable_over_quota_keeps_users_with_a_usable_instance() {
+        let (app, state, admin) = setup().await;
+        let small = seed_package(&state, "旧卡 1000").await; // 1000 字节
+        let large = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "新卡 200G".into(),
+                quota_bytes: Some(200_000_000_000),
+                period_days: None,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let now = repo::now();
+        let tomorrow = now + 86_400;
+
+        // 旧卡用尽 + 新卡 200G 未用：断流仍保留，批量停用不能误伤。
+        let mixed = seed_user(&state, "mixed").await;
+        let old = bind_instance(&state, &mixed, &small, Some(tomorrow)).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &old, 1000)
+            .await
+            .unwrap();
+        let _new = bind_instance(&state, &mixed, &large, Some(tomorrow)).await;
+
+        // 账户总额度过期但还有可用实例：有剩余卡/有效订阅，保留。
+        let account_quota = seed_user(&state, "account-quota").await;
+        repo::users::update(
+            &state.db.pool,
+            &account_quota,
+            repo::users::UpdateUser {
+                quota_bytes: Patch::Value(500),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &account_quota, 500)
+            .await
+            .unwrap();
+        let _account_card = bind_instance(&state, &account_quota, &large, Some(tomorrow)).await;
+
+        // 所有有效实例都耗尽：仍按原逻辑停用。
+        let exhausted = seed_user(&state, "all-exhausted").await;
+        let first = bind_instance(&state, &exhausted, &small, Some(tomorrow)).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &first, 1000)
+            .await
+            .unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users/over-quota/count",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["count"], 1, "只有全部耗尽的用户算超额：{body}");
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/users/batch-disable-over-quota",
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["disabled"], 1);
+
+        let status_of = |id: &str| {
+            let pool = state.db.pool.clone();
+            let id = id.to_string();
+            async move { repo::users::find_by_id(&pool, &id).await.unwrap().status }
+        };
+        assert_eq!(
+            status_of(&mixed).await,
+            "active",
+            "旧卡超额但有可用新卡，不能停用"
+        );
+        assert_eq!(
+            status_of(&account_quota).await,
+            "active",
+            "账户额度超限但仍有可用卡，不能停用"
+        );
+        assert_eq!(status_of(&exhausted).await, "disabled");
+
+        // 分页 / 搜索过滤下的状态与判定一致。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?q=mixed&limit=1&offset=0",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 1);
+        assert_eq!(body["items"][0]["username"], "mixed");
+        assert_eq!(body["items"][0]["status"], "active");
+        assert_eq!(body["items"][0]["package_count"], 2);
     }
 
     /// 没有超额用户时返回 0；非管理员两个接口都 403。

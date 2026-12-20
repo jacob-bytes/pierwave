@@ -58,14 +58,17 @@ for this render while the database row stays (it comes back once resolution is
 safe again). Resolution failures during the re-check keep the rule. See
 `docs/USER-FORWARDS.md` for the remaining TOCTOU window.
 
-`auth.csrf_rejected`（403）只用于**Cookie 会话**的写请求：`Origin` 与请求
+`auth.csrf_rejected`（403）只用于**携带会话 Cookie**的写请求：`Origin` 与请求
 Host（含 `X-Forwarded-Host` / `X-Forwarded-Proto`）不同源，或没有 `Origin`
-但 `Sec-Fetch-Site: cross-site`。Bearer 请求、GET/HEAD 以及无 Origin /
-Sec-Fetch-Site 的 CLI 请求不会触发它。`auth.csrf_rejected` (403) applies only
-to mutating **cookie-session** requests: a mismatched `Origin` versus the
-request Host (including `X-Forwarded-Host` / `X-Forwarded-Proto`), or no
-`Origin` together with `Sec-Fetch-Site: cross-site`. Bearer requests, safe
-methods, and header-less CLI requests are never rejected by it.
+但 `Sec-Fetch-Site: cross-site`。**只有不带会话 Cookie 的纯 Bearer** 才跳过
+校验；带 Cookie 时同时附带任意 / 无效的 `Authorization` 也不能绕过。GET/HEAD
+以及无 Origin / Sec-Fetch-Site 的 CLI 请求不会触发它。`auth.csrf_rejected`
+(403) applies only to mutating requests **carrying the session Cookie**: a
+mismatched `Origin` versus the request Host (including `X-Forwarded-Host` /
+`X-Forwarded-Proto`), or no `Origin` together with `Sec-Fetch-Site: cross-site`.
+Only a pure Bearer request without the Cookie skips the check; a Cookie plus any
+arbitrary / invalid `Authorization` is still rejected. Safe methods and
+header-less CLI requests are never rejected by it.
 
 `user.password_too_short` 同时用于用户密码与 **初始管理员密码**
 （`PIERWAVE_ADMIN_PASSWORD`）：最小 8 个字符，太短时启动失败且不会创建
@@ -1263,11 +1266,13 @@ bare IPs, no CIDR).
 按 `created_at` 删除指定天数以前的记录，`days = null` 表示全部；
 `batch-disable-over-quota` 把当前超额的账号 `users.status` 改成 `disabled`。
 
-`batch-disable-over-quota` 的「超额」口径与用户视图 `quota_exceeded` /
-套餐实例 `package_status_at` 一致：账户总额度非空且 `used_bytes >= quota_bytes`，
-或存在一张 `status = active`、未过期、生效额度 > 0 且 `used_bytes >= 额度`
-的套餐实例（额度 0 = 不限，已过期实例属于 expired，不算超额）。只命中
-`status <> 'disabled'` 的账号，因此重复 / 并发执行是幂等的，返回实际改动人数。
+`batch-disable-over-quota` 的「超额」口径复用断流判定：账户总额度非空且
+`used_bytes >= quota_bytes`，或存在一张 `status = active`、未过期、生效额度 > 0
+且 `used_bytes >= 额度` 的套餐实例（额度 0 = 不限，已过期实例属于 expired，
+不算超额）；**并且该用户名下没有任何可用实例**（按 `package_status_at` 口径：
+原始 active、未过期、额度为 0 / 不限或用未达额度）。旧卡用尽但还有一张可用
+新卡、或账户额度超限但仍有有效订阅的用户会被保留。只命中 `status <> 'disabled'`
+的账号，因此重复 / 并发执行是幂等的，返回实际改动人数。
 停用复用现有 `users.status` 语义：`authorization::eligible_pairs` 只注入
 `status = 'active'` 的用户，状态落库后沿用同一条期望态渲染 / 下发路径移除节点
 凭据（与手动停用用户相同，没有第二套撤销机制）；停用后需要手动重新启用。
@@ -1278,13 +1283,16 @@ All three are admin-only. `batch_renew` only touches instances with
 of days, and `days = null` means "all"; `batch-disable-over-quota` flips the
 `users.status` of currently over-quota accounts to `disabled`.
 
-The over-quota rule matches the user view's `quota_exceeded` and the instance's
-`package_status_at`: the account quota is set and `used_bytes >= quota_bytes`, or
-an instance with `status = active`, not expired, a positive effective quota and
-`used_bytes >= quota` exists (quota 0 = unlimited; expired instances are
-"expired", not "over quota"). Only accounts with `status <> 'disabled'` are
-matched, so repeated or concurrent calls are idempotent and the response reports
-the number actually changed. Disabling reuses the existing `users.status`
+The over-quota rule reuses the enforcement criterion: the account quota is set and
+`used_bytes >= quota_bytes`, or an instance with `status = active`, not expired, a
+positive effective quota and `used_bytes >= quota` exists (quota 0 = unlimited;
+expired instances are "expired", not "over quota"); **and no usable instance
+remains** for that user under `package_status_at` (raw active, not expired,
+unlimited or used below its quota). A user with an exhausted old card plus a
+usable new card, or an exceeded account quota but a valid subscription, is kept.
+Only accounts with `status <> 'disabled'` are matched, so repeated or concurrent
+calls are idempotent and the response reports the number actually changed.
+Disabling reuses the existing `users.status`
 semantics: `authorization::eligible_pairs` only injects `status = 'active'` users,
 so after the write the same desired-state render / dispatch path removes node
 credentials (identical to disabling a user by hand; there is no second revocation
