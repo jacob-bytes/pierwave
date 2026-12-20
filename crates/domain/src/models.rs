@@ -1895,7 +1895,11 @@ fn worst_status(packages: &[UserPackageView]) -> &'static str {
         return "none";
     }
     let has = |status: &str| packages.iter().any(|p| p.status == status);
-    if has("exhausted") {
+    // 只要还有一张生效中的卡，账户就仍可用；不能因为另一张耗尽/过期而
+    // 在列表里显示“已被断流”（断流判定也是任何一张可用即保留）。
+    if has("active") {
+        "active"
+    } else if has("exhausted") {
         "exhausted"
     } else if has("expired") {
         "expired"
@@ -1996,16 +2000,22 @@ mod view_tests {
     }
 
     #[test]
-    fn worst_status_is_visible_even_when_account_is_active() {
+    fn worst_status_stays_active_when_another_card_is_usable() {
         let view = user(vec![
             package("a", Some(100), 100, "exhausted"),
             package("b", Some(200), 10, "active"),
         ]);
         assert_eq!(
-            view.package_worst_status, "exhausted",
-            "账号是 active，但用户已被断流"
+            view.package_worst_status, "active",
+            "还有一张可用卡时不能显示已用尽/已被断流"
         );
         assert!(!view.quota_exceeded, "账户级额度未设，不算超额");
+
+        let all_used = user(vec![
+            package("a", Some(100), 100, "exhausted"),
+            package("b", Some(200), 200, "exhausted"),
+        ]);
+        assert_eq!(all_used.package_worst_status, "exhausted");
     }
 
     #[test]

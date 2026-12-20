@@ -1139,7 +1139,7 @@ mod tests {
     fn failed_sample_does_not_overwrite_baseline() {
         let dir = TempDir::new();
         let script = dir.script();
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let mut sampler = TrafficSampler::new();
 
         write_script(
@@ -1189,7 +1189,7 @@ mod tests {
     fn freeze_while_pending_queues_snapshots_without_overwriting_the_pending_report() {
         let dir = TempDir::new();
         let script = dir.script();
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let mut sampler = TrafficSampler::new();
 
         write_script(
@@ -1275,7 +1275,7 @@ mod tests {
     fn freeze_without_pending_stages_a_report_for_immediate_send() {
         let dir = TempDir::new();
         let script = dir.script();
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let mut sampler = TrafficSampler::new();
 
         write_script(
@@ -1465,7 +1465,7 @@ mod tests {
     fn persisted_frozen_queue_survives_restart_in_order() {
         let dir = TempDir::new();
         let script = dir.script();
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let token = "token-a";
 
         write_script(
@@ -1523,7 +1523,7 @@ mod tests {
             &format!("#!/bin/sh\necho ran >> \"{}\"\nsleep 5\n", log.display()),
         );
         let port = closed_local_port();
-        let command = format!("{} --server=127.0.0.1:{port}", script.display());
+        let command = format!("sh {} --server=127.0.0.1:{port}", script.display());
         let mut sampler = TrafficSampler::new();
 
         let started = Instant::now();
@@ -1579,7 +1579,7 @@ mod tests {
         );
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let command = format!("{} --server=127.0.0.1:{port}", script.display());
+        let command = format!("sh {} --server=127.0.0.1:{port}", script.display());
         let mut sampler = TrafficSampler::new();
 
         assert!(sampler.next_report(&command).unwrap().is_none());
@@ -1595,7 +1595,7 @@ mod tests {
         let dir = TempDir::new();
         let script = dir.script();
         write_script(&script, "#!/bin/sh\nexec sleep 5\n");
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let mut sampler = TrafficSampler::new().with_query_timeout(Duration::from_millis(200));
         sampler.stage(snap(&[("a@n", (1000, 500))]));
 

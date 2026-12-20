@@ -1841,7 +1841,7 @@ const zhCN = {
       disabledTitle: "账号状态：已禁用，无法登录和获取订阅",
     },
     packageWorst: {
-      exhausted: "套餐状态：至少一张套餐已用尽，该用户已被断流",
+      exhausted: "套餐状态：至少一张套餐已用尽",
       expired: "套餐状态：至少一张套餐已过期，需要续期",
       disabled: "套餐状态：名下套餐均已停用",
       none: "套餐状态：名下还没有绑定任何套餐",

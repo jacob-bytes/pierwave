@@ -1914,7 +1914,7 @@ const en = {
     },
     packageWorst: {
       exhausted:
-        "Package status: at least one package is exhausted; this user has been suspended",
+        "Package status: at least one package is exhausted",
       expired: "Package status: at least one package has expired and needs renewal",
       disabled: "Package status: all packages are disabled",
       none: "Package status: no packages are bound yet",

@@ -3039,6 +3039,23 @@ mod enforcement_tests {
         panic!("等待断流事件超时：期望 {expected} 条，实际 {count} 条");
     }
 
+    /// pending 事件在 Desired 广播之后才落库，等它出现再断言。
+    async fn wait_pending_count(state: &AppState, expected: i64) {
+        for _ in 0..200 {
+            let count = repo::enforcement::count_pending_events(&state.db.pool)
+                .await
+                .unwrap();
+            if count == expected {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let count = repo::enforcement::count_pending_events(&state.db.pool)
+            .await
+            .unwrap();
+        panic!("等待 pending 事件超时：期望 {expected} 条，实际 {count} 条");
+    }
+
     /// 模拟 Agent 收到期望态并回报匹配版本的 ApplyResult ok。
     ///
     /// 断流事件在成功确认前是 pending，不会出现在 list_events 里。
@@ -3699,12 +3716,7 @@ mod enforcement_tests {
                 .unwrap(),
             0
         );
-        assert_eq!(
-            repo::enforcement::count_pending_events(&fixture.state.db.pool)
-                .await
-                .unwrap(),
-            1
-        );
+        wait_pending_count(&fixture.state, 1).await;
         assert!(repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
             .unwrap()

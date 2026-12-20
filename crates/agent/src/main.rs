@@ -5115,7 +5115,7 @@ mod tests {
 
         let dir = TempDir::new();
         let script = dir.path().join("stats.sh");
-        let command = script.to_str().unwrap().to_string();
+        let command = format!("sh {}", script.display());
         let stats = |uplink: u64, downlink: u64| {
             format!(
                 r#"{{"stat":[
@@ -6118,7 +6118,7 @@ mod tests {
         };
         write_exec_script(&stats, &stats_body(1000, 500));
         let second_stats = stats_body(1800, 900);
-        let command = stats.to_str().unwrap().to_string();
+        let command = format!("sh {}", stats.display());
         let mut sampler = TrafficSampler::new();
         assert!(
             sampler.next_report(&command).unwrap().is_none(),
@@ -6225,7 +6225,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"true\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              stats_interval_secs = 3600\n\
              restart_timeout_secs = 5\n\
              health_check_attempts = 1\n\
@@ -6438,7 +6438,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"true\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              stats_interval_secs = 3600\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 0\n\
@@ -7365,7 +7365,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"true\"\n\
              restart_command = \"true\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 0\n\
              health_check_timeout_ms = 10000\n\
@@ -7484,7 +7484,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"true\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 0\n\
              health_check_timeout_ms = 10000\n\
@@ -9056,7 +9056,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"false\"\n\
              restart_command = \"true\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              stats_interval_secs = 1\n\
              state_dir = \"{}\"\n\
              upgrade_state_dir = \"{}\"\n",
@@ -10487,7 +10487,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              xray_test_command = \"true\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              health_check_attempts = 2\n\
              health_check_interval_ms = 10\n\
              health_check_timeout_ms = 10000\n\
@@ -10577,7 +10577,7 @@ mod tests {
              token = \"t\"\n\
              xray_config_path = \"{}\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              restart_timeout_secs = 30\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 1\n\
@@ -10643,7 +10643,7 @@ mod tests {
              token = \"t\"\n\
              xray_config_path = \"{}\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              restart_timeout_secs = 30\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 1\n\
@@ -10826,7 +10826,7 @@ mod tests {
              xray_config_path = \"{}\"\n\
              restart_command = \"{}\"\n\
              xray_stop_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              restart_timeout_secs = 30\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 1\n\
@@ -10941,7 +10941,7 @@ mod tests {
              token = \"t\"\n\
              xray_config_path = \"{}\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              restart_timeout_secs = 30\n\
              health_check_attempts = 1\n\
              health_check_interval_ms = 1\n\
@@ -11240,7 +11240,7 @@ mod tests {
              token = \"t\"\n\
              xray_config_path = \"{}\"\n\
              restart_command = \"{}\"\n\
-             stats_query_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
              restart_timeout_secs = 30\n\
              health_check_attempts = 5\n\
              health_check_interval_ms = 500\n\
@@ -11553,7 +11553,7 @@ mod tests {
              token = \"t\"\n\
              xray_config_path = \"{}\"\n\
              restart_command = \"\"\n\
-             stats_query_command = \"{} --server=127.0.0.1:{}\"\n\
+             stats_query_command = \"sh {} --server=127.0.0.1:{}\"\n\
              health_check_attempts = 5\n\
              health_check_interval_ms = 1000\n\
              health_check_timeout_ms = 5000\n\
