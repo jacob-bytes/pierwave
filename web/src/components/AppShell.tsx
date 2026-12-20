@@ -20,7 +20,6 @@ import {
   MenuIcon,
   MonitorIcon,
   MoonIcon,
-  NetworkIcon,
   PackageIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -104,15 +103,7 @@ const consoleNav: NavItem[] = [
     // 出站与路由 / 端口转发挂在服务器下，面包屑仍归到「服务器」。
     activeWhen: (pathname) =>
       pathname === "/servers" ||
-      /^\/servers\/[^/]+\/(?:outbounds|forwards)(?:\/|$)/.test(pathname),
-  },
-  {
-    to: "/nodes",
-    labelKey: "nav.nodes",
-    icon: NetworkIcon,
-    activeWhen: (pathname) =>
-      pathname === "/nodes" ||
-      /^\/servers\/[^/]+\/nodes(?:\/|$)/.test(pathname),
+      /^\/servers\/[^/]+\/(?:nodes|outbounds|forwards)(?:\/|$)/.test(pathname),
   },
 ];
 

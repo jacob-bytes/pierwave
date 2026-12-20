@@ -44,7 +44,6 @@ const COVERED_SURFACES = [
   "pages/Packages.tsx",
   "pages/Chains.tsx",
   "pages/Nodes.tsx",
-  "pages/NodesIndex.tsx",
   "pages/Forwards.tsx",
   "pages/Outbounds.tsx",
   "pages/ChainTemplates.tsx",

@@ -115,6 +115,7 @@ import {
   hasAgentIdentity,
   shortAgentInstanceId,
 } from "@/lib/agentIdentity";
+import { nodeSummary, protocolChips } from "@/lib/nodeServerCards";
 import {
   displayAgentVersion,
   hasPendingAgentUpgrade,
@@ -667,6 +668,71 @@ function LimitedNodesRow({ serverId }: { serverId: string }) {
   );
 }
 
+/** 服务器详情里的节点摘要：原“节点”导航页提供的节点数/启用状态/协议。 */
+function ServerNodeSummaryRow({ server }: { server: Server }) {
+  if (typeof server.node_count !== "number") return null;
+  const summary = nodeSummary(server);
+  const chips = protocolChips(server.node_protocols);
+  const total =
+    summary.total === 1
+      ? t("nodes.index.nodeCountOne", { n: summary.total })
+      : t("nodes.index.nodeCount", { n: summary.total });
+  const text =
+    summary.state === "empty"
+      ? t("nodes.index.noNodes")
+      : summary.state === "allEnabled"
+        ? `${total} · ${t("nodes.index.allEnabled")}`
+        : `${total} · ${
+            summary.disabled === 1
+              ? t("nodes.index.disabledCountOne", { n: summary.disabled })
+              : t("nodes.index.disabledCount", { n: summary.disabled })
+          }`;
+
+  return (
+    <div
+      className="flex items-start justify-between gap-3"
+      data-server-node-summary
+    >
+      <dt className="shrink-0 text-muted-foreground">{t("nodes.title")}</dt>
+      <dd className="min-w-0 text-right">
+        <Link
+          to={`/servers/${server.id}/nodes`}
+          className="group inline-flex min-w-0 max-w-full flex-col items-end rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          aria-label={t("nodes.index.manage")}
+        >
+          <span className="text-foreground group-hover:text-primary group-hover:underline">
+            {text}
+          </span>
+          {chips.protocols.length > 0 ? (
+            <span className="mt-1 flex flex-wrap justify-end gap-1">
+              {chips.protocols.map((protocol) => (
+                <Badge
+                  key={protocol}
+                  variant="outline"
+                  className="h-5 border-border/70 px-1.5 font-mono text-[11px] font-normal tracking-wide text-muted-foreground"
+                >
+                  {protocol}
+                </Badge>
+              ))}
+              {chips.overflow > 0 ? (
+                <span
+                  className="text-[11px] text-muted-foreground"
+                  aria-label={t("nodes.index.moreProtocols", { n: chips.overflow })}
+                >
+                  {t("nodes.index.protocolOverflow", { n: chips.overflow })}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+          <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground">
+            {t("nodes.index.manage")} →
+          </span>
+        </Link>
+      </dd>
+    </div>
+  );
+}
+
 /** 服务器详情入口；所有宽度都显示（桌面端 xl 以上列已展开也保留详情）。 */
 function ServerDetailsPopover({ server }: { server: Server }) {
   const state = xrayState(server);
@@ -745,6 +811,7 @@ function ServerDetailsPopover({ server }: { server: Server }) {
             label={t("servers.detail.configVersion")}
             value={`v${server.config_version}`}
           />
+          <ServerNodeSummaryRow server={server} />
           {portLabel ? (
             <DetailRow
               label={t("servers.portPolicy.section")}

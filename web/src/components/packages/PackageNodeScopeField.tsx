@@ -170,7 +170,7 @@ export function PackageNodeScopeField({
           <AlertDescription>
             {t("packages.nodeScope.noNodesDescPrefix")}{" "}
             <Link
-              to="/nodes"
+              to="/servers"
               className="font-medium text-foreground underline underline-offset-3"
             >
               {t("packages.nodeScope.noNodesLink")}

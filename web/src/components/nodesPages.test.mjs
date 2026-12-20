@@ -15,56 +15,53 @@ import zh from "../i18n/zh-CN.ts";
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(path.join(SRC, file), "utf8");
 
-test("NodesIndex builds server cards from the shared Card, not hand-written borders", () => {
-  const source = read("pages/NodesIndex.tsx");
+test("the standalone NodesIndex server-card page is removed; /nodes only redirects", () => {
+  const app = read("App.tsx");
+  assert.ok(!app.includes("NodesIndexPage"), "App must not lazy-load NodesIndex");
+  assert.match(app, /function NodesRedirect\(\)/);
+  assert.match(app, /<Route path="nodes" element=\{<NodesRedirect \/>\} \/>/);
+  assert.match(app, /URLSearchParams\(search\)\.get\("server"\)/);
+  assert.match(app, /\/servers\/\$\{encodeURIComponent\(server\)\}\/nodes/);
+  assert.doesNotMatch(app, /const NodesIndexPage/);
 
-  assert.match(source, /import \{ Card, CardContent \} from "@\/components\/ui\/card"/);
-  assert.ok(
-    source.includes('<Card className="h-full gap-0 p-4'),
-    "the clickable server card uses the shared Card",
-  );
-  assert.ok(
-    !source.includes("border border-border bg-card"),
-    "no hand-written card border/background",
-  );
-  assert.ok(
-    !source.includes("hover:border-primary/40"),
-    "hover state follows Card's ring instead of adding a border",
-  );
+  const shell = read("components/AppShell.tsx");
+  assert.ok(!shell.includes("nav.nodes"), "sidebar must not render a Nodes nav item");
+  assert.ok(shell.includes("nodes|outbounds|forwards"), "servers nav also owns server node routes");
+
+  const scope = read("components/packages/PackageNodeScopeField.tsx");
+  assert.ok(!scope.includes('to="/nodes"'), "package scope link must not target /nodes");
+  assert.ok(scope.includes('to="/servers"'));
+  const traffic = read("components/overview/TrafficView.tsx");
+  assert.ok(!traffic.includes('to="/nodes"'), "traffic leaderboard must not target /nodes");
+  assert.ok(traffic.includes('to="/servers"'));
 });
 
-test("NodesIndex and Nodes share the PageHeader and animate-enter", () => {
-  for (const file of ["pages/NodesIndex.tsx", "pages/Nodes.tsx"]) {
-    const source = read(file);
-    assert.ok(source.includes("PageHeader"), `${file} imports and renders PageHeader`);
-    assert.match(source, /<PageHeader/, `${file} renders the shared PageHeader`);
-    assert.ok(
-      source.includes('className="animate-enter space-y-6"'),
-      `${file} enters with animate-enter`,
-    );
-    assert.ok(
-      !source.includes("animate-in"),
-      `${file} no longer uses the old animate-in entrance`,
-    );
-  }
+test("server details popover carries the node summary from the removed page", () => {
+  const servers = read("pages/Servers.tsx");
+  assert.match(servers, /function ServerNodeSummaryRow/);
+  assert.match(servers, /from "@\/lib\/nodeServerCards"/);
+  assert.match(servers, /nodeSummary\(server\)/);
+  assert.match(servers, /protocolChips\(server\.node_protocols\)/);
+  assert.match(servers, /data-server-node-summary/);
+  assert.match(servers, /to=\{`\/servers\/\$\{server\.id\}\/nodes`\}/);
+  assert.match(servers, /<ServerNodeSummaryRow server=\{server\} \/>/);
+});
+
+test("Nodes shares PageHeader and animate-enter", () => {
+  const source = read("pages/Nodes.tsx");
+  assert.ok(source.includes("PageHeader"), "pages/Nodes.tsx imports and renders PageHeader");
+  assert.match(source, /<PageHeader/, "pages/Nodes.tsx renders the shared PageHeader");
+  assert.ok(
+    source.includes('className="animate-enter space-y-6"'),
+    "pages/Nodes.tsx enters with animate-enter",
+  );
+  assert.ok(!source.includes("animate-in"), "pages/Nodes.tsx no longer uses the old animate-in entrance");
 });
 
 test("the config version badge says 配置 vN instead of a bare vN", () => {
-  const index = read("pages/NodesIndex.tsx");
   const nodes = read("pages/Nodes.tsx");
-
-  for (const source of [index, nodes]) {
-    assert.ok(
-      source.includes('t("servers.configVersion"'),
-      "config version reuses the shared label",
-    );
-    assert.ok(
-      !source.includes("v{server.config_version}"),
-      "no bare vN badge is left behind",
-    );
-  }
-
-  // 与 Agent 版本区分：节点页徽章带「配置版本」tooltip。
+  assert.ok(nodes.includes('t("servers.configVersion"'), "config version reuses the shared label");
+  assert.ok(!nodes.includes("v{server.config_version}"), "no bare vN badge is left behind");
   assert.ok(
     nodes.includes('title={t("servers.detail.configVersion")}'),
     "the node page badge explains it is the config version",

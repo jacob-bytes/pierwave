@@ -422,12 +422,12 @@ function LeaderboardServerRow({ item }: { item: OverviewTopItem }) {
   );
 }
 
-/** 榜单行里的节点：协议 · 服务器名与原来一致，点击去节点总览。 */
+/** 榜单行里的节点：协议 · 服务器名与原来一致，点击去服务器列表。 */
 function LeaderboardNodeRow({ node }: { node: OverviewTopNode }) {
   return (
     <li>
       <Link
-        to="/nodes"
+        to="/servers"
         className="group flex items-center gap-2 rounded-md px-2.5 py-2.5 transition-colors duration-150 hover:bg-muted/40 active:bg-muted/60 sm:gap-3"
       >
         <span className="min-w-0 flex-1 truncate text-sm" title={node.name}>

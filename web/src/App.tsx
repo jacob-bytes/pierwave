@@ -43,7 +43,6 @@ const OutboundsPage = lazy(() => import("@/pages/Outbounds"));
 const ForwardsPage = lazy(() => import("@/pages/Forwards"));
 const ChainsPage = lazy(() => import("@/pages/Chains"));
 const ChainTemplatesPage = lazy(() => import("@/pages/ChainTemplates"));
-const NodesIndexPage = lazy(() => import("@/pages/NodesIndex"));
 const MeShell = lazy(() => import("@/components/me/MeShell"));
 const MeOverviewPage = lazy(() => import("@/pages/me/Overview"));
 const MeSubscriptionPage = lazy(() => import("@/pages/me/Subscription"));
@@ -56,6 +55,19 @@ function Centered({ children }: { children: ReactNode }) {
     <div className="grid min-h-full place-items-center bg-background p-6">
       {children}
     </div>
+  );
+}
+
+
+/** 旧「节点」服务器卡片索引页已移除：保留旧书签与 ?server= 深链兼容。 */
+function NodesRedirect() {
+  const { search } = useLocation();
+  const server = new URLSearchParams(search).get("server");
+  return (
+    <Navigate
+      to={server ? `/servers/${encodeURIComponent(server)}/nodes` : "/servers"}
+      replace
+    />
   );
 }
 
@@ -248,7 +260,7 @@ function AuthenticatedApp() {
               path="forward-usage"
               element={<Navigate to={CHAIN_USAGE_URL} replace />}
             />
-            <Route path="nodes" element={<NodesIndexPage />} />
+            <Route path="nodes" element={<NodesRedirect />} />
             <Route path="users" element={<UsersPage />} />
             {/* 订阅已并入用户页：侧栏不再单列，旧书签跳到用户列表。 */}
             <Route
