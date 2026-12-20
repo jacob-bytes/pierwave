@@ -26,15 +26,29 @@ export interface RestoreServerTokenRefresh {
   names: string[];
 }
 
+export interface RestoreRemovedServer {
+  id: string;
+  name: string;
+  /** 稳定原因码；目前只有 `not_in_backup`。 */
+  reason: string;
+}
+
+export interface RestoreServersRemoved {
+  count: number;
+  items: RestoreRemovedServer[];
+}
+
 export interface RestorePreview {
   settingsDiff: RestoreSettingsDiffEntry[];
   serversNeedingTokenRefresh: RestoreServerTokenRefresh;
+  serversRemovedByRestore: RestoreServersRemoved;
 }
 
 export function emptyRestorePreview(): RestorePreview {
   return {
     settingsDiff: [],
     serversNeedingTokenRefresh: { count: 0, names: [] },
+    serversRemovedByRestore: { count: 0, items: [] },
   };
 }
 
@@ -118,6 +132,33 @@ export function normalizeServerTokenRefresh(
   return { count: Math.max(rawCount, names.length), names };
 }
 
+/** 归一化「恢复后会从当前库消失的服务器」：id/name 必须非空，原因缺失按 not_in_backup。 */
+export function normalizeServersRemoved(raw: unknown): RestoreServersRemoved {
+  if (!isRecord(raw)) return { count: 0, items: [] };
+
+  const items: RestoreRemovedServer[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(raw.items)) {
+    for (const item of raw.items) {
+      if (!isRecord(item)) continue;
+      const id = typeof item.id === "string" ? item.id.trim() : "";
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      if (!id || !name || seen.has(id)) continue;
+      const reason =
+        typeof item.reason === "string" && item.reason.trim() !== ""
+          ? item.reason.trim()
+          : "not_in_backup";
+      seen.add(id);
+      items.push({ id, name, reason });
+    }
+  }
+  const rawCount =
+    typeof raw.count === "number" && Number.isFinite(raw.count) && raw.count > 0
+      ? Math.floor(raw.count)
+      : 0;
+  return { count: Math.max(rawCount, items.length), items };
+}
+
 /** 从 PATCH/POST 响应构造恢复预览；缺字段时返回空预览。 */
 export function restorePreviewFromResponse(payload: unknown): RestorePreview {
   if (!isRecord(payload)) return emptyRestorePreview();
@@ -126,6 +167,9 @@ export function restorePreviewFromResponse(payload: unknown): RestorePreview {
     serversNeedingTokenRefresh: normalizeServerTokenRefresh(
       payload.servers_needing_token_refresh,
     ),
+    serversRemovedByRestore: normalizeServersRemoved(
+      payload.servers_removed_by_restore,
+    ),
   };
 }
 
@@ -133,7 +177,8 @@ export function restorePreviewFromResponse(payload: unknown): RestorePreview {
 export function hasRestorePreviewContent(preview: RestorePreview): boolean {
   return (
     preview.settingsDiff.length > 0 ||
-    preview.serversNeedingTokenRefresh.count > 0
+    preview.serversNeedingTokenRefresh.count > 0 ||
+    (preview.serversRemovedByRestore?.count ?? 0) > 0
   );
 }
 

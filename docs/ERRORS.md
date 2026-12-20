@@ -117,6 +117,8 @@ makes startup fail before the admin is created.
 | `user_package.not_found` | 套餐实例不存在 | — |
 | `server.not_found` | 服务器不存在 | — |
 | `server.in_use_by_chain` | 服务器「{server_name}」仍被链「{chains}」引用，请先修改或删除这些链 | chains, server_name |
+| `server.in_use_by_chain_template` | 服务器「{server_name}」仍被链模板「{templates}」引用，请先修改或删除这些模板 | templates, server_name |
+| `server.in_use_by_chain_snapshot` | 服务器「{server_name}」仍被已停用链的拓扑快照引用（链「{chains}」），请先启用或删除这些链 | chains, server_name |
 | `server.name_address_required` | 名称和地址不能为空 | — |
 | `server.name_required` | 服务器名称不能为空 | — |
 | `server.address_required` | 服务器地址不能为空 | — |
@@ -195,6 +197,7 @@ makes startup fail before the admin is created.
 | `package.node_scope_invalid` | 节点 id 不能为空 | — |
 | `package.node_not_found` | 节点不存在：{node_ids} | node_ids |
 | `package.in_use` | 该套餐还有 {references} 个用户在用，无法删除 | references |
+| `package.open_orders` | 该套餐还有 {count} 个未完成订单（待支付或已支付未开通），请先取消或开通后再删除 | count |
 | `package_instance.batch_renew_days_invalid` | 续期天数必须在 {min}-{max} 天之间 | max, min |
 | `rule_template.not_found` | 规则模板不存在 | — |
 | `rule_template.reference_not_found` | 引用的规则模板不存在 | — |
@@ -1502,11 +1505,13 @@ before the index is created, and a concurrent unique violation is translated to
 配置」立即触发，并会立即消费仍在窗口里的待处理批次。写接口响应新增
 `applied`（只有 Agent 回报 `ok` 且版本匹配才为 true）、`apply_pending`、
 `config_version`、`warnings`、`apply_status`，失败时可能带 `apply_error`。
-Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`params.apply_error`
-是原样 `ApplyResult.error`（包含 xray 校验 / 启动 / 健康检查的 stderr 与最近日志
-详情）；渲染失败返回
-`server.nic_address_unavailable` / `apply.render_failed` 等真实错误。失败批次会保留
-脏标记并自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
+**第十二轮起：写入已提交后不再把 apply 失败报成写失败。** Agent 回报 `failed` /
+`partial`、渲染失败（`server.nic_address_unavailable` / `apply.render_failed`）、
+base 解析失败等一律返回 **200 + `applied=false`**，失败原因在 `apply_error`
+（`params.apply_error` 是原样 `ApplyResult.error`，包含 xray 校验 / 启动 /
+健康检查的 stderr 与最近日志详情）与 `apply_failures[]` 中；否则调用方会以为
+节点没创建 / 没删除而重试（重复创建或再次删除得到 404）。失败批次仍保留脏标记并
+自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`，前端显示未确认提示而不是「保存成功」。节点列表
 在所属服务器最近一次 `apply_status` 为 `failed` / `partial` 时给出独立的
 `node.apply_failed` 问题标记（`params.node_name` / `server_name` / `error`，
@@ -1517,18 +1522,29 @@ Agent 回报 `failed` / `partial` 时接口返回 **502 `apply.failed`**，`para
 （从未上报，兼容旧 Agent）或 `ok` 时保留——订阅不会再把「已保存但服务器没监听」
 的节点当成正常可连节点。
 
+删除节点时同一事务清理 `inbound_tag` 指向该节点的路由规则（不能留下永远匹配不到
+的悬空规则，否则它引用的出站还会因 `outbound.in_use` 无法删除）。删除套餐前在同一
+写事务里检查 `user_packages` 引用与 `pending` / `paid` 未完成订单；有未完成订单
+返回 400 `package.open_orders`，不能先删套餐再把订单卡在 paid（`fulfill` 只能返回
+`order.package_unavailable`，而 paid 订单又不能再取消）。删除服务器还会检查链模板
+`groups_json` 与已停用链的 `disabled_groups_json`（`server.in_use_by_chain_template`
+/ `server.in_use_by_chain_snapshot`），因为这两处 JSON 引用没有外键保护。
+
 English: node, outbound, routing-rule, forward and chain writes all use the same
 save-triggers-apply path (all affected servers of a chain are enqueued together): writes to one server inside a 2.5-second window
 (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`) coalesce into a single apply. Manual "Apply
 config" still triggers immediately and consumes any batch still waiting in the
 window. Write responses add `applied` (true only when the Agent reports `ok` for
 that version), `apply_pending`, `config_version`, `warnings`, `apply_status`, and
-`apply_error` on failure. If the Agent reports `failed` / `partial`, the API
-returns **502 `apply.failed`** with `params.apply_error` equal to the raw
-`ApplyResult.error` (including the xray validation / start / health-check stderr
-and recent log details); render failures surface
-as the real error (`server.nic_address_unavailable`, `apply.render_failed`, ...).
-Failed batches keep the dirty flag and retry automatically (at most 3 times).
+**Since round 12, an apply failure after the database write is committed is
+never reported as a write failure.** A failed / partial Agent result, a render
+failure (`server.nic_address_unavailable`, `apply.render_failed`) or a base URL
+resolution failure all return **200 + `applied=false`**, with `apply_error`
+(and `params.apply_error` equal to the raw `ApplyResult.error`, including the
+xray validation / start / health-check stderr and recent log details) plus
+`apply_failures[]`. Otherwise callers believe the node was not created / deleted
+and retry (duplicate create or a 404 second delete). Failed batches keep the
+dirty flag and retry automatically (at most 3 times).
 Without an Agent ACK (offline / timeout) the API returns 200 with
 `applied=false, apply_pending=true`; the UI shows an unconfirmed notice instead of
 "Saved". Node rows get a distinct `node.apply_failed` problem (with `params.node_name` /
@@ -1540,6 +1556,17 @@ automatic retry limit of 3 explicitly.
 Subscription rendering skips nodes on servers whose `apply_status` is `failed` /
 `partial`; `NULL` (never reported, for old Agents) and `ok` are kept, so a saved
 but not-listening node is never shown as a normal connectable node.
+
+Deleting a node removes routing rules whose `inbound_tag` targets it in the same
+transaction; a dangling rule can never match traffic and keeps its outbound
+undeletable through `outbound.in_use`. Deleting a package checks both
+`user_packages` references and `pending` / `paid` open orders inside the same
+write transaction; open orders return 400 `package.open_orders` so an order is
+never stranded in `paid` (where `fulfill` returns `order.package_unavailable`
+and cancellation is no longer allowed). Deleting a server also checks chain
+template `groups_json` and disabled-chain `disabled_groups_json`
+(`server.in_use_by_chain_template` / `server.in_use_by_chain_snapshot`), since
+those JSON references have no foreign-key protection.
 
 第十轮补充：`node.apply_failed` 只在能从 `ApplyResult.error` 确定对应节点时出现
 （端口、inbound tag 或完整节点名）；无法确定（如普通健康检查失败）时不给任何节点

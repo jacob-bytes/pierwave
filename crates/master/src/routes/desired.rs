@@ -1151,34 +1151,67 @@ pub async fn write_apply(
     }
 }
 
+/// 单服务器写路径的 lenient 版本：写库已经提交后，apply 失败不能再返回
+/// 非 2xx，否则调用方会以为「没改成」而重试（重复创建 / 再删 404）。
+///
+/// 与 [`write_apply_servers_lenient`] 同一口径：把失败收敛成
+/// `applied=false` + `apply_error` / `apply_failures` 的 200 响应；失败批次
+/// 仍保留 dirty 标记，写队列会按原有规则自动重试。
+pub async fn write_apply_lenient(
+    state: &AppState,
+    headers: &HeaderMap,
+    server_id: &str,
+) -> AppResult<ApplyConfirmation> {
+    match write_apply(state, headers, server_id).await {
+        Ok(confirmation) => Ok(confirmation),
+        Err(error) => {
+            let (status, apply_error) = match &error {
+                AppError::Coded {
+                    params: Some(params),
+                    ..
+                } => (
+                    params
+                        .get("status")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    params
+                        .get("apply_error")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                ),
+                _ => (None, None),
+            };
+            let server = repo::servers::find_by_id(&state.db.pool, server_id)
+                .await
+                .ok();
+            let target = ApplyTargetFailure {
+                server_id: server_id.to_string(),
+                server_name: server.as_ref().map(|server| server.name.clone()),
+                config_version: server.as_ref().map(|server| server.config_version),
+                apply_status: Some(status.unwrap_or_else(|| "failed".to_string())),
+                apply_error: apply_error.unwrap_or_else(|| error.to_string()),
+            };
+            Ok(failure_confirmation(Vec::new(), vec![target]))
+        }
+    }
+}
+
 /// 多服务器写路径：每个服务器各自进入同一个合并队列，全部入队后再一起
 /// 等待结果（不是 N 次串行 apply）。
 ///
-/// 链的成员可能分属多台服务器；转发/链保存后都要走这里，才能和节点 / 出站 /
-/// 路由共用同一个 2.5 秒去抖窗口与失败重试语义。返回的确认是各服务器的合并：
-/// 全部确认才是 `applied=true`，任一 `pending` 就是 `pending=true`，`version`
-/// 取最大值，`warnings` 去重合并。任一服务器失败时返回该错误（其它服务器
-/// 的 apply 已经在队列里，不会丢）。
+/// 链的成员可能分属多台服务器；转发/链保存、会员资格（绑卡 / 兑换 /
+/// 订单）变更后都走这里，共用同一个 2.5 秒去抖窗口与失败重试语义。
+/// 写库已经成功，任何 apply 失败都不再返回 502：逐台收敛成 200 响应的
+/// `applied=false` 与 `apply_failures`（版本 / 状态 / 原始错误），调用方不会
+/// 因为前端误以为失败而重试、重复消费。失败批次仍保留 dirty 标记与队列自动
+/// 重试（确定性失败除外）。
 ///
-/// 空列表（例如删除后不再有受影响服务器）返回一个空确认，调用方仍可套用
-/// 既有写响应字段。
+/// 返回的确认是各服务器的合并：全部确认才是 `applied=true`，任一 `pending`
+/// 就是 `pending=true`，`version` 取最大值，`warnings` 去重合并。空列表返回
+/// 一个空确认，调用方仍可套用既有写响应字段。
 ///
-/// 先解析 base 再入队：base 解析失败时按单服务器路径同一口径记录
-/// `apply.render_failed` 类的本地失败，便于服务器列表显示异常。
-pub async fn write_apply_servers(
-    state: &AppState,
-    headers: &HeaderMap,
-    server_ids: &[String],
-) -> AppResult<ApplyConfirmation> {
-    collect_write_apply_servers(state, headers, server_ids, false).await
-}
-
-/// 会员资格写路径专用：写库已经成功，任何 apply 失败都不再返回 502。
-///
-/// 与 [`write_apply_servers`] 的区别只在失败语义：这里把每台服务器的失败
-/// 收敛成 `applied=false` + `apply_failures`（版本 / 状态 / 原始错误）的
-/// 200 响应，调用方（兑换码、订单履约、绑卡等）不会因为前端误以为失败而
-/// 重试、重复消费。失败批次仍保留 dirty 标记与队列自动重试（确定性失败除外）。
+/// 先解析 base 再入队：base 解析失败时按同一口径记录 `apply.render_failed`
+/// 类的本地失败，便于服务器列表显示异常。
 pub async fn write_apply_servers_lenient(
     state: &AppState,
     headers: &HeaderMap,

@@ -888,3 +888,85 @@ forms and IPv6 parse; injected fixed addresses verify v4/v6 family separation,
 deduplication, port and no sport, with empty addresses / hostnames skipped; an
 api inbound conflict mentions the stats API while an ordinary port is not
 mislabeled and the original prefix / port / address in use remain.
+
+## 第十二轮：写入提交后不再报失败 / Round 12: post-commit apply failures are not write failures
+
+**本节起取代此前各轮「写接口 apply 失败返回 502 / 400」的描述。** 节点、出站、
+路由规则、forward、chain 的写入都已经落库：apply 失败不再返回非 2xx，而是
+**200 + `applied=false`**，用 `apply_error` / `apply_status` / `apply_failures`
+带出原始失败（Agent `failed` / `partial`、`server.nic_address_unavailable`、
+`apply.render_failed`、base 解析失败等）。这样不会出现「接口报创建失败但节点
+已出现在列表」「接口报删除失败但再删 404」。脏标记与写队列最多 3 次自动重试
+保持不变；`pending`（无 Agent / 超时）语义不变。新增 `desired::write_apply_lenient`
+（单服务器）与 `write_apply_servers_lenient`，前端节点表单/删除框在
+`applied === false` 时展示未确认提示（旧 `isApplySavedFailureError` 分支保留兼容，
+新后端不再触发）。
+
+同一轮的中等项修复：
+
+- `repo::nodes::delete` 在同一事务删除 `inbound_tag` 指向该节点的路由规则，不留
+  永远不匹配的死规则，出站也不会再被 `outbound.in_use` 卡住。
+- 批次 items 因服务器删除级联清空后，`upgrade_batches::active` 仍会扫到
+  `status = running` 的批次并收敛为 `cancelled`（空批次不谎报成功）。
+- 删除套餐在同一个 `BEGIN IMMEDIATE` 事务里检查 `pending` / `paid` 未完成订单，
+  有则 400 `package.open_orders`；取消 pending 后可删。
+- `/me/summary` 的用量改为「当前生效实例 used_bytes 之和」并与订阅头共用
+  `aggregate_quota` + `clamped_total` 口径，不再拿 `users.used_bytes` 终身累计
+  去对比最新卡额度。
+- 恢复备份响应增加 `servers_removed_by_restore: { count, items: [{ id, name,
+  reason: "not_in_backup" }] }`，前端 `RestorePreviewNotice` 用 destructive 折叠
+  区块列出会被移除的服务器（中英 i18n）。
+- 批量升级把 `agent.upgrade.not_newer` / `agent.upgrade.current_unknown` 标为
+  `skipped`，不触发 `stop_on_failure`。
+- 修改 `speed_limit_kbps` 后对所有带期望态的服务器 `mark_all_servers_dirty`，
+  纯节点服务器也会重新渲染 Xray client level / `bufferSize`。
+- 删除服务器额外检查链模板 `groups_json` 与已停用链的 `disabled_groups_json`
+  （409 `server.in_use_by_chain_template` /
+  `server.in_use_by_chain_snapshot`）。
+- **第 7 项 enforcement 事件提前落库本轮未做**：事件仍在 `publish` 后立即写入、
+  Agent apply 失败不会撤回也不会在重试成功后补写；详细根因与后续设计见
+  `docs/ACCEPTANCE-ROUND-12.md`。
+
+English: **This section supersedes all earlier statements that write endpoints
+return 502 / 400 on apply failure.** Node, outbound, routing-rule, forward and
+chain writes are already committed, so apply failure now returns **200 +
+`applied=false`** with `apply_error` / `apply_status` / `apply_failures` carrying
+the original failure (Agent `failed` / `partial`, `server.nic_address_unavailable`,
+`apply.render_failed`, base-resolution failure). Create can no longer "fail" while
+the node is listed, and delete can no longer "fail" before a 404 second delete.
+The dirty flag and up-to-3 automatic queue retries are unchanged, as is `pending`
+(no Agent / timeout). Added single-server `desired::write_apply_lenient` and
+switched multi-server writes to `write_apply_servers_lenient`; the node form and
+delete dialog show the unconfirmed toast for `applied === false` (the old
+`isApplySavedFailureError` branch remains for compatibility but new backends no
+longer trigger it).
+
+Other medium items in this round:
+
+- `repo::nodes::delete` removes routing rules whose `inbound_tag` targets the node
+  in the same transaction, leaving no never-matching rule and no outbound stuck in
+  `outbound.in_use`.
+- When a deleted server cascades its batch items to empty,
+  `upgrade_batches::active` still visits `status = running` batches and finalizes
+  them as `cancelled` (an empty batch must not report success).
+- Package deletion checks `pending` / `paid` orders in the same
+  `BEGIN IMMEDIATE` transaction and returns 400 `package.open_orders`; cancel the
+  pending order and deletion succeeds.
+- `/me/summary` usage is the sum of currently active instances' `used_bytes`,
+  sharing `aggregate_quota` + `clamped_total` with the subscription header instead
+  of comparing lifetime `users.used_bytes` with the newest card's quota.
+- The restore response adds `servers_removed_by_restore: { count, items: [{ id,
+  name, reason: "not_in_backup" }] }`; `RestorePreviewNotice` renders a destructive
+  collapsible section listing the servers that will be removed (bilingual i18n).
+- Batch upgrade marks `agent.upgrade.not_newer` / `agent.upgrade.current_unknown`
+  as `skipped` without triggering `stop_on_failure`.
+- Changing `speed_limit_kbps` calls `mark_all_servers_dirty` for all servers with a
+  desired state, so node-only servers re-render their Xray client level /
+  `bufferSize`.
+- Server deletion additionally checks chain-template `groups_json` and disabled
+  chains' `disabled_groups_json` (409 `server.in_use_by_chain_template` /
+  `server.in_use_by_chain_snapshot`).
+- **Item 7 (enforcement events committed before apply success) is not done this
+  round**: events are still written right after `publish`, not retracted on a
+  failed Agent apply and not re-emitted after a successful retry. See
+  `docs/ACCEPTANCE-ROUND-12.md` for the root cause and proposed follow-up.

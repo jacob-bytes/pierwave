@@ -447,7 +447,11 @@ therefore followed by a parent-directory `fsync` (`fs_security::sync_dir`):
     {"key": "backup_webdav_enabled", "before": false, "after": true},
     {"key": "telegram_bot_token", "before": null, "after": null, "secret": true}
   ],
-  "servers_needing_token_refresh": {"count": 1, "names": ["hk-1"]}
+  "servers_needing_token_refresh": {"count": 1, "names": ["hk-1"]},
+  "servers_removed_by_restore": {
+    "count": 1,
+    "items": [{"id": "srv-id", "name": "created-after-backup", "reason": "not_in_backup"}]
+  }
 }
 ```
 
@@ -460,6 +464,10 @@ therefore followed by a parent-directory `fsync` (`fs_security::sync_dir`):
   public」展示，不返回服务器 id 列表。
 - 概览缓存 TTL 来自进程环境变量 `PIERWAVE_OVERVIEW_CACHE_SECS`，不在数据库里，
   恢复不会改变它，因此不进入 `settings_diff`。
+- `servers_removed_by_restore` 列出**当前库有、备份里没有**的服务器：恢复后会
+  消失，对应 Agent 下次注册会因 token 不存在被拒并停掉 Xray。`items[]` 带 `id`
+  / `name` / 稳定原因码 `reason`（目前只有 `not_in_backup`），前端 `RestorePreviewNotice`
+  以 destructive 折叠区块展示（中英双语）；旧后端缺该字段按 0 台处理。
 
 A restore **replaces all of `settings` and `servers`**. Besides `warning`, a
 successful response returns `settings_diff`, listing only keys whose values
@@ -476,6 +484,12 @@ differ:
 - The overview cache TTL comes from the process environment variable
   `PIERWAVE_OVERVIEW_CACHE_SECS`, not the database, so a restore does not change
   it and it is not part of `settings_diff`.
+- `servers_removed_by_restore` lists servers present in the current database but
+  absent from the backup: they disappear after restore and their Agents will fail
+  registration with an invalid token and stop Xray. `items[]` carries `id` /
+  `name` / the stable `reason` code (`not_in_backup` today); the frontend
+  `RestorePreviewNotice` shows it in a destructive collapsible section with
+  bilingual copy. Old backends without the field are treated as zero servers.
 
 ### 4.6 恢复后的配置版本 / Config versions after restore
 

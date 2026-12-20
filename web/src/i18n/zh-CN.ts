@@ -3257,6 +3257,13 @@ const zhCN = {
           title: "{n} 台服务器需要重新安装 Agent 或重置 token",
           desc: "恢复后这些服务器的 token 与现场 Agent 不一致，旧 Agent 将无法注册。",
         },
+        removedServers: {
+          title: "{n} 台服务器恢复后会从当前库移除",
+          desc: "这些服务器不在备份中，恢复后会被删除；对应 Agent 会因 token 失效而停止。",
+          reasons: {
+            not_in_backup: "不在该备份中",
+          },
+        },
         keys: {
           panel_name: "面板名称",
           login_max_attempts: "登录失败次数上限",
@@ -5089,6 +5096,10 @@ const zhCN = {
     "chain.proxy_protocol_requires_single_hop":
       "PROXY protocol v2 只能在单跳链上开启；多跳链的落地只能看到上一跳地址，真实来源请改用单跳链",
     "server.in_use_by_chain": "服务器「{server_name}」仍被链「{chains}」引用，请先修改或删除这些链",
+    "server.in_use_by_chain_template":
+      "服务器「{server_name}」仍被链模板「{templates}」引用，请先修改或删除这些模板",
+    "server.in_use_by_chain_snapshot":
+      "服务器「{server_name}」仍被已停用链的拓扑快照引用（链「{chains}」），请先启用或删除这些链",
     "request.busy": "数据库繁忙，请稍后重试",
     "chain.tunnel_udp_requires_two_hops": "隧道链的 UDP 中继目前只支持 2 跳",
     "chain.tunnel_multihop_requires_upgrade": "多跳隧道需要 Agent 升级到协议 {required} 及以上；服务器：{server}",
@@ -5323,6 +5334,8 @@ const zhCN = {
     "package.node_scope_invalid": "节点 id 不能为空",
     "package.node_not_found": "节点不存在：{node_ids}",
     "package.in_use": "该套餐还有 {references} 个用户在用，无法删除",
+    "package.open_orders":
+      "该套餐还有 {count} 个未完成订单（待支付或已支付未开通），请先取消或开通后再删除",
     "package_instance.batch_renew_days_invalid": "续期天数必须在 {min}-{max} 天之间",
     "rule_template.not_found": "规则模板不存在",
     "rule_template.reference_not_found": "引用的规则模板不存在",

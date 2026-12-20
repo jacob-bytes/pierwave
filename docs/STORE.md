@@ -373,8 +373,20 @@ Only the owner and only `pending` orders can be cancelled. The response is
 7. **套餐并存**：兑换/开通不检查用户是否已有套餐；新实例与旧实例并存，
    订阅与用量逻辑沿用现有多实例口径。
 8. **订单快照**：套餐改名 / 改价不影响历史订单。
-9. **套餐删除**：订单与兑换码不对 `packages` 建外键；删除后兑换码判无效、
-   待履约订单返回 `order.package_unavailable`，历史记录保留。
+9. **套餐删除**：订单与兑换码不对 `packages` 建外键；历史（fulfilled / cancelled）
+   订单保留。但删除前在同一个写事务里检查用户实例引用与 `pending` / `paid`
+   未完成订单：有则 400 `package.in_use` / `package.open_orders` 阻止删除，必须
+   先取消或完成开通，不能先删套餐再把订单卡在 paid（`fulfill` 会返回
+   `order.package_unavailable`，而 paid 又不能取消）。`order.package_unavailable`
+   只作为历史异常数据的兜底。
+
+   **Package deletion:** orders and redeem codes have no FK to `packages`, and
+   historical (fulfilled / cancelled) orders stay. Deletion now checks user
+   instances and `pending` / `paid` open orders in the same write transaction and
+   returns 400 `package.in_use` / `package.open_orders`; cancel or fulfill open
+   orders first, so a paid order is never stranded where `fulfill` fails with
+   `order.package_unavailable` and cancellation is no longer allowed.
+   `order.package_unavailable` remains only a fallback for legacy corrupt data.
 
 ---
 
@@ -392,6 +404,7 @@ Only the owner and only `pending` orders can be cancelled. The response is
 | 400 | `order.status_invalid` | 非法状态筛选值 / invalid status filter |
 | 409 | `order.status_conflict` | 当前状态不允许该迁移 / status transition not allowed |
 | 409 | `order.package_unavailable` | 履约时套餐已删除 / package deleted before fulfillment |
+| 400 | `package.open_orders` | 删除套餐时还有 `pending` / `paid` 未完成订单 / package still has `pending` / `paid` open orders |
 | 400 | `redeem_code.count_invalid` | 数量不在 1–100 / count out of range |
 | 400 | `redeem_code.expires_at_invalid` | 有效期不晚于当前时间 / expiry not in the future |
 | 400 | `redeem_code.creator_missing` | API Token 未绑定创建者用户，不能生成兑换码 / API token has no owner user and cannot create redeem codes |

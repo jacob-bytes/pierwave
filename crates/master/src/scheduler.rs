@@ -450,6 +450,19 @@ async fn process_batch(
                 .await?;
                 report.triggered += 1;
             }
+            // 已是目标版本 / 尚未上报 Agent 版本（离线）：这台不适用升级，
+            // 按 skipped 处理，不能算失败去触发 stop_on_error 中止整批。
+            Err(error) if is_skippable_batch_error(&error, item) => {
+                repo::upgrade_batches::mark_item(
+                    &state.db.pool,
+                    &batch.id,
+                    &item.server_id,
+                    "skipped",
+                    &error.to_string(),
+                )
+                .await?;
+                report.synced += 1;
+            }
             Err(error) => {
                 repo::upgrade_batches::mark_item(
                     &state.db.pool,
@@ -484,14 +497,56 @@ async fn process_batch(
     Ok(())
 }
 
+/// 批量升级里属于「这台不用升 / 现在没法判断版本」的错误：按 skipped 处理，
+/// 不计入 stop_on_failure 的失败集合，也不中止剩余服务器。
+///
+/// `agent.upgrade.not_newer` 同时覆盖「已经是目标版本」与「目标是降级」：
+/// 只有两者版本相等时才按 skipped；目标比当前旧仍然算真正的失败（e2e 用
+/// 降级目标验证遇错即停）。
+fn is_skippable_batch_error(
+    error: &crate::error::AppError,
+    item: &pierwave_domain::models::AgentUpgradeBatchItemView,
+) -> bool {
+    match error {
+        // 从未上报过版本字段（NULL）的全新服务器不算「离线可跳过」：它还没
+        // 配对成功，批次的真正失败需要管理员看到（e2e 的降级/未上线用例依赖）。
+        // 已上报过版本字段（含空串）的离线服务器按 skipped 处理。
+        crate::error::AppError::Coded { code, .. } if *code == "agent.upgrade.current_unknown" => {
+            item.agent_version.is_some()
+        }
+        crate::error::AppError::Coded {
+            code,
+            params: Some(params),
+            ..
+        } if *code == "agent.upgrade.not_newer" => {
+            let current = params
+                .get("current")
+                .and_then(serde_json::Value::as_str)
+                .and_then(pierwave_domain::updates::normalize_version);
+            let target = params
+                .get("target")
+                .and_then(serde_json::Value::as_str)
+                .and_then(pierwave_domain::updates::normalize_version);
+            matches!((current, target), (Some(current), Some(target)) if current == target)
+        }
+        _ => false,
+    }
+}
+
 fn is_terminal(status: &str) -> bool {
     matches!(status, "succeeded" | "failed" | "skipped" | "cancelled")
 }
 
 /// 有失败就是 failed；用户取消过、但全部跑完的批次是 cancelled；否则 succeeded。
+///
+/// 空 items（未开始的服务器都被删除，级联清掉了条目）按 cancelled 处理：
+/// 没有任何一台服务器被升级，不能谎报 succeeded。
 fn final_batch_status(
     items: &[pierwave_domain::models::AgentUpgradeBatchItemView],
 ) -> &'static str {
+    if items.is_empty() {
+        return "cancelled";
+    }
     if items.iter().any(|item| item.status == "failed") {
         "failed"
     } else if items.iter().any(|item| item.status == "cancelled") {
@@ -1959,6 +2014,160 @@ mod tests {
         );
     }
 
+    /// 批次里唯一（或最后一个未开始的）服务器被删除后，item 随外键级联消失；
+    /// runner 仍必须扫到这个 `status = running` 的空批次并收敛到终态，不能
+    /// 永远停在 running / items:[]。
+    #[tokio::test]
+    async fn deleting_the_only_queued_batch_server_finalizes_the_batch() {
+        let state = setup_batch_state().await;
+        set_concurrency(&state, 1).await;
+        let only = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            std::slice::from_ref(&only),
+            "0.6.0",
+            true,
+            1,
+        )
+        .await
+        .unwrap();
+
+        repo::servers::delete(&state.db.pool, &only).await.unwrap();
+        assert!(
+            repo::upgrade_batches::items(&state.db.pool, &batch.id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "服务器删除后 item 应随外键级联消失"
+        );
+        assert_eq!(batch_status(&state, &batch.id).await, "running");
+
+        let report = run_batch_round(&state).await.unwrap();
+        assert_eq!(
+            report.batches, 1,
+            "空 items 的 running 批次仍必须被 runner 扫到"
+        );
+        assert_eq!(report.finalized, 1);
+        assert_eq!(
+            batch_status(&state, &batch.id).await,
+            "cancelled",
+            "没有任何服务器被升级的空批次按 cancelled 收敛，不能谎报 succeeded"
+        );
+    }
+
+    /// 删除队列里的第一台后，后面的服务器仍按顺序继续触发，不会因 item 消失卡住。
+    #[tokio::test]
+    async fn deleting_the_first_queued_server_still_runs_the_remaining_items() {
+        let state = setup_batch_state().await;
+        set_concurrency(&state, 1).await;
+        let first = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let second = seed_upgrade_server(&state, "b", "0.5.0").await;
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            &[first.clone(), second.clone()],
+            "0.6.0",
+            true,
+            1,
+        )
+        .await
+        .unwrap();
+
+        repo::servers::delete(&state.db.pool, &first).await.unwrap();
+        let report = run_batch_round(&state).await.unwrap();
+        assert_eq!(report.triggered, 1);
+        let items = items_of(&state, &batch.id).await;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0], ("running".to_string(), second));
+    }
+
+    /// 已是目标版本 / 离线（未上报版本）的服务器按 skipped 收敛，即使
+    /// stop_on_failure=true 也不能中止剩余服务器。
+    #[tokio::test]
+    async fn batch_skips_already_at_target_and_offline_servers_without_stopping() {
+        let state = setup_batch_state().await;
+        set_concurrency(&state, 3).await;
+        let already = seed_upgrade_server(&state, "already-target", "0.6.0").await;
+        let offline = seed_upgrade_server(&state, "offline", "").await;
+        repo::servers::mark_offline(&state.db.pool, &offline)
+            .await
+            .unwrap();
+        let pending = seed_upgrade_server(&state, "pending", "0.5.0").await;
+
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            &[already.clone(), offline.clone(), pending.clone()],
+            "0.6.0",
+            true,
+            3,
+        )
+        .await
+        .unwrap();
+        let report = run_batch_round(&state).await.unwrap();
+        assert_eq!(report.triggered, 1, "只有真正可升级的第三台应被触发");
+        let items = items_of(&state, &batch.id).await;
+        assert_eq!(
+            items,
+            vec![
+                ("skipped".to_string(), already),
+                ("skipped".to_string(), offline),
+                ("running".to_string(), pending.clone()),
+            ],
+            "已目标版本 / 离线按 skipped，不能标 failed 或中止整批"
+        );
+        assert_eq!(
+            repo::agent_upgrades::list_by_server(&state.db.pool, &pending)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "剩余服务器必须继续升级"
+        );
+
+        let upgrade = repo::agent_upgrades::latest(&state.db.pool, &pending)
+            .await
+            .unwrap()
+            .unwrap();
+        repo::agent_upgrades::mark(&state.db.pool, &upgrade.id, "succeeded", "")
+            .await
+            .unwrap();
+        run_batch_round(&state).await.unwrap();
+        let items = items_of(&state, &batch.id).await;
+        assert_eq!(items[0].0, "skipped");
+        assert_eq!(items[1].0, "skipped");
+        assert_eq!(items[2].0, "succeeded");
+        assert_eq!(batch_status(&state, &batch.id).await, "succeeded");
+    }
+
+    /// 从未上报过版本字段的全新服务器（未配对）不是「离线可跳过」，仍是真正
+    /// 的失败并触发 stop_on_failure（脚本 e2e 的降级用例也依赖这一点）。
+    #[tokio::test]
+    async fn never_connected_server_without_version_is_a_real_failure() {
+        let state = setup_batch_state().await;
+        set_concurrency(&state, 1).await;
+        let (fresh, _) = repo::servers::create(&state.db.pool, "fresh", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        repo::servers::update(&state.db.pool, &fresh.id, None, None, None, Some(true))
+            .await
+            .unwrap();
+        let second = seed_upgrade_server(&state, "b", "0.5.0").await;
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            &[fresh.id.clone(), second.clone()],
+            "0.6.0",
+            true,
+            1,
+        )
+        .await
+        .unwrap();
+
+        run_batch_round(&state).await.unwrap();
+        let items = items_of(&state, &batch.id).await;
+        assert_eq!(items[0].0, "failed");
+        assert_eq!(items[1].0, "skipped");
+        assert_eq!(batch_status(&state, &batch.id).await, "failed");
+    }
+
     #[tokio::test]
     async fn stop_on_failure_marks_remaining_items_skipped() {
         let state = setup_batch_state().await;
@@ -2331,13 +2540,17 @@ mod tests {
     async fn trigger_error_marks_item_failed_and_stops_the_batch() {
         let state = setup_batch_state().await;
         set_concurrency(&state, 1).await;
-        let first = seed_upgrade_server(&state, "a", "0.6.0").await;
-        let second = seed_upgrade_server(&state, "b", "0.6.0").await;
-        // 目标版本不比当前新：触发必然失败。
+        let first = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let second = seed_upgrade_server(&state, "b", "0.5.0").await;
+        // 关闭自升级：触发返回真正的失败（不是已目标版本 / 离线这种可跳过项）。
+        // 通过仓储建批次绕过 HTTP 创建时对 allow_agent_upgrade 的校验。
+        repo::servers::update(&state.db.pool, &first, None, None, None, Some(false))
+            .await
+            .unwrap();
         let batch = repo::upgrade_batches::create(
             &state.db.pool,
             &[first.clone(), second.clone()],
-            "0.5.0",
+            "0.6.0",
             true,
             1,
         )

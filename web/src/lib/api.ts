@@ -235,6 +235,19 @@ export interface RestoreServerTokenRefresh {
   names: string[];
 }
 
+/** 恢复后会从当前库消失的服务器（备份里不存在）。 */
+export interface RestoreRemovedServer {
+  id: string;
+  name: string;
+  /** 稳定原因码，目前只有 `not_in_backup`。 */
+  reason: string;
+}
+
+export interface RestoreServersRemoved {
+  count: number;
+  items: RestoreRemovedServer[];
+}
+
 export interface RestoreBackupResponse {
   restart_required: boolean;
   /** 后端可能直接带回待恢复详情；没有时前端用文件大小兜底展示。 */
@@ -248,6 +261,8 @@ export interface RestoreBackupResponse {
   settings_diff?: RestoreSettingsDiff[];
   /** 恢复后 token 会失效的服务器；旧后端不返回（按 0 台处理）。 */
   servers_needing_token_refresh?: RestoreServerTokenRefresh;
+  /** 恢复后会从当前库消失的服务器（备份里没有）；旧后端不返回（按 0 台处理）。 */
+  servers_removed_by_restore?: RestoreServersRemoved;
 }
 
 /** 异地备份（WebDAV）远端目录里的一个文件。 */

@@ -113,8 +113,15 @@ GET /api/v1/sub/{short_code}?target=singbox
   - `total` = 实例额度合计（与用户列表的 `package_quota_bytes` 同一合计口径：多张卡累加，
     任一张不限量则合计不限量），再与账户级 `users.quota_bytes` 总闸取较小值；
   - `expire` = 同一批实例里最晚的 `expires_at`；
-  - 没有生效套餐时明确返回 `total=0`、used=0，并省略 `expire`——账户级额度不会冒充
-    套餐额度，客户端不会误显示「不限量」。
+- 没有生效套餐时明确返回 `total=0`、used=0，并省略 `expire`——账户级额度不会冒充
+  套餐额度，客户端不会误显示「不限量」。
+
+`GET /api/v1/me/summary` 的 `usage.used_bytes` / `usage.remaining_bytes` 与本节的
+订阅头同一口径：只聚合当前 `status = active` 的实例，额度用
+`clamped_total(aggregate_quota(active), users.quota_bytes)`；不能使用
+`users.used_bytes` 这类终身累计值（旧卡用尽后买新卡会显示 remaining 0）。没有生效
+实例但用户仍有历史套餐时 `remaining_bytes = 0`（exhausted），完全没有套餐时为
+`null`。
 - 内容不允许缓存：`Cache-Control: no-store`。
 - `short_code` 不是密钥，但泄漏等于送人流量，所以支持一键重置短码。
 
@@ -131,6 +138,13 @@ GET /api/v1/sub/{short_code}?target=singbox
   - `expire` is the latest `expires_at` among the same instances;
   - with no active package the header explicitly returns `total=0` and used 0 and omits
     `expire`; the account quota never masquerades as a package quota.
+
+`GET /api/v1/me/summary`'s `usage.used_bytes` / `usage.remaining_bytes` use the
+same aggregation: only currently `status = active` instances, with
+`clamped_total(aggregate_quota(active), users.quota_bytes)`. Never use lifetime
+`users.used_bytes`, otherwise a new card after an exhausted old one shows
+`remaining: 0`. With no active instance but historical packages,
+`remaining_bytes = 0` (exhausted); with no package at all it is `null`.
 - Responses must not be cached: `Cache-Control: no-store`.
 - `short_code` is not a secret key, but leaking it gives away traffic; resetting it
   invalidates the old link immediately.

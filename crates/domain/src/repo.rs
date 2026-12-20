@@ -5349,10 +5349,14 @@ pub mod upgrade_batches {
     ///
     /// 不只看 `status = 'running'`：取消或遇错即停后批次可能已经是终态，
     /// 但仍在跑的 item 必须继续同步，否则会永远停在 running。
+    ///
+    /// 反过来，`status = 'running'` 的批次即使 items 已经为空（服务器被删除，
+    /// item 随 `ON DELETE CASCADE` 消失）也必须被扫到并在下一轮收敛到终态，
+    /// 否则会永远卡在 running / items:[]，只能手动取消。
     pub async fn active(pool: &SqlitePool) -> anyhow::Result<Vec<AgentUpgradeBatch>> {
         Ok(sqlx::query_as::<_, AgentUpgradeBatch>(
             "SELECT b.* FROM agent_upgrade_batches b
-             WHERE EXISTS (
+             WHERE b.status = 'running' OR EXISTS (
                  SELECT 1 FROM agent_upgrade_batch_items i
                  WHERE i.batch_id = b.id AND i.status IN ('queued', 'running')
              )
@@ -6916,12 +6920,34 @@ pub mod nodes {
             .collect())
     }
 
+    /// 删除节点，并在同一事务里清理 `inbound_tag` 指向该节点的路由规则。
+    ///
+    /// 路由规则允许按节点 tag 限定入站；节点删除后这条规则会变成 Xray 也接受
+    /// 的悬空 `inboundTag`（永远匹配不到流量），而它引用的出站又因 `in_use`
+    /// 校验无法删除。这里把「节点 + 引用它的规则」当成一个原子删除单元：
+    /// 要么都删掉，要么都没删，绝不留下死规则。
+    ///
     /// 返回是否真的删掉了一行。
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let Some((server_id, tag)) =
+            sqlx::query_as::<_, (String, String)>("SELECT server_id, tag FROM nodes WHERE id = ?")
+                .bind(id)
+                .fetch_optional(tx.conn())
+                .await?
+        else {
+            return Ok(false);
+        };
+        sqlx::query("DELETE FROM server_routing_rules WHERE server_id = ? AND inbound_tag = ?")
+            .bind(&server_id)
+            .bind(&tag)
+            .execute(tx.conn())
+            .await?;
         let res = sqlx::query("DELETE FROM nodes WHERE id = ?")
             .bind(id)
-            .execute(pool)
+            .execute(tx.conn())
             .await?;
+        tx.commit().await?;
         Ok(res.rows_affected() > 0)
     }
 
@@ -12872,6 +12898,89 @@ pub mod chains {
         .await?)
     }
 
+    /// 链模板（`chain_templates.groups_json`）里引用了这台服务器的模板。
+    ///
+    /// 模板的组配置是 JSON，没有外键约束；删掉服务器后模板仍能保存，但用户
+    /// 从模板建链时才发现服务器不存在。删除服务器前必须把它也当作引用保护。
+    pub async fn template_references(
+        pool: &SqlitePool,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<(String, String)>> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, name, groups_json FROM chain_templates
+             ORDER BY created_at ASC, rowid ASC",
+        )
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, groups_json)| json_mentions_server_ids(groups_json, server_id))
+            .map(|(id, name, _)| (id, name))
+            .collect())
+    }
+
+    /// 已停用链的拓扑快照（`chains.disabled_groups_json`）里引用了这台服务器的链。
+    ///
+    /// 快照同样是 JSON 且没有外键；删服务器后链重新启用会按快照分配端口并引用
+    /// 已消失的服务器。与模板一样在删除服务器前拒绝。
+    pub async fn disabled_snapshot_references(
+        pool: &SqlitePool,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<(String, String)>> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, name, disabled_groups_json FROM chains
+             WHERE disabled_groups_json IS NOT NULL
+             ORDER BY created_at ASC, rowid ASC",
+        )
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, raw)| json_mentions_server_id(raw, server_id))
+            .map(|(id, name, _)| (id, name))
+            .collect())
+    }
+
+    /// JSON 里是否有 `server_ids: [server_id, ...]`（链模板的组形态）。
+    fn json_mentions_server_ids(raw: &str, server_id: &str) -> bool {
+        fn walk(value: &serde_json::Value, server_id: &str) -> bool {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if let Some(serde_json::Value::Array(ids)) = map.get("server_ids") {
+                        if ids.iter().any(|id| id.as_str() == Some(server_id)) {
+                            return true;
+                        }
+                    }
+                    map.values().any(|value| walk(value, server_id))
+                }
+                serde_json::Value::Array(items) => items.iter().any(|value| walk(value, server_id)),
+                _ => false,
+            }
+        }
+        serde_json::from_str::<serde_json::Value>(raw)
+            .map(|value| walk(&value, server_id))
+            .unwrap_or(false)
+    }
+
+    /// JSON 里是否有 `server_id: "<id>"`（停用链快照的成员形态）。
+    fn json_mentions_server_id(raw: &str, server_id: &str) -> bool {
+        fn walk(value: &serde_json::Value, server_id: &str) -> bool {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if map.get("server_id").and_then(serde_json::Value::as_str) == Some(server_id) {
+                        return true;
+                    }
+                    map.values().any(|value| walk(value, server_id))
+                }
+                serde_json::Value::Array(items) => items.iter().any(|value| walk(value, server_id)),
+                _ => false,
+            }
+        }
+        serde_json::from_str::<serde_json::Value>(raw)
+            .map(|value| walk(&value, server_id))
+            .unwrap_or(false)
+    }
+
     /// 另一条链是否已经占用了这台服务器的这个监听端口（成员端口，不是组端口）。
     ///
     /// `exclude_chain_id` 用于 PATCH：链自己的成员不算冲突。
@@ -13991,13 +14100,58 @@ pub mod packages {
         )
     }
 
-    /// 返回是否真的删掉了一行。
-    pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
-        let res = sqlx::query("DELETE FROM packages WHERE id = ?")
+    /// 删除套餐前的原子校验结果。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum DeleteOutcome {
+        Deleted,
+        NotFound,
+        /// 还有用户在用的套餐实例（旧口径：400 package.in_use）。
+        InUse(i64),
+        /// 还有 pending / paid 未开通的订单：删除后订单会卡在 paid 且无法开通。
+        OpenOrders(i64),
+    }
+
+    /// 原子地删除套餐：同一事务里检查引用与未完成订单，再删行。
+    ///
+    /// 不能先在外面 `COUNT` 再 `DELETE`：并发下单可能刚好落在两步之间，
+    /// 留下一个引用已删除套餐的 paid 订单。这里用 `BEGIN IMMEDIATE` 把校验
+    /// 与删除绑在一个写事务里。
+    pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<DeleteOutcome> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM packages WHERE id = ?)")
             .bind(id)
-            .execute(pool)
+            .fetch_one(tx.conn())
             .await?;
-        Ok(res.rows_affected() > 0)
+        if !exists {
+            return Ok(DeleteOutcome::NotFound);
+        }
+        let references: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM user_packages WHERE package_id = ?")
+                .bind(id)
+                .fetch_one(tx.conn())
+                .await?;
+        if references > 0 {
+            return Ok(DeleteOutcome::InUse(references));
+        }
+        // pending 还能取消；paid 还能开通 / 履约。两者都阻止删除，否则
+        // 删除后 `fulfill` 只能返回 package_unavailable，而订单又因不是
+        // pending 无法取消，永久卡在 paid。
+        let open_orders: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM orders
+             WHERE package_id = ? AND status IN ('pending', 'paid')",
+        )
+        .bind(id)
+        .fetch_one(tx.conn())
+        .await?;
+        if open_orders > 0 {
+            return Ok(DeleteOutcome::OpenOrders(open_orders));
+        }
+        sqlx::query("DELETE FROM packages WHERE id = ?")
+            .bind(id)
+            .execute(tx.conn())
+            .await?;
+        tx.commit().await?;
+        Ok(DeleteOutcome::Deleted)
     }
 }
 

@@ -116,7 +116,8 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 
 - 默认兼容升级失败只回滚二进制 / 前端 / Agent 分发 / unit 并保留数据库（包括快照之后的
   写入）。快照仍保留作灾难恢复，日志明确提示只有 `--restore-db` 才恢复（会丢弃快照之后
-  的写入，需显式确认）。升级成功日志同样说明回滚保留数据库、只有 `--restore-db` 才恢复。
+  的写入，需显式确认）。兼容失败仍会重启旧版本，**不会禁用 unit**。升级成功日志同样说明
+  回滚保留数据库、只有 `--restore-db` 才恢复。
 - 二进制采用版本目录布局：`/opt/pierwave/releases/<version>/pierwave-master`，`/opt/pierwave/current`
   是指向当前版本目录的符号链接，`/usr/local/bin/pierwave-master` 经 `current` 解析（unit 的
   `ExecStart` 仍是该路径）。升级写入新版本目录后原子切换 `current`；升级前记录旧 `current`
@@ -124,12 +125,16 @@ openssl genpkey -algorithm ed25519 -out priv.pem
   目录。旧版本目录保留供回滚、不会自动 prune；`uninstall` 移除 `current` 与 `releases/`。
   版本字符串会校验（仅字母、数字、`.`、`_`、`-`，禁止 `/`、`..`），非法版本在改动前拒绝。
 - 破坏性升级必须 `--maintenance`，否则在改动前拒绝。维护模式先停服务再做停写数据库快照；
-  失败默认停服、不恢复数据库、保留 `migrated.db` / 快照 / 日志并提示 `--restore-db`；
-  只有 `--restore-db` 才恢复快照并重启旧二进制。
+  失败默认停服并执行 `systemctl disable pierwave-master`（否则机器重启会用已还原的旧二进制
+  启动在迁移后的新库上）、不恢复数据库、保留 `migrated.db` / 快照 / 日志并提示
+  `--restore-db` 与恢复方式；日志明确说明 unit 已禁用、重启不会自动启动，以及恢复命令
+  `systemctl enable`。只有 `--restore-db` 才恢复快照、重新 `systemctl enable pierwave-master`
+  并重启旧二进制；覆盖安装的 breaking 失败同样处理。
 - 若本次迁移会删除/改名/改变旧列语义（旧二进制无法读新 schema），发布时在
   `crates/domain/src/lib.rs` 把 `SCHEMA_BREAKING_WITH_PREVIOUS` 改为 `true`，并在发布
   说明/运维通知里提醒这是 breaking 升级：先安排维护窗口，使用
-  `install.sh upgrade --maintenance`；失败后确认要丢弃快照后的写入才加 `--restore-db`。
+  `install.sh upgrade --maintenance`；失败时安装器会停服并 `systemctl disable` unit。确认要
+  丢弃快照后的写入才加 `--restore-db`（该路径会重新 enable unit 并重启旧版本）。
   没有破坏性迁移时保持 `false`，迁移仍遵循“只追加、旧二进制可读新 schema”的兼容规则。
 - `systemctl restart` 是 systemd 提交点：提交点前可取消并完整回滚，提交点后不并发发第二个
   restart，等当前 job 结束，再由健康检查决定是否回滚；只有回滚流程会再次启动旧版本。
@@ -141,7 +146,8 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > `breaking`, unknown output, a nonzero exit and timeout are all treated as breaking (fail
 > safe). Old binaries ignore the flag and start the service, so the probe must stay short.
 > A failed compatible upgrade rolls back the binary, frontend, Agent distribution and unit
-> but **keeps the database**, including writes made after the snapshot. The snapshot remains
+> but **keeps the database**, including writes made after the snapshot, and restarts the
+> previous version without disabling the unit. The snapshot remains
 > for disaster recovery and the log states that only `--restore-db` restores it (discarding
 > writes after the snapshot, with explicit confirmation). The success log also states that
 > rollback keeps the database and only `--restore-db` restores the snapshot. Binaries use a
@@ -157,13 +163,20 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > versions are refused before any change. A breaking
 > upgrade requires `--maintenance` and is refused before any change without it. Maintenance
 > mode stops the service before the stopped-writes database snapshot; a failure keeps the
-> service stopped, does not restore the database, keeps `migrated.db` / snapshot / logs and
-> points to `--restore-db`. Only `--restore-db` restores the snapshot and restarts the old
-> binary. When a release contains a destructive migration that an old binary cannot read, set
+> service stopped, disables the unit (`systemctl disable pierwave-master`, so a reboot cannot
+> autostart the restored old binary against the migrated database), does not restore the
+> database, keeps `migrated.db` / snapshot / logs and points to `--restore-db` and the recovery
+> steps; the log states that the unit is disabled, that reboot will not start it automatically,
+> and that `systemctl enable` brings it back. Only `--restore-db` restores the snapshot,
+> re-enables the unit (`systemctl enable pierwave-master`) and restarts the old binary; the same
+> applies to a failed breaking reinstall. When a release contains a destructive migration that
+> an old binary cannot read, set
 > `SCHEMA_BREAKING_WITH_PREVIOUS = true` in `crates/domain/src/lib.rs` and call out the
 > breaking upgrade in the release notes / operator notice: schedule a maintenance window and
-> use `install.sh upgrade --maintenance`; only add `--restore-db` after confirming that writes
-> after the snapshot may be discarded. Keep it `false` otherwise and append migrations only.
+> use `install.sh upgrade --maintenance`; on failure the installer stops the service and
+> `systemctl disable`s the unit. Only add `--restore-db` after confirming that writes after the
+> snapshot may be discarded; that path re-enables the unit and restarts the old version. Keep it
+> `false` otherwise and append migrations only.
 > `systemctl restart` is the systemd commit point: before it a failure can be cancelled and
 > fully rolled back; after it no second restart is issued concurrently — the installer waits
 > for the current job and lets the health check decide; only the rollback path starts the old
@@ -182,7 +195,7 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 新 master/Agent + 旧数据库 | `0094_agent_identity` 只加可空列；旧二进制可读（`--schema-compat` 仍为 compatible） |
 | 新 master/Agent + 旧数据库（0095） | `0095` 重建 `redeem_codes`、`created_by` 可空并 `ON DELETE SET NULL`；旧二进制无法读 NULL，`--schema-compat` 为 breaking，升级需 `--maintenance` |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
-| breaking 升级 | 必须 `--maintenance`；失败默认停服、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复 |
+| breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
 **本次已确认版本组合**：master `0.20.0` + `proto-v0.8.0`（协议 38）+ Agent
@@ -196,7 +209,9 @@ schema 标记在包含 0095 后为 `breaking`（见上表）；仅包含 0094 �
 > `0095_redeem_code_creator_nullable` rebuilds `redeem_codes` with a nullable
 > `created_by` and `ON DELETE SET NULL`, so with 0095 `--schema-compat` is
 > `breaking` and the upgrade requires `--maintenance`. Compatible rollback keeps the database;
-> `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`.
+> `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`;
+> a failed breaking upgrade disables the unit and `--restore-db` re-enables it before restarting
+> the old version.
 > realm per_rule is the Agent-local default with an explicit `legacy` fallback and does not change the master protocol.
 
 ## 发布前必须做的真机验证（现在是发布闸门）

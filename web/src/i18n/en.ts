@@ -3411,6 +3411,13 @@ const en = {
             "{n} servers need the Agent reinstalled or their token reset",
           desc: "After the restore their tokens no longer match the running Agents, so the old Agents cannot register.",
         },
+        removedServers: {
+          title: "{n} servers will be removed from the current database on restore",
+          desc: "These servers are not in the backup and will be deleted; their Agents will stop because their tokens no longer exist.",
+          reasons: {
+            not_in_backup: "Not in this backup",
+          },
+        },
         keys: {
           panel_name: "Panel name",
           login_max_attempts: "Sign-in attempt limit",
@@ -5352,6 +5359,10 @@ const en = {
     "chain.proxy_protocol_requires_single_hop":
       "PROXY protocol v2 is only available on single-hop chains; a multi-hop landing only sees the previous hop, so use a single-hop chain for the real source address",
     "server.in_use_by_chain": "Server “{server_name}” is still used by chain “{chains}”; edit or delete those chains first",
+    "server.in_use_by_chain_template":
+      "Server “{server_name}” is still used by chain template “{templates}”; edit or delete those templates first",
+    "server.in_use_by_chain_snapshot":
+      "Server “{server_name}” is still used by the topology snapshot of a disabled chain (“{chains}”); enable or delete those chains first",
     "request.busy": "The database is busy. Please try again.",
     "chain.tunnel_udp_requires_two_hops": "UDP relay over a tunnel chain is limited to 2 hops for now",
     "chain.tunnel_multihop_requires_upgrade": "Multi-hop tunnels need agents on protocol {required} or newer; servers: {server}",
@@ -5594,6 +5605,8 @@ const en = {
     "package.node_scope_invalid": "Node id cannot be empty",
     "package.node_not_found": "Nodes not found: {node_ids}",
     "package.in_use": "This package is still in use by {references} users and cannot be deleted",
+    "package.open_orders":
+      "This package still has {count} open order(s); cancel or fulfill them before deleting it",
     "package_instance.batch_renew_days_invalid": "Renewal days must be between {min} and {max}",
     "rule_template.not_found": "Rule template not found",
     "rule_template.reference_not_found": "The referenced rule template does not exist",

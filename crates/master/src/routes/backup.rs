@@ -5,7 +5,7 @@
 //! `<db>.restore-pending`，真正替换发生在下次启动、打开连接池之前
 //! （见 `pierwave_domain::backup::apply_pending_restore`）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -334,6 +334,7 @@ pub async fn restore(
             "unreadable_secrets": unreadable,
             "settings_changed": preview.settings_diff.len(),
             "servers_needing_token_refresh": preview.servers_needing_token_refresh.len(),
+            "servers_removed_by_restore": preview.servers_removed_by_restore.len(),
         }),
     )
     .await;
@@ -350,6 +351,13 @@ pub async fn restore(
         "servers_needing_token_refresh": {
             "count": preview.servers_needing_token_refresh.len(),
             "names": preview.servers_needing_token_refresh,
+        },
+        // 当前库里有、备份里没有的服务器：恢复后会从库中消失，Agent 下次
+        // 注册/重连会因 token 不存在被拒（invalid token），现场进程随之停掉
+        // Xray。必须让管理员在重启前看到会消失的服务器，而不是恢复后才发现。
+        "servers_removed_by_restore": {
+            "count": preview.servers_removed_by_restore.len(),
+            "items": preview.servers_removed_by_restore,
         },
     });
     if options.force {
@@ -376,6 +384,17 @@ pub async fn restore(
 struct RestorePreview {
     settings_diff: Vec<Value>,
     servers_needing_token_refresh: Vec<String>,
+    servers_removed_by_restore: Vec<RemovedServerPreview>,
+}
+
+/// 恢复后将从当前库消失的服务器（备份里不存在）。
+///
+/// `reason` 是稳定原因码，前端用 i18n 词典翻译；不把整段用户文案塞进 API。
+#[derive(Debug, Clone, serde::Serialize)]
+struct RemovedServerPreview {
+    id: String,
+    name: String,
+    reason: &'static str,
 }
 
 /// 在落位 pending 之前读取候选库，算出恢复后会变化的设置与需要刷新 token 的服务器。
@@ -422,9 +441,25 @@ async fn restore_preview(state: &AppState, raw_path: &Path) -> AppResult<Restore
         names.sort();
         names.dedup();
 
+        let restored_ids: HashSet<&str> = restored_servers
+            .iter()
+            .map(|server| server.id.as_str())
+            .collect();
+        let mut removed: Vec<RemovedServerPreview> = current_servers
+            .iter()
+            .filter(|server| !restored_ids.contains(server.id.as_str()))
+            .map(|server| RemovedServerPreview {
+                id: server.id.clone(),
+                name: server.name.clone(),
+                reason: "not_in_backup",
+            })
+            .collect();
+        removed.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+
         Ok::<RestorePreview, anyhow::Error>(RestorePreview {
             settings_diff,
             servers_needing_token_refresh: names,
+            servers_removed_by_restore: removed,
         })
     }
     .await;
@@ -1596,6 +1631,7 @@ mod tests {
                 "encrypted",
                 "forced",
                 "servers_needing_token_refresh",
+                "servers_removed_by_restore",
                 "settings_changed",
                 "unreadable_secrets",
             ],
@@ -1810,6 +1846,17 @@ mod tests {
         repo::servers::rotate_token(&state.db.pool, &hk1.id)
             .await
             .unwrap();
+        // 备份之后新建的服务器不在备份里：恢复后会从库中消失，必须在预览里列出。
+        let (newer, _) = repo::servers::create(
+            &state.db.pool,
+            "created-after-backup",
+            "3.3.3.3",
+            "external",
+        )
+        .await
+        .unwrap();
+        // 当前白名单只含 hk-1 / hk-2（新建的 newer 不在公开白名单里），与备份
+        // 里的公开数量差异仍只是 2 → 1。
         repo::servers::replace_public_visible(&state.db.pool, &[hk1.id.clone(), hk2.id.clone()])
             .await
             .unwrap();
@@ -1881,6 +1928,14 @@ mod tests {
             !refresh.to_string().contains(&hk1.token_hash),
             "响应不能出现 token_hash：{refresh}"
         );
+        let removed = &payload["servers_removed_by_restore"];
+        assert_eq!(removed["count"], 1, "{payload}");
+        assert_eq!(removed["items"][0]["id"], newer.id, "{payload}");
+        assert_eq!(
+            removed["items"][0]["name"], "created-after-backup",
+            "{payload}"
+        );
+        assert_eq!(removed["items"][0]["reason"], "not_in_backup", "{payload}");
         assert!(backup::pending_path(&dir.db_path()).exists());
     }
 
@@ -1912,6 +1967,8 @@ mod tests {
         assert_eq!(payload["settings_diff"], json!([]));
         assert_eq!(payload["servers_needing_token_refresh"]["count"], 0);
         assert_eq!(payload["servers_needing_token_refresh"]["names"], json!([]));
+        assert_eq!(payload["servers_removed_by_restore"]["count"], 0);
+        assert_eq!(payload["servers_removed_by_restore"]["items"], json!([]));
         assert!(backup::pending_path(&dir.db_path()).exists());
     }
 

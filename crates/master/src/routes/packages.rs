@@ -670,6 +670,15 @@ pub async fn update(
     )
     .await?
     .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
+    // 套餐限速会写进每个节点的 Xray client level / bufferSize；改这一项后
+    // 必须让**所有只有节点的服务器**也重新渲染。此前只在节点范围变化时标脏，
+    // 导致改限速只对碰巧因其它写操作 apply 的服务器（例如带链的）生效。
+    let before_speed_limit = before_package
+        .as_ref()
+        .and_then(|package| package.speed_limit_kbps)
+        .filter(|kbps| *kbps > 0);
+    let after_speed_limit = package.speed_limit_kbps.filter(|kbps| *kbps > 0);
+    let speed_limit_changed = before_speed_limit != after_speed_limit;
 
     // 自助转发规则单独写（迁移 0044），未传的两项保持原值。
     let mut package = package;
@@ -711,6 +720,11 @@ pub async fn update(
 
     let after = repo::packages::node_scope(&state.db.pool, &id).await?;
     mark_dirty_if_scope_changed(&state, &id, before_scope, after).await;
+    if speed_limit_changed {
+        if let Err(error) = crate::enforcement::mark_all_servers_dirty(&state).await {
+            tracing::error!(%id, error = %error, "改套餐限速后标记期望态失败");
+        }
+    }
 
     let changes = crate::audit::diff(vec![
         (
@@ -923,18 +937,31 @@ pub async fn delete(
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
 
-    // 先给业务提示，避免直接把外键错误暴露成 500。
-    let references = repo::packages::count_references(&state.db.pool, &id).await?;
-    if references > 0 {
-        return Err(AppError::coded(
-            "package.in_use",
-            Some(json!({ "references": references })),
-            format!("该套餐还有 {references} 个用户在用，无法删除"),
-        ));
-    }
     let removed = repo::packages::find_by_id(&state.db.pool, &id).await?;
-    if !repo::packages::delete(&state.db.pool, &id).await? {
-        return Err(AppError::not_found("package.not_found", None, "资源不存在"));
+    // 校验（用户实例引用 / 未完成订单）与删除在同一个写事务里完成：避免
+    // 「先 COUNT 再 DELETE」之间并发下单，留下引用已删除套餐的 paid 订单。
+    match repo::packages::delete(&state.db.pool, &id).await? {
+        repo::packages::DeleteOutcome::Deleted => {}
+        repo::packages::DeleteOutcome::NotFound => {
+            return Err(AppError::not_found("package.not_found", None, "资源不存在"));
+        }
+        repo::packages::DeleteOutcome::InUse(references) => {
+            return Err(AppError::coded(
+                "package.in_use",
+                Some(json!({ "references": references })),
+                format!("该套餐还有 {references} 个用户在用，无法删除"),
+            ));
+        }
+        repo::packages::DeleteOutcome::OpenOrders(count) => {
+            return Err(AppError::coded(
+                "package.open_orders",
+                Some(json!({ "count": count })),
+                format!(
+                    "该套餐还有 {count} 个未完成订单（待支付或已支付未开通），请先取消或开通后再删除 / \
+                     This package still has {count} open order(s); cancel or fulfill them before deleting it"
+                ),
+            ));
+        }
     }
     if let Some(removed) = removed {
         crate::audit::record(
@@ -1209,6 +1236,172 @@ mod tests {
         let error = body["error"].as_str().unwrap();
         assert!(error.contains("节点不存在"), "unexpected: {error}");
         assert!(error.contains("does-not-exist"), "unexpected: {error}");
+    }
+
+    /// 删除套餐不能留下「paid 但套餐已不存在」的订单：pending / paid 未开通
+    /// 的未完成订单必须阻止删除并给出明确错误；取消 pending 后即可删除。
+    #[tokio::test]
+    async fn deleting_a_package_with_open_orders_is_rejected() {
+        let (app, state, cookie, _server_id, _nodes) = setup().await;
+        let package_id = create_package(&app, &cookie, json!({"name": "标准套餐"})).await;
+        let user = users::create(
+            &state.db.pool,
+            NewUser {
+                username: "buyer".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let repo::store::CreateOrderOutcome::Created(order) = repo::store::create_pending_order(
+            &state.db.pool,
+            &user.id,
+            &package_id,
+            "标准套餐",
+            100,
+            None,
+        )
+        .await
+        .unwrap() else {
+            panic!("首次下单必须创建 pending 订单");
+        };
+
+        // pending 订单还在：删除必须被明确阻止，订单仍可取消。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{package_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.open_orders", "{body}");
+        assert_eq!(body["params"]["count"], 1, "{body}");
+        assert!(
+            repo::packages::find_by_id(&state.db.pool, &package_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "被订单引用时套餐不能被删除"
+        );
+
+        // 标记为 paid 后同样要阻止：否则 fulfill 会 409 package_unavailable，
+        // 而 paid 订单又不是 pending，管理员无法再取消。
+        let repo::store::MarkPaidOutcome::Paid(_) =
+            repo::store::mark_paid(&state.db.pool, &order.id, repo::now())
+                .await
+                .unwrap()
+        else {
+            panic!("pending 订单应能标记 paid");
+        };
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{package_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.open_orders", "{body}");
+
+        // 另一张套餐：pending 取消后没有任何引用，删除成功。
+        let other_id = create_package(&app, &cookie, json!({"name": "可删套餐"})).await;
+        let repo::store::CreateOrderOutcome::Created(other_order) =
+            repo::store::create_pending_order(
+                &state.db.pool,
+                &user.id,
+                &other_id,
+                "可删套餐",
+                100,
+                None,
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("应创建第二个 pending 订单");
+        };
+        let repo::store::CancelOrderOutcome::Cancelled(_) =
+            repo::store::cancel_order(&state.db.pool, &other_order.id, repo::now())
+                .await
+                .unwrap()
+        else {
+            panic!("pending 订单应能取消");
+        };
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{other_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["ok"], true);
+    }
+
+    /// 改套餐限速必须触发所有带节点的服务器重新下发（不能只让带链的服务器
+    /// 因别的写路径顺带 apply）。
+    #[tokio::test]
+    async fn changing_speed_limit_marks_node_only_servers_dirty_and_applies() {
+        let (app, state, cookie, server_id, _nodes) =
+            setup_with(Some(Duration::from_millis(20))).await;
+        let package_id = create_package(
+            &app,
+            &cookie,
+            json!({
+                "name": "限速卡",
+                "quota_bytes": 10_000,
+                "speed_limit_kbps": 10_000
+            }),
+        )
+        .await;
+        let _user = bind_user(&state, &package_id).await;
+
+        // 先建立一次已下发快照（v1，10Mbps → level 1 bufferSize 62）。
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/packages/{package_id}"),
+            Some(json!({"speed_limit_kbps": 50_000})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["speed_limit_kbps"], 50_000, "{body}");
+        assert!(
+            state.enforcement.has_pending(&server_id),
+            "只有节点的服务器也必须被标脏等待重新下发"
+        );
+
+        let worker = crate::enforcement::spawn_worker(state.clone());
+        let message = tokio::time::timeout(Duration::from_secs(3), subscription.receiver.recv())
+            .await
+            .expect("改限速后 3s 内应下发新的期望态")
+            .unwrap();
+        let MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2, "必须 bump 版本并重新下发");
+        assert_eq!(
+            desired.xray["policy"]["levels"]["1"]["bufferSize"], 312,
+            "50Mbps 档应换成新的 bufferSize：{}",
+            desired.xray["policy"]
+        );
+        worker.abort();
     }
 
     /// 允许自助转发（`forward_limit > 0`）就必须至少授权一台服务器，

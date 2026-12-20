@@ -784,27 +784,27 @@ fn default_enabled() -> bool {
 
 /// 节点写入后排队下发（2.5s 合并窗口），把真实结果带回接口。
 ///
-/// 失败（Agent 回报 failed / partial、渲染错误、base 无法解析）不再只记日志：
-/// 调用方拿到非 2xx 或 `applied=false`，前端据此显示失败。写入已经落库的那份
-/// 配置会保留脏标记并自动重试（最多 3 次），节流由 `write_apply` 队列负责。
+/// 写入已经落库后，apply 失败（Agent 回报 failed / partial、渲染错误、base
+/// 无法解析）不能再返回非 2xx：调用方会误以为节点没创建 / 没删除。这里统一
+/// 收敛成 200 + `applied=false` + `apply_error`（`apply_failures` 同口径），
+/// 保留脏标记与写队列自动重试（最多 3 次）。
 async fn apply_node_change(
     state: &AppState,
     headers: &HeaderMap,
     server: &Server,
     action: &str,
 ) -> AppResult<super::desired::ApplyConfirmation> {
-    match super::desired::write_apply(state, headers, &server.id).await {
-        Ok(confirmation) => Ok(confirmation),
-        Err(error) => {
-            tracing::error!(
-                server = %server.name,
-                action = action,
-                %error,
-                "节点变更已保存，但应用失败（已保留重试） / node change saved but apply failed; retry retained"
-            );
-            Err(error)
-        }
+    let confirmation = super::desired::write_apply_lenient(state, headers, &server.id).await?;
+    if !confirmation.applied {
+        tracing::error!(
+            server = %server.name,
+            action = action,
+            apply_status = ?confirmation.apply_status,
+            apply_error = ?confirmation.apply_error,
+            "节点变更已保存，但应用失败（已保留重试） / node change saved but apply failed; retry retained"
+        );
     }
+    Ok(confirmation)
 }
 
 /// 把 apply 结果附到写接口响应里：`applied=false` / `apply_pending=true` 时
@@ -1385,7 +1385,10 @@ pub async fn delete(
         // 按旧版本继续监听，就是「面板删了但代理还通」。走统一的写路径队列，
         // 结果（含失败原文）带回接口，并保留脏标记重试。
         let server = load_server(&state, &removed.server_id).await?;
-        let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+        // 删除同样走 lenient：节点已经从库里删掉，不能因为 apply 失败再返回
+        // 400/502 让前端以为没删（重试删除会得到 404）。
+        let confirmation =
+            super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
         return Ok(Json(with_apply_confirmation(
             json!({ "ok": true }),
             &confirmation,
@@ -1938,8 +1941,9 @@ mod tests {
         }
     }
 
-    /// 立即下发失败不能回滚已保存的节点：脏标记必须保留，后台可重试；修掉阻塞
-    /// 原因后下一次 apply（后台或手动）能下发成功并推进版本。
+    /// 写入已提交后 apply 失败必须返回 200 + `applied=false`（不是非 2xx）：
+    /// 节点确实已创建，调用方不能误以为失败。
+    /// 脏标记必须保留，后台可重试；修掉阻塞原因后下一次 apply 能成功并推进版本。
     #[tokio::test]
     async fn failed_immediate_node_apply_keeps_dirty_flag_for_retry() {
         let (app, state, cookie) = setup().await;
@@ -1958,9 +1962,16 @@ mod tests {
             Some(trojan_node()),
         )
         .await;
-        // 真实 apply 失败必须返回非 2xx，而不是只「保存成功」。
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(body["code"], "server.nic_address_unavailable", "{body}");
+        // 节点已经写入：接口必须按成功返回，并把 apply 失败作为结果字段带出。
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        assert_eq!(body["apply_status"], "failed", "{body}");
+        assert!(
+            body["apply_error"].as_str().unwrap().contains("尚未上报"),
+            "必须带出 NIC 阻断原因：{body}"
+        );
+        assert_eq!(body["apply_failures"][0]["server_id"], server_id, "{body}");
         assert!(
             state.enforcement.has_pending(&server_id),
             "立即下发失败后必须保留 dirty，等待后台重试"
@@ -2018,6 +2029,78 @@ mod tests {
             }
         }
         assert!(saw_node, "解除阻塞后应下发包含节点的期望态");
+    }
+
+    /// 删除节点时 apply 可能因 NIC 尚未上报而失败，但节点确实已经删掉：
+    /// 必须返回 200 + applied=false（不是 400 让前端再删一次得到 404）。
+    #[tokio::test]
+    async fn deleting_a_node_when_nic_is_unavailable_returns_ok_with_apply_failure() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        repo::servers::set_nic_name(&state.db.pool, &server_id, Some("eth0"))
+            .await
+            .unwrap();
+        let node = seed_node(
+            &state,
+            &server_id,
+            SeedNode {
+                tag: "nic-delete",
+                protocol: "trojan",
+                transport: "tcp",
+                security: "none",
+                config: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                }),
+                enabled: true,
+                cert_id: None,
+                port: 8443,
+            },
+        )
+        .await;
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/nodes/{}", node.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        assert_eq!(body["apply_status"], "failed", "{body}");
+        assert!(
+            body["apply_error"].as_str().unwrap().contains("尚未上报"),
+            "{body}"
+        );
+        assert_eq!(body["apply_failures"][0]["server_id"], server_id, "{body}");
+
+        // 已经删掉了：列表为空；再删同一个 id 是 404，不是「首次删除失败」。
+        let (_, list) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            None,
+        )
+        .await;
+        assert_eq!(list["total"], 0, "{list}");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/nodes/{}", node.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "node.not_found", "{body}");
+        assert!(
+            state.enforcement.has_pending(&server_id),
+            "apply 失败必须保留脏标记重试"
+        );
     }
 
     #[tokio::test]
@@ -4198,11 +4281,13 @@ mod tests {
         let uri = format!("/api/v1/servers/{server_id}/nodes");
         let (status, body) =
             request(&app, Some(&cookie), Method::POST, &uri, Some(vless_node())).await;
-        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
-        assert_eq!(body["code"], "apply.failed", "{body}");
-        assert_eq!(body["params"]["apply_error"], RAW, "{body}");
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_status"], "failed", "{body}");
+        assert_eq!(body["apply_error"], RAW, "{body}");
+        assert_eq!(body["apply_failures"][0]["apply_error"], RAW, "{body}");
         assert!(
-            body["error"]
+            body["apply_error"]
                 .as_str()
                 .unwrap()
                 .contains("address already in use"),
@@ -4460,8 +4545,15 @@ mod tests {
         let uri = format!("/api/v1/servers/{server_id}/nodes");
         let (status, body) =
             request(&app, Some(&cookie), Method::POST, &uri, Some(vless_node())).await;
-        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
-        assert_eq!(body["code"], "apply.failed", "{body}");
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert!(
+            body["apply_error"]
+                .as_str()
+                .unwrap()
+                .contains("port 443 already in use"),
+            "{body}"
+        );
 
         // 窗口重试后 Agent 回报 ok：服务器行最终变 ok，节点保留。
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);

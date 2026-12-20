@@ -155,26 +155,26 @@ async fn ensure_port_available(
 /// forward 写路径统一入口：标脏、进入同一个合并队列并等待结果。
 ///
 /// 和节点 / 出站 / 路由同一条 `desired::write_apply` 路径：同一台服务器在
-/// 2.5 秒窗口内的多次 forward/chain 写入只渲染、下发一次；失败仍按既有语义
-/// 返回非 2xx 并在队列里自动重试。
+/// 2.5 秒窗口内的多次 forward/chain 写入只渲染、下发一次。写库已提交后
+/// apply 失败收敛成 200 + `applied=false`，保留队列重试，不再让调用方以为
+/// 保存失败而重复写入。
 pub(crate) async fn write_apply_change(
     state: &AppState,
     headers: &HeaderMap,
     server: &Server,
     action: &str,
 ) -> AppResult<super::desired::ApplyConfirmation> {
-    match super::desired::write_apply(state, headers, &server.id).await {
-        Ok(confirmation) => Ok(confirmation),
-        Err(error) => {
-            tracing::error!(
-                server = %server.name,
-                action,
-                %error,
-                "转发规则变更已保存，但应用失败（已保留重试） / forward change saved but apply failed; retry retained"
-            );
-            Err(error)
-        }
+    let confirmation = super::desired::write_apply_lenient(state, headers, &server.id).await?;
+    if !confirmation.applied {
+        tracing::error!(
+            server = %server.name,
+            action,
+            apply_status = ?confirmation.apply_status,
+            apply_error = ?confirmation.apply_error,
+            "转发规则变更已保存，但应用失败（已保留重试） / forward change saved but apply failed; retry retained"
+        );
     }
+    Ok(confirmation)
 }
 
 pub async fn list(

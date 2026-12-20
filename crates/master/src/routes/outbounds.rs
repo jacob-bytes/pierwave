@@ -3,7 +3,8 @@
 //! 契约见 `docs/PLAN.md` P3：
 //! * `tag` / `protocol` / `config` 在这里校验，仓储只负责落库；
 //! * 写成功后与节点一致：保存即下发（`desired::write_apply` 的 2.5s 合并队列），
-//!   接口带出 `applied` / `apply_pending`，失败返回非 2xx 并保留重试；
+//!   接口带出 `applied` / `apply_pending`；写库已提交后 apply 失败返回
+//!   200 + `applied=false`（`apply_failures`），保留重试，不报成写失败；
 //! * 删除或改名仍被路由规则引用的出站返回 400，并说明被几条规则引用。
 
 use axum::extract::{Path, State};
@@ -133,7 +134,7 @@ pub async fn create(
         }),
     )
     .await;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "outbound": outbound }),
@@ -249,7 +250,7 @@ pub async fn update(
     )
     .await;
     let server = load_server(&state, &existing.server_id).await?;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "outbound": outbound }),
@@ -295,7 +296,7 @@ pub async fn delete(
     )
     .await;
     let server = load_server(&state, &existing.server_id).await?;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "ok": true, "outbound": existing }),

@@ -1485,6 +1485,54 @@ pub async fn delete(
         ));
     }
 
+    // 链模板的组配置是 JSON（无外键）：删服务器后模板仍能保存，但用户按模板
+    // 建链时才会发现服务器不存在。模板引用同样拒绝删除。
+    let template_refs = repo::chains::template_references(&state.db.pool, &id).await?;
+    if !template_refs.is_empty() {
+        let mut names: Vec<&str> = template_refs
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        return Err(AppError::conflict(
+            "server.in_use_by_chain_template",
+            Some(json!({
+                "server_name": &removed.name,
+                "templates": names,
+            })),
+            format!(
+                "服务器「{}」仍被链模板「{}」引用，请先修改或删除这些模板",
+                removed.name,
+                names.join("、")
+            ),
+        ));
+    }
+
+    // 已停用链的拓扑快照也保存了 server_id：重新启用时会按快照重建成员，
+    // 删除服务器会让快照变成悬空引用。
+    let snapshot_refs = repo::chains::disabled_snapshot_references(&state.db.pool, &id).await?;
+    if !snapshot_refs.is_empty() {
+        let mut names: Vec<&str> = snapshot_refs
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        return Err(AppError::conflict(
+            "server.in_use_by_chain_snapshot",
+            Some(json!({
+                "server_name": &removed.name,
+                "chains": names,
+            })),
+            format!(
+                "服务器「{}」仍被已停用链的拓扑快照引用（链「{}」），请先启用或删除这些链",
+                removed.name,
+                names.join("、")
+            ),
+        ));
+    }
+
     if !repo::servers::delete(&state.db.pool, &id).await? {
         return Err(AppError::not_found("server.not_found", None, "资源不存在"));
     }
@@ -5650,5 +5698,122 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
         assert_eq!(item["agent_hostname"], "hk-node");
         assert_eq!(item["agent_instance_id"], "inst-1234567890abcdef");
         assert_eq!(item["agent_boot_id"], "boot-1");
+    }
+
+    /// 链模板的 groups_json 与已停用链的拓扑快照都只以 JSON 保存 server_id，
+    /// 没有外键；删除服务器前必须把它们也当作引用保护。
+    #[tokio::test]
+    async fn deleting_a_server_referenced_by_a_chain_template_or_snapshot_is_rejected() {
+        let (app, state, cookie) = setup().await;
+        let (server, _) = repo::servers::create(&state.db.pool, "ref-hk", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        let delete_uri = format!("/api/v1/servers/{}", server.id);
+
+        // 1) 链模板引用：拒绝删除并点名模板。
+        let template = repo::chain_templates::create(
+            &state.db.pool,
+            repo::chain_templates::NewChainTemplate {
+                name: "两跳模板".into(),
+                engine: "native".into(),
+                security: "tls".into(),
+                transport: "none".into(),
+                protocol: "tcp".into(),
+                groups_json: json!([
+                    {"seq": 0, "strategy": "round_robin", "server_ids": [&server.id]}
+                ])
+                .to_string(),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = send(&app, &cookie, Method::DELETE, &delete_uri, Value::Null).await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "server.in_use_by_chain_template", "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("链模板"),
+            "必须说明被链模板引用：{body}"
+        );
+        assert!(
+            repo::servers::find_by_id(&state.db.pool, &server.id)
+                .await
+                .is_ok(),
+            "被模板引用时服务器不能被删除"
+        );
+        repo::chain_templates::delete(&state.db.pool, &template.id)
+            .await
+            .unwrap();
+
+        // 2) 已停用链的拓扑快照引用：同样拒绝删除。
+        let stored = repo::chains::create(
+            &state.db.pool,
+            repo::chains::NewChain {
+                name: "停用快照链".into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                transport: "none".into(),
+                tunnel_security: "tls".into(),
+                groups: vec![repo::chains::NewChainGroup {
+                    name: None,
+                    strategy: "round_robin".into(),
+                    cert_id: None,
+                    public_port: None,
+                    use_internal_address: false,
+                    members: vec![repo::chains::NewChainGroupMember {
+                        server_id: server.id.clone(),
+                        listen_port: 22000,
+                        priority: 0,
+                        weight: 1,
+                    }],
+                }],
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap();
+        repo::chains::update(
+            &state.db.pool,
+            &stored.chain.id,
+            repo::chains::UpdateChain {
+                enabled: Some(false),
+                groups: Some(Vec::new()),
+                disabled_groups_json: Some(
+                    json!({"groups": [{
+                        "name": null,
+                        "strategy": "round_robin",
+                        "cert_id": null,
+                        "public_port": null,
+                        "use_internal_address": false,
+                        "members": [{
+                            "server_id": &server.id,
+                            "priority": 0,
+                            "weight": 1
+                        }]
+                    }]})
+                    .to_string(),
+                ),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = send(&app, &cookie, Method::DELETE, &delete_uri, Value::Null).await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "server.in_use_by_chain_snapshot", "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("快照"),
+            "必须说明被停用链快照引用：{body}"
+        );
+
+        // 删除链（含快照）后服务器即可正常删除。
+        repo::chains::delete(&state.db.pool, &stored.chain.id)
+            .await
+            .unwrap();
+        let (status, body) = send(&app, &cookie, Method::DELETE, &delete_uri, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 }

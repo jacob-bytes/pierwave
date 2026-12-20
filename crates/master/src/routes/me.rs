@@ -166,17 +166,37 @@ pub async fn summary(
     let effective_speed_limit_kbps =
         repo::authorization::strictest_speed_limit_for_user(&state.db.pool, &user.0.id).await?;
 
-    // 账户总用量与订阅头 / 日重置同口径：`users.used_bytes`。
-    // `traffic_limit` 的 0 / null 都表示不限；0 是实例级「显式不限」。
-    let used_bytes = user.0.used_bytes;
-    let traffic_limit = primary.and_then(|item| item.quota_bytes);
-    let remaining_bytes = traffic_limit.and_then(|limit| {
-        if limit > 0 {
-            Some((limit - used_bytes).max(0))
-        } else {
-            None
-        }
-    });
+    // 用量只聚合**当前生效中的套餐实例**，与订阅头 / 断流资格同一口径。
+    // 不能用 `users.used_bytes` 这种终身累计值：旧卡用尽再买新卡时，新卡会
+    // 一上来就被算成 100%。生效实例为空（旧卡已用尽 / 已过期 / 无套餐）时
+    // 不再拿旧历史去对比新卡额度：有套餐但没有生效实例 → remaining = 0。
+    let active_packages: Vec<UserPackageView> = packages
+        .iter()
+        .filter(|item| item.status_at(now) == "active")
+        .cloned()
+        .collect();
+    let used_bytes = active_packages
+        .iter()
+        .map(|item| item.used_bytes.max(0))
+        .fold(0i64, i64::saturating_add);
+    let traffic_limit = pierwave_domain::subscribe::clamped_total(
+        pierwave_domain::models::aggregate_quota(&active_packages),
+        user.0.quota_bytes,
+    )
+    .and_then(|limit| i64::try_from(limit).ok());
+    let remaining_bytes = if !active_packages.is_empty() {
+        traffic_limit.and_then(|limit| {
+            if limit > 0 {
+                Some((limit - used_bytes).max(0))
+            } else {
+                None
+            }
+        })
+    } else if packages.is_empty() {
+        None
+    } else {
+        Some(0)
+    };
     let status = if user.0.status != "active" {
         "disabled"
     } else if primary.is_none() {
@@ -1555,7 +1575,7 @@ mod tests {
         )
         .await;
 
-        give_package(
+        let alice_package = give_package(
             &state,
             &alice_id,
             "Alice 卡",
@@ -1578,6 +1598,10 @@ mod tests {
         seed_daily(&state, &alice_id, 111).await;
         seed_daily(&state, &bob_id, 999).await;
         repo::users::add_used_bytes(&state.db.pool, &alice_id, 111)
+            .await
+            .unwrap();
+        // summary 的已用口径是「生效实例 used_bytes 之和」，不是终身累计。
+        user_packages::set_used_bytes(&state.db.pool, &alice_package.id, 111)
             .await
             .unwrap();
         repo::users::add_used_bytes(&state.db.pool, &bob_id, 999)
@@ -2379,6 +2403,76 @@ mod tests {
         assert!(body["usage"]["remaining_bytes"].is_null());
         assert!(body["usage"]["days_left"].is_null());
         assert_eq!(body["nodes"].as_array().unwrap().len(), 0);
+    }
+
+    /// 用量必须按「当前生效实例」聚合，不能拿账号终身累计去对比最新卡额度：
+    /// 旧卡用尽 + 新卡足够时 remaining 是新卡的剩余；新卡也用尽时 remaining 归零。
+    #[tokio::test]
+    async fn summary_usage_uses_active_instances_not_lifetime_history() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "renew-user", "user").await;
+        let now = repo::now();
+
+        let old = give_package(
+            &state,
+            &user_id,
+            "旧卡",
+            Some(1_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &old.id, 1_000)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 1_000)
+            .await
+            .unwrap();
+
+        let new = give_package(
+            &state,
+            &user_id,
+            "新卡",
+            Some(5_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &new.id, 200)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 200)
+            .await
+            .unwrap();
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["name"], "新卡", "{body}");
+        assert_eq!(body["usage"]["status"], "active", "{body}");
+        assert_eq!(
+            body["usage"]["used_bytes"], 200,
+            "只算生效实例的用量，不含旧卡终身累计：{body}"
+        );
+        assert_eq!(
+            body["usage"]["remaining_bytes"], 4_800,
+            "新卡剩余 = 5000 - 200：{body}"
+        );
+
+        // 新卡也用尽：没有生效实例，remaining 归零且状态 exhausted。
+        user_packages::set_used_bytes(&state.db.pool, &new.id, 5_000)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 4_800)
+            .await
+            .unwrap();
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "exhausted", "{body}");
+        assert_eq!(body["usage"]["remaining_bytes"], 0, "{body}");
     }
 
     /// 重置订阅：只换自己的短码、旧链接立即 404、写审计。

@@ -406,6 +406,23 @@ same groups (same tables, same `DesiredForward` wire format).
   改目标成功提示带新目标（入口端口不变，因此不显示）。
 - 管理员链列表对用户链标注 `source = user`（UI 可据 `source` 显示来源）。
 
+## 服务器删除保护 / Server deletion protection
+
+`chain_templates.groups_json`（模板的 `server_ids`）与
+`chains.disabled_groups_json`（已停用链的拓扑快照成员 `server_id`）都是没有外键的
+JSON 引用。删除服务器前会解析这两处 JSON：仍被引用时返回 409
+`server.in_use_by_chain_template`（`params.templates`）/
+`server.in_use_by_chain_snapshot`（`params.chains`），提示管理员先修改或删除对应
+模板 / 链；不再等到按模板建链或重新启用链时才报服务器不存在。
+
+English: `chain_templates.groups_json` (template `server_ids`) and
+`chains.disabled_groups_json` (disabled-chain topology snapshot `server_id`
+members) are JSON references without foreign keys. Server deletion parses both and
+returns 409 `server.in_use_by_chain_template` (`params.templates`) /
+`server.in_use_by_chain_snapshot` (`params.chains`) when still referenced; edit or
+delete the template / chain first instead of failing later when a user creates a
+chain from the template or re-enables the chain.
+
 ## 未做 / Not in this iteration
 
 - 模板不携带证书，因此不支持跳间 TLS 模板；需要 TLS 的链仍由管理员手建。

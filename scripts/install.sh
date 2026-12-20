@@ -1601,6 +1601,19 @@ function clear_pending_restore_markers() {
   return 0
 }
 
+# 破坏性升级/覆盖安装失败且没有当场 --restore-db 时，服务保持停止并保留迁移后的
+# 新库；旧二进制虽已还原，但可能读不了新 schema。只停服不够：unit 仍 enabled 时，
+# 机器重启会让 systemd 自动用旧二进制启动在新库上。这里禁用 unit，后续
+# --restore-db 的恢复路径（recover_pending_database_restore）会重新 enable 并启动旧版本。
+function disable_unit_for_breaking_failure() {
+  if "${SYSTEMCTL}" disable "${SERVICE_NAME}" >/dev/null 2>&1; then
+    log_error "Disabled ${SERVICE_NAME} (systemctl disable ${SERVICE_NAME}) so a reboot cannot autostart the restored old binary against the migrated database. / 已禁用 ${SERVICE_NAME}（systemctl disable ${SERVICE_NAME}），机器重启不会自动启动旧二进制访问迁移后的新库。"
+  else
+    log_error "Could not disable ${SERVICE_NAME} (systemctl disable ${SERVICE_NAME} failed); a reboot may autostart the restored old binary against the migrated database. Run systemctl disable ${SERVICE_NAME} manually before rebooting. / 无法禁用 ${SERVICE_NAME}（systemctl disable ${SERVICE_NAME} 失败）；重启可能自动启动旧二进制访问迁移后的新库。请在重启前手动执行 systemctl disable ${SERVICE_NAME}。"
+  fi
+  return 0
+}
+
 # 显式 --restore-db 的恢复路径（破坏性升级失败后留下 restore-required 标记）：
 # 恢复快照、重启已还原的旧二进制并做健康检查。返回 0=已恢复，1=没有待恢复标记，
 # 2=恢复失败（需要人工处理）。
@@ -1624,6 +1637,11 @@ function recover_pending_database_restore() {
     return 2
   fi
   if [ -x "${BIN_PATH}" ]; then
+    if ! "${SYSTEMCTL}" enable "${SERVICE_NAME}" >/dev/null 2>&1; then
+      log_error "The database snapshot was restored from ${dir}, but ${SERVICE_NAME} could not be re-enabled (systemctl enable ${SERVICE_NAME} failed); it would not start on boot. Fix systemd and rerun --restore-db. / 已从 ${dir} 恢复数据库快照，但无法重新启用 ${SERVICE_NAME}（systemctl enable ${SERVICE_NAME} 失败），重启时不会自启。请修复 systemd 后重跑 --restore-db。"
+      return 2
+    fi
+    log_ok "Re-enabled ${SERVICE_NAME} (systemctl enable ${SERVICE_NAME}); restarting the previous version / 已重新启用 ${SERVICE_NAME}（systemctl enable ${SERVICE_NAME}），正在重启旧版本"
     if ! "${SYSTEMCTL}" restart "${SERVICE_NAME}"; then
       log_error "Could not restart ${SERVICE_NAME} with the previous version. / 无法用旧版本重启服务。"
       return 2
@@ -2199,11 +2217,12 @@ function rollback_upgrade() {
   elif [ "${UPGRADE_SCHEMA_BREAKING:-0}" = "1" ]; then
     # 破坏性升级失败：默认不恢复数据库，停服，保留迁移后库 / 快照 / 日志。
     # 旧二进制虽已还原，但可能读不了新 schema，所以不重启，等 --restore-db 显式确认。
+    disable_unit_for_breaking_failure
     save_post_failure_database "${UPGRADE_BACKUP_DIR:-}"
     write_restore_pending_marker "${UPGRADE_BACKUP_DIR:-}" "upgrade" || true
-    log_error "Breaking upgrade failed: the pre-upgrade database was NOT restored and ${SERVICE_NAME} is stopped. The previous binary was restored to ${BIN_PATH} but is not started because it may not read the new schema. / 破坏性升级失败：未自动恢复升级前数据库，${SERVICE_NAME} 已停止。旧二进制已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
+    log_error "Breaking upgrade failed: the pre-upgrade database was NOT restored and ${SERVICE_NAME} is stopped and disabled for boot. The previous binary was restored to ${BIN_PATH} but is not started because it may not read the new schema. / 破坏性升级失败：未自动恢复升级前数据库，${SERVICE_NAME} 已停止并禁用开机自启。旧二进制已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
     log_error "Kept for explicit recovery: pre-upgrade snapshot ${UPGRADE_BACKUP_DIR:-none}; migrated database ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}; logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager. / 已保留供显式恢复：升级前快照 ${UPGRADE_BACKUP_DIR:-none}；迁移后的数据库 ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}；日志：journalctl -u ${SERVICE_NAME} -n 100 --no-pager。"
-    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh upgrade --restore-db. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh upgrade --restore-db。"
+    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh upgrade --restore-db. That path re-enables the unit (systemctl enable ${SERVICE_NAME}) and starts the previous version. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh upgrade --restore-db；该路径会重新启用 unit（systemctl enable ${SERVICE_NAME}）并启动旧版本。"
     UPGRADE_STATE="restore-required"
     return 0
   else
@@ -2307,11 +2326,12 @@ function rollback_install() {
     fi
   elif [ "${INSTALL_SCHEMA_BREAKING:-0}" = "1" ]; then
     # 破坏性覆盖安装失败：默认不恢复数据库，停服并保留迁移后库 / 快照 / 日志。
+    disable_unit_for_breaking_failure
     save_post_failure_database "${INSTALL_BACKUP_DIR:-}"
     write_restore_pending_marker "${INSTALL_BACKUP_DIR:-}" "install" || true
-    log_error "Breaking install failed: the pre-install database was NOT restored and ${SERVICE_NAME} is stopped. The previous binary was restored to ${BIN_PATH} (when one existed) but is not started because it may not read the new schema. / 破坏性覆盖安装失败：未自动恢复安装前数据库，${SERVICE_NAME} 已停止。旧二进制（若存在）已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
+    log_error "Breaking install failed: the pre-install database was NOT restored and ${SERVICE_NAME} is stopped and disabled for boot. The previous binary was restored to ${BIN_PATH} (when one existed) but is not started because it may not read the new schema. / 破坏性覆盖安装失败：未自动恢复安装前数据库，${SERVICE_NAME} 已停止并禁用开机自启。旧二进制（若存在）已还原到 ${BIN_PATH}，但可能无法读取新 schema，因此未重启。"
     log_error "Kept for explicit recovery: pre-install snapshot ${INSTALL_BACKUP_DIR:-none}; migrated database ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}; logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager. / 已保留供显式恢复：安装前快照 ${INSTALL_BACKUP_DIR:-none}；迁移后的数据库 ${ROLLBACK_MIGRATED_PATH:-${DATA_DIR}/pierwave.db}；日志：journalctl -u ${SERVICE_NAME} -n 100 --no-pager。"
-    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh install --restore-db. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh install --restore-db。"
+    log_error "To restore the snapshot and accept losing writes made after it, rerun with --restore-db (explicit data-loss confirmation): install.sh install --restore-db. That path re-enables the unit (systemctl enable ${SERVICE_NAME}) and starts the previous version. / 如需恢复快照并接受丢失快照之后的写入，请显式确认后重跑：install.sh install --restore-db；该路径会重新启用 unit（systemctl enable ${SERVICE_NAME}）并启动旧版本。"
     INSTALL_STATE="restore-required"
     return 0
   else
@@ -2451,14 +2471,19 @@ Options / 选项:
   --maintenance          Upgrade / reinstall over an existing installation in a maintenance window.
                          Required when the new binary reports a breaking schema: stops the service
                          before the stopped-writes database snapshot. A failed breaking upgrade stays
-                         stopped and does not restore the database automatically.
+                         stopped, disables the unit so a reboot cannot autostart the old binary on
+                         the migrated database, and does not restore the database automatically.
                          以维护窗口升级/覆盖已有安装。新二进制报告 breaking schema 时必须使用：
-                         先停服务再做停写数据库快照；破坏性升级失败时保持停止且不自动恢复数据库。
+                         先停服务再做停写数据库快照；破坏性升级失败时保持停止、禁用 unit（防止重启
+                         自动用旧二进制启动在迁移后的新库上）且不自动恢复数据库。
   --restore-db           On a failed upgrade/install rollback (or after a failed breaking upgrade
                          left a restore marker), explicitly restore the pre-upgrade database snapshot.
-                         DATA LOSS: writes made after that snapshot are discarded.
+                         DATA LOSS: writes made after that snapshot are discarded. After a breaking
+                         failure this also re-enables the unit (systemctl enable) and starts the old
+                         version again.
                          升级/安装失败回滚时（或破坏性升级失败留下恢复标记后）显式恢复升级前数据库
-                         快照；会丢弃该快照之后的写入（数据丢失确认）。
+                         快照；会丢弃该快照之后的写入（数据丢失确认）。破坏性失败后的恢复还会
+                         重新启用 unit（systemctl enable）并重新启动旧版本。
   --purge                With uninstall: also delete ${DATA_DIR} and ${BACKUP_ROOT}
                          与 uninstall 同用：同时删除 ${DATA_DIR} 与 ${BACKUP_ROOT}
   -h, --help             Show this help / 显示本帮助

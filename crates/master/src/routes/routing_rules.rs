@@ -5,7 +5,9 @@
 //! * `outbound_tag` 必须是 `direct` / `blocked` 或该服务器已存在的自定义出站；
 //! * `inbound_tag` 若填写，必须指向该服务器上已存在的节点 tag；
 //! * 写成功后与节点一致：保存即下发（`desired::write_apply` 的 2.5s 合并队列），
-//!   接口带出 `applied` / `apply_pending`，失败返回非 2xx 并保留重试。
+//!   接口带出 `applied` / `apply_pending`；写库已提交后 apply 失败返回
+//!   200 + `applied=false`，保留重试，不报成写失败；
+//! * 删除节点时同一事务清理 `inbound_tag` 指向该节点的规则，不留悬空引用。
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -174,7 +176,7 @@ pub async fn create(
         }),
     )
     .await;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "rule": rule }),
@@ -291,7 +293,7 @@ pub async fn update(
     )
     .await;
     let server = load_server(&state, &existing.server_id).await?;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "rule": rule }),
@@ -330,7 +332,7 @@ pub async fn delete(
     )
     .await;
     let server = load_server(&state, &existing.server_id).await?;
-    let confirmation = super::desired::write_apply(&state, &headers, &server.id).await?;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
 
     Ok(Json(super::desired::with_write_fields(
         json!({ "ok": true, "rule": existing }),
@@ -623,6 +625,73 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "unexpected: {value}");
         assert_eq!(value["ok"], true);
+    }
+
+    /// 删除节点时同一事务清理 inbound_tag 指向它的路由规则：不留下永远不会
+    /// 匹配的悬空规则，原来被规则占用的出站也能随之删除。
+    #[tokio::test]
+    async fn deleting_a_node_removes_rules_that_reference_it_and_frees_the_outbound() {
+        let (app, _state, cookie, server_id) = setup().await;
+        let outbound_id = create_outbound(&app, &cookie, &server_id).await;
+
+        let (status, nodes) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{nodes}");
+        let node_id = nodes["items"][0]["id"].as_str().unwrap().to_string();
+
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/routing-rules"),
+            Some(json!({
+                "inbound_tag": "vless-1",
+                "outbound_tag": "relay"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+
+        // 删除节点：规则与节点同一事务清理，不再有悬空 inbound_tag。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/nodes/{node_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        let (_, rules) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            &format!("/api/v1/servers/{server_id}/routing-rules"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            rules["items"].as_array().unwrap().len(),
+            0,
+            "删除节点后不能留下引用它的路由规则：{rules}"
+        );
+
+        // 引用规则消失后，出站不再 in_use，可以正常删除。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            &format!("/api/v1/outbounds/{outbound_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
     }
 
     #[tokio::test]

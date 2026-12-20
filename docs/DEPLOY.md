@@ -243,11 +243,15 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 **破坏性升级（`breaking` 或无法判断）：** 必须加 `--maintenance`，否则会在改动前拒绝并提示
 先安排维护窗口（不创建快照、不停止服务、不替换任何文件）。维护模式先停服务，再对数据库做
 停写快照，然后才安装/启动新版本。失败时默认**不自动恢复数据库**，也不重启旧二进制（旧
-二进制可能读不了新 schema）：服务保持停止，保留 `migrated.db`、升级前快照与日志，并提示用
-`--restore-db` 显式确认。只有 `--restore-db` 才恢复快照并重启旧二进制，并明确提示数据丢失；
-若当场没带 `--restore-db`，快照目录里会留下 `restore-required` 标记，之后在 `upgrade` 或
-`install` 上加 `--restore-db` 即可恢复该快照并重启旧二进制，不会重新下载或升级。兼容升级
-也可以加 `--maintenance`（同样先停服再快照）。
+二进制可能读不了新 schema）：服务保持停止并执行 `systemctl disable pierwave-master` 禁用
+unit（否则机器重启时 systemd 会自动用已还原的旧二进制启动在迁移后的新库上），保留
+`migrated.db`、升级前快照与日志，并提示用 `--restore-db` 显式确认。日志会明确说明 unit 已
+禁用、重启不会再自动启动，以及恢复方式；若 `systemctl disable` 本身失败会报错并提示重启前
+手动执行。只有 `--restore-db` 才恢复快照、重新 `systemctl enable pierwave-master` 并重启旧
+二进制，同时明确提示数据丢失；若当场没带 `--restore-db`，快照目录里会留下
+`restore-required` 标记，之后在 `upgrade` 或 `install` 上加 `--restore-db` 即可恢复该快照、
+重新启用 unit 并重启旧二进制，不会重新下载或升级。兼容升级失败仍按原语义回滚并重启旧版本，
+**不会禁用 unit**。兼容升级也可以加 `--maintenance`（同样先停服再快照）。
 
 **systemd 提交点 / commit point：** 安装器按“下载验签并落盘到临时区 → 快照 → 写入并
 `systemctl restart` → 健康检查 / 自动回滚”执行。`systemctl restart` 是提交点：一旦交给
@@ -263,9 +267,11 @@ unit 时，`install` 会先在 `/opt/pierwave/backups/install-<时间戳>/` 保�
 unit 快照放进工作目录；全部下载、验签和快照都成功后才改动安装。它与 `upgrade` 使用同一套
 schema 探测与回滚规则：目标二进制报告 breaking 时必须 `--maintenance`，否则改动前拒绝。
 兼容失败会回滚二进制 / 前端 / Agent 分发 / unit / 配置，**保留数据库**（包含快照之后的
-写入）并重启旧安装，快照保留；带 `--restore-db` 才恢复快照（数据丢失确认）。breaking 失败
-默认停止服务、不恢复数据库、保留 `migrated.db`/快照并提示 `--restore-db`；只有带
-`--restore-db` 才恢复快照并重启旧二进制。快照失败会拒绝安装，现有安装保持不变。
+写入）并重启旧安装，快照保留，且不会禁用 unit；带 `--restore-db` 才恢复快照（数据丢失
+确认）。breaking 失败默认停止服务、禁用 unit（`systemctl disable pierwave-master`）、不恢复
+数据库、保留 `migrated.db`/快照并提示 `--restore-db`；只有带 `--restore-db` 才恢复快照、
+重新 `systemctl enable pierwave-master` 并重启旧二进制。快照失败会拒绝安装，现有安装保持
+不变。
 `install-*` 快照不参与 `PIERWAVE_UPGRADE_BACKUP_KEEP` 的自动清理，会保留到人工删除或
 `uninstall --purge`。全新安装不创建快照，布局与行为不变。
 
@@ -310,7 +316,8 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 `/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
 升级前用新二进制探测 `--schema-compat` 并做数据库快照；兼容升级失败时回滚二进制 / 前端 /
 Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--restore-db` 才恢复并丢弃之后的
-写入）；breaking 升级必须 `--maintenance`，失败默认停服、不恢复数据库并提示 `--restore-db`。
+写入）；breaking 升级必须 `--maintenance`，失败默认停服、禁用 unit（防止重启自动用旧二进制
+启动在迁移后的新库上）、不恢复数据库并提示 `--restore-db`，恢复时重新启用 unit 并重启旧版本。
 `uninstall` 移除二进制、`current` 链接、`releases/`、配置、unit、前端与 Agent 分发目录，保留数据目录与
 `/opt/pierwave/backups` 除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；
 `--with-xray` 安装的 xray 不会被卸载。
@@ -391,12 +398,19 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > maintenance window. Maintenance mode stops the service first, then takes the stopped-writes
 > snapshot, then installs/restarts the new version. A failed breaking upgrade does not restore
 > the database by default and does not restart the old binary (it may not read the new schema):
-> the service stays stopped; `migrated.db`, the pre-upgrade snapshot and logs are kept, and the
-> output points to `--restore-db`. Only `--restore-db` restores the snapshot and restarts the
-> old binary, with an explicit data-loss warning. If it was not supplied in the same run, a
-> `restore-required` marker is left in the snapshot directory; a later `upgrade` / `install`
-> with `--restore-db` restores that snapshot and restarts the old binary without downloading or
-> upgrading again. Compatible upgrades may also use `--maintenance` (stop before snapshot).
+> the service stays stopped and the installer runs `systemctl disable pierwave-master` so a
+> machine reboot cannot have systemd autostart the restored old binary against the migrated
+> database; `migrated.db`, the pre-upgrade snapshot and logs are kept, and the output points to
+> `--restore-db`. The log states explicitly that the unit is disabled, that a reboot will not
+> start it automatically, and how to recover; if `systemctl disable` itself fails, an error tells
+> the operator to run it manually before rebooting. Only `--restore-db` restores the snapshot,
+> re-enables the unit (`systemctl enable pierwave-master`) and restarts the old binary, with an
+> explicit data-loss warning. If it was not supplied in the same run, a `restore-required` marker
+> is left in the snapshot directory; a later `upgrade` / `install` with `--restore-db` restores
+> that snapshot, re-enables the unit and restarts the old binary without downloading or
+> upgrading again. A failed compatible upgrade still rolls back and restarts the previous
+> version and **never disables the unit**. Compatible upgrades may also use `--maintenance`
+> (stop before snapshot).
 > `systemctl restart` is the systemd **commit point**: once handed to PID 1 it cannot be
 > withdrawn. Failures or cancellation before it can roll back completely and never start the
 > new version; after it the installer never issues a second restart concurrently — it waits for
@@ -408,8 +422,12 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > The commit-point semantics are unchanged.
 > Re-running `install` over an existing installation/database uses the same schema-probe and
 > rollback rules: a breaking target requires `--maintenance`; a compatible failure keeps the
-> database and rolls back binary/config/frontend/Agent distribution/unit; a breaking failure
-> stays stopped without restoring the database unless `--restore-db` is given. It first
+> database, rolls back binary/config/frontend/Agent distribution/unit and restarts the previous
+> installation without disabling the unit; a breaking failure stays stopped, disables the unit
+> (`systemctl disable pierwave-master`, so a reboot cannot autostart the old binary against the
+> migrated database) and does not restore the database unless `--restore-db` is given; that
+> restore path re-enables the unit (`systemctl enable pierwave-master`) and restarts the old
+> binary. It first
 > snapshots the database and existing `pierwave.env` under
 > `/opt/pierwave/backups/install-<timestamp>/` and snapshots the binary, frontend, Agent
 > distribution and unit in its work directory. A failed snapshot aborts the install with the

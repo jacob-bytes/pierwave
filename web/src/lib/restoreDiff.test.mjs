@@ -8,6 +8,7 @@ import {
   hasRestorePreviewContent,
   isRestoreFlagKey,
   normalizeServerTokenRefresh,
+  normalizeServersRemoved,
   normalizeSettingsDiff,
   restorePreviewFromResponse,
   restoreSettingLabel,
@@ -156,8 +157,58 @@ test("restorePreviewFromResponse tolerates old backends without the fields", () 
         { key: "backup_encrypt", before: false, after: true, secret: false },
       ],
       serversNeedingTokenRefresh: { count: 1, names: ["hk-1"] },
+      serversRemovedByRestore: { count: 0, items: [] },
     },
   );
+});
+
+test("restore preview lists servers that the restore will remove", () => {
+  assert.deepEqual(
+    normalizeServersRemoved({
+      count: 2,
+      items: [
+        { id: "srv-1", name: "hk-new", reason: "not_in_backup" },
+        { id: "srv-1", name: "duplicate", reason: "not_in_backup" },
+        { id: "  ", name: "bad", reason: "not_in_backup" },
+        { id: "srv-2", name: "sg-new" },
+      ],
+    }),
+    {
+      count: 2,
+      items: [
+        { id: "srv-1", name: "hk-new", reason: "not_in_backup" },
+        { id: "srv-2", name: "sg-new", reason: "not_in_backup" },
+      ],
+    },
+  );
+  assert.deepEqual(normalizeServersRemoved(undefined), { count: 0, items: [] });
+
+  const preview = restorePreviewFromResponse({
+    restart_required: true,
+    servers_removed_by_restore: {
+      count: 1,
+      items: [{ id: "srv-9", name: "created-after-backup", reason: "not_in_backup" }],
+    },
+  });
+  assert.equal(preview.serversRemovedByRestore.count, 1);
+  assert.equal(preview.serversRemovedByRestore.items[0].id, "srv-9");
+  assert.equal(hasRestorePreviewContent(preview), true);
+
+  for (const dictionary of [zh, en]) {
+    assert.equal(
+      typeof dictionary.settings.backup.restoreDiff.removedServers.title,
+      "string",
+    );
+    assert.equal(
+      typeof dictionary.settings.backup.restoreDiff.removedServers.desc,
+      "string",
+    );
+    assert.equal(
+      typeof dictionary.settings.backup.restoreDiff.removedServers.reasons
+        .not_in_backup,
+      "string",
+    );
+  }
 });
 
 test("setting labels cover the required keys in both locales and fall back raw", () => {

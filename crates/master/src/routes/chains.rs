@@ -1580,7 +1580,9 @@ async fn mark_servers_dirty_and_apply(
     headers: &HeaderMap,
     server_ids: &[String],
 ) -> AppResult<super::desired::ApplyConfirmation> {
-    super::desired::write_apply_servers(state, headers, server_ids).await
+    // 链的写入已提交：apply 失败收敛成 200 + applied=false / apply_failures，
+    // 不能返回 502 让管理员以为链没保存而重复创建。
+    super::desired::write_apply_servers_lenient(state, headers, server_ids).await
 }
 
 fn chain_server_ids(chain: &ChainWithGroups) -> Vec<String> {

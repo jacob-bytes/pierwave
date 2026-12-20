@@ -133,6 +133,24 @@ case "$1" in
     fi
     ;;
   status) echo "stub: active" ;;
+  enable)
+    if [ -n "${SYSTEMCTL_ENABLED_STATE:-}" ]; then
+      printf 'enabled\n' > "${SYSTEMCTL_ENABLED_STATE}"
+    fi
+    ;;
+  disable)
+    if [ -n "${SYSTEMCTL_ENABLED_STATE:-}" ]; then
+      printf 'disabled\n' > "${SYSTEMCTL_ENABLED_STATE}"
+    fi
+    ;;
+  is-enabled)
+    if [ -n "${SYSTEMCTL_ENABLED_STATE:-}" ] && [ -f "${SYSTEMCTL_ENABLED_STATE}" ]; then
+      cat "${SYSTEMCTL_ENABLED_STATE}"
+      [ "$(cat "${SYSTEMCTL_ENABLED_STATE}")" = "enabled" ] || exit 1
+    else
+      echo enabled
+    fi
+    ;;
   *) : ;;
 esac
 if [ -n "${PIERWAVE_TEST_SYSTEMCTL_HOOK:-}" ] && [ -x "${PIERWAVE_TEST_SYSTEMCTL_HOOK}" ]; then
@@ -307,6 +325,7 @@ run_installer_at() {
   PIERWAVE_TEST_SQLITE3="${RUN_SQLITE3:-}" \
   PIERWAVE_UPGRADE_BACKUP_KEEP="${RUN_UPGRADE_BACKUP_KEEP:-5}" \
   PIERWAVE_TEST_SYSTEMCTL_HOOK="${RUN_SYSTEMCTL_HOOK:-}" \
+  SYSTEMCTL_ENABLED_STATE="${prefix}/.systemctl-enabled" \
   bash "${INSTALL_SH}" "$@"
 }
 
@@ -422,6 +441,13 @@ stop_health_server() {
 fail() { echo "  FAIL $*" >&2; exit 1; }
 pass() { echo "  ok $*"; }
 mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+unit_enabled_state() {
+  if [ -f "$1/.systemctl-enabled" ]; then
+    cat "$1/.systemctl-enabled"
+  else
+    printf 'enabled'
+  fi
+}
 
 # ---- 升级数据库备份 / 回滚用例的夹具 ----
 # 造一个真实 SQLite 数据库；leave_wal=1 时用 os._exit 模拟异常退出，
@@ -1212,6 +1238,7 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   ROLLBACK_HOOK="${SANDBOX}/rollback-migration-hook.sh"
   make_migration_hook "${ROLLBACK_HOOK}" "${RBK}" "${ROLLBACK_STATE}"
   start_health_server "ok" "${ROLLBACK_STATE}" || fail "迁移回滚用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
   if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
      RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
      RUN_SYSTEMCTL_HOOK="${ROLLBACK_HOOK}" \
@@ -1229,6 +1256,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ "$("${RBK}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "回滚后二进制不是旧版本"
   [ "$(readlink "${RBK}/opt/pierwave/current")" = "${RBK_CURRENT_BEFORE}" ] \
     || fail "兼容回滚后 current 没有切回旧版本目录"
+  [ "$(unit_enabled_state "${RBK}")" = "enabled" ] \
+    || fail "兼容升级失败不应禁用 unit"
+  if grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}"; then
+    fail "兼容升级失败误调用了 systemctl disable"
+  fi
   [ "$(sha256_file "${RBK}/opt/pierwave/releases/v0.1.0/pierwave-master")" = "${RBK_OLD_HASH}" ] \
     || fail "兼容回滚覆盖了旧版本目录二进制"
   grep -q 'v0.1.0' "${RBK}/opt/pierwave/web/dist/index.html" || fail "回滚后前端不是旧版本"
@@ -1321,6 +1353,7 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   printf 'ok\n' > "${RFAIL_STATE}"
   RFAIL_HOOK="${SANDBOX}/restart-failure-hook.sh"
   make_migration_hook "${RFAIL_HOOK}" "${RFAIL}" "${RFAIL_STATE}" 1
+  : > "${SYSTEMCTL_LOG}"
   if RUN_SYSTEMCTL_HOOK="${RFAIL_HOOK}" \
      run_installer_at "${RFAIL}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
      > "${SANDBOX}/upgrade-restart-failure.log" 2>&1; then
@@ -1332,6 +1365,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   grep -q 'Rolled back to 0.1.0' "${SANDBOX}/upgrade-restart-failure.log" \
     || { cat "${SANDBOX}/upgrade-restart-failure.log"; fail "启动失败回滚后旧版本没有恢复健康"; }
   [ "$("${RFAIL}/usr/local/bin/pierwave-master")" = "old-binary" ] || fail "启动失败回滚后二进制不是旧版本"
+  [ "$(unit_enabled_state "${RFAIL}")" = "enabled" ] \
+    || fail "新版本 restart 失败的兼容回滚不应禁用 unit"
+  if grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}"; then
+    fail "新版本 restart 失败的兼容回滚误调用了 systemctl disable"
+  fi
   [ "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" 'SELECT name FROM users')" = "new-version-data" ] \
     || fail "启动失败回滚后数据库应保留迁移后的数据"
   [ -n "$(sqlite_rows "${RFAIL}/var/lib/pierwave/pierwave.db" \
@@ -1604,6 +1642,18 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { stop_health_server; fail "breaking 失败默认路径没有留下待恢复标记"; }
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "stop pierwave-master" ] \
     || { stop_health_server; fail "breaking 失败默认路径没有保持服务停止（或重启了旧版本）"; }
+  [ "$(unit_enabled_state "${BRK}")" = "disabled" ] \
+    || { stop_health_server; fail "breaking 失败默认路径没有禁用 unit（重启会自启旧二进制）"; }
+  grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}" \
+    || { stop_health_server; fail "breaking 失败默认路径没有调用 systemctl disable"; }
+  grep -q 'Disabled pierwave-master' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径日志没有说明 unit 已禁用"; }
+  grep -q 'reboot' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径日志没有说明重启自动启动风险"; }
+  grep -q 'systemctl enable pierwave-master' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径日志没有给出重新启用服务的方式"; }
+  grep -q '已禁用' "${SANDBOX}/upgrade-breaking-default.log" \
+    || { stop_health_server; fail "breaking 失败默认路径日志缺少中文禁用说明"; }
   pass "breaking + --maintenance 失败默认：不自动恢复 DB、服务停止、保留 migrated.db/快照并提示 --restore-db"
 
   RESTORE_RC=0
@@ -1635,6 +1685,18 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || fail "后续 --restore-db 后 current 不是旧版本目录"
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
     || fail "后续 --restore-db 没有重启服务"
+  [ "$(unit_enabled_state "${BRK}")" = "enabled" ] \
+    || fail "后续 --restore-db 没有重新 enable unit"
+  grep -q '^enable pierwave-master$' "${SYSTEMCTL_LOG}" \
+    || fail "后续 --restore-db 没有调用 systemctl enable"
+  grep -q 'Re-enabled pierwave-master' "${SANDBOX}/upgrade-breaking-restore.log" \
+    || fail "后续 --restore-db 日志没有说明 unit 已重新启用"
+  BRK_ENABLE_LINE="$(grep -n '^enable pierwave-master$' "${SYSTEMCTL_LOG}" | tail -1 | cut -d: -f1)"
+  BRK_RESTART_LINE="$(grep -n '^restart pierwave-master$' "${SYSTEMCTL_LOG}" | tail -1 | cut -d: -f1)"
+  if [ -z "${BRK_ENABLE_LINE}" ] || [ -z "${BRK_RESTART_LINE}" ] \
+     || [ "${BRK_ENABLE_LINE}" -ge "${BRK_RESTART_LINE}" ]; then
+    fail "后续 --restore-db 没有在重启前重新 enable unit"
+  fi
   pass "破坏性失败后加 --restore-db 才恢复快照并重启旧二进制（显式数据丢失确认）"
 else
   echo "  SKIP breaking 维护模式失败用例（缺少 python3）"
@@ -1687,6 +1749,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ ! -e "${BRR_BAK}/restore-required" ] || fail "当场带 --restore-db 不应留下待恢复标记"
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
     || fail "breaking + --restore-db 没有重启旧二进制"
+  [ "$(unit_enabled_state "${BRR}")" = "enabled" ] \
+    || fail "breaking + --restore-db 当场恢复后 unit 不应被禁用"
+  if grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}"; then
+    fail "breaking + --restore-db 当场恢复不应禁用 unit"
+  fi
   pass "breaking + --maintenance + --restore-db 在同一次回滚中恢复快照并重启旧二进制"
 else
   echo "  SKIP breaking --restore-db 用例（缺少 python3）"
@@ -1845,6 +1912,7 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   IRBK_HOOK="${SANDBOX}/install-rollback-hook.sh"
   make_migration_hook "${IRBK_HOOK}" "${IRBK}" "${IRBK_STATE}" 0 "${IRBK}/etc/pierwave/pierwave.env"
   start_health_server "ok" "${IRBK_STATE}" || fail "install 回滚用例的 health fixture 启动失败"
+  : > "${SYSTEMCTL_LOG}"
   if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
      RUN_HEALTH_URL="http://127.0.0.1:${HEALTH_PORT}/api/v1/health" \
      RUN_SYSTEMCTL_HOOK="${IRBK_HOOK}" \
@@ -1861,6 +1929,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { cat "${SANDBOX}/install-existing-rollback.log"; fail "已有 DB 重跑 install 回滚后旧版本没有恢复健康"; }
   [ "$("${IRBK}/usr/local/bin/pierwave-master")" = "old-binary" ] \
     || fail "install 回滚后二进制不是旧版本"
+  [ "$(unit_enabled_state "${IRBK}")" = "enabled" ] \
+    || fail "install 兼容失败不应禁用 unit"
+  if grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}"; then
+    fail "install 兼容失败误调用了 systemctl disable"
+  fi
   grep -q 'v0.1.0' "${IRBK}/opt/pierwave/web/dist/index.html" \
     || fail "install 回滚后前端不是旧版本"
   cmp -s "${IRBK}/etc/pierwave/pierwave.env" "${SANDBOX}/install-rollback-env.before" \
@@ -1978,6 +2051,11 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || fail "install breaking + --restore-db 的 migrated.db 不是迁移后数据"
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
     || fail "install breaking + --restore-db 没有重启旧二进制"
+  [ "$(unit_enabled_state "${IBR}")" = "enabled" ] \
+    || fail "install breaking + --restore-db 当场恢复后 unit 不应被禁用"
+  if grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}"; then
+    fail "install breaking + --restore-db 当场恢复不应禁用 unit"
+  fi
   pass "覆盖 install 的 breaking + --maintenance + --restore-db 恢复快照并重启旧二进制"
 else
   echo "  SKIP install breaking --restore-db 用例（缺少 python3）"
@@ -2028,6 +2106,14 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
     || { stop_health_server; fail "install breaking 失败默认路径没有留下待恢复标记"; }
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "stop pierwave-master" ] \
     || { stop_health_server; fail "install breaking 失败默认路径没有保持服务停止"; }
+  [ "$(unit_enabled_state "${IBD}")" = "disabled" ] \
+    || { stop_health_server; fail "install breaking 失败默认路径没有禁用 unit"; }
+  grep -q '^disable pierwave-master$' "${SYSTEMCTL_LOG}" \
+    || { stop_health_server; fail "install breaking 失败默认路径没有调用 systemctl disable"; }
+  grep -q 'Disabled pierwave-master' "${SANDBOX}/install-breaking-default.log" \
+    || { stop_health_server; fail "install breaking 失败默认路径日志没有说明 unit 已禁用"; }
+  grep -q 'systemctl enable pierwave-master' "${SANDBOX}/install-breaking-default.log" \
+    || { stop_health_server; fail "install breaking 失败默认路径日志没有给出重新启用服务的方式"; }
   pass "覆盖 install breaking 失败默认不恢复 DB、停服并保留 migrated.db/快照/恢复提示"
 
   IBD_RC=0
@@ -2051,6 +2137,10 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
   [ ! -e "${IBD_BAK}/restore-required" ] || fail "install 后续 --restore-db 成功后没有清除恢复标记"
   [ "$(grep -E '^(start|stop|restart) pierwave-master' "${SYSTEMCTL_LOG}" | tail -1)" = "restart pierwave-master" ] \
     || fail "install 后续 --restore-db 没有重启旧二进制"
+  [ "$(unit_enabled_state "${IBD}")" = "enabled" ] \
+    || fail "install 后续 --restore-db 没有重新 enable unit"
+  grep -q '^enable pierwave-master$' "${SYSTEMCTL_LOG}" \
+    || fail "install 后续 --restore-db 没有调用 systemctl enable"
   pass "install breaking 失败后加 --restore-db 才恢复快照并重启旧二进制"
 else
   echo "  SKIP install breaking 默认失败用例（缺少 python3）"
