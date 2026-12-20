@@ -755,6 +755,16 @@ test("热力图浮层无延迟：悬停 / 聚焦 / 触摸都走受控浮层", ()
   );
 });
 
+test("当前资源与异常窗口的标题内容行同高，分隔线对齐", () => {
+  const card = server.slice(
+    server.indexOf("function CurrentResourcesCard"),
+    server.indexOf("function AnomalyRow"),
+  );
+  assert.match(card, /flex min-h-8 min-w-0 flex-wrap items-center/);
+  const anomaly = server.slice(server.indexOf("function AnomalyWindowsCard"));
+  assert.match(anomaly, /flex min-h-8 min-w-0 items-center/);
+});
+
 test("当前资源标题与负载/内存/硬盘 tab 在同一行", () => {
   const card = server.slice(
     server.indexOf("function CurrentResourcesCard"),

@@ -1229,7 +1229,7 @@ function CurrentResourcesCard({
       data-resource-card
     >
       <CardHeader className="border-b border-border pb-4">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CardTitle className="text-sm font-medium">
               {t("overview.serverHealth.currentTitle")}
@@ -1371,7 +1371,7 @@ function AnomalyWindowsCard({
   return (
     <Card className={cn("flex flex-col gap-0", className)}>
       <CardHeader className="border-b border-border pb-4">
-        <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-h-8 min-w-0 items-center justify-between gap-2">
           <CardTitle className="text-sm font-medium">
             {t("overview.serverHealth.anomalyTitle")}
           </CardTitle>
