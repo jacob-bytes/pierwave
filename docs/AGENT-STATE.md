@@ -17,6 +17,7 @@ user credentials / private key contents are not duplicated on disk.
 | `desired-state.json` | `version`、`forwards`（含隧道参数）、`nodes`、`server_id`、`token_fingerprint` | 主控不可达时先恢复本地转发 / 隧道 / DNAT 和限速；身份不匹配则丢弃 |
 | `traffic-state.json` | `boot_id`、`seq`、pending 报告（`deltas`、`reset`、对应快照）、冻结队列、已确认基线、token 指纹、`server_id` | 进程重启 / 升级后重发未确认流量并延续基线；ack 后清理 pending |
 | `instance-id` | 持久化的 Agent 实例 UUID（协议 38，与 token 无关） | `AgentHello.instance_id`，用于同主机双 Agent 冲突判定；重启沿用 |
+| `upgrade-ok` / `upgrade-pending` / `upgrade-failed` | 升级成功确认 / 升级进行中的目标版本 / 失败目标（`version` + `failed_at`） | 看门狗确认与回滚识别；同版本冷却期内不再自动重装，进程重启后仍有效；均位于 `upgrade_state_dir`（默认即 `/var/lib/pierwave-agent`） |
 
 | File | Contents | Purpose |
 |---|---|---|
@@ -24,6 +25,7 @@ user credentials / private key contents are not duplicated on disk.
 | `desired-state.json` | `version`, `forwards` (including tunnel specs), `nodes`, `server_id`, `token_fingerprint` | Restore local forwards / tunnels / DNAT and node limits while the master is unreachable; discard on identity mismatch |
 | `traffic-state.json` | `boot_id`, `seq`, pending report (`deltas`, `reset`, snapshot), frozen queue, acknowledged baseline, token fingerprint, `server_id` | Replay unacknowledged traffic and continue the baseline after a process restart / upgrade; the pending entry is cleared on ack |
 | `instance-id` | persistent Agent instance UUID (protocol 38, independent of the token) | `AgentHello.instance_id` for same-host dual-Agent conflict detection; reused across restarts |
+| `upgrade-ok` / `upgrade-pending` / `upgrade-failed` | confirmed success / in-flight target version / failed target (`version` + `failed_at`) | Watchdog confirmation and rollback detection; suppresses reinstalling the same version during its cooldown, also after a process restart; all live in `upgrade_state_dir` (default `/var/lib/pierwave-agent`) |
 
 `fingerprint` 覆盖 xray 配置与全部受管文件（按路径排序后计算，模式也参与）。
 启动时先校验磁盘上的 xray 配置与受管文件哈希；被手工改过或删掉时整份缓存失效，
@@ -1199,6 +1201,34 @@ after the transaction commits, and only a matching ack advances the baseline.
   retention policy; see [METERING.md](METERING.md) and
   [RETENTION.md](RETENTION.md).
 
+## Ping 探测回包与健康心跳 / Ping probe reply and health heartbeat
+
+主控为同主机双 Agent 冲突探测向旧连接发送 `MasterMessage::Ping` 时，Agent 立即
+回一条 `AgentMessage::Heartbeat`：`seq = 0` 只表示「探测回包」，所有健康字段
+来自与每 15 秒正常心跳相同的 `sample_heartbeat` 当前采样——uptime、CPU、连接数、
+进程数、负载 / 内存 / 磁盘、xray / nginx 运行状态、realm（含 transport）/
+nftables / tunnel 能力、arch / OS / virt、网卡、流量计数与转发状态，以及
+`protocol_version` / `agent_version`。不再发送全零或缺少能力字段的兜底 JSON：
+新主控忽略 `seq = 0` 探测心跳的健康落库（仍计入连接活动计数，冲突探测照常
+工作）；旧主控 0.20.0 会把这份真实快照落库，不会把已有健康数据清零。Ping 回包
+固定 `seq = 0`，不推进也不重置正常心跳序列：正常心跳仍每 15 秒从 `seq = 1` 起
+递增。
+
+English: When the master sends `MasterMessage::Ping` to the old connection for
+same-host dual-Agent conflict probing, the Agent immediately replies with an
+`AgentMessage::Heartbeat`: `seq = 0` only marks it as a probe reply, while every
+health field comes from the same current `sample_heartbeat` sampling used by the
+15-second heartbeat — uptime, CPU, connection / process counts, load / memory /
+disk, xray / nginx status, realm (including transport) / nftables / tunnel
+capabilities, arch / OS / virt, interfaces, traffic counters, forwards, plus
+`protocol_version` / `agent_version`. The old all-zero fallback JSON with missing
+capability fields is gone: the new master ignores `seq = 0` probe heartbeats for
+health persistence (they still count as connection activity, so conflict probing
+keeps working); an old 0.20.0 master persists this real snapshot instead of
+clearing existing health data. The Ping reply is always `seq = 0` and neither
+advances nor resets the normal heartbeat sequence: normal heartbeats still start at
+`seq = 1` and increase every 15 seconds.
+
 ## 自升级重试、unit 与 config 迁移 / Self-upgrade retries, unit and config migration
 
 `should_upgrade(plan_version, current_version)` 走 `pierwave_common::release::is_newer`：
@@ -1213,13 +1243,28 @@ after the transaction commits, and only a matching ack advances the baseline.
 - 期望态路径只调用 `observe_desired` 登记目标版本并唤醒后台任务；下载 / 校验 /
   替换全部在独立后台任务（`tokio::spawn`）里执行。慢下载或卡住的下载不会阻塞
   心跳、流量上报与其它主控消息。
-- 同一目标版本下载 / 校验失败后不再等下一次主控重发才重试，而是按退避自动重试：
-  首次失败后 30 秒、之后每次 5 分钟，直到成功或目标版本变化（新目标立即重置
-  退避，成功后同一版本不再重复）。升级尝试由一把异步锁串行化，同一目标版本不会
-  并发下载；退避窗口内的期望态重放不发起下载、不打日志（仅 debug）。状态只在
-  进程内保存，重连保留；进程重启后由主控重发的期望态恢复计划。
+- 升级尝试（下载 / 校验 / 落盘 / 替换）失败或看门狗回滚后，`UpgradeControl`
+  记录该 target version，并原子写入 `<upgrade_state_dir>/upgrade-failed`
+  （JSON `{version, failed_at}`，临时文件 + fsync + rename，0600）。同一目标
+  版本在 **30 分钟**持久冷却窗口
+  （`FAILED_TARGET_COOLDOWN_SECS = 1800`，大于主控默认 900 秒 target 超时）内
+  不再自动下载 / 安装；窗口内的期望态重放不下载、不推进冷却。冷却到期后允许
+  再试一次，失败则重新计时——不会永久拒绝升级。
+- 看门狗 helper 脚本回滚旧二进制后留下 `upgrade-pending`（目标版本）；旧版本
+  重启时 `startup_check` 看到当前版本仍比 pending 目标旧，即判定上次安装失败 /
+  被回滚，清掉 pending 并把该目标版本写入 `upgrade-failed`。`--rollback-check`
+  与 `confirm_upgrade` 路径也同步写 / 清该记录；`UpgradeControl` 在启动时从
+  `upgrade_state_dir` 加载记录，因此 systemd 重启或主机重启后仍会阻止重装同一
+  坏版本。
+- 失败记录在以下情况立即清除：主控下发空 target（`agent_upgrade` 缺失，例如
+  900 秒超时清 target 后）或目标不新于当前版本；目标版本变化；升级成功 / Noop；
+  `upgrade-ok` 确认成功。因此 900 秒后主控清 target 再重新设置同一版本时允许
+  重试。原有进程内 30 秒 / 5 分钟退避（`UpgradeRetry`）继续维护，但持久失败
+  冷却优先，实际同版本重试间隔不短于 30 分钟。失败标记写盘失败只 warn，不阻断
+  启动或主流程。升级尝试由一把异步锁串行化，同一目标版本不会并发下载；成功后
+  同一版本不再重复。
 - `ApplyResult` 只反映配置收敛结果，不再回传升级错误；升级失败只进日志并在后台
-  按退避重试。升级成功时后台任务通知主循环，主循环先 `freeze` 当前流量、补发
+  按上述冷却策略重试。升级成功时后台任务通知主循环，主循环先 `freeze` 当前流量、补发
   pending 并排空冻结队列（协议 35+ 等确认，总上限 2 秒）、清理自己的 qdisc 后
   退出，由 systemd 拉起新版本重新收敛。
 - 撤销 / 停服 / 退出会让调度器停止：不再开始新尝试，正在等待网络下载的尝试会被
@@ -1263,16 +1308,37 @@ loop no longer awaits an attempt:
   and wake the background task; download / verification / replacement all run in a
   detached `tokio::spawn` task. A slow or stuck download blocks neither heartbeats,
   traffic reports nor other master messages.
-- After a failed download / verification for a target version the Agent retries with
-  backoff instead of waiting for another desired-state replay: 30 seconds after the
-  first failure, then every 5 minutes until success or a target version change (a
-  new target resets the backoff, and a succeeded version is never downloaded
-  again). Attempts are serialized by an async lock, so the same target never
-  downloads concurrently; replays inside the backoff window do not download or log
-  at info level. Retry state is in-memory and survives reconnects; after a process
-  restart the master's desired-state replay restores the plan.
+- After an upgrade attempt (download / verification / staging / replacement) fails
+  or the watchdog rolls back, `UpgradeControl` records that target version and
+  atomically writes `<upgrade_state_dir>/upgrade-failed` (JSON
+  `{version, failed_at}`, temporary file + fsync + rename, 0600). The same target
+  version is not downloaded / installed again during the **30 minute** persistent
+  cooldown (`FAILED_TARGET_COOLDOWN_SECS = 1800`, longer than the master's default
+  900 second target timeout); desired-state replays inside the window neither
+  download nor extend it. After the cooldown expires one retry is allowed and a
+  failure restarts the cooldown — upgrades are never rejected permanently.
+- The watchdog helper script rolls the old binary back and leaves
+  `upgrade-pending` (the target version). When the old version starts,
+  `startup_check` sees the pending target is still newer than the current version,
+  treats it as a failed / rolled-back install, clears pending and writes the target
+  into `upgrade-failed`. The `--rollback-check` and `confirm_upgrade` paths also
+  write / clear this record. `UpgradeControl` loads it from `upgrade_state_dir` at
+  startup, so a systemd restart or host reboot still blocks reinstalling the same
+  bad version.
+- The failure record is cleared immediately when the master sends an empty target
+  (`agent_upgrade` absent, e.g. after the 900 second timeout clears it) or a target
+  not newer than the current version, when the target version changes, and on a
+  successful upgrade / Noop / `upgrade-ok` confirmation. Thus setting the same
+  version again after the master clears the target allows a retry. The legacy
+  in-memory 30 second / 5 minute backoff (`UpgradeRetry`) is still maintained, but
+  the persistent failure cooldown takes precedence, so the effective retry interval
+  for a failed version is at least 30 minutes. A failed marker write only warns and
+  never blocks startup or the main flow. Attempts are serialized by an async lock,
+  so the same target never downloads concurrently; a succeeded version is never
+  downloaded again.
 - `ApplyResult` only reports the config convergence result and no longer carries
-  upgrade errors; a failed upgrade is logged and retried in the background. On
+  upgrade errors; a failed upgrade is logged and retried in the background under
+  the cooldown policy above. On
   success the worker notifies the main loop, which calls `freeze`, resends pending
   and drains the frozen queue (waiting up to 2 seconds in total for the
   protocol-35 ack), clears its own qdisc and exits exactly as before so systemd
@@ -1337,8 +1403,11 @@ whenever the master installer template changes.
   `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
   结尾路径；私有 Close code 触发停服并清缓存（网络错误 / 临时故障继续重试）；
   apply 失败仍登记升级；慢下载（阻塞 mock）阻塞期间心跳与流量继续推进；同一
-  计划重复下发不并发下载、失败后 30 秒退避窗口内不重复下载、成功后同版本不
-  重复；撤销 / 停服会取消正在阻塞的下载且不再开始新尝试；
+  计划重复下发不并发下载、失败后持久冷却窗口内不重复下载、重启后仍阻止同
+  版本、换目标版本恢复、主控清 target 后同版本可重试、成功后同版本不重复；
+  Ping 回包是当前真实健康快照（uptime / 磁盘 / 能力字段非零 / 非缺失，旧主控
+  落库字段齐全）且 seq=0 不推进正常心跳序列；撤销 / 停服会取消正在阻塞的
+  下载且不再开始新尝试；
   接收期望态时冻结的流量立即发送且**先于** apply/restart、等待 ack 时不覆盖
   pending、发送失败保留 pending 并复用同一 seq、连续两次应用不丢增量；
   启动时仅本 Agent 写下的有效清单（token/server/version 与磁盘一致）才启用看门狗
@@ -1351,10 +1420,11 @@ whenever the master installer template changes.
   stderr 与最近 xray 日志、长输出按 2KB/4KB 截断、日志末 30 行与脱敏、成功时
   error 为 `None` 且不执行日志采集。
 - `upgrade`：`should_upgrade` 版本数字比较与幂等性；`UpgradeRetry` 首次 30 秒 /
-  之后 5 分钟退避、成功或目标变化后的行为；下载期间置位 stop 后，校验通过也
-  会在落盘前检查点退出，不写 pending / 暂存 / 备份；restart 命令卡住会按
-  `restart_timeout` 超时杀掉；重启命令执行中置位 stop 会终止命令、取消看门狗
-  并把旧二进制还原。
+  之后 5 分钟退避、成功或目标变化后的行为；失败目标版本冷却（同版本 / v 前缀 /
+  到期 / 换版本）、`upgrade-failed` 0600 原子往返与损坏回退、启动自检与看门狗
+  回滚写入失败目标；下载期间置位 stop 后，校验通过也会在落盘前检查点退出，
+  不写 pending / 暂存 / 备份；restart 命令卡住会按 `restart_timeout` 超时杀掉；
+  重启命令执行中置位 stop 会终止命令、取消看门狗并把旧二进制还原。
 - `traffic` 持久化：重启后恢复同一个 `boot_id` / `seq` 重发、ack 清理 pending
   并推进基线且不重复计费、损坏 / 语义不一致 / 换 token 降级为首轮只建基线、
   Ack 绑定换服务器丢弃旧 pending、冻结队列跨进程按序续报。
@@ -1409,9 +1479,14 @@ whenever the master installer template changes.
   codes stop services and clear caches while network/temporary errors keep retrying;
   a failed apply still registers the upgrade; heartbeats and traffic keep flowing
   while a blocking mock download is stuck; repeated deliveries of the same plan
-  never start concurrent downloads, failures are not retried inside the 30s backoff
-  window, and a succeeded target is not repeated; revocation / shutdown cancels a
-  blocked download and starts no new attempt; traffic frozen on desired-state
+  never start concurrent downloads, failures are not retried inside the persistent
+  cooldown window, the same version stays blocked after a restart, a target change
+  recovers, clearing the target allows the same version again, and a succeeded
+  target is not repeated; a Ping reply is a current real health snapshot (non-zero
+  uptime / disk and all capability fields present in the old master's persisted
+  row) with seq=0 that does not advance the normal heartbeat sequence;
+  revocation / shutdown cancels a blocked download and starts no new attempt;
+  traffic frozen on desired-state
   delivery is sent immediately and **before** apply/restart, awaiting_ack never overwrites
   pending, a failed send keeps pending with the same seq, and two consecutive
   applies lose no delta; the watchdog does not restart before the first successful
@@ -1430,11 +1505,14 @@ whenever the master installer template changes.
   capped at 2KB/4KB, only the last 30 log lines are kept and sanitized, and a
   successful apply reports `None` without running log capture.
 - `upgrade`: numeric `should_upgrade` comparison and idempotency; `UpgradeRetry`
-  first-30s / then-5min backoff and success/target-change behavior; a stop set
-  during download is still observed at the pre-write checkpoint after verification,
-  leaving binary, pending marker, staging and backup untouched; a hung restart
-  command is killed at `restart_timeout`; a stop set while the restart command is
-  running kills it, cancels the watchdog and restores the old binary.
+  first-30s / then-5min backoff and success/target-change behavior; failed-target
+  cooldown (same version / optional v prefix / expiry / new version), the
+  `upgrade-failed` 0600 atomic round trip and corrupt fallback, and startup checks
+  plus watchdog rollbacks recording the failed target; a stop set during download
+  is still observed at the pre-write checkpoint after verification, leaving
+  binary, pending marker, staging and backup untouched; a hung restart command is
+  killed at `restart_timeout`; a stop set while the restart command is running
+  kills it, cancels the watchdog and restores the old binary.
 - `traffic` persistence: restart replays the same `boot_id` / `seq`, ack clears
   pending and advances the baseline without double billing, corrupt /
   inconsistent / foreign-token state degrades to a fresh baseline, ack binding

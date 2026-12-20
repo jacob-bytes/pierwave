@@ -1613,6 +1613,20 @@ impl AgentHub {
             .unwrap_or(0)
     }
 
+    /// 该服务器是否仍有在线的期望态订阅者。
+    ///
+    /// 后台重试只在有连接时才重新下发，避免离线服务器每 5 分钟空转 bump
+    /// `config_version`；重连补发会读到当前库并触发 Agent 重新确认。
+    pub fn is_connected(&self, server_id: &str) -> bool {
+        let registrations = self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        registrations
+            .get(server_id)
+            .is_some_and(|registration| registration.sender.receiver_count() > 0)
+    }
+
     /// 通知某台服务器的当前连接退出（重置 token / 删除服务器 / 连接顶替）。
     ///
     /// **只发信号，不删除登记**：连接退出后要用 [`Self::is_current`] 判断自己是

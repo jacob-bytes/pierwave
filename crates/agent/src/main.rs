@@ -465,10 +465,15 @@ impl UpgradeExecutor for RealUpgradeExecutor {
 /// [`run_upgrade_worker`] 里执行。主循环不再等待任何一次升级尝试，所以慢下载
 /// 不会阻塞心跳、流量上报与其它主控消息。`attempt_lock` 保证同一时刻只有一次
 /// 下载/替换，`UpgradeRetry` 保证失败后按 30s/5min 重试、成功或目标版本变化后
-/// 不再重复。
+/// 不再重复；失败目标版本会持久化到 `upgrade_state_dir/upgrade-failed`，同一
+/// 版本在冷却窗口内不再自动重装（进程重启后仍然有效）。
 struct UpgradeControl {
     plan: Mutex<Option<AgentUpgradePlan>>,
     retry: Mutex<upgrade::UpgradeRetry>,
+    /// 最近一次失败的目标版本（进程内 + 从 `upgrade-failed` 加载）。
+    failed_target: Mutex<Option<upgrade::FailedTarget>>,
+    /// 持久化失败目标的目录；测试 / 无持久化场景为 `None`。
+    state_dir: Option<PathBuf>,
     attempt_lock: tokio::sync::Mutex<()>,
     /// 唤醒后台任务重新计算「当前计划 + 退避窗口」。
     wake: tokio::sync::Notify,
@@ -483,16 +488,88 @@ struct UpgradeControl {
 }
 
 impl UpgradeControl {
+    #[cfg(test)]
     fn new() -> Self {
+        Self::build(None)
+    }
+
+    /// 生产 / 重启持久化场景：加载 `upgrade_state_dir/upgrade-failed`。
+    fn with_state_dir(state_dir: PathBuf) -> Self {
+        Self::build(Some(state_dir))
+    }
+
+    fn build(state_dir: Option<PathBuf>) -> Self {
         let (done, _) = tokio::sync::watch::channel(None);
+        let failed_target = state_dir.as_deref().and_then(upgrade::read_failed_target);
+        if let Some(record) = &failed_target {
+            tracing::info!(
+                version = %record.version,
+                "检测到升级失败标记：同一目标版本在冷却窗口内不再自动重装 / loaded the upgrade failure marker; the same target is suppressed for its cooldown"
+            );
+        }
         Self {
             plan: Mutex::new(None),
             retry: Mutex::new(upgrade::UpgradeRetry::new()),
+            failed_target: Mutex::new(failed_target),
+            state_dir,
             attempt_lock: tokio::sync::Mutex::new(()),
             wake: tokio::sync::Notify::new(),
             stopped: Arc::new(AtomicBool::new(false)),
             stop_notify: tokio::sync::Notify::new(),
             done,
+        }
+    }
+
+    /// 该失败目标版本还要等多久才能再尝试；`None` = 不阻止。
+    fn failed_target_wait(&self, version: &str) -> Option<Duration> {
+        let failed = self
+            .failed_target
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        failed
+            .as_ref()
+            .and_then(|record| record.remaining(version, upgrade::unix_now_secs()))
+    }
+
+    fn clear_failed_target(&self) {
+        let had_record = self
+            .failed_target
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+            .is_some();
+        if !had_record {
+            return;
+        }
+        if let Some(dir) = &self.state_dir {
+            if let Err(error) = upgrade::clear_failed_target(dir) {
+                tracing::warn!(
+                    path = %dir.display(),
+                    %error,
+                    "清除升级失败标记失败 / failed to clear the upgrade failure marker"
+                );
+            }
+        }
+    }
+
+    fn record_failed_target(&self, version: &str) {
+        let record = upgrade::FailedTarget {
+            version: version.trim().to_string(),
+            failed_at: upgrade::unix_now_secs(),
+        };
+        *self
+            .failed_target
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(record);
+        if let Some(dir) = &self.state_dir {
+            if let Err(error) = upgrade::write_failed_target(dir, version) {
+                tracing::warn!(
+                    path = %dir.display(),
+                    version,
+                    %error,
+                    "写入升级失败标记失败 / failed to persist the upgrade failure marker"
+                );
+            }
         }
     }
 
@@ -522,8 +599,10 @@ impl UpgradeControl {
 
     /// 记录最新期望态里的升级计划。
     ///
-    /// 目标版本变化时重置退避；计划消失或目标不新于当前 Agent 版本时停止
-    /// 重试（同一版本的 Noop 不需要反复下载/打印日志）。
+    /// 目标版本变化时重置退避，并清除**其它版本**的失败记录（同一版本的
+    /// 持久失败记录保留，重启后仍要阻止重装）。计划消失或目标不新于当前
+    /// Agent 版本时停止重试并清除失败记录：主控 900 秒超时清 target 后会
+    /// 下发空计划，之后再次设置同一目标版本必须允许重试。
     fn observe_desired(&self, plan: Option<&AgentUpgradePlan>) {
         let mut stored = self
             .plan
@@ -541,8 +620,21 @@ impl UpgradeControl {
                     retry.reset();
                 }
                 *stored = Some(plan.clone());
+                let clear_failed = {
+                    let failed = self
+                        .failed_target
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    target_changed
+                        && failed.as_ref().is_some_and(|record| {
+                            !upgrade::same_version(&record.version, &plan.version)
+                        })
+                };
                 drop(stored);
                 drop(retry);
+                if clear_failed {
+                    self.clear_failed_target();
+                }
                 if target_changed {
                     // 只唤醒后台任务，不在这里发起下载。
                     self.wake.notify_one();
@@ -551,6 +643,11 @@ impl UpgradeControl {
             _ => {
                 *stored = None;
                 retry.reset();
+                drop(stored);
+                drop(retry);
+                // 目标被清除（升级超时 / 管理员清空 / 已不新于当前版本）：
+                // 失败记录必须一起清掉，否则以后同一目标版本会被永久压制。
+                self.clear_failed_target();
             }
         }
     }
@@ -571,6 +668,10 @@ impl UpgradeControl {
             return UpgradeStep::Idle;
         }
         let now = Instant::now();
+        // 持久失败冷却优先于 30s / 5min 退避：同一坏版本在冷却窗口内绝不重装。
+        if let Some(remaining) = self.failed_target_wait(&plan.version) {
+            return UpgradeStep::Wait(now + remaining);
+        }
         if retry.is_due(&plan.version, now) {
             UpgradeStep::Due(plan.clone())
         } else {
@@ -591,6 +692,9 @@ impl UpgradeControl {
             .retry
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if self.failed_target_wait(version).is_some() {
+            return false;
+        }
         !retry.is_succeeded(version)
             && retry
                 .next_attempt_at()
@@ -610,6 +714,9 @@ impl UpgradeControl {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if retry.is_succeeded(&plan.version) {
             return None;
+        }
+        if let Some(remaining) = self.failed_target_wait(&plan.version) {
+            return Some(Instant::now() + remaining);
         }
         retry.next_attempt_at()
     }
@@ -638,20 +745,24 @@ impl UpgradeControl {
     ) -> bool {
         match result {
             Ok(upgrade::UpgradeOutcome::Upgraded { version }) => {
-                {
+                let matched = {
                     let stored = self
                         .plan
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    if stored
+                    let matched = stored
                         .as_ref()
-                        .is_some_and(|current| current.version == plan.version)
-                    {
+                        .is_some_and(|current| current.version == plan.version);
+                    if matched {
                         self.retry
                             .lock()
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .on_success(&plan.version);
                     }
+                    matched
+                };
+                if matched {
+                    self.clear_failed_target();
                 }
                 // 即使目标已在下载期间被替换，二进制也已经被这次尝试换掉了，
                 // 主循环必须按升级成功退场。
@@ -660,18 +771,21 @@ impl UpgradeControl {
                 true
             }
             Ok(upgrade::UpgradeOutcome::Noop) => {
-                let stored = self
-                    .plan
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if stored
-                    .as_ref()
-                    .is_some_and(|current| current.version == plan.version)
-                {
+                let matched = {
+                    let stored = self
+                        .plan
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    stored
+                        .as_ref()
+                        .is_some_and(|current| current.version == plan.version)
+                };
+                if matched {
                     self.retry
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .on_success(&plan.version);
+                    self.clear_failed_target();
                 }
                 false
             }
@@ -684,17 +798,16 @@ impl UpgradeControl {
                     .as_ref()
                     .is_some_and(|current| current.version == plan.version)
                 {
-                    let next = self
-                        .retry
+                    self.retry
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .on_failure(&plan.version, Instant::now());
-                    let retry_after_secs = next.saturating_duration_since(Instant::now()).as_secs();
+                    self.record_failed_target(&plan.version);
                     tracing::error!(
                         version = %plan.version,
                         error = %error,
-                        retry_after_secs,
-                        "agent upgrade failed; will retry in the background"
+                        retry_after_secs = upgrade::FAILED_TARGET_COOLDOWN_SECS,
+                        "agent upgrade failed; the same target is suppressed for the cooldown window"
                     );
                 } else {
                     tracing::debug!(
@@ -1093,7 +1206,9 @@ async fn main() -> Result<()> {
         cpu_sampler: Mutex::new(cpu::CpuSampler::new()),
         local,
         xray,
-        upgrade: Arc::new(UpgradeControl::new()),
+        upgrade: Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
+            &cfg.upgrade_state_dir,
+        ))),
         started: std::time::Instant::now(),
     };
     // 自升级放独立后台任务：下载 / 校验 / 替换的耗时不再阻塞心跳、流量上报
@@ -1834,7 +1949,6 @@ async fn run_once(
     forwards: &mut ForwardEngines,
 ) -> Result<()> {
     let boot_id = &context.traffic_boot_id;
-    let system_info = &context.system_info;
     let url = cfg.ws_url();
     let (mut ws, _) = tokio_tungstenite::connect_async(&url)
         .await
@@ -1865,7 +1979,7 @@ async fn run_once(
     let mut net_schedule = net_sample::NetSampleSchedule::new(Instant::now());
     // 心跳可复用最近 2 秒内的每秒帧，避免同一时刻重复读 `/proc/net/dev`。
     let mut last_net_sample: Option<NetSample> = None;
-    let mut seq = 0u64;
+    let mut heartbeat_seq = HeartbeatSeq::default();
     // 升级成功由后台任务写入 watch；主循环在 select 里等待，收到后走原有
     // 「补发流量 → 清 qdisc → 退出」流程。订阅时若已经成功会立刻就绪。
     let mut upgrade_done = context.upgrade.subscribe_upgraded();
@@ -2149,43 +2263,24 @@ async fn run_once(
                         anyhow::bail!("master rejected agent: {message}");
                     }
                     Ok(MasterMessage::Ping) => {
-                        let realm_transport = forwards.realm_transport().await;
-                        let forwards = forwards.status_snapshot();
-                        // 2 秒内已经发过每秒帧就直接复用，避免重复读文件。
-                        let (net_rx_bytes, net_tx_bytes, net_at) =
-                            match net_sample::heartbeat_sample(last_net_sample, unix_now()) {
-                                Some(sample) => {
-                                    (Some(sample.rx_bytes), Some(sample.tx_bytes), Some(sample.at))
-                                }
-                                None => net_heartbeat_fields(),
-                            };
-                        let fallback = serde_json::json!({
-                            "type": "heartbeat",
-                            "seq": 0,
-                            "uptime_secs": 0,
-                            "load1": 0.0,
-                            "mem_used": 0,
-                            "mem_total": 0,
-                            "disk_used": 0,
-                            "disk_total": 0,
-                            "xray_running": unit_active(cfg.xray_unit_name()),
-                            "nginx_running": false,
-                            "agent_version": env!("CARGO_PKG_VERSION"),
-                            "arch": std::env::consts::ARCH,
-                            "os_name": system_info.os_name,
-                            "os_version": system_info.os_version,
-                            "virt": system_info.virt,
-                            "realm_available": realm::is_available(Path::new(&cfg.realm_bin)),
-                            "realm_transport": realm_transport,
-                            "latency_ms": probe_cache.load(),
-                            "forwards": forwards,
-                            "interfaces": network::collect_or_warn(),
-                            "interfaces_reported": true,
-                            "net_rx_bytes": net_rx_bytes,
-                            "net_tx_bytes": net_tx_bytes,
-                            "net_at": net_at,
-                        });
-                        ws.send(Message::Text(fallback.to_string())).await.ok();
+                        // 冲突探测 Ping：回一份当前真实健康采样。seq=0 只是
+                        // 「探测回包」标记（新主控不落库），不能再用全零兜底：
+                        // 旧主控（0.20.0）会把回包当健康快照覆盖 uptime /
+                        // 内存 / 磁盘 / 能力字段。Ping 不推进正常心跳序列。
+                        let hb = AgentMessage::Heartbeat(
+                            sample_current_heartbeat(
+                                heartbeat_seq.probe(),
+                                context,
+                                cfg,
+                                probe_cache,
+                                forwards,
+                                last_net_sample,
+                            )
+                            .await,
+                        );
+                        ws.send(Message::Text(serde_json::to_string(&hb)?))
+                            .await
+                            .ok();
                     }
                     Err(e) => tracing::warn!(error = %e, "unknown master message"),
                 }
@@ -2240,40 +2335,17 @@ async fn run_once(
             _ = heartbeat.tick() => {
                 // 先做一次轻量对账：realm 崩溃时最多一个心跳周期就恢复。
                 forwards.reconcile().await;
-                seq += 1;
-                let realm_transport = forwards.realm_transport().await;
-                let nftables_available = forwards.nftables_available().await;
-                let interfaces = network::collect_or_warn();
-                let cpu_percent = context
-                    .cpu_sampler
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .sample();
-                // 连接数 / 进程数每轮心跳重新读：读不到就是 None（未知），不是 0。
-                let conn_count = metrics::conn_count();
-                let process_count = metrics::process_count();
-                let hb = AgentMessage::Heartbeat(sample_heartbeat(
-                    HeartbeatSample {
-                        seq,
-                        uptime_secs: context.started.elapsed().as_secs(),
-                        latency_ms: probe_cache.load(),
-                        cpu_percent,
-                        conn_count,
-                        process_count,
-                        // 复用最近一次每秒帧，避免与 1 秒采样同时读 `/proc/net/dev`。
-                        net_sample: net_sample::heartbeat_sample(last_net_sample, unix_now()),
-                    },
-                    forwards.status_snapshot(),
-                    system_info,
-                    interfaces,
-                    EngineCapabilities {
-                        realm_available: realm::is_available(Path::new(&cfg.realm_bin)),
-                        realm_transport,
-                        nftables_available,
-                        tunnel_available: true,
-                    },
-                    cfg.xray_unit_name(),
-                ));
+                let hb = AgentMessage::Heartbeat(
+                    sample_current_heartbeat(
+                        heartbeat_seq.next(),
+                        context,
+                        cfg,
+                        probe_cache,
+                        forwards,
+                        last_net_sample,
+                    )
+                    .await,
+                );
                 ws.send(Message::Text(serde_json::to_string(&hb)?)).await?;
                 tc_manager
                     .lock()
@@ -4655,6 +4727,72 @@ fn sample_heartbeat(
     }
 }
 
+/// 心跳序号：正常心跳从 1 起递增；Ping 探测回包固定用 0，且不占用 / 推进
+/// 正常序列（新主控忽略 seq=0 的探测回包，正常心跳的 seq 仍连续）。
+#[derive(Debug, Default)]
+struct HeartbeatSeq(u64);
+
+impl HeartbeatSeq {
+    const PROBE_SEQ: u64 = 0;
+
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.saturating_add(1);
+        self.0
+    }
+
+    fn probe(&self) -> u64 {
+        Self::PROBE_SEQ
+    }
+}
+
+/// 采集一份当前的真实健康心跳（正常心跳与 Ping 探测回包共用）。
+///
+/// 包括 uptime / CPU / 连接数 / 进程数 / 内存 / 磁盘 / 负载 / 网卡 /
+/// realm / nftables / tunnel 能力等全部字段。Ping 回包只是把 seq 设为 0；
+/// 不能再返回全零兜底快照，旧主控（0.20.0）会把它落库覆盖掉已有健康值。
+async fn sample_current_heartbeat(
+    seq: u64,
+    context: &AgentContext,
+    cfg: &Config,
+    probe_cache: &probe::ProbeCache,
+    forwards: &mut ForwardEngines,
+    last_net_sample: Option<NetSample>,
+) -> Heartbeat {
+    let realm_transport = forwards.realm_transport().await;
+    let nftables_available = forwards.nftables_available().await;
+    let interfaces = network::collect_or_warn();
+    let cpu_percent = context
+        .cpu_sampler
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .sample();
+    // 连接数 / 进程数每轮重新读：读不到就是 None（未知），不是 0。
+    let conn_count = metrics::conn_count();
+    let process_count = metrics::process_count();
+    sample_heartbeat(
+        HeartbeatSample {
+            seq,
+            uptime_secs: context.started.elapsed().as_secs(),
+            latency_ms: probe_cache.load(),
+            cpu_percent,
+            conn_count,
+            process_count,
+            // 复用最近一次每秒帧，避免与 1 秒采样同时读 `/proc/net/dev`。
+            net_sample: net_sample::heartbeat_sample(last_net_sample, unix_now()),
+        },
+        forwards.status_snapshot(),
+        &context.system_info,
+        interfaces,
+        EngineCapabilities {
+            realm_available: realm::is_available(Path::new(&cfg.realm_bin)),
+            realm_transport,
+            nftables_available,
+            tunnel_available: true,
+        },
+        cfg.xray_unit_name(),
+    )
+}
+
 /// 通过 `systemctl is-active` 判断某个 unit 是否在运行。
 ///
 /// 单位不存在（没装）时 systemctl 返回非 0，也归为「没在跑」——对面板来说两者
@@ -5153,6 +5291,18 @@ mod tests {
                 .sum::<u64>(),
             100
         );
+    }
+
+    /// Ping 探测回包固定 seq=0，不推进 / 重置正常心跳从 1 起的序列。
+    #[test]
+    fn heartbeat_probe_does_not_advance_or_reset_normal_sequence() {
+        let mut seq = HeartbeatSeq::default();
+        assert_eq!(seq.probe(), 0, "探测回包用 seq=0 标记");
+        assert_eq!(seq.next(), 1, "正常心跳从 1 起");
+        assert_eq!(seq.probe(), 0, "Ping 之后探测回包仍是 seq=0");
+        assert_eq!(seq.next(), 2, "正常心跳序号不能倒退或重复");
+        assert_eq!(seq.probe(), 0);
+        assert_eq!(seq.next(), 3);
     }
 
     /// 心跳优先复用 1 秒帧：三个网卡字段必须与帧完全一致，不能再读一次文件。
@@ -8541,7 +8691,8 @@ mod tests {
             .unwrap();
     }
 
-    /// 同一目标失败后进入 30 秒退避；窗口内重放期望态不重复下载、不并发尝试。
+    /// 同一目标失败后进入持久冷却窗口（≥ 主控 900 秒等待）；窗口内重放
+    /// 期望态不重复下载、不并发尝试。
     #[tokio::test]
     async fn upgrade_failure_backs_off_and_repeated_desired_does_not_download() {
         let dir = TempDir::new();
@@ -8569,6 +8720,120 @@ mod tests {
         assert_eq!(executor.calls(), 1, "退避窗口内重放期望态不能重复下载");
         assert_eq!(executor.max_in_flight(), 1);
 
+        control.stop();
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("stop 后后台任务应退出")
+            .unwrap();
+    }
+
+    /// 失败目标版本必须落盘；重启后同版本仍不下载，目标版本变化才恢复。
+    #[tokio::test]
+    async fn failed_upgrade_target_is_persisted_and_blocks_same_version_after_restart() {
+        let dir = TempDir::new();
+        let mut cfg = cfg_with_state_dir(dir.path());
+        cfg.upgrade_state_dir = dir.path().display().to_string();
+        let plan = upgrade_plan("999.0.0");
+        let control = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
+            &cfg.upgrade_state_dir,
+        )));
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!(
+            "bad binary rolled back"
+        ))]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+
+        control.observe_desired(Some(&plan));
+        wait_for_condition(|| control.pending_retry_deadline().is_some()).await;
+        assert_eq!(executor.calls(), 1);
+        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        let marker = std::fs::read_to_string(&failed_path).expect("失败目标版本必须落盘");
+        assert!(marker.contains("999.0.0"), "{marker}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&failed_path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600, "失败标记必须是 0600 私有文件");
+        }
+
+        // 同一目标版本在窗口内反复重放：一次下载都不能再发生。
+        for _ in 0..10 {
+            control.observe_desired(Some(&plan));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(executor.calls(), 1, "失败后同版本不能立即重试");
+        control.stop();
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("stop 后后台任务应退出")
+            .unwrap();
+
+        // 模拟看门狗回滚后 systemd 拉起旧进程：内存状态清零，但持久失败记录
+        // 仍在，必须先阻止同一版本的自动重装。
+        let restarted = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
+            &cfg.upgrade_state_dir,
+        )));
+        let restarted_executor = Arc::new(FakeUpgradeExecutor::new(vec![Ok(
+            upgrade::UpgradeOutcome::Noop,
+        )]));
+        let restarted_worker = spawn_test_upgrade_worker(&restarted, &cfg, &restarted_executor);
+        restarted.observe_desired(Some(&plan));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            restarted_executor.calls(),
+            0,
+            "进程重启后持久化的失败目标仍须阻止同版本重装"
+        );
+        assert!(restarted.pending_retry_deadline().is_some());
+
+        // 主控换到新目标版本：立即清除旧失败记录并允许尝试。
+        restarted.observe_desired(Some(&upgrade_plan("999.0.1")));
+        wait_for_condition(|| restarted_executor.calls() == 1).await;
+        assert!(!failed_path.exists(), "目标版本变化后应清除旧失败记录");
+        restarted.stop();
+        tokio::time::timeout(Duration::from_secs(2), restarted_worker)
+            .await
+            .expect("stop 后后台任务应退出")
+            .unwrap();
+    }
+
+    /// 主控 900 秒超时清空 target 后（空计划）：失败记录与退避必须一起清掉，
+    /// 之后再次设置同一目标版本仍可重试。
+    #[tokio::test]
+    async fn master_clearing_target_resets_failed_upgrade_cooldown() {
+        let dir = TempDir::new();
+        let mut cfg = cfg_with_state_dir(dir.path());
+        cfg.upgrade_state_dir = dir.path().display().to_string();
+        let plan = upgrade_plan("999.0.0");
+        let control = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
+            &cfg.upgrade_state_dir,
+        )));
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![
+            Err(anyhow::anyhow!("bad binary rolled back")),
+            Ok(upgrade::UpgradeOutcome::Noop),
+        ]));
+        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
+
+        control.observe_desired(Some(&plan));
+        wait_for_condition(|| control.pending_retry_deadline().is_some()).await;
+        assert_eq!(executor.calls(), 1);
+        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        assert!(failed_path.exists());
+
+        // 900 秒后主控下发不含 agent_upgrade 的期望态。
+        control.observe_desired(None);
+        assert!(
+            !failed_path.exists(),
+            "主控清 target 后必须清理持久失败记录"
+        );
+        assert!(control.pending_retry_deadline().is_none());
+
+        // 管理员再次设置同一目标版本：应重新尝试，而不是被永久拒绝。
+        control.observe_desired(Some(&plan));
+        wait_for_condition(|| executor.calls() == 2).await;
         control.stop();
         tokio::time::timeout(Duration::from_secs(2), worker)
             .await
@@ -8858,6 +9123,221 @@ mod tests {
 
         context.upgrade.stop();
         let _ = tokio::time::timeout(Duration::from_secs(2), worker).await;
+    }
+
+    /// Ping 必须回一份当前真实健康快照（seq=0 仅作探测标记），不能再是全零 /
+    /// 缺能力字段的兜底：旧主控（0.20.0）会把这些字段直接落库。
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ping_replies_with_current_health_snapshot_not_zero_fallback() {
+        use pierwave_proto::{AgentHello, ServerAck};
+
+        let dir = TempDir::new();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let hello = tokio::time::timeout(Duration::from_secs(5), ws.next())
+                .await
+                .expect("agent 必须发送 Hello")
+                .expect("连接不能提前断开")
+                .expect("Hello 帧必须合法");
+            let Message::Text(text) = hello else {
+                panic!("Hello 必须是文本帧");
+            };
+            let hello: AgentMessage = serde_json::from_str(&text).unwrap();
+            assert!(matches!(hello, AgentMessage::Hello(AgentHello { .. })));
+
+            let ack = MasterMessage::Ack(ServerAck {
+                server_id: "srv-a".into(),
+                protocol_version: PROTOCOL_VERSION,
+                config_version: 0,
+                heartbeat_secs: 15,
+            });
+            ws.send(Message::Text(serde_json::to_string(&ack).unwrap()))
+                .await
+                .unwrap();
+            ws.send(Message::Text(
+                serde_json::to_string(&MasterMessage::Ping).unwrap(),
+            ))
+            .await
+            .unwrap();
+
+            let mut probe: Option<Heartbeat> = None;
+            let mut normal_seq: Option<u64> = None;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            while probe.is_none() || normal_seq.is_none() {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                let frame = tokio::time::timeout(remaining, ws.next())
+                    .await
+                    .expect("Ping 必须立刻得到心跳回包")
+                    .expect("连接不能提前断开")
+                    .expect("帧必须合法");
+                let Message::Text(text) = frame else {
+                    continue;
+                };
+                let Ok(message) = serde_json::from_str::<AgentMessage>(&text) else {
+                    continue;
+                };
+                if let AgentMessage::Heartbeat(hb) = message {
+                    if hb.seq == 0 {
+                        probe = Some(hb);
+                    } else {
+                        normal_seq = Some(hb.seq);
+                    }
+                }
+            }
+            let _ = ws.close(None).await;
+            (probe.unwrap(), normal_seq.unwrap())
+        });
+
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             stats_query_command = \"true\"\n\
+             stats_interval_secs = 3600\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             state_dir = \"{}\"\n\
+             upgrade_state_dir = \"{}\"\n",
+            dir.path().display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let mut context = test_context(
+            dir.path(),
+            "test-instance",
+            "test-process-boot",
+            "test-traffic-boot",
+        );
+        context.system_info = system_info::SystemInfo {
+            os_name: Some("Debian GNU/Linux".into()),
+            os_version: Some("12".into()),
+            virt: Some("kvm".into()),
+        };
+        context.started = std::time::Instant::now() - Duration::from_secs(42);
+        let mut sampler = TrafficSampler::new();
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut engines = test_engines(dir.path());
+
+        let finished = tokio::time::timeout(
+            Duration::from_secs(20),
+            run_once(
+                &cfg,
+                &context,
+                &mut sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await
+        .expect("Ping 回包不能卡住主循环");
+        if let Err(error) = finished {
+            let detail = format!("{error:#}");
+            let closed = error.downcast_ref::<MasterClosed>().is_some()
+                || detail.contains("Broken pipe")
+                || detail.contains("Connection reset")
+                || detail.contains("Connection closed")
+                || detail.contains("Connection reset without closing handshake");
+            assert!(closed, "run_once 不应以其它错误结束：{detail}");
+        }
+
+        let (probe, normal_seq) = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("假主控必须结束")
+            .unwrap();
+        assert_eq!(normal_seq, 1, "正常心跳必须从 seq=1 起");
+        assert_eq!(probe.seq, 0, "Ping 回包必须是 seq=0 探测标记");
+        assert_eq!(probe.protocol_version, PROTOCOL_VERSION);
+        assert_eq!(probe.agent_version, env!("CARGO_PKG_VERSION"));
+        assert!(!probe.arch.is_empty());
+        assert_eq!(probe.os_name.as_deref(), Some("Debian GNU/Linux"));
+        assert!(
+            probe.uptime_secs >= 42,
+            "必须带当前 uptime，而不是 0：{}",
+            probe.uptime_secs
+        );
+        assert!(probe.disk_total > 0, "必须带真实磁盘容量，而不是全零");
+        assert!(probe.disk_used > 0);
+        assert_eq!(probe.tunnel_available, Some(true));
+        assert!(
+            probe.realm_available.is_some(),
+            "能力字段必须存在（即使是 false）"
+        );
+        assert!(
+            probe.nftables_available.is_some(),
+            "能力字段必须存在（即使是 false）"
+        );
+        assert!(probe.interfaces_reported);
+
+        // 旧主控（0.20.0）会把这些字段直接落库：用同样的字段集合反序列化
+        // 一次，任何缺字段 / 类型不对都会在这里失败。
+        let legacy: serde_json::Value = serde_json::to_value(&probe).unwrap();
+        #[derive(serde::Deserialize)]
+        struct LegacyHealthRow {
+            uptime_secs: u64,
+            load1: f32,
+            mem_used: u64,
+            mem_total: u64,
+            disk_used: u64,
+            disk_total: u64,
+            realm_available: Option<bool>,
+            realm_transport: Option<bool>,
+            nftables_available: Option<bool>,
+            tunnel_available: Option<bool>,
+            xray_running: bool,
+            nginx_running: bool,
+            latency_ms: Option<u32>,
+            agent_version: String,
+            arch: String,
+            os_name: Option<String>,
+            os_version: Option<String>,
+            virt: Option<String>,
+            interfaces_reported: bool,
+            cpu_percent: Option<f32>,
+            conn_count: Option<u32>,
+            process_count: Option<u32>,
+            net_rx_bytes: Option<u64>,
+            net_tx_bytes: Option<u64>,
+            net_at: Option<i64>,
+            interfaces: Vec<serde_json::Value>,
+            forwards: Vec<serde_json::Value>,
+        }
+        let row: LegacyHealthRow = serde_json::from_value(legacy).unwrap();
+        assert_eq!(row.uptime_secs, probe.uptime_secs);
+        assert_eq!(row.load1, probe.load1);
+        assert_eq!(row.mem_used, probe.mem_used);
+        assert_eq!(row.mem_total, probe.mem_total);
+        assert_eq!(row.disk_used, probe.disk_used);
+        assert!(row.disk_used > 0);
+        assert!(row.disk_total > 0);
+        assert_eq!(row.realm_available, probe.realm_available);
+        assert_eq!(row.realm_transport, probe.realm_transport);
+        assert_eq!(row.nftables_available, probe.nftables_available);
+        assert_eq!(row.tunnel_available, Some(true));
+        assert_eq!(row.xray_running, probe.xray_running);
+        assert_eq!(row.nginx_running, probe.nginx_running);
+        assert_eq!(row.latency_ms, probe.latency_ms);
+        assert_eq!(row.agent_version, probe.agent_version);
+        assert!(!row.arch.is_empty());
+        assert_eq!(row.os_name.as_deref(), Some("Debian GNU/Linux"));
+        assert_eq!(row.os_version.as_deref(), Some("12"));
+        assert_eq!(row.virt.as_deref(), Some("kvm"));
+        assert_eq!(row.interfaces_reported, probe.interfaces_reported);
+        assert_eq!(row.cpu_percent, probe.cpu_percent);
+        assert_eq!(row.conn_count, probe.conn_count);
+        assert_eq!(row.process_count, probe.process_count);
+        assert_eq!(row.net_rx_bytes, probe.net_rx_bytes);
+        assert_eq!(row.net_tx_bytes, probe.net_tx_bytes);
+        assert_eq!(row.net_at, probe.net_at);
+        assert_eq!(row.interfaces.len(), probe.interfaces.len());
+        assert_eq!(row.forwards.len(), probe.forwards.len());
     }
 
     fn test_forward(id: &str) -> DesiredForward {

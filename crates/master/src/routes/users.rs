@@ -483,7 +483,8 @@ pub async fn delete(
         ));
     }
     let removed = load_user(&state, &id).await?;
-    let outcome = repo::users::delete(&state.db.pool, &id).await?;
+    let outcome =
+        repo::users::delete_with_redeem_recipient(&state.db.pool, &id, Some(&user.0.id)).await?;
     if !outcome.deleted {
         return Err(AppError::not_found("user.not_found", None, "资源不存在"));
     }
@@ -497,6 +498,7 @@ pub async fn delete(
             "role": &removed.role,
             "status": &removed.status,
             "affected_servers": outcome.affected_servers.len(),
+            "reassigned_redeem_codes": outcome.reassigned_redeem_codes,
         }),
     )
     .await;

@@ -8,6 +8,9 @@
 //! 3. apply 复用 `routes::desired::render` + `publish`（和手动 apply / 重连补发同一条路径），
 //!    并在 push 成功后 bump `config_version`、写 `desired_snapshots`；
 //! 4. 只有真正从配置里消失/回到配置里的用户才写 `enforcement_events`；
+//!    事件先以 `pending` 写入并记录 `config_version`，只有 Agent 对匹配版本
+//!    回报 `ApplyResult.ok` 才转为 `applied` 并发送告警 / Telegram 通知；
+//!    失败保留 `pending`，由 5 分钟对账重新下发同一期望态；
 //! 5. `PIERWAVE_ENFORCE=0` 时以上全部跳过（默认开启），方便排障。
 //!
 //! 双向对账：`reconcile_once` 每 5 分钟比较「当前 eligible 用户集合」与
@@ -310,6 +313,15 @@ pub async fn mark_user_servers_dirty(state: &AppState, user_id: &str) -> anyhow:
 pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
     if !state.enforcement.enabled() {
         return Ok(0);
+    }
+    // 上一条已发布但未确认的事件失败时，必须重新下发同一期望态，让 Agent
+    // 再给一次 `ApplyResult`；只凭快照比对会因为「期望态没变」而跳过 apply。
+    let retried = retry_pending_events(state).await?;
+    if retried > 0 {
+        tracing::info!(
+            servers = retried,
+            "断流事件仍待 Agent 确认，已重新下发期望态"
+        );
     }
     let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     if server_ids.is_empty() {
@@ -702,6 +714,77 @@ async fn apply_dirty_server(
     }
 }
 
+/// 断流对账的重试：找出仍有 `pending` 事件的服务器并强制重发一次期望态。
+///
+/// `apply_server` 会按快照指纹/版本跳过「期望态没变」的服务器；而一次失败
+/// 的 apply 已经推进了版本并保存了快照，所以必须走这里绕过跳过逻辑，给
+/// Agent 第二次 `ApplyResult` 的机会。离线服务器不空转 bump：重连补发
+/// （`send_current_desired`，同一版本）就会让它重新确认。
+async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
+    let server_ids = repo::enforcement::pending_server_ids(&state.db.pool).await?;
+    let mut retried = 0usize;
+    for server_id in server_ids {
+        let server = match repo::servers::find_by_id(&state.db.pool, &server_id).await {
+            Ok(server) => server,
+            Err(error)
+                if error
+                    .downcast_ref::<sqlx::Error>()
+                    .is_some_and(|error| matches!(error, sqlx::Error::RowNotFound)) =>
+            {
+                // 服务器已删除：pending 事件永远不可能被确认，收束为 superseded，
+                // 不进入完成日志也不堵住后续重试。
+                repo::enforcement::supersede_pending_events(&state.db.pool, &server_id).await?;
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(server_id, error = %error, "读取待确认事件的服务器失败");
+                continue;
+            }
+        };
+        if !state.hub.is_connected(&server_id) {
+            continue;
+        }
+        match retry_apply_server(state, &server).await {
+            Ok(()) => retried += 1,
+            Err(error) => {
+                tracing::warn!(
+                    server = %server.name,
+                    error = %error,
+                    "断流事件待确认：重试下发期望态失败"
+                );
+            }
+        }
+    }
+    Ok(retried)
+}
+
+/// 不考虑快照是否相同，重新发布一次当前期望态（版本号照常 +1）。
+async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result<()> {
+    let snapshot = repo::desired::get(&state.db.pool, &server.id).await?;
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let desired = desired::render(state, server, &base_url).await?;
+    let current: HashSet<String> = desired.granted_user_ids.iter().cloned().collect();
+    let outcome = desired::publish(state, server, desired).await?;
+    if let Some(previous) = snapshot {
+        record_user_transition(
+            state,
+            server,
+            Some(&previous),
+            &current,
+            &HashMap::new(),
+            outcome.version,
+        )
+        .await?;
+    }
+    tracing::info!(
+        server = %server.name,
+        version = outcome.version,
+        delivered = outcome.delivered,
+        "待确认断流事件：已重新下发期望态"
+    );
+    Ok(())
+}
+
 /// 对单台服务器执行一次断流 apply。
 ///
 /// 关键点：
@@ -750,7 +833,15 @@ async fn apply_server(
     let outcome = desired::publish(state, server, desired).await?;
 
     let (removed, restored) = if version_before > 0 {
-        record_user_transition(state, server, snapshot.as_ref(), &current, &candidates).await?
+        record_user_transition(
+            state,
+            server,
+            snapshot.as_ref(),
+            &current,
+            &candidates,
+            outcome.version,
+        )
+        .await?
     } else {
         (0, 0)
     };
@@ -771,12 +862,18 @@ async fn apply_server(
 ///
 /// 断流 worker 与「会员资格写路径立即 apply」共用这一段，保证绑卡/续费/
 /// 解绑等同步下发也会留下与旧异步去抖相同的 enforcement_events。
+///
+/// 这里只写 `pending`（带本次 `config_version`），不发送任何成功通知；真正
+/// 的 `applied` 状态与告警/Telegram 都由 [`confirm_applied`] 在 Agent 回报
+/// `ApplyResult.ok` 后推进。写入后立即检查一次是否已有匹配的成功结果（闭合
+/// 「ApplyResult 先到、pending 后写」的竞态）。
 pub(crate) async fn record_user_transition(
     state: &AppState,
     server: &Server,
     snapshot: Option<&repo::desired::Snapshot>,
     current: &HashSet<String>,
     candidates: &HashMap<String, RemovalCandidate>,
+    config_version: i64,
 ) -> anyhow::Result<(usize, usize)> {
     let previous: Option<HashSet<String>> = snapshot
         .and_then(repo::desired::Snapshot::granted_user_ids)
@@ -795,14 +892,23 @@ pub(crate) async fn record_user_transition(
                     None => resolve_removal(state, user_id).await?,
                 };
                 let message = rules::removal_message(&username, &reason, &server.name);
-                if let Err(error) = write_event(
-                    state, "removed", server, user_id, &username, &reason, &message,
+                if let Err(error) = write_pending_event(
+                    &state.db.pool,
+                    repo::enforcement::NewEvent {
+                        kind: "removed",
+                        user_id,
+                        username: &username,
+                        server_id: &server.id,
+                        server_name: &server.name,
+                        reason: &reason,
+                        message: &message,
+                    },
+                    config_version,
                 )
                 .await
                 {
                     tracing::error!(error = %error, user = %username, "写断流事件失败");
                 }
-                notify_removed(state, server, user_id, &username, &reason).await;
                 removed += 1;
             }
             // 快照没有、本次有 → 恢复。
@@ -812,14 +918,18 @@ pub(crate) async fn record_user_transition(
                     None => display_name(state, user_id).await?,
                 };
                 let message = rules::restore_message(&username, &server.name);
-                if let Err(error) = write_event(
-                    state,
-                    "restored",
-                    server,
-                    user_id,
-                    &username,
-                    rules::REASON_RECOVERED,
-                    &message,
+                if let Err(error) = write_pending_event(
+                    &state.db.pool,
+                    repo::enforcement::NewEvent {
+                        kind: "restored",
+                        user_id,
+                        username: &username,
+                        server_id: &server.id,
+                        server_name: &server.name,
+                        reason: rules::REASON_RECOVERED,
+                        message: &message,
+                    },
+                    config_version,
                 )
                 .await
                 {
@@ -839,86 +949,97 @@ pub(crate) async fn record_user_transition(
                 }
                 let reason = removal_reason(&candidate.reason);
                 let message = rules::removal_message(&candidate.username, &reason, &server.name);
-                if let Err(error) = write_event(
-                    state,
-                    "removed",
-                    server,
-                    &candidate.user_id,
-                    &candidate.username,
-                    &reason,
-                    &message,
+                if let Err(error) = write_pending_event(
+                    &state.db.pool,
+                    repo::enforcement::NewEvent {
+                        kind: "removed",
+                        user_id: &candidate.user_id,
+                        username: &candidate.username,
+                        server_id: &server.id,
+                        server_name: &server.name,
+                        reason: &reason,
+                        message: &message,
+                    },
+                    config_version,
                 )
                 .await
                 {
                     tracing::error!(error = %error, user = %candidate.username, "写断流事件失败");
                 }
-                notify_removed(
-                    state,
-                    server,
-                    &candidate.user_id,
-                    &candidate.username,
-                    &reason,
-                )
-                .await;
                 removed += 1;
             }
         }
     }
+    settle_confirmed_events(state, &server.id).await;
     Ok((removed, restored))
 }
 
-/// 用户因额度/到期/禁用被移出配置时发一条告警；失败不影响断流主流程。
-async fn notify_removed(
+/// Agent 确认某版本（或更晚版本）apply 成功后，把 pending 事件落成 applied
+/// 并发送告警 / Telegram 通知。返回本次新确认的事件数；重复调用幂等。
+pub(crate) async fn confirm_applied(
     state: &AppState,
-    server: &Server,
-    user_id: &str,
-    username: &str,
-    reason: &str,
-) {
-    crate::alerts::notify(
-        state,
-        crate::alerts::AlertKind::UserExhausted,
-        user_id,
-        "用户断流 / User enforcement",
-        &format!(
-            "用户 {username} 已从服务器 {} 的配置中移除（{reason}）/ User {username} was removed from {} ({reason})",
-            server.name, server.name
-        ),
-    )
-    .await;
+    server_id: &str,
+    version: i64,
+) -> anyhow::Result<usize> {
+    let events = repo::enforcement::mark_applied_events(&state.db.pool, server_id, version).await?;
+    for event in &events {
+        if event.kind == "removed" {
+            // 用户因额度/到期/禁用被移出配置时发一条告警；失败不影响断流主流程。
+            crate::alerts::notify(
+                state,
+                crate::alerts::AlertKind::UserExhausted,
+                &event.user_id,
+                "用户断流 / User enforcement",
+                &format!(
+                    "用户 {} 已从服务器 {} 的配置中移除（{}）/ User {} was removed from {} ({})",
+                    event.username,
+                    event.server_name,
+                    event.reason,
+                    event.username,
+                    event.server_name,
+                    event.reason
+                ),
+            )
+            .await;
+        }
+        // 面向用户的断流 / 恢复通知：未绑定或未开启时是 no-op，失败只 warn。
+        crate::user_telegram::enqueue_enforcement(state, event).await;
+        tracing::info!(
+            kind = event.kind,
+            user = %event.username,
+            user_id = event.user_id,
+            server = %event.server_name,
+            reason = event.reason,
+            "{}",
+            event.message
+        );
+    }
+    Ok(events.len())
 }
 
-async fn write_event(
-    state: &AppState,
-    kind: &str,
-    server: &Server,
-    user_id: &str,
-    username: &str,
-    reason: &str,
-    message: &str,
+/// 补齐竞态窗口：pending 刚写入时，可能已经有一条更早到达的成功 ApplyResult
+/// 被落库（并尝试确认时还看不到这些 pending 行）。这里按库里最近的成功版本
+/// 再确认一次；`mark_applied_events` 是幂等的，重复调用不会重复通知。
+async fn settle_confirmed_events(state: &AppState, server_id: &str) {
+    let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await else {
+        return;
+    };
+    if server.apply_status.as_deref() != Some("ok") {
+        return;
+    }
+    let Some(version) = server.apply_version else {
+        return;
+    };
+    if let Err(error) = confirm_applied(state, server_id, version).await {
+        tracing::warn!(server_id, error = %error, "确认断流事件失败");
+    }
+}
+
+async fn write_pending_event(
+    pool: &sqlx::SqlitePool,
+    input: repo::enforcement::NewEvent<'_>,
+    config_version: i64,
 ) -> anyhow::Result<()> {
-    let event = repo::enforcement::insert_event(
-        &state.db.pool,
-        repo::enforcement::NewEvent {
-            kind,
-            user_id,
-            username,
-            server_id: &server.id,
-            server_name: &server.name,
-            reason,
-            message,
-        },
-    )
-    .await?;
-    // 面向用户的断流 / 恢复通知：未绑定或未开启时是 no-op，失败只 warn。
-    crate::user_telegram::enqueue_enforcement(state, &event).await;
-    tracing::info!(
-        kind,
-        user = %username,
-        user_id,
-        server = %server.name,
-        reason,
-        "{message}"
-    );
+    repo::enforcement::insert_pending_event(pool, input, config_version, time::now()).await?;
     Ok(())
 }

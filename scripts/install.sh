@@ -1693,7 +1693,7 @@ function probe_schema_compat() {
       exec "${binary}" --schema-compat
   ) >"${out}" 2>"${err}" </dev/null &
   pid=$!
-  for ((i=0; i<25; i++)); do
+  for ((i=0; i<60; i++)); do
     if ! kill -0 "${pid}" 2>/dev/null; then
       wait "${pid}" || rc=$?
       break

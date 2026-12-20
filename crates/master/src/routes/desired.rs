@@ -971,6 +971,33 @@ pub async fn apply(state: &AppState, server: &Server, base_url: &str) -> AppResu
     publish(state, server, desired).await
 }
 
+/// 不推进 `config_version`、不改快照，按当前库状态重新下发一次期望态。
+///
+/// 用于「升级超时后清空目标版本」：Agent 内存里还留着上一份带
+/// `agent_upgrade` 的 plan，必须收到一份当前渲染出的 `DesiredState`（其中
+/// `agent_upgrade = None`）才会调用 `observe_desired(None)` 停止重试。
+/// 版本号沿用服务器当前的 `config_version`（与重连补发一致），所以不会
+/// 因为一次超时收尾而污染配置版本；离线 Agent 重连时也会读到清空后的库。
+/// 返回实际投递到的订阅者数（0 = 当前没有在线 Agent，或还没有可下发版本）。
+pub async fn republish_current(state: &AppState, server: &Server) -> AppResult<usize> {
+    if server.config_version <= 0 {
+        return Ok(0);
+    }
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let desired = render(state, server, &base_url).await?;
+    Ok(state.hub.publish(
+        &server.id,
+        pierwave_proto::MasterMessage::Desired(pierwave_proto::DesiredState {
+            version: server.config_version,
+            xray: desired.xray,
+            files: desired.files,
+            agent_upgrade: desired.agent_upgrade,
+            forwards: desired.forwards,
+            nodes: desired.nodes,
+        }),
+    ))
+}
+
 /// 写路径用：渲染、下发并等待 Agent 的 `ApplyResult`（版本匹配）。
 ///
 /// 先订阅事件再 publish，避免「推送很快、结果回来时订阅还没建立」的竞态。
@@ -1472,6 +1499,7 @@ pub async fn write_apply_all_servers(
             Some(previous),
             &current_users,
             &HashMap::new(),
+            current.config_version,
         )
         .await
         {

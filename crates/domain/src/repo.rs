@@ -1482,9 +1482,26 @@ pub mod users {
     /// 删除用户，并在**同一个 BEGIN IMMEDIATE 事务**里清理该用户名下的
     /// 自助转发与链（它们只有 `owner_user_id` 逻辑归属，没有外键级联）。
     ///
+    /// 该用户创建的兑换码（`created_by NOT NULL REFERENCES users(id)`）在同一
+    /// 事务里转给仍存在的管理员（优先 active 管理员），不会因删除用户被级联
+    /// 删掉已用记录或未用码。
+    ///
     /// 返回受影响的服务器：调用方据此标脏并立即下发，否则 Agent 会一直
     /// 保留已删除用户的转发监听，直到下一次全量对账。
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<UserDeleteOutcome> {
+        delete_with_redeem_recipient(pool, id, None).await
+    }
+
+    /// [`delete`] 的可指定兑换码接收人版本；路由层传当前操作管理员 id。
+    ///
+    /// 接收人无效（不存在 / 等于被删用户）时自动选择：active 管理员 →
+    /// 任意管理员 → 任意其他用户。若该用户创建了兑换码却没有任何可接收的
+    /// 用户，宁可报错回滚，也不让 `ON DELETE CASCADE` 静默删掉兑换码。
+    pub async fn delete_with_redeem_recipient(
+        pool: &SqlitePool,
+        id: &str,
+        recipient: Option<&str>,
+    ) -> anyhow::Result<UserDeleteOutcome> {
         let mut tx = WriteTx::begin(pool).await?;
         // 删除管理员时也要清理全部无属主 token（角色必须在删除前读）。
         let target_role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
@@ -1540,6 +1557,57 @@ pub mod users {
             .execute(&mut *tx.conn())
             .await?;
 
+        // 兑换码的 created_by 是 NOT NULL REFERENCES users(id) ON DELETE CASCADE：
+        // 删除前在同一事务转给当前操作管理员（或可靠的兜底接收人）。
+        let redeem_codes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM redeem_codes WHERE created_by = ?")
+                .bind(id)
+                .fetch_one(&mut *tx.conn())
+                .await?;
+        let mut reassigned_redeem_codes = 0u64;
+        if redeem_codes > 0 {
+            let explicit = match recipient {
+                Some(candidate) if candidate != id => {
+                    sqlx::query_scalar::<_, i64>("SELECT 1 FROM users WHERE id = ?")
+                        .bind(candidate)
+                        .fetch_optional(&mut *tx.conn())
+                        .await?
+                        .map(|_| candidate.to_string())
+                }
+                _ => None,
+            };
+            let recipient = match explicit {
+                Some(recipient) => Some(recipient),
+                None => {
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT id FROM users
+                         WHERE id <> ?
+                         ORDER BY CASE
+                             WHEN role = 'admin' AND status = 'active' THEN 0
+                             WHEN role = 'admin' THEN 1
+                             ELSE 2
+                         END, created_at ASC, rowid ASC
+                         LIMIT 1",
+                    )
+                    .bind(id)
+                    .fetch_optional(&mut *tx.conn())
+                    .await?
+                }
+            };
+            let Some(recipient) = recipient else {
+                anyhow::bail!(
+                    "无法删除用户 {id}：该用户创建了 {redeem_codes} 个兑换码，但没有任何其他用户可接管归属"
+                );
+            };
+            reassigned_redeem_codes =
+                sqlx::query("UPDATE redeem_codes SET created_by = ? WHERE created_by = ?")
+                    .bind(&recipient)
+                    .bind(id)
+                    .execute(&mut *tx.conn())
+                    .await?
+                    .rows_affected();
+        }
+
         let removed = sqlx::query("DELETE FROM users WHERE id = ?")
             .bind(id)
             .execute(&mut *tx.conn())
@@ -1560,6 +1628,7 @@ pub mod users {
         Ok(UserDeleteOutcome {
             deleted: removed,
             affected_servers,
+            reassigned_redeem_codes,
         })
     }
 
@@ -16333,6 +16402,184 @@ pub mod enforcement {
         })
     }
 
+    /// 写一条**待 Agent 确认**的断流/恢复事件。
+    ///
+    /// `config_version` 是本次发布的期望态版本；只有收到匹配（或更晚版本）
+    /// 的 `ApplyResult.ok` 后，[`mark_applied_events`] 才会把它翻成 `applied`
+    /// 并交给调用方发通知。失败的发布留在 `pending`，由断流对账重试。
+    ///
+    /// 手工/运维回填仍用 [`insert_event`]（默认 `applied`），语义不变。
+    pub async fn insert_pending_event(
+        pool: &SqlitePool,
+        input: NewEvent<'_>,
+        config_version: i64,
+        created_at: i64,
+    ) -> anyhow::Result<EnforcementEvent> {
+        let id = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO enforcement_events
+                (id, kind, user_id, username, server_id, server_name, reason, message,
+                 created_at, status, config_version)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+        )
+        .bind(&id)
+        .bind(input.kind)
+        .bind(input.user_id)
+        .bind(input.username)
+        .bind(input.server_id)
+        .bind(input.server_name)
+        .bind(input.reason)
+        .bind(input.message)
+        .bind(created_at)
+        .bind(config_version)
+        .execute(pool)
+        .await?;
+
+        Ok(EnforcementEvent {
+            id,
+            kind: input.kind.to_string(),
+            user_id: input.user_id.to_string(),
+            username: input.username.to_string(),
+            server_id: input.server_id.to_string(),
+            server_name: input.server_name.to_string(),
+            reason: input.reason.to_string(),
+            message: input.message.to_string(),
+            created_at,
+        })
+    }
+
+    /// 把某服务器 `version` 及之前仍待确认的事件落成最终结论，返回**新转为**
+    /// `applied` 的事件（调用方据此发通知）。
+    ///
+    /// * 只处理 `config_version <= version` 的 `pending` 行；更晚发布的版本
+    ///   必须等它们自己的 `ApplyResult.ok`，不会被提前确认。
+    /// * `config_version == version` 的事件一定随本次成功版本生效（即使快照
+    ///   已被下一次发布推进）；更早版本且与当前已下发快照不符的 pending 事件
+    ///   （例如 v2 移除失败后又 v3 恢复成功）标为 `superseded`：它从未真正
+    ///   生效，不能出现在完成日志里。
+    /// * 快照不可用（旧数据）时保守地全部转为 `applied`。
+    /// * 幂等：同一版本重复调用不会再次返回已确认的事件，也不会重复通知。
+    pub async fn mark_applied_events(
+        pool: &SqlitePool,
+        server_id: &str,
+        version: i64,
+    ) -> anyhow::Result<Vec<EnforcementEvent>> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let snapshot_users: Option<Vec<String>> = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT granted_users FROM desired_snapshots WHERE server_id = ?",
+        )
+        .bind(server_id)
+        .fetch_optional(&mut *tx.conn())
+        .await?
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+
+        #[derive(sqlx::FromRow)]
+        struct PendingRow {
+            id: String,
+            kind: String,
+            user_id: String,
+            username: String,
+            server_id: String,
+            server_name: String,
+            reason: String,
+            message: String,
+            created_at: i64,
+            config_version: i64,
+        }
+        let pending: Vec<PendingRow> = sqlx::query_as(
+            "SELECT id, kind, user_id, username, server_id, server_name, reason, message,
+                    created_at, config_version
+             FROM enforcement_events
+             WHERE server_id = ? AND status = 'pending'
+               AND config_version IS NOT NULL AND config_version <= ?
+             ORDER BY created_at ASC, rowid ASC",
+        )
+        .bind(server_id)
+        .bind(version)
+        .fetch_all(&mut *tx.conn())
+        .await?;
+
+        let ts = now();
+        let mut applied = Vec::new();
+        for row in pending {
+            // 与本次成功版本完全一致的事件一定随这个版本生效，即使快照已经
+            // 被更晚的发布推进（ACK 与下一次发布存在竞态）。更早版本的 pending
+            // 才需要看当前快照：方向与已下发状态一致才补记，否则是失败重试后
+            // 被新状态覆盖的旧转换（标 superseded，不进入完成日志）。
+            let still_effective = if row.config_version == version {
+                true
+            } else {
+                match &snapshot_users {
+                    Some(users) => match row.kind.as_str() {
+                        "removed" => !users.iter().any(|user| user == &row.user_id),
+                        "restored" => users.iter().any(|user| user == &row.user_id),
+                        _ => true,
+                    },
+                    None => true,
+                }
+            };
+            let status = if still_effective {
+                "applied"
+            } else {
+                "superseded"
+            };
+            let changed = sqlx::query(
+                "UPDATE enforcement_events SET status = ?, applied_at = ?
+                 WHERE id = ? AND status = 'pending'",
+            )
+            .bind(status)
+            .bind(ts)
+            .bind(&row.id)
+            .execute(&mut *tx.conn())
+            .await?
+            .rows_affected();
+            if changed == 1 && still_effective {
+                applied.push(EnforcementEvent {
+                    id: row.id,
+                    kind: row.kind,
+                    user_id: row.user_id,
+                    username: row.username,
+                    server_id: row.server_id,
+                    server_name: row.server_name,
+                    reason: row.reason,
+                    message: row.message,
+                    created_at: row.created_at,
+                });
+            }
+        }
+        tx.commit().await?;
+        Ok(applied)
+    }
+
+    /// 仍有待确认事件的服务器（断流对账据此重试 apply）。
+    pub async fn pending_server_ids(pool: &SqlitePool) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT server_id FROM enforcement_events
+             WHERE status = 'pending'
+             ORDER BY server_id",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 服务器已删除/不再有期望态时，把它的 pending 事件标为 `superseded`，
+    /// 避免它们永远留在重试队列里（也不出现在完成日志中）。
+    pub async fn supersede_pending_events(
+        pool: &SqlitePool,
+        server_id: &str,
+    ) -> anyhow::Result<u64> {
+        Ok(sqlx::query(
+            "UPDATE enforcement_events SET status = 'superseded', applied_at = ?
+             WHERE server_id = ? AND status = 'pending'",
+        )
+        .bind(now())
+        .bind(server_id)
+        .execute(pool)
+        .await?
+        .rows_affected())
+    }
+
     /// 批量删除断流/恢复事件，返回删除条数。`cutoff = None` 表示全部删除。
     ///
     /// `DELETE` 条件只依赖已落库的 `created_at`，重复调用天然幂等：第二次
@@ -16364,6 +16611,7 @@ pub mod enforcement {
         Ok(sqlx::query_as::<_, EnforcementEvent>(
             "SELECT id, kind, user_id, username, server_id, server_name, reason, message, created_at
              FROM enforcement_events
+             WHERE status = 'applied'
              ORDER BY created_at DESC, rowid DESC
              LIMIT ?",
         )
@@ -16383,7 +16631,7 @@ pub mod enforcement {
         Ok(sqlx::query_as::<_, EnforcementEvent>(
             "SELECT id, kind, user_id, username, server_id, server_name, reason, message, created_at
              FROM enforcement_events
-             WHERE user_id = ?
+             WHERE user_id = ? AND status = 'applied'
              ORDER BY created_at DESC, rowid DESC
              LIMIT ?",
         )
@@ -16395,7 +16643,16 @@ pub mod enforcement {
 
     pub async fn count_events(pool: &SqlitePool) -> anyhow::Result<i64> {
         Ok(
-            sqlx::query_scalar("SELECT COUNT(*) FROM enforcement_events")
+            sqlx::query_scalar("SELECT COUNT(*) FROM enforcement_events WHERE status = 'applied'")
+                .fetch_one(pool)
+                .await?,
+        )
+    }
+
+    /// 仍待确认（含失败待重试）的事件数；仅供运维/测试观察，不进入完成日志。
+    pub async fn count_pending_events(pool: &SqlitePool) -> anyhow::Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT COUNT(*) FROM enforcement_events WHERE status = 'pending'")
                 .fetch_one(pool)
                 .await?,
         )
@@ -27874,5 +28131,348 @@ pub mod user_telegram {
             assert_eq!(rows[0].status, "sent");
             assert_eq!(rows[0].sent_at, Some(200));
         }
+    }
+}
+
+/// 迁移 0096/0097 与兑换码归属转移的仓储层测试。
+#[cfg(test)]
+mod schema_upgrade_confirmation_and_redeem_tests {
+    use super::*;
+
+    async fn migrate_through(version: i64) -> SqlitePool {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        for migration in crate::MIGRATOR
+            .iter()
+            .filter(|migration| migration.version <= version)
+        {
+            sqlx::raw_sql(&migration.sql)
+                .execute(&db.pool)
+                .await
+                .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
+        }
+        db.pool
+    }
+
+    async fn apply_migration(pool: &SqlitePool, version: i64) {
+        let migration = crate::MIGRATOR
+            .iter()
+            .find(|migration| migration.version == version)
+            .unwrap_or_else(|| panic!("缺少迁移 {version}"));
+        sqlx::raw_sql(&migration.sql)
+            .execute(pool)
+            .await
+            .unwrap_or_else(|error| panic!("执行迁移 {version} 失败：{error}"));
+    }
+
+    fn event<'a>(kind: &'a str, user_id: &'a str) -> enforcement::NewEvent<'a> {
+        enforcement::NewEvent {
+            kind,
+            user_id,
+            username: "alice",
+            server_id: "server-1",
+            server_name: "hk-1",
+            reason: "expired",
+            message: "message",
+        }
+    }
+
+    #[tokio::test]
+    async fn migration_0096_keeps_old_events_visible_and_hides_pending_ones() {
+        let pool = migrate_through(95).await;
+        // 用 0096 之前的列集合插入一条历史（已生效）事件。
+        sqlx::query(
+            "INSERT INTO enforcement_events
+                (id, kind, user_id, username, server_id, server_name, reason, message, created_at)
+             VALUES ('old', 'removed', 'u-old', 'alice', 's', 'hk-1', 'expired', 'old', 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        apply_migration(&pool, 96).await;
+        let old = enforcement::list_events(&pool, 10).await.unwrap();
+        assert_eq!(old.len(), 1, "旧事件必须默认 applied 并继续可见");
+        assert_eq!(old[0].id, "old");
+        assert_eq!(enforcement::count_events(&pool).await.unwrap(), 1);
+
+        // 新 pending 事件不进入完成日志；确认后才可见。
+        let pending = enforcement::insert_pending_event(&pool, event("removed", "u-new"), 5, 100)
+            .await
+            .unwrap();
+        assert_eq!(enforcement::count_events(&pool).await.unwrap(), 1);
+        assert_eq!(enforcement::count_pending_events(&pool).await.unwrap(), 1);
+        assert_eq!(enforcement::list_events(&pool, 10).await.unwrap().len(), 1);
+        assert_eq!(
+            enforcement::list_events_for_user(&pool, "u-new", 10)
+                .await
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            enforcement::pending_server_ids(&pool).await.unwrap(),
+            vec!["server-1"]
+        );
+
+        // 版本不匹配不能提前确认。
+        assert!(enforcement::mark_applied_events(&pool, "server-1", 4)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(enforcement::count_pending_events(&pool).await.unwrap(), 1);
+
+        // 没有快照时保守确认；重复调用幂等。
+        let applied = enforcement::mark_applied_events(&pool, "server-1", 5)
+            .await
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(applied[0].id, pending.id);
+        assert!(enforcement::mark_applied_events(&pool, "server-1", 5)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(enforcement::count_events(&pool).await.unwrap(), 2);
+        assert_eq!(enforcement::count_pending_events(&pool).await.unwrap(), 0);
+        assert_eq!(
+            enforcement::list_events_for_user(&pool, "u-new", 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn applied_events_use_current_snapshot_to_supersede_stale_transitions() {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = db.pool;
+        let server = servers::create(&pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap()
+            .0
+            .id;
+        // 当前已下发快照里用户在场：v2 的移除从未生效，v3 的恢复才是事实。
+        desired::save(&pool, &server, "fp", 3, &["user-1".to_string()], &[], 10)
+            .await
+            .unwrap();
+        enforcement::insert_pending_event(
+            &pool,
+            enforcement::NewEvent {
+                server_id: &server,
+                ..event("removed", "user-1")
+            },
+            2,
+            1,
+        )
+        .await
+        .unwrap();
+        enforcement::insert_pending_event(
+            &pool,
+            enforcement::NewEvent {
+                server_id: &server,
+                ..event("restored", "user-1")
+            },
+            3,
+            2,
+        )
+        .await
+        .unwrap();
+
+        let applied = enforcement::mark_applied_events(&pool, &server, 3)
+            .await
+            .unwrap();
+        assert_eq!(applied.len(), 1, "只有与当前快照一致的恢复事件生效");
+        assert_eq!(applied[0].kind, "restored");
+        assert_eq!(enforcement::count_pending_events(&pool).await.unwrap(), 0);
+        let visible = enforcement::list_events(&pool, 10).await.unwrap();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].kind, "restored");
+    }
+
+    #[tokio::test]
+    async fn migration_0097_restores_not_null_and_backfills_null_creator() {
+        let pool = migrate_through(94).await;
+        let alice = users::create(
+            &pool,
+            users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let dave = users::create(
+            &pool,
+            users::NewUser {
+                username: "dave".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let codes = store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE redeem_codes SET used_by = ?, used_at = 150 WHERE code = ?")
+            .bind(&alice)
+            .bind(&codes[0])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // 0095 曾允许 created_by 为 NULL：模拟生成者被删除后的历史状态。
+        apply_migration(&pool, 95).await;
+        sqlx::query("DELETE FROM users WHERE id = ?")
+            .bind(&dave)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let creator: Option<String> =
+            sqlx::query_scalar("SELECT created_by FROM redeem_codes WHERE code = ?")
+                .bind(&codes[0])
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(creator, None, "0095 的历史执行结果应为 NULL 归属");
+
+        apply_migration(&pool, 96).await;
+        apply_migration(&pool, 97).await;
+
+        let rows = store::list_redeem_codes(&pool, Some("pkg-1"), None)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2, "已用记录与未用码都必须保留");
+        for row in &rows {
+            assert_eq!(row.created_by, alice, "NULL 归属必须回填到现有管理员");
+        }
+        let used = rows.iter().find(|row| row.code == codes[0]).unwrap();
+        assert_eq!(used.used_by.as_deref(), Some(alice.as_str()));
+        assert_eq!(used.used_at, Some(150));
+
+        let not_null: i64 = sqlx::query_scalar(
+            "SELECT \"notnull\" FROM pragma_table_info('redeem_codes') WHERE name = 'created_by'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(not_null, 1, "created_by 必须恢复 NOT NULL");
+        let (table, on_delete): (String, String) = sqlx::query_as(
+            "SELECT \"table\", on_delete FROM pragma_foreign_key_list('redeem_codes')
+             WHERE \"from\" = 'created_by'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(table, "users");
+        assert_eq!(on_delete, "CASCADE", "恢复 0076 的外键行为");
+
+        // NULL 插入必须被拒绝（旧二进制读到的永远是 String）。
+        let inserted = sqlx::query(
+            "INSERT INTO redeem_codes (code, package_id, created_by, created_at)
+             VALUES ('ABCDEFGHIJKLMNOP', 'pkg-1', NULL, 1)",
+        )
+        .execute(&pool)
+        .await;
+        assert!(inserted.is_err(), "NULL created_by 必须被拒绝");
+    }
+
+    #[tokio::test]
+    async fn deleting_redeem_code_creator_reassigns_to_actor_and_keeps_codes() {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = db.pool;
+        let alice = users::create(
+            &pool,
+            users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let dave = users::create(
+            &pool,
+            users::NewUser {
+                username: "dave".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let codes = store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
+            .await
+            .unwrap();
+
+        let outcome = users::delete_with_redeem_recipient(&pool, &dave, Some(&alice))
+            .await
+            .unwrap();
+        assert!(outcome.deleted);
+        assert_eq!(outcome.reassigned_redeem_codes, 2);
+        assert!(users::find_by_id_opt(&pool, &dave).await.unwrap().is_none());
+        let rows = store::list_redeem_codes(&pool, Some("pkg-1"), None)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in &rows {
+            assert_eq!(row.created_by, alice);
+            assert!(codes.contains(&row.code));
+        }
+    }
+
+    #[tokio::test]
+    async fn deleting_creator_without_recipient_refuses_instead_of_losing_codes() {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = db.pool;
+        let dave = users::create(
+            &pool,
+            users::NewUser {
+                username: "dave".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        store::create_redeem_codes(&pool, "pkg-1", &dave, 1, None, 100)
+            .await
+            .unwrap();
+
+        let error = users::delete(&pool, &dave).await.unwrap_err().to_string();
+        assert!(error.contains("兑换码"), "{error}");
+        assert!(users::find_by_id_opt(&pool, &dave).await.unwrap().is_some());
+        assert_eq!(
+            store::list_redeem_codes(&pool, Some("pkg-1"), None)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "拒绝删除必须回滚，兑换码不能丢"
+        );
     }
 }

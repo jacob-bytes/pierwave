@@ -870,6 +870,20 @@ async fn handle_agent_message(
                     error: report.error.clone(),
                 });
             }
+            if report.status == ApplyStatus::Ok {
+                // 断流/恢复事件只有 Agent 真正应用成功（版本匹配）后才生效并
+                // 发送告警/Telegram。重复的成功结果由 repo 的幂等更新吸收。
+                if let Err(error) =
+                    crate::enforcement::confirm_applied(state, server_id, report.version).await
+                {
+                    tracing::error!(
+                        server_id,
+                        version = report.version,
+                        error = %error,
+                        "确认断流事件失败（后续重试/重复成功结果会再次尝试）"
+                    );
+                }
+            }
         }
         Ok(AgentMessage::NetSample(sample)) => {
             // 协议 33：每秒一次的轻量帧只进内存聚合器，**不写数据库**。
@@ -3025,6 +3039,20 @@ mod enforcement_tests {
         panic!("等待断流事件超时：期望 {expected} 条，实际 {count} 条");
     }
 
+    /// 模拟 Agent 收到期望态并回报匹配版本的 ApplyResult ok。
+    ///
+    /// 断流事件在成功确认前是 pending，不会出现在 list_events 里。
+    async fn ack_applied(state: &AppState, server_id: &str, version: i64) {
+        let raw = serde_json::json!({
+            "type": "apply_result",
+            "version": version,
+            "ok": true,
+            "error": null,
+        })
+        .to_string();
+        handle_agent_message(state, server_id, "0.9.5", &raw).await;
+    }
+
     async fn assert_no_more_desired(
         receiver: &mut broadcast::Receiver<MasterMessage>,
         wait: Duration,
@@ -3095,6 +3123,7 @@ mod enforcement_tests {
             .unwrap();
         assert_eq!(server.config_version, 2);
 
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
@@ -3179,6 +3208,7 @@ mod enforcement_tests {
 
         // 窗口过后也不能补跑：批次已经合并并消费掉了。
         assert_no_more_desired(&mut subscription.receiver, Duration::from_millis(600)).await;
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 3).await;
     }
 
@@ -3258,6 +3288,7 @@ mod enforcement_tests {
             .unwrap_or_default();
         assert!(clients.is_empty(), "过期用户应被移除：{clients:?}");
 
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
@@ -3317,6 +3348,7 @@ mod enforcement_tests {
             !has_client(&desired, &user_id, &fixture.node_tag),
             "跑满后 client 应消失"
         );
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
 
         // 2) 管理员把 quota_override 调大 → 用户重新 eligible。
@@ -3347,6 +3379,7 @@ mod enforcement_tests {
             "恢复后 client 应回到下发配置里"
         );
 
+        ack_applied(&fixture.state, &fixture.server.id, 3).await;
         wait_event_count(&fixture.state, 2).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
@@ -3495,6 +3528,7 @@ mod enforcement_tests {
             "绑卡后 client 应通过 mark+去抖自动回到配置"
         );
 
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
@@ -3528,6 +3562,7 @@ mod enforcement_tests {
         };
         assert_eq!(desired.version, 2);
         assert!(!has_client(&desired, &user_id, &fixture.node_tag));
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
 
         // 管理员改额度：route 里直接 mark，不等 5 分钟对账。
@@ -3555,6 +3590,7 @@ mod enforcement_tests {
             has_client(&desired, &user_id, &fixture.node_tag),
             "改额度后 client 应通过 mark+去抖自动恢复"
         );
+        ack_applied(&fixture.state, &fixture.server.id, 3).await;
         wait_event_count(&fixture.state, 2).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
@@ -3588,6 +3624,7 @@ mod enforcement_tests {
         };
         assert_eq!(desired.version, 2);
         assert!(!has_client(&desired, &user_id, &fixture.node_tag));
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
         wait_event_count(&fixture.state, 1).await;
 
         // 每日重置清零：调度器这一轮会直接 mark，不等 5 分钟对账。
@@ -3605,11 +3642,231 @@ mod enforcement_tests {
             has_client(&desired, &user_id, &fixture.node_tag),
             "每日重置后 client 应通过 mark+去抖自动恢复"
         );
+        ack_applied(&fixture.state, &fixture.server.id, 3).await;
         wait_event_count(&fixture.state, 2).await;
         let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
             .await
             .unwrap();
         assert_eq!(events[0].kind, "restored");
+    }
+
+    #[tokio::test]
+    async fn enforcement_event_visible_and_notified_only_after_apply_ok() {
+        let mut fixture = fixture(Duration::from_millis(50)).await;
+        let transport = Arc::new(RecordingTransport::default());
+        fixture.state.alerts = Alerts::new(transport.clone());
+        repo::settings::set(
+            &fixture.state.db.pool,
+            "webhook_url",
+            "https://example.test/hook",
+        )
+        .await
+        .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_events", "user_exhausted")
+            .await
+            .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let user_id = add_user(&fixture.state, "alice").await;
+        add_package(&fixture.state, &user_id, Some(1000), None).await;
+        repo::user_telegram::bind(&fixture.state.db.pool, &user_id, "9101", None, "zh-CN", 1)
+            .await
+            .unwrap();
+        init_desired(&fixture).await;
+
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server.id);
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+
+        record_traffic(
+            &fixture.state,
+            &fixture.server.id,
+            &traffic(1, &format!("{user_id}@{}", fixture.node_tag), 2000),
+        )
+        .await
+        .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2);
+        assert!(!has_client(&desired, &user_id, &fixture.node_tag));
+
+        // 已发布但未确认：完成日志/用户通知/告警都不能提前出现。
+        assert_eq!(
+            repo::enforcement::count_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(repo::enforcement::list_events(&fixture.state.db.pool, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(
+            repo::user_telegram::list_outbox(&fixture.state.db.pool, &user_id, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        transport
+            .assert_no_more(0, Duration::from_millis(100))
+            .await;
+
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
+        wait_event_count(&fixture.state, 1).await;
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+        let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
+            .await
+            .unwrap();
+        assert_eq!(events[0].kind, "removed");
+        assert_eq!(events[0].user_id, user_id);
+        let outbox = repo::user_telegram::list_outbox(&fixture.state.db.pool, &user_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(outbox.len(), 1);
+        assert_eq!(outbox[0].kind, "enforcement");
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "user_exhausted");
+        assert_eq!(sent[0].target, user_id);
+
+        // 重复的 ApplyResult ok 幂等：不重复事件、通知或告警。
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
+        assert_eq!(
+            repo::enforcement::count_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            repo::user_telegram::list_outbox(&fixture.state.db.pool, &user_id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        transport
+            .assert_no_more(1, Duration::from_millis(100))
+            .await;
+    }
+
+    #[tokio::test]
+    async fn failed_apply_result_keeps_event_pending_and_reconcile_retries() {
+        let mut fixture = fixture(Duration::from_millis(50)).await;
+        let transport = Arc::new(RecordingTransport::default());
+        fixture.state.alerts = Alerts::new(transport.clone());
+        repo::settings::set(
+            &fixture.state.db.pool,
+            "webhook_url",
+            "https://example.test/hook",
+        )
+        .await
+        .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_events", "user_exhausted")
+            .await
+            .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let user_id = add_user(&fixture.state, "alice").await;
+        add_package(&fixture.state, &user_id, Some(1000), None).await;
+        init_desired(&fixture).await;
+
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server.id);
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+
+        record_traffic(
+            &fixture.state,
+            &fixture.server.id,
+            &traffic(1, &format!("{user_id}@{}", fixture.node_tag), 2000),
+        )
+        .await
+        .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2);
+
+        // Agent 应用失败：不能产生「已移除」成功事件/告警，事件保留 pending。
+        let failed = serde_json::json!({
+            "type": "apply_result",
+            "version": 2,
+            "ok": false,
+            "error": "xray apply failed",
+        })
+        .to_string();
+        handle_agent_message(&fixture.state, &fixture.server.id, "0.9.5", &failed).await;
+        assert_eq!(
+            repo::enforcement::count_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(repo::enforcement::list_events(&fixture.state.db.pool, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
+            .await
+            .unwrap();
+        assert_eq!(server.apply_status.as_deref(), Some("failed"));
+        transport
+            .assert_no_more(0, Duration::from_millis(100))
+            .await;
+
+        // 5 分钟对账发现 pending 事件 → 强制重发同一期望态（新版本）。
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected retry desired state");
+        };
+        assert_eq!(desired.version, 3, "重试必须再下发一次并 bump 版本");
+        assert!(!has_client(&desired, &user_id, &fixture.node_tag));
+        assert_eq!(
+            repo::enforcement::count_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0,
+            "重试未成功前仍不能出现完成事件"
+        );
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1
+        );
+
+        // 重试版本成功确认后，原 v2 的 pending 事件才生效（版本匹配且仍有效）。
+        ack_applied(&fixture.state, &fixture.server.id, 3).await;
+        wait_event_count(&fixture.state, 1).await;
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "user_exhausted");
     }
 
     #[tokio::test]

@@ -192,23 +192,25 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 新 master + 新 Agent（协议 38） | 持久 `instance_id` + 进程 `boot_id`；同主机重复活实例经 Ping 拒绝，死连接可接管 |
 | 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
 | 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
-| 新 master/Agent + 旧数据库 | `0094_agent_identity` 只加可空列；旧二进制可读（`--schema-compat` 仍为 compatible） |
-| 新 master/Agent + 旧数据库（0095） | `0095` 重建 `redeem_codes`、`created_by` 可空并 `ON DELETE SET NULL`；旧二进制无法读 NULL，`--schema-compat` 为 breaking，升级需 `--maintenance` |
+| 新 master/Agent + 旧数据库 | `0094_agent_identity` / `0096_enforcement_event_confirmation` 只加带默认值的可空列；`0097` 把 `0095` 改为可空的 `redeem_codes.created_by` 恢复为 `NOT NULL`（迁移回填 NULL，删除生成者时在同一事务转给当前操作管理员）。旧二进制可读最终 schema（`--schema-compat` 为 compatible） |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
 **本次已确认版本组合**：master `0.20.0` + `proto-v0.8.0`（协议 38）+ Agent
 `0.20.0`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
-schema 标记在包含 0095 后为 `breaking`（见上表）；仅包含 0094 时是 `compatible`。
+schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NOT NULL`，
+0096 的事件确认列只追加带默认值的列，上一版二进制可读。
 
 > **English.** Confirmed for this release: master 0.20.0, proto-v0.8.0 and Agent 0.20.0. New master + old agent
 > falls back to hostname-only replacement. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
-> master ignores the new Hello fields. `0094_agent_identity` is additive and nullable;
-> `0095_redeem_code_creator_nullable` rebuilds `redeem_codes` with a nullable
-> `created_by` and `ON DELETE SET NULL`, so with 0095 `--schema-compat` is
-> `breaking` and the upgrade requires `--maintenance`. Compatible rollback keeps the database;
+> master ignores the new Hello fields. `0094_agent_identity` and
+> `0096_enforcement_event_confirmation` are additive and nullable/defaulted;
+> `0097_redeem_code_creator_not_null` restores `redeem_codes.created_by` to
+> `NOT NULL` after 0095 made it nullable (NULLs are backfilled and user deletion
+> transfers the creator's codes to the acting administrator in the same
+> transaction), so `--schema-compat` is `compatible`. Compatible rollback keeps the database;
 > `--restore-db` is the explicit data-loss restore. Breaking upgrades require `--maintenance`;
 > a failed breaking upgrade disables the unit and `--restore-db` re-enables it before restarting
 > the old version.

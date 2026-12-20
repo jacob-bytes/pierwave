@@ -217,7 +217,7 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 
 **schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器在改动任何已安装文件之前，用刚下载
 并验签的新二进制运行 `--schema-compat`。探测在临时目录、临时数据库
-（`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`）和 `127.0.0.1:0` 上执行，约 2.5 秒超时
+（`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`）和 `127.0.0.1:0` 上执行，约 6 秒超时
 后终止，不会碰真实数据或端口。只有输出 `compatible` 才按兼容升级处理；`breaking`、未知
 输出、非 0 退出或超时（旧版本不认识这个参数，会直接启动服务）一律按 breaking 处理
 （fail safe），结果会写入日志。全新安装（不存在已有安装/数据）不做探测。
@@ -351,7 +351,7 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > an `xray` service must be enabled separately. Before changing installed files, the installer
 > probes the freshly downloaded, signature-verified binary with `--schema-compat` in a temporary
 > directory with a temporary database (`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`) and a
-> `127.0.0.1:0` address, with a short (~2.5 s) timeout. Only `compatible` is treated as
+> `127.0.0.1:0` address, with a short (~6 s) timeout. Only `compatible` is treated as
 > compatible; `breaking`, unknown output, a nonzero exit and timeout (old binaries ignore the
 > flag and start the service) are all treated as breaking (fail safe) and logged. Fresh
 > installs (no existing installation/data) skip the probe.
@@ -920,14 +920,19 @@ URL 用双引号包住，避免 zsh 把 `?` 当作 glob。三条命令都保留 
 
 Agent 自升级只替换二进制；新版本启动时会补齐 `config.toml` 的新增字段，并在
 systemd unit 仍是已知默认模板时刷新 unit（手改过的 unit 保留并打印 warning
-提示人工对比当前安装脚本模板）。升级失败按 30s / 5min 退避自动重试，直到成功
-或目标版本变化。详见 [AGENT-STATE.md](AGENT-STATE.md)。
+提示人工对比当前安装脚本模板）。升级失败 / 看门狗回滚后，同一目标版本在 30 分钟
+持久冷却窗口内不再自动重装（`upgrade-failed`，0600 原子写）；目标版本变化、主控
+清空 target（如 900 秒超时）、升级成功或冷却到期后恢复尝试。详见
+[AGENT-STATE.md](AGENT-STATE.md)。
 
 An Agent self-upgrade only replaces the binary; on startup the new version adds
 newly introduced `config.toml` fields and refreshes the systemd unit only when it
 still matches a known default template (locally modified units are kept with a
-warning to compare against the current installer template). Failed upgrades retry
-with a 30s / 5min backoff until success or a target version change. See
+warning to compare against the current installer template). After a failed upgrade
+or watchdog rollback the same target version is not reinstalled during a 30-minute
+persistent cooldown (`upgrade-failed`, written atomically at 0600); a target
+version change, the master clearing the target (e.g. 900s timeout), success, or
+cooldown expiry allows retries again. See
 [AGENT-STATE.md](AGENT-STATE.md).
 
 对外地址（`agent_base_url` 或请求头推导）是非回环的 `http://` 时，安装脚本端点会

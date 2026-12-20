@@ -62,10 +62,11 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 /// 删除/改名/改变旧列语义，必须在同一改动中把它设为 `true`，并在发布说明
 /// 标注需要维护窗口。`pierwave-master --schema-compat` 与安装器据此选择
 /// 回滚是否保留数据库。
-/// 迁移 0095 重建 `redeem_codes` 并把 `created_by` 改为可空
-/// （`ON DELETE SET NULL`）；上一版二进制的 `RedeemCode.created_by: String`
-/// 无法读取 NULL，因此需要维护窗口。
-pub const SCHEMA_BREAKING_WITH_PREVIOUS: bool = true;
+/// 0096 只给 `enforcement_events` 增加带默认值的可空列；0097 把 0095 改为
+/// 可空的 `redeem_codes.created_by` 恢复为 `NOT NULL`（迁移内回填 NULL，
+/// 删除用户时由应用先转移归属）。最终 schema 与上一版二进制的
+/// `RedeemCode.created_by: String` 兼容，无需维护窗口。
+pub const SCHEMA_BREAKING_WITH_PREVIOUS: bool = false;
 
 /// 文件型库的连接池上限。
 ///

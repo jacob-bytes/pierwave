@@ -363,7 +363,10 @@ config_version / warnings / apply_status / apply_error` 字段。保存完成即
 `desired_snapshots`，订阅与服务器期望态在同一请求内一致，不再等 30 秒断流
 去抖（旧行为会出现订阅已有节点、服务器却回 `invalid request user id` 的窗口）。
 失败仍进入 `write_apply` 的最多 3 次自动重试并保留 dirty 标记；立即下发也会按
-同一快照差集补写 `enforcement_events`（绑定恢复、解绑移除）。管理员名下规则 /
+同一快照差集补写 `enforcement_events`（绑定恢复、解绑移除）。事件先写
+`pending` 并记录 `config_version`，只有 Agent 回报匹配版本的 `ApplyResult.ok`
+才转为 `applied` 并发送告警/Telegram；失败保持 `pending`，由 5 分钟对账重发
+当前期望态重试，查询/UI 只返回已生效事件。管理员名下规则 /
 管理员账号的管理员豁免保持不变，管理员不受普通成员的资格过滤影响。
 
 English: package-instance bind / unbind / update (quota, expiry, status, reset
@@ -378,6 +381,10 @@ the 30s enforcement debounce (which could leave a subscription with nodes while
 the server answered `invalid request user id`). Failures keep the same up-to-3
 automatic retries and dirty flag; immediate applies also record
 `enforcement_events` from the same snapshot diff. Admin-owned rules and the
+enforcement events are inserted as `pending` with the published `config_version`
+and only become `applied` (visible, with alerts/Telegram) after the matching
+`ApplyResult.ok`; failures stay pending and the 5-minute reconcile republishes
+the current desired state to retry. Admin-owned rules and the
 admin-account exemption are unchanged, so administrators are not affected by
 member eligibility filtering. Tests cover bind / unbind / instance update /
 renew / fulfillment / failure retry plus the existing admin-exemption and
@@ -970,3 +977,106 @@ Other medium items in this round:
   round**: events are still written right after `publish`, not retracted on a
   failed Agent apply and not re-emitted after a successful retry. See
   `docs/ACCEPTANCE-ROUND-12.md` for the root cause and proposed follow-up.
+
+## 第十二轮收尾（Agent 侧）：升级失败冷却与 Ping 真实心跳 / Round 12 follow-up (Agent): upgrade failure cooldown and real Ping heartbeat
+
+### 坏版本回滚后重复安装循环（报告 19）/ Reinstall loop after a bad-version rollback (report 19)
+
+**根因**：升级失败或看门狗回滚后，主控 target 仍在（默认 900 秒才超时），而
+Agent 的退避状态只在进程内；回滚后 systemd 拉起旧进程，内存状态清零，主控重放
+同一目标版本时又立即下载安装同一个坏版本，直到 target 超时。
+
+**修复**：
+
+- `UpgradeControl` 记录失败 target version，并原子写入
+  `<upgrade_state_dir>/upgrade-failed`（JSON `{version, failed_at}`；临时文件 +
+  fsync + rename，目录 0700、文件 0600）。同一版本在 **30 分钟**冷却窗口
+  （`FAILED_TARGET_COOLDOWN_SECS = 1800`，大于 900 秒 target 超时）内不再自动
+  下载 / 安装；窗口内期望态重放不下载、不推进冷却。冷却到期后允许再试一次，
+  失败则重新计时，不会永久拒绝升级。
+- 看门狗 helper 回滚后留下 `upgrade-pending`；旧版本进程重启时 `startup_check`
+  看到当前 `AGENT_VERSION` 仍比 pending 目标旧，就判定上次安装失败 / 被回滚，
+  清 pending 并把目标版本写入 `upgrade-failed`。`--rollback-check` 与
+  `confirm_upgrade` 路径也同步写 / 清记录；`UpgradeControl` 启动时加载，因此
+  systemd / 主机重启后仍阻止同一坏版本。
+- 清除时机：主控下发空 target（`agent_upgrade` 缺失，例如 900 秒超时清 target
+  后）或目标不新于当前版本；目标版本变化；升级成功 / Noop；`upgrade-ok` 确认
+  成功。900 秒后清 target 再重设同一版本可以重试。原有进程内 30 秒 / 5 分钟
+  退避仍在，但持久冷却优先，同版本实际重试间隔不短于 30 分钟。失败标记写盘
+  失败只 warn，不阻断启动。
+- **测试**：`failed_target_cooldown_blocks_only_the_same_version_until_expiry`、
+  `failed_target_marker_round_trips_privately_and_clears`、
+  `startup_check_records_failed_target_after_rollback`、
+  `failed_upgrade_target_is_persisted_and_blocks_same_version_after_restart`
+  （失败后重放不下载、0600 持久化、重启后仍阻止、换版本恢复）、
+  `master_clearing_target_resets_failed_upgrade_cooldown`（空 plan 清记录后同
+  版本可重试）。
+
+English: **Root cause.** After a failed upgrade or watchdog rollback the master's
+target stays (default 900s timeout) while backoff state was in-memory; the old
+process restarts, forgets the failure, and reinstalls the same bad version on the
+next desired-state replay until the target expires.
+
+**Fix.** `UpgradeControl` records the failed target and atomically writes
+`<upgrade_state_dir>/upgrade-failed` (JSON `{version, failed_at}`, temp file +
+fsync + rename, 0700 dir / 0600 file). The same version is not downloaded /
+installed during a **30 minute** cooldown (`FAILED_TARGET_COOLDOWN_SECS = 1800`,
+longer than the 900s target timeout); replays inside the window neither download
+nor extend it. After expiry one retry is allowed and a failure restarts the
+cooldown — upgrades are never rejected permanently. The watchdog helper leaves
+`upgrade-pending`; on the old version's restart `startup_check` sees the pending
+target is still newer than `AGENT_VERSION`, treats it as a failed / rolled-back
+install, clears pending and writes the target to `upgrade-failed`. The
+`--rollback-check` and `confirm_upgrade` paths also write / clear it, and
+`UpgradeControl` loads it on startup, so a systemd restart or host reboot still
+blocks the same bad version. The record is cleared by an empty target (e.g. the
+master's 900s timeout clearing it) or a target not newer than current, a target
+version change, upgrade success / Noop, or `upgrade-ok` confirmation; setting the
+same version again afterwards allows a retry. The legacy in-memory 30s / 5min
+backoff remains but the persistent cooldown takes precedence. A failed marker
+write only warns. Tests: the five agent tests named above (no re-download in the
+cooldown, 0600 persistence, rollback detection, restart suppression, target change
+recovery, and clear-target reset).
+
+### Ping 响应改为真实健康心跳（报告 4）/ Ping replies with a real health heartbeat (report 4)
+
+**根因**：Agent 对 `MasterMessage::Ping` 回的是 `seq=0` 的全零兜底 JSON，缺
+`nftables_available` / `tunnel_available` / `realm_available` / CPU / 连接数 /
+进程数等字段；新主控忽略 seq=0 后不再落库，但旧主控 0.20.0 仍会把它当健康
+快照落库，把已有 uptime / 内存 / 磁盘 / 能力字段清零。
+
+**修复**：Ping 分支改为复用与每 15 秒正常心跳相同的当前采样
+（`sample_current_heartbeat` → `sample_heartbeat`），回一份完整真实
+`Heartbeat`：uptime、CPU、连接数、进程数、load / 内存 / 磁盘、xray / nginx
+状态、realm（含 transport）/ nftables / tunnel 能力、arch / OS / virt、网卡、
+流量计数、转发状态、`protocol_version`、`agent_version`。`seq=0` 只作为探测
+回包标记：新主控仍忽略其健康落库（保留前序修复），旧主控落库真实值；Ping 仍
+计入冲突探测活动计数。Ping 不推进也不重置正常心跳序列，正常心跳仍每 15 秒
+从 `seq=1` 起递增。
+
+**测试**：`Ping` 的真实 WebSocket 回包测试断言 uptime ≥ 当前进程已运行秒数、
+磁盘容量 / 用量 > 0、能力字段均存在（非 null）、完整旧主控 `LegacyHealthRow`
+字段集合可反序列化且值一致；`heartbeat_probe_does_not_advance_or_reset_normal_sequence`
+断言正常 seq 1→2→3 且探测恒为 0；同一集成测试同时断言首个正常心跳 `seq=1`。
+
+English: **Root cause.** The Agent answered `MasterMessage::Ping` with an
+all-zero `seq=0` fallback JSON missing `nftables_available` / `tunnel_available` /
+`realm_available` / CPU / connection / process fields. The new master ignores
+seq=0 heartbeats for persistence, but an old 0.20.0 master still stored the
+fallback snapshot, clearing existing uptime / memory / disk / capability fields.
+
+**Fix.** The Ping branch now reuses the same current sampling as the 15-second
+heartbeat (`sample_current_heartbeat` → `sample_heartbeat`) and returns a complete
+real `Heartbeat`: uptime, CPU, connection / process counts, load / memory / disk,
+xray / nginx status, realm (including transport) / nftables / tunnel capabilities,
+arch / OS / virt, interfaces, traffic counters, forwards, `protocol_version` and
+`agent_version`. `seq=0` only marks the probe reply: the new master still ignores
+it for health persistence (the earlier fix is kept), while an old master persists
+the real values; Ping still counts as conflict-probe activity. Ping neither
+advances nor resets the normal heartbeat sequence, which still starts at `seq=1`
+every 15 seconds. **Tests:** the real WebSocket Ping-reply test asserts uptime ≥
+elapsed process uptime, disk total / used > 0, every capability field present
+(non-null), and the complete legacy master `LegacyHealthRow` field set
+deserializes with matching values; `heartbeat_probe_does_not_advance_or_reset_normal_sequence`
+asserts normal seq 1→2→3 with probe always 0; the same integration test asserts
+the first normal heartbeat is `seq=1`.

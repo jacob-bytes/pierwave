@@ -736,6 +736,8 @@ pub struct UserDeleteOutcome {
     pub deleted: bool,
     /// 该用户名下的转发 / 链成员所在的服务器（去重、排序）。
     pub affected_servers: Vec<String>,
+    /// 随删除一起转给其他用户的兑换码数量（生成者归属不丢）。
+    pub reassigned_redeem_codes: u64,
 }
 
 /// 删除服务器前的引用：哪条链的哪一跳仍在使用这台服务器。
@@ -1174,9 +1176,9 @@ pub struct Order {
 pub struct RedeemCode {
     pub code: String,
     pub package_id: String,
-    /// 生成者；生成者账号被删除后保留兑换码并置为 `NULL`
-    /// （迁移 0095 的 `ON DELETE SET NULL`）。
-    pub created_by: Option<String>,
+    /// 生成者。迁移 0097 恢复了 0076 的 `NOT NULL` 约束；删除生成者时由
+    /// 应用在同一事务把它转给当前操作管理员，不会留下 NULL。
+    pub created_by: String,
     pub created_at: i64,
     pub expires_at: Option<i64>,
     pub used_by: Option<String>,

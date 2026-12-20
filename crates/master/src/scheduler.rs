@@ -173,6 +173,7 @@ pub async fn run_upgrade_sweep(state: &AppState) -> anyhow::Result<Vec<String>> 
         "升级超时：Agent 在预期时间内没有上报新版本，已视为失败（本地看门狗会自动回滚）",
     )
     .await?;
+    let mut republished = std::collections::HashSet::new();
     for server_id in &expired {
         tracing::warn!(server_id, "Agent 升级超时，已标记失败并清空目标版本");
         // 告警是旁路；同一台机器短时间内重复超时由 alerts 的冷却窗口兜底。
@@ -186,6 +187,41 @@ pub async fn run_upgrade_sweep(state: &AppState) -> anyhow::Result<Vec<String>> 
             ),
         )
         .await;
+        if !republished.insert(server_id.clone()) {
+            continue;
+        }
+        // 只清 DB 目标不够：Agent 内存里仍是带旧 `agent_upgrade` plan 的
+        // 期望态，会每 5 分钟重试下载。按当前库重新下发一份（target 已是
+        // None）让它 `observe_desired(None)` 停止重试；不 bump 版本、不改快照。
+        let server = match repo::servers::find_by_id(&state.db.pool, server_id).await {
+            Ok(server) => server,
+            Err(error)
+                if error
+                    .downcast_ref::<sqlx::Error>()
+                    .is_some_and(|error| matches!(error, sqlx::Error::RowNotFound)) =>
+            {
+                tracing::debug!(server_id, "升级超时的服务器已删除，跳过重发期望态");
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(server_id, error = %error, "读取升级超时服务器失败，跳过重发");
+                continue;
+            }
+        };
+        // 期间若又发起了新的升级，当前期望态里应保留新目标，交给新升级路径下发。
+        if server.agent_target_version.is_some() {
+            continue;
+        }
+        match crate::routes::desired::republish_current(state, &server).await {
+            Ok(delivered) => {
+                tracing::info!(server_id, delivered, "已重新下发不含升级计划的当前期望态")
+            }
+            Err(error) => tracing::warn!(
+                server_id,
+                error = %error,
+                "重新下发升级超时后的期望态失败（等重连补发）"
+            ),
+        }
     }
     Ok(expired)
 }
@@ -2403,6 +2439,140 @@ mod tests {
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "upgrade_failed");
         assert_eq!(sent[0].target, server_id);
+    }
+
+    /// 升级超时除了清空目标，还必须重发一份不含 `agent_upgrade` 的当前
+    /// 期望态，Agent 的 `observe_desired(None)` 才会停止重试；版本号不变。
+    #[tokio::test]
+    async fn timed_out_upgrade_republishes_desired_without_plan() {
+        let state = setup_batch_state().await;
+        let server_id = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        repo::servers::set_agent_target_version(&state.db.pool, &server_id, Some("0.6.0"))
+            .await
+            .unwrap();
+        let upgrade = repo::agent_upgrades::create(&state.db.pool, &server_id, "0.5.0", "0.6.0")
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE agent_upgrades SET created_at = created_at - 2000, updated_at = updated_at - 2000 WHERE id = ?",
+        )
+        .bind(&upgrade.id)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+
+        let mut subscription = state.hub.subscribe(&server_id);
+        assert_eq!(
+            run_upgrade_sweep(&state).await.unwrap(),
+            vec![server_id.clone()]
+        );
+
+        let message = tokio::time::timeout(Duration::from_secs(3), subscription.receiver.recv())
+            .await
+            .expect("升级超时后应立刻重发期望态")
+            .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert!(desired.agent_upgrade.is_none(), "旧升级计划必须被清掉");
+        assert_eq!(desired.version, 1, "超时收尾不得 bump config_version");
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_target_version, None);
+        assert_eq!(row.config_version, 1, "不得污染服务器 config_version");
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.status, "failed");
+    }
+
+    /// 未超时的活跃升级不能被巡检误清空，也不应产生额外期望态广播。
+    #[tokio::test]
+    async fn active_upgrade_is_not_expired_or_republished() {
+        let state = setup_batch_state().await;
+        let server_id = seed_upgrade_server(&state, "a", "0.5.0").await;
+        repo::servers::set_agent_target_version(&state.db.pool, &server_id, Some("0.6.0"))
+            .await
+            .unwrap();
+        repo::agent_upgrades::create(&state.db.pool, &server_id, "0.5.0", "0.6.0")
+            .await
+            .unwrap();
+        let mut subscription = state.hub.subscribe(&server_id);
+
+        assert!(run_upgrade_sweep(&state).await.unwrap().is_empty());
+        let row = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_target_version.as_deref(), Some("0.6.0"));
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.status, "pending");
+        assert!(
+            subscription.receiver.try_recv().is_err(),
+            "活跃升级不得被重发或清空"
+        );
+    }
+
+    /// 服务器离线 / 已删除时超时巡检仍要成功（离线不清版本，删除跳过重发）。
+    #[tokio::test]
+    async fn upgrade_timeout_sweep_tolerates_offline_and_deleted_servers() {
+        let state = setup_batch_state().await;
+        let offline = seed_upgrade_server(&state, "offline", "0.5.0").await;
+        repo::servers::set_agent_target_version(&state.db.pool, &offline, Some("0.6.0"))
+            .await
+            .unwrap();
+        let upgrade = repo::agent_upgrades::create(&state.db.pool, &offline, "0.5.0", "0.6.0")
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE agent_upgrades SET created_at = created_at - 2000, updated_at = updated_at - 2000 WHERE id = ?",
+        )
+        .bind(&upgrade.id)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+        let expired = run_upgrade_sweep(&state).await.unwrap();
+        assert_eq!(expired, vec![offline.clone()]);
+        let row = repo::servers::find_by_id(&state.db.pool, &offline)
+            .await
+            .unwrap();
+        assert_eq!(row.agent_target_version, None);
+
+        // 服务器在 expire_stale 之后被删除：在同一条连接上关闭外键构造孤儿升级行。
+        let mut conn = state.db.pool.acquire().await.unwrap();
+        sqlx::query("PRAGMA foreign_keys = OFF")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO agent_upgrades
+                (id, server_id, from_version, to_version, status, error, created_at, updated_at)
+             VALUES ('ghost-upgrade', 'ghost-server', '0.5.0', '0.6.0', 'pending', '', 0, 0)",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        sqlx::query("PRAGMA foreign_keys = ON")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        drop(conn);
+        assert_eq!(
+            run_upgrade_sweep(&state).await.unwrap(),
+            vec!["ghost-server".to_string()]
+        );
     }
 
     // ---- 探针采样 ----

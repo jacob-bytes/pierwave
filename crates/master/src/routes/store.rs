@@ -2116,8 +2116,8 @@ mod tests {
         assert_eq!(rows.len(), 2);
         for row in &rows {
             assert_eq!(
-                row.created_by.as_deref(),
-                Some(admin_id.as_str()),
+                row.created_by.as_str(),
+                admin_id.as_str(),
                 "created_by 必须落 token 属主用户 id，不能是 token id"
             );
         }
@@ -2148,12 +2148,17 @@ mod tests {
     }
 
     /// 删除生成兑换码的管理员不能级联删掉兑换码：3 个码（含已用记录）都保留，
-    /// 未用码仍可兑换。
+    /// 归属转给当前操作管理员（不再出现 NULL），未用码仍可兑换。
     #[tokio::test]
     async fn deleting_redeem_code_creator_preserves_codes_and_used_records() {
         let ctx = setup().await;
         let package = make_package(&ctx.state, "季卡", Some(90), Some(3000), 0, true, None).await;
         let (dave_id, dave_cookie) = make_user(&ctx.state, "dave", "admin").await;
+        let admin_id = repo::users::find_by_username(&ctx.state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
         let (status, body) = request(
             &ctx.app,
             Some(&dave_cookie),
@@ -2204,9 +2209,9 @@ mod tests {
         let items = body["items"].as_array().unwrap();
         assert_eq!(items.len(), 3, "删除生成者后 3 个兑换码必须都还在：{body}");
         for item in items {
-            assert!(
-                item["created_by"].is_null(),
-                "生成者删除后归属为 null：{item}"
+            assert_eq!(
+                item["created_by"], admin_id,
+                "生成者删除后归属转给当前操作管理员：{item}"
             );
         }
         let used = items

@@ -89,7 +89,7 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 |---|---|---|
 | 续费提醒 | `scheduler::run_user_renewal_scan`，每日扫描 7 天内到期的启用实例 | `renewal:<user>:<instance>:<7\|3\|1>` |
 | 新 IP 登录 | `routes/auth.rs` 登录成功且 `login_ips::record` 返回 true | `login:<login_event_id>` |
-| 断流 / 恢复 | `enforcement::write_event` 写入事件后 | `enforcement:<enforcement_event_id>` |
+| 断流 / 恢复 | `enforcement::confirm_applied` 在 Agent 回报匹配版本 `ApplyResult.ok`、事件由 `pending` 转 `applied` 后 | `enforcement:<enforcement_event_id>` |
 | 泄露预警 | `routes/me.rs::subscription_alert` 达到 `warning` | `leak:<user>:<YYYY-MM-DD>` |
 
 * 续费阈值：剩余天数向上取整，1 → 1 天桶，2–3 → 3 天桶，4–7 → 7 天桶；
@@ -167,7 +167,9 @@ row, never the traffic/billing tables and never inside the traffic report's
 back or veto committed billing. Messages are rendered in the binding's locale
 (zh-CN or en) and never include subscription URLs, passwords, full IPs or chat
 ids. Enqueue points are the daily renewal scan (7/3/1-day buckets), successful
-new-IP logins, enforcement events and a warning-level subscription-leak view.
+new-IP logins, enforcement events (only after the Agent confirms the matching
+desired version with `ApplyResult.ok`; failed applies stay pending and are
+retried by the enforcement reconcile) and a warning-level subscription-leak view.
 All enqueue/delivery failures are logged and never affect the main flow. Tests
 cover code lifecycle, binding overwrite/unbind, outbox dedupe/backoff/403,
 renewal boundaries, login/enforcement/leak enqueue, API isolation and bilingual
