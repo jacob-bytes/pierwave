@@ -3775,7 +3775,9 @@ mod enforcement_tests {
 
     #[tokio::test]
     async fn failed_apply_result_keeps_event_pending_and_reconcile_retries() {
-        let mut fixture = fixture(Duration::from_millis(50)).await;
+        // 测试手动触发 reconcile；把去抖窗口拉长，避免 50ms 的自动 worker
+        // 在断言前抢先重发导致下一版本的 race。
+        let mut fixture = fixture(Duration::from_millis(500)).await;
         let transport = Arc::new(RecordingTransport::default());
         fixture.state.alerts = Alerts::new(transport.clone());
         repo::settings::set(

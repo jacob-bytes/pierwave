@@ -63,13 +63,18 @@ pub struct Config {
     #[serde(default = "default_restart_timeout_secs")]
     pub restart_timeout_secs: u64,
     /// 重启后健康检查的最大尝试次数；至少 1 次。
+    ///
+    /// 启动宽限下 stats API 端口不可达时每次只做 300ms TCP 探测、不运行
+    /// `stats_query_command`，默认窗口约为 attempts × interval（5×300ms≈1.2s）。
+    /// 慢机启动超过该窗口时调大这里（或 `health_check_interval_ms`）。
     #[serde(default = "default_health_check_attempts")]
     pub health_check_attempts: u32,
-    /// 两次健康检查之间的间隔（毫秒）。
+    /// 两次健康检查之间的间隔（毫秒）；也是端口不可达时启动宽限的重试间隔。
     #[serde(default = "default_health_check_interval_ms")]
     pub health_check_interval_ms: u64,
     /// 单次健康检查命令的超时（毫秒）。慢启动时每次命令都可能耗尽这个预算，
     /// 所以总窗口是「次数 × 单次超时 + 间隔」，不是只有间隔之和。
+    /// 端口不可达的启动宽限不走命令，只有端口可达但 gRPC 卡住时才会等满。
     /// 0 按默认 2000ms 处理。
     #[serde(default = "default_health_check_timeout_ms")]
     pub health_check_timeout_ms: u64,

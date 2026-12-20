@@ -813,17 +813,25 @@ change.
 
 ## 验收修复：恢复探测、通配 conntrack 与统计 API 端口提示 / Acceptance fixes: recovery probe, wildcard conntrack and stats API role hint
 
-- **恢复快路径**：看门狗与配置未变时的恢复探测在运行 `stats_query_command` 前，
-  从 `--server=<host:port>` / `--server <host:port>`（支持 IPv6 字面量）解析
-  stats API 地址，用 Agent 自己的 300ms TCP connect 探测；拒绝 / 超时立即按
-  `unreachable` 失败（attempts=1，不运行、也不等待原命令）。端口可达才运行原
-  命令。被 `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖、解析不到 `--server` 或主机名
+- **恢复快路径与启动宽限快速失败**：看门狗与配置未变时的恢复探测在运行
+  `stats_query_command` 前，从 `--server=<host:port>` / `--server <host:port>`
+  （支持 IPv6 字面量）解析 stats API 地址，用 Agent 自己的 300ms TCP connect
+  探测；拒绝 / 超时立即按 `unreachable` 失败（attempts=1，不运行、也不等待原
+  命令）。端口可达才运行原命令。**StartupGrace（重启 / 应用后）也先做同样的
+  300ms TCP 探测**：端口不可达时不执行原命令、不立即 break，而是按 attempts /
+  interval 重试满（最终 `unreachable`、`attempts` 为实际次数）；端口可达才运行
+  原命令，`connection refused` / `failed to dial` / `timeout` 都仍按原 attempts
+  重试。默认 5 次 / 300ms 的 refused 窗口约 1.2s（每次探测都等满 300ms 超时则
+  上界约 2.7s），慢机启动超过该窗口时在 `config.toml` 调大
+  `health_check_attempts`（如 `health_check_attempts = 10`）或
+  `health_check_interval_ms`。命令里解析不到 `--server`（包括
+  `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖成 `true` 等无该参数的命令）或主机名
   无法解析时不做 TCP 探测，仍运行原命令，但输出里的 `failed to dial` 也归为
-  `unreachable`，恢复模式一样快速失败。StartupGrace（重启 / 应用后）不做 TCP
-  探测，`connection refused` / `unreachable` / `timeout` 都按 attempts 重试。
-  现有 connection refused 快速路径保留。真实 Xray 26.11 在无监听端口时约
-  3.05s 后才输出 `failed to dial 127.0.0.1:10085`，旧路径会在 2s 单次超时后
-  重试 5 次（约 12.7–20.6s）；现在 closed port 一次探测（<1s）即进入重启 / 重新应用。
+  `unreachable`，恢复模式一样快速失败。现有 connection refused 快速路径保留。
+  真实 Xray 26.11 在无监听端口时约 3.05s 后才输出
+  `failed to dial 127.0.0.1:10085`，旧路径会在 2s 单次超时后重试 5 次（约
+  12.7–20.6s）；现在恢复探测 closed port 一次探测（<1s）即进入重启 / 重新应用，
+  启动宽限也不必等 5×2s 的命令超时。
 - **通配地址 conntrack 清理**：`nftables::conntrack_cleanup_plan` 对
   `0.0.0.0` / `::` 枚举本机地址（`network::collect()`），IPv4 通配只枚举 v4、
   IPv6 通配只枚举 v6、去重，每个本机地址每个旧协议一条
@@ -841,27 +849,39 @@ change.
   `address in use` 文本不变。
 
 测试：closed port + `check_xray_health_recovery` / watchdog 验证 attempts=1、耗时
-<1s 且原 command 不执行；open port 才执行 command；startup grace 不探测且仍重试
-refused / failed to dial；connection refused 快速路径旧测试保留；解析 `--server`
-两写法与 IPv6；固定注入地址验证 v4/v6 分族、去重、port、无 sport、空地址/主机名
-跳过；api inbound 冲突含统计 API，普通端口不误标且原前缀/端口/address in use
-保留。
+<1s 且原 command 不执行；open port 才执行 command；startup grace closed port
+不执行原命令（日志不存在）、attempts=5、`Unreachable`、耗时明显小于
+5×command_timeout（200ms 单次超时 / 小 interval）；startup grace open port 仍
+执行命令（成功按成功、命令超时仍按 `Timeout` 重试 attempts）；无 `--server` 的
+自定义命令仍重试 connection refused / failed to dial；connection refused 快速
+路径旧测试保留；解析 `--server` 两写法与 IPv6；固定注入地址验证 v4/v6 分族、
+去重、port、无 sport、空地址/主机名跳过；api inbound 冲突含统计 API，普通端口
+不误标且原前缀/端口/address in use 保留。
 
-English: **Recovery fast path**: the watchdog and unchanged-config recovery probe
-parse the stats API address from `--server=<host:port>` / `--server <host:port>`
-(IPv6 literals supported) before running `stats_query_command`, then do the
-Agent's own 300ms TCP connect. A refused / timed-out connect fails immediately as
-`unreachable` with attempts=1 and neither runs nor waits for the original command;
-only a reachable port proceeds to the command. When
-`PIERWAVE_HEALTH_CHECK_COMMAND` overrides it, no `--server` parses, or a hostname
-does not resolve, no TCP probe is done and the original command still runs — but
-`failed to dial` in its output also classifies as `unreachable` and recovery fails
-fast too. StartupGrace (after restart / apply) does no TCP probe and still retries
-`connection refused` / `unreachable` / `timeout` for all attempts. The existing
-connection-refused fast path is kept. Real Xray 26.11 takes about 3.05s to print
-`failed to dial 127.0.0.1:10085` when nothing listens; the old path timed out each
-2s probe and retried 5 times (~12.7–20.6s). Now a closed port fails in one probe
-(<1s) and goes straight to restart / reapply.
+English: **Recovery fast path and startup-grace fast fail**: the watchdog and
+unchanged-config recovery probe parse the stats API address from
+`--server=<host:port>` / `--server <host:port>` (IPv6 literals supported) before
+running `stats_query_command`, then do the Agent's own 300ms TCP connect. A refused
+/ timed-out connect fails immediately as `unreachable` with attempts=1 and neither
+runs nor waits for the original command; only a reachable port proceeds to the
+command. **StartupGrace (after restart / apply) also does the same 300ms TCP
+probe**: an unreachable port skips the command and does not break immediately — it
+retries for all attempts / intervals (final `unreachable`, `attempts` is the real
+count); only a reachable port runs the command, whose `connection refused` /
+`failed to dial` / `timeout` still retry for all attempts. With the default 5
+attempts / 300ms the refused window is about 1.2s (if every probe uses its full
+300ms timeout the bound is about 2.7s); on a slow host increase
+`health_check_attempts` (for example `health_check_attempts = 10`) or
+`health_check_interval_ms` in `config.toml`. When no `--server` parses (including
+`PIERWAVE_HEALTH_CHECK_COMMAND` overriding it with a command like `true` that has
+no such argument) or a hostname does not resolve, no TCP probe is done and the
+original command still runs — but `failed to dial` in its output also classifies as
+`unreachable` and recovery fails fast too. The existing connection-refused fast
+path is kept. Real Xray 26.11 takes about 3.05s to print `failed to dial
+127.0.0.1:10085` when nothing listens; the old path timed out each 2s probe and
+retried 5 times (~12.7–20.6s). Now a closed port fails in one probe (<1s) and goes
+straight to restart / reapply, and startup grace no longer waits for 5×2s of
+command timeouts.
 
 **Wildcard conntrack cleanup**: for `0.0.0.0` / `::`,
 `nftables::conntrack_cleanup_plan` enumerates local addresses via
@@ -889,12 +909,17 @@ number), while an ordinary node port keeps the original
 
 Tests: a closed port plus `check_xray_health_recovery` / the watchdog verify
 attempts=1, <1s elapsed and the original command not running; an open port runs
-the command; startup grace does no probe and still retries refused / failed to
-dial; the existing connection-refused fast-path test is kept; both `--server`
-forms and IPv6 parse; injected fixed addresses verify v4/v6 family separation,
-deduplication, port and no sport, with empty addresses / hostnames skipped; an
-api inbound conflict mentions the stats API while an ordinary port is not
-mislabeled and the original prefix / port / address in use remain.
+the command; startup grace with a closed port does not run the original command
+(no log file), reports attempts=5 and `Unreachable`, and finishes far below
+5×command_timeout (200ms command timeout with a small interval); startup grace with
+an open port still runs the command (success passes, a command timeout still
+retries as `Timeout` for all attempts); for a custom command without `--server`
+the original path still retries connection refused / failed to dial; the existing
+connection-refused fast-path test is kept; both `--server` forms and IPv6 parse;
+injected fixed addresses verify v4/v6 family separation, deduplication, port and
+no sport, with empty addresses / hostnames skipped; an api inbound conflict
+mentions the stats API while an ordinary port is not mislabeled and the original
+prefix / port / address in use remain.
 
 ## 第十二轮：写入提交后不再报失败 / Round 12: post-commit apply failures are not write failures
 

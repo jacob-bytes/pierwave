@@ -176,13 +176,24 @@ xray 真的可用。重启成功后用 `stats_query_command`（默认
 | `health_check_interval_ms` | `300` | 两次尝试之间的间隔 / delay between attempts |
 | `health_check_timeout_ms` | `2000` | **单次**健康检查命令的超时 / timeout for one probe |
 
-所以默认总窗口约为 `5 × 2s + 4 × 300ms ≈ 11.2s`，慢启动不会在 1.2s 就被
-误判；需要更久时可以只调大 `health_check_timeout_ms` 或
-`health_check_attempts`。任何一次命令超时都按失败处理，不会无限阻塞心跳。
+默认窗口取决于 stats API 端口是否可达（都可在 `config.toml` 调整）：
+
+- 端口不可达且健康命令能解析出 `--server`：启动宽限下每次只做 300ms TCP
+  探测、不运行命令，按 `health_check_attempts` / `health_check_interval_ms`
+  重试。默认 5 次、300ms 间隔，本机连接被拒绝时约 **1.2s** 失败（旧路径要等
+  5×2s 的命令超时，约 10s）；如果每次探测都等满 300ms 超时，上界约
+  `5×300ms + 4×300ms ≈ 2.7s`。慢机启动超过这个窗口时，在 `config.toml`
+  调大 `health_check_attempts`（例如 `health_check_attempts = 10`）或
+  `health_check_interval_ms`；后者同时是重试之间的间隔。
+- 端口可达但原命令本身慢 / 卡住：每次命令仍受 `health_check_timeout_ms`
+  （默认 2000ms）约束，总窗口约 `5×2s + 4×300ms ≈ 11.2s`；需要更久时调大
+  `health_check_timeout_ms` 或 `health_check_attempts`。任何一次命令超时都按
+  失败处理，不会无限阻塞心跳。
+
 `stats_query_command` 为空时跳过探测并 `warn`。
 
 健康失败有稳定分类：`connection refused`（进程 / API 端口没在监听）、
-`unreachable`（恢复模式自己做的 TCP 探测失败，或探针输出里的 `failed to dial`）、
+`unreachable`（Agent 自己的 TCP 探测失败，或探针输出里的 `failed to dial`）、
 `timeout`（单次探针超时）与 `other`，最终错误都会写出 `分类 / kind`。
 
 **恢复探测（看门狗 / 配置未变时的启动恢复探测）** 在运行健康命令前，会先从命令
@@ -191,12 +202,16 @@ xray 真的可用。重启成功后用 `stats_query_command`（默认
 拒绝或超时立即按 `unreachable` 快速失败（`attempts=1`，不执行原命令），端口能
 连上才继续运行原健康命令。真实的 Xray 26.11 在端口没人监听时要约 3s 才输出
 `failed to dial 127.0.0.1:10085`（不含 connection refused），超过单次 2s 探针
-超时；现在不会等它。健康命令被 `PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖、解析不到
-`--server` 地址或主机名解析失败时不做 TCP 探测，保留原命令路径，但输出里的
-`failed to dial` 同样归为 `unreachable`，恢复模式一样立即失败。**启动宽限
-（重启 / 应用之后的健康检查）不做 TCP 探测**，仍按 `health_check_attempts`
-重试（`connection refused`、`unreachable`、`timeout` 都重试），避免刚启动还没
-监听 API 的 xray 被误判并触发回滚。
+超时；现在不会等它。命令里解析不到 `--server` 地址（包括
+`PIERWAVE_HEALTH_CHECK_COMMAND` 覆盖成 `true` 等无该参数的命令）或主机名解析
+失败时不做 TCP 探测，保留原命令路径，但输出里的 `failed to dial` 同样归为
+`unreachable`，恢复模式一样立即失败。**启动宽限（重启 / 应用之后的健康检查）
+也先做同样的 300ms TCP 探测**：端口不可达时不执行原命令，但**不会立即 break**，
+仍按 `health_check_attempts` / `health_check_interval_ms` 重试满（最终失败为
+`unreachable`、`attempts` 为实际尝试次数）；端口可达才运行原命令，
+`connection refused` / `failed to dial` / `timeout` 等失败仍按原 attempts 重试。
+这样刚启动还没监听 API 的 xray 仍有宽限，默认 refused 窗口也从约 10s 降到约
+1.2s。
 
 **看门狗**与**配置未变时的恢复探测**（心跳/重连发现已应用但进程不可用）遇到
 `connection refused` 或 `unreachable` 时只探一次就立即进入重启 / 重新应用，
@@ -216,14 +231,28 @@ The health-check budget is configurable and is no longer the old 1.2s total:
 | `health_check_interval_ms` | `300` | Delay between attempts |
 | `health_check_timeout_ms` | `2000` | Timeout for one probe |
 
-The default window is therefore about `5 × 2s + 4 × 300ms ≈ 11.2s`, so a slow
-start is not misjudged at 1.2s. Increase `health_check_timeout_ms` or
-`health_check_attempts` if a node needs longer. Any timeout counts as a failure and
-never blocks the heartbeat indefinitely. An empty `stats_query_command` skips the
-probe with a warning.
+The default window depends on whether the stats API port is reachable (both
+settings live in `config.toml`):
+
+- Unreachable port with a parseable `--server`: during startup grace each attempt
+  only does the 300ms TCP probe and skips the command, retrying
+  `health_check_attempts` times with `health_check_interval_ms` between attempts.
+  The default 5 attempts / 300ms interval gives about **1.2s** to fail on a local
+  connection refused (the old path waited through 5×2s of command timeouts, about
+  10s); if every probe uses its full 300ms timeout the bound is about
+  `5×300ms + 4×300ms ≈ 2.7s`. On a slow host whose startup exceeds this window,
+  increase `health_check_attempts` (for example `health_check_attempts = 10`) or
+  `health_check_interval_ms` in `config.toml`; the latter is also the retry delay.
+- Reachable port but a slow / stuck command: each command still has
+  `health_check_timeout_ms` (default 2000ms), so the total window is about
+  `5×2s + 4×300ms ≈ 11.2s`; increase `health_check_timeout_ms` or
+  `health_check_attempts` if needed. Any timeout counts as a failure and never
+  blocks the heartbeat indefinitely.
+
+An empty `stats_query_command` skips the probe with a warning.
 
 Health failures carry a stable classification: `connection refused` (no process / API
-listener), `unreachable` (the Agent's own recovery TCP probe failed, or the probe
+listener), `unreachable` (the Agent's own TCP probe failed, or the probe
 output says `failed to dial`), `timeout` or `other`; the final error includes
 `分类 / kind`.
 
@@ -235,13 +264,19 @@ connect fails immediately as `unreachable` with `attempts=1` and does not run th
 original command; only a reachable port proceeds to the command. Real Xray 26.11
 takes about 3s to print `failed to dial 127.0.0.1:10085` (without
 `connection refused`) when nothing listens, past the 2s single-probe timeout; that
-wait is gone. When `PIERWAVE_HEALTH_CHECK_COMMAND` overrides the command, no
-`--server` can be parsed, or a hostname does not resolve, no TCP probe is done: the
+wait is gone. When no `--server` can be parsed (including when
+`PIERWAVE_HEALTH_CHECK_COMMAND` overrides it with something like `true` that has
+no such argument) or a hostname does not resolve, no TCP probe is done: the
 original command path stays, but `failed to dial` in its output is still
 `unreachable` and recovery still fails immediately. **The startup grace check
-after a restart / apply does no TCP probe** and still retries all
-`health_check_attempts` (`connection refused`, `unreachable`, `timeout`), so a
-just-started xray not yet listening on its API is not misjudged and rolled back.
+after a restart / apply also does the same 300ms TCP probe**: an unreachable port
+skips the command but does **not** break immediately — it retries for all
+`health_check_attempts` with `health_check_interval_ms` (the final failure is
+`unreachable` with `attempts` equal to the real attempt count); only a reachable
+port runs the command, whose `connection refused` / `failed to dial` / `timeout`
+failures still retry for all attempts. A just-started xray not yet listening on
+its API therefore keeps its grace window, while the default refused window drops
+from about 10s to about 1.2s.
 
 The **watchdog** and the **recovery probe when the applied config is unchanged**
 (a heartbeat / reconnect finds the applied process unavailable) fail on the first
@@ -529,8 +564,8 @@ apply 写下清单后才置 true。主控撤销会删除受管配置并清空清
 看门狗的前置探测属于恢复探测：先按 `stats_query_command` 的 `--server` 地址做
 300ms TCP 探测，拒绝 / 超时或输出 `connection refused` / `failed to dial`
 （unreachable）都只尝试一次便立即执行 `restart_command`；`timeout` 或其它失败
-仍按 `health_check_attempts` 重试。重启后的复查使用启动宽限（不做 TCP 探测、
-完整重试）。
+仍按 `health_check_attempts` 重试。重启后的复查使用启动宽限（同样先做 300ms
+TCP 探测：端口不可达按 attempts / interval 重试满，端口可达才运行原命令）。
 
 检查沿用 `stats_query_command`（为空时退回 `systemctl is-active <xray_unit>`，默认
 `xray`）。不健康时
@@ -592,7 +627,8 @@ of the `--server` address in `stats_query_command`; a refused / timed-out connec
 or `connection refused` / `failed to dial` (unreachable) output gives up after one
 attempt and runs `restart_command` immediately; `timeout` or other failures still
 retry `health_check_attempts` times. The probe after restart uses the startup grace
-window (no TCP probe, full retries).
+window (also does the 300ms TCP probe: an unreachable port retries for all
+attempts / intervals; a reachable port runs the original command).
 
 The check reuses `stats_query_command` (falling back to
 `systemctl is-active <xray_unit>`, default `xray`, when empty). When unhealthy it runs the existing
@@ -1397,7 +1433,10 @@ whenever the master installer template changes.
   模式 TCP 探测 closed port 立即失败（attempts=1、不执行命令）、`--server` 两种
   写法与 IPv6 解析、端口可达才跑原命令、`failed to dial` 在恢复模式快速失败、
   看门狗与恢复探测遇 refused / unreachable 只探一次即重启而 timeout 仍重试、
-  apply 启动宽限不做 TCP 探测且对 refused / failed to dial 仍重试满 attempts、
+   apply 启动宽限也先做 TCP 探测（closed port 不执行命令，按 attempts / interval
+   重试满：attempts=5、Unreachable、耗时远小于 5×command_timeout；open port 才
+   运行原命令，命令超时仍按 Timeout 重试）、无 `--server` / refused / failed to
+   dial 仍按原路径重试满 attempts、
   `restart_command` 为空会标记待重启并在补上命令后真正重启、换 token/服务器
   不恢复旧转发、离线缓存恢复监听、无缓存不建监听；`wss://` 本地 TLS 握手与
   `ws://` 回环连接；Xray 校验临时文件为 `config.new.json`、校验命令收到 `.json`
@@ -1469,8 +1508,12 @@ whenever the master installer template changes.
   immediately (attempts=1, command not executed); both `--server` forms and IPv6 are
   parsed; a reachable port proceeds to the original command; `failed to dial` fails
   fast in recovery; the watchdog and recovery probes restart after a single refused /
-  unreachable attempt while timeouts still retry; the apply startup grace does no TCP
-  probe and retries refused / failed to dial for all attempts; an empty
+  unreachable attempt while timeouts still retry; the apply startup grace also does the
+  TCP probe (a closed port skips the command and retries all attempts / intervals with
+  attempts=5 and Unreachable, far below 5×command_timeout; an open port runs the
+  command and a command timeout still retries as Timeout); commands without
+  `--server` and refused / failed to dial output keep the original path and retry for
+  all attempts; an empty
   `restart_command` marks a pending restart and retries
   once a command is configured; a token / server change never restores old forwards;
   cached rules restore listeners offline; no cache means no listeners; local `wss://`
