@@ -109,7 +109,7 @@ NULL, show nothing.
 `params.apply_error` 带出原样 `ApplyResult.error`。Agent 回报 `failed` / `partial` 时
 接口返回 502 `apply.failed`（不是只「保存成功」）；渲染失败返回真实错误码（如
 `server.nic_address_unavailable`）；没有 Agent ACK（离线 / 超时）时返回 200 +
-`applied=false, apply_pending=true`。失败批次最多自动重试 3 次并保留断流对账的脏标记。
+`applied=false, apply_pending=true`。失败批次最多自动重试 1 次并保留断流对账的脏标记。
 所属服务器 `apply_status` 为 `failed` / `partial` 时，能被错误文本点名的节点在列表带
 `node.apply_failed` 问题标记（第十轮起只标出错节点，见下文）；订阅仍按服务器级失败
 跳过；`NULL` / `ok` 的节点保持可见。
@@ -123,7 +123,7 @@ failure `params.apply_error` carries the raw `ApplyResult.error`. When the Agent
 reports `failed` / `partial` the API returns 502 `apply.failed` (not a plain "saved");
 render failures return their real code (e.g. `server.nic_address_unavailable`).
 Without an Agent ACK (offline / timeout) it returns 200 with `applied=false,
-apply_pending=true`. Failed batches retry up to 3 times and keep the enforcement
+apply_pending=true`. Failed batches retry once and keep the enforcement
 dirty flag. When a server's `apply_status` is `failed` / `partial`, nodes named by
 the error text get a `node.apply_failed` problem in the list (round 10 narrows this
 to the failing node, see below); subscriptions still skip the server; `NULL` / `ok`
@@ -135,7 +135,7 @@ nodes stay visible.
 窗口）：同一服务器的连续写入只渲染、下发一次，响应同样带
 `applied / apply_pending / config_version / warnings / apply_status`。链的旧成员
 服务器和受影响的服务器一起入队，再一起等待确认；失败语义与节点一致（502
-`apply.failed` + 自动重试最多 3 次）。因此连续编辑 realm 规则时的合并窗口是
+`apply.failed` + 自动重试最多 1 次）。因此连续编辑 realm 规则时的合并窗口是
 2.5 秒；断流对账自身有 30 秒去抖。绑卡 / 解绑 / 续费 / 订单履约 / 兑换 /
 账号或套餐实例资格变更已改为 `write_apply_all_servers` 立即下发（见第八轮）；
 到期没有事件源，仍由 5 分钟对账 + 30 秒去抖兜底。
@@ -333,7 +333,7 @@ final result.
 - 节点页在 `apply_pending` 后用响应里的 `config_version` 持续轮询服务器列表
   （1.5 秒间隔）：`apply_version >= version` 且状态 `ok` → 成功 toast；
   `failed` / `partial` → 红色 `ApplyStatusSection` 显示原始错误；30 秒仍无结论
-  → 明确的超时警示。提示文案如实说明「若 Agent 回报失败，最多自动重试 3 次」，
+  → 明确的超时警示。提示文案如实说明「若 Agent 回报失败，最多自动重试 1 次」，
   等待超时本身不伪造重试。
 - 节点行 `node.apply_failed` 不再复用「节点配置有问题，已跳过」：独立
   destructive 徽标，`params` 带 `node_name` / `server_name` / 原始 `error`。
@@ -349,7 +349,7 @@ result still returns 502 `apply.failed` with the raw error. After
 `config_version` until `apply_version >= version` with `ok` / `failed` /
 `partial`, or shows an explicit timeout after 30s. Failure renders the red
 `ApplyStatusSection` with the raw error; the copy states the real retry limit
-(up to 3 times), and a wait timeout is not misrepresented as a retry. Node rows
+(up to 1 time), and a wait timeout is not misrepresented as a retry. Node rows
 use a distinct destructive `node.apply_failed` badge (with node/server names and
 raw error) instead of the generic skipped-node wording.
 
@@ -362,7 +362,7 @@ raw error) instead of the generic skipped-node wording.
 config_version / warnings / apply_status / apply_error` 字段。保存完成即更新
 `desired_snapshots`，订阅与服务器期望态在同一请求内一致，不再等 30 秒断流
 去抖（旧行为会出现订阅已有节点、服务器却回 `invalid request user id` 的窗口）。
-失败仍进入 `write_apply` 的最多 3 次自动重试并保留 dirty 标记；立即下发也会按
+失败仍进入 `write_apply` 的最多 1 次自动重试并保留 dirty 标记；立即下发也会按
 同一快照差集补写 `enforcement_events`（绑定恢复、解绑移除）。事件先写
 `pending` 并记录 `config_version`，只有 Agent 回报匹配版本的 `ApplyResult.ok`
 才转为 `applied` 并发送告警/Telegram；失败保持 `pending`，由 5 分钟对账重发
@@ -531,7 +531,7 @@ boundary.
 `applied=true` 且 `apply_failures=[]`。兑换码、订单履约因此不会因前端把 502
 当失败而重试导致重复消费。失败队列照旧保留 dirty 标记与自动重试，但
 `port_preflight` / `address in use` 这类端口预检确定性失败不再自动重试
-（最多重试 3 次的规则只适用于其它瞬时失败）。管理员界面用
+（最多重试 1 次的规则只适用于其它瞬时失败）。管理员界面用
 `apply_failures` 展示逐台失败列表红框；会员端兑换只显示「已开通」，不显示
 服务器级细节（细节留在服务器列表 / 管理员侧）。
 
@@ -632,7 +632,7 @@ unit also requires `restart_command` / `xray_stop_command` to be updated. See
 同一台服务器有 in-flight 标记：上一批还在等 ACK / 超时时，新写入只排队，
 上一批结束（成功、失败或超时）后才取下下一版本，避免同一服务器并发下发两份
 配置或重复任务。失败批次的重试仍按服务器自己的 `attempts` 计数（最多
-`MAX_RETRIES = 3`，`port_preflight` / `address in use` 确定性失败不重试），
+`MAX_RETRIES = 1`，`port_preflight` / `address in use` 确定性失败不重试），
 且只有在没有新写入排队时才会把失败批次重新排入重试。手动「应用配置」的
 `flush_now` 遇到该服务器正在 in-flight 时不会抢跑（返回 `None`，调用方走原
 路径）。
@@ -660,7 +660,7 @@ debounce window while the slow server still turns pending on its own timeout.
 An in-flight marker per server means a new write queues instead of starting a
 second apply while the previous batch waits for ACK / timeout; after the
 previous batch ends (ok, failure or timeout) the next version is taken. Failed
-batches keep their own `attempts` retry budget (up to `MAX_RETRIES = 3`;
+batches keep their own `attempts` retry budget (up to `MAX_RETRIES = 1`;
 deterministic `port_preflight` / `address in use` failures do not retry), and
 are re-queued only when no newer write is already pending. Manual "Apply
 config" `flush_now` does not race an in-flight server (returns `None` and the
@@ -903,7 +903,7 @@ mislabeled and the original prefix / port / address in use remain.
 **200 + `applied=false`**，用 `apply_error` / `apply_status` / `apply_failures`
 带出原始失败（Agent `failed` / `partial`、`server.nic_address_unavailable`、
 `apply.render_failed`、base 解析失败等）。这样不会出现「接口报创建失败但节点
-已出现在列表」「接口报删除失败但再删 404」。脏标记与写队列最多 3 次自动重试
+已出现在列表」「接口报删除失败但再删 404」。脏标记与写队列最多 1 次自动重试
 保持不变；`pending`（无 Agent / 超时）语义不变。新增 `desired::write_apply_lenient`
 （单服务器）与 `write_apply_servers_lenient`，前端节点表单/删除框在
 `applied === false` 时展示未确认提示（旧 `isApplySavedFailureError` 分支保留兼容，

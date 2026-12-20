@@ -617,7 +617,7 @@ const en = {
   applyWatch: {
     pendingTitle: "Waiting for the Agent to confirm v{version}",
     pendingDesc:
-      "Polling for the apply result; if the Agent reports a failure, it retries automatically up to 3 times.",
+      "Polling for the apply result; if the Agent reports a failure, it retries automatically once.",
     timeoutTitle: "Timed out waiting for the apply result (v{version})",
     timeoutDesc:
       "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
@@ -3616,7 +3616,7 @@ const en = {
     watch: {
       pendingTitle: "Waiting for the Agent to confirm v{version}",
       pendingDesc:
-        "Polling for the apply result; if the Agent reports a failure, it retries automatically up to 3 times.",
+        "Polling for the apply result; if the Agent reports a failure, it retries automatically once.",
       timeoutTitle: "Timed out waiting for the apply result (v{version})",
       timeoutDesc:
         "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
@@ -3785,7 +3785,7 @@ const en = {
       submitSave: "Save changes",
       updated: "Node updated",
       applyPending:
-        "“{name}” was saved; waiting for the Agent to confirm the apply. If the Agent reports a failure, it retries automatically up to 3 times.",
+        "“{name}” was saved; waiting for the Agent to confirm the apply. If the Agent reports a failure, it retries automatically once.",
       applyFailedPending: "“{name}” was saved, but the apply is not confirmed: {error}",
       created: "Node “{name}” created",
       error: "Could not save the node. Please try again.",

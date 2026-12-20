@@ -604,7 +604,7 @@ const zhCN = {
   },
   applyWatch: {
     pendingTitle: "等待 Agent 确认应用（v{version}）",
-    pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 3 次。",
+    pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 1 次。",
     timeoutTitle: "等待应用结果超时（v{version}）",
     timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
     failedTitlePlain: "应用配置失败",
@@ -3446,7 +3446,7 @@ const zhCN = {
     },
     watch: {
       pendingTitle: "等待 Agent 确认应用（v{version}）",
-      pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 3 次。",
+      pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 1 次。",
       timeoutTitle: "等待应用结果超时（v{version}）",
       timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
       successToast: "Agent 已确认应用 v{version}",
@@ -3601,7 +3601,7 @@ const zhCN = {
       submitSave: "保存修改",
       updated: "节点已更新",
       applyPending:
-        "「{name}」已保存，等待 Agent 确认应用；若 Agent 回报失败，最多自动重试 3 次",
+        "「{name}」已保存，等待 Agent 确认应用；若 Agent 回报失败，最多自动重试 1 次",
       applyFailedPending: "「{name}」已保存，但应用尚未确认：{error}",
       created: "节点「{name}」已创建",
       error: "保存节点失败，请稍后重试",

@@ -26,8 +26,9 @@ use crate::error::AppError;
 use crate::routes::desired::{self, ApplyConfirmation, ApplyTargetFailure};
 use crate::state::AppState;
 
-/// 自动重试次数（不含首次）。
-pub const MAX_RETRIES: u8 = 3;
+/// 自动重试次数（不含首次）。首次失败已经把结果交给等待者；只保留一次
+/// 后台重试收敛瞬态失败，避免失败服务器把后续写入拖过 45s 前端超时。
+pub const MAX_RETRIES: u8 = 1;
 
 /// 同一批到期服务器并发下发的上限。两台坏节点不能把 30s ACK 超时串行叠加。
 pub const MAX_CONCURRENT_APPLIES: usize = 4;

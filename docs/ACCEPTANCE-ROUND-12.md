@@ -36,7 +36,7 @@ already listed; delete returned 400 while the node was gone (second delete: 404)
 **修复 / Fix.** 新增 `desired::write_apply_lenient`（单服务器）并把多服务器
 `write_apply_servers` 替换为 `write_apply_servers_lenient` 的使用。写库提交后的
 任何 apply 失败都收敛为 **200 + `applied=false` + `apply_error` / `apply_failures`**，
-保留 dirty 标记与队列最多 3 次自动重试。前端节点表单/删除框本来就会在
+保留 dirty 标记与队列最多 1 次自动重试。前端节点表单/删除框本来就会在
 `applied === false` 时显示未确认提示，不再把 502 当成「保存失败」。NIC 校验仍在
 保存前做 `server.nic_name_not_found`（已知网卡名不符）的 400；从未上报网卡按
 既有 nic.rs 约定允许先保存、但阻断下发并在响应里说明，不能报成写失败。

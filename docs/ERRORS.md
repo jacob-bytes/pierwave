@@ -1511,13 +1511,13 @@ base 解析失败等一律返回 **200 + `applied=false`**，失败原因在 `ap
 （`params.apply_error` 是原样 `ApplyResult.error`，包含 xray 校验 / 启动 /
 健康检查的 stderr 与最近日志详情）与 `apply_failures[]` 中；否则调用方会以为
 节点没创建 / 没删除而重试（重复创建或再次删除得到 404）。失败批次仍保留脏标记并
-自动重试（最多 3 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
+自动重试（最多 1 次）；尚无 Agent ACK（离线 / 超时）时返回 200 +
 `applied=false, apply_pending=true`，前端显示未确认提示而不是「保存成功」。节点列表
 在所属服务器最近一次 `apply_status` 为 `failed` / `partial` 时给出独立的
 `node.apply_failed` 问题标记（`params.node_name` / `server_name` / `error`，
 前端用 destructive 徽标与「配置有误，已跳过」区分）。尚无 Agent ACK 时的
 `apply_pending` 前端会持续轮询服务器列表到该版本成功 / 失败 / 30 秒前端超时；
-失败显示红框与原始错误，提示里的自动重试明确为最多 3 次。订阅渲染会跳过
+失败显示红框与原始错误，提示里的自动重试明确为最多 1 次。订阅渲染会跳过
 `apply_status` 为 `failed` / `partial` 的服务器上的节点；`apply_status` 为 `NULL`
 （从未上报，兼容旧 Agent）或 `ok` 时保留——订阅不会再把「已保存但服务器没监听」
 的节点当成正常可连节点。
@@ -1544,7 +1544,7 @@ resolution failure all return **200 + `applied=false`**, with `apply_error`
 xray validation / start / health-check stderr and recent log details) plus
 `apply_failures[]`. Otherwise callers believe the node was not created / deleted
 and retry (duplicate create or a 404 second delete). Failed batches keep the
-dirty flag and retry automatically (at most 3 times).
+dirty flag and retry automatically (at most once).
 Without an Agent ACK (offline / timeout) the API returns 200 with
 `applied=false, apply_pending=true`; the UI shows an unconfirmed notice instead of
 "Saved". Node rows get a distinct `node.apply_failed` problem (with `params.node_name` /
@@ -1552,7 +1552,7 @@ Without an Agent ACK (offline / timeout) the API returns 200 with
 "configuration issue, skipped" wording. While the write response is
 `apply_pending`, the UI polls the server list until that version succeeds / fails
 or a 30-second UI timeout, shows the red error box on failure, and states the
-automatic retry limit of 3 explicitly.
+automatic retry limit of 1 explicitly.
 Subscription rendering skips nodes on servers whose `apply_status` is `failed` /
 `partial`; `NULL` (never reported, for old Agents) and `ok` are kept, so a saved
 but not-listening node is never shown as a normal connectable node.

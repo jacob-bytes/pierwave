@@ -120,8 +120,8 @@ test("Nodes no longer duplicates the old page-level apply polling", () => {
   assert.doesNotMatch(NODE_FORM, /onApplyPending/);
   assert.doesNotMatch(DELETE_DIALOG, /onApplyPending/);
   // action 文案仍提示等待；旧测试保留文案约束。
-  assert.match(ZH, /applyPending:[\s\S]{0,160}最多自动重试 3 次/);
-  assert.match(EN, /applyPending:[\s\S]{0,260}up to 3 times/);
+  assert.match(ZH, /applyPending:[\s\S]{0,160}最多自动重试 1 次/);
+  assert.match(EN, /applyPending:[\s\S]{0,260}retries automatically once/);
 });
 
 test("apply_failed has its own destructive badge, not the skipped-node wording", () => {
