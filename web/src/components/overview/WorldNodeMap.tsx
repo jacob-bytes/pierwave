@@ -10,6 +10,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { countryDisplayName } from "@/lib/country";
+import { countryOutlineTarget } from "@/lib/worldMapCountryOutline";
 import { useServers } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import worldMapPaths from "@/lib/worldMapPaths.json";
@@ -323,6 +324,11 @@ export default function WorldNodeMap({
     openCountry(country);
   }
 
+  // 香港 / 澳门 / 台湾悬停或聚焦时也描边 CN；普通国家只描自己。
+  const outlineCountries = new Set<string>();
+  if (hovered) outlineCountries.add(countryOutlineTarget(hovered));
+  if (focused) outlineCountries.add(countryOutlineTarget(focused));
+
   return (
     <Card data-world-map>
       <CardHeader>
@@ -493,6 +499,17 @@ export default function WorldNodeMap({
                 </g>
               );
             })}
+            {outlineCountries.has("CN") && COUNTRIES.CN ? (
+              <path
+                d={COUNTRIES.CN.d}
+                fill="none"
+                data-world-map-china-outline
+                className="stroke-primary/60"
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+            ) : null}
           </svg>
 
           {tip && tipStat ? (

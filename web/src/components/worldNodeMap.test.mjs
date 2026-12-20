@@ -280,3 +280,18 @@ test("中英文案同时存在，占位符一致", () => {
     assert.ok(en.includes(`${key}:`), `en missing ${key}`);
   }
 });
+
+test("香港 / 澳门 / 台湾悬停或聚焦时同时描边中国轮廓", async () => {
+  const { countryOutlineTarget } = await import(
+    "../lib/worldMapCountryOutline.ts"
+  );
+  for (const code of ["CN", "HK", "MO", "TW", "hk", "tw"]) {
+    assert.equal(countryOutlineTarget(code), "CN", `${code} → CN`);
+  }
+  assert.equal(countryOutlineTarget("US"), "US");
+  assert.equal(countryOutlineTarget("JP"), "JP");
+  assert.match(map, /countryOutlineTarget/);
+  assert.match(map, /outlineCountries\.has\("CN"\)/);
+  assert.match(map, /data-world-map-china-outline/);
+  assert.match(map, /className="stroke-primary\/60"/);
+});
