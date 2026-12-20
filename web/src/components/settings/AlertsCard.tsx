@@ -48,16 +48,20 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { ApiError, type Settings } from "@/lib/api";
 import {
   ALERT_EVENTS,
   DEFAULT_ALERT_COOLDOWN_SECS,
+  adminBotSettingsSupported,
   alertTestOutcome,
   buildAlertSettingsPatch,
   clearWebhookPatch,
   hasConfiguredAlertChannel,
   isTelegramIncomplete,
   normalizeAlertTestResults,
+  parseTelegramAdminChatIds,
   parseAlertEvents,
   toggleAlertEvent,
   webhookFieldState,
@@ -95,6 +99,8 @@ import { t, useI18n } from "@/i18n";
 const ALERT_SETTINGS_ERROR_KEYS: Record<string, string> = {
   "settings.telegram_bot_token_invalid": "settings.alerts.validation.token",
   "settings.telegram_chat_id_invalid": "settings.alerts.validation.chatId",
+  "settings.telegram_admin_chat_ids_invalid":
+    "settings.alerts.adminBot.validation.invalid",
   "settings.webhook_url_invalid": "settings.alerts.validation.webhookUrl",
   "settings.alert_events_invalid": "settings.alerts.validation.events",
   "settings.int_out_of_range": "settings.alerts.validation.cooldown",
@@ -144,6 +150,8 @@ function toAlertFormValues(items: Settings): AlertsFormValues {
     user_bot_token: items.user_bot_token ?? "",
     user_bot_username: items.user_bot_username ?? "",
     user_bot_enabled: items.user_bot_enabled === true,
+    telegram_admin_chat_ids: items.telegram_admin_chat_ids ?? "",
+    telegram_bot_enabled: items.telegram_bot_enabled === true,
   };
 }
 
@@ -268,6 +276,15 @@ function AlertsForm({ initial }: { initial: Settings }) {
   const savedHasWebhook = webhookFieldState(savedConfig) === "saved";
   const userBotSupported = userBotSettingsSupported(initial);
   const savedHasUserBotToken = savedConfig.userBotTokenSaved === true;
+  const adminBotSupported = adminBotSettingsSupported(initial);
+  const adminBotEnabled = form.watch("telegram_bot_enabled") === true;
+  const adminChatIds = parseTelegramAdminChatIds(
+    form.watch("telegram_admin_chat_ids") ?? "",
+  );
+  const adminBotIncomplete =
+    adminBotEnabled &&
+    ((!savedHasToken && tokenInput.trim() === "") ||
+      (adminChatIds.ok && adminChatIds.ids.length === 0));
   const dirty = form.formState.isDirty;
 
   const toggleEvent = (event: AlertEvent, checked: boolean) => {
@@ -282,7 +299,10 @@ function AlertsForm({ initial }: { initial: Settings }) {
     form.clearErrors("root");
     try {
       const items = await updateSettings.mutateAsync(
-        buildAlertSettingsPatch(values, { userBotSupported }),
+        buildAlertSettingsPatch(values, {
+          userBotSupported,
+          adminBotSupported,
+        }),
       );
       // PATCH 返回的 items 是权威值：回填表单并清掉脏标记。
       form.reset(toAlertFormValues(items));
@@ -480,6 +500,89 @@ function AlertsForm({ initial }: { initial: Settings }) {
           >
             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
             <p>{t("settings.alerts.telegram.incomplete")}</p>
+          </div>
+        ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup
+        icon={SendIcon}
+        title={t("settings.alerts.adminBot.title")}
+        description={t("settings.alerts.adminBot.desc")}
+      >
+        {adminBotSupported ? null : (
+          <p
+            className={cn(
+              SETTINGS_FULL_ROW,
+              "flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning",
+            )}
+          >
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+            {t("settings.alerts.adminBot.unsupported")}
+          </p>
+        )}
+
+        <FormField
+          label={t("settings.alerts.adminBot.chatIds")}
+          htmlFor="settings-alert-admin-bot-chat-ids"
+          hint={t("settings.alerts.adminBot.chatIdsHint")}
+          error={form.formState.errors.telegram_admin_chat_ids?.message}
+          className={SETTINGS_FULL_ROW}
+        >
+          <Textarea
+            id="settings-alert-admin-bot-chat-ids"
+            rows={3}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t("settings.alerts.adminBot.chatIdsPlaceholder")}
+            className="min-h-20 font-mono text-xs"
+            disabled={updateSettings.isPending || !adminBotSupported}
+            aria-invalid={Boolean(
+              form.formState.errors.telegram_admin_chat_ids,
+            )}
+            {...form.register("telegram_admin_chat_ids")}
+          />
+        </FormField>
+
+        <div
+          className={cn(
+            SETTINGS_FULL_ROW,
+            "flex items-center justify-between gap-4 rounded-lg border bg-muted/20 px-3 py-3",
+          )}
+        >
+          <div className="min-w-0">
+            <Label
+              htmlFor="settings-alert-admin-bot-enabled"
+              className="cursor-pointer text-sm font-medium"
+            >
+              {t("settings.alerts.adminBot.enabled")}
+            </Label>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t("settings.alerts.adminBot.enabledHint")}
+            </p>
+          </div>
+          <Switch
+            id="settings-alert-admin-bot-enabled"
+            className="shrink-0"
+            checked={adminBotEnabled}
+            disabled={updateSettings.isPending || !adminBotSupported}
+            onCheckedChange={(next) =>
+              form.setValue("telegram_bot_enabled", next === true, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        </div>
+
+        {adminBotIncomplete ? (
+          <div
+            className={cn(
+              SETTINGS_FULL_ROW,
+              "flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning",
+            )}
+          >
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+            <p>{t("settings.alerts.adminBot.incomplete")}</p>
           </div>
         ) : null}
       </SettingsGroup>

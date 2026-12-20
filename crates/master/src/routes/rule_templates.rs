@@ -112,6 +112,26 @@ fn validate_rules(raw: Vec<String>, group_names: &HashSet<String>) -> AppResult<
                 ),
             ));
         }
+        // 规则模板是全局的：一个规则一旦落库就会下发给所有订阅客户端。任何
+        // 会被某个目标的渲染器静默丢弃的规则类型 / 选项都在这里拒绝，避免
+        // 「保存 200，但 mihomo / sing-box 的 rules 里没有它」。
+        let dropped_by = subscribe::rule_dropped_by_targets(rule);
+        if !dropped_by.is_empty() {
+            let targets = dropped_by.join(", ");
+            return Err(AppError::coded(
+                "rule_template.rule_unsupported_by_target",
+                Some(json!({
+                    "index": index + 1,
+                    "rule": rule,
+                    "targets": targets,
+                })),
+                format!(
+                    "第 {} 条规则（{rule}）会被以下订阅客户端丢弃：{targets}。规则模板对所有客户端通用，请改用所有客户端都支持的规则类型与选项 / Rule {} ({rule}) would be dropped by these subscription clients: {targets}. Rule templates are shared by all clients, so use a rule type and options supported by every client.",
+                    index + 1,
+                    index + 1,
+                ),
+            ));
+        }
         rules.push(rule.to_string());
     }
 
@@ -780,6 +800,151 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
         assert_eq!(value["code"], "rule_template.unknown_policy");
+    }
+
+    #[tokio::test]
+    async fn rule_kinds_dropped_by_any_target_are_rejected_not_saved_silently() {
+        let (app, _state, cookie) = setup().await;
+        let uri = "/api/v1/rule-templates";
+
+        for (kind_rule, clients) in [
+            ("GEOSITE,cn,DIRECT", ["mihomo", "singbox", "singbox-full"]),
+            ("DST-PORT,443,DIRECT", ["mihomo", "singbox", "singbox-full"]),
+        ] {
+            let (status, value) = request(
+                &app,
+                Some(&cookie),
+                Method::POST,
+                uri,
+                Some(json!({
+                    "name": format!("unsupported-{}", kind_rule.split(',').next().unwrap()),
+                    "rules": ["DOMAIN-SUFFIX,example.com,PROXY", kind_rule, "MATCH,PROXY"],
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+            assert_eq!(
+                value["code"], "rule_template.rule_unsupported_by_target",
+                "{value}"
+            );
+            assert_eq!(
+                value["params"]["index"], 2,
+                "必须指出被丢的是第几条：{value}"
+            );
+            assert_eq!(value["params"]["rule"], kind_rule, "{value}");
+            let targets = value["params"]["targets"].as_str().unwrap();
+            for client in clients {
+                assert!(
+                    targets.contains(client),
+                    "targets={targets} client={client}"
+                );
+            }
+            // 后端原文本身也要中英双语，避免英文界面回落到中文。
+            let error = value["error"].as_str().unwrap();
+            assert!(error.contains("所有客户端"), "{error}");
+            assert!(error.contains("all clients"), "{error}");
+        }
+
+        // PATCH 同样拒绝，不能借「只改规则」绕过。
+        let seeded_id = list_templates(&app, &cookie).await[0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{seeded_id}"),
+            Some(json!({"rules": ["GEOSITE,cn,DIRECT", "MATCH,PROXY"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "rule_template.rule_unsupported_by_target");
+        assert_eq!(value["params"]["index"], 1);
+
+        // non-IP 规则上的 no-resolve 也会被 INI 渲染器丢掉，同样拒绝。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            uri,
+            Some(json!({
+                "name": "domain-no-resolve",
+                "rules": ["DOMAIN-SUFFIX,example.com,DIRECT,no-resolve", "MATCH,PROXY"],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "rule_template.rule_unsupported_by_target");
+
+        // 所有客户端都支持的规则仍然正常保存（IP 上的 no-resolve 合法）。
+        let (status, value) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            uri,
+            Some(json!({
+                "name": "all-targets-ok",
+                "rules": [
+                    "DOMAIN-SUFFIX,example.com,DIRECT",
+                    "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+                    "GEOIP,CN,DIRECT",
+                    "MATCH,PROXY"
+                ],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+    }
+
+    #[tokio::test]
+    async fn legacy_templates_with_dropped_kinds_still_read_and_render_unchanged() {
+        let (app, state, cookie) = setup().await;
+        // 旧模板可以直接存在库里（升级前保存过）；GET 不应因新校验而失败。
+        let legacy = repo::rule_templates::create(
+            &state.db.pool,
+            NewRuleTemplate {
+                name: "旧模板（含 GEOSITE）".into(),
+                description: String::new(),
+                rules: vec![
+                    "GEOSITE,cn,DIRECT".into(),
+                    "DST-PORT,443,DIRECT".into(),
+                    "MATCH,PROXY".into(),
+                ],
+                is_default: false,
+            },
+        )
+        .await
+        .unwrap();
+        let items = list_templates(&app, &cookie).await;
+        let found = template_by_name(&items, "旧模板（含 GEOSITE）");
+        assert_eq!(found["id"], legacy.id, "旧模板必须仍可读取");
+        assert_eq!(
+            rule_list(&found["rules"]),
+            vec!["GEOSITE,cn,DIRECT", "DST-PORT,443,DIRECT", "MATCH,PROXY"]
+        );
+
+        // 保存同一份旧内容时必须得到明确 400，而不是 200 后再丢规则。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{}", legacy.id),
+            Some(json!({"description": "触碰一下"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "只改说明不重新校验规则：{body}");
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/rule-templates/{}", legacy.id),
+            Some(json!({"rules": ["GEOSITE,cn,DIRECT", "MATCH,PROXY"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "rule_template.rule_unsupported_by_target");
     }
 
     #[tokio::test]

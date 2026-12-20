@@ -1171,6 +1171,65 @@ pub struct Order {
     /// 用户取消时间（Unix 秒）；非 cancelled 订单为空。
     pub cancelled_at: Option<i64>,
     pub assigned_package_instance_id: Option<String>,
+    /// 下单（或兑换码兑换）时冻结的商品条款 JSON；历史订单为 NULL，开通时
+    /// 回退到套餐模板现值。接口里解析成 JSON 对象输出，损坏时输出 null。
+    #[serde(serialize_with = "terms_snapshot_as_json")]
+    pub terms_snapshot: Option<String>,
+}
+
+/// 订单商品条款快照（迁移 0099）。
+///
+/// `name` / `price_cents` / `currency` 与订单既有列重复，但放在同一份 JSON
+/// 里便于审计与未来扩展；开通与续期都只读这一份快照，不再读模板现值。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrderTerms {
+    pub name: String,
+    pub price_cents: i64,
+    pub currency: String,
+    pub quota_bytes: Option<i64>,
+    pub period_days: Option<i64>,
+    pub speed_limit_kbps: Option<i64>,
+    pub direction: String,
+    pub node_ratio: f64,
+}
+
+impl OrderTerms {
+    /// 用下单时的套餐模板值构造条款快照。
+    pub fn from_package(package: &Package, price_cents: i64) -> Self {
+        Self {
+            name: package.name.clone(),
+            price_cents,
+            currency: "CNY".to_string(),
+            quota_bytes: package.quota_bytes,
+            period_days: package.period_days,
+            speed_limit_kbps: package.speed_limit_kbps,
+            direction: package.direction.clone(),
+            node_ratio: package.node_ratio,
+        }
+    }
+}
+
+impl Order {
+    /// 解析下单时冻结的条款快照；历史订单（NULL）或损坏 JSON 返回 None，
+    /// 调用方据此回退到当前套餐模板。
+    pub fn snapshot_terms(&self) -> Option<OrderTerms> {
+        self.terms_snapshot
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<OrderTerms>(raw).ok())
+    }
+}
+
+fn terms_snapshot_as_json<S>(raw: &Option<String>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match raw
+        .as_deref()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+    {
+        Some(value) => value.serialize(serializer),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// 兑换码（迁移 0076）。

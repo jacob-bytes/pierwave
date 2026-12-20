@@ -1144,6 +1144,45 @@ pub fn rule_policy(rule: &str) -> Option<String> {
     parse_rule(rule).map(|(_, _, policy, _)| policy)
 }
 
+/// 一条规则会被哪些订阅客户端丢弃（导出器 id；空数组 = 所有带规则段的
+/// 客户端都能表达）。
+///
+/// 规则模板是**全局**的（不按目标客户端分别存储），所以保存校验必须取所有
+/// 规则渲染器的交集。这里与渲染侧保持同一份能力口径：
+/// * Clash / Stash 对规则类型不过滤（原样写出）；
+/// * mihomo、sing-box、sing-box-full 与全部 INI 格式只接受
+///   `DOMAIN` / `DOMAIN-SUFFIX` / `DOMAIN-KEYWORD` / `GEOIP` / `IP-CIDR` /
+///   `IP-CIDR6` / `MATCH`（`GEOIP` 在 sing-box-full 映射成远程 rule-set，
+///   见 [`GeoipRuleMode`]）；
+/// * INI 渲染器只允许把 `no-resolve` 写在 IP 规则上，其它类型会整条跳过。
+///
+/// 保存时若返回非空，调用方必须 400，不能静默接受后在客户端丢规则。
+pub fn rule_dropped_by_targets(rule: &str) -> Vec<&'static str> {
+    const COMMON_KINDS: &[&str] = &[
+        "DOMAIN",
+        "DOMAIN-SUFFIX",
+        "DOMAIN-KEYWORD",
+        "GEOIP",
+        "IP-CIDR",
+        "IP-CIDR6",
+        "MATCH",
+    ];
+    const INI_TARGETS: &[&str] = &["surge", "surge-full", "egern", "surfboard", "loon", "qx"];
+
+    let Some((kind, _value, _policy, no_resolve)) = parse_rule(rule) else {
+        return Vec::new();
+    };
+    if !COMMON_KINDS.contains(&kind.as_str()) {
+        let mut dropped = vec!["mihomo", "singbox", "singbox-full"];
+        dropped.extend_from_slice(INI_TARGETS);
+        return dropped;
+    }
+    if no_resolve && !matches!(kind.as_str(), "IP-CIDR" | "IP-CIDR6") {
+        return INI_TARGETS.to_vec();
+    }
+    Vec::new()
+}
+
 /// 规则里的策略是否可以原样保留：`DIRECT` / `REJECT*`，以及模板里真实存在的组名。
 fn keeps_policy(policy: &str, plan: &GroupPlan) -> bool {
     let upper = policy.trim().to_ascii_uppercase();
@@ -2715,6 +2754,38 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
     Some(outbound)
 }
 
+/// sing-box 的 GEOIP 规则在片段与完整配置里的两种表达。
+///
+/// sing-box 1.12 移除了 legacy `route.rules[].geoip` 字段；片段为兼容旧客户端
+/// 继续写 legacy 字段，完整配置（面向 1.12+ / 1.14）改用内建的
+/// `rule_set` 引用，并下发 `route.rule_set` 的远程 geoip-<cc>.srs 定义。
+/// 这样默认模板的 `GEOIP,CN,DIRECT` 不会在完整配置里被静默丢掉。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GeoipRuleMode {
+    /// 片段：保留旧客户端的 legacy `geoip` 字段。
+    Legacy,
+    /// 完整配置：映射到官方 sing-geoip 的远程 rule-set。
+    RuleSet,
+}
+
+/// `GEOIP,CN,...` 的 country code → sing-geoip rule-set tag（`geoip-cn`）。
+fn singbox_geoip_tag(raw: &str) -> Option<String> {
+    let code = raw.trim().to_ascii_lowercase();
+    if code.is_empty()
+        || !code
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return None;
+    }
+    Some(format!("geoip-{code}"))
+}
+
+/// `geoip-cn` tag → 官方 sing-geoip 的二进制 rule-set URL。
+fn singbox_geoip_rule_set_url(tag: &str) -> String {
+    format!("https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/{tag}.srs")
+}
+
 /// 规则 → sing-box route rule；`MATCH` 映射成 `route.final`（不是一条 rule）。
 ///
 /// `policy` 负责把规则里的策略名解析成**本配置里真实存在的出站 tag**；
@@ -2722,7 +2793,7 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
 fn singbox_rule_with(
     rule: &str,
     policy: impl Fn(&str) -> Option<String>,
-    allow_geoip: bool,
+    geoip: GeoipRuleMode,
 ) -> Option<(Value, Option<String>)> {
     let (kind, value, policy_raw, _no_resolve) = parse_rule(rule)?;
     let outbound = policy(&policy_raw)?;
@@ -2735,10 +2806,13 @@ fn singbox_rule_with(
         "DOMAIN-SUFFIX" => json!({ "domain_suffix": [value] }),
         "DOMAIN-KEYWORD" => json!({ "domain_keyword": [value] }),
         "IP-CIDR" | "IP-CIDR6" => json!({ "ip_cidr": [value] }),
-        // sing-box 1.12 已移除 legacy geoip 规则；完整配置不写它，避免整份配置
-        // 被拒收（旧版片段仍可按旧客户端语义保留）。
-        "GEOIP" if allow_geoip => json!({ "geoip": [value.to_ascii_lowercase()] }),
-        "GEOIP" => return None,
+        "GEOIP" => match geoip {
+            GeoipRuleMode::Legacy => json!({ "geoip": [value.to_ascii_lowercase()] }),
+            GeoipRuleMode::RuleSet => {
+                let tag = singbox_geoip_tag(&value)?;
+                json!({ "rule_set": [tag] })
+            }
+        },
         _ => return None,
     };
     let mut condition = condition;
@@ -2914,20 +2988,14 @@ fn singbox_route(
     ctx: &SubContext<'_>,
     has_nodes: bool,
     plan: Option<&GroupPlan>,
-    allow_geoip: bool,
+    geoip: GeoipRuleMode,
 ) -> (Vec<Value>, String) {
     let mut route_rules: Vec<Value> = Vec::new();
     let mut final_outbound = "selector".to_string();
     for rule in rules_or_default(ctx) {
         let mapped = match plan {
-            Some(plan) => {
-                singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan), allow_geoip)
-            }
-            None => singbox_rule_with(
-                &rule,
-                |raw| singbox_builtin_policy(raw, has_nodes),
-                allow_geoip,
-            ),
+            Some(plan) => singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan), geoip),
+            None => singbox_rule_with(&rule, |raw| singbox_builtin_policy(raw, has_nodes), geoip),
         };
         let Some((condition, final_policy)) = mapped else {
             tracing::warn!(rule = %rule, "规则模板映射不了 sing-box 规则，跳过该条规则");
@@ -2944,8 +3012,12 @@ fn singbox_route(
 
 fn render_singbox(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox");
-    let (route_rules, final_outbound) =
-        singbox_route(ctx, core.has_nodes, core.plan.as_ref(), true);
+    let (route_rules, final_outbound) = singbox_route(
+        ctx,
+        core.has_nodes,
+        core.plan.as_ref(),
+        GeoipRuleMode::Legacy,
+    );
 
     // 片段保持升级前的输出：legacy `block` 出站仍在。
     let mut outbounds = core.outbounds;
@@ -2975,10 +3047,12 @@ fn singbox_full_route(
     ctx: &SubContext<'_>,
     has_nodes: bool,
     plan: Option<&GroupPlan>,
-) -> (Vec<Value>, String) {
-    // sing-box 1.12+ 已移除 legacy geoip 字段：完整配置不写 GEOIP 规则（不引入
-    // remote rule-set 下载依赖）。其它规则照常映射；MATCH 仍是 route.final。
-    let (route_rules, mut final_outbound) = singbox_route(ctx, has_nodes, plan, false);
+) -> (Vec<Value>, String, Vec<Value>) {
+    // sing-box 1.12+ 已移除 legacy `geoip` 字段：完整配置把 GEOIP 映射成
+    // `route.rule_set` 的远程 sing-geoip rule-set；其它规则照常映射，MATCH 仍是
+    // route.final。这样默认模板的 GEOIP,CN,DIRECT 不会在完整配置里消失。
+    let (route_rules, mut final_outbound) =
+        singbox_route(ctx, has_nodes, plan, GeoipRuleMode::RuleSet);
     let mut rules: Vec<Value> = route_rules
         .into_iter()
         .map(|mut rule| {
@@ -2995,7 +3069,27 @@ fn singbox_full_route(
         final_outbound = "selector".to_string();
         rules.push(json!({ "action": "reject" }));
     }
-    (rules, final_outbound)
+    // 只声明实际被规则引用的 rule-set，按首次出现顺序去重。
+    let mut rule_sets: Vec<Value> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for rule in &rules {
+        let Some(tags) = rule.get("rule_set").and_then(Value::as_array) else {
+            continue;
+        };
+        for tag in tags.iter().filter_map(Value::as_str) {
+            if seen.iter().any(|existing| existing == tag) {
+                continue;
+            }
+            seen.push(tag.to_string());
+            rule_sets.push(json!({
+                "type": "remote",
+                "tag": tag,
+                "format": "binary",
+                "url": singbox_geoip_rule_set_url(tag),
+            }));
+        }
+    }
+    (rules, final_outbound, rule_sets)
 }
 
 /// sing-box 的**完整**配置：`log` / `dns` / `inbounds`（mixed）/ `outbounds` /
@@ -3005,12 +3099,23 @@ fn singbox_full_route(
 /// 与 `?target=singbox` 逐字段一致，不存在第二份协议映射。完整配置为了跟上
 /// sing-box 1.12+ / 1.14：DNS 用新的 server 格式且不写指向空 `direct` 出站的
 /// detour，`route.default_domain_resolver` 指向 `dns-local`，`REJECT` 用规则动作而不是
-/// legacy `block` 出站，并跳过 sing-box 1.12 已移除的 `GEOIP` 规则（不引入远程
-/// rule-set 下载）。片段仍保留旧的 geoip 语义。空节点时仍是合法可运行的配置：
-/// `selector` 只含 `direct`，DNS 仍指向真实存在的出站。
+/// legacy `block` 出站；已移除的 legacy `GEOIP` 规则改写成官方 sing-geoip 的
+/// 远程 `rule_set`（默认模板的 `GEOIP,CN,DIRECT` 因此仍有对应规则）。
+/// 片段仍保留旧的 geoip 语义。空节点时仍是合法可运行的配置：`selector` 只含
+/// `direct`，DNS 仍指向真实存在的出站。
 fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox-full");
-    let (route_rules, final_outbound) = singbox_full_route(ctx, core.has_nodes, core.plan.as_ref());
+    let (route_rules, final_outbound, rule_sets) =
+        singbox_full_route(ctx, core.has_nodes, core.plan.as_ref());
+    let mut route = json!({
+        "rules": route_rules,
+        "final": final_outbound,
+        "auto_detect_interface": true,
+        "default_domain_resolver": "dns-local",
+    });
+    if !rule_sets.is_empty() {
+        route["rule_set"] = json!(rule_sets);
+    }
 
     // DNS 取向与 mihomo 一致：国内 DoH 走 direct、其余走 selector；两个 DoH 地址
     // 都是 IP 字面量，不会触发自举解析。`type: https` 是 sing-box 1.12+ 的新格式。
@@ -3041,12 +3146,7 @@ fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
             },
         ],
         "outbounds": core.outbounds,
-        "route": {
-            "rules": route_rules,
-            "final": final_outbound,
-            "auto_detect_interface": true,
-            "default_domain_resolver": "dns-local",
-        },
+        "route": route,
     });
     let body = serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string());
     SingboxOutput {
@@ -5021,6 +5121,92 @@ mod tests {
     }
 
     #[test]
+    fn dropped_rule_clients_match_the_rendering_intersection() {
+        for rule in [
+            "DOMAIN,example.com,DIRECT",
+            "DOMAIN-SUFFIX,example.com,DIRECT",
+            "DOMAIN-KEYWORD,example,DIRECT",
+            "IP-CIDR,10.0.0.0/8,DIRECT",
+            "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+            "IP-CIDR6,2001:db8::/32,DIRECT,no-resolve",
+            "GEOIP,CN,DIRECT",
+            "MATCH,PROXY",
+        ] {
+            assert!(
+                rule_dropped_by_targets(rule).is_empty(),
+                "{rule} 应被所有目标表达"
+            );
+        }
+        for rule in ["GEOSITE,cn,DIRECT", "DST-PORT,443,DIRECT"] {
+            let dropped = rule_dropped_by_targets(rule);
+            for client in [
+                "mihomo",
+                "singbox",
+                "singbox-full",
+                "surge",
+                "surge-full",
+                "egern",
+                "surfboard",
+                "loon",
+                "qx",
+            ] {
+                assert!(
+                    dropped.contains(&client),
+                    "{rule} 应列出 {client}：{dropped:?}"
+                );
+            }
+        }
+        // `no-resolve` 只有 IP 规则在 INI 客户端里安全；其它类型会整条被丢掉。
+        let dropped = rule_dropped_by_targets("DOMAIN-SUFFIX,example.com,DIRECT,no-resolve");
+        assert!(dropped.contains(&"surge"), "{dropped:?}");
+        assert!(!dropped.contains(&"mihomo"), "{dropped:?}");
+    }
+
+    #[test]
+    fn default_template_has_a_matching_rule_in_every_rule_exporter() {
+        let nodes = fixtures();
+        let rules = default_rules();
+        let ctx = sub_context(&nodes, &rules);
+        for id in [
+            "clash",
+            "mihomo",
+            "stash",
+            "surge",
+            "surge-full",
+            "egern",
+            "surfboard",
+            "loon",
+            "qx",
+        ] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let lower = body.to_ascii_lowercase();
+            assert!(lower.contains("geoip"), "{id} 丢了默认 GEOIP 规则：{body}");
+            assert!(
+                lower.contains("match") || lower.contains("final"),
+                "{id} 丢了 MATCH / FINAL 兜底：{body}"
+            );
+        }
+        for id in ["singbox", "singbox-full"] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let route_rules = parsed["route"]["rules"].as_array().unwrap();
+            assert!(
+                !route_rules.is_empty(),
+                "{id} 的默认模板 rules 为空：{body}"
+            );
+            assert!(
+                route_rules.iter().any(|rule| rule["outbound"] == "direct"),
+                "{id} 丢了默认 DIRECT 规则：{body}"
+            );
+            if id == "singbox-full" {
+                assert_eq!(parsed["route"]["rule_set"][0]["tag"], "geoip-cn", "{body}");
+            } else {
+                assert_eq!(route_rules[0]["geoip"][0], "cn", "{body}");
+            }
+        }
+    }
+
+    #[test]
     fn qx_without_nodes_is_still_a_valid_skeleton() {
         let nodes: Vec<SubNode> = Vec::new();
         let rules = default_rules();
@@ -5513,6 +5699,21 @@ mod tests {
                 referenced.push(outbound);
             }
         }
+        // route.rules[].rule_set 也必须指向 route.rule_set 里真实声明的 tag。
+        let rule_set_tags: Vec<&str> = parsed["route"]["rule_set"]
+            .as_array()
+            .map(|sets| sets.iter().filter_map(|set| set["tag"].as_str()).collect())
+            .unwrap_or_default();
+        for rule in parsed["route"]["rules"].as_array().unwrap() {
+            if let Some(tags) = rule["rule_set"].as_array() {
+                for tag in tags.iter().filter_map(Value::as_str) {
+                    assert!(
+                        rule_set_tags.contains(&tag),
+                        "rule_set 引用了未声明的 tag {tag}：{rule_set_tags:?}"
+                    );
+                }
+            }
+        }
         for outbound in parsed["outbounds"].as_array().unwrap() {
             if let Some(members) = outbound["outbounds"].as_array() {
                 for member in members {
@@ -5634,13 +5835,21 @@ mod tests {
 
         assert_eq!(parsed["route"]["final"], "selector");
         assert_eq!(parsed["route"]["auto_detect_interface"], true);
-        // sing-box 1.12+ 已移除 legacy geoip：默认 GEOIP,CN,DIRECT 被跳过，不写进规则。
+        // sing-box 1.12+ 已移除 legacy geoip：默认 GEOIP,CN,DIRECT 改写成
+        // route.rule_set 引用，而不是旧 `geoip` 字段。
         let route_rules = parsed["route"]["rules"].as_array().unwrap();
         assert!(
             route_rules.iter().all(|rule| rule.get("geoip").is_none()),
             "singbox-full 不应输出已移除的 geoip 字段：{body}"
         );
         assert!(!body.contains("\"geoip\""), "{body}");
+        assert!(
+            route_rules
+                .iter()
+                .any(|rule| rule["rule_set"] == json!(["geoip-cn"])
+                    && rule["outbound"] == "direct"),
+            "默认 GEOIP,CN,DIRECT 必须在 singbox-full 里保留对应规则：{body}"
+        );
         let vmess = parsed["outbounds"]
             .as_array()
             .unwrap()
@@ -5720,9 +5929,23 @@ mod tests {
 
         assert_eq!(parsed["inbounds"][0]["type"], "mixed");
         assert_eq!(parsed["route"]["final"], "selector");
-        assert!(
-            parsed["route"]["rules"].as_array().unwrap().is_empty(),
-            "默认规则只有 GEOIP,CN,DIRECT 与 MATCH,PROXY；前者在完整配置里跳过，后者进 final"
+        let route_rules = parsed["route"]["rules"].as_array().unwrap();
+        assert_eq!(
+            route_rules.len(),
+            1,
+            "默认 GEOIP 规则必须仍有对应规则：{body}"
+        );
+        assert_eq!(route_rules[0]["rule_set"], json!(["geoip-cn"]), "{body}");
+        assert_eq!(route_rules[0]["outbound"], "direct", "{body}");
+        assert_eq!(
+            parsed["route"]["rule_set"][0],
+            json!({
+                "type": "remote",
+                "tag": "geoip-cn",
+                "format": "binary",
+                "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+            }),
+            "sing-box 1.12+ 用远程 sing-geoip rule-set 表达 GEOIP：{body}"
         );
         assert_singbox_references_resolve(&parsed);
     }
@@ -6934,7 +7157,8 @@ mod tests {
                     "{id} 的 DIRECT 规则丢失：{body}"
                 );
             } else {
-                // 完整配置面向 sing-box 1.12+：GEOIP 规则被跳过（不是写成非法 geoip 字段）。
+                // 完整配置面向 sing-box 1.12+：GEOIP 规则改写成 rule_set 引用
+                // （不是写成非法的 legacy geoip 字段），但仍然保留 direct 规则。
                 assert!(
                     parsed["route"]["rules"]
                         .as_array()
@@ -6942,6 +7166,15 @@ mod tests {
                         .iter()
                         .all(|rule| rule.get("geoip").is_none()),
                     "{id} 不应输出 legacy geoip 规则：{body}"
+                );
+                assert!(
+                    parsed["route"]["rules"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|rule| rule["rule_set"] == json!(["geoip-cn"])
+                            && rule["outbound"] == "direct"),
+                    "{id} 的默认 GEOIP 规则丢失：{body}"
                 );
             }
             if id == "singbox-full" {

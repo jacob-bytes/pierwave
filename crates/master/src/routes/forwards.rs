@@ -152,6 +152,93 @@ async fn ensure_port_available(
     Ok(())
 }
 
+fn is_ip_literal(host: &str) -> bool {
+    let trimmed = host.trim();
+    let bare = trimmed
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    bare.parse::<std::net::IpAddr>().is_ok()
+}
+
+/// 本服务器「同机」地址集合：`address`、`internal_address`、最近上报的全部
+/// 网卡地址，以及 `address` 是域名时的解析结果（缓存，不阻塞保存）。
+async fn server_local_hosts(state: &AppState, server: &Server) -> Vec<String> {
+    let mut hosts: Vec<String> = Vec::new();
+    let mut push = |raw: &str| {
+        let host = raw.trim();
+        if !host.is_empty() {
+            hosts.push(host.to_string());
+        }
+    };
+    push(&server.address);
+    if let Some(internal) = server.internal_address.as_deref() {
+        push(internal);
+    }
+    for interface in crate::nic::parse_interfaces(&server.interfaces_json) {
+        for address in interface.addresses {
+            push(&address);
+        }
+    }
+    let address = server.address.trim();
+    if !address.is_empty() && !is_ip_literal(address) {
+        if let crate::target_guard::Resolved::Addresses(addresses) =
+            state.target_guard.resolve(address, 0, false).await
+        {
+            for ip in addresses {
+                push(&ip.to_string());
+            }
+        }
+    }
+    hosts.sort();
+    hosts.dedup();
+    hosts
+}
+
+/// 管理员转发的自连校验：除了既有「通配监听 + 回环地址同端口」判断外，
+/// 目标命中本服务器 `address` / `internal_address` / 网卡 IP（或目标域名
+/// 解析到这些地址）且端口相同也会拒绝，返回既有稳定错误码 `forward.self_loop`。
+///
+/// 端口不同时直接放行，不做任何 DNS 解析。解析结果只用于提高检出率，
+/// 失败不阻止管理员保存（管理员仍可填写解析失败的主机名）。
+async fn ensure_admin_forward_not_self_loop(
+    state: &AppState,
+    server: &Server,
+    listen_port: i64,
+    target_host: &str,
+    target_port: i64,
+) -> AppResult<()> {
+    if listen_port != target_port {
+        return Ok(());
+    }
+    let locals = server_local_hosts(state, server).await;
+    forwards::ensure_not_self_loop_with_locals(
+        "0.0.0.0",
+        listen_port,
+        target_host,
+        target_port,
+        &locals,
+    )?;
+    if !is_ip_literal(target_host) {
+        if let crate::target_guard::Resolved::Addresses(addresses) = state
+            .target_guard
+            .resolve(target_host, target_port, false)
+            .await
+        {
+            for address in addresses {
+                forwards::ensure_not_self_loop_with_locals(
+                    "0.0.0.0",
+                    listen_port,
+                    &address.to_string(),
+                    target_port,
+                    &locals,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// forward 写路径统一入口：标脏、进入同一个合并队列并等待结果。
 ///
 /// 和节点 / 出站 / 路由同一条 `desired::write_apply` 路径：同一台服务器在
@@ -331,7 +418,20 @@ pub async fn create(
     forwards::validate_listen_port(req.listen_port)?;
     forwards::validate_target_port(req.target_port)?;
     forwards::ensure_port_not_reserved(req.listen_port)?;
-    forwards::ensure_not_self_loop("0.0.0.0", req.listen_port, &target_host, req.target_port)?;
+    // 与节点 / 成员转发同一份服务器端口策略：管理员也不能绕过允许端口集合。
+    PortPolicy::from_server(&server).ensure_allowed(
+        "forward.port_not_allowed",
+        req.listen_port,
+        &server.name,
+    )?;
+    ensure_admin_forward_not_self_loop(
+        &state,
+        &server,
+        req.listen_port,
+        &target_host,
+        req.target_port,
+    )
+    .await?;
     // 端口冲突查询与插入在同一个 BEGIN IMMEDIATE 事务里；并发创建会排队，
     // 而不是两个请求都通过检查后被唯一索引打成 500。
     let _write_slot = state.acquire_write_tx().await?;
@@ -512,21 +612,36 @@ pub async fn update(
     if let Some(port) = req.target_port {
         forwards::validate_target_port(port)?;
     }
+    let final_listen_port = req.listen_port.unwrap_or(existing.listen_port);
+    let final_target_host = req.target_host.as_deref().unwrap_or(&existing.target_host);
+    let final_target_port = req.target_port.unwrap_or(existing.target_port);
     if let Some(port) = req.listen_port {
         forwards::validate_listen_port(port)?;
         forwards::ensure_port_not_reserved(port)?;
         // 端口没变就不必重新查冲突：否则节点后来占用了该端口时，
         // 连「只改目标地址」都会被卡住。端口变化才需要重新校验。
         if port != existing.listen_port {
+            // 与节点 / 成员转发同一份服务器端口策略；范围收紧后旧规则只改
+            // 目标 / 名字 / 其它字段时保留旧端口，不因新范围误伤。
+            PortPolicy::from_server(&server).ensure_allowed(
+                "forward.port_not_allowed",
+                port,
+                &server.name,
+            )?;
             ensure_port_available(&state, &existing.server_id, port, Some(&existing.id)).await?;
         }
-        // 端口或目标任一变化都要重新查自连，否则「先把目标改成自己」能绕过创建时的检查
-        forwards::ensure_not_self_loop(
-            "0.0.0.0",
-            port,
-            req.target_host.as_deref().unwrap_or(&existing.target_host),
-            req.target_port.unwrap_or(existing.target_port),
-        )?;
+    }
+    // 端口或目标任一变化都要重新查自连，否则「先把目标改成自己」能绕过
+    // 创建时的检查。只改名字 / 启用状态不重新校验历史规则。
+    if req.listen_port.is_some() || req.target_host.is_some() || req.target_port.is_some() {
+        ensure_admin_forward_not_self_loop(
+            &state,
+            &server,
+            final_listen_port,
+            final_target_host,
+            final_target_port,
+        )
+        .await?;
     }
 
     // 并发撞唯一约束时也要能给出规则名；name 马上会被 move 进 UpdateForward。
@@ -1479,6 +1594,257 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn admin_forward_honors_server_port_policy_for_create_and_actual_port_changes() {
+        let (app, state, cookie, server_id) = setup().await;
+        let uri = format!("/api/v1/servers/{server_id}/forwards");
+        repo::servers::set_port_policy(
+            &state.db.pool,
+            &server_id,
+            Some(30000),
+            Some(31000),
+            "[8443]",
+        )
+        .await
+        .unwrap();
+
+        // 区间外直接 400，与节点 / 链同一套允许集合。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(forward_body(443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.port_not_allowed", "{body}");
+        assert_eq!(body["params"]["port"], 443);
+        assert_eq!(body["params"]["server"], "hk-1");
+        // i18n 由 code 提供；后端原文保留参数，英文界面不会回落参数占位。
+        assert!(body["error"].as_str().unwrap().contains("443"), "{body}");
+
+        // 区间内与 port_allow 额外端口都允许。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(forward_body(8443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "port_allow 应放行：{body}");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(forward_body(30001)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "区间内应放行：{body}");
+        let id = body["forward"]["id"].as_str().unwrap().to_string();
+
+        // 实际改到一个不允许的新端口 → 400。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"listen_port": 8444})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.port_not_allowed", "{body}");
+
+        // 服务器端口范围收紧后：只改目标 / 名字保留旧端口必须 200，
+        // 只有真正把 listen_port 改到范围外才 400（与节点 P2 语义一致）。
+        repo::servers::set_port_policy(&state.db.pool, &server_id, Some(40000), Some(41000), "[]")
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"target_host": "10.0.0.9"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "只改目标不应被新范围误伤：{body}");
+        assert_eq!(body["forward"]["listen_port"], 30001);
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"name": "区间收紧后改名"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "只改名不应被新范围误伤：{body}");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"listen_port": 30002})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.port_not_allowed");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"listen_port": 40001})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "改到新允许区间内应成功：{body}");
+        assert_eq!(body["forward"]["listen_port"], 40001);
+    }
+
+    #[tokio::test]
+    async fn admin_forward_rejects_targets_that_loop_back_to_this_server() {
+        let (app, state, cookie, server_id) = setup().await;
+        let uri = format!("/api/v1/servers/{server_id}/forwards");
+        repo::servers::set_internal_address(&state.db.pool, &server_id, Some("10.10.0.2"))
+            .await
+            .unwrap();
+        let health = repo::servers::HealthSnapshot {
+            interfaces_json: r#"[{"name":"eth0","addresses":["192.168.50.7","2001:db8::9"]}]"#
+                .into(),
+            interfaces_reported: true,
+            ..Default::default()
+        };
+        repo::servers::update_health(&state.db.pool, &server_id, "test-agent", &health)
+            .await
+            .unwrap();
+        // A hostname resolving to this server's address is the same self-loop.
+        state.target_guard.set_lookup(|host, _port| {
+            let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
+                "self.example" => Ok(vec!["1.2.3.4".parse().unwrap()]),
+                "public.example" => Ok(vec!["203.0.113.9".parse().unwrap()]),
+                other => Err(std::io::Error::other(format!("no fixture for {other}"))),
+            };
+            Box::pin(async move { result })
+        });
+
+        // 服务器 address / internal_address / 网卡 IPv4+IPv6 / 回环 / 解析 IP
+        // 且端口与 listener 相同 → 一律 forward.self_loop。
+        for host in [
+            "1.2.3.4",
+            "[::ffff:1.2.3.4]",
+            "10.10.0.2",
+            "192.168.50.7",
+            "2001:db8::9",
+            "[2001:db8::9]",
+            "127.0.0.1",
+            "127.0.0.2",
+            "[::1]",
+            "self.example",
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::POST,
+                &uri,
+                Some(json!({
+                    "name": format!("self-{host}"),
+                    "listen_port": 8601,
+                    "target_host": host,
+                    "target_port": 8601,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(body["code"], "forward.self_loop", "host={host} body={body}");
+            assert_eq!(body["params"]["port"], 8601, "host={host} body={body}");
+        }
+
+        // 不同端口，或同端口但目标不是本机（公网 / 内网 / IPv6）→ 正常保存。
+        for (host, listen_port, target_port, name) in [
+            ("1.2.3.4", 8602, 443, "同机不同端口"),
+            ("203.0.113.9", 8603, 8603, "公网同端口"),
+            ("10.0.0.8", 8604, 8604, "内网他机同端口"),
+            ("2001:db8::1", 8605, 8605, "IPv6 他机同端口"),
+            ("public.example", 8606, 8606, "域名解析到公网"),
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::POST,
+                &uri,
+                Some(json!({
+                    "name": name,
+                    "listen_port": listen_port,
+                    "target_host": host,
+                    "target_port": target_port,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "host={host} body={body}");
+        }
+
+        // 之前只改 target 时漏掉校验：先创建合法规则，再把目标单独改成自己。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(json!({
+                "name": "改目标前",
+                "listen_port": 8610,
+                "target_host": "10.0.0.8",
+                "target_port": 8610,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let id = body["forward"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"target_host": "1.2.3.4"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.self_loop", "{body}");
+        // 同时把目标端口换开后就合法。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"target_host": "1.2.3.4", "target_port": 443})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // 只改 target_port 回到 listener 同端口同样要拦。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"target_port": 8610})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.self_loop", "{body}");
+
+        // 只改名字仍可保存（不因历史规则 / 收紧后的端口范围被误伤）。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"name": "历史规则改名"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]

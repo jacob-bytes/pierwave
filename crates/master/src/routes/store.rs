@@ -11,7 +11,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use pierwave_domain::models::Order;
+use pierwave_domain::models::{Order, OrderTerms};
 use pierwave_domain::repo;
 use pierwave_domain::repo::store as store_repo;
 
@@ -440,12 +440,12 @@ pub async fn me_create_order(
         unreachable!("price_cents 已在上面的 filter 中保证为正");
     };
 
+    let terms = OrderTerms::from_package(&package, amount_cents);
     match store_repo::create_pending_order(
         &state.db.pool,
         &user.0.id,
         &package.id,
-        &package.name,
-        amount_cents,
+        &terms,
         note.as_deref(),
     )
     .await?
@@ -571,8 +571,8 @@ mod tests {
     use serde_json::{json, Value};
     use tower::ServiceExt;
 
-    use pierwave_domain::models::Package;
-    use pierwave_domain::repo::packages::{self, NewPackage, StoreUpdate};
+    use pierwave_domain::models::{aggregate_quota, Package, Patch};
+    use pierwave_domain::repo::packages::{self, NewPackage, StoreUpdate, UpdatePackage};
     use pierwave_domain::repo::user_packages;
     use pierwave_domain::Db;
 
@@ -663,6 +663,81 @@ mod tests {
         .await
         .unwrap()
         .unwrap()
+    }
+
+    async fn make_package_terms(
+        state: &AppState,
+        name: &str,
+        quota_bytes: Option<i64>,
+        period_days: Option<i64>,
+        speed_limit_kbps: Option<i64>,
+        price_cents: Option<i64>,
+    ) -> Package {
+        let package = packages::create(
+            &state.db.pool,
+            NewPackage {
+                name: name.into(),
+                quota_bytes,
+                period_days,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        packages::set_store(
+            &state.db.pool,
+            &package.id,
+            StoreUpdate {
+                store_visible: price_cents.is_some(),
+                price_cents,
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    }
+
+    async fn create_paid_order(ctx: &Ctx, package_id: &str) -> String {
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        order_id
+    }
+
+    async fn fulfill_order(ctx: &Ctx, order_id: &str) -> Value {
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
     }
 
     async fn bind_package(state: &AppState, user_id: &str, package_id: &str) -> String {
@@ -2335,6 +2410,376 @@ mod tests {
             body["items"].as_array().unwrap().len(),
             1,
             "两个已用、一个未用：{body}"
+        );
+    }
+
+    /// 下单时冻结全部商品条款；改模板后再开通仍按快照值，且开通后的实例
+    /// 额度 / 限速 / 到期也不随模板变化。
+    #[tokio::test]
+    async fn order_terms_snapshot_is_locked_and_used_at_fulfillment() {
+        let ctx = setup().await;
+        let package = make_package_terms(
+            &ctx.state,
+            "大杯",
+            Some(100_000),
+            Some(30),
+            Some(5_000),
+            Some(1_500),
+        )
+        .await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order = &body["order"];
+        assert_eq!(order["package_name_snapshot"], "大杯");
+        assert_eq!(order["amount_cents"], 1_500);
+        assert_eq!(order["currency"], "CNY");
+        assert_eq!(order["terms_snapshot"]["name"], "大杯");
+        assert_eq!(order["terms_snapshot"]["price_cents"], 1_500);
+        assert_eq!(order["terms_snapshot"]["currency"], "CNY");
+        assert_eq!(order["terms_snapshot"]["quota_bytes"], 100_000);
+        assert_eq!(order["terms_snapshot"]["period_days"], 30);
+        assert_eq!(order["terms_snapshot"]["speed_limit_kbps"], 5_000);
+        let order_id = order["id"].as_str().unwrap().to_string();
+
+        // 开通前改模板：额度 / 周期 / 限速 / 名称 / 价格都变。
+        packages::update(
+            &ctx.state.db.pool,
+            &package.id,
+            UpdatePackage {
+                name: Some("小杯".into()),
+                quota_bytes: Patch::Value(50_000),
+                period_days: Patch::Value(15),
+                speed_limit_kbps: Patch::Value(1_000),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        packages::set_store(
+            &ctx.state.db.pool,
+            &package.id,
+            StoreUpdate {
+                store_visible: true,
+                price_cents: Some(3_000),
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        // 订单展示仍是下单时快照。
+        let (status, list) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let stored = &list["items"][0];
+        assert_eq!(stored["package_name_snapshot"], "大杯");
+        assert_eq!(stored["amount_cents"], 1_500);
+        assert_eq!(stored["terms_snapshot"]["quota_bytes"], 100_000);
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let before = repo::now();
+        let body = fulfill_order(&ctx, &order_id).await;
+        let after = repo::now();
+        let instance = &body["package_instance"];
+        assert_eq!(instance["quota_bytes"], 100_000, "必须用快照额度：{body}");
+        assert_eq!(
+            instance["speed_limit_kbps"], 5_000,
+            "必须用快照限速：{body}"
+        );
+        assert_eq!(
+            instance["package_name"], "大杯",
+            "实例名也必须用快照：{body}"
+        );
+        assert_eq!(instance["status"], "active", "{body}");
+        let expires_at = instance["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
+        assert!(
+            expires_at == expected_before || expires_at == expected_after,
+            "必须按快照的 30 天周期开通：before={before} after={after} expires={expires_at}"
+        );
+
+        // 开通后再次改模板：已开通实例仍冻结在快照值。
+        packages::update(
+            &ctx.state.db.pool,
+            &package.id,
+            UpdatePackage {
+                quota_bytes: Patch::Value(70_000),
+                period_days: Patch::Value(7),
+                speed_limit_kbps: Patch::Value(2_000),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        let view = views
+            .iter()
+            .find(|view| view.id == instance["id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(view.quota_bytes, Some(100_000));
+        assert_eq!(view.speed_limit_kbps, Some(5_000));
+        assert_eq!(view.package_name, "大杯");
+        assert_eq!(view.expires_at, Some(expires_at));
+    }
+
+    /// 同模板续期顺延、过期实例不作基线、不同模板并行仍从 now 起算、
+    /// 多张实例额度累加（现有聚合口径）。
+    #[tokio::test]
+    async fn same_template_orders_extend_from_latest_active_expiry() {
+        let ctx = setup().await;
+        let a = make_package_terms(
+            &ctx.state,
+            "月卡A",
+            Some(10_000),
+            Some(30),
+            None,
+            Some(1_000),
+        )
+        .await;
+        let b =
+            make_package_terms(&ctx.state, "季卡B", Some(20_000), Some(15), None, Some(500)).await;
+
+        // 第一张 A → 第二张 A：新到期 = 旧到期 + 30 天。
+        let order1 = create_paid_order(&ctx, &a.id).await;
+        let first = fulfill_order(&ctx, &order1).await;
+        let first_expiry = first["package_instance"]["expires_at"].as_i64().unwrap();
+        let order2 = create_paid_order(&ctx, &a.id).await;
+        let second = fulfill_order(&ctx, &order2).await;
+        let second_expiry = second["package_instance"]["expires_at"].as_i64().unwrap();
+        assert_eq!(
+            second_expiry,
+            first_expiry + 30 * 86_400,
+            "同模板 30 天续期必须从旧到期 +30d 起算"
+        );
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 2);
+        assert_eq!(
+            aggregate_quota(&views),
+            Some(20_000),
+            "流量额度按多实例累加（现有聚合口径）"
+        );
+
+        // 不同模板 B 并行：从 now + 15d 起算，不接在 A 的到期之后。
+        let before = repo::now();
+        let order_b = create_paid_order(&ctx, &b.id).await;
+        let body = fulfill_order(&ctx, &order_b).await;
+        let after = repo::now();
+        let b_expiry = body["package_instance"]["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 15);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 15);
+        assert!(
+            b_expiry == expected_before || b_expiry == expected_after,
+            "不同模板必须从 now 起算 15 天：before={before} after={after} expiry={b_expiry}"
+        );
+
+        // 已过期实例不作为续期基线。
+        sqlx::query("UPDATE user_packages SET expires_at = ? WHERE user_id = ? AND package_id = ?")
+            .bind(repo::now() - 60)
+            .bind(&ctx.alice_id)
+            .bind(&a.id)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+        let before = repo::now();
+        let order3 = create_paid_order(&ctx, &a.id).await;
+        let body = fulfill_order(&ctx, &order3).await;
+        let after = repo::now();
+        let third_expiry = body["package_instance"]["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
+        assert!(
+            third_expiry == expected_before || third_expiry == expected_after,
+            "过期实例不能作为续期基线：before={before} after={after} expiry={third_expiry}"
+        );
+    }
+
+    /// 兑换码同样按「同模板有效实例」续期，已过期实例不作基线。
+    #[tokio::test]
+    async fn redeem_extends_same_template_from_latest_active_expiry() {
+        let ctx = setup().await;
+        let package = make_package_terms(
+            &ctx.state,
+            "月卡",
+            Some(10_000),
+            Some(30),
+            None,
+            Some(1_000),
+        )
+        .await;
+        let full = packages::find_by_id(&ctx.state.db.pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let old_expiry = pierwave_domain::time::end_of_business_day_after(repo::now(), 30);
+        user_packages::create(
+            &ctx.state.db.pool,
+            &ctx.alice_id,
+            user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(old_expiry),
+                reset_day: None,
+            },
+            &full,
+        )
+        .await
+        .unwrap();
+
+        let code = generate_codes(&ctx, &package.id, 1).await.remove(0);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["stacked"], true, "{body}");
+        assert_eq!(
+            body["expires_at"].as_i64().unwrap(),
+            old_expiry + 30 * 86_400,
+            "兑换同模板卡必须从现有有效实例到期起顺延：{body}"
+        );
+
+        // 全部过期后重新兑换：从 now 起算 30 天。
+        sqlx::query("UPDATE user_packages SET expires_at = ? WHERE user_id = ? AND package_id = ?")
+            .bind(repo::now() - 60)
+            .bind(&ctx.alice_id)
+            .bind(&package.id)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+        let code = generate_codes(&ctx, &package.id, 1).await.remove(0);
+        let before = repo::now();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        let after = repo::now();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expires_at = body["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
+        assert!(
+            expires_at == expected_before || expires_at == expected_after,
+            "过期实例不能作为兑换续期基线：before={before} after={after} expiry={expires_at}"
+        );
+    }
+
+    /// 续期使用订单快照里的 period_days：下单后把模板周期从 30 改成 15，
+    /// 开通仍按 30 天从旧到期顺延。
+    #[tokio::test]
+    async fn renewal_uses_order_snapshot_period_after_template_change() {
+        let ctx = setup().await;
+        let package = make_package_terms(
+            &ctx.state,
+            "月卡",
+            Some(10_000),
+            Some(30),
+            None,
+            Some(1_000),
+        )
+        .await;
+        let order1 = create_paid_order(&ctx, &package.id).await;
+        let first = fulfill_order(&ctx, &order1).await;
+        let first_expiry = first["package_instance"]["expires_at"].as_i64().unwrap();
+
+        let order2 = create_paid_order(&ctx, &package.id).await;
+        packages::update(
+            &ctx.state.db.pool,
+            &package.id,
+            UpdatePackage {
+                period_days: Patch::Value(15),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let second = fulfill_order(&ctx, &order2).await;
+        assert_eq!(
+            second["package_instance"]["expires_at"].as_i64().unwrap(),
+            first_expiry + 30 * 86_400,
+            "订单快照 period_days=30 必须优先于模板现值 15：{second}"
+        );
+    }
+
+    /// 历史订单（terms_snapshot 为 NULL）回退到开通时的当前模板值。
+    #[tokio::test]
+    async fn legacy_order_without_terms_snapshot_falls_back_to_current_template() {
+        let ctx = setup().await;
+        let package = make_package_terms(
+            &ctx.state,
+            "旧订单套餐",
+            Some(100_000),
+            Some(30),
+            Some(5_000),
+            Some(1_500),
+        )
+        .await;
+        let order_id = create_paid_order(&ctx, &package.id).await;
+        sqlx::query("UPDATE orders SET terms_snapshot = NULL WHERE id = ?")
+            .bind(&order_id)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+        packages::update(
+            &ctx.state.db.pool,
+            &package.id,
+            UpdatePackage {
+                quota_bytes: Patch::Value(50_000),
+                period_days: Patch::Value(15),
+                speed_limit_kbps: Patch::Value(1_000),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let before = repo::now();
+        let body = fulfill_order(&ctx, &order_id).await;
+        let after = repo::now();
+        let instance = &body["package_instance"];
+        assert_eq!(instance["quota_bytes"], 50_000, "{body}");
+        assert_eq!(instance["speed_limit_kbps"], 1_000, "{body}");
+        let expires_at = instance["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 15);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 15);
+        assert!(
+            expires_at == expected_before || expires_at == expected_after,
+            "历史订单必须回退当前模板 15 天周期：expires={expires_at}"
         );
     }
 }

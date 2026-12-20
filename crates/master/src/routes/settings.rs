@@ -232,7 +232,7 @@ pub struct Settings {
     pub telegram_bot_token: String,
     /// 空 = 不启用 Telegram；与 token 必须同时配置。
     pub telegram_chat_id: String,
-    /// 管理员 Bot 允许的 chat id，逗号分隔（1..=10 个）；空 = 不授权任何人。
+    /// 管理员 Bot 允许的 chat id，逗号或换行分隔（1..=10 个）；空 = 不授权任何人。
     ///
     /// 只对这里列出的 chat 生效：其它 chat 发来的命令一律回「未授权」，
     /// 不读取任何业务数据。存储的是规范化后的串（trim、去重、逗号连接）。
@@ -2023,7 +2023,7 @@ fn normalize_telegram_chat_id(raw: &str) -> Result<String, String> {
     Ok(chat_id.to_string())
 }
 
-/// 解析管理员 chat id 列表：逗号分隔、trim、去重、保持输入顺序。
+/// 解析管理员 chat id 列表：逗号或换行分隔、trim、去重、保持输入顺序。
 ///
 /// 空串是合法值（= 不授权任何人，Bot 不会启动）；非空时最多
 /// [`MAX_TELEGRAM_ADMIN_CHAT_IDS`] 个。单个 id 的字符约束与
@@ -2035,7 +2035,7 @@ pub fn parse_telegram_admin_chat_ids(raw: &str) -> Result<Vec<String>, String> {
         ));
     }
     let mut ids: Vec<String> = Vec::new();
-    for part in raw.split(',') {
+    for part in raw.split([',', '\n', '\r']) {
         let id = part.trim();
         if id.is_empty() {
             continue;
@@ -4336,7 +4336,7 @@ mod tests {
             Method::PATCH,
             "/api/v1/settings",
             Some(json!({
-                "telegram_admin_chat_ids": " 42, -100123,42, ",
+                "telegram_admin_chat_ids": " 42,\n -100123\r\n42, ",
                 "telegram_bot_enabled": true,
             })),
         )
@@ -4401,6 +4401,10 @@ mod tests {
         assert!(!settings.telegram_bot_enabled);
         assert_eq!(settings.telegram_admin_chat_ids, "");
         assert!(parse_telegram_admin_chat_ids(" 1,2,1 ").unwrap() == vec!["1", "2"]);
+        assert!(
+            parse_telegram_admin_chat_ids(" 1\n2,1\r\n ").unwrap()
+                == vec!["1".to_string(), "2".to_string()]
+        );
     }
 
     /// 新写入的秘密项在库里必须是密文；读取路径透明解密。

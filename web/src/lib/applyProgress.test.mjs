@@ -4,12 +4,14 @@ import {
   APPLY_FOLLOW_TIMEOUT_MS,
   applyConclusion,
   applyFailuresFromResponse,
+  applyInlineFailureFromResponse,
   applyProgressError,
   applyWatchPhase,
   applyWatchTargetsError,
   applyWatchTargetsFromResponse,
   applyWatchTargetsPhase,
   isApplyConfirmedResponse,
+  isApplyOfflineResponse,
   isApplyPendingResponse,
 } from "./applyProgress.ts";
 
@@ -190,4 +192,63 @@ test("apply progress display strips the full early-failure protocol wrapper", ()
   assert.equal(shown, "端口 20050 已被占用");
   assert.ok(!shown.includes("阶段"));
   assert.ok(!shown.includes("reason"));
+});
+
+test("manual apply offline response is pending, not success, and marks offline", () => {
+  const offline = {
+    applied: false,
+    apply_pending: true,
+    apply_status: null,
+    config_version: 31,
+    delivered: 0,
+  };
+  assert.equal(isApplyPendingResponse(offline), true);
+  assert.equal(isApplyConfirmedResponse(offline), false);
+  assert.equal(isApplyOfflineResponse(offline), true);
+  // 在线 Agent 但还没 ACK：不是离线；旧后端缺 delivered 也不能推断离线。
+  assert.equal(isApplyOfflineResponse({ ...offline, delivered: 1 }), false);
+  assert.equal(isApplyOfflineResponse({ applied: false, apply_pending: true }), false);
+  assert.equal(isApplyOfflineResponse({ applied: true, apply_pending: false, delivered: 0 }), false);
+  assert.equal(isApplyOfflineResponse(null), false);
+});
+
+test("inline apply failure in a 200 write response is shown without waiting for polling", () => {
+  const failed = applyInlineFailureFromResponse({
+    applied: false,
+    apply_pending: false,
+    apply_status: "failed",
+    apply_error: "[agent.apply.port_preflight] 端口 443 已被占用 / address in use",
+    config_version: 31,
+  });
+  assert.deepEqual(failed, {
+    version: 31,
+    error: "端口 443 已被占用 / address in use",
+    status: "failed",
+  });
+  assert.equal(
+    applyInlineFailureFromResponse({
+      applied: false,
+      apply_pending: false,
+      apply_status: "partial",
+      apply_error: "partial reason",
+      config_version: 7,
+    })?.status,
+    "partial",
+  );
+  // pending / ok / 只有 error 没状态时不能误报失败。
+  assert.equal(
+    applyInlineFailureFromResponse({
+      applied: false,
+      apply_pending: true,
+      apply_status: "failed",
+      apply_error: "x",
+    }),
+    null,
+  );
+  assert.equal(
+    applyInlineFailureFromResponse({ applied: true, apply_status: "ok" }),
+    null,
+  );
+  assert.equal(applyInlineFailureFromResponse({ apply_error: "raw" }), null);
+  assert.equal(applyInlineFailureFromResponse(null), null);
 });

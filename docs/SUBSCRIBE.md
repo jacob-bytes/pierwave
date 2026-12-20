@@ -475,10 +475,15 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 - 兼容性边界：`?target=singbox` 片段为了保持逐字节兼容，仍保留 legacy `block` 出站
   （sing-box 1.13+ 会拒绝该字段）；新版本客户端请用 `singbox-full`。
 - **sing-box 1.14 合法性**：`route.default_domain_resolver` 指向 `dns-local`。完整配置
-  不输出已移除的 `geoip` 规则：默认 `GEOIP,CN,DIRECT` 被跳过，`MATCH` 仍落进
-  `route.final`；不引入远程 `rule_set` / `.srs` 下载，因此没有额外网络依赖，也不改变
-  `singbox` 片段给旧客户端的 geoip 语义和其它导出格式。需要按国家分流时请改用
-  `DOMAIN` / `IP-CIDR` 规则（或自行扩展为 `rule_set`）。节点表达同步修正：
+  不输出已移除的 legacy `geoip` 字段：`GEOIP,CN,DIRECT` 改写成
+  `route.rules[].rule_set: ["geoip-cn"]` + `route.rule_set` 里的远程
+  `https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs`
+  （`type: remote` / `format: binary`），所以默认模板在完整配置里仍有对应规则，
+  `MATCH` 仍落进 `route.final`。这会让用到 GEOIP 的完整配置在客户端运行时下载一次
+  `.srs`；`singbox` 片段继续保留旧客户端的 legacy `geoip` 语义，其它导出格式不变。
+  规则模板保存时按「所有订阅客户端都能表达」校验：`GEOSITE`、`DST-PORT`、非 IP
+  规则上的 `no-resolve` 等会被某些客户端丢弃的写法直接 400（规则序号 + 目标客户端 +
+  中英原因），旧模板仍可读取。节点表达同步修正：
   Shadowsocks outbound 的 `type` 是 `shadowsocks`；vmess+TLS 用显式
   `security: aes-128-gcm`（非 TLS 保留 `auto`）；xhttp 节点在两种 sing-box 导出里跳过。
 
@@ -506,14 +511,19 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > compatibility (rejected by sing-box 1.13+); use `singbox-full` with newer clients.
 >
 > **sing-box 1.14 validity:** `route.default_domain_resolver` points at `dns-local`.
-> The full config emits no removed `geoip` rules: the default `GEOIP,CN,DIRECT` is skipped
-> while `MATCH` still becomes `route.final`. No remote `rule_set` / `.srs` download is
-> introduced, so there is no extra network dependency and the legacy geoip semantics of
-> the `singbox` fragment (and every other export format) stay unchanged. Use `DOMAIN` /
-> `IP-CIDR` rules for country routing on sing-box (or extend to a `rule_set` yourself).
-> Node shapes are fixed too: the Shadowsocks outbound `type` is `shadowsocks`; vmess+TLS
-> uses an explicit `security: aes-128-gcm` (non-TLS keeps `auto`); xhttp nodes are skipped
-> by both sing-box exporters.
+> The full config emits no removed legacy `geoip` field: `GEOIP,CN,DIRECT` becomes
+> `route.rules[].rule_set: ["geoip-cn"]` plus a remote `route.rule_set` entry
+> (`type: remote`, `format: binary`) pointing at the official sing-geoip
+> `https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs`, so the
+> default template still has a matching rule while `MATCH` remains `route.final`. Configs
+> using GEOIP therefore download that `.srs` once at client runtime; the `singbox`
+> fragment keeps legacy `geoip` semantics for older clients and other exports are
+> unchanged. Rule-template saves are validated against **every** subscription client's
+> capability: `GEOSITE`, `DST-PORT`, `no-resolve` on non-IP rules and similar values are
+> rejected with 400 (rule index + target clients + bilingual reason), while old templates
+> remain readable. Node shapes are fixed too: the Shadowsocks outbound `type` is
+> `shadowsocks`; vmess+TLS uses an explicit `security: aes-128-gcm` (non-TLS keeps
+> `auto`); xhttp nodes are skipped by both sing-box exporters.
 
 ### 5.4 `surge-full`：四段齐全的完整 profile / Complete four-section profile
 

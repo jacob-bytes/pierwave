@@ -35,7 +35,7 @@ test("webhook save omits blank input and clear is an explicit dialog", () => {
   // 保存走统一 payload 构造器；留空时它不会带 webhook_url。
   assert.match(
     source,
-    /buildAlertSettingsPatch\(values, \{ userBotSupported \}\)/,
+    /buildAlertSettingsPatch\(values, \{\s*userBotSupported,\s*adminBotSupported,\s*\}\)/,
   );
   // 清空走单独的 null PATCH，且必须经过确认对话框。
   assert.match(source, /clearWebhookPatch\(\)/);

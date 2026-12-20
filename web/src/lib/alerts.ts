@@ -218,6 +218,12 @@ export interface AlertSettingsPatch {
   user_bot_token?: string;
   user_bot_username?: string;
   user_bot_enabled?: boolean;
+  /**
+   * 管理员 Telegram 命令 Bot。与上面的告警 Bot 复用同一个
+   * `telegram_bot_token`；只有后端已经返回这些键时才提交。
+   */
+  telegram_admin_chat_ids?: string;
+  telegram_bot_enabled?: boolean;
 }
 
 export interface AlertSettingsFormValues {
@@ -229,11 +235,14 @@ export interface AlertSettingsFormValues {
   user_bot_token: string;
   user_bot_username: string;
   user_bot_enabled: boolean;
+  telegram_admin_chat_ids: string;
+  telegram_bot_enabled: boolean;
 }
 
 /** 旧后端不返回用户 Bot 键时不能提交，否则整单 PATCH 会被 unknown_key 拒绝。 */
 export interface BuildAlertSettingsOptions {
   userBotSupported?: boolean;
+  adminBotSupported?: boolean;
 }
 
 export function buildAlertSettingsPatch(
@@ -255,6 +264,16 @@ export function buildAlertSettingsPatch(
     if (userBotToken !== "") payload.user_bot_token = userBotToken;
     payload.user_bot_username = values.user_bot_username.trim().replace(/^@/, "");
     payload.user_bot_enabled = values.user_bot_enabled === true;
+  }
+  if (options.adminBotSupported === true) {
+    // 列表支持逗号 / 换行输入，落库前规范化为逗号连接（trim + 去重）。
+    const parsed = parseTelegramAdminChatIds(
+      values.telegram_admin_chat_ids ?? "",
+    );
+    payload.telegram_admin_chat_ids = parsed.ok
+      ? parsed.value
+      : (values.telegram_admin_chat_ids ?? "").trim();
+    payload.telegram_bot_enabled = values.telegram_bot_enabled === true;
   }
   return payload;
 }
@@ -285,6 +304,72 @@ export function hasWhitespaceOrControl(value: string): boolean {
     if (/\s/u.test(character)) return true;
   }
   return false;
+}
+
+/** 与后端 `parse_telegram_admin_chat_ids` 同一组上限。 */
+export const TELEGRAM_ADMIN_CHAT_ID_MAX = 128;
+export const TELEGRAM_ADMIN_CHAT_IDS_MAX = 10;
+export const TELEGRAM_ADMIN_CHAT_IDS_MAX_CHARS = 512;
+
+export type TelegramAdminChatIdsError =
+  | "tooLong"
+  | "idTooLong"
+  | "invalid"
+  | "tooMany";
+
+export interface TelegramAdminChatIdsParse {
+  ok: boolean;
+  ids: string[];
+  /** 规范化后的逗号串；输入非法时为空串。 */
+  value: string;
+  error?: TelegramAdminChatIdsError;
+}
+
+/**
+ * 与后端 `parse_telegram_admin_chat_ids` 逐条一致：
+ * 逗号 / 换行（LF 或 CR）分隔 → trim → 丢空项 → 按首次出现顺序去重；
+ * 原始输入最多 512 个字符（按 Unicode 码点），单项最多 128 个字符且不能
+ * 含空白 / 控制字符，最多 10 项。空串合法 = 不授权任何人。
+ */
+export function parseTelegramAdminChatIds(
+  raw: string,
+): TelegramAdminChatIdsParse {
+  const fail = (error: TelegramAdminChatIdsError): TelegramAdminChatIdsParse => ({
+    ok: false,
+    ids: [],
+    value: "",
+    error,
+  });
+  if (Array.from(raw).length > TELEGRAM_ADMIN_CHAT_IDS_MAX_CHARS) {
+    return fail("tooLong");
+  }
+  const ids: string[] = [];
+  for (const part of raw.split(/[,\r\n]/)) {
+    const id = part.trim();
+    if (id === "") continue;
+    if (Array.from(id).length > TELEGRAM_ADMIN_CHAT_ID_MAX) {
+      return fail("idTooLong");
+    }
+    if (hasWhitespaceOrControl(id)) {
+      return fail("invalid");
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  if (ids.length > TELEGRAM_ADMIN_CHAT_IDS_MAX) {
+    return fail("tooMany");
+  }
+  return { ok: true, ids, value: ids.join(",") };
+}
+
+/** 旧后端不返回管理员命令 Bot 键时整块降级，保存也不提交这些键。 */
+export function adminBotSettingsSupported(items: {
+  telegram_bot_enabled?: boolean | null;
+  telegram_admin_chat_ids?: string | null;
+}): boolean {
+  return (
+    items.telegram_bot_enabled !== undefined ||
+    items.telegram_admin_chat_ids !== undefined
+  );
 }
 
 const CHANNEL_ORDER = ["telegram", "webhook"] as const;

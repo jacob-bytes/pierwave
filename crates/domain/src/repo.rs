@@ -1367,8 +1367,8 @@ pub mod users {
                  WHERE up.user_id = users.id
                    AND up.status = 'active'
                    AND (up.expires_at IS NULL OR up.expires_at > ?)
-                   AND COALESCE(up.quota_override, p.quota_bytes) > 0
-                 AND up.used_bytes >= COALESCE(up.quota_override, p.quota_bytes)
+                   AND COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) > 0
+                 AND up.used_bytes >= COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes)
              )
          )
          AND NOT EXISTS (
@@ -1379,9 +1379,9 @@ pub mod users {
                AND up.status = 'active'
                AND (up.expires_at IS NULL OR up.expires_at > ?)
                AND (
-                   COALESCE(up.quota_override, p.quota_bytes) IS NULL
-                   OR COALESCE(up.quota_override, p.quota_bytes) <= 0
-                   OR up.used_bytes < COALESCE(up.quota_override, p.quota_bytes)
+                   COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) IS NULL
+                   OR COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) <= 0
+                   OR up.used_bytes < COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes)
                )
          )";
 
@@ -8344,7 +8344,7 @@ pub mod forward_traffic {
 
         let rows = sqlx::query_as::<_, BillableRow>(&format!(
             "SELECT up.id, up.used_bytes,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.direction, up.node_ratio
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
@@ -13406,7 +13406,7 @@ pub mod chain_templates {
     ) -> anyhow::Result<crate::chain_templates::ChainTemplateAllowance> {
         let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT p.id, p.chain_limit, up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
@@ -13976,7 +13976,7 @@ pub mod packages {
     ) -> anyhow::Result<crate::forwards::ForwardAllowance> {
         let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT p.id, p.forward_limit, up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
@@ -14299,6 +14299,70 @@ pub mod user_packages {
         pub status: Option<String>,
     }
 
+    /// 订单快照冻结到套餐实例上的额度 / 限速（迁移 0099）。`None` = 历史或
+    /// 人工绑定的实例，继续跟随套餐模板。
+    #[derive(Debug, Clone, Default)]
+    pub(crate) struct InstanceTermSnapshot {
+        pub quota_bytes_snapshot: Option<i64>,
+        pub speed_limit_kbps_snapshot: Option<i64>,
+        pub package_name_snapshot: Option<String>,
+    }
+
+    /// 新实例的到期时间：同用户同模板还有未过期实例时，从这些实例的最晚
+    /// 到期时间与 `now` 的较晚者起算，加 `period_days`；否则从 `now` 起算。
+    /// 已过期实例不参与基线，`period_days = None` / 0 保持原有语义。
+    pub fn expiry_for_new_instance(
+        now: i64,
+        period_days: Option<i64>,
+        latest_active_expiry: Option<i64>,
+    ) -> Option<i64> {
+        crate::time::renewed_expiry_after(now, period_days, latest_active_expiry)
+    }
+
+    async fn latest_active_expiry_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        package_id: &str,
+        now: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT MAX(up.expires_at)
+             FROM user_packages up
+             WHERE up.user_id = ? AND up.package_id = ?
+               AND up.status = 'active'
+               AND (up.expires_at IS NULL OR up.expires_at > ?)",
+        )
+        .bind(user_id)
+        .bind(package_id)
+        .bind(now)
+        .fetch_one(conn)
+        .await?)
+    }
+
+    /// 事务内计算新实例到期时间（兑换码 / 订单开通共用）。
+    pub(crate) async fn new_instance_expiry_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        package_id: &str,
+        period_days: Option<i64>,
+        now: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        let latest = latest_active_expiry_in(conn, user_id, package_id, now).await?;
+        Ok(expiry_for_new_instance(now, period_days, latest))
+    }
+
+    /// 池上计算新实例到期时间（管理员人工绑卡用）。
+    pub async fn new_instance_expiry(
+        pool: &SqlitePool,
+        user_id: &str,
+        package_id: &str,
+        period_days: Option<i64>,
+        now: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        let mut conn = pool.acquire().await?;
+        new_instance_expiry_in(&mut conn, user_id, package_id, period_days, now).await
+    }
+
     /// 实例创建时把套餐模板的计费方向/倍率冻结进来，之后改模板不影响已售出的卡。
     pub async fn create(
         pool: &SqlitePool,
@@ -14315,6 +14379,7 @@ pub mod user_packages {
             &input,
             &package.direction,
             package.node_ratio,
+            None,
         )
         .await?;
         drop(conn);
@@ -14335,12 +14400,14 @@ pub mod user_packages {
         input: &NewUserPackage,
         direction: &str,
         node_ratio: f64,
+        snapshot: Option<&InstanceTermSnapshot>,
     ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO user_packages
                 (id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
-                 expires_at, reset_day, status, created_at)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?)",
+                 expires_at, reset_day, status, created_at,
+                 quota_bytes_snapshot, speed_limit_kbps_snapshot, package_name_snapshot)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(user_id)
@@ -14351,18 +14418,23 @@ pub mod user_packages {
         .bind(input.expires_at)
         .bind(input.reset_day)
         .bind(now())
+        .bind(snapshot.and_then(|terms| terms.quota_bytes_snapshot))
+        .bind(snapshot.and_then(|terms| terms.speed_limit_kbps_snapshot))
+        .bind(snapshot.and_then(|terms| terms.package_name_snapshot.as_deref()))
         .execute(conn)
         .await?;
         Ok(())
     }
 
     /// 视图查询的公共列：原样带出 `quota_override`，同时给出生效额度与原始状态。
-    const VIEW_COLUMNS: &str = "up.id, up.user_id, up.package_id, p.name AS package_name,
+    const VIEW_COLUMNS: &str = "up.id, up.user_id, up.package_id,
+         COALESCE(up.package_name_snapshot, p.name) AS package_name,
          up.quota_override,
-         COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+         COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
          up.used_bytes, up.expires_at, up.reset_day,
          up.status AS raw_status,
-         up.direction, up.node_ratio, p.speed_limit_kbps";
+         up.direction, up.node_ratio,
+         COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps";
 
     pub async fn find_view_by_id(
         pool: &SqlitePool,
@@ -14695,7 +14767,7 @@ pub mod user_packages {
 
         let rows = sqlx::query_as::<_, BillableRow>(&format!(
             "SELECT up.id, up.used_bytes,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.direction, up.node_ratio
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
@@ -14985,7 +15057,7 @@ pub mod user_packages {
     ) -> anyhow::Result<Vec<ExpiringInstance>> {
         Ok(sqlx::query_as::<_, ExpiringInstance>(
             "SELECT up.id AS instance_id, up.user_id, up.package_id,
-                    p.name AS package_name, up.expires_at
+                    COALESCE(up.package_name_snapshot, p.name) AS package_name, up.expires_at
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
              JOIN users u ON u.id = up.user_id
@@ -15165,17 +15237,19 @@ pub mod store {
 
     /// 创建 pending 订单；同一用户同一套餐已经 pending 时返回 `Duplicate`。
     ///
-    /// 价格与套餐名由调用方从服务端数据读出后传入，客户端无法指定金额。
+    /// 价格与套餐条款由调用方从服务端模板读出后传入（`OrderTerms`），客户端
+    /// 无法指定金额；整份条款 JSON 在下单这一刻冻结，之后模板怎么改都不影响
+    /// 这张订单的开通内容。
     /// 事务内先查后插，另外迁移里的部分唯一索引做最后一道保险。
     pub async fn create_pending_order(
         pool: &SqlitePool,
         user_id: &str,
         package_id: &str,
-        package_name_snapshot: &str,
-        amount_cents: i64,
+        terms: &OrderTerms,
         note: Option<&str>,
     ) -> anyhow::Result<CreateOrderOutcome> {
-        anyhow::ensure!(amount_cents > 0, "订单金额必须为正");
+        anyhow::ensure!(terms.price_cents > 0, "订单金额必须为正");
+        let terms_json = serde_json::to_string(terms)?;
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(existing) = sqlx::query_as::<_, Order>(
             "SELECT * FROM orders
@@ -15194,16 +15268,18 @@ pub mod store {
         sqlx::query(
             "INSERT INTO orders
                 (id, user_id, package_id, package_name_snapshot, amount_cents, currency,
-                 status, note, provider, created_at)
-             VALUES (?, ?, ?, ?, ?, 'CNY', 'pending', ?, 'manual', ?)",
+                 status, note, provider, created_at, terms_snapshot)
+             VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'manual', ?, ?)",
         )
         .bind(&id)
         .bind(user_id)
         .bind(package_id)
-        .bind(package_name_snapshot)
-        .bind(amount_cents)
+        .bind(&terms.name)
+        .bind(terms.price_cents)
+        .bind(&terms.currency)
         .bind(note)
         .bind(now())
+        .bind(&terms_json)
         .execute(&mut *tx)
         .await?;
 
@@ -15371,18 +15447,54 @@ pub mod store {
             _ => return Ok(FulfillOutcome::Conflict(order)),
         }
 
-        let package = sqlx::query_as::<_, (Option<i64>, String, f64)>(
-            "SELECT period_days, direction, node_ratio FROM packages WHERE id = ?",
-        )
-        .bind(&order.package_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((period_days, direction, node_ratio)) = package else {
-            return Ok(FulfillOutcome::MissingPackage(order));
+        // 下单时冻结的条款是开通的唯一依据；历史订单没有快照才回退到
+        // 当前套餐模板（兼容升级前的数据）。
+        let terms = match order.snapshot_terms() {
+            Some(terms) => terms,
+            None => {
+                let package =
+                    sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>, String, f64)>(
+                        "SELECT quota_bytes, period_days, speed_limit_kbps, direction, node_ratio
+                     FROM packages WHERE id = ?",
+                    )
+                    .bind(&order.package_id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                let Some((quota_bytes, period_days, speed_limit_kbps, direction, node_ratio)) =
+                    package
+                else {
+                    return Ok(FulfillOutcome::MissingPackage(order));
+                };
+                OrderTerms {
+                    name: order.package_name_snapshot.clone(),
+                    price_cents: order.amount_cents,
+                    currency: order.currency.clone(),
+                    quota_bytes,
+                    period_days,
+                    speed_limit_kbps,
+                    direction,
+                    node_ratio,
+                }
+            }
         };
 
         let package_instance_id = Uuid::new_v4().to_string();
-        let expires_at = period_days.map(|days| crate::time::end_of_business_day_after(at, days));
+        // 续期语义使用订单快照里的 period_days，而不是模板现值。
+        let expires_at = user_packages::new_instance_expiry_in(
+            &mut tx,
+            &order.user_id,
+            &order.package_id,
+            terms.period_days,
+            at,
+        )
+        .await?;
+        // 把订单快照里的额度和限速冻结到实例上：None = 不限，写成 0 以区别于
+        // 历史实例（NULL = 继续跟随模板）。
+        let snapshot = user_packages::InstanceTermSnapshot {
+            quota_bytes_snapshot: Some(terms.quota_bytes.unwrap_or(0)),
+            speed_limit_kbps_snapshot: Some(terms.speed_limit_kbps.unwrap_or(0)),
+            package_name_snapshot: Some(terms.name.clone()),
+        };
         user_packages::insert_instance(
             &mut tx,
             &package_instance_id,
@@ -15393,8 +15505,9 @@ pub mod store {
                 expires_at,
                 reset_day: None,
             },
-            &direction,
-            node_ratio,
+            &terms.direction,
+            terms.node_ratio,
+            Some(&snapshot),
         )
         .await?;
 
@@ -15523,13 +15636,17 @@ pub mod store {
             return Ok(RedeemOutcome::Invalid("expired"));
         }
 
-        let package = sqlx::query_as::<_, (String, Option<i64>, String, f64)>(
-            "SELECT name, period_days, direction, node_ratio FROM packages WHERE id = ?",
-        )
-        .bind(&row.package_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((package_name, period_days, direction, node_ratio)) = package else {
+        let package =
+            sqlx::query_as::<_, (String, Option<i64>, String, f64, Option<i64>, Option<i64>)>(
+                "SELECT name, period_days, direction, node_ratio, quota_bytes, speed_limit_kbps
+             FROM packages WHERE id = ?",
+            )
+            .bind(&row.package_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let Some((package_name, period_days, direction, node_ratio, quota_bytes, speed_limit_kbps)) =
+            package
+        else {
             return Ok(RedeemOutcome::Invalid("package_missing"));
         };
 
@@ -15537,7 +15654,7 @@ pub mod store {
         // 授权口径一致。有则返回 stacked=true，前端提示用量瀑布扣减。
         let existing = sqlx::query_as::<_, (Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
@@ -15560,7 +15677,22 @@ pub mod store {
             });
 
         let package_instance_id = Uuid::new_v4().to_string();
-        let expires_at = period_days.map(|days| crate::time::end_of_business_day_after(at, days));
+        // 同模板活跃实例续期；已过期实例不作为基线。
+        let expires_at = user_packages::new_instance_expiry_in(
+            &mut tx,
+            user_id,
+            &row.package_id,
+            period_days,
+            at,
+        )
+        .await?;
+        // 兑换成功即开通：把兑换时的条款冻结到实例和 provider=redeem 的订单
+        // 记录里（之后改模板不影响这张卡）。
+        let snapshot = user_packages::InstanceTermSnapshot {
+            quota_bytes_snapshot: Some(quota_bytes.unwrap_or(0)),
+            speed_limit_kbps_snapshot: Some(speed_limit_kbps.unwrap_or(0)),
+            package_name_snapshot: Some(package_name.clone()),
+        };
         user_packages::insert_instance(
             &mut tx,
             &package_instance_id,
@@ -15573,6 +15705,7 @@ pub mod store {
             },
             &direction,
             node_ratio,
+            Some(&snapshot),
         )
         .await?;
 
@@ -15592,12 +15725,23 @@ pub mod store {
 
         // provider=redeem 的开通记录：金额 0（兑换码视为预付），状态直接
         // fulfilled；不参与用户端 pending_orders，但管理端订单列表可见。
+        let redeem_terms = OrderTerms {
+            name: package_name.clone(),
+            price_cents: 0,
+            currency: "CNY".to_string(),
+            quota_bytes,
+            period_days,
+            speed_limit_kbps,
+            direction,
+            node_ratio,
+        };
+        let redeem_terms_json = serde_json::to_string(&redeem_terms)?;
         sqlx::query(
             "INSERT INTO orders
                 (id, user_id, package_id, package_name_snapshot, amount_cents, currency,
                  status, note, provider, created_at, paid_at, fulfilled_at,
-                 assigned_package_instance_id)
-             VALUES (?, ?, ?, ?, 0, 'CNY', 'fulfilled', NULL, 'redeem', ?, ?, ?, ?)",
+                 assigned_package_instance_id, terms_snapshot)
+             VALUES (?, ?, ?, ?, 0, 'CNY', 'fulfilled', NULL, 'redeem', ?, ?, ?, ?, ?)",
         )
         .bind(Uuid::new_v4().to_string())
         .bind(user_id)
@@ -15607,6 +15751,7 @@ pub mod store {
         .bind(at)
         .bind(at)
         .bind(&package_instance_id)
+        .bind(&redeem_terms_json)
         .execute(&mut *tx)
         .await?;
 
@@ -15798,9 +15943,9 @@ pub mod authorization {
                     u.subscription_credential_version AS credential_version,
                     up.status AS package_status,
                     up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes,
-                    p.speed_limit_kbps
+                    COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps
              FROM users u
              CROSS JOIN nodes n
              JOIN user_packages up ON up.user_id = u.id
@@ -15903,7 +16048,7 @@ pub mod authorization {
         let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT u.id AS user_id, u.role AS role,
                     up.status AS package_status, up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM users u
              LEFT JOIN user_packages up ON up.user_id = u.id
@@ -16750,7 +16895,7 @@ pub mod enforcement {
         let rows = sqlx::query_as::<_, CandidateRow>(
             "SELECT u.id AS user_id, u.username,
                     up.status AS package_status, up.expires_at,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM users u
              JOIN user_packages up ON up.user_id = u.id
@@ -23882,8 +24027,8 @@ pub mod stats {
              JOIN packages p ON p.id = up.package_id
              WHERE up.status = 'active'
                AND (up.expires_at IS NULL OR up.expires_at > ?)
-               AND COALESCE(up.quota_override, p.quota_bytes) > 0
-               AND up.used_bytes >= COALESCE(up.quota_override, p.quota_bytes)",
+               AND COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) > 0
+               AND up.used_bytes >= COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes)",
         )
         .bind(now)
         .fetch_one(pool)

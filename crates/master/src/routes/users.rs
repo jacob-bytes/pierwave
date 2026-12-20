@@ -562,9 +562,17 @@ pub async fn create_user_package(
         Patch::Value(ts) => Some(ts),
         Patch::Null => None,
         // 按周期算的到期日落在 UTC+8 自然日的 23:59:59，而不是「绑定时刻 + N×86400」。
-        Patch::Missing => package
-            .period_days
-            .map(|days| pierwave_domain::time::end_of_business_day_after(repo::now(), days)),
+        // 同模板仍有未过期实例时从其最晚到期时间顺延（续期），过期实例不作基线。
+        Patch::Missing => {
+            repo::user_packages::new_instance_expiry(
+                &state.db.pool,
+                &user_id,
+                &req.package_id,
+                package.period_days,
+                repo::now(),
+            )
+            .await?
+        }
     };
 
     let item = repo::user_packages::create(
@@ -3196,6 +3204,128 @@ mod tests {
             "显式 null 应保持永久：{body}"
         );
     }
+
+    /// 管理员人工绑卡（留空 expires_at）同样续期：同模板未过期实例的最晚
+    /// 到期 + period_days；过期实例和不同模板都从 now 起算。
+    #[tokio::test]
+    async fn admin_binding_renews_same_template_and_ignores_expired_instances() {
+        let (app, state, admin) = setup().await;
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({"name": "月卡", "quota_bytes": 1000, "period_days": 30})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package_id = body["package"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({"username": "carol", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let user_id = body["user"]["id"].as_str().unwrap().to_string();
+        let uri = format!("/api/v1/users/{user_id}/packages");
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &package_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let first_id = body["item"]["id"].as_str().unwrap().to_string();
+        let first_expiry = body["item"]["expires_at"].as_i64().unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &package_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["item"]["expires_at"].as_i64().unwrap(),
+            first_expiry + 30 * 86_400,
+            "同模板再次人工绑卡必须从旧到期 +30d 续期：{body}"
+        );
+
+        // 把已有实例改为已过期：再次绑卡回到 now + 30d。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/user-packages/{first_id}"),
+            Some(json!({"expires_at": repo::now() - 60})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        sqlx::query("UPDATE user_packages SET expires_at = ? WHERE user_id = ? AND package_id = ?")
+            .bind(repo::now() - 60)
+            .bind(&user_id)
+            .bind(&package_id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let before = repo::now();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &package_id})),
+        )
+        .await;
+        let after = repo::now();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expiry = body["item"]["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 30);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 30);
+        assert!(
+            expiry == expected_before || expiry == expected_after,
+            "过期实例不能作为续期基线：before={before} after={after} expiry={expiry}"
+        );
+
+        // 不同模板并行：从 now + 15d 起算，不接在月卡到期后。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({"name": "半月卡", "quota_bytes": 2000, "period_days": 15})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let other_id = body["package"]["id"].as_str().unwrap().to_string();
+        let before = repo::now();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &uri,
+            Some(json!({"package_id": &other_id})),
+        )
+        .await;
+        let after = repo::now();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expiry = body["item"]["expires_at"].as_i64().unwrap();
+        let expected_before = pierwave_domain::time::end_of_business_day_after(before, 15);
+        let expected_after = pierwave_domain::time::end_of_business_day_after(after, 15);
+        assert!(
+            expiry == expected_before || expiry == expected_after,
+            "不同模板必须从 now 起算 15 天：before={before} after={after} expiry={expiry}"
+        );
+    }
+
     async fn seed_membership_server(state: &AppState) -> String {
         let (server, _) =
             repo::servers::create(&state.db.pool, "hk-member", "203.0.113.10", "external")

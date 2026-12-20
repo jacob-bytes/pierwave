@@ -993,7 +993,7 @@ mod tests {
     use serde_json::json;
     use tower::ServiceExt;
 
-    use pierwave_domain::models::Node;
+    use pierwave_domain::models::{Node, OrderTerms};
     use pierwave_domain::repo::nodes::NewNode;
     use pierwave_domain::repo::user_packages::{self, NewUserPackage};
     use pierwave_domain::repo::users::{self, NewUser};
@@ -1257,16 +1257,16 @@ mod tests {
         )
         .await
         .unwrap();
-        let repo::store::CreateOrderOutcome::Created(order) = repo::store::create_pending_order(
-            &state.db.pool,
-            &user.id,
-            &package_id,
-            "标准套餐",
-            100,
-            None,
-        )
-        .await
-        .unwrap() else {
+        let package = repo::packages::find_by_id(&state.db.pool, &package_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let terms = OrderTerms::from_package(&package, 100);
+        let repo::store::CreateOrderOutcome::Created(order) =
+            repo::store::create_pending_order(&state.db.pool, &user.id, &package_id, &terms, None)
+                .await
+                .unwrap()
+        else {
             panic!("首次下单必须创建 pending 订单");
         };
 
@@ -1312,13 +1312,17 @@ mod tests {
 
         // 另一张套餐：pending 取消后没有任何引用，删除成功。
         let other_id = create_package(&app, &cookie, json!({"name": "可删套餐"})).await;
+        let other_package = repo::packages::find_by_id(&state.db.pool, &other_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let other_terms = OrderTerms::from_package(&other_package, 100);
         let repo::store::CreateOrderOutcome::Created(other_order) =
             repo::store::create_pending_order(
                 &state.db.pool,
                 &user.id,
                 &other_id,
-                "可删套餐",
-                100,
+                &other_terms,
                 None,
             )
             .await

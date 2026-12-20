@@ -1268,3 +1268,52 @@ tag / 节点名；无法归因时整台服务器保守隐藏，可能牺牲健�
 不健康节点。周期固定 60 秒、不按失败次数退避；长期存在的永久性失败会每分钟重发
 一次（仅在线且当前失败版本匹配时），日志会较密。没有节点级健康探测，也没有
 「失败隔离白名单」之类的额外机制。
+
+## 手动「应用配置」等待确认 / Manual “Apply config” waits for confirmation
+
+手动 `POST /api/v1/servers/{id}/apply` 不再只返回 `config_version` 就当作成功：
+
+- 无论立即手动下发，还是 `flush_now` 消费合并窗口里的待处理批次，响应都会带
+  `applied / apply_pending / apply_status / apply_error / config_version / warnings /
+  delivered / apply_targets`（失败时的原始错误清洗口径与保存路径一致）。
+- 没有排队批次时也走 `desired::apply_and_confirm`：先订阅 `apply_events` 再发布，
+  只认匹配 `(server_id, version)` 的 `ApplyResult`，等待上限沿用
+  `apply_ack_timeout`（默认 30s，小于前端 45s 写超时）。Agent 回报 `ok` →
+  `applied=true, apply_pending=false, apply_status="ok"`；回报 `failed` / `partial` →
+  响应 `applied=false` + 原始 `apply_error`；离线或 ACK 超时 → `applied=false,
+  apply_pending=true`，没有在线 Agent 时显式带 `delivered: 0`。
+- 前端继续复用唯一一份 `useApplyPendingWatcher` + `ApplyPendingNotice`：离线
+  pending 时提示「等待 Agent 确认（Agent 不在线，上线后自动下发）」并持续轮询
+  服务器列表，Agent 上线后自动收到已保存的期望态；匹配版本 `ok` 才弹成功 toast，
+  `failed` / `partial` 显示原始错误红框。200 响应里已带失败结论
+  （`apply_status=failed/partial` + `apply_error`）时立即展示，不必等待下一轮轮询。
+- 自动保存仍走原来的去抖写队列与重试逻辑，本次只补齐手动应用的确认语义。
+
+Manual `POST /api/v1/servers/{id}/apply` no longer treats a bare `config_version`
+as success. Both the direct path and `flush_now` (consuming a pending debounce
+batch) return `applied / apply_pending / apply_status / apply_error /
+config_version / warnings / delivered / apply_targets`; failures use the same
+raw-error cleaning as the write paths. Without a pending batch the route now uses
+`desired::apply_and_confirm` (subscribe before publish, accept only the matching
+`(server_id, version)` `ApplyResult`, wait bounded by `apply_ack_timeout` — 30s
+default, under the frontend 45s write timeout). `ok` yields `applied=true` with
+`apply_status="ok"`; `failed` / `partial` yields `applied=false` with the raw
+`apply_error`; offline or ACK timeout yields `applied=false, apply_pending=true`,
+with `delivered: 0` when no Agent is online.
+
+The frontend keeps using the single `useApplyPendingWatcher` +
+`ApplyPendingNotice`: an offline pending response shows “Waiting for Agent
+confirmation (Agent offline; it will apply automatically when online)” and keeps
+polling the server list; when the Agent comes back online it receives the saved
+desired state. Only a matching `ok` shows the success toast; `failed` / `partial`
+shows the raw error in the destructive box. A 200 response that already carries a
+failure conclusion (`apply_status=failed/partial` plus `apply_error`) is displayed
+immediately instead of waiting for the next poll. Automatic saves keep the
+existing debounce queue and retry behaviour; only manual apply's confirmation
+semantics changed.
+
+测试 / Tests: `routes::nodes::tests::manual_apply_waits_for_agent_ok_before_reporting_success`、
+`routes::nodes::tests::manual_apply_offline_is_pending_not_success`、
+`routes::nodes::tests::manual_apply_reports_agent_failure_with_error`；
+`web/src/lib/applyProgress.test.mjs`（离线标记 / 内联失败解析）与
+`web/src/components/applyPendingDisplay.test.mjs`（离线双语文案与展示）。

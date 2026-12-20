@@ -604,6 +604,9 @@ const zhCN = {
   applyWatch: {
     pendingTitle: "等待 Agent 确认应用（v{version}）",
     pendingDesc: "正在轮询应用结果；若 Agent 回报失败，最多自动重试 1 次。",
+    offlineTitle: "等待 Agent 确认（Agent 不在线，上线后自动下发）",
+    offlineDesc:
+      "版本 v{version} 已保存；Agent 上线后会自动收到并应用，仍在等待确认。",
     timeoutTitle: "等待应用结果超时（v{version}）",
     timeoutDesc: "尚未收到 Agent 确认。请检查 Agent 是否在线，然后手动应用配置。",
     failedTitlePlain: "应用配置失败",
@@ -2675,6 +2678,8 @@ const zhCN = {
       rulesPlaceholder: "GEOIP,CN,DIRECT\nMATCH,PROXY",
       matchHint:
         "最后一条必须以 MATCH 开头（例如 MATCH,PROXY），否则 Clash 配置没有兜底规则。",
+      supportedHint:
+        "规则模板对所有订阅客户端通用：只接受 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、GEOIP、MATCH（以及 IP 规则上的 no-resolve）。GEOSITE、DST-PORT 等会被某些客户端丢弃，保存时会直接拒绝。",
       default: "设为默认",
       defaultHint: "订阅链接未指定 rule 时使用默认模板；同时只能有一个默认。",
       submitCreate: "创建",
@@ -3188,6 +3193,24 @@ const zhCN = {
       cooldown: "去抖秒数",
       cooldownHint:
         "同类告警在该时间内只发一次（按事件 + 对象去抖）；0 表示不去抖，范围 0–86400 秒，默认 600。",
+      adminBot: {
+        title: "管理员命令 Bot",
+        desc: "通过 Telegram 管理员命令管理主控；复用上方 Telegram Bot Token，还需要至少一个管理员 Chat ID。",
+        enabled: "启用管理员命令 Bot",
+        enabledHint: "关闭时不响应任何命令。",
+        chatIds: "管理员 Chat ID",
+        chatIdsHint: "逗号或换行分隔，最多 10 个；留空表示不授权任何人。",
+        chatIdsPlaceholder: "-1001234567890",
+        unsupported: "当前后端不支持管理员命令 Bot 设置",
+        incomplete:
+          "还没有 Bot Token 或管理员 Chat ID：启用后也不会启动。",
+        validation: {
+          tooLong: "管理员 Chat ID 列表最多 512 个字符",
+          idTooLong: "单个 Chat ID 最多 128 个字符",
+          invalid: "Chat ID 不能包含空白或控制字符",
+          tooMany: "管理员 Chat ID 最多 10 个",
+        },
+      },
       validation: {
         webhookUrl:
           "Webhook URL 必须是有效的 http:// 或 https:// 地址，最长 2048 个字符",
@@ -4968,15 +4991,15 @@ const zhCN = {
   },
   changePassword: {
     title: "修改密码",
-    desc: "修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。",
+    desc: "修改成功后，其它设备的登录会话会立即下线，当前设备保持登录；你名下的 API Token 会全部失效，需要重新签发。",
     current: "当前密码",
     next: "新密码",
     nextHint: "至少 8 位，且不能与当前密码相同",
     confirm: "确认新密码",
     submit: "确认修改",
     submitting: "提交中…",
-    success: "密码已修改，其它设备已下线",
-    successDesc: "当前设备的会话仍然有效，无需重新登录。",
+    success: "密码已修改，其它设备已下线，API Token 已失效",
+    successDesc: "当前设备保持登录，无需重新登录；请为需要调用 API 的工具重新签发 Token。",
     error: "修改密码失败，请稍后重试",
     notReady404: "修改密码接口尚未就绪（后端可能还在部署），请稍后重试",
   },
@@ -5211,6 +5234,7 @@ const zhCN = {
     "forward.target_host_required": "目标地址不能为空",
     "forward.target_host_too_long": "目标地址最多 {max} 个字符",
     "forward.port_reserved": "端口 {port} 是保留端口（API 10085 / SSH 22），不能用于转发",
+    "forward.port_not_allowed": "端口 {port} 不在服务器「{server}」允许的范围内",
     "forward.port_conflict_node": "监听端口 {port} 与节点「{node}」的端口冲突",
     "forward.port_conflict_forward": "监听端口 {port} 已被转发规则「{name}」占用",
     "forward.self_loop": "目标指向本机同一端口 {port}，会形成自连回环",
@@ -5355,6 +5379,8 @@ const zhCN = {
       "第 {index} 条规则语法不合法：{rule}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY）",
     "rule_template.unknown_policy":
       "第 {index} 条规则引用了未知策略「{policy}」：请使用内置策略（PROXY / DIRECT / REJECT 等）或订阅模板里定义的分组名",
+    "rule_template.rule_unsupported_by_target":
+      "第 {index} 条规则（{rule}）会被以下订阅客户端丢弃：{targets}。规则模板对所有客户端通用，请改用所有客户端都支持的规则类型与选项",
     "rule_template.last_rule_must_be_match": "最后一条规则必须以大写 MATCH 开头",
     "rule_template.default_undeletable": "默认规则模板不能删除，请先把其它模板设为默认",
     "rule_template.default_required": "至少需要保留一个默认规则模板",

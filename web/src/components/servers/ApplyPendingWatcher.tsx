@@ -14,10 +14,12 @@ import {
   APPLY_FOLLOW_TIMEOUT_MS,
   APPLY_POLL_INTERVAL_MS,
   applyFailuresFromResponse,
+  applyInlineFailureFromResponse,
   applyWatchTargetsError,
   applyWatchTargetsFromResponse,
   applyWatchTargetsPhase,
   isApplyConfirmedResponse,
+  isApplyOfflineResponse,
   isApplyPendingResponse,
   type ApplyProgressPhase,
   type ApplyWatch,
@@ -117,11 +119,26 @@ export function ApplyPendingProvider({
           failures,
         });
         if (isApplyPendingResponse(response) && targets.length > 0) {
-          setWatch({ version, startedAt, targets });
+          setWatch({
+            version,
+            startedAt,
+            targets,
+            offline: isApplyOfflineResponse(response),
+          });
           setNow(startedAt);
         } else {
           setWatch(null);
         }
+        return true;
+      }
+      const inlineFailure = applyInlineFailureFromResponse(response);
+      if (inlineFailure) {
+        setWatch(null);
+        setFailure({
+          version: inlineFailure.version,
+          error: inlineFailure.error,
+          status: inlineFailure.status,
+        });
         return true;
       }
       if (!isApplyPendingResponse(response)) return false;
@@ -130,7 +147,12 @@ export function ApplyPendingProvider({
       const startedAt = Date.now();
       const version = Math.max(...targets.map((target) => target.version));
       setFailure(null);
-      setWatch({ version, startedAt, targets });
+      setWatch({
+        version,
+        startedAt,
+        targets,
+        offline: isApplyOfflineResponse(response),
+      });
       setNow(startedAt);
       return true;
     },
@@ -265,11 +287,13 @@ export function ApplyPendingNotice({
 
   if (!watch || (phase !== "pending" && phase !== "timeout")) return null;
   const timedOut = phase === "timeout";
+  const offline = watch.offline === true;
 
   return (
     <Alert
       data-slot="apply-watch"
       data-phase={phase}
+      data-offline={offline ? "true" : undefined}
       variant={timedOut ? "destructive" : "default"}
       className={
         timedOut
@@ -285,14 +309,18 @@ export function ApplyPendingNotice({
       <AlertTitle>
         {timedOut
           ? t("applyWatch.timeoutTitle", { version: watch.version })
-          : t("applyWatch.pendingTitle", { version: watch.version })}
+          : offline
+            ? t("applyWatch.offlineTitle", { version: watch.version })
+            : t("applyWatch.pendingTitle", { version: watch.version })}
       </AlertTitle>
       <AlertDescription
         className={timedOut ? "text-destructive" : "text-warning/90"}
       >
         {timedOut
           ? t("applyWatch.timeoutDesc", { version: watch.version })
-          : t("applyWatch.pendingDesc")}
+          : offline
+            ? t("applyWatch.offlineDesc")
+            : t("applyWatch.pendingDesc")}
       </AlertDescription>
       <AlertAction>
         <Button

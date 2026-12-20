@@ -131,7 +131,7 @@ REALITY 目标探测（`openssl s_client -tls1_3 -alpn h2` / curl 回退）失�
 
 | # | 位置 / 影响 | 修复后的输出形状 | 真实客户端证据 |
 |---|---|---|---|
-| 1 | `singbox-full` 写入了已移除的 `route.rules[].geoip` | 完整配置不输出 GEOIP 规则：默认 `GEOIP,CN,DIRECT` 被跳过，`MATCH,PROXY` 仍进入 `route.final`；不引入远程 rule-set 下载。`?target=singbox` 片段保留旧客户端的 geoip 语义 | 所有已导出 sing-box 组合 PASS，不再报 `geoip database ... removed in sing-box 1.12.0` |
+| 1 | `singbox-full` 写入了已移除的 `route.rules[].geoip` | 完整配置不写 legacy `geoip` 字段：默认 `GEOIP,CN,DIRECT` 改写成 `route.rules[].rule_set` 的 `geoip-cn` 引用 + 远程 `route.rule_set`（sing-geoip `.srs`），`MATCH,PROXY` 仍进入 `route.final`；`?target=singbox` 片段保留旧客户端的 geoip 语义（第十四轮剩余 P2 起，见 `ACCEPTANCE-ROUND-14-P2.md`） | 跳过版本已通过真实客户端验证；本轮改为 `rule_set` 后的输出由单测覆盖，真实客户端矩阵未复跑 |
 | 2 | `singbox-full` 缺 `route.default_domain_resolver` | 写入 `"default_domain_resolver": "dns-local"` | 全部已导出 sing-box 组合 `sing-box check` + 实跑 PASS |
 | 3 | `dns-local` 的 `detour: "direct"` 指向空 direct 出站 | `dns-local` 不写 `detour`；`dns-remote` 保留 `detour: selector` | 全部已导出 sing-box 组合 PASS，不再报 `detour to an empty direct outbound makes no sense` |
 | 4 | sing-box Shadowsocks outbound `type: "ss"` | 写 `"type": "shadowsocks"`（`singbox` 与 `singbox-full` 共用） | `shadowsocks tcp none` 在 sing-box PASS |
@@ -143,10 +143,11 @@ REALITY 目标探测（`openssl s_client -tls1_3 -alpn h2` / curl 回退）失�
 
 兼容性 / 网络依赖：
 
-- sing-box 完整配置跳过 GEOIP **不改变**其它导出格式，也**不改变** `singbox` 片段给旧客户端的
-  geoip 语义（片段仍按旧格式保留 `geoip` 与 legacy `block`）。完整配置没有远程 `.srs` / `rule_set`
-  下载，离线可启动，不新增网络依赖；如需地域分流，请在规则里改用 `DOMAIN` / `IP-CIDR`，或在
-  后续版本接 `rule_set`。
+- sing-box 完整配置 **不改变**其它导出格式，也**不改变** `singbox` 片段给旧客户端的
+  geoip 语义（片段仍按旧格式保留 `geoip` 与 legacy `block`）。完整配置在模板含
+  `GEOIP` 时写入远程 `rule_set`（官方 sing-geoip `.srs`），因此客户端运行时需要下载
+  一次；没有 GEOIP 规则时仍离线可启动。规则模板保存校验会拒绝 `GEOSITE` / `DST-PORT`
+  等并非所有客户端都能表达的写法（400，带规则序号与目标列表）。
 - mihomo 新字段（`support-x25519mlkem768`、`xhttp-opts`、ws HTTPUpgrade 编码）由 `clash_proxy` /
   `clash_transport` 共用，因此 `clash` / `stash` 也同步得到；mihomo 1.19.35 实测接受。旧版通用
   Clash / Stash 核心对未知字段可能忽略，或需要更新到支持这些字段的版本。
@@ -333,7 +334,7 @@ network.
 
 | # | Location / impact | Output shape after the fix | Real-client evidence |
 |---|---|---|---|
-| 1 | `singbox-full` emitted the removed `route.rules[].geoip` | The full config emits no GEOIP rules: default `GEOIP,CN,DIRECT` is skipped and `MATCH,PROXY` still becomes `route.final`; no remote rule-set download. The `?target=singbox` fragment keeps legacy geoip semantics for older clients | all exported sing-box combos PASS; no `geoip database ... removed in sing-box 1.12.0` |
+| 1 | `singbox-full` emitted the removed `route.rules[].geoip` | The full config emits no legacy `geoip` field: default `GEOIP,CN,DIRECT` becomes a `route.rules[].rule_set` reference to `geoip-cn` plus a remote `route.rule_set` (sing-geoip `.srs`), while `MATCH,PROXY` still becomes `route.final`; the `?target=singbox` fragment keeps legacy geoip semantics for older clients (since Round 14 remaining P2, see `ACCEPTANCE-ROUND-14-P2.md`) | the skip version passed real-client checks; the new `rule_set` output is covered by unit tests and was not re-run through the real-client matrix |
 | 2 | `singbox-full` lacked `route.default_domain_resolver` | emits `"default_domain_resolver": "dns-local"` | all exported sing-box combos pass `sing-box check` and real traffic |
 | 3 | `dns-local` had `detour: "direct"` to an empty direct outbound | no `detour` on `dns-local`; `dns-remote` keeps `detour: selector` | all exported sing-box combos PASS; no `detour to an empty direct outbound makes no sense` |
 | 4 | sing-box Shadowsocks outbound wrote `type: "ss"` | writes `"type": "shadowsocks"` (shared by `singbox` and `singbox-full`) | `shadowsocks tcp none` PASS on sing-box |
@@ -345,10 +346,12 @@ network.
 
 Compatibility / network dependencies:
 
-- Letting `singbox-full` omit GEOIP does **not** change other export formats or the `singbox` fragment's
-  legacy geoip semantics for earlier clients (the fragment still has `geoip` and the legacy `block`
-  outbound). The full config adds no remote `.srs` / `rule_set` download, starts offline and introduces no
-  new network dependency. For country routing, use `DOMAIN` / `IP-CIDR` rules or add a `rule_set` later.
+- `singbox-full` does **not** change other export formats or the `singbox` fragment's legacy
+  geoip semantics for earlier clients (the fragment still has `geoip` and the legacy `block`
+  outbound). When the template contains `GEOIP`, the full config writes a remote `rule_set`
+  (official sing-geoip `.srs`), so clients download it once at runtime; without GEOIP rules
+  it still starts offline. Rule-template saves reject `GEOSITE` / `DST-PORT` and other
+  syntax not expressible by every client (400 with index and target list).
 - The new mihomo fields (`support-x25519mlkem768`, `xhttp-opts`, ws HTTPUpgrade encoding) are shared via
   `clash_proxy` / `clash_transport`, so `clash` / `stash` gain them too; mihomo 1.19.35 accepts them.
   Older generic Clash / Stash cores may ignore unknown fields or need an update.

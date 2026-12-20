@@ -3,16 +3,18 @@
 套餐自助购买与兑换码开通。数据模型见迁移
 [`0076_store.sql`](../crates/domain/migrations/0076_store.sql) 与
 [`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
-与 [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)，
+与 [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
+与 [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql)，
 本文是接口与业务规则的唯一契约。
 
 Self-service package purchase and redeem-code activation. The schema lives in migration
 [`0076_store.sql`](../crates/domain/migrations/0076_store.sql) and
 [`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
-and [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql);
+and [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
+and [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql);
 this document is the contract for the APIs and business rules.
 
-- 版本 / Version: 迁移 0076 + 0092 + 0097（只追加）/ migrations 0076 + 0092 + 0097 (append-only)
+- 版本 / Version: 迁移 0076 + 0092 + 0097 + 0099（只追加）/ migrations 0076 + 0092 + 0097 + 0099 (append-only)
 - 币种 / Currency: 仅人民币 `CNY` / CNY only
 - 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
 
@@ -43,6 +45,7 @@ Listing (`store_visible = 1`) requires `price_cents > 0`. A hidden package may h
 | `package_name_snapshot` | 下单时的套餐名快照 / package name frozen at creation |
 | `amount_cents` | 下单时的价格快照（整数分）；兑换码订单为 0 / frozen price in cents; 0 for redeem orders |
 | `currency` | 恒为 `CNY`（CHECK 约束）/ always `CNY` (CHECK constraint) |
+| `terms_snapshot` | 迁移 0099 追加；下单（兑换码为兑换时）冻结的条款 JSON：`quota_bytes` / `period_days` / `speed_limit_kbps` / `direction` / `node_ratio` / `name` / `price_cents` / `currency`。`NULL` = 历史订单，开通时回退当前模板值 / appended by 0099: JSON terms frozen at creation (redemption for redeem records); `NULL` means a legacy order that falls back to the current template at fulfillment |
 | `status` | `pending` \| `paid` \| `fulfilled` \| `cancelled` |
 | `note` | 用户备注（≤ 500 字符）/ user note (max 500 chars) |
 | `provider` | `manual`（自助下单）\| `redeem`（兑换码开通记录）/ manual order or redeem record |
@@ -91,6 +94,25 @@ same transaction (falling back to an active admin, any admin, then any other
 user); all codes and used records survive and unused codes stay redeemable. If no
 other account can take ownership the deletion is refused and rolled back so no
 code is lost.
+
+### 1.4 `user_packages` 条款冻结列 / Frozen term columns
+
+迁移 0099 追加 `quota_bytes_snapshot INTEGER NULL`、
+`speed_limit_kbps_snapshot INTEGER NULL` 与 `package_name_snapshot TEXT NULL`。
+`NULL` = 历史 / 人工绑定的实例，继续跟随套餐模板；额度 / 限速 `0` = 显式不限。
+订单开通与兑换码兑换会把当时的额度 / 限速 / 套餐名写入这些列。生效额度优先级为
+`quota_override > quota_bytes_snapshot > 模板 quota_bytes`；生效限速与名称优先
+读快照，否则读模板。管理员之后修改 `quota_override` 仍可覆盖冻结额度；清成 null
+会回落到快照而不是模板。
+
+Migration 0099 appends `quota_bytes_snapshot`, `speed_limit_kbps_snapshot` and
+`package_name_snapshot`. `NULL` means a legacy or manually bound instance that
+still follows the package template; quota / speed `0` means explicitly unlimited.
+Order fulfillment and redeem redemption write the terms in effect at that moment
+into these columns. Effective quota precedence is `quota_override >
+quota_bytes_snapshot > template quota_bytes`; effective speed and name prefer
+the snapshot and otherwise read the template. An admin `quota_override` still
+wins; clearing it falls back to the frozen snapshot, not the live template.
 
 ---
 
@@ -208,11 +230,35 @@ idempotent.
 - 订单不存在 → `404 order.not_found`。
 - 套餐已被删除 → `409 order.package_unavailable`（订单仍保留为历史凭证）。
 
-到期时间与人工绑卡一致：`period_days` 按 UTC+8 自然日算到当日 23:59:59；
-`period_days = null` 表示永久。
+开通**只读订单快照**（`terms_snapshot`）里的 `quota_bytes` / `period_days` /
+`speed_limit_kbps` / `direction` / `node_ratio`，不再读套餐模板现值；模板改名、
+改价、改额度、改周期或改限速都不影响下单后未开通的订单。价格与币种继续使用
+下单时冻结的 `amount_cents` / `currency` / `package_name_snapshot`。历史订单
+（`terms_snapshot IS NULL`）回退到开通时的当前模板值，保持升级兼容。
 
-Expiry follows manual binding: `period_days` ends at 23:59:59 UTC+8 on the computed
-day; `null` means never expires.
+到期时间按 UTC+8 自然日算到当日 23:59:59。若该用户已有**同模板**、原始状态
+`active` 且未过期的实例，新实例到期从这些有效实例的最晚 `expires_at` 与当前
+`now` 的较晚者起算再加 `period_days`（真正续期）；已过期实例不作基线。不同模板
+并行时不互相顺延，仍从 `now` 起算。`period_days = null` 继续表示永久，
+`period_days = 0` 保持原有「今天日末」语义。订单快照里的 `period_days` 参与
+续期计算，模板在下单后改周期不影响这张订单。
+
+Fulfillment reads only the order snapshot (`terms_snapshot`): `quota_bytes` /
+`period_days` / `speed_limit_kbps` / `direction` / `node_ratio`. It no longer
+reads live template values, so renaming, repricing or changing the quota, period
+or speed limit of the template cannot change a pending order. Price and currency
+continue to use the frozen `amount_cents` / `currency` / `package_name_snapshot`.
+Legacy orders (`terms_snapshot IS NULL`) fall back to the current template at
+fulfillment for upgrade compatibility.
+
+Expiry ends at 23:59:59 UTC+8 on the computed day. If the user already has an
+unexpired instance of the same template (raw status `active`), the new expiry is
+the latest existing `expires_at` (or `now`, whichever is later) plus
+`period_days` — a real extension. Expired instances are not a baseline. A
+different template starts independently from `now`. `period_days = null` stays
+permanent and `period_days = 0` keeps the legacy end-of-today behaviour. The
+snapshot `period_days` drives renewal, so changing the template period after the
+order cannot affect it.
 
 ### 2.6 `POST /api/v1/redeem-codes`
 
@@ -350,6 +396,10 @@ Only the owner and only `pending` orders can be cancelled. The response is
 - 事务内依次校验：未用、未过期、套餐仍存在 → 创建套餐实例（立即生效）→
   `UPDATE redeem_codes SET used_by, used_at WHERE used_at IS NULL` → 写一条
   `provider = "redeem"`、`amount_cents = 0`、`status = "fulfilled"` 的订单。
+  兑换码不锁定生成时的模板条款；兑换时按当时套餐值开通，并把该时刻的条款写入
+  实例冻结列与订单的 `terms_snapshot`。
+  同模板续期规则与订单一致：从同模板有效实例的最晚到期与 now 的较晚者起算
+  `period_days`，已过期实例不作基线。
 - `BEGIN IMMEDIATE` + 条件 UPDATE 保证同一码并发只成功一次；失败方收到
   同一个 `store.redeem_invalid`。
 - 用户已有生效套餐时仍允许兑换，响应 `stacked = true`；前端应提示
@@ -388,7 +438,10 @@ Only the owner and only `pending` orders can be cancelled. The response is
 6. **用户隔离**：所有 `/me/*` 端点只使用 `CurrentUser`，没有可指向别人的参数。
 7. **套餐并存**：兑换/开通不检查用户是否已有套餐；新实例与旧实例并存，
    订阅与用量逻辑沿用现有多实例口径。
-8. **订单快照**：套餐改名 / 改价不影响历史订单。
+8. **订单快照**：下单时把名称 / 价格 / 币种与全部开通条款（`quota_bytes` /
+   `period_days` / `speed_limit_kbps` / `direction` / `node_ratio`）冻结到
+   `terms_snapshot`。套餐改名 / 改价 / 改模板条款不影响历史订单，也不影响
+   未开通订单的开通内容；历史无快照订单回退当前模板值。
 9. **套餐删除**：订单与兑换码不对 `packages` 建外键；历史（fulfilled / cancelled）
    订单保留。但删除前在同一个写事务里检查用户实例引用与 `pending` / `paid`
    未完成订单：有则 400 `package.in_use` / `package.open_orders` 阻止删除，必须
@@ -401,6 +454,11 @@ Only the owner and only `pending` orders can be cancelled. The response is
    returns 400 `package.in_use` / `package.open_orders`; cancel (admins can cancel
    pending or paid) or fulfill open orders first, so a paid order is never stranded:
    `order.package_unavailable` remains only a fallback for legacy corrupt data.
+
+10. **同模板续期 / Same-template renewal**：同用户已有同模板 `active` 且未过期
+    实例时，新实例到期 = 这些实例最晚到期与 now 的较晚者 + `period_days`；
+    已过期实例不作基线；不同模板并行从 now 起算；`period_days = null` 永久、
+    `0` 保持原语义。兑换码兑换、订单开通、管理员人工绑卡三条创建路径口径一致。
 
 ---
 
@@ -466,3 +524,14 @@ Only the owner and only `pending` orders can be cancelled. The response is
 - 删除生成者保留 3 个兑换码与已用记录、归属转给操作管理员 / deleting creator preserves codes and reassigns ownership:
   `routes::store::tests::deleting_redeem_code_creator_preserves_codes_and_used_records`
 - 码格式纯逻辑 / code format unit tests：`pierwave_domain::redeem_code::tests::*`
+- 订单条款快照与开通锁定 / order term snapshot used at fulfillment：
+  `routes::store::tests::order_terms_snapshot_is_locked_and_used_at_fulfillment`
+- 历史无快照订单回退当前模板 / legacy snapshot fallback：
+  `routes::store::tests::legacy_order_without_terms_snapshot_falls_back_to_current_template`
+- 同模板续期、过期不续、不同模板并行与额度叠加 / same-template renewal,
+  expired baseline ignored, independent templates and quota stacking：
+  `routes::store::tests::same_template_orders_extend_from_latest_active_expiry`、
+  `routes::store::tests::redeem_extends_same_template_from_latest_active_expiry`、
+  `routes::store::tests::renewal_uses_order_snapshot_period_after_template_change`、
+  `routes::users::tests::admin_binding_renews_same_template_and_ignores_expired_instances`、
+  `pierwave_domain::time::tests::renewal_extends_from_the_latest_active_expiry_or_now`

@@ -18,6 +18,11 @@ export interface ApplyWatch {
   startedAt: number;
   /** 多服务器写路径（会员资格 / 链）逐台跟踪的目标。 */
   targets?: ApplyWatchTarget[];
+  /**
+   * 写响应明确说本次下发时没有在线 Agent（`delivered === 0`）。等待提示要
+   * 如实说明「Agent 不在线，上线后自动下发」，不能装作已下发成功。
+   */
+  offline?: boolean;
 }
 
 /** 一台服务器要等待到的目标配置版本。 */
@@ -40,6 +45,8 @@ export interface ApplyWriteResponseFields {
   apply_status?: string | null;
   apply_error?: string | null;
   config_version?: number | null;
+  /** 本次实际投递到的 Agent 订阅者数；0 表示 Agent 不在线。 */
+  delivered?: number | null;
   apply_targets?:
     | {
         server_id?: string | null;
@@ -126,6 +133,52 @@ export function isApplyConfirmedResponse(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const response = value as ApplyWriteResponseFields;
   return response.applied === true && response.apply_pending !== true;
+}
+
+/**
+ * 写响应是否明确说明「Agent 不在线，处于等待确认」。
+ *
+ * 只有新后端同时给出 pending 语义与 `delivered: 0` 时才成立；旧后端缺字段
+ * 不能据此推断 Agent 离线。
+ */
+export function isApplyOfflineResponse(value: unknown): boolean {
+  if (!isApplyPendingResponse(value)) return false;
+  const response = value as ApplyWriteResponseFields;
+  return response.delivered === 0;
+}
+
+export interface ApplyInlineFailure {
+  version: number;
+  error: string | null;
+  status: string | null;
+}
+
+/**
+ * 200 写响应里已经带回的失败结论（`applied=false` + `apply_status=failed` /
+ * `partial` + `apply_error`）。用于手动应用等不是 `apply_failures` 数组形状的
+ * 单服务器响应：不必等下一次轮询就能立刻显示原始错误。
+ */
+export function applyInlineFailureFromResponse(
+  value: unknown,
+): ApplyInlineFailure | null {
+  if (typeof value !== "object" || value === null) return null;
+  const response = value as ApplyWriteResponseFields;
+  if (response.apply_pending === true) return null;
+  const status =
+    typeof response.apply_status === "string" && response.apply_status.length > 0
+      ? response.apply_status
+      : null;
+  if (status !== "failed" && status !== "partial") return null;
+  const rawError =
+    typeof response.apply_error === "string" &&
+    response.apply_error.trim().length > 0
+      ? applyErrorText(response.apply_error)
+      : null;
+  return {
+    version: finiteVersion(response.config_version) ?? 0,
+    error: rawError,
+    status,
+  };
 }
 
 /**

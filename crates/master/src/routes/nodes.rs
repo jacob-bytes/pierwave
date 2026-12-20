@@ -1429,30 +1429,32 @@ pub async fn apply(
             }),
         )
         .await;
-        return Ok(Json(json!({
-            "config_version": confirmation.version,
-            "warnings": confirmation.warnings,
-            "applied": confirmation.applied,
-            "apply_pending": confirmation.pending,
-            "apply_status": confirmation.apply_status,
-        })));
+        return Ok(Json(super::desired::with_write_fields(
+            json!({}),
+            &confirmation,
+        )));
     }
-    let outcome = super::desired::apply(&state, &server, &base).await?;
-    let warning_count = outcome.warnings.len();
+    // 手动「应用配置」与保存路径同一语义：渲染 + 立即下发 + 等待 Agent 的
+    // ApplyResult（版本匹配）。Agent 离线 / 超时是 pending，不是成功；Agent
+    // 回报失败时把原始 apply_error 带回响应，绝不当成已成功应用。
+    let confirmation =
+        super::desired::apply_and_confirm(&state, &server, &base, state.apply_ack_timeout).await?;
+    let warning_count = confirmation.warnings.len();
     crate::audit::record(
         &state,
         &user.0,
         "config.apply",
         &server_id,
         json!({
-            "version": outcome.version,
+            "version": confirmation.version,
             "warnings": warning_count,
         }),
     )
     .await;
-    Ok(Json(
-        json!({ "config_version": outcome.version, "warnings": outcome.warnings }),
-    ))
+    Ok(Json(super::desired::with_write_fields(
+        json!({}),
+        &confirmation,
+    )))
 }
 
 /// 全局节点列表：跨服务器，供套餐范围选择器与建链「从节点选择」用。
@@ -4739,5 +4741,126 @@ mod tests {
             subscription.receiver.try_recv().is_err(),
             "手动 apply 消费批次后不应再补发一次"
         );
+    }
+
+    /// 手动「应用配置」等待 Agent 的 ApplyResult：在线并回报 ok 才算成功。
+    #[tokio::test]
+    async fn manual_apply_waits_for_agent_ok_before_reporting_success() {
+        let (app, state, cookie) = setup_with_apply(20, 800).await;
+        let server_id = create_server(&app, &cookie).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap()
+            else {
+                panic!("expected desired state");
+            };
+            reply_apply(
+                &responder_state,
+                &responder_server,
+                desired.version,
+                true,
+                None,
+            )
+            .await;
+        });
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], true, "Agent 回报 ok 才能成功：{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        assert_eq!(body["apply_status"], "ok", "{body}");
+        assert!(body["apply_error"].is_null(), "{body}");
+        assert!(body["delivered"].as_u64().unwrap() >= 1, "{body}");
+        assert_eq!(
+            body["apply_targets"][0]["server_id"],
+            server_id.as_str(),
+            "{body}"
+        );
+        assert_eq!(
+            body["apply_targets"][0]["config_version"], body["config_version"],
+            "{body}"
+        );
+        responder.await.unwrap();
+    }
+
+    /// Agent 离线时手动应用返回 pending + delivered=0，绝不提前说已下发成功。
+    #[tokio::test]
+    async fn manual_apply_offline_is_pending_not_success() {
+        let (app, _state, cookie) = setup_with_apply(20, 200).await;
+        let server_id = create_server(&app, &cookie).await;
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_pending"], true, "{body}");
+        assert!(body["apply_status"].is_null(), "{body}");
+        assert!(body["apply_error"].is_null(), "{body}");
+        assert_eq!(
+            body["delivered"], 0,
+            "离线 Agent 必须显式 delivered=0：{body}"
+        );
+        assert_eq!(body["config_version"], 1, "{body}");
+        assert_eq!(
+            body["apply_targets"][0]["server_id"],
+            server_id.as_str(),
+            "{body}"
+        );
+    }
+
+    /// Agent 回报失败时手动应用响应带出原始 apply_error（200 + applied=false）。
+    #[tokio::test]
+    async fn manual_apply_reports_agent_failure_with_error() {
+        let (app, state, cookie) = setup_with_apply(20, 800).await;
+        let server_id = create_server(&app, &cookie).await;
+        let mut subscription = state.hub.subscribe(&server_id);
+        const RAW: &str = "xray 启动失败：listen tcp 0.0.0.0:443: bind: address already in use";
+        let responder_state = state.clone();
+        let responder_server = server_id.clone();
+        let responder = tokio::spawn(async move {
+            let MasterMessage::Desired(desired) = subscription.receiver.recv().await.unwrap()
+            else {
+                panic!("expected desired state");
+            };
+            reply_apply(
+                &responder_state,
+                &responder_server,
+                desired.version,
+                false,
+                Some(RAW),
+            )
+            .await;
+        });
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/apply"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], false, "{body}");
+        assert_eq!(body["apply_pending"], false, "{body}");
+        assert_eq!(body["apply_status"], "failed", "{body}");
+        assert_eq!(body["apply_error"], RAW, "{body}");
+        assert_eq!(body["apply_targets"][0]["apply_error"], RAW, "{body}");
+        responder.await.unwrap();
     }
 }

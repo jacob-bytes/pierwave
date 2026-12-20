@@ -133,13 +133,63 @@ pub fn ensure_not_self_loop(
     }
     let wildcard = matches!(listen_host.trim(), "0.0.0.0" | "[::]" | "::" | "");
     if wildcard && is_loopback_host(target_host) {
-        return Err(DomainError::with_params(
-            "forward.self_loop",
-            json!({ "port": listen_port }),
-            format!(
-                "目标指向本机同一端口 {listen_port}，会形成自连回环；请填写实际落地地址或换一个目标端口"
-            ),
-        ));
+        return Err(self_loop_error(listen_port));
+    }
+    Ok(())
+}
+
+/// 自连错误：沿用旧有的稳定错误码与文案，`params.port` 是监听 / 目标同端口。
+fn self_loop_error(listen_port: i64) -> DomainError {
+    DomainError::with_params(
+        "forward.self_loop",
+        json!({ "port": listen_port }),
+        format!(
+            "目标指向本机同一端口 {listen_port}，会形成自连回环；请填写实际落地地址或换一个目标端口"
+        ),
+    )
+}
+
+/// 规范化主机名，供本机地址比较：
+/// `trim`、去掉 IPv6 方括号与域名尾点、域名转小写；IP 字面量统一成
+/// `IpAddr` 的规范文本（IPv4-mapped IPv6 还原成 IPv4），这样
+/// `[2001:db8::1]`、`2001:DB8::1`、`::ffff:1.2.3.4` 与 `1.2.3.4` 都能命中。
+pub fn host_key(host: &str) -> String {
+    let trimmed = host.trim();
+    let bare = trimmed
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    let bare = bare.trim_end_matches('.');
+    match bare.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(ipv6)) => match ipv6.to_ipv4_mapped() {
+            Some(ipv4) => ipv4.to_string(),
+            None => std::net::IpAddr::V6(ipv6).to_string(),
+        },
+        Ok(ip) => ip.to_string(),
+        Err(_) => bare.to_ascii_lowercase(),
+    }
+}
+
+/// 在 [`ensure_not_self_loop`]（通配监听 + 回环地址）之外，再比对目标是否
+/// 命中本服务器自己的地址（`address` / `internal_address` / 网卡 IP 等）。
+///
+/// 同一端口的「本机目标」同样会形成自连回环，并复用同一个稳定错误码
+/// `forward.self_loop`。比较是规范化后的字符串 / IP 比较（不含 DNS 解析）；
+/// 主机名解析出来的本机 IP 由调用方加入 `local_hosts`。
+pub fn ensure_not_self_loop_with_locals(
+    listen_host: &str,
+    listen_port: i64,
+    target_host: &str,
+    target_port: i64,
+    local_hosts: &[String],
+) -> Result<(), DomainError> {
+    ensure_not_self_loop(listen_host, listen_port, target_host, target_port)?;
+    if listen_port != target_port {
+        return Ok(());
+    }
+    let target = host_key(target_host);
+    if !target.is_empty() && local_hosts.iter().any(|local| host_key(local) == target) {
+        return Err(self_loop_error(listen_port));
     }
     Ok(())
 }
@@ -149,10 +199,22 @@ pub fn ensure_not_self_loop(
 /// 自动分配端口时用它决定是否要避开目标端口，避免刚分到的监听端口
 /// 立刻被 [`ensure_not_self_loop`] 判成自连。
 pub fn is_loopback_host(host: &str) -> bool {
-    matches!(
-        host.trim().to_ascii_lowercase().as_str(),
-        "127.0.0.1" | "localhost" | "::1" | "[::1]"
-    )
+    let lowercase = host.trim().to_ascii_lowercase();
+    if matches!(lowercase.as_str(), "localhost" | "localhost.") {
+        return true;
+    }
+    let bare = host
+        .trim()
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host.trim());
+    match bare.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(ipv6)) => ipv6
+            .to_ipv4_mapped()
+            .map_or_else(|| ipv6.is_loopback(), |ipv4| ipv4.is_loopback()),
+        Ok(std::net::IpAddr::V4(ipv4)) => ipv4.is_loopback(),
+        Err(_) => false,
+    }
 }
 
 /// 成员自助目标禁止指向的 IP 范围。
@@ -332,6 +394,46 @@ mod tests {
     }
 
     #[test]
+    fn self_loop_detection_matches_server_local_addresses_and_ipv6_spellings() {
+        let locals = vec![
+            "1.2.3.4".to_string(),
+            "10.10.0.2".to_string(),
+            "2001:db8::9".to_string(),
+            "server.example".to_string(),
+        ];
+        for target in [
+            "1.2.3.4",
+            "[::ffff:1.2.3.4]",
+            "10.10.0.2",
+            "2001:DB8::9",
+            "[2001:db8::9]",
+            "SERVER.EXAMPLE.",
+        ] {
+            let error = ensure_not_self_loop_with_locals("0.0.0.0", 8443, target, 8443, &locals)
+                .unwrap_err();
+            assert_eq!(error.code, "forward.self_loop", "target={target}");
+            assert_eq!(error.params, json!({ "port": 8443 }));
+        }
+        // 端口不同或目标不是这台机器的地址都放行。
+        for (target, target_port) in [
+            ("1.2.3.4", 443),
+            ("203.0.113.9", 8443),
+            ("10.0.0.8", 8443),
+            ("2001:db8::1", 8443),
+            ("other.example", 8443),
+        ] {
+            assert!(
+                ensure_not_self_loop_with_locals("0.0.0.0", 8443, target, target_port, &locals)
+                    .is_ok(),
+                "target={target}:{target_port}"
+            );
+        }
+        assert_eq!(host_key(" [2001:DB8::1] "), "2001:db8::1");
+        assert_eq!(host_key("::ffff:1.2.3.4"), "1.2.3.4");
+        assert_eq!(host_key("Example.COM."), "example.com");
+    }
+
+    #[test]
     fn api_and_sshd_ports_are_reserved() {
         for port in [22, 10085] {
             let error = ensure_port_not_reserved(port).unwrap_err();
@@ -449,7 +551,14 @@ mod tests {
 
     #[test]
     fn loopback_hosts_are_recognized() {
-        for host in ["127.0.0.1", " localhost ", "::1", "[::1]"] {
+        for host in [
+            "127.0.0.1",
+            "127.0.0.2",
+            "::ffff:127.0.0.1",
+            " localhost ",
+            "::1",
+            "[::1]",
+        ] {
             assert!(is_loopback_host(host), "host={host}");
         }
         for host in ["10.0.0.8", "example.com", "0.0.0.0"] {

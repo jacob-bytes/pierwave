@@ -41,8 +41,9 @@ function changePasswordErrorText(error: unknown, fallback: string): string {
 /**
  * 当前登录用户改密码：管理员与普通用户共用。
  *
- * 成功后后端会吊销其它设备、保留当前会话，因此这里不跳登录页；
- * 只清掉缓存里的旧数据，并提示「当前会话仍然有效」。
+ * 成功后后端会吊销其它设备、保留当前会话，并吊销该用户名下的全部 API
+ * Token（包括无属主的旧 Token），因此这里不跳登录页；提示必须同时说明
+ * 当前会话仍有效与 API Token 需重新签发。
  */
 export function ChangePasswordDialog({
   open,

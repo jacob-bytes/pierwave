@@ -617,6 +617,10 @@ const en = {
     pendingTitle: "Waiting for the Agent to confirm v{version}",
     pendingDesc:
       "Polling for the apply result; if the Agent reports a failure, it retries automatically once.",
+    offlineTitle:
+      "Waiting for Agent confirmation (Agent offline; it will apply automatically when online)",
+    offlineDesc:
+      "Version v{version} is saved; the Agent will receive and apply it automatically once it comes online. Still waiting for confirmation.",
     timeoutTitle: "Timed out waiting for the apply result (v{version})",
     timeoutDesc:
       "The Agent has not confirmed yet. Check that it is online, then apply the config manually.",
@@ -2787,6 +2791,8 @@ const en = {
       rulesPlaceholder: "GEOIP,CN,DIRECT\nMATCH,PROXY",
       matchHint:
         "The last rule must start with MATCH (for example MATCH,PROXY), otherwise the Clash config has no fallback.",
+      supportedHint:
+        "Rule templates apply to every subscription client: only DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, IP-CIDR6, GEOIP and MATCH (plus no-resolve on IP rules) are accepted. GEOSITE, DST-PORT and similar rules would be dropped by some clients and are rejected on save.",
       default: "Set as default",
       defaultHint:
         "Used when a subscription link has no rule parameter; only one template can be the default.",
@@ -3333,6 +3339,25 @@ const en = {
       cooldown: "Cooldown (seconds)",
       cooldownHint:
         "The same alert is sent at most once per this window (debounced by event + target); 0 disables debouncing, range 0–86400 seconds, default 600.",
+      adminBot: {
+        title: "Admin command bot",
+        desc: "Manage the panel with Telegram admin commands. It reuses the Telegram Bot Token above and needs at least one admin Chat ID.",
+        enabled: "Enable admin command bot",
+        enabledHint: "No commands are answered while this is off.",
+        chatIds: "Admin chat IDs",
+        chatIdsHint:
+          "Separate IDs with commas or new lines; up to 10. Leave empty to authorize no one.",
+        chatIdsPlaceholder: "-1001234567890",
+        unsupported: "This backend does not support admin command bot settings",
+        incomplete:
+          "No Bot Token or admin Chat ID yet: enabling it will not start the bot.",
+        validation: {
+          tooLong: "The admin Chat ID list is at most 512 characters",
+          idTooLong: "Each Chat ID is at most 128 characters",
+          invalid: "Chat IDs cannot contain whitespace or control characters",
+          tooMany: "At most 10 admin Chat IDs are allowed",
+        },
+      },
       validation: {
         webhookUrl:
           "The Webhook URL must be a valid http:// or https:// address, up to 2048 characters",
@@ -5222,15 +5247,15 @@ const en = {
   },
   changePassword: {
     title: "Change password",
-    desc: "After a successful change, all other sessions are signed out immediately; the current session stays valid.",
+    desc: "After a successful change, all other sessions are signed out immediately and this session stays valid. All of your API tokens are revoked and must be reissued.",
     current: "Current password",
     next: "New password",
     nextHint: "At least 8 characters and different from the current password",
     confirm: "Confirm new password",
     submit: "Confirm change",
     submitting: "Submitting…",
-    success: "Password changed; other devices signed out",
-    successDesc: "The current device stays signed in; no need to sign in again.",
+    success: "Password changed; other devices signed out and API tokens revoked",
+    successDesc: "This device stays signed in; reissue an API token for any tool that needs API access.",
     error: "Could not change the password. Please try again.",
     notReady404:
       "The change-password API is not ready yet (the backend may still be deploying). Please try again later.",
@@ -5476,6 +5501,8 @@ const en = {
     "forward.target_host_required": "Target host is required",
     "forward.target_host_too_long": "Target host must be at most {max} characters",
     "forward.port_reserved": "Port {port} is reserved (API 10085 / SSH 22) and cannot be used for forwarding",
+    "forward.port_not_allowed":
+      "Port {port} is outside the range allowed by server “{server}”",
     "forward.port_conflict_node": 'Listen port {port} conflicts with node "{node}"',
     "forward.port_conflict_forward": 'Listen port {port} is already used by forward rule "{name}"',
     "forward.self_loop": "Target points at this host on the same port {port}, which would loop back to itself",
@@ -5626,6 +5653,8 @@ const en = {
       "Rule {index} is not valid syntax: {rule} (examples: DOMAIN-SUFFIX,example.com,PROXY or MATCH,PROXY)",
     "rule_template.unknown_policy":
       "Rule {index} uses unknown policy “{policy}”: use a built-in policy (PROXY / DIRECT / REJECT, etc.) or a group name defined by a subscription template",
+    "rule_template.rule_unsupported_by_target":
+      "Rule {index} ({rule}) would be dropped by these subscription clients: {targets}. Rule templates are shared by all clients, so use a rule type and options supported by every client",
     "rule_template.last_rule_must_be_match": "The last rule must start with an uppercase MATCH",
     "rule_template.default_undeletable": "The default rule template cannot be deleted; set another template as default first",
     "rule_template.default_required": "At least one default rule template is required",

@@ -140,6 +140,15 @@ test("apply_failed has its own destructive badge, not the skipped-node wording",
 test("shared apply watch copy exists in both languages and keeps raw error", () => {
   assert.match(ZH, /applyWatch:[\s\S]{0,400}pendingTitle: "等待 Agent 确认应用/);
   assert.match(EN, /applyWatch:[\s\S]{0,500}pendingTitle: "Waiting for the Agent/);
+  // 手动应用时 Agent 离线必须明确等待 + 上线后自动下发，而不是已成功。
+  assert.match(ZH, /offlineTitle: "等待 Agent 确认（Agent 不在线，上线后自动下发）"/);
+  assert.match(ZH, /offlineDesc:[\s\S]{0,140}上线后会自动收到并应用/);
+  assert.match(EN, /offlineTitle:[\s\S]{0,140}Agent offline; it will apply automatically when online/);
+  assert.match(EN, /offlineDesc:[\s\S]{0,220}automatically once it comes online/);
+  assert.match(WATCHER, /isApplyOfflineResponse/);
+  assert.match(WATCHER, /applyInlineFailureFromResponse/);
+  assert.match(WATCHER, /offlineTitle/);
+  assert.match(WATCHER, /data-offline=/);
   assert.match(ZH, /timeoutTitle:[\s\S]{0,80}等待应用结果超时/);
   assert.match(EN, /timeoutTitle:[\s\S]{0,100}Timed out waiting for the apply result/);
   assert.match(PURIST, /applyWatchTargetsFromResponse/);

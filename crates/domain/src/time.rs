@@ -40,6 +40,37 @@ pub fn end_of_business_day_after(ts: i64, days: i64) -> i64 {
     business_day_start(business_day(ts) + days.max(0) + 1) - 1
 }
 
+/// 新套餐实例的到期时间（UTC+8 自然日 23:59:59 口径）。
+///
+/// 同一用户已有同模板未过期实例时，续期基线取「现有有效实例的最晚到期时间」
+/// 与 `now` 的较晚者，再往后加 `period_days`；没有有效实例（或只有已过期
+/// 实例）时从 `now` 起算，过期实例不会作为基线。
+///
+/// `period_days = None` 保持原有永久语义；`Some(0)` / 负数保持原有
+/// `end_of_business_day_after(now, days)` 语义，不参与续期基线。
+///
+/// Renewal semantics: when the user already has an unexpired instance of the
+/// same template, the new expiry starts from the later of that instance's
+/// latest expiry and `now`, then adds `period_days`. Expired instances are not
+/// used as a baseline. `None` stays permanent and `Some(0)` keeps the legacy
+/// end-of-today calculation.
+pub fn renewed_expiry_after(
+    now: i64,
+    period_days: Option<i64>,
+    latest_active_expiry: Option<i64>,
+) -> Option<i64> {
+    match period_days {
+        None => None,
+        Some(days) if days > 0 => {
+            let baseline = latest_active_expiry
+                .filter(|expiry| *expiry > now)
+                .map_or(now, |expiry| expiry.max(now));
+            Some(end_of_business_day_after(baseline, days))
+        }
+        Some(days) => Some(end_of_business_day_after(now, days)),
+    }
+}
+
 /// `ts` 所属的 UTC+8 自然日，格式 `YYYY-MM-DD`。
 ///
 /// 日账本 `traffic_daily.day` 用它；不要用 UTC 日期，否则东八区凌晨 0-8 点
@@ -141,6 +172,37 @@ mod tests {
         assert_eq!(
             end % SECONDS_PER_DAY,
             SECONDS_PER_DAY - 1 - BUSINESS_UTC_OFFSET_SECS
+        );
+    }
+
+    #[test]
+    fn renewal_extends_from_the_latest_active_expiry_or_now() {
+        let now = 1_704_067_200;
+        let old = end_of_business_day_after(now, 30);
+        // 30 天活跃卡 + 30 天同款：新到期 = 旧到期 + 30 天（同一日末时刻）。
+        assert_eq!(
+            renewed_expiry_after(now, Some(30), Some(old)),
+            Some(old + 30 * SECONDS_PER_DAY)
+        );
+        // 过期实例（<= now）不作为续期基线。
+        assert_eq!(
+            renewed_expiry_after(now, Some(30), Some(now - 1)),
+            Some(end_of_business_day_after(now, 30))
+        );
+        assert_eq!(
+            renewed_expiry_after(now, Some(30), Some(now)),
+            Some(end_of_business_day_after(now, 30))
+        );
+        // 没有有效实例 / 不同模板（调用方传 None）从 now 起算。
+        assert_eq!(
+            renewed_expiry_after(now, Some(30), None),
+            Some(end_of_business_day_after(now, 30))
+        );
+        // 永久卡（None）与 0 天卡保持现有语义。
+        assert_eq!(renewed_expiry_after(now, None, Some(old)), None);
+        assert_eq!(
+            renewed_expiry_after(now, Some(0), Some(old)),
+            Some(end_of_business_day_after(now, 0))
         );
     }
 

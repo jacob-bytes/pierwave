@@ -6,6 +6,7 @@ import {
   ALERT_COOLDOWN_MIN,
   hasWhitespaceOrControl,
   isHttpUrl,
+  parseTelegramAdminChatIds,
 } from "@/lib/alerts";
 import { requiredIntField } from "@/lib/schemas";
 import {
@@ -72,6 +73,27 @@ export function alertsSettingsSchema(t: TFunction) {
         t("settings.userBot.validation.username"),
       ),
     user_bot_enabled: z.boolean(),
+    /*
+     * 管理员 Telegram 命令 Bot：与告警 Bot 复用同一个 `telegram_bot_token`。
+     * Chat ID 列表的解析 / 去重 / 上限与后端 `parse_telegram_admin_chat_ids`
+     * 完全一致（逗号或换行分隔），保存时规范化成逗号串。
+     */
+    telegram_admin_chat_ids: z
+      .string()
+      .superRefine((value, ctx) => {
+        const parsed = parseTelegramAdminChatIds(value);
+        if (parsed.ok) return;
+        const key =
+          parsed.error === "tooLong"
+            ? "settings.alerts.adminBot.validation.tooLong"
+            : parsed.error === "idTooLong"
+              ? "settings.alerts.adminBot.validation.idTooLong"
+              : parsed.error === "tooMany"
+                ? "settings.alerts.adminBot.validation.tooMany"
+                : "settings.alerts.adminBot.validation.invalid";
+        ctx.addIssue({ code: "custom", message: t(key) });
+      }),
+    telegram_bot_enabled: z.boolean(),
   });
 }
 

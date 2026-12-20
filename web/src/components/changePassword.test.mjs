@@ -178,7 +178,8 @@ test("submitting sends exactly old_password + new_password to /me/password", () 
 });
 
 test("success toasts and closes; failure surfaces the backend error", () => {
-  // 成功：toast 写清其他设备已下线 / 当前设备保持登录（后端 delete_others）。
+  // 成功：toast 写清其他设备已下线、当前设备保持登录、API Token 已失效
+  // （后端 delete_others + set_password 吊销全部 API Token）。
   assert.match(dialog, /toast\.success\(t\("changePassword\.success"\)/);
   assert.match(dialog, /description: t\("changePassword\.successDesc"\)/);
   assert.match(dialog, /onOpenChange\(false\)/);
@@ -191,6 +192,49 @@ test("success toasts and closes; failure surfaces the backend error", () => {
   for (const dict of [zh, en]) {
     assert.equal(typeof hasKey(dict, "errors")["auth.wrong_password"], "string");
   }
+});
+
+test("the dialog and success toast spell out that API tokens are revoked", () => {
+  // 后端 set_password 在同一事务里吊销该用户名下的全部 API Token，
+  // 提示不能只说「其它设备下线」，否则用户会在下一次 API 调用 401 时困惑。
+  for (const [name, dictionary, keywords] of [
+    [
+      "zh-CN",
+      zh,
+      ["API Token", "失效", "重新签发"],
+    ],
+    [
+      "en",
+      en,
+      ["API tokens", "revoked", "reissue"],
+    ],
+  ]) {
+    const copy = dictionary.changePassword;
+    for (const field of ["desc", "success", "successDesc"]) {
+      assert.equal(typeof copy[field], "string", `${name}.${field}`);
+    }
+    const combined = `${copy.desc} ${copy.success} ${copy.successDesc}`;
+    for (const keyword of keywords) {
+      assert.ok(
+        combined.includes(keyword),
+        `${name} 的改密提示需要提到 ${keyword}：${combined}`,
+      );
+    }
+    assert.match(
+      copy.desc,
+      /其它设备|other sessions/i,
+      `${name} 仍要说明其它设备会下线`,
+    );
+    assert.match(
+      copy.successDesc,
+      /当前设备|this session|this device/i,
+      `${name} 仍要说明当前会话保留`,
+    );
+  }
+  // 对话框确实渲染这两处文案，而不是只存在于词典里。
+  assert.match(dialog, /t\("changePassword\.desc"\)/);
+  assert.match(dialog, /t\("changePassword\.success"\)/);
+  assert.match(dialog, /description: t\("changePassword\.successDesc"\)/);
 });
 
 test("a wrong current password (401) is not treated as an expired session", () => {

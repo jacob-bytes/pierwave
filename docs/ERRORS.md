@@ -176,6 +176,7 @@ makes startup fail before the admin is created.
 | `forward.target_host_forbidden` | 目标地址 {host} 指向本机 / 内网 / 链路本地 / 元数据 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, private, link-local, metadata or multicast address; member-created forwards and chains must use a remote target | host |
 | `forward.target_host_unresolvable` | 目标地址 {host} 解析失败或超时，无法确认它不指向内网；请检查域名或稍后重试 / target address {host} could not be resolved (DNS failure or timeout); member-created forwards and chains must resolve to a remote target | host |
 | `forward.port_reserved` | 端口 {port} 是保留端口（API 10085 / SSH 22），不能用于转发 | port |
+| `forward.port_not_allowed` | 端口 {port} 不在服务器「{server}」允许的范围内 | port, server |
 | `forward.port_conflict_node` | 监听端口 {port} 与节点「{node}」的端口冲突 | node, port |
 | `forward.port_conflict_forward` | 监听端口 {port} 已被转发规则「{name}」占用 | name, port |
 | `certificate.not_found` | 证书不存在 | — |
@@ -1148,13 +1149,16 @@ optional private address used for hop-to-hop addressing (`NULL` = not configured
   nodes/chains; they are rejected the next time a port is selected again (node port
   change, manual chain port, or automatic chain allocation).
 
-三处执行点 / Three enforcement points:
+四处执行点 / Four enforcement points:
 
 1. 节点创建/修改：`nodes.port` 必须在允许集合内，否则 400 `node.port_not_allowed`
    （参数 `port`、`server`）；越界端口仍优先报旧码 `node.port_invalid`。
 2. 链的自动端口分配：从该服务器的允许集合里挑最小空闲端口；集合耗尽 400
    `chain.port_allowed_exhausted`；未配置集合时仍是 `20000..=29999`（`chain.port_pool_exhausted`）。
 3. 链的手填端口（入口与中间跳）：不在允许集合内 400 `chain.port_not_allowed`。
+4. 管理员独立转发：创建或实际更改 `listen_port` 时不在允许集合内 400
+   `forward.port_not_allowed`；端口未变时只改目标 / 名字不会被收紧后的范围误伤。
+   成员自助转发继续由端口分配器只在允许集合里挑端口。
 
 1. Node create/update: `nodes.port` must be allowed (`node.port_not_allowed`, params
    `port` / `server`); out-of-range values keep the older `node.port_invalid` code.
@@ -1162,6 +1166,10 @@ optional private address used for hop-to-hop addressing (`NULL` = not configured
    and fails with `chain.port_allowed_exhausted`; without a policy the legacy
    `20000..=29999` pool and `chain.port_pool_exhausted` are unchanged.
 3. Manually entered chain ports (entry and intermediate hops): `chain.port_not_allowed`.
+4. Admin standalone forwards: creating one or actually changing `listen_port` outside the
+   allowed set returns 400 `forward.port_not_allowed`; leaving the port unchanged while
+   editing the target or name is not blocked by a tightened range. Member forwards keep
+   choosing ports only from the allowed set through the allocator.
 
 | code | 中文 | English | params |
 |---|---|---|---|
@@ -1169,6 +1177,7 @@ optional private address used for hop-to-hop addressing (`NULL` = not configured
 | `server.port_allow_invalid` | 额外允许的端口必须是 1-65535 的整数 | Additional allowed ports must be integers between 1 and 65535 | max, min, port |
 | `node.port_not_allowed` | 端口 {port} 不在服务器「{server}」允许的范围内 | Port {port} is not allowed on server "{server}" | port, server |
 | `chain.port_not_allowed` | 端口 {port} 不在服务器「{server}」允许的范围内 | Port {port} is not allowed on server "{server}" | port, server |
+| `forward.port_not_allowed` | 端口 {port} 不在服务器「{server}」允许的范围内 | Port {port} is not allowed on server "{server}" | port, server |
 | `chain.port_allowed_exhausted` | 服务器「{server}」允许的端口都已占用；请先释放端口，或为该跳手动填写允许范围内的端口 | Every port allowed on server "{server}" is in use; free one or provide an allowed port manually | server, server_id |
 | `chain.internal_address_missing` | 服务器「{server}」还没有填写内网地址，无法使用内网地址转发 | Server "{server}" has no internal address, so internal-address forwarding cannot be used | server |
 

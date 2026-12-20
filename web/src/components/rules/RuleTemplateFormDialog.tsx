@@ -166,6 +166,7 @@ export function RuleTemplateFormDialog({
                   {RULE_TEMPLATE_EXAMPLE}
                 </pre>
                 <p>{t("rules.form.matchHint")}</p>
+                <p>{t("rules.form.supportedHint")}</p>
               </div>
             }
           >

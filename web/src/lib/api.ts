@@ -2128,6 +2128,8 @@ export interface ApplyResult {
   apply_pending?: boolean;
   apply_status?: string | null;
   apply_error?: string | null;
+  /** 本次实际投递到的 Agent 订阅者数；0 = Agent 不在线（等待上线自动下发）。 */
+  delivered?: number | null;
   apply_targets?: {
     server_id?: string | null;
     config_version?: number | null;
@@ -3598,6 +3600,12 @@ export interface Settings {
   telegram_bot_token?: string | null;
   telegram_bot_has_token?: boolean | null;
   telegram_chat_id?: string | null;
+  /**
+   * 管理员 Telegram 命令 Bot 的授权 chat id 列表（后端返回规范化后的逗号串）
+   * 与总开关；需同时配置 `telegram_bot_token` 与至少一个管理员 chat id 才启动。
+   */
+  telegram_admin_chat_ids?: string | null;
+  telegram_bot_enabled?: boolean | null;
   /**
    * P14.5：面向用户的独立通知 Bot，与上面的管理员告警 Bot 互不影响。
    * `user_bot_token` 后端永远返回空串（不回显明文）；是否已保存看
