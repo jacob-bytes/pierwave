@@ -47,6 +47,7 @@ import {
   ApplyStatusBadge,
   ApplyStatusSection,
 } from "@/components/servers/ApplyStatus";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { NicBadge } from "@/components/servers/NicBadge";
 import { NicField } from "@/components/servers/NicField";
 import { ServerCommandsDialog } from "@/components/servers/ServerCommandsDialog";
@@ -154,6 +155,7 @@ import {
   portPolicyValue,
 } from "@/lib/portPolicy";
 import { useAllNodes, useCreateServer, useServers } from "@/lib/queries";
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import {
   billingFieldForError,
   billingPayload,
@@ -1049,6 +1051,7 @@ export default function ServersPage() {
   const { locale, t } = useI18n();
   const isDesktop = useIsDesktop();
   const tableColumns = serverTableColumns(t);
+  const applyWatch = useApplyPendingWatcher();
   const servers = useServers();
   const create = useCreateServer();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2032,6 +2035,8 @@ export default function ServersPage() {
           )
         }
       />
+
+      <ApplyPendingNotice watcher={applyWatch} />
 
       <Card ref={listTopRef} className="gap-0 overflow-hidden">
         <CardHeader className="border-b border-border">

@@ -350,7 +350,11 @@ pub fn is_sensitive_read_path(path: &str) -> bool {
 fn is_public_api_path(path: &str) -> bool {
     matches!(
         path,
-        "/api/v1/health" | "/api/v1/public/status" | "/api/v1/public/ws" | "/api/v1/auth/login"
+        "/api/v1/health"
+            | "/api/v1/public/status"
+            | "/api/v1/public/site"
+            | "/api/v1/public/ws"
+            | "/api/v1/auth/login"
     ) || path.starts_with("/api/v1/public/status/")
         || path.starts_with("/api/v1/sub/")
 }
@@ -957,7 +961,11 @@ mod tests {
         }
         assert_eq!(bad_bearer(&app, ip).await, StatusCode::TOO_MANY_REQUESTS);
 
-        for path in ["/api/v1/health", "/api/v1/public/status"] {
+        for path in [
+            "/api/v1/health",
+            "/api/v1/public/status",
+            "/api/v1/public/site",
+        ] {
             let (status, _) = get_with_ip(&app, path, None, ip).await;
             assert_eq!(status, StatusCode::OK, "公开入口 {path} 不能被 IP 限流挡住");
         }
@@ -978,6 +986,7 @@ mod tests {
         for path in [
             "/api/v1/health",
             "/api/v1/public/status",
+            "/api/v1/public/site",
             // 公开详情是列表的延伸：同样不能被 IP 锁定挡在门外。
             "/api/v1/public/status/6f1c2a9e-0000-4000-8000-000000000001",
             // 公开实时速率 WS：被 IP 锁定后仍要能升级（Upgrade 本身另有

@@ -557,7 +557,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，至少 8 个字符；太短会启动失败且不创建数据库，密码会打印在日志里 / used only when the database is first created; minimum 8 characters, a shorter value aborts startup before the database is created; a generated password is printed to the log |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
-| `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
+| `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 与 `/api/agent/install/{target}` 都必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; both the install endpoint and the legacy download path refuse to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
 | `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 快照数量（正整数；非数字、0、负数告警并回落 5，仍继续清理）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` snapshots kept after a successful `install.sh upgrade` (positive integer; non-numeric, zero and negative values warn and fall back to 5; pruning still runs); used only by the installer |
 | `PIERWAVE_RELEASE_KEEP` | `5` | `install.sh` 安装/升级成功后保留的 `/opt/pierwave/releases/` 版本目录数量（正整数；非数字、0、负数告警并回落 5）；`current`、回滚所需的上一版本与当前 `BIN_PATH` 目标始终保留，清理失败只告警 / Number of `/opt/pierwave/releases/` version directories kept after a successful `install.sh` install/upgrade (positive integer; non-numeric, zero and negative values warn and fall back to 5); the current target, the rollback target and the active `BIN_PATH` target are always kept; pruning failures only warn |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
@@ -773,8 +773,9 @@ curl 退出码。
 | 二进制 sha256 不匹配 | 403 | `install.checksum_mismatch` |
 | 非法 target / 路径穿越 | 404 | `install.target_not_found` |
 
-旧的 `/api/agent/download/<file>` **保持原样**，只供旧安装脚本与既有流程使用；
-新生成的安装脚本不会再调用它。
+旧的 `/api/agent/download/<file>` 只供旧安装脚本与既有流程使用；它只接受
+`pierwave-agent-<target>`，并复用同一套「清单验签 → 校验二进制 sha256」流程，
+验不过同样拒绝下发。新生成的安装脚本不会再调用它。
 
 **HTTP 限制。** 对外地址是 `http://` 且主机不是回环时，`/api/agent/install.sh`
 直接返回 `400 install.https_required`，不生成脚本——否则 `curl -o … && sudo bash …`
@@ -830,8 +831,10 @@ cp target/x86_64-unknown-linux-musl/release/pierwave-agent \
 > carries `X-Checksum-Sha256`. Any missing file, bad signature, or checksum mismatch is rejected
 > (`502 install.signature_missing` / `install.dist_unavailable`, `403
 > install.signature_invalid` / `install.checksum_mismatch`); there is **no** fallback to
-> plaintext or checksum-only downloads. The legacy `/api/agent/download/<file>` endpoint is
-> unchanged for old install scripts and existing flows. Plaintext `http://` installs are
+> plaintext or checksum-only downloads. The legacy `/api/agent/download/<file>` endpoint remains
+> for old install scripts and existing flows, but accepts only
+> `pierwave-agent-<target>` and runs the same signed-manifest and sha256
+> verification (unverified bytes are refused). Plaintext `http://` installs are
 > refused with `400 install.https_required` unless the host is loopback
 > (`127.0.0.1`, `::1`, `localhost`); configure an `https://` agent base URL or forward
 > `X-Forwarded-Proto: https` in production. Install commands lock the protocol derived from

@@ -29,7 +29,7 @@ import {
   type ApplyProgressPhase,
   type ApplyWatch,
 } from "@/lib/applyProgress";
-import { useServers } from "@/lib/queries";
+import { queryKeys, useServers } from "@/lib/queries";
 import {
   ApplyPendingContext,
   applyFailureFromError,
@@ -64,6 +64,13 @@ export function ApplyPendingProvider({
     canPollServers,
   );
   const servers = serversQuery.data;
+  // 链列表里的 hooks/拓扑弹层用的是打开时的列表快照：Agent 确认应用后
+  // 必须让链查询（含 ["chains", ...] 前缀下的时延 / 可用率 / 拓扑）与
+  // 服务器列表重新拉取，否则弹层一直显示保存前的旧拓扑。
+  const invalidateChainViews = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.chains });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+  }, [queryClient]);
   const phase: ApplyProgressPhase | "saved" | null = watch
     ? watch.passive
       ? "saved"
@@ -81,6 +88,7 @@ export function ApplyPendingProvider({
     if (phase === "ok") {
       toast.success(t("applyWatch.successToast", { version: watch.version }));
       setWatch(null);
+      invalidateChainViews();
     } else if (phase === "failed") {
       const error = applyWatchTargetsError(watch, servers);
       toast.error(
@@ -92,13 +100,14 @@ export function ApplyPendingProvider({
       setFailure({ version: watch.version, error });
       setWatch(null);
     }
-  }, [watch, phase, servers, t]);
+  }, [watch, phase, servers, t, invalidateChainViews]);
 
   const track = useCallback(
     (response: unknown, fallbackServerId?: string) => {
       if (isApplyConfirmedResponse(response)) {
         setWatch(null);
         setFailure(null);
+        invalidateChainViews();
         return true;
       }
       // 会员资格写路径写库成功后即使全部服务器 apply 失败也是 200：
@@ -166,7 +175,7 @@ export function ApplyPendingProvider({
       setNow(startedAt);
       return true;
     },
-    [canPollServers],
+    [canPollServers, invalidateChainViews],
   );
 
   const trackError = useCallback(
@@ -351,7 +360,7 @@ export function ApplyPendingNotice({
         {timedOut
           ? t("applyWatch.timeoutDesc", { version: watch.version })
           : offline
-            ? t("applyWatch.offlineDesc")
+            ? t("applyWatch.offlineDesc", { version: watch.version })
             : t("applyWatch.pendingDesc")}
       </AlertDescription>
       <AlertAction>

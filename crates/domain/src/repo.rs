@@ -17524,6 +17524,47 @@ pub mod certificates {
         )
     }
 
+    /// 停用链的拓扑快照（`chains.disabled_groups_json`）里仍引用这张证书的链数。
+    ///
+    /// 停用链的组已从 `chain_groups` 删除，只剩快照；不把它算进去，删证书后
+    /// 重新启用这条链就会因为「组缺证书」而无法下发。
+    pub async fn count_disabled_snapshot_references(
+        pool: &SqlitePool,
+        id: &str,
+    ) -> anyhow::Result<i64> {
+        let rows: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT disabled_groups_json FROM chains WHERE disabled_groups_json IS NOT NULL",
+        )
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|raw| {
+                raw.as_deref()
+                    .is_some_and(|raw| json_mentions_cert_id(raw, id))
+            })
+            .count() as i64)
+    }
+
+    /// 快照 JSON 里是否有 `cert_id: "<id>"`（停用链快照的组形态）。
+    fn json_mentions_cert_id(raw: &str, cert_id: &str) -> bool {
+        fn walk(value: &serde_json::Value, cert_id: &str) -> bool {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if map.get("cert_id").and_then(serde_json::Value::as_str) == Some(cert_id) {
+                        return true;
+                    }
+                    map.values().any(|value| walk(value, cert_id))
+                }
+                serde_json::Value::Array(items) => items.iter().any(|value| walk(value, cert_id)),
+                _ => false,
+            }
+        }
+        serde_json::from_str::<serde_json::Value>(raw)
+            .map(|value| walk(&value, cert_id))
+            .unwrap_or(false)
+    }
+
     /// 概览告警口径：`not_after - now <= 30 天`（含已过期）。
     pub async fn count_expiring(pool: &SqlitePool, now: i64) -> anyhow::Result<i64> {
         let deadline = now + crate::certificate::EXPIRING_DAYS * 86_400;

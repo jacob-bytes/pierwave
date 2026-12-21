@@ -1483,7 +1483,7 @@ const zhCN = {
       rate: "当前速率",
       rateHint: "两次心跳的累计网卡字节差 / 时间差；只用于展示，不参与计费",
       loadMemory: "负载 / 内存",
-      rateUnknown: "旧 Agent 未上报或暂无速率数据",
+      rateUnknown: "暂无速率数据",
       rateOffline: "服务器离线，最后一次速率不再当作实时数据",
       memory: "内存",
       lastHeartbeat: "最后心跳",
@@ -4931,6 +4931,8 @@ const zhCN = {
       stockDesc: "存量转发链仍可管理。",
       loadFailed: "转发链列表加载失败",
       loadError: "无法加载转发链列表，请检查网络后重试",
+      templatesLoadFailed: "转发链模板加载失败",
+      templatesLoadError: "无法加载转发链模板，请检查网络后重试",
       target: "目标",
       copyAria: "复制入口地址 {address}",
       copied: "入口地址已复制",
@@ -5398,7 +5400,7 @@ const zhCN = {
     "certificate.bad_key_pem": "私钥 PEM 无法解析，请上传 PEM 格式的私钥",
     "certificate.key_encrypted": "不支持加密的私钥，请上传未加密的私钥",
     "certificate.key_mismatch": "证书与私钥不匹配",
-    "certificate.in_use": "该证书被 {references} 个节点引用，无法删除",
+    "certificate.in_use": "该证书被 {references} 个节点或链引用，无法删除",
     "package.not_found": "套餐不存在",
     "package.name_required": "套餐名称不能为空",
     "package.quota_negative": "额度不能为负数",
@@ -5421,6 +5423,8 @@ const zhCN = {
     "rule_template.rules_empty": "规则不能为空，至少需要一条以 MATCH 开头的兜底规则",
     "rule_template.rule_empty": "第 {index} 条规则不能为空",
     "rule_template.rule_too_long": "第 {index} 条规则超过 {max} 个字符",
+    "rule_template.rule_multiline":
+      "第 {index} 条规则包含换行，规则必须写成单行",
     "rule_template.rule_invalid":
       "第 {index} 条规则语法不合法：{rule}（示例：DOMAIN-SUFFIX,example.com,PROXY 或 MATCH,PROXY）",
     "rule_template.unknown_policy":
@@ -5581,6 +5585,8 @@ const zhCN = {
     "subscription_template.group_name_required": "第 {index} 个代理组的名称不能为空",
     "subscription_template.group_name_too_long": "第 {index} 个代理组名称最多 {max} 个字符",
     "subscription_template.group_name_taken": "代理组名称「{name}」重复",
+    "subscription_template.group_name_reserved":
+      "代理组名称「{name}」是保留的固定出站名称（direct / selector / blocker / AUTO），请换一个名称",
     "subscription_template.filters_empty": "代理组「{name}」至少需要一个筛选条件（空条件表示全部节点）",
     "subscription_template.too_many_filters": "代理组「{name}」最多 {max} 个筛选条件",
     "subscription_template.include_auto_select_only": "代理组「{name}」只有 select 类型可以启用自动选择",

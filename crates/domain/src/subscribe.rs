@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use crate::credentials;
 use crate::models::{Node, RuleTemplate};
 use crate::reality;
-use crate::subscription_template::{plan_for_format, GroupKind, GroupPlan};
+use crate::subscription_template::{is_reserved_group_name, plan_for_format, GroupKind, GroupPlan};
 use crate::xray;
 
 // ---------------------------------------------------------------------------
@@ -2300,6 +2300,16 @@ fn push_ini_rules(
     let mut final_written = false;
     let mut final_skipped = false;
     for rule in rules {
+        // 纵深防御：规则行必须单行。即便旧数据 / 绕过校验的调用把换行塞进
+        // 规则，也不能在这里拼出 `[Script]` 等新的 INI 段落。
+        if rule.contains(['\n', '\r']) {
+            tracing::warn!(client = flavor.id(), "规则行包含换行，已跳过该条规则");
+            skipped += 1;
+            if parse_rule(rule).is_some_and(|(kind, _, _, _)| kind == "MATCH") {
+                final_skipped = true;
+            }
+            continue;
+        }
         let mapped = ini_rule_line(flavor, rule, nodes, plan);
         let Some((line, is_final)) = mapped else {
             tracing::warn!(client = flavor.id(), rule = %rule, "规则模板映射不了，跳过该条规则");
@@ -2932,12 +2942,31 @@ fn singbox_core(ctx: &SubContext<'_>, format: &str) -> SingboxCore {
     match &plan {
         Some(plan) => {
             // 模板组按声明顺序输出；组里引用的节点/组名与 outbound tag 同源。
+            // 兼容旧数据 / 直接传入的旧计划：与节点或固定 tag 重名的组在这里
+            // 再兜一层，跳过它，绝不输出重复的 outbound tag。
+            let mut used_tags: Vec<String> =
+                node_tags.iter().map(|name| (*name).to_string()).collect();
             for group in &plan.groups {
+                if is_reserved_group_name(&group.name)
+                    || used_tags.iter().any(|tag| tag == &group.name)
+                {
+                    tracing::warn!(
+                        format,
+                        group = %group.name,
+                        "代理组与节点或固定出站 tag 重名，sing-box 跳过该组"
+                    );
+                    continue;
+                }
+                used_tags.push(group.name.clone());
                 outbounds.push(singbox_group_outbound(group));
             }
             // `selector` 仍保留：DNS detour 与兜底规则都引用它，且它是规则
             // 映射不到模板组时的安全落点。
-            let target = plan.policy_target().unwrap_or("direct").to_string();
+            let target = plan
+                .policy_target()
+                .filter(|target| !is_reserved_group_name(target))
+                .unwrap_or("direct")
+                .to_string();
             outbounds.push(json!({
                 "type": "selector",
                 "tag": "selector",
@@ -4890,6 +4919,31 @@ mod tests {
     }
 
     #[test]
+    fn multiline_rules_cannot_inject_ini_sections() {
+        let nodes = fixtures();
+        let rules = vec![
+            "DOMAIN-SUFFIX,example.com,DIRECT\n[Script]\nscript = malicious".to_string(),
+            "MATCH,PROXY".to_string(),
+        ];
+        let ctx = sub_context(&nodes, &rules);
+        let exporters: &[&dyn Exporter] = &[
+            &SurgeExporter,
+            &EgernExporter,
+            &SurfboardExporter,
+            &LoonExporter,
+            &SurgeFullExporter,
+        ];
+        for exporter in exporters {
+            let body = exporter.render(&ctx).unwrap();
+            assert!(
+                !body.contains("[Script]"),
+                "{} 不得被规则里的换行注入 [Script]：{body}",
+                exporter.id()
+            );
+        }
+    }
+
+    #[test]
     fn egern_renders_nodes_groups_and_rules_with_surge_fields() {
         let nodes = fixtures();
         let rules = default_rules();
@@ -5271,6 +5325,46 @@ mod tests {
         assert_eq!(parsed["route"]["rules"][0]["geoip"][0], "cn");
         assert_eq!(parsed["route"]["rules"][0]["outbound"], "direct");
         assert_eq!(parsed["route"]["final"], "selector");
+    }
+
+    #[test]
+    fn singbox_skips_legacy_groups_that_duplicate_existing_tags() {
+        let nodes = fixtures();
+        let rules = default_rules();
+        let mut ctx = sub_context(&nodes, &rules);
+        let legacy = |name: &str| PlannedGroup {
+            name: name.to_string(),
+            kind: GroupKind::Select,
+            node_members: Vec::new(),
+            members: vec!["DIRECT".to_string()],
+            interval: None,
+            strategy: None,
+            include_auto: false,
+        };
+        let plan = GroupPlan {
+            groups: vec![legacy("selector"), legacy("香港-REALITY")],
+            warnings: Vec::new(),
+        };
+        ctx.groups = Some(&plan);
+
+        for id in ["singbox", "singbox-full"] {
+            let body = find_exporter(id).unwrap().render(&ctx).unwrap();
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let tags: Vec<&str> = parsed["outbounds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|outbound| outbound["tag"].as_str())
+                .collect();
+            let mut unique = tags.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(
+                tags.len(),
+                unique.len(),
+                "{id} 不能输出重复的 outbound tag（旧模板数据也不能崩）：{tags:?}"
+            );
+        }
     }
 
     #[test]

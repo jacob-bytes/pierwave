@@ -1780,7 +1780,30 @@ pub async fn update(
             Some(json!({ "keys": [USER_BOT_TOKEN_KEY] })),
             "已保存的用户 Bot Token 无法用当前主密钥解密；请重新填写 Token，或先关闭用户 Bot / \
              The saved user bot token cannot be decrypted with the current master key; re-enter \
-             it, or turn the user bot off first",
+            it, or turn the user bot off first",
+        ));
+    }
+
+    // 用户 Bot 换 Token 后旧用户名缓存立即作废，绑定深链不能再指向旧 Bot。
+    // 同一次请求显式给了新用户名（管理员手工配置）时以它为准，并记录它与
+    // 当前 Token 的对应指纹，避免 supervisor 把手工值当成旧缓存清掉。
+    let effective_user_bot_token = updates
+        .iter()
+        .rev()
+        .find(|(key, _)| *key == USER_BOT_TOKEN_KEY)
+        .map(|(_, value)| value.clone())
+        .unwrap_or_else(|| existing.user_bot_token.clone());
+    let user_bot_token_changed = updates
+        .iter()
+        .any(|(key, value)| *key == USER_BOT_TOKEN_KEY && *value != existing.user_bot_token);
+    let explicit_user_bot_username = updates.iter().any(|(key, _)| *key == USER_BOT_USERNAME_KEY);
+    if user_bot_token_changed && !explicit_user_bot_username {
+        updates.push((USER_BOT_USERNAME_KEY, String::new()));
+    }
+    if explicit_user_bot_username && !effective_user_bot_token.is_empty() {
+        updates.push((
+            crate::user_telegram::USER_BOT_USERNAME_TOKEN_KEY,
+            crate::user_telegram::token_fingerprint(&effective_user_bot_token),
         ));
     }
 
@@ -4236,6 +4259,42 @@ mod tests {
             "用户 Bot Token 必须加密落库"
         );
 
+        // 换 Token 必须立刻清掉旧的 Bot 用户名缓存，绑定深链才不会还指向旧 Bot。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"user_bot_token": "111111:ROTATED-BOT-TOKEN"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["user_bot_username"], "", "{body}");
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.user_bot_token, "111111:ROTATED-BOT-TOKEN");
+        assert_eq!(loaded.user_bot_username, "");
+        // 重新设置用户名（管理员手工配置）后再提交空 Token，用户名不能被清掉。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"user_bot_username": "@RotatedUserBot"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["user_bot_username"], "RotatedUserBot");
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"user_bot_token": ""})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(load(&state.db).await.user_bot_username, "RotatedUserBot");
+
         // 留空 = 保持 Token；非法用户名 / 非布尔开关必须 400。
         let (status, _, body) = request(
             &app,
@@ -4246,7 +4305,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(load(&state.db).await.user_bot_token, secret);
+        assert_eq!(
+            load(&state.db).await.user_bot_token,
+            "111111:ROTATED-BOT-TOKEN"
+        );
 
         for payload in [
             json!({"user_bot_username": "bad name"}),

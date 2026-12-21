@@ -1,4 +1,4 @@
-import { t, type TFunction } from "@/i18n";
+import { t, type TFunction } from "../i18n/index.ts";
 
 /**
  * config 文本框的 JSON 校验。
@@ -116,7 +116,9 @@ export function parseJsonConfig(
 
   let value: unknown;
   try {
-    value = JSON.parse(trimmed);
+    // 直接用原文解析（JSON.parse 允许首尾空白）：错误信息里的 position /
+    // line 与原文一一对应，行号不会因为前面有空白行而指错。
+    value = JSON.parse(text);
   } catch (error) {
     return { ok: false, issue: locateError(text, error, translate) };
   }

@@ -7615,8 +7615,9 @@ mod tests {
             "撤销清理后配置必须不存在，systemd 拉起 xray 也没有可用配置"
         );
 
-        let first_port = free_tcp_port();
-        let first = desired_with_xray(1, serde_json::json!({"inbounds": [{"port": first_port}]}));
+        // 本用例验证撤销清理后能重建 xray 配置；不用 free_tcp_port 抢占
+        // 会被并发测试复用的端口，避免误触端口预检。
+        let first = desired_with_xray(1, serde_json::json!({"log": {"loglevel": "warning"}}));
         let mut engines = test_engines(dir.path());
         let local = LocalState::load(&cfg);
         assert!(
@@ -7642,8 +7643,7 @@ mod tests {
         );
 
         // 再次应用新版本：备份机制照常工作，说明清理没有破坏后续收敛。
-        let second_port = free_tcp_port();
-        let second = desired_with_xray(2, serde_json::json!({"inbounds": [{"port": second_port}]}));
+        let second = desired_with_xray(2, serde_json::json!({"log": {"loglevel": "debug"}}));
         let outcome = apply_state(&second, &cfg, &mut engines, &local, false).await;
         assert!(outcome.result.ok, "{:?}", outcome.result.error);
         assert_eq!(

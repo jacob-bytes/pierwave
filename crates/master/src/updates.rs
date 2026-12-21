@@ -475,7 +475,7 @@ mod tests {
 
     use pierwave_domain::Db;
 
-    use crate::alerts::{Alerts, RecordingTransport};
+    use crate::alerts::{Alerts, Channel, RecordingTransport};
 
     fn release_json(version: &str) -> String {
         format!(
@@ -592,6 +592,44 @@ mod tests {
 
         let check = repo::updates::load(&state.db.pool).await.unwrap();
         assert_eq!(check.notified_version, "99.0.0");
+    }
+
+    #[tokio::test]
+    async fn failed_delivery_does_not_mark_notified_and_a_later_retry_succeeds() {
+        let (state, transport) = setup(vec![Ok(release_json("99.0.0"))]).await;
+        configure_webhook(&state).await;
+
+        // 一次检查最多尝试两次（首次 + 短延迟重试）。两次都失败时绝不能写
+        // `notified_version`，否则管理员修好网络后永远收不到这条更新。
+        transport.fail_n(Channel::Webhook, 2);
+        check_now(&state).await.unwrap();
+        assert_eq!(
+            repo::updates::load(&state.db.pool)
+                .await
+                .unwrap()
+                .notified_version,
+            "",
+            "投递失败不能记成已通知"
+        );
+        assert_eq!(transport.sent().len(), 2, "应包含初次尝试与一次重试");
+
+        // 下一次检测还能再发；第一次失败、重试成功 → 才写已通知。
+        transport.fail_n(Channel::Webhook, 1);
+        check_now(&state).await.unwrap();
+        assert_eq!(
+            repo::updates::load(&state.db.pool)
+                .await
+                .unwrap()
+                .notified_version,
+            "99.0.0"
+        );
+        assert_eq!(transport.sent().len(), 4, "失败一次 + 重试成功 = 2 次尝试");
+
+        // 成功后同一版本不再重复发送。
+        check_now(&state).await.unwrap();
+        transport
+            .assert_no_more(4, Duration::from_millis(120))
+            .await;
     }
 
     #[tokio::test]

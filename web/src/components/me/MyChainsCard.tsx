@@ -234,13 +234,17 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
     itemCount: items.length,
     availableCount: templateCount,
   });
-  const creatable = gate.creatable && !templates.isPending;
+  const creatable =
+    gate.creatable && !templates.isPending && !templates.isError;
   const reason = gate.blocker ? BLOCKER_KEYS[gate.blocker] : null;
   const reasonText = reason ? t(reason.desc) : null;
 
   const loadError = isNotFound(chains.error)
     ? t("me.apiNotReady")
     : errorText(chains.error, t("me.chains.loadError"));
+  const templateLoadError = templates.isError
+    ? errorText(templates.error, t("me.chains.templatesLoadError"))
+    : null;
 
   return (
     <Card className="gap-4">
@@ -298,6 +302,13 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
             message={loadError}
             retrying={chains.isFetching}
             onRetry={() => void chains.refetch()}
+          />
+        ) : templates.isError ? (
+          <ListError
+            title={t("me.chains.templatesLoadFailed")}
+            message={templateLoadError ?? t("me.chains.templatesLoadError")}
+            retrying={templates.isFetching}
+            onRetry={() => void templates.refetch()}
           />
         ) : gate.blocker === "unsupported" ? (
           <EmptyState

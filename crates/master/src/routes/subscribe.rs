@@ -530,7 +530,12 @@ async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
 /// 节点名只在 `(server_id, tag)` 内唯一，而 Clash 的 proxies 名必须全局唯一：
 /// 跨服务器重名时按出现顺序追加 ` (2)`、` (3)`，否则整份配置会被客户端判为非法。
 fn dedupe_names(nodes: &mut [SubNode]) {
-    let mut used: HashSet<String> = HashSet::new();
+    // 这些是 sing-box 固定出站的 tag（无模板时的分组名也包含），节点同名
+    // 同样会产生重复 tag。把它们预占，按已有规则追加 ` (2)` 序号。
+    let mut used: HashSet<String> = ["direct", "selector", "blocker", "AUTO"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     for node in nodes.iter_mut() {
         if used.insert(node.name.clone()) {
             continue;

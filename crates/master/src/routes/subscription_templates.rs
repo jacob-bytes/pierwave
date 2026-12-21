@@ -653,6 +653,18 @@ mod tests {
                 ] }),
                 "subscription_template.include_auto_select_only",
             ),
+            (
+                json!({ "name": "保留组名", "groups": [
+                    {"name":"selector","type":"select","filters":[{}]}
+                ] }),
+                "subscription_template.group_name_reserved",
+            ),
+            (
+                json!({ "name": "保留组名 direct", "groups": [
+                    {"name":"Direct","type":"select","filters":[{}]}
+                ] }),
+                "subscription_template.group_name_reserved",
+            ),
         ];
         for (payload, code) in cases {
             let (status, body) = request(

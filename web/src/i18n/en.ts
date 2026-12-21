@@ -1534,7 +1534,7 @@ const en = {
       rateHint:
         "Net device byte delta between two heartbeats divided by elapsed time; display only, never used for billing",
       loadMemory: "Load / Memory",
-      rateUnknown: "Not reported by this agent yet",
+      rateUnknown: "No rate data available",
       rateOffline: "Server offline; the last rate is no longer live",
       memory: "Memory",
       lastHeartbeat: "Last heartbeat",
@@ -5182,6 +5182,9 @@ const en = {
       stockDesc: "Existing forward chains can still be managed.",
       loadFailed: "Could not load the forward chains",
       loadError: "Could not load the forward chain list. Check your network and try again.",
+      templatesLoadFailed: "Could not load the forward chain templates",
+      templatesLoadError:
+        "Could not load the forward chain templates. Check your network and try again.",
       target: "Target",
       copyAria: "Copy entry address {address}",
       copied: "Entry address copied",
@@ -5677,7 +5680,7 @@ const en = {
     "certificate.bad_key_pem": "The private key PEM could not be parsed; upload a PEM-encoded private key",
     "certificate.key_encrypted": "Encrypted private keys are not supported; upload an unencrypted private key",
     "certificate.key_mismatch": "The certificate and private key do not match",
-    "certificate.in_use": "This certificate is referenced by {references} nodes and cannot be deleted",
+    "certificate.in_use": "This certificate is referenced by {references} nodes or chains and cannot be deleted",
     "package.not_found": "Package not found",
     "package.name_required": "Package name is required",
     "package.quota_negative": "Quota cannot be negative",
@@ -5700,6 +5703,8 @@ const en = {
     "rule_template.rules_empty": "Rules cannot be empty; add at least one MATCH fallback rule",
     "rule_template.rule_empty": "Rule {index} cannot be empty",
     "rule_template.rule_too_long": "Rule {index} exceeds {max} characters",
+    "rule_template.rule_multiline":
+      "Rule {index} contains a line break; every rule must be a single line",
     "rule_template.rule_invalid":
       "Rule {index} is not valid syntax: {rule} (examples: DOMAIN-SUFFIX,example.com,PROXY or MATCH,PROXY)",
     "rule_template.unknown_policy":
@@ -5899,6 +5904,8 @@ const en = {
     "subscription_template.group_name_too_long":
       "Proxy group {index} name must be at most {max} characters",
     "subscription_template.group_name_taken": "Duplicate proxy group name “{name}”",
+    "subscription_template.group_name_reserved":
+      "Group name “{name}” is reserved for a fixed outbound tag (direct / selector / blocker / AUTO); choose another name",
     "subscription_template.filters_empty":
       "Proxy group “{name}” needs at least one filter (an empty filter matches all nodes)",
     "subscription_template.too_many_filters": "Proxy group “{name}” allows at most {max} filters",

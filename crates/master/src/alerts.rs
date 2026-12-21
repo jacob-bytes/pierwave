@@ -506,8 +506,10 @@ pub async fn notify_custom(
     if channels.is_empty() {
         return false;
     }
-    deliver(state, channels, kind, target, title, body, time::now());
-    true
+    // 版本更新通知的去重依赖这里的返回值：只有真正投递成功（至少一个渠道
+    // 成功）才允许调用方落「已通知」。不能像普通告警那样丢进后台任务后
+    // 直接返回已配置，否则网络失败会被永久当成已通知。
+    deliver_now(state, channels, kind, target, title, body, time::now()).await
 }
 
 /// 告警投递失败后的一次短延迟重试间隔（在独立任务里，不阻塞调用方）。
@@ -533,45 +535,80 @@ fn deliver(
     let transport = state.alerts.transport.clone();
     // curl 最坏要等到 max-time，不能卡住 WS/心跳/断流/更新检测。
     tokio::spawn(async move {
-        for channel in channels {
-            // 冷却在投递之前就记了；一次瞬时的 curl / 网络失败不能让真实
-            // 告警在冷却期内彻底丢失。失败后短延迟重试一次。
-            for attempt in 0..=1 {
-                let alert = OutgoingAlert {
-                    channel: channel.channel,
-                    chat_id: &channel.chat_id,
-                    url: &channel.url,
-                    kind: &payload.kind,
-                    target: &payload.target,
-                    title: &payload.title,
-                    body: &payload.body,
-                    at: payload.at,
-                };
-                match transport.send(alert).await {
-                    Ok(()) => break,
-                    Err(error) if attempt == 0 => {
-                        tracing::warn!(
-                            channel = channel.channel.as_str(),
-                            kind = payload.kind,
-                            target = payload.target,
-                            error = %error,
-                            "告警投递失败，短延迟后重试一次"
-                        );
-                        tokio::time::sleep(ALERT_RETRY_DELAY).await;
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            channel = channel.channel.as_str(),
-                            kind = payload.kind,
-                            target = payload.target,
-                            error = %error,
-                            "告警投递重试仍失败"
-                        );
-                    }
+        deliver_each(transport, channels, payload).await;
+    });
+}
+
+/// 等待投递完成并返回「是否至少有一个渠道成功」。
+async fn deliver_now(
+    state: &AppState,
+    channels: Vec<ChannelConfig>,
+    kind: &str,
+    target: &str,
+    title: &str,
+    body: &str,
+    at: i64,
+) -> bool {
+    let payload = OwnedPayload {
+        kind: kind.to_string(),
+        target: target.to_string(),
+        title: title.to_string(),
+        body: body.to_string(),
+        at,
+    };
+    deliver_each(state.alerts.transport.clone(), channels, payload).await
+}
+
+/// 依次给每个渠道投递；单个渠道失败后短延迟重试一次。返回是否至少一个
+/// 渠道成功（所有渠道都失败 = false，调用方据此决定是否记「已通知」）。
+async fn deliver_each(
+    transport: Arc<dyn AlertTransport>,
+    channels: Vec<ChannelConfig>,
+    payload: OwnedPayload,
+) -> bool {
+    let mut delivered = false;
+    for channel in channels {
+        // 冷却在投递之前就记了；一次瞬时的 curl / 网络失败不能让真实
+        // 告警在冷却期内彻底丢失。失败后短延迟重试一次。
+        for attempt in 0..=1 {
+            let alert = OutgoingAlert {
+                channel: channel.channel,
+                chat_id: &channel.chat_id,
+                url: &channel.url,
+                kind: &payload.kind,
+                target: &payload.target,
+                title: &payload.title,
+                body: &payload.body,
+                at: payload.at,
+            };
+            match transport.send(alert).await {
+                Ok(()) => {
+                    delivered = true;
+                    break;
+                }
+                Err(error) if attempt == 0 => {
+                    tracing::warn!(
+                        channel = channel.channel.as_str(),
+                        kind = payload.kind,
+                        target = payload.target,
+                        error = %error,
+                        "告警投递失败，短延迟后重试一次"
+                    );
+                    tokio::time::sleep(ALERT_RETRY_DELAY).await;
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        channel = channel.channel.as_str(),
+                        kind = payload.kind,
+                        target = payload.target,
+                        error = %error,
+                        "告警投递重试仍失败"
+                    );
                 }
             }
         }
-    });
+    }
+    delivered
 }
 
 struct OwnedPayload {
@@ -727,6 +764,8 @@ pub struct RecordedAlert {
 pub struct RecordingTransport {
     sent: Arc<Mutex<Vec<RecordedAlert>>>,
     failing: Arc<Mutex<Vec<Channel>>>,
+    /// 仅让接下来 N 次投递失败；用于测试「失败后重试成功」。
+    failing_once: Arc<Mutex<Vec<Channel>>>,
 }
 
 #[cfg(test)]
@@ -736,6 +775,17 @@ impl RecordingTransport {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push(channel);
+    }
+
+    /// 让这个渠道接下来的 `times` 次投递各失败一次（之后恢复成功）。
+    pub fn fail_n(&self, channel: Channel, times: usize) {
+        let mut queue = self
+            .failing_once
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for _ in 0..times {
+            queue.push(channel);
+        }
     }
 
     pub fn sent(&self) -> Vec<RecordedAlert> {
@@ -786,11 +836,25 @@ impl AlertTransport for RecordingTransport {
                     chat_id: alert.chat_id.to_string(),
                     url: alert.url.to_string(),
                 });
-            let failing = self
-                .failing
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .contains(&alert.channel);
+            let transient = {
+                let mut queue = self
+                    .failing_once
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match queue.iter().position(|item| *item == alert.channel) {
+                    Some(index) => {
+                        queue.remove(index);
+                        true
+                    }
+                    None => false,
+                }
+            };
+            let failing = transient
+                || self
+                    .failing
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .contains(&alert.channel);
             if failing {
                 Err("模拟投递失败".to_string())
             } else {

@@ -104,7 +104,10 @@ pub async fn delete(
     // 链组（`chain_groups.cert_id`）也引用证书：漏掉它会让删除后的下一次 apply
     // 因为「某组缺证书」把整条 TLS 链停掉。
     let nodes = repo::certificates::count_node_references(&state.db.pool, &id).await?;
-    let chains = repo::certificates::count_chain_references(&state.db.pool, &id).await?;
+    // 停用链的组已删除，只留在 `chains.disabled_groups_json` 快照里；同样
+    // 计入引用，否则删证书后重新启用链会缺证书。
+    let chains = repo::certificates::count_chain_references(&state.db.pool, &id).await?
+        + repo::certificates::count_disabled_snapshot_references(&state.db.pool, &id).await?;
     let references = nodes + chains;
     if references > 0 {
         return Err(AppError::coded(
@@ -831,6 +834,51 @@ mod tests {
         assert_eq!(body["code"], "certificate.in_use");
         assert_eq!(body["params"]["chains"], 1, "{body}");
         assert_eq!(body["params"]["nodes"], 0, "{body}");
+
+        // 模拟用户自助停用后的形状：组被删空，引用只留在
+        // `chains.disabled_groups_json` 快照里。证书引用保护仍必须算上它，
+        // 否则重新启用链时会缺证书。
+        let snapshot = json!({
+            "groups": [{
+                "name": null,
+                "strategy": "round_robin",
+                "cert_id": cert.id,
+                "public_port": null,
+                "use_internal_address": false,
+                "members": [{
+                    "server_id": exit.id,
+                    "priority": 0,
+                    "weight": 1
+                }]
+            }]
+        });
+        let disabled = repo::chains::update(
+            &state.db.pool,
+            &chain.chain.id,
+            repo::chains::UpdateChain {
+                enabled: Some(false),
+                groups: Some(Vec::new()),
+                disabled_groups_json: Some(snapshot.to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(disabled.is_some());
+        assert!(
+            repo::chains::disabled_groups_json(&state.db.pool, &chain.chain.id)
+                .await
+                .unwrap()
+                .is_some_and(|raw| raw.contains(&cert.id)),
+            "停用链快照必须包含证书引用"
+        );
+        let (status, body) = request(&app, Some(&cookie), Method::DELETE, &uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "certificate.in_use");
+        assert_eq!(
+            body["params"]["chains"], 1,
+            "停用链快照里的引用必须计入：{body}"
+        );
 
         // 解除引用后可以删除。
         repo::chains::delete(&state.db.pool, &chain.chain.id)

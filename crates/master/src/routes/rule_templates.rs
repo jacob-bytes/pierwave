@@ -87,6 +87,20 @@ fn validate_rules(raw: Vec<String>, group_names: &HashSet<String>) -> AppResult<
                 format!("第 {} 条规则超过 {MAX_RULE_CHARS} 个字符", index + 1),
             ));
         }
+        // 规则行必须是单行：Surge / Loon / Surfboard / Egern 按行写 INI，
+        // 一条规则里夹带换行就能伪造 [Script] 等新段落。前端按换行拆成多条
+        // 规则；这里拒绝 API 直接提交的嵌入式换行。
+        if rule.contains(['\n', '\r']) {
+            return Err(AppError::coded(
+                "rule_template.rule_multiline",
+                Some(json!({ "index": index + 1 })),
+                format!(
+                    "第 {} 条规则包含换行，规则必须写成单行 / Rule {} contains a line break; every rule must be a single line",
+                    index + 1,
+                    index + 1
+                ),
+            ));
+        }
         // 语法与策略目标：与渲染共用同一套 `parse_rule`，未知策略直接 400。
         let Some(policy) = subscribe::rule_policy(rule) else {
             return Err(AppError::coded(
@@ -672,6 +686,17 @@ mod tests {
                 json!({"name": "", "rules": ["MATCH,PROXY"]}),
                 "名称不能为空",
                 "rule_template.name_required",
+            ),
+            (
+                json!({
+                    "name": "换行注入",
+                    "rules": [
+                        "DOMAIN-SUFFIX,example.com,DIRECT\n[Script]\nscript = malicious",
+                        "MATCH,PROXY"
+                    ]
+                }),
+                "换行",
+                "rule_template.rule_multiline",
             ),
         ];
         for (body, expected, expected_code) in cases {

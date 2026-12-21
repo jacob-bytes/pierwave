@@ -7,8 +7,8 @@
 //!
 //! 生成的脚本只从 [`install_binary`]（`/api/agent/install/{target}`）下载：
 //! 主控先验证 `PIERWAVE_AGENT_DIST` 里的签名清单，再校验二进制 sha256，
-//! 两者都通过才返回字节。既有的 `/api/agent/download/{file}` 保持原样，
-//! 供旧脚本 / 线上 Agent 升级使用。
+//! 两者都通过才返回字节。既有的 `/api/agent/download/{file}` 只为旧脚本
+//! 保留，同样必须验签 + 校验哈希，绝不返回未验证的字节。
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -433,12 +433,13 @@ esac
     )
 }
 
-/// 从 `PIERWAVE_AGENT_DIST` 目录下发预编译的 agent 二进制。
+/// 从 `PIERWAVE_AGENT_DIST` 目录下发预编译的 agent 二进制（旧脚本兼容路径）。
 ///
-/// **保持原样**：旧安装脚本与线上 Agent 升级仍依赖这个路径。新的安装脚本
-/// 改用 [`install_binary`]，后者会先验签 + 校验 sha256 才返回字节。
+/// 旧安装脚本仍可能依赖这个路径，所以不能直接删除；但它也绝不能成为绕过
+/// 验签的旁路：文件名必须是受支持的 `pierwave-agent-<target>`，并复用
+/// [`verified_install_asset`] 的「清单验签 → 校验二进制 sha256」流程。
 pub async fn download(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Path(file): Path<String>,
 ) -> AppResult<Response> {
     if file.contains('/') || file.contains("..") {
@@ -448,23 +449,34 @@ pub async fn download(
             "非法的文件名",
         ));
     }
-    let Ok(dir) = std::env::var("PIERWAVE_AGENT_DIST") else {
+    let Some(target) = file.strip_prefix("pierwave-agent-") else {
         return Err(AppError::not_found(
             "install.file_not_found",
             None,
             "资源不存在",
         ));
     };
-    let path: PathBuf = PathBuf::from(dir).join(&file);
-    let bytes = tokio::fs::read(&path)
-        .await
-        .map_err(|_| AppError::not_found("install.file_not_found", None, "资源不存在"))?;
-    Ok((
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/octet-stream")],
-        Body::from(bytes),
-    )
-        .into_response())
+    // install_asset_names 同时做 target 白名单（只认两个受支持的架构）。
+    if install_asset_names(target).is_none() {
+        return Err(AppError::not_found(
+            "install.file_not_found",
+            None,
+            "资源不存在",
+        ));
+    }
+    let verified = verified_install_asset(&state.agent_install, target).await?;
+    let mut response = Response::new(Body::from(verified.bytes));
+    *response.status_mut() = StatusCode::OK;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("application/octet-stream"),
+    );
+    if let Ok(value) = axum::http::HeaderValue::from_str(&verified.sha256) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-checksum-sha256"), value);
+    }
+    Ok(response)
 }
 
 /// 安装分发的文件名三元组：`(二进制, SHA256SUMS, 签名)`。
@@ -2020,6 +2032,62 @@ exit "${STUB_CURL_RC:-0}"
         let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
         assert_eq!(status, StatusCode::BAD_GATEWAY);
         assert!(String::from_utf8_lossy(&body).contains("PIERWAVE_AGENT_DIST"));
+    }
+
+    /// 旧的 `/api/agent/download/{file}` 不能成为绕过验签的旁路：只接受
+    /// 受支持的 agent 文件名，并且同样必须通过清单验签 + 二进制哈希校验。
+    #[tokio::test]
+    async fn legacy_download_verifies_the_signed_manifest() {
+        let dir = temp_dir("legacy-download");
+        let content = b"legacy-verified-agent";
+        write_signed_install_assets(&dir, content, TEST_SIGNING_KEY, None);
+        let (app, _token, _state) = setup_install(Some(&dir)).await;
+
+        let uri = format!("/api/agent/download/pierwave-agent-{TARGET}");
+        let (status, body) = get_bytes(&app, &uri).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, content, "验签通过后返回的必须是签名资产本身");
+
+        // 只允许二进制名；清单/签名文件和任意文件名一律 404。
+        for bad in [
+            format!("/api/agent/download/SHA256SUMS-{TARGET}"),
+            "/api/agent/download/anything".to_string(),
+            "/api/agent/download/pierwave-agent-x86_64".to_string(),
+        ] {
+            assert_eq!(get_bytes(&app, &bad).await.0, StatusCode::NOT_FOUND);
+        }
+
+        // 没有签名资产时拒绝下发，不能退回明文下载。
+        let unsigned = temp_dir("legacy-unsigned");
+        std::fs::write(
+            unsigned.join(format!("pierwave-agent-{TARGET}")),
+            b"unsigned-binary",
+        )
+        .unwrap();
+        let (app, _token, _state) = setup_install(Some(&unsigned)).await;
+        let (status, body) = get_bytes(&app, &uri).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(
+            !body
+                .windows(b"unsigned-binary".len())
+                .any(|window| window == b"unsigned-binary"),
+            "拒绝时不能返回未验签字节"
+        );
+
+        // 签名资产里的哈希不匹配时同样拒绝。
+        let tampered = temp_dir("legacy-tampered");
+        write_signed_install_assets(&tampered, b"original-binary", TEST_SIGNING_KEY, None);
+        std::fs::write(
+            tampered.join(format!("pierwave-agent-{TARGET}")),
+            b"tampered-binary",
+        )
+        .unwrap();
+        let (app, _token, _state) = setup_install(Some(&tampered)).await;
+        let (status, body) = get_bytes(&app, &uri).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!body
+            .windows(b"tampered-binary".len())
+            .any(|window| window == b"tampered-binary"));
     }
 
     // ---- 发布产物中转 ----

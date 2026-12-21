@@ -17,11 +17,12 @@
 //! * 对外只回纯文本中文 + 英文关键字段，不含异常堆栈、数据库 id、session
 //!   token 等内部信息；超长消息截断到 Telegram 的 4096 字符上限并提示。
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::future::Future;
+use std::hash::{Hash, Hasher};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -684,13 +685,54 @@ pub fn spawn(state: AppState) -> JoinHandle<()> {
     spawn_with(state, Arc::new(CurlTransport::default()), CONFIG_REFRESH)
 }
 
+/// Telegram 的 `offset` 属于某个 Bot（按 token 区分）。换 token 后必须从 0
+/// 重新开始，否则新 Bot 的 update_id 可能小于旧 Bot 的 offset，命令会被
+/// Telegram 当成已确认而直接跳过。这里只存 token 的指纹，不额外保存明文。
+#[derive(Debug, Default)]
+struct UpdateCursor {
+    token_fingerprint: u64,
+    offset: i64,
+}
+
+fn token_fingerprint(token: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    token.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl UpdateCursor {
+    /// 取当前 token 的 offset；token 变了就重置为 0。
+    fn offset_for(&mut self, token: &str) -> i64 {
+        let fingerprint = token_fingerprint(token);
+        if self.token_fingerprint != fingerprint {
+            self.token_fingerprint = fingerprint;
+            self.offset = 0;
+        }
+        self.offset
+    }
+
+    /// 推进 offset，但只有 token 仍是同一个时才写，避免旧轮询任务的回调
+    /// 污染新 token 的状态。
+    fn advance(&mut self, token: &str, next: i64) {
+        if self.token_fingerprint == token_fingerprint(token) {
+            self.offset = self.offset.max(next);
+        }
+    }
+}
+
+fn lock_cursor(cursor: &Mutex<UpdateCursor>) -> std::sync::MutexGuard<'_, UpdateCursor> {
+    cursor
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 fn spawn_with(
     state: AppState,
     transport: Arc<dyn TelegramTransport>,
     refresh: Duration,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let offset = Arc::new(AtomicI64::new(0));
+        let cursor = Arc::new(Mutex::new(UpdateCursor::default()));
         let mut running: Option<RunningBot> = None;
         loop {
             let desired = desired_config(&state).await;
@@ -708,7 +750,7 @@ fn spawn_with(
                         state.clone(),
                         transport.clone(),
                         config.clone(),
-                        offset.clone(),
+                        cursor.clone(),
                     ));
                     running = Some(RunningBot { config, handle });
                 }
@@ -722,10 +764,10 @@ async fn poll_loop(
     state: AppState,
     transport: Arc<dyn TelegramTransport>,
     config: BotConfig,
-    offset: Arc<AtomicI64>,
+    cursor: Arc<Mutex<UpdateCursor>>,
 ) {
     loop {
-        let current = offset.load(Ordering::Relaxed);
+        let current = lock_cursor(&cursor).offset_for(&config.token);
         match transport
             .get_updates(&config.token, current, POLL_TIMEOUT_SECS)
             .await
@@ -734,10 +776,15 @@ async fn poll_loop(
                 for update in updates {
                     // 先推进 offset 再处理：处理失败也不会重复拉同一条更新。
                     // offset 只在内存里，重启后可能重复处理最后一条命令（可接受）。
-                    offset.store(update.update_id.saturating_add(1), Ordering::Relaxed);
+                    lock_cursor(&cursor).advance(&config.token, update.update_id.saturating_add(1));
                     let Some(message) = update.message else {
                         continue;
                     };
+                    // 非管理员直接静默忽略：逐条回「未授权」只会给对方刷
+                    // 消息 / 暴露 Bot 在线，且不产生任何业务价值。
+                    if !config.is_admin(&message.chat_id) {
+                        continue;
+                    }
                     let reply = dispatch(&state, &config, &message.chat_id, &message.text).await;
                     if let Err(error) = transport
                         .send_message(&config.token, &message.chat_id, &reply)
@@ -761,8 +808,7 @@ mod tests {
     use super::*;
 
     use std::collections::VecDeque;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use pierwave_domain::models::Package;
     use pierwave_domain::repo::{
@@ -779,6 +825,7 @@ mod tests {
         queued: Mutex<VecDeque<Vec<IncomingUpdate>>>,
         sent: Mutex<Vec<(String, String)>>,
         polls: AtomicUsize,
+        offsets: Mutex<Vec<(String, i64)>>,
     }
 
     impl FakeTransport {
@@ -799,17 +846,28 @@ mod tests {
         fn polls(&self) -> usize {
             self.polls.load(Ordering::Relaxed)
         }
+
+        fn offsets(&self) -> Vec<(String, i64)> {
+            self.offsets
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone()
+        }
     }
 
     impl TelegramTransport for FakeTransport {
         fn get_updates<'a>(
             &'a self,
-            _token: &'a str,
-            _offset: i64,
+            token: &'a str,
+            offset: i64,
             _timeout_secs: u64,
         ) -> TransportFuture<'a, Vec<IncomingUpdate>> {
             Box::pin(async move {
                 self.polls.fetch_add(1, Ordering::Relaxed);
+                self.offsets
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push((token.to_string(), offset));
                 let next = self
                     .queued
                     .lock()
@@ -990,6 +1048,34 @@ mod tests {
             assert!(!reply.contains("alice"), "不能泄露用户名：{reply}");
             assert!(!reply.contains("月卡"), "不能泄露套餐：{reply}");
         }
+    }
+
+    #[tokio::test]
+    async fn non_admin_updates_are_ignored_without_reply() {
+        let (state, transport) = setup().await;
+        enable_bot(&state).await;
+        transport.push(vec![IncomingUpdate {
+            update_id: 7,
+            message: Some(IncomingMessage {
+                chat_id: "999".into(),
+                text: "/status".into(),
+            }),
+        }]);
+
+        let handle = spawn_with(state.clone(), transport.clone(), Duration::from_millis(10));
+        for _ in 0..200 {
+            if transport.polls() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(
+            transport.sent().is_empty(),
+            "非管理员消息应被静默忽略，不能逐条回复：{:?}",
+            transport.sent()
+        );
+        handle.abort();
     }
 
     #[tokio::test]
@@ -1208,6 +1294,95 @@ mod tests {
         );
         assert_eq!(transport.sent().len(), 1, "enabled=false 后不应再回复");
 
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn changing_the_token_resets_the_update_offset() {
+        let (state, transport) = setup().await;
+        enable_bot(&state).await;
+        transport.push(vec![IncomingUpdate {
+            update_id: 50,
+            message: Some(IncomingMessage {
+                chat_id: ADMIN_CHAT.into(),
+                text: "/status".into(),
+            }),
+        }]);
+
+        let handle = spawn_with(state.clone(), transport.clone(), Duration::from_millis(10));
+        for _ in 0..200 {
+            if !transport.sent().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(transport.sent().len(), 1);
+        assert!(
+            transport
+                .offsets()
+                .iter()
+                .any(|(token, offset)| token == TOKEN && *offset == 0),
+            "第一个 Bot 从 offset 0 开始"
+        );
+
+        // 换一个 Bot Token：新 Bot 的 update_id 比旧 Bot 的最后一条小，
+        // 如果复用旧 offset，这条命令会被 Telegram 跳过。
+        const NEW_TOKEN: &str = "987654:NEW-bot_token";
+        set_setting(&state, settings::TELEGRAM_BOT_TOKEN_KEY, NEW_TOKEN).await;
+        // 先等 supervisor 换上新 Token 并完成第一次 offset=0 的 getUpdates，
+        // 再把新 Bot 的更新放进队列（否则旧 Bot 轮询可能先消费掉它）。
+        for _ in 0..300 {
+            if transport
+                .offsets()
+                .iter()
+                .any(|(token, offset)| token == NEW_TOKEN && *offset == 0)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let offsets = transport.offsets();
+        assert!(
+            offsets
+                .iter()
+                .any(|(token, offset)| token == NEW_TOKEN && *offset == 0),
+            "新 Token 的第一次 getUpdates 必须从 offset 0 开始：{offsets:?}"
+        );
+        transport.push(vec![IncomingUpdate {
+            update_id: 1,
+            message: Some(IncomingMessage {
+                chat_id: ADMIN_CHAT.into(),
+                text: "/status".into(),
+            }),
+        }]);
+        for _ in 0..300 {
+            if transport.sent().len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            transport.sent().len(),
+            2,
+            "换 Token 后新 Bot 的命令不能被跳过"
+        );
+        for _ in 0..200 {
+            if transport
+                .offsets()
+                .iter()
+                .any(|(token, offset)| token == NEW_TOKEN && *offset == 2)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(
+            transport
+                .offsets()
+                .iter()
+                .any(|(token, offset)| { token == NEW_TOKEN && *offset == 2 }),
+            "新 Token 应正常推进自己的 offset"
+        );
         handle.abort();
     }
 

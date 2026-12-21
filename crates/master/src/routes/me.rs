@@ -1139,20 +1139,18 @@ pub async fn telegram_bind_code(
             "管理员尚未配置用户 Telegram Bot / the user Telegram bot is not configured",
         ));
     }
-    let username = if settings.user_bot_username.is_empty() {
-        crate::user_telegram::cache_bot_username(&state, &settings.user_bot_token)
-            .await
-            .ok_or_else(|| {
-                AppError::service_unavailable(
-                    "me.telegram_bot_unavailable",
-                    None,
-                    "用户 Telegram Bot 暂不可用，请稍后再试 / the user Telegram bot is \
-                     temporarily unavailable, please try again later",
-                )
-            })?
-    } else {
-        settings.user_bot_username
-    };
+    // 始终走缓存入口：它会按当前 Bot Token 的指纹判断用户名是否过期，
+    // 换 Token 后不会继续把用户引向旧 Bot。
+    let username = crate::user_telegram::cache_bot_username(&state, &settings.user_bot_token)
+        .await
+        .ok_or_else(|| {
+            AppError::service_unavailable(
+                "me.telegram_bot_unavailable",
+                None,
+                "用户 Telegram Bot 暂不可用，请稍后再试 / the user Telegram bot is \
+                 temporarily unavailable, please try again later",
+            )
+        })?;
 
     let code = user_telegram_rules::generate_bind_code();
     let now = repo::now();

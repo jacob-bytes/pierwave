@@ -226,6 +226,15 @@ pub const MAX_INTERVAL_SECS: u32 = 86_400;
 
 const PROTOCOLS: &[&str] = &["vless", "vmess", "trojan", "ss"];
 
+/// sing-box 输出里固定存在的出站 tag（以及无模板时的分组名）。代理组再叫
+/// 这些名字就会产生重复 tag，客户端拒绝整份配置。
+pub fn is_reserved_group_name(name: &str) -> bool {
+    matches!(
+        name.trim().to_ascii_lowercase().as_str(),
+        "direct" | "selector" | "blocker" | "auto"
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FilterValueKind {
     Tag,
@@ -333,6 +342,16 @@ pub fn normalize_groups(
                 format!(
                     "第 {} 个代理组名称超过 {MAX_GROUP_NAME_CHARS} 个字符",
                     index + 1
+                ),
+            ));
+        }
+        if is_reserved_group_name(name) {
+            return Err(TemplateProblem::new(
+                "subscription_template.group_name_reserved",
+                serde_json::json!({ "name": name }),
+                format!(
+                    "代理组名称「{name}」是保留的固定出站名称，请换一个名称 / \
+                     Group name \"{name}\" is reserved for a fixed outbound tag; choose another name"
                 ),
             ));
         }
@@ -546,6 +565,23 @@ pub fn plan_groups(groups: &[SubscriptionGroup], nodes: &[SubNode]) -> GroupPlan
 
     let mut survivors: Vec<Option<Vec<String>>> = Vec::with_capacity(groups.len());
     for group in groups {
+        // 旧数据（或绕过保存校验的模板）可能用了保留名 / 与节点同名：跳过
+        // 这个组并给出 warning，绝不能让 sing-box 输出重复 tag 而整份失效。
+        let name = group.name.trim();
+        if is_reserved_group_name(name) {
+            warnings.push(format!(
+                "代理组「{name}」使用了保留名称，已跳过 / Group \"{name}\" uses a reserved name and was skipped"
+            ));
+            survivors.push(None);
+            continue;
+        }
+        if nodes.iter().any(|node| node.name == name) {
+            warnings.push(format!(
+                "代理组「{name}」与节点同名，已跳过 / Group \"{name}\" has the same name as a node and was skipped"
+            ));
+            survivors.push(None);
+            continue;
+        }
         let matched = matching_nodes(group, nodes);
         match group.kind {
             kind if kind.is_auto() && matched.is_empty() => {
@@ -1584,5 +1620,44 @@ mod tests {
         let group = group("节点选择", GroupKind::Select, vec![GroupFilter::default()]);
         let error = normalize_groups(&[group.clone(), group]).unwrap_err();
         assert_eq!(error.code, "subscription_template.group_name_taken");
+    }
+
+    #[test]
+    fn reserved_group_names_are_rejected() {
+        for name in [
+            "direct", "DIRECT", "selector", "Selector", "AUTO", "blocker",
+        ] {
+            let group = group(name, GroupKind::Select, vec![GroupFilter::default()]);
+            let error = normalize_groups(&[group]).unwrap_err();
+            assert_eq!(
+                error.code, "subscription_template.group_name_reserved",
+                "name={name}"
+            );
+            assert_eq!(error.params["name"], name);
+        }
+    }
+
+    #[test]
+    fn legacy_groups_colliding_with_nodes_or_reserved_names_are_skipped() {
+        let nodes = nodes();
+        let collides_with_node = group("香港-1", GroupKind::Select, vec![GroupFilter::default()]);
+        let reserved = group("selector", GroupKind::Select, vec![GroupFilter::default()]);
+        let valid = group("节点选择", GroupKind::Select, vec![GroupFilter::default()]);
+        let plan = plan_groups(&[collides_with_node, reserved, valid], &nodes);
+
+        assert_eq!(plan.groups.len(), 1, "{:?}", plan.groups);
+        assert_eq!(plan.groups[0].name, "节点选择");
+        assert!(
+            plan.warnings.iter().any(|warning| warning.contains("同名")),
+            "{:?}",
+            plan.warnings
+        );
+        assert!(
+            plan.warnings
+                .iter()
+                .any(|warning| warning.contains("保留名称")),
+            "{:?}",
+            plan.warnings
+        );
     }
 }

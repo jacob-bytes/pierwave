@@ -1673,13 +1673,24 @@ export function useServerMetrics(
 /** P4：修改服务器设置（目前只有「允许下发升级」）。 */
 export function useUpdateServer() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     Server,
     Error,
     { id: string; input: UpdateServerInput }
   >({
-    mutationFn: async ({ id, input }) => (await api.updateServer(id, input)).server,
+    mutationFn: async ({ id, input }) => {
+      // 服务器 PATCH 在影响期望态字段时返回 applied / apply_pending /
+      // apply_error。以前只取 `.server` 会把下发结果直接丢掉；统一交给
+      // apply watcher 跟踪并在全局提示里显示。
+      const response = await trackApplyRequest(
+        applyWatch,
+        () => api.updateServer(id, input),
+        id,
+      );
+      return response.server;
+    },
     onSuccess: (server) => {
       // PATCH 返回完整 server：合并进缓存，避免列表短暂闪回旧开关。
       queryClient.setQueryData<Server[]>(queryKeys.servers, (current) =>

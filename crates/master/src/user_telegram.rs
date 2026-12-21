@@ -25,10 +25,11 @@
 //! only in the curl config passed on stdin (never argv or logs), and messages
 //! never contain subscription URLs, passwords or full IPs.
 
+use std::collections::hash_map::DefaultHasher;
 use std::future::Future;
+use std::hash::{Hash, Hasher};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -69,6 +70,16 @@ pub const MAX_BACKOFF_SECS: i64 = 6 * 3_600;
 
 /// 单轮最多处理的 outbox 行数。
 pub const OUTBOX_BATCH: i64 = 50;
+
+/// 记录缓存用户名对应的 Bot Token 指纹。只用于判断缓存是否过期，
+/// 不保存明文；旧数据没有这一项时按「管理员手工设置的用户名」继续信任。
+pub(crate) const USER_BOT_USERNAME_TOKEN_KEY: &str = "user_bot_username_token";
+
+pub(crate) fn token_fingerprint(token: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    token.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
 
 pub type BotFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BotError>> + Send + 'a>>;
 
@@ -440,17 +451,31 @@ async fn desired_config(state: &AppState) -> Option<BotConfig> {
 ///
 /// 供 supervisor（启动时补齐缓存）与 `bind-code` 接口（拼深链）共用。
 pub async fn cache_bot_username(state: &AppState, token: &str) -> Option<String> {
+    if token.is_empty() {
+        return None;
+    }
     if let Ok(Some(raw)) =
         repo::settings::get(&state.db.pool, settings::USER_BOT_USERNAME_KEY).await
     {
         if let Ok(name) = settings::normalize_user_bot_username(&raw) {
             if !name.is_empty() {
-                return Some(name);
+                // 有指纹且与当前 token 不一致 → 缓存属于旧 Bot，清掉并重新
+                // 调 getMe。没有指纹的旧缓存（或管理员手工填写的用户名）
+                // 保持原样，避免升级后把现有配置判成过期。
+                let stored = repo::settings::get(&state.db.pool, USER_BOT_USERNAME_TOKEN_KEY)
+                    .await
+                    .ok()
+                    .flatten();
+                let fresh = stored.as_deref() == Some(token_fingerprint(token).as_str());
+                if stored.is_none() || fresh {
+                    return Some(name);
+                }
+                let _ =
+                    repo::settings::set(&state.db.pool, settings::USER_BOT_USERNAME_KEY, "").await;
+                let _ = repo::settings::set(&state.db.pool, USER_BOT_USERNAME_TOKEN_KEY, "").await;
+                state.settings.invalidate();
             }
         }
-    }
-    if token.is_empty() {
-        return None;
     }
     let identity = match tokio::time::timeout(
         Duration::from_secs(10),
@@ -475,9 +500,15 @@ pub async fn cache_bot_username(state: &AppState, token: &str) -> Option<String>
             return None;
         }
     };
-    if let Err(error) =
-        repo::settings::set(&state.db.pool, settings::USER_BOT_USERNAME_KEY, &name).await
-    {
+    let stored_name =
+        repo::settings::set(&state.db.pool, settings::USER_BOT_USERNAME_KEY, &name).await;
+    let stored_fingerprint = repo::settings::set(
+        &state.db.pool,
+        USER_BOT_USERNAME_TOKEN_KEY,
+        &token_fingerprint(token),
+    )
+    .await;
+    if let Err(error) = stored_name.and(stored_fingerprint) {
         tracing::warn!(error = %error, "缓存用户 Bot 用户名失败");
     } else {
         state.settings.invalidate();
@@ -488,6 +519,36 @@ pub async fn cache_bot_username(state: &AppState, token: &str) -> Option<String>
 struct RunningBot {
     config: BotConfig,
     handle: JoinHandle<()>,
+}
+
+/// 用户 Bot 的 update offset 同样按 token 区分：换 token 后必须从 0 开始。
+#[derive(Debug, Default)]
+struct UpdateCursor {
+    token_fingerprint: String,
+    offset: i64,
+}
+
+impl UpdateCursor {
+    fn offset_for(&mut self, token: &str) -> i64 {
+        let fingerprint = token_fingerprint(token);
+        if self.token_fingerprint != fingerprint {
+            self.token_fingerprint = fingerprint;
+            self.offset = 0;
+        }
+        self.offset
+    }
+
+    fn advance(&mut self, token: &str, next: i64) {
+        if self.token_fingerprint == token_fingerprint(token) {
+            self.offset = self.offset.max(next);
+        }
+    }
+}
+
+fn lock_cursor(cursor: &Mutex<UpdateCursor>) -> std::sync::MutexGuard<'_, UpdateCursor> {
+    cursor
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl RunningBot {
@@ -513,7 +574,7 @@ pub fn spawn(state: AppState) -> JoinHandle<()> {
 /// 只起 poll supervisor；outbox 由 [`spawn`] 单独起。测试用更短的 refresh。
 pub(crate) fn spawn_bot(state: AppState, refresh: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let offset = Arc::new(AtomicI64::new(0));
+        let cursor = Arc::new(Mutex::new(UpdateCursor::default()));
         let mut running: Option<RunningBot> = None;
         loop {
             let desired = desired_config(&state).await;
@@ -532,7 +593,7 @@ pub(crate) fn spawn_bot(state: AppState, refresh: Duration) -> JoinHandle<()> {
                 }
                 if let Some(config) = desired {
                     let handle =
-                        tokio::spawn(poll_loop(state.clone(), config.clone(), offset.clone()));
+                        tokio::spawn(poll_loop(state.clone(), config.clone(), cursor.clone()));
                     running = Some(RunningBot { config, handle });
                 }
             }
@@ -541,9 +602,9 @@ pub(crate) fn spawn_bot(state: AppState, refresh: Duration) -> JoinHandle<()> {
     })
 }
 
-async fn poll_loop(state: AppState, config: BotConfig, offset: Arc<AtomicI64>) {
+async fn poll_loop(state: AppState, config: BotConfig, cursor: Arc<Mutex<UpdateCursor>>) {
     loop {
-        let current = offset.load(Ordering::Relaxed);
+        let current = lock_cursor(&cursor).offset_for(&config.token);
         match state
             .user_bot_transport
             .get_updates(&config.token, current, POLL_TIMEOUT_SECS)
@@ -552,7 +613,7 @@ async fn poll_loop(state: AppState, config: BotConfig, offset: Arc<AtomicI64>) {
             Ok(updates) => {
                 for update in updates {
                     // 先推进 offset 再处理：处理失败也不会重复拉同一条更新。
-                    offset.store(update.update_id.saturating_add(1), Ordering::Relaxed);
+                    lock_cursor(&cursor).advance(&config.token, update.update_id.saturating_add(1));
                     let Some(message) = update.message else {
                         continue;
                     };
@@ -963,8 +1024,7 @@ mod tests {
     use super::*;
 
     use std::collections::VecDeque;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use pierwave_domain::models::Package;
     use pierwave_domain::Db;
@@ -1278,6 +1338,57 @@ mod tests {
         // 第二次走缓存，不再调 getMe。
         let again = cache_bot_username(&state, TOKEN).await.unwrap();
         assert_eq!(again, "PierWaveUserBot");
+    }
+
+    #[tokio::test]
+    async fn changing_the_user_bot_token_invalidates_the_username_cache() {
+        let (state, transport, _user_id) = setup().await;
+        *transport
+            .identity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some("@OldUserBot".into());
+        assert_eq!(
+            cache_bot_username(&state, TOKEN).await.as_deref(),
+            Some("OldUserBot")
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, settings::USER_BOT_USERNAME_KEY)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("OldUserBot")
+        );
+
+        // 只换 Token：缓存指纹不匹配，必须重新 getMe，不能继续把深链指向旧 Bot。
+        *transport
+            .identity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some("@NewUserBot".into());
+        assert_eq!(
+            cache_bot_username(&state, "987654:NEW-token")
+                .await
+                .as_deref(),
+            Some("NewUserBot")
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, settings::USER_BOT_USERNAME_KEY)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("NewUserBot")
+        );
+
+        // 同一 Token 再取走缓存，不再依赖 getMe 的返回值。
+        *transport
+            .identity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some("@ShouldNotBeUsed".into());
+        assert_eq!(
+            cache_bot_username(&state, "987654:NEW-token")
+                .await
+                .as_deref(),
+            Some("NewUserBot")
+        );
     }
 
     #[tokio::test]

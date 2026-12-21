@@ -27,6 +27,7 @@ import { displayAgentVersion } from "@/lib/agentUpgrade";
 import { ApiError, type Server } from "@/lib/api";
 import { isCountryCode } from "@/lib/country";
 import { errorText, isNotFound } from "@/lib/errors";
+import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { nicLabel, nicState } from "@/lib/nic";
 import {
   normalizePortPolicy,
@@ -218,6 +219,12 @@ export function ServerEditDialog({
       toast.success(t("servers.editDialog.saved"));
       onOpenChange(false);
     } catch (submitError) {
+      if (isApplySavedFailureError(submitError)) {
+        // 已写库、应用失败（502 apply.failed）：关闭对话框，错误由全局
+        // ApplyPendingNotice 红框展示，不能让人以为没保存而重复提交。
+        onOpenChange(false);
+        return;
+      }
       const code = submitError instanceof ApiError ? submitError.code : undefined;
       if (
         code === "server.name_required" ||
