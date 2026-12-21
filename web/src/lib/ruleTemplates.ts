@@ -2,6 +2,16 @@ import { ApiError, type RuleTemplate } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n";
 
+export {
+  BUILTIN_DEFAULT_RULE_TEMPLATE_DESCRIPTION,
+  BUILTIN_DEFAULT_RULE_TEMPLATE_ID,
+  BUILTIN_DEFAULT_RULE_TEMPLATE_NAME,
+  isBuiltinDefaultRuleTemplate,
+  ruleTemplateDisplayDescription,
+  ruleTemplateDisplayName,
+  subscriptionRuleTemplateName,
+} from "./builtinRuleTemplate.ts";
+
 /** 单条规则的最大字符数；后端按 Unicode 字符算，前端也按码点计数。 */
 export const RULE_LINE_MAX_LENGTH = 200;
 

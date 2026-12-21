@@ -90,7 +90,7 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 | 续费提醒 | `scheduler::run_user_renewal_scan`，每日扫描 7 天内到期的启用实例 | `renewal:<user>:<instance>:<7\|3\|1>` |
 | 新 IP 登录 | `routes/auth.rs` 登录成功且 `login_ips::record` 返回 true | `login:<login_event_id>` |
 | 断流 / 恢复 | `enforcement::confirm_applied` 在 Agent 回报匹配版本 `ApplyResult.ok`、事件由 `pending` 转 `applied` 后 | `enforcement:<enforcement_event_id>` |
-| 泄露预警 | `routes/me.rs::subscription_alert` 达到 `warning` | `leak:<user>:<YYYY-MM-DD>` |
+| 泄露预警 | `routes/subscribe.rs::get` 成功写入拉取记录后按该用户评估达到 `warning`；`routes/me.rs::subscription_alert` 的 GET 仍会同样评估入队 | `leak:<user>:<YYYY-MM-DD>` |
 
 * 续费阈值：剩余天数向上取整，1 → 1 天桶，2–3 → 3 天桶，4–7 → 7 天桶；
   同一实例同一桶只发一次（dedupe），因此每日扫描错过一天也不会跨桶漏发。
@@ -127,9 +127,12 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
   「无效」回执；不会重复绑定或重复发送。
 * outbox 没有抢占锁：主控单实例部署；若将来多实例，需要加 `claimed_at` 或
   数据库层面的 claim。
-* 泄露预警在用户访问 `/me/security/subscription-alert` 时入队，而不是后台扫描
-  所有用户：该启发式依赖最近 24 小时拉取记录，当前产品形态下由页面触发足够，
-  也避免为每个用户每轮跑一次窗口判定。
+* 泄露预警不再只在用户打开门户时入队：订阅入口每次成功写入拉取记录后，按
+  该用户立即评估同一启发式（仅对已绑定 Telegram 的用户扫描最近 24 小时记录，
+  未绑定直接 no-op；同一自然日由 `leak:<user>:<YYYY-MM-DD>` 去重；评估失败只
+  warn，不影响订阅响应）。没有新增后台定时扫描，性能上限是每用户 ≤200 行 ×
+  每次成功拉取。`GET /me/security/...` 仍保留同样的评估/入队副作用，两条路径
+  共用同一实现。
 
 ---
 
@@ -169,7 +172,12 @@ back or veto committed billing. Messages are rendered in the binding's locale
 ids. Enqueue points are the daily renewal scan (7/3/1-day buckets), successful
 new-IP logins, enforcement events (only after the Agent confirms the matching
 desired version with `ApplyResult.ok`; failed applies stay pending and are
-retried by the enforcement reconcile) and a warning-level subscription-leak view.
+retried by the enforcement reconcile) and subscription-leak warnings. Leak
+warnings are evaluated immediately after the subscriber fetch route writes a
+fetch record (for bound users only; unbound users are a no-op) as well as on the
+existing `GET /me/security/subscription-alert`; both share one implementation
+and the per-day `leak:<user>:<YYYY-MM-DD>` dedupe key, and evaluation failures
+only log a warning without affecting the subscription response.
 All enqueue/delivery failures are logged and never affect the main flow. Tests
 cover code lifecycle, binding overwrite/unbind, outbox dedupe/backoff/403,
 renewal boundaries, login/enforcement/leak enqueue, API isolation and bilingual

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert";
 import type { RuleTemplate } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { ruleTemplateDisplayName } from "@/lib/ruleTemplates";
 import { useDeleteRuleTemplate } from "@/lib/queries";
 import { t } from "@/i18n";
 
@@ -51,7 +52,9 @@ export function DeleteRuleTemplateDialog({
           </AlertDialogMedia>
           <AlertDialogTitle>{t("rules.delete.title")}</AlertDialogTitle>
           <AlertDialogDescription>
-            {t("rules.delete.desc", { name: template.name })}
+            {t("rules.delete.desc", {
+              name: ruleTemplateDisplayName(template, t),
+            })}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -76,7 +79,9 @@ export function DeleteRuleTemplateDialog({
               deleteTemplate.mutate(template.id, {
                 onSuccess: () => {
                   toast.success(
-                    t("rules.delete.success", { name: template.name }),
+                    t("rules.delete.success", {
+                      name: ruleTemplateDisplayName(template, t),
+                    }),
                   );
                   onOpenChange(false);
                 },

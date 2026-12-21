@@ -51,9 +51,15 @@ pub struct DesiredConfig {
     pub agent_upgrade: Option<AgentUpgradePlan>,
 }
 
-/// 成员规则的 DNS 复查：只剔除「解析结果命中回环 / 链路本地 / 元数据 /
-/// 组播」的规则。解析失败时无法证明目标危险，按既有规则继续下发；缓存/频率
-/// 由 [`crate::target_guard::TargetGuard`] 控制（期望态 apply 时查，心跳不查）。
+/// 成员规则的 DNS 复查：剔除「解析结果命中回环 / 链路本地 / 元数据 / 组播 /
+/// 私网」或「解析失败」的规则。缓存/频率由
+/// [`crate::target_guard::TargetGuard`] 控制（期望态 apply 时查，心跳不查）。
+///
+/// 解析失败必须 **fail-closed**（与写路径的「失败拒绝」一致）：解析失败的
+/// 规则拿不到可固定的 `resolved_ip`，若继续下发 Agent 会在本地重新解析，
+/// 绕开主控的 DNS pin 与私网校验（DNS rebinding）。规则仍留在库里，解析
+/// 恢复后下一轮 5 分钟对账发现 suppressed 集合变化并自动重新下发。IP 字面量
+/// 由 `TargetGuard` 直接返回，不查 DNS，不受影响。
 ///
 /// 与成员写路径（[`super::forwards::ensure_member_target_allowed`]）同一口径：
 /// 主机名同时拒绝私网/共享网段（RFC1918、fc00::/7、100.64/10），字面量
@@ -84,8 +90,14 @@ async fn member_target_blocked(state: &AppState, host: &str, port: i64) -> Optio
             })
         }
         crate::target_guard::Resolved::Failed(reason) => {
-            tracing::debug!(host, error = %reason, "成员规则目标解析失败，本次保留规则");
-            None
+            tracing::warn!(
+                host,
+                error = %reason,
+                "成员规则目标解析失败，本次不下发（不回落 Agent 本地解析；解析恢复后自动下发）"
+            );
+            Some(
+                "目标解析失败，本次不下发（不回落 Agent 本地解析；解析恢复后自动下发）".to_string(),
+            )
         }
     }
 }
@@ -127,7 +139,10 @@ async fn resolve_pinned_ip(state: &AppState, host: &str, port: i64) -> Option<St
 /// * `targets` 为空（单目标兼容字段）：写 `DesiredForward.resolved_ip`；
 /// * `targets` 非空：每个候选写自己的 `ForwardTarget.resolved_ip`，
 ///   `DesiredForward.resolved_ip` 保持 `None`（单目标字段没有意义）；
-/// * 解析失败/为空 → 对应字段留 `None`，Agent 回退原 `host` 自行解析；
+/// * 解析失败/为空 → 对应字段留 `None`，Agent 回退原 `host` 自行解析。
+///   成员目标在更早的 [`member_target_blocked`] 已按 fail-closed 整条剔除，
+///   因此这里留下 `None` 的只剩管理员规则 / 服务器间跳点 / 隧道地址（它们
+///   不受成员目标限域，保留既有回退行为）。
 /// * 成员目标的私网/元数据校验已在前面按现有写路径口径完成，这里只填地址；
 ///   管理员规则不做校验、但同样固定解析结果。
 ///
@@ -853,7 +868,8 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     // 链路/隧道/独立转发的入口监听同样固定到网卡地址；None 时一个字段都不改。
     pin_forwards_to_nic(&mut desired_forwards, nic_address.as_deref());
     // DNS pin：在期望态最终定型前固定每个目标（含链/隧道的 target_host 与
-    // 多目标 targets）。缓存命中同一渲染里的成员 DNS 复查，解析失败留 None。
+    // 多目标 targets）。缓存命中同一渲染里的成员 DNS 复查；成员目标解析失败
+    // 已在前面 fail-closed 剔除，这里不再为成员目标留下未锁定的转发。
     pin_forward_targets(state, &mut desired_forwards).await;
 
     suppressed_rule_ids.sort();
@@ -2558,7 +2574,8 @@ mod tests {
         let warnings = desired.warnings.join("\n");
         assert!(warnings.contains("本次不下发"), "warnings={warnings}");
 
-        // 解析失败：无法证明危险，保留规则继续下发（不写剔除快照）。
+        // 解析失败（fail-closed）：成员规则拿不到可固定的 resolved_ip，绝不
+        // 继续下发让 Agent 本地解析。规则仍留在库里，并写进剔除快照。
         state
             .target_guard
             .set_lookup(|_host, _port| Box::pin(async { Err(std::io::Error::other("nxdomain")) }));
@@ -2566,10 +2583,41 @@ mod tests {
             .await
             .unwrap();
         let ids = desired_forward_ids(&unresolved);
-        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&member_forward)));
-        assert!(unresolved.suppressed_rule_ids.is_empty());
-
-        // DNS 恢复：同一份库里规则立即回归。
+        assert!(
+            !ids.contains(&pierwave_domain::forwards::desired_id(&member_forward)),
+            "成员转发解析失败必须暂不下发：{:?}",
+            unresolved.forwards
+        );
+        assert!(
+            !ids.contains(&pierwave_domain::chains::legacy_forward_id(
+                &member_chain,
+                0
+            )),
+            "成员链解析失败同样整链暂不下发"
+        );
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&admin_forward)));
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&admin_owned)));
+        assert!(unresolved
+            .suppressed_rule_ids
+            .contains(&repo::authorization::member_rule_key(
+                "forward",
+                &member_forward
+            )));
+        assert!(unresolved
+            .suppressed_rule_ids
+            .contains(&repo::authorization::member_rule_key(
+                "chain",
+                &member_chain
+            )));
+        assert!(
+            unresolved
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("目标解析失败")),
+            "warnings={:?}",
+            unresolved.warnings
+        );
+        // 解析恢复：同一份库里规则立即回归（无需重建规则）。
         state
             .target_guard
             .set_lookup(|_host, _port| Box::pin(async { Ok(vec!["1.1.1.1".parse().unwrap()]) }));
@@ -2582,7 +2630,150 @@ mod tests {
             &member_chain,
             0
         )));
+        assert!(ids.contains(&pierwave_domain::forwards::desired_id(&admin_forward)));
         assert!(recovered.suppressed_rule_ids.is_empty());
+        let recovered_forward = recovered
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&member_forward))
+            .unwrap();
+        assert_eq!(
+            recovered_forward.resolved_ip.as_deref(),
+            Some("1.1.1.1"),
+            "恢复后必须重新固定解析结果"
+        );
+    }
+
+    /// fail-closed 不能误伤 IP 字面量：它们由 TargetGuard 直接返回、不查 DNS；
+    /// 解析器全部失败时成员 IP 规则照常下发并固定到该字面量；管理员域名规则
+    /// 保留既有「解析失败留 None」的回退语义（不受成员限域）。
+    #[tokio::test]
+    async fn failed_lookup_still_allows_member_ip_literals_and_admin_fallbacks() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(100_000), None).await;
+        state
+            .target_guard
+            .set_lookup(|_host, _port| Box::pin(async { Err(std::io::Error::other("nxdomain")) }));
+
+        let member_literal =
+            add_owned_forward_to(&state, &server.id, &alice, 21131, "198.51.100.9").await;
+        let member_v6 =
+            add_owned_forward_to(&state, &server.id, &alice, 21132, "2001:db8::9").await;
+        let member_domain =
+            add_owned_forward_to(&state, &server.id, &alice, 21133, "down.example").await;
+        let admin_domain =
+            add_admin_forward_to(&state, &server.id, 21134, "admin-down.example").await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(
+            ids.contains(&forward_id(&member_literal)),
+            "IPv4 字面量不应受 DNS 失败影响"
+        );
+        assert!(
+            ids.contains(&forward_id(&member_v6)),
+            "IPv6 字面量不应受 DNS 失败影响"
+        );
+        assert!(!ids.contains(&forward_id(&member_domain)));
+        assert_eq!(
+            desired.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key(
+                "forward",
+                &member_domain
+            )]
+        );
+        let literal = desired
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&member_literal))
+            .unwrap();
+        assert_eq!(literal.resolved_ip.as_deref(), Some("198.51.100.9"));
+        let v6 = desired
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&member_v6))
+            .unwrap();
+        assert_eq!(v6.resolved_ip.as_deref(), Some("2001:db8::9"));
+        let admin = desired
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&admin_domain))
+            .expect("管理员规则不受成员 fail-closed 限制");
+        assert_eq!(admin.resolved_ip, None, "解析失败仍不编造地址");
+    }
+
+    /// 解析恢复后下一轮 reconcile 必须自动重新下发（不依赖手动重试或重建）。
+    #[tokio::test]
+    async fn member_target_resolution_recovery_is_reapplied_by_reconcile() {
+        let (state, server) = fixture(false, "", None).await;
+        let state = state.with_enforcement(true, std::time::Duration::from_millis(40));
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(100_000), None).await;
+        let host = "flap.example";
+        let lookup_ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let flag = lookup_ok.clone();
+        state.target_guard.set_lookup(move |_host, _port| {
+            let ok = flag.load(std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                if ok {
+                    Ok(vec!["198.51.100.77".parse().unwrap()])
+                } else {
+                    Err(std::io::Error::other("nxdomain"))
+                }
+            })
+        });
+        let owned = add_owned_forward_to(&state, &server.id, &alice, 21141, host).await;
+
+        let outcome = apply(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        let mut subscription = state.hub.subscribe(&server.id);
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+
+        // 解析失败 → reconcile 发现 suppressed 集合变化 → 重发（规则消失）。
+        lookup_ok.store(false, std::sync::atomic::Ordering::SeqCst);
+        state.target_guard.clear_cache();
+        crate::enforcement::reconcile_once(&state).await.unwrap();
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("解析失败后对账应重新下发")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert!(
+            desired.forwards.is_empty(),
+            "解析失败的成员转发不能留在期望态：{:?}",
+            desired.forwards
+        );
+
+        // 解析恢复 → reconcile 再次重发，规则带着固定地址回归。
+        lookup_ok.store(true, std::sync::atomic::Ordering::SeqCst);
+        state.target_guard.clear_cache();
+        crate::enforcement::reconcile_once(&state).await.unwrap();
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("解析恢复后对账应自动重新下发")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        let restored = desired
+            .forwards
+            .iter()
+            .find(|forward| forward.id == forward_id(&owned))
+            .expect("解析恢复后成员规则应自动回归");
+        assert_eq!(restored.resolved_ip.as_deref(), Some("198.51.100.77"));
     }
 
     /// 独立转发的 engine 必须透传到期望态；缺省（库默认值）是 native。

@@ -752,33 +752,8 @@ pub async fn subscription_alert(
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
     let now = repo::now();
-    let since = now.saturating_sub(LOOKBACK_SECS);
-    let rows = repo::subscription_fetches::list_since(&state.db.pool, &user.0.id, since).await?;
-    let events: Vec<FetchEvent<'_>> = rows
-        .iter()
-        .map(|row| FetchEvent {
-            fetched_at: row.fetched_at,
-            ip: row.ip.as_deref(),
-            user_agent: row.user_agent.as_deref(),
-        })
-        .collect();
-    let alert = evaluate(now, &events);
-    // 泄露预警默认关闭：只有用户已绑定并显式开启 leak 时才会真正入队。
-    // 入队失败不影响本接口（通知是旁路）；同一自然日由 dedupe_key 去重。
-    if alert.level.as_str() == "warning" {
-        let business_date = pierwave_domain::time::business_date(now);
-        crate::user_telegram::enqueue(
-            &state,
-            &user.0.id,
-            NotificationKind::Leak,
-            user_telegram_rules::leak_dedupe_key(&user.0.id, &business_date),
-            json!({
-                "distinct_ips": alert.distinct_ips,
-                "reasons": alert.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>(),
-            }),
-        )
-        .await;
-    }
+    let alert = subscription_alert_for_user(&state, &user.0.id, now).await?;
+    enqueue_leak_alert(&state, &user.0.id, &alert, now).await;
     Ok(Json(json!({
         "suspected": alert.suspected,
         "level": alert.level.as_str(),
@@ -788,6 +763,85 @@ pub async fn subscription_alert(
         "fetch_count": alert.fetch_count,
         "last_fetched_at": alert.last_fetched_at,
     })))
+}
+
+/// 只做评估、不写库：读取该用户最近 24 小时的拉取记录并跑启发式。
+///
+/// 抽出来给 `GET /me/security/subscription-alert` 与订阅入口的拉取后检查共用，
+/// 两边保证同一套阈值/窗口口径。
+pub(crate) async fn subscription_alert_for_user(
+    state: &AppState,
+    user_id: &str,
+    now: i64,
+) -> AppResult<pierwave_domain::subscription_alert::SubscriptionAlert> {
+    let since = now.saturating_sub(LOOKBACK_SECS);
+    let rows = repo::subscription_fetches::list_since(&state.db.pool, user_id, since).await?;
+    let events: Vec<FetchEvent<'_>> = rows
+        .iter()
+        .map(|row| FetchEvent {
+            fetched_at: row.fetched_at,
+            ip: row.ip.as_deref(),
+            user_agent: row.user_agent.as_deref(),
+        })
+        .collect();
+    Ok(evaluate(now, &events))
+}
+
+/// 疑似泄露时按「用户 + 自然日」的既有 `dedupe_key` 入队一条预警。
+///
+/// 入队失败不影响调用方（通知是旁路）；未绑定用户由 `enqueue` 内部跳过
+/// （不占 outbox 行）；偏好默认关闭时 outbox 发送阶段会跳过（既有语义）。
+async fn enqueue_leak_alert(
+    state: &AppState,
+    user_id: &str,
+    alert: &pierwave_domain::subscription_alert::SubscriptionAlert,
+    now: i64,
+) {
+    if alert.level.as_str() != "warning" {
+        return;
+    }
+    let business_date = pierwave_domain::time::business_date(now);
+    crate::user_telegram::enqueue(
+        state,
+        user_id,
+        NotificationKind::Leak,
+        user_telegram_rules::leak_dedupe_key(user_id, &business_date),
+        json!({
+            "distinct_ips": alert.distinct_ips,
+            "reasons": alert.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>(),
+        }),
+    )
+    .await;
+}
+
+/// 订阅入口写完拉取记录后的旁路检查：不等用户打开门户，疑似泄露立即入队。
+///
+/// 只对已绑定 Telegram 的用户扫描最近 24 小时记录（未绑定没有投递目标，
+/// 直接 no-op，避免把订阅热路径的查询次数浪费在他们身上）；失败只记 warn，
+/// 绝不能把一次成功的订阅拉取变成 500。
+pub(crate) async fn check_leak_alert_after_fetch(state: &AppState, user_id: &str, now: i64) {
+    match repo::user_telegram::binding(&state.db.pool, user_id).await {
+        Ok(None) => return,
+        Ok(Some(_)) => {}
+        Err(error) => {
+            tracing::warn!(
+                user = %user_id,
+                error = %error,
+                "读取 Telegram 绑定失败，跳过订阅泄露检查"
+            );
+            return;
+        }
+    }
+    match subscription_alert_for_user(state, user_id, now).await {
+        Ok(alert) => enqueue_leak_alert(state, user_id, &alert, now).await,
+        Err(error) => {
+            tracing::warn!(
+                user = %user_id,
+                error = %error,
+                "订阅泄露检查失败（已忽略，不影响订阅）"
+            );
+        }
+    }
 }
 
 /// 重置自己的订阅短码与凭据世代：旧链接立即 404、旧节点 UUID 同时轮换，

@@ -1358,6 +1358,14 @@ GET /api/v1/me/security/subscription-alert
 
 **这个接口不参与鉴权、限流、封禁或订阅响应**：命中只用于提醒，订阅照常返回。
 
+**入队时机（第十四轮剩余低优先级）**：`warning` 不再只在用户打开
+`GET /api/v1/me/security/subscription-alert` 时评估入队。订阅入口
+`GET /api/v1/sub/{short_code}` 每次成功写入 `subscription_fetches` 后，都会按该
+用户立即运行同一个启发式；为避免热路径浪费，只有已绑定 Telegram 的用户才会
+扫描最近 24 小时记录（未绑定直接 no-op）。同一自然日仍由
+`leak:<user>:<YYYY-MM-DD>` 去重，偏好关闭时照旧入队但 outbox 发送阶段跳过；
+评估 / 入队失败只记 warn，不影响订阅响应，也不会把通知发给其它用户。
+
 > English: this section adds a read-only, advisory heuristic on top of the fetch
 > log. `GET /api/v1/me/security/subscription-alert` looks only at the session
 > user's rows from the last 24 hours (no `limit`, no pagination). It flags
@@ -1390,7 +1398,15 @@ GET /api/v1/me/security/subscription-alert
 > no longer warns; the same NAT egress sharing one subscription can still
 > trigger it. A real bot / headless UA still sets `level: warning` on its own and
 > can always be spoofed. This endpoint never feeds authentication, rate limiting,
-> bans, or the subscription response itself — it only advises.
+> bans, or the subscription response itself — it only advises. **Trigger:** the
+> same heuristic is also evaluated right after the subscriber fetch route
+> (`GET /api/v1/sub/{short_code}`) successfully writes a fetch record, so a
+> leak warning no longer requires opening the portal first. Only users with a
+> bound Telegram chat are scanned there (unbound users are a no-op); both paths
+> share the same implementation and the per-day
+> `leak:<user>:<YYYY-MM-DD>` dedupe key. Preference-off users are still
+> enqueued and skipped at delivery (existing behaviour). Evaluation failures
+> only log a warning and never affect the subscription response.
 
 
 ## 12. 规则策略校验与未知策略兜底（第七轮）/ Rule-policy validation and unknown-policy fallback (round 7)

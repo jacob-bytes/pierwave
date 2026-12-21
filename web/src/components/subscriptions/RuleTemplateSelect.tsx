@@ -8,6 +8,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { RuleTemplate } from "@/lib/api";
+import {
+  ruleTemplateDisplayDescription,
+  ruleTemplateDisplayName,
+} from "@/lib/ruleTemplates";
 import { t } from "@/i18n";
 
 /** 「跟随绑定」的哨兵值：Radix Select 不接受空字符串作为 item value。 */
@@ -49,13 +53,17 @@ export function RuleTemplateSelect({
         ? t("rules.emptyTitle")
         : t("subscriptions.ruleTemplate");
 
+  const selectedName = selected ? ruleTemplateDisplayName(selected, t) : "";
+  const selectedDescription = selected
+    ? ruleTemplateDisplayDescription(selected, t)
+    : "";
   const title = pending
     ? t("subscriptions.ruleTemplateLoading")
     : error
       ? error
-      : selected?.description.trim()
-        ? selected.description
-        : selected?.name || t("subscriptions.ruleTemplateTitle");
+      : selectedDescription.trim()
+        ? selectedDescription
+        : selectedName || t("subscriptions.ruleTemplateTitle");
 
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -85,15 +93,19 @@ export function RuleTemplateSelect({
                 })}
               </span>
             </SelectItem>
-            {templates.map((item) => (
-              <SelectItem
-                key={item.id}
-                value={item.id}
-                title={item.description.trim() || item.name}
-              >
-                <span className="truncate">{item.name}</span>
-              </SelectItem>
-            ))}
+            {templates.map((item) => {
+              const displayName = ruleTemplateDisplayName(item, t);
+              const displayDescription = ruleTemplateDisplayDescription(item, t);
+              return (
+                <SelectItem
+                  key={item.id}
+                  value={item.id}
+                  title={displayDescription.trim() || displayName}
+                >
+                  <span className="truncate">{displayName}</span>
+                </SelectItem>
+              );
+            })}
           </SelectGroup>
         </SelectContent>
       </Select>

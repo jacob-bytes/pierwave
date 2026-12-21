@@ -8,10 +8,15 @@ import {
 } from "@/components/ui/select";
 import type { RuleTemplate } from "@/lib/api";
 import {
+  ruleTemplateDisplayDescription,
+  ruleTemplateDisplayName,
+} from "@/lib/ruleTemplates";
+import {
   RULE_TEMPLATE_INHERIT,
   ruleTemplateFromSelectValue,
   ruleTemplateToSelectValue,
 } from "@/lib/ruleBindings";
+import { t } from "@/i18n";
 
 interface RuleTemplateBindingFieldProps {
   id: string;
@@ -79,15 +84,19 @@ export function RuleTemplateBindingField({
               {currentLabel}
             </SelectItem>
           ) : null}
-          {templates.map((item) => (
-            <SelectItem
-              key={item.id}
-              value={item.id}
-              title={item.description.trim() || item.name}
-            >
-              <span className="truncate">{item.name}</span>
-            </SelectItem>
-          ))}
+          {templates.map((item) => {
+            const displayName = ruleTemplateDisplayName(item, t);
+            const displayDescription = ruleTemplateDisplayDescription(item, t);
+            return (
+              <SelectItem
+                key={item.id}
+                value={item.id}
+                title={displayDescription.trim() || displayName}
+              >
+                <span className="truncate">{displayName}</span>
+              </SelectItem>
+            );
+          })}
         </SelectContent>
       </Select>
       {error ? (

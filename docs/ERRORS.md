@@ -37,9 +37,9 @@ loopback（127/8、::1、::ffff:127/8）、unspecified（0.0.0.0、::）、link-
 解析结果任一地址命中禁止范围或私有 / 共享网段（RFC1918、fc00::/7、100.64/10）
 返回 400 `forward.target_host_forbidden`。`params.host` 是用户提交的原始目标
 地址（已 trim），不泄露解析结果。期望态下发前会按 5 分钟缓存复查成员规则
-目标，命中 loopback / link-local / 元数据 / multicast 时临时剔除（规则保留在
-库里，解析恢复后下一次 apply 回归）；复查时解析失败保留规则。剩余 TOCTOU
-窗口见 `docs/USER-FORWARDS.md`。
+目标，命中 loopback / link-local / 元数据 / multicast / 私网，或解析失败时
+临时剔除（fail-closed；规则保留在库里，解析恢复后下一次 apply 自动回归）。
+剩余 TOCTOU 窗口见 `docs/USER-FORWARDS.md`。
 
 `forward.target_host_forbidden` / `forward.target_host_unresolvable` apply only
 to **member self-service** forward / chain writes; administrator endpoints bypass
@@ -53,10 +53,10 @@ address inside the forbidden ranges or a private/shared range (RFC1918,
 fc00::/7, 100.64/10) is rejected with 400 `forward.target_host_forbidden`.
 `params.host` is the trimmed user-supplied host, never a resolved address.
 Before dispatching desired state, member targets are re-checked through a
-5-minute cache; loopback / link-local / metadata / multicast hits are skipped
-for this render while the database row stays (it comes back once resolution is
-safe again). Resolution failures during the re-check keep the rule. See
-`docs/USER-FORWARDS.md` for the remaining TOCTOU window.
+5-minute cache; loopback / link-local / metadata / multicast / private hits or
+a resolution failure skip the rule for this render (fail closed) while the
+database row stays; it comes back automatically once resolution is safe again.
+See `docs/USER-FORWARDS.md` for the remaining TOCTOU window.
 
 `auth.csrf_rejected`（403）只用于**携带会话 Cookie**的写请求：`Origin` 与请求
 Host（含 `X-Forwarded-Host` / `X-Forwarded-Proto`）不同源，或没有 `Origin`

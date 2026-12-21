@@ -33,6 +33,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { EnforcementEventKind } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { enforcementEventMessage } from "@/lib/meEvents";
 import { useEnforcementEvents } from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -301,7 +302,7 @@ export function EventsPanel() {
                     {reasonLabel(event.reason)}
                   </TableCell>
                   <TableCell className="max-w-[460px] min-w-[240px] px-4 py-2.5 text-xs whitespace-normal text-muted-foreground">
-                    {event.message}
+                    {enforcementEventMessage(event, t)}
                   </TableCell>
                 </TableRow>
               ))

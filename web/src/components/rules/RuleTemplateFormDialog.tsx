@@ -21,8 +21,11 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CreateRuleTemplateInput, RuleTemplate } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import {
+  isBuiltinDefaultRuleTemplate,
   parseRuleLines,
   RULE_TEMPLATE_EXAMPLE,
+  ruleTemplateDisplayDescription,
+  ruleTemplateDisplayName,
 } from "@/lib/ruleTemplates";
 import { useCreateRuleTemplate, useUpdateRuleTemplate } from "@/lib/queries";
 import {
@@ -52,13 +55,18 @@ export function RuleTemplateFormDialog({
     : createTemplate.isPending;
 
   const schema = useMemo(() => ruleTemplateFormSchema(translate), [translate]);
+  // 内置默认模板的库内文案是中文（迁移数据）：英文界面里表单也显示当前语言。
+  // 提交时未改动的字段仍写回原始库值，避免把翻译文本写进共享模板。
+  const builtinDefault = template
+    ? isBuiltinDefaultRuleTemplate(template)
+    : false;
   const form = useForm<RuleTemplateFormValues>({
     resolver: zodResolver(schema),
     mode: "onTouched",
     defaultValues: template
       ? {
-          name: template.name,
-          description: template.description,
+          name: ruleTemplateDisplayName(template, translate),
+          description: ruleTemplateDisplayDescription(template, translate),
           rules_text: template.rules.join("\n"),
           is_default: template.is_default,
         }
@@ -78,9 +86,19 @@ export function RuleTemplateFormDialog({
   const onSubmit = form.handleSubmit(async (values) => {
     form.clearErrors("root");
 
+    const keepStoredName =
+      template !== undefined &&
+      builtinDefault &&
+      !form.formState.dirtyFields.name;
+    const keepStoredDescription =
+      template !== undefined &&
+      builtinDefault &&
+      !form.formState.dirtyFields.description;
     const input: CreateRuleTemplateInput = {
-      name: values.name,
-      description: values.description.trim(),
+      name: keepStoredName ? template.name : values.name,
+      description: keepStoredDescription
+        ? template.description
+        : values.description.trim(),
       // 与校验使用同一份拆分结果：按行切、trim、丢空行。
       rules: parseRuleLines(values.rules_text),
       is_default: values.is_default,

@@ -693,6 +693,8 @@ const en = {
     trafficTrend: "Traffic trend, last 7 days",
     trafficTrendDesc:
       "Counted by UTC+8 calendar day; missing days are treated as 0.",
+    trafficWeightedFallback:
+      "This controller did not return billed traffic; showing raw traffic (upload + download) instead",
     trafficTotal: "7 days {value}",
     trendTitle: "Last 7 days",
     trendTabsAria: "Switch trend view",
@@ -2508,6 +2510,12 @@ const en = {
     },
     loadFailed: "Event records failed to load",
     loadError: "Could not load event records. Check your network and try again.",
+    message: {
+      removed:
+        "User {username} was removed from the configuration of server {server} ({reason}).",
+      restored:
+        "User {username} was added back to the configuration of server {server} ({reason}).",
+    },
   },
   audit: {
     title: "Audit log",
@@ -2766,6 +2774,8 @@ const en = {
       actions: "Actions",
     },
     defaultBadge: "Default",
+    builtinDefaultName: "Default",
+    builtinDefaultDescription: "Mainland China direct, everything else via proxy",
     ruleCount: "{n} rules",
     ruleCountOne: "{n} rule",
     emptyTitle: "No rule templates yet",
@@ -5033,8 +5043,8 @@ const en = {
         exhausted: "Quota exhausted",
         expired: "Package expired",
         disabled: "Package disabled",
-        inactive: "Account inactive",
-        recovered: "Recovered",
+        inactive: "Account or package unavailable",
+        recovered: "Package available again",
       },
     },
     forwards: {

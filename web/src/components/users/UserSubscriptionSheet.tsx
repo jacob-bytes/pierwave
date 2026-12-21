@@ -33,7 +33,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, type RuleTemplate, type UserView } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
-import { ruleTemplateErrorText } from "@/lib/ruleTemplates";
+import {
+  ruleTemplateErrorText,
+  subscriptionRuleTemplateName,
+} from "@/lib/ruleTemplates";
 import {
   SUBSCRIPTION_FORMAT_DESCRIPTIONS,
   SUBSCRIPTION_FORMATS,
@@ -277,7 +280,7 @@ export function UserSubscriptionSheet({
           <RuleTemplateSelect
             templates={templates}
             selected={selectedTemplate}
-            effectiveName={row.rule_template_name}
+            effectiveName={subscriptionRuleTemplateName(row, t)}
             pending={ruleTemplates.isPending}
             error={ruleTemplateError}
             username={user.username}

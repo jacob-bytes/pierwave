@@ -1,4 +1,4 @@
-import type { EnforcementEventKind } from "./api.ts";
+import type { EnforcementEvent, EnforcementEventKind } from "./api.ts";
 
 /**
  * 断流 / 恢复事件的 reason 码。
@@ -44,4 +44,43 @@ export function eventReasonLabels(
   return eventReasonCodes(reason, kind).map((code) =>
     EVENT_REASON_KEYS[code] ? translate(EVENT_REASON_KEYS[code]) : code,
   );
+}
+
+/** 事件「说明」列的中英键；未知 kind 回落后端存的旧 message。 */
+const EVENT_MESSAGE_KEYS: Record<string, string> = {
+  removed: "events.message.removed",
+  restored: "events.message.restored",
+};
+
+/**
+ * 按当前界面语言渲染断流 / 恢复事件的说明。
+ *
+ * 后端 `message` 是落库时的中文句子（旧事件也没有双语列），所以不能用它
+ * 直接显示在英文界面。这里优先用事件自带的结构化字段（kind / reason /
+ * username / server_name）与现有 reason 词典拼出当前语言的句子；
+ * 未知 kind（未来新增）才回落后端 `message`，保持向前兼容。
+ */
+export function enforcementEventMessage(
+  event: Pick<
+    EnforcementEvent,
+    "kind" | "username" | "server_name" | "reason" | "message"
+  >,
+  translate: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  const key = EVENT_MESSAGE_KEYS[event.kind];
+  if (!key) return event.message;
+  const reasons = event.reason
+    .split(",")
+    .map((code) => code.trim())
+    .filter(Boolean)
+    .map((code) =>
+      EVENT_REASON_KEYS[code] ? translate(EVENT_REASON_KEYS[code]) : code,
+    );
+  const reason =
+    reasons.length > 0 ? reasons.join(translate("common.listSeparator")) : "—";
+  return translate(key, {
+    username: event.username || "—",
+    server: event.server_name || "—",
+    reason,
+  });
 }

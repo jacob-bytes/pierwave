@@ -1208,9 +1208,9 @@ mod tests {
         assert_eq!(last["day"], today);
         assert_eq!(last["uplink"], 6);
         assert_eq!(last["downlink"], 7);
-        assert!(
-            last.get("weighted").is_none(),
-            "契约里 series 没有 weighted"
+        assert_eq!(
+            last["weighted"], 13,
+            "series 的 weighted 是真实计费口径（1×3 + 5×10 的输入合计），纯增量字段"
         );
 
         let protocols = body["protocols"].as_array().unwrap();
@@ -1664,6 +1664,7 @@ mod tests {
         let last = body["series"].as_array().unwrap().last().unwrap();
         assert_eq!(last["uplink"], 40);
         assert_eq!(last["downlink"], 60);
+        assert_eq!(last["weighted"], 100, "筛选后的 series 必须带计费口径");
         let top_users = body["top_users"].as_array().unwrap();
         assert_eq!(top_users.len(), 1, "日本上的 bob 不能进榜：{body}");
         assert_eq!(top_users[0]["username"], "alice");
@@ -1696,6 +1697,67 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "body: {body}");
         assert_eq!(body["scope"]["servers_matched"], 2);
         assert_eq!(body["kpi"]["traffic_today"], 200);
+    }
+
+    /// 原始流量 ≠ 计费流量时：全站与按服务器筛选的 `series[].weighted`
+    /// 都必须返回真正的计费口径（不再是 uplink+downlink）。旧客户端只读
+    /// uplink/downlink 不受影响（纯增量字段）。
+    #[tokio::test]
+    async fn overview_series_carries_real_weighted_traffic_for_all_and_scoped_requests() {
+        let (app, state, admin) = setup().await;
+        let pool = &state.db.pool;
+        let today = time::business_date(repo::now());
+
+        let (hk, _) = servers::create(pool, "香港-01", "10.0.0.1", "external")
+            .await
+            .unwrap();
+        let (jp, _) = servers::create(pool, "日本-01", "10.0.0.2", "external")
+            .await
+            .unwrap();
+        let alice = add_user(pool, "alice").await;
+        let bob = add_user(pool, "bob").await;
+        // 原始上下行 40+60=100，但计费口径分别是 250 与 90（倍率/规则不同）。
+        traffic::accumulate_daily(pool, &today, &hk.id, &alice, 40, 60, 250)
+            .await
+            .unwrap();
+        traffic::accumulate_daily(pool, &today, &jp.id, &bob, 40, 60, 90)
+            .await
+            .unwrap();
+
+        // 全站旧路径：raw 仍是 raw，weighted 是真实计费（不是 raw 相加）。
+        let (status, all) = request(&app, Some(&admin), "/api/v1/overview?days=7").await;
+        assert_eq!(status, StatusCode::OK, "{all}");
+        let last = all["series"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["uplink"], 80);
+        assert_eq!(last["downlink"], 120);
+        assert_eq!(last["weighted"], 340, "全站 weighted = 250 + 90");
+        assert_eq!(all["kpi"]["traffic_today"], 340);
+
+        // 筛选香港：raw 仍是 40/60，weighted 必须是 250 而不是 100。
+        let uri = format!("/api/v1/overview?days=7&server_ids={}", hk.id);
+        let (status, filtered) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::OK, "{filtered}");
+        let last = filtered["series"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["uplink"], 40);
+        assert_eq!(last["downlink"], 60);
+        assert_eq!(last["weighted"], 250);
+        assert_eq!(filtered["kpi"]["traffic_today"], 250);
+
+        // 与 `/stats/traffic` 的 weighted 同口径。
+        let (status, stats) = request(&app, Some(&admin), "/api/v1/stats/traffic?days=7").await;
+        assert_eq!(status, StatusCode::OK, "{stats}");
+        let stats_last = stats["days"].as_array().unwrap().last().unwrap();
+        assert_eq!(stats_last["weighted"], 340);
+        assert_eq!(stats_last["uplink"], 80);
+        assert_eq!(stats_last["downlink"], 120);
+
+        // 空筛选的补零系列也带 weighted: 0。
+        let (status, empty) =
+            request(&app, Some(&admin), "/api/v1/overview?days=7&server_ids=").await;
+        assert_eq!(status, StatusCode::OK, "{empty}");
+        for point in empty["series"].as_array().unwrap() {
+            assert_eq!(point["weighted"], 0);
+        }
     }
 
     /// 空数组 = 筛选后没有任何服务器：空结果 + warnings，但全局计数不变。

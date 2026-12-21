@@ -115,6 +115,7 @@ pub async fn get(
     let target = exporter.id();
     let ip_text = ip.0.map(|addr| addr.to_ip_string());
     let stored_agent = ua::normalize(user_agent);
+    let fetched_at = repo::now();
     match repo::subscription_fetches::record(
         &state.db.pool,
         repo::subscription_fetches::NewSubscriptionFetch {
@@ -124,30 +125,34 @@ pub async fn get(
             user_agent: stored_agent.as_deref(),
             client: client.as_str(),
             target,
-            fetched_at: repo::now(),
+            fetched_at,
         },
     )
     .await
     {
-        Ok(true) => {
-            let ip = ip_text.as_deref().unwrap_or("unknown");
-            crate::alerts::notify(
-                &state,
-                crate::alerts::AlertKind::SubscriptionNewClient,
-                &user.id,
-                "新客户端拉取订阅 / New client fetched the subscription",
-                &format!(
-                    "用户 {} 首次使用客户端 {} 拉取订阅（IP：{ip}）/ \
-                     User {} fetched the subscription with a new client {} (IP: {ip})",
-                    user.username,
-                    client.as_str(),
-                    user.username,
-                    client.as_str()
-                ),
-            )
-            .await;
+        Ok(is_new_client) => {
+            if is_new_client {
+                let ip = ip_text.as_deref().unwrap_or("unknown");
+                crate::alerts::notify(
+                    &state,
+                    crate::alerts::AlertKind::SubscriptionNewClient,
+                    &user.id,
+                    "新客户端拉取订阅 / New client fetched the subscription",
+                    &format!(
+                        "用户 {} 首次使用客户端 {} 拉取订阅（IP：{ip}）/ \
+                         User {} fetched the subscription with a new client {} (IP: {ip})",
+                        user.username,
+                        client.as_str(),
+                        user.username,
+                        client.as_str()
+                    ),
+                )
+                .await;
+            }
+            // 泄露预警不只等用户打开门户：拉取记录写入后立刻按同一用户评估，
+            // 疑似泄露按每日 dedupe_key 入队。失败只 warn，不影响订阅响应。
+            super::me::check_leak_alert_after_fetch(&state, &user.id, fetched_at).await;
         }
-        Ok(false) => {}
         Err(error) => {
             tracing::warn!(
                 user = %user.id,
@@ -1569,6 +1574,151 @@ mod tests {
                 .unwrap(),
             1,
             "禁用后的 404 不能记拉取"
+        );
+    }
+
+    /// 泄露预警不能只在用户打开门户的 GET 接口才入队：仅发生可疑订阅拉取
+    /// （同一 10 分钟窗口 3 个不同 IP）后，outbox 里必须已经有一条当天去重
+    /// 的 leak 通知；全过程不调用 `/me/security/subscription-alert`。
+    #[tokio::test]
+    async fn suspicious_fetches_enqueue_a_daily_leak_alert_without_opening_the_portal() {
+        let (app, state, short_code) = setup().await;
+        let alice = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+        repo::user_telegram::bind(
+            &state.db.pool,
+            &alice.id,
+            "chat-alice",
+            None,
+            "zh-CN",
+            repo::now(),
+        )
+        .await
+        .unwrap();
+        let uri = format!("/api/v1/sub/{short_code}");
+        let browser = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/122.0 Safari/537.36";
+
+        // 正常流量（单 IP）不误报。
+        let (status, _, body) = get_from(&app, &uri, Some(browser), Some("203.0.113.1")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+                .await
+                .unwrap()
+                .is_empty(),
+            "单个 IP 的正常拉取不能产生泄露预警"
+        );
+
+        // 同一 10 分钟窗口内的第二、第三个 IP：拉取成功后立即入队。
+        for ip in ["203.0.113.2", "203.0.113.3"] {
+            let (status, _, body) = get_from(&app, &uri, Some(browser), Some(ip)).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.len(),
+            1,
+            "无需调用 me security 接口也应入队一条泄露预警"
+        );
+        assert_eq!(rows[0].kind, "leak");
+        assert!(
+            !rows[0].payload_json.contains("203.0.113."),
+            "payload 不能带明文 IP：{}",
+            rows[0].payload_json
+        );
+        assert!(rows[0].dedupe_key.starts_with("leak:"));
+        assert!(rows[0].dedupe_key.contains(&alice.id));
+        assert!(rows[0].payload_json.contains("multiple_ips"));
+
+        // 同一自然日继续拉取：即便再多 IP 也只保留一条（dedupe_key 不变）。
+        let (status, _, body) = get_from(&app, &uri, Some(browser), Some("203.0.113.4")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "同一自然日不能重复入队"
+        );
+
+        // 另一个用户（已绑定但流量正常）：不会被 alice 的预警波及，自己也不谈误报。
+        let bob = repo::users::create(
+            &state.db.pool,
+            NewUser {
+                username: "bob".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: Some(10_000),
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_telegram::bind(
+            &state.db.pool,
+            &bob.id,
+            "chat-bob",
+            None,
+            "zh-CN",
+            repo::now(),
+        )
+        .await
+        .unwrap();
+        let (status, _, _) = get_from(
+            &app,
+            &format!("/api/v1/sub/{}", bob.short_code),
+            Some(browser),
+            Some("203.0.113.9"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            repo::user_telegram::list_outbox(&state.db.pool, &bob.id, 10)
+                .await
+                .unwrap()
+                .is_empty(),
+            "正常流量的其它用户不能被打上泄露预警"
+        );
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "bob 的拉取不能让 alice 的通知重复/变化"
+        );
+    }
+
+    /// 未绑定 Telegram 的用户：即使可疑拉取也不占 outbox（no-op，不报错）。
+    #[tokio::test]
+    async fn suspicious_fetches_for_unbound_user_are_a_noop() {
+        let (app, state, short_code) = setup().await;
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+        let browser = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/122.0 Safari/537.36";
+        for ip in ["203.0.113.11", "203.0.113.12", "203.0.113.13"] {
+            let (status, _, body) = get_from(
+                &app,
+                &format!("/api/v1/sub/{short_code}"),
+                Some(browser),
+                Some(ip),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        assert!(
+            repo::user_telegram::list_outbox(&state.db.pool, &user.id, 10)
+                .await
+                .unwrap()
+                .is_empty()
         );
     }
 

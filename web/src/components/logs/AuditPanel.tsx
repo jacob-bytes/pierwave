@@ -81,6 +81,7 @@ import type { ChangeEntityKind, ChangeResolver } from "@/lib/auditChanges";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
 import { formatJsonObject } from "@/lib/json";
+import { ruleTemplateDisplayName } from "@/lib/ruleTemplates";
 import {
   useAllNodes,
   useApiTokens,
@@ -408,6 +409,7 @@ function DetailDialog({
 
 /** 缓存只用来翻译 id；查不到（对象已删除）时按规范回落到 id 前缀。 */
 function useLookupMaps(): LookupMaps {
+  const { t: translate, locale } = useI18n();
   const users = useUsers("");
   const packages = usePackages();
   const servers = useServers();
@@ -428,7 +430,10 @@ function useLookupMaps(): LookupMaps {
         (servers.data ?? []).map((item) => [item.id, item.name]),
       ),
       ruleTemplates: new Map(
-        (ruleTemplates.data ?? []).map((item) => [item.id, item.name]),
+        (ruleTemplates.data ?? []).map((item) => [
+          item.id,
+          ruleTemplateDisplayName(item, translate),
+        ]),
       ),
       chains: new Map((chains.data ?? []).map((item) => [item.id, item.name])),
       chainTemplates: new Map(
@@ -447,6 +452,8 @@ function useLookupMaps(): LookupMaps {
       packages.data,
       servers.data,
       ruleTemplates.data,
+      translate,
+      locale,
       chains.data,
       chainTemplates.data,
       certificates.data,

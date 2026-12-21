@@ -64,7 +64,7 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
 | `kpi.nodes` | **只统计选中服务器上的节点** | `nodes.server_id IN (...)` |
 | `kpi.uptime_24h` | **只平均选中服务器** | 没有采样的服务器仍不参与均值 |
 | `kpi.traffic_today` / `kpi.traffic_month` | **只统计选中服务器** | `traffic_daily_rollup` 的 `scope='server'` + `key IN (...)` |
-| `series`（按天趋势） | **只统计选中服务器** | 同上 |
+| `series`（按天趋势） | **只统计选中服务器** | 同上；新主控每项另带真实计费口径 `weighted`（旧主控无此字段） |
 | `protocols[].nodes` | **只数选中服务器上的节点** | `nodes.server_id IN (...)` |
 | `protocols[].traffic_7d` | **只统计选中服务器** | 原始 `traffic_node_daily` / `traffic_daily`（见第 4 节） |
 | `protocol_series` | **只统计选中服务器** | 同上 |
@@ -124,6 +124,13 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
   据此给这两块加「全局」提示。
 - 既有字段（`kpi` / `series` / `protocols` / `chains` / `top*` / `package_split`）
   的形状完全不变；这是**新增**字段，旧前端可以忽略。
+- `series[]` 在第十四轮剩余低优先级新增 `weighted`（纯增量）：它是
+  `traffic_daily_rollup.weighted` 的当日合计（节点倍率 / 规则换算后的真实
+  计费口径，与 `/api/v1/stats/traffic` 的 `weighted` 同源），不是
+  `uplink + downlink`。筛选与全站路径都返回它。旧主控缺少该字段时，前端明确
+  按 `uplink + downlink` 回落并显示「旧主控未返回计费流量」标签（中英词典
+  `overview.trafficWeightedFallback`），旧前端只读 raw 字段不受影响。空结果
+  的补零 `series[]` 也带 `weighted: 0`。
 - 响应头与旧接口一致：`Vary: Cookie` + `X-Overview-Cache: hit|miss`。
 
 ## 4. 查询与索引（`EXPLAIN QUERY PLAN`）
@@ -341,6 +348,16 @@ frontend's empty-state signal. **Unknown ids** are ignored and listed in
 `warnings.unknown_ids`; if all ids are unknown the result is empty as well. An
 **invalid UUID** is a 400 `query.server_ids_invalid` (with the offending value in
 `params.value`), never a silent drop.
+
+Since the remaining Round-14 low-priority item, every `series[]` point also has
+an additive `weighted` field: the day's real billed total from
+`traffic_daily_rollup.weighted` (node ratios / rules applied, same basis as
+`/api/v1/stats/traffic`'s `weighted`), not `uplink + downlink`. Both the
+unfiltered and the server-filtered paths return it, and zero-padded empty
+results carry `weighted: 0`. Old masters omit the field; the web client then
+explicitly falls back to `uplink + downlink` and shows the
+`overview.trafficWeightedFallback` label in Chinese or English. Older clients
+that only read `uplink` / `downlink` are unaffected.
 
 ## Response
 

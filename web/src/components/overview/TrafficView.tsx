@@ -620,6 +620,7 @@ function TrendCard({
   aggregateError,
   aggregateFetching,
   onAggregateRetry,
+  weightedFallback,
 }: {
   trafficDays: TrafficDay[] | undefined;
   trafficTotal: number | null;
@@ -632,6 +633,8 @@ function TrendCard({
   aggregateError: unknown;
   aggregateFetching: boolean;
   onAggregateRetry: () => void;
+  /** 旧主控的筛选 series 没有 weighted：已明确标记按原始合计回落。 */
+  weightedFallback: boolean;
 }) {
   const [tab, setTab] = useState<OverviewTrendTab>(
     DEFAULT_OVERVIEW_TREND_TAB,
@@ -653,6 +656,15 @@ function TrendCard({
               <CardDescription className="mt-1 text-xs">
                 {t("overview.trafficTrendDesc")}
               </CardDescription>
+              {weightedFallback ? (
+                <span
+                  data-traffic-weighted-fallback
+                  className="mt-1 inline-flex items-center gap-1 rounded-sm bg-warning/10 px-1.5 py-0.5 text-[11px] leading-tight text-warning"
+                >
+                  <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
+                  {t("overview.trafficWeightedFallback")}
+                </span>
+              ) : null}
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
               <TabsList
@@ -858,13 +870,26 @@ export default function TrafficView({
     scopeFiltered && (aggregateScope?.global === true || aggregateScope === null);
   // 后端应用了 server_ids 后，趋势图用同一份过滤后的 series，避免 KPI 已缩小
   // 而图表仍是全站数字；旧主控（无 scope）继续用 /stats/traffic 的全量值。
+  // 计费口径优先用后端新增的 `series[].weighted`（乘数/规则换算后的真实值），
+  // 绝不拿 uplink+downlink 冒充计费；只有旧主控缺字段时才明确回落并标注。
+  const scopedSeries =
+    scopeFiltered && scopeReady ? (aggregate.data?.series ?? []) : null;
+  const weightedFallback =
+    scopedSeries !== null &&
+    scopedSeries.some(
+      (point) =>
+        typeof point.weighted !== "number" || !Number.isFinite(point.weighted),
+    );
   const trendDays =
-    scopeFiltered && scopeReady
-      ? (aggregate.data?.series ?? []).map((point) => ({
+    scopedSeries !== null
+      ? scopedSeries.map((point) => ({
           date: point.day,
           uplink: point.uplink,
           downlink: point.downlink,
-          weighted: point.uplink + point.downlink,
+          weighted:
+            typeof point.weighted === "number" && Number.isFinite(point.weighted)
+              ? point.weighted
+              : point.uplink + point.downlink,
         }))
       : traffic.data?.days;
   const trafficTotal =
@@ -1051,6 +1076,7 @@ export default function TrafficView({
           aggregateError={aggregate.isError ? aggregate.error : null}
           aggregateFetching={aggregate.isFetching}
           onAggregateRetry={() => void aggregate.refetch()}
+          weightedFallback={weightedFallback}
         />
       </section>
 

@@ -132,8 +132,11 @@ and only logs failures; it never blocks startup.
 - 只看**成员**规则（owner 为空 = 管理员创建，或 owner 角色是 admin，完全跳过）；
 - 命中 loopback / link-local / 元数据 / multicast → 本次渲染剔除该转发/链，
   warning 写明原因；数据库行与端口分配都保留，链的证书材料也不会被签掉；
-- 解析失败 / 超时 → 无法证明危险，保留规则继续下发（与写入路径的「失败拒绝」
-  不同：写入可以拒绝让用户重试，已有规则不应因一次 DNS 抖动被摘掉）；
+- 解析失败 / 超时 → **fail-closed**：本次同样剔除该成员规则（规则仍留在
+  数据库里，写进 `suppressed_rules` 并在 warning 说明原因）。绝不能带着
+  `resolved_ip=None` 下发成员规则让 Agent 本地重新解析——那会绕开主控的
+  DNS pin 与私网复查；IP 字面量由 `TargetGuard` 直接返回、不查 DNS，不受
+  影响。解析恢复后下一轮 5 分钟对账自动重新下发，无需重建规则；
 - 剔除会写进 `desired_snapshots.suppressed_rules`；现有 5 分钟双向对账发现
   当前剔除集合与快照不同就标记服务器重发，因此**恢复检测粒度是 5 分钟 +
   30 秒去抖**，不新增定时器；
@@ -146,9 +149,11 @@ and only logs failures; it never blocks startup.
   返回并 canonical 写入。单目标写 `DesiredForward.resolved_ip`；`targets` 非空时
   每个 `ForwardTarget.resolved_ip` 各写自己的地址，`DesiredForward.resolved_ip`
   留 `None`。解析失败/空结果留 `None`，由 Agent 回退原 `host` 自行解析，主控
-  绝不编造地址。成员目标继续走上面的写路径口径复查（主机名命中 forbidden 或
-  私网/共享网段仍被剔除；字面量 RFC1918 保留）；管理员不受限，但同样固定解析
-  结果。
+  绝不编造地址。**成员目标**在更早的复查里已 fail-closed：解析失败、命中
+  forbidden 或私网/共享网段都会整条剔除（字面量 RFC1918 保留），因此成员转发
+  不会以 `resolved_ip=None` 下发；留下 `None` 的只有管理员规则、服务器间跳点
+  与隧道地址（不受成员目标限域，保留既有回退语义）。管理员规则不受限，但同样
+  尽量固定解析结果。
 - pin 字段是纯增量：旧 Agent 的 serde 忽略未知键、继续自行解析；新 Agent 见到
   `Some(ip)` 直接连这个 IP 字面量、不再本地解析，见到 `None` 回退 `host`。主控
   **不做版本门禁**，对所有 Agent 版本都填（旧 Agent 忽略无害）；
@@ -174,7 +179,8 @@ and only logs failures; it never blocks startup.
   目标 pin 不受影响。
 
 **剩余 TOCTOU**：主控解析到 Agent 建连之间 DNS 仍可能改变，但新 Agent 使用
-`resolved_ip` 后不再自行解析；解析失败（留 `None`）时仍回退 host 本地解析。
+`resolved_ip` 后不再自行解析；成员目标解析失败会暂不下发（fail-closed），只有
+管理员 / 服务器间跳点 / 隧道地址解析失败时仍会回退 host 本地解析。
 协议 36 时 `TunnelSpec.remote` / `allowed_targets` 没有专用 pin 字段（协议 37
 起见上，Agent 专用 pin 优先）；Agent 会把 `DesiredForward.resolved_ip` 按
 `target_host:target_port` 用于
@@ -188,8 +194,14 @@ rule target before dispatch. Only member rules are screened (no owner =
 administrator-created, or an admin owner, is skipped entirely). Loopback /
 link-local / metadata / multicast hits are skipped for this render with a warning;
 the database row, port allocation and chain certificate material stay. Resolution
-failures/timeouts keep the rule (unlike the write path, an existing rule must not
-disappear on a transient DNS failure). Skips are recorded in
+failures/timeouts also **fail closed**: the member rule is skipped for this
+render (the row stays in the database, is recorded in `suppressed_rules` and the
+warning states the reason). A member rule must never be dispatched with
+`resolved_ip=None` and let the Agent re-resolve it locally — that would bypass
+the master's DNS pin and private-range checks. IP literals are returned directly
+by `TargetGuard` without DNS and are unaffected. Once resolution recovers the
+next 5-minute reconcile automatically dispatches the rule again; no re-creation
+is needed. Skips are recorded in
 `desired_snapshots.suppressed_rules`, and the existing 5-minute reconcile re-applies
 when the set changes, so recovery latency is 5 minutes + the 30-second debounce,
 with no new timer. Results are cached for 5 minutes by host (case-insensitive;
@@ -203,10 +215,13 @@ first IPv6; IP literals are returned directly by `TargetGuard` and written in ca
 form. Single-target rules write `DesiredForward.resolved_ip`; when `targets` is non-empty
 each `ForwardTarget.resolved_ip` carries its own address and the single-target field
 stays `None`. Resolution failures/empty answers leave `None`, so the Agent falls back
-to resolving `host` itself — the master never invents an address. Member targets keep
-the write-path check above (hostnames hitting forbidden or private/shared ranges are
-still suppressed; RFC1918 literals stay allowed); administrators are unrestricted but
-their targets are pinned too. The pin fields are purely additive: old Agents ignore the
+to resolving `host` itself — the master never invents an address. **Member targets**
+already fail closed in the earlier check: resolution failure or a forbidden /
+private shared range suppresses the whole rule (RFC1918 literals stay allowed), so
+a member forward is never dispatched with `resolved_ip=None`; only administrator
+rules, inter-server hops and tunnel addresses (outside the member-target boundary)
+keep the old fallback. Administrators are unrestricted but their targets are pinned
+too. The pin fields are purely additive: old Agents ignore the
 unknown keys and keep resolving themselves; new Agents connect directly to
 `Some(ip)` without local DNS and fall back to `host` on `None`. The master does
 **not** gate on the Agent version and fills the fields for every Agent (old ones ignore
@@ -237,7 +252,9 @@ existing fallback). `remote` strings, whitelists, logs/status and TLS SNI keep
 the original domain; QUIC/UDP target pinning is unaffected.
 **Residual TOCTOU**: DNS can still change between the master's resolution and the
 Agent's connection, but a new Agent uses `resolved_ip` and no longer resolves itself;
-when resolution failed (`None`) it still falls back to local resolution. Tunnel
+member targets whose resolution fails are not dispatched (fail closed), and only
+administrator / inter-server-hop / tunnel addresses still fall back to local
+resolution when their lookup fails. Tunnel
 `TunnelSpec.remote` / `allowed_targets` had no dedicated pin fields in protocol 36
 (protocol 37 adds them above and the Agent prefers them); the Agent also interprets
 `DesiredForward.resolved_ip` against `target_host:target_port` for

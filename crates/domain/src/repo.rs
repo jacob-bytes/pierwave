@@ -24755,6 +24755,10 @@ pub mod overview {
         pub day: String,
         pub uplink: i64,
         pub downlink: i64,
+        /// 计费口径的当日合计（`traffic_daily_rollup.weighted`，已按节点倍率 /
+        /// 规则 / 方向换算）。与 `/stats/traffic` 的 `weighted` 同口径；旧主控
+        /// 没有这个字段，是向后兼容的纯增量。
+        pub weighted: i64,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -24975,6 +24979,7 @@ pub mod overview {
                     day,
                     uplink: 0,
                     downlink: 0,
+                    weighted: 0,
                 })
                 .collect(),
             ..Default::default()
@@ -25009,10 +25014,11 @@ pub mod overview {
 
         // 日趋势：同一 scope 的日期区间是聚簇主键（scope, day, key）上的一段
         // 连续区间，扫描行数 = 服务器数 × 天数，而不是用户数 × 天数。
-        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
             "SELECT day,
                     COALESCE(SUM(uplink), 0),
-                    COALESCE(SUM(downlink), 0)
+                    COALESCE(SUM(downlink), 0),
+                    COALESCE(SUM(weighted), 0)
              FROM traffic_daily_rollup
              WHERE scope = 'server' AND day >= ? AND day <= ?
              GROUP BY day",
@@ -25021,18 +25027,19 @@ pub mod overview {
         .bind(&end_date)
         .fetch_all(pool)
         .await?;
-        let mut by_day: HashMap<String, (i64, i64)> = rows
+        let mut by_day: HashMap<String, (i64, i64, i64)> = rows
             .into_iter()
-            .map(|(day, uplink, downlink)| (day, (uplink, downlink)))
+            .map(|(day, uplink, downlink, weighted)| (day, (uplink, downlink, weighted)))
             .collect();
         let series = window_days(now, days)
             .into_iter()
             .map(|day| {
-                let (uplink, downlink) = by_day.remove(&day).unwrap_or((0, 0));
+                let (uplink, downlink, weighted) = by_day.remove(&day).unwrap_or((0, 0, 0));
                 SeriesPoint {
                     day,
                     uplink,
                     downlink,
+                    weighted,
                 }
             })
             .collect();
@@ -25125,7 +25132,8 @@ pub mod overview {
         let mut qb = QueryBuilder::<sqlx::Sqlite>::new(
             "SELECT day,
                     COALESCE(SUM(uplink), 0),
-                    COALESCE(SUM(downlink), 0)
+                    COALESCE(SUM(downlink), 0),
+                    COALESCE(SUM(weighted), 0)
              FROM traffic_daily_rollup
              WHERE scope = 'server' AND day >= ",
         );
@@ -25135,19 +25143,20 @@ pub mod overview {
         qb.push(" AND key IN ");
         push_in_list(&mut qb, filter.ids());
         qb.push(" GROUP BY day");
-        let rows: Vec<(String, i64, i64)> = qb.build_query_as().fetch_all(pool).await?;
-        let mut by_day: HashMap<String, (i64, i64)> = rows
+        let rows: Vec<(String, i64, i64, i64)> = qb.build_query_as().fetch_all(pool).await?;
+        let mut by_day: HashMap<String, (i64, i64, i64)> = rows
             .into_iter()
-            .map(|(day, uplink, downlink)| (day, (uplink, downlink)))
+            .map(|(day, uplink, downlink, weighted)| (day, (uplink, downlink, weighted)))
             .collect();
         let series = window_days(now, days)
             .into_iter()
             .map(|day| {
-                let (uplink, downlink) = by_day.remove(&day).unwrap_or((0, 0));
+                let (uplink, downlink, weighted) = by_day.remove(&day).unwrap_or((0, 0, 0));
                 SeriesPoint {
                     day,
                     uplink,
                     downlink,
+                    weighted,
                 }
             })
             .collect();

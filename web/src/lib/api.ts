@@ -2619,6 +2619,12 @@ export interface OverviewSeriesPoint {
   day: string;
   uplink: number;
   downlink: number;
+  /**
+   * 当日真实计费流量（节点倍率 / 规则换算后，与 `/stats/traffic` 的
+   * `weighted` 同口径）。新主控才返回；旧主控缺失时前端按原始合计
+   * `uplink + downlink` 回落并显示明确的 fallback 标签。
+   */
+  weighted?: number;
 }
 
 /** 协议维度：`nodes` 是该协议下的节点数，`traffic_7d` 是 7 天合计。 */

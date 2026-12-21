@@ -32,7 +32,11 @@ import {
 import type { RuleTemplate } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { useRuleTemplates, useUpdateRuleTemplate } from "@/lib/queries";
-import { ruleTemplateErrorText } from "@/lib/ruleTemplates";
+import {
+  ruleTemplateDisplayDescription,
+  ruleTemplateDisplayName,
+  ruleTemplateErrorText,
+} from "@/lib/ruleTemplates";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
@@ -95,7 +99,9 @@ export function RuleTemplatesPanel() {
       {
         onSuccess: () => {
           toast.success(
-            t("rules.setDefaultSuccess", { name: template.name }),
+            t("rules.setDefaultSuccess", {
+              name: ruleTemplateDisplayName(template, t),
+            }),
           );
         },
         onError: (error) => {
@@ -191,16 +197,22 @@ export function RuleTemplatesPanel() {
               ) : items.length === 0 ? (
                 <EmptyRow onCreate={() => setFormState({ mode: "create" })} />
               ) : (
-                items.map((item) => (
+                items.map((item) => {
+                  const displayName = ruleTemplateDisplayName(item, t);
+                  const displayDescription = ruleTemplateDisplayDescription(
+                    item,
+                    t,
+                  );
+                  return (
                   <TableRow key={item.id}>
                     <TableCell className="px-4 py-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <ListFilterIcon className="size-4 shrink-0 text-muted-foreground" />
                         <span
                           className="max-w-[260px] truncate font-medium"
-                          title={item.name}
+                          title={displayName}
                         >
-                          {item.name}
+                          {displayName}
                         </span>
                         {item.is_default ? (
                           <Badge
@@ -213,12 +225,12 @@ export function RuleTemplatesPanel() {
                       </div>
                     </TableCell>
                     <TableCell className="px-4 py-2.5">
-                      {item.description.trim() ? (
+                      {displayDescription.trim() ? (
                         <span
                           className="block max-w-[320px] truncate text-xs text-muted-foreground"
-                          title={item.description}
+                          title={displayDescription}
                         >
-                          {item.description}
+                          {displayDescription}
                         </span>
                       ) : (
                         <span className="text-xs text-muted-foreground">
@@ -249,9 +261,9 @@ export function RuleTemplatesPanel() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          title={t("rules.editAria", { name: item.name })}
+                          title={t("rules.editAria", { name: displayName })}
                           aria-label={t("rules.editAria", {
-                            name: item.name,
+                            name: displayName,
                           })}
                           onClick={() =>
                             setFormState({ mode: "edit", template: item })
@@ -285,12 +297,12 @@ export function RuleTemplatesPanel() {
                           title={
                             item.is_default
                               ? t("rules.deleteDisabled")
-                              : t("rules.deleteAria", { name: item.name })
+                              : t("rules.deleteAria", { name: displayName })
                           }
                           aria-label={
                             item.is_default
                               ? t("rules.deleteDisabled")
-                              : t("rules.deleteAria", { name: item.name })
+                              : t("rules.deleteAria", { name: displayName })
                           }
                           disabled={item.is_default}
                           onClick={() => setDeleteTarget(item)}
@@ -300,7 +312,8 @@ export function RuleTemplatesPanel() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>

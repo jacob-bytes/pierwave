@@ -675,6 +675,8 @@ const zhCN = {
     trafficDeltaFlat: "较昨日持平",
     trafficTrend: "近 7 天流量趋势",
     trafficTrendDesc: "按 UTC+8 自然日统计，缺少数据的日期按 0 计。",
+    trafficWeightedFallback:
+      "旧主控未返回计费流量，当前按原始流量（上行 + 下行）合计显示",
     trafficTotal: "7 天 {value}",
     trendTitle: "近 7 天趋势",
     trendTabsAria: "切换趋势维度",
@@ -2398,6 +2400,10 @@ const zhCN = {
     },
     loadFailed: "事件记录加载失败",
     loadError: "加载事件记录失败，请检查网络后重试",
+    message: {
+      removed: "用户 {username} 因{reason}，已从服务器 {server} 的配置中移除",
+      restored: "用户 {username} 因{reason}，已加入服务器 {server} 的配置",
+    },
   },
   audit: {
     title: "审计日志",
@@ -2656,6 +2662,8 @@ const zhCN = {
       actions: "操作",
     },
     defaultBadge: "默认",
+    builtinDefaultName: "默认",
+    builtinDefaultDescription: "大陆直连，其余走代理",
     ruleCount: "{n} 条",
     ruleCountOne: "{n} 条",
     emptyTitle: "还没有规则模板",
@@ -4786,10 +4794,10 @@ const zhCN = {
       },
       reason: {
         exhausted: "额度用尽",
-        expired: "套餐过期",
-        disabled: "套餐停用",
-        inactive: "账号未激活",
-        recovered: "已恢复",
+        expired: "套餐已到期",
+        disabled: "套餐已停用",
+        inactive: "账号或套餐不可用",
+        recovered: "套餐恢复可用",
       },
     },
     forwards: {
