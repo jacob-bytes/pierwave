@@ -513,8 +513,10 @@ UDP 可达）。引擎 / 协议是链级字段（`derive_forwards` 逐跳透传�
 - 接受逗号分隔与重复参数，合并后 UUID 归一化、去重、升序；
 - 不传 = 全部链；`?server_ids=`（空数组）= 空结果，不是全站；
 - 未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400
-  （`query.server_ids_invalid`）；去重后上限 500
-  （`query.server_ids_too_many`）；
+  （`query.server_ids_invalid`）；GET 去重后上限 **128**
+  （`query.server_ids_too_many_get`，`params.limit` / `actual`），POST JSON body
+  去重后上限 **500**（`query.server_ids_too_many`，`params.max` / `count`）；
+  超过 GET 上限时错误信息会提示改用 POST；
 - 保留「至少一个成员落在选中服务器」的链；链内的段仍完整返回，不改写；
   `summary` 只按保留的链重算；`scope.server_ids` 是命中库的 id，
   `servers_matched` 是台数，`filtered` 表示请求是否带参数（空数组也算 true）。

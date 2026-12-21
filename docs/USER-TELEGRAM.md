@@ -90,7 +90,7 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 | 续费提醒 | `scheduler::run_user_renewal_scan`，每日扫描 7 天内到期的启用实例 | `renewal:<user>:<instance>:<7\|3\|1>` |
 | 新 IP 登录 | `routes/auth.rs` 登录成功且 `login_ips::record` 返回 true | `login:<login_event_id>` |
 | 断流 / 恢复 | `enforcement::confirm_applied` 在 Agent 回报匹配版本 `ApplyResult.ok`、事件由 `pending` 转 `applied` 后 | `enforcement:<enforcement_event_id>` |
-| 泄露预警 | `routes/subscribe.rs::get` 成功写入拉取记录后按该用户评估达到 `warning`；`routes/me.rs::subscription_alert` 的 GET 仍会同样评估入队 | `leak:<user>:<YYYY-MM-DD>` |
+| 泄露预警 | `routes/subscribe.rs::get` 成功写入拉取记录后按该用户评估达到 `warning`；`routes/me.rs::subscription_alert` 的 GET 仍会同样评估入队；`scheduler::run_leak_alert_scan` 每 15 分钟扫描「已绑定且开启 leak 偏好」的候选用户（每批 100、单轮 ≤1000 用户、每用户最近 24h ≤200 行） | `leak:<user>:<YYYY-MM-DD>` |
 
 * 续费阈值：剩余天数向上取整，1 → 1 天桶，2–3 → 3 天桶，4–7 → 7 天桶；
   同一实例同一桶只发一次（dedupe），因此每日扫描错过一天也不会跨桶漏发。
@@ -118,8 +118,8 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
   outbox 去重 / due / retry / sent / failed。
 * master：带 fake transport 的 `/start`、`/stop`、忽略其它消息、轮询 worker；
   outbox 成功、指数退避到第 12 次失败、403 解绑、偏好关闭时只入队不发送；
-  续费扫描 7/3/1 边界；登录新 IP、断流事件、泄露预警入队；API 鉴权与用户隔离；
-  设置项脱敏。
+  续费扫描 7/3/1 边界；登录新 IP、断流事件、泄露预警入队；设置项脱敏；
+  泄露周期扫描（可疑用户入队一次、无偏好/未绑定跳过、重复扫描/拉取后检查幂等）。
 
 ## 取舍
 
@@ -130,9 +130,13 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 * 泄露预警不再只在用户打开门户时入队：订阅入口每次成功写入拉取记录后，按
   该用户立即评估同一启发式（仅对已绑定 Telegram 的用户扫描最近 24 小时记录，
   未绑定直接 no-op；同一自然日由 `leak:<user>:<YYYY-MM-DD>` 去重；评估失败只
-  warn，不影响订阅响应）。没有新增后台定时扫描，性能上限是每用户 ≤200 行 ×
-  每次成功拉取。`GET /me/security/...` 仍保留同样的评估/入队副作用，两条路径
-  共用同一实现。
+  warn，不影响订阅响应）。现在另有独立的后台周期扫描
+  `scheduler::spawn_leak_alert_scan`，每 15 分钟扫「已绑定且开启 leak 偏好」的
+  候选用户，评估最近 24h 拉取（每用户 ≤200 行）并按同一 daily dedupe 入队；
+  候选 keyset 分页、每批 100、单轮 ≤1000 用户，超限下一轮从游标继续，失败只
+  warn。它与拉取后检查、`GET /me/security/...` 共用
+  `evaluate_and_enqueue_leak_alert`，任一先入队后其它路径不会重复通知，不进入
+  订阅拉取请求路径。测试直接调用 `run_leak_alert_scan`，不依赖真实 sleep。
 
 ---
 
@@ -177,7 +181,14 @@ warnings are evaluated immediately after the subscriber fetch route writes a
 fetch record (for bound users only; unbound users are a no-op) as well as on the
 existing `GET /me/security/subscription-alert`; both share one implementation
 and the per-day `leak:<user>:<YYYY-MM-DD>` dedupe key, and evaluation failures
-only log a warning without affecting the subscription response.
+only log a warning without affecting the subscription response. A periodic
+background scan (`scheduler::spawn_leak_alert_scan`) runs every 15 minutes over
+users that are bound and have explicitly enabled the `leak` preference,
+evaluating the last 24h (at most 200 rows per user) through the same helper and
+daily dedupe so it never double-notifies. It is bounded by 100-user keyset
+batches / 1000 users per round, logs counts and per-user failures as warnings,
+and never enters the subscription fetch request path. Tests call
+`run_leak_alert_scan(state, now)` directly without real sleeps.
 All enqueue/delivery failures are logged and never affect the main flow. Tests
 cover code lifecycle, binding overwrite/unbind, outbox dedupe/backoff/403,
 renewal boundaries, login/enforcement/leak enqueue, API isolation and bilingual

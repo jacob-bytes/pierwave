@@ -151,6 +151,134 @@ pub async fn run_user_renewal_scan(state: &AppState, now: i64) -> anyhow::Result
     Ok(enqueued)
 }
 
+/// 订阅泄露周期扫描：每 15 分钟一轮，启动后立刻先跑一轮。
+///
+/// 以前只在订阅拉取请求里同步评估（最近 24h、每用户 ≤200 行）；用户不再
+/// 拉取时不会再有检查。这里独立周期扫「已绑定 Telegram 且开启 leak 偏好」的
+/// 用户，评估仍只读最近 24h 拉取记录，warning 沿用同一 `leak:<user>:<date>`
+/// 按日去重入队，不会重复通知，也不进入拉取请求路径。
+pub const LEAK_ALERT_SCAN_INTERVAL: Duration = Duration::from_secs(15 * 60);
+/// 每轮最多扫描多少个候选用户（超出留到下一轮，靠 keyset 游标继续）。
+pub const LEAK_ALERT_SCAN_MAX_USERS: usize = 1000;
+/// 每批查多少个候选用户 id：分批读库，避免一轮长时间持锁/占内存。
+/// 每个用户的拉取行数上限沿用 `subscription_fetches::MAX_PER_USER`（200），
+/// 由 `list_since` 兜底，不会因为异常用户把整轮拖慢。
+const LEAK_ALERT_SCAN_BATCH: i64 = 100;
+
+/// 一轮订阅泄露扫描的结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeakScanReport {
+    /// 实际评估过的候选用户数（无偏好/未绑定者不在候选里，不算）。
+    pub users_scanned: usize,
+    /// 本轮新入队的泄露预警条数（按日去重后）。
+    pub enqueued: usize,
+    /// 单个用户评估/入队失败次数（只记 warn，不影响其它用户）。
+    pub errors: usize,
+}
+
+/// 从 `after_user_id` 之后开始扫一轮订阅泄露；返回 `(报告, 下一轮游标)`。
+///
+/// 游标为 `None` 表示候选已扫完（下一轮从头开始）；否则下一轮从这里继续，
+/// 这样超过 [`LEAK_ALERT_SCAN_MAX_USERS`] 的用户也会最终被扫到。
+pub async fn run_leak_alert_scan_from(
+    state: &AppState,
+    now: i64,
+    after_user_id: Option<&str>,
+) -> anyhow::Result<(LeakScanReport, Option<String>)> {
+    let mut report = LeakScanReport::default();
+    let mut cursor = after_user_id.map(str::to_string);
+    let mut exhausted = false;
+
+    while report.users_scanned < LEAK_ALERT_SCAN_MAX_USERS {
+        let remaining = LEAK_ALERT_SCAN_MAX_USERS - report.users_scanned;
+        let batch_limit = remaining.min(LEAK_ALERT_SCAN_BATCH as usize) as i64;
+        let batch = repo::user_telegram::list_leak_scan_candidates(
+            &state.db.pool,
+            cursor.as_deref(),
+            batch_limit,
+        )
+        .await?;
+        if batch.is_empty() {
+            exhausted = true;
+            break;
+        }
+        let batch_len = batch.len();
+        for user_id in batch {
+            report.users_scanned += 1;
+            match crate::routes::me::evaluate_and_enqueue_leak_alert(state, &user_id, now).await {
+                Ok(true) => report.enqueued += 1,
+                Ok(false) => {}
+                Err(error) => {
+                    report.errors += 1;
+                    tracing::warn!(
+                        user = %user_id,
+                        error = %error,
+                        "订阅泄露周期扫描失败（已忽略）"
+                    );
+                }
+            }
+            cursor = Some(user_id);
+        }
+        if batch_len < batch_limit as usize {
+            exhausted = true;
+            break;
+        }
+    }
+
+    let next = if exhausted || report.users_scanned < LEAK_ALERT_SCAN_MAX_USERS {
+        None
+    } else {
+        tracing::warn!(
+            scanned = report.users_scanned,
+            "订阅泄露扫描达到单轮用户上限，下一轮从游标继续"
+        );
+        cursor
+    };
+    if report.enqueued > 0 {
+        tracing::info!(
+            scanned = report.users_scanned,
+            enqueued = report.enqueued,
+            errors = report.errors,
+            "订阅泄露周期扫描已入队预警"
+        );
+    } else if report.users_scanned > 0 {
+        tracing::debug!(
+            scanned = report.users_scanned,
+            errors = report.errors,
+            "订阅泄露周期扫描完成"
+        );
+    }
+    Ok((report, next))
+}
+
+/// 从候选开头扫一轮（测试直接调用；调度器用带游标的版本）。
+#[cfg(test)]
+pub(crate) async fn run_leak_alert_scan(
+    state: &AppState,
+    now: i64,
+) -> anyhow::Result<LeakScanReport> {
+    Ok(run_leak_alert_scan_from(state, now, None).await?.0)
+}
+
+/// 启动订阅泄露周期扫描；启动后立刻先跑一轮。
+pub fn spawn_leak_alert_scan(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut cursor: Option<String> = None;
+        let mut ticker = tokio::time::interval(LEAK_ALERT_SCAN_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            match run_leak_alert_scan_from(&state, time::now(), cursor.as_deref()).await {
+                Ok((_, next)) => cursor = next,
+                Err(error) => {
+                    cursor = None;
+                    tracing::error!(error = %error, "订阅泄露周期扫描失败");
+                }
+            }
+        }
+    })
+}
+
 /// 启动每日续费扫描；启动后立刻先跑一轮。
 pub fn spawn_user_renewal(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -1348,6 +1476,54 @@ pub fn spawn_enforcement_reconcile(state: AppState) -> tokio::task::JoinHandle<(
                 }
                 Ok(_) => tracing::debug!("断流对账：没有发现需要移除的用户"),
                 Err(error) => tracing::error!(error = %error, "断流对账失败"),
+            }
+        }
+    })
+}
+
+/// 待确认断流事件清理：每小时一轮，启动时先跑一次。
+///
+/// pending 超过 7 天（[`repo::enforcement::PENDING_STALE_SECS`]）或服务器已
+/// 删除时标成 `expired`：旧 Agent 永远回 `version=0` 不会确认，不能让它
+/// 永远留在重试队列。近期且服务器仍在的 pending 不动，仍可由 `ApplyResult.ok`
+/// 正常确认；独立的清理任务不依赖 `PIERWAVE_ENFORCE`。
+const ENFORCEMENT_PENDING_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// 执行一轮待确认断流事件清理，返回本次转为 `expired` 的条数。
+///
+/// 条件 UPDATE 幂等；重复调用不会重复计数，也不会删除历史（审计/列表仍可查）。
+/// 有实际清理时写一条系统审计（不含用户名等隐私），并打 info 日志。
+pub async fn run_enforcement_pending_sweep(state: &AppState, now: i64) -> anyhow::Result<u64> {
+    let expired = repo::enforcement::expire_stale_pending_events(&state.db.pool, now).await?;
+    if expired > 0 {
+        tracing::info!(
+            expired,
+            stale_secs = repo::enforcement::PENDING_STALE_SECS,
+            "已清理超期/服务器已删除的待确认断流事件"
+        );
+        crate::audit::record_system(
+            &state.db.pool,
+            "enforcement_events.expire_stale",
+            "enforcement_events",
+            json!({
+                "expired": expired,
+                "stale_secs": repo::enforcement::PENDING_STALE_SECS,
+            }),
+        )
+        .await;
+    }
+    Ok(expired)
+}
+
+/// 启动待确认断流事件清理；启动后立刻先跑一轮，之后每小时一轮。
+pub fn spawn_enforcement_pending_sweep(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(ENFORCEMENT_PENDING_SWEEP_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            if let Err(error) = run_enforcement_pending_sweep(&state, time::now()).await {
+                tracing::error!(error = %error, "待确认断流事件清理失败");
             }
         }
     })
@@ -3428,5 +3604,278 @@ mod tests {
         let handle = spawn_wal_checkpoint(state);
         handle.abort();
         assert!(handle.await.unwrap_err().is_cancelled());
+    }
+
+    async fn scheduler_state() -> AppState {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        AppState::new(db, "web/dist")
+    }
+
+    async fn seed_user(state: &AppState, username: &str) -> String {
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn seed_suspicious_fetches(state: &AppState, user_id: &str, now: i64) {
+        for (index, ip) in ["203.0.113.1", "203.0.113.10", "203.0.113.20"]
+            .iter()
+            .enumerate()
+        {
+            repo::subscription_fetches::record(
+                &state.db.pool,
+                repo::subscription_fetches::NewSubscriptionFetch {
+                    user_id,
+                    short_code: "code-1",
+                    ip: Some(ip),
+                    user_agent: Some(
+                        "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/122.0 Safari/537.36",
+                    ),
+                    client: "browser",
+                    target: "uri",
+                    fetched_at: now - 300 + index as i64 * 10,
+                },
+            )
+            .await
+            .unwrap();
+        }
+    }
+
+    async fn seed_pending_event(
+        state: &AppState,
+        server_id: &str,
+        username: &str,
+        created_at: i64,
+        config_version: i64,
+    ) {
+        repo::enforcement::insert_pending_event(
+            &state.db.pool,
+            repo::enforcement::NewEvent {
+                kind: "removed",
+                user_id: "user-1",
+                username,
+                server_id,
+                server_name: "hk-1",
+                reason: "expired",
+                message: "待确认的断流事件",
+            },
+            config_version,
+            created_at,
+        )
+        .await
+        .unwrap();
+    }
+
+    /// 泄露周期扫描：有 leak 偏好且已绑定 Telegram 的可疑拉取用户入队一次；
+    /// 无偏好 / 未绑定者直接跳过；重复扫描与拉取后检查共用 daily dedupe，
+    /// 不会重复通知。
+    #[tokio::test]
+    async fn leak_scan_enqueues_once_for_eligible_user_and_skips_others() {
+        let state = scheduler_state().await;
+        let now = repo::now();
+
+        let alice = seed_user(&state, "alice").await;
+        repo::user_telegram::bind(&state.db.pool, &alice, "chat-alice", None, "zh-CN", now)
+            .await
+            .unwrap();
+        repo::user_telegram::set_pref(&state.db.pool, &alice, "leak", true)
+            .await
+            .unwrap();
+        seed_suspicious_fetches(&state, &alice, now).await;
+
+        // 已绑定但未开启 leak 偏好：跳过。
+        let bob = seed_user(&state, "bob").await;
+        repo::user_telegram::bind(&state.db.pool, &bob, "chat-bob", None, "zh-CN", now)
+            .await
+            .unwrap();
+        seed_suspicious_fetches(&state, &bob, now).await;
+
+        // 开启了 leak 偏好但未绑定 Telegram：跳过（没有投递目标）。
+        let carol = seed_user(&state, "carol").await;
+        repo::user_telegram::set_pref(&state.db.pool, &carol, "leak", true)
+            .await
+            .unwrap();
+        seed_suspicious_fetches(&state, &carol, now).await;
+
+        let report = run_leak_alert_scan(&state, now).await.unwrap();
+        assert_eq!(
+            report.users_scanned, 1,
+            "只评估满足条件的候选用户：{report:?}"
+        );
+        assert_eq!(report.enqueued, 1, "{report:?}");
+        assert_eq!(report.errors, 0);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, "leak");
+        assert!(rows[0].dedupe_key.starts_with(&format!("leak:{alice}:")));
+        assert!(rows[0].payload_json.contains("multiple_ips"));
+        assert!(!rows[0].payload_json.contains("203.0.113."));
+        for skipped in [&bob, &carol] {
+            assert!(
+                repo::user_telegram::list_outbox(&state.db.pool, skipped, 10)
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                "无偏好/未绑定用户不能产生 outbox 行"
+            );
+        }
+
+        // 再扫一轮：同一自然日 dedupe_key 已存在，不重复入队。
+        let report = run_leak_alert_scan(&state, now).await.unwrap();
+        assert_eq!(report.enqueued, 0, "重复扫描必须幂等：{report:?}");
+        // 模拟订阅入口拉取后的同一份检查逻辑：同样不重复通知。
+        crate::routes::me::check_leak_alert_after_fetch(&state, &alice, now).await;
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice, 10)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "fetch 触发与周期扫描共用 daily dedupe"
+        );
+
+        // 候选已绑且开偏好、但拉取只有单个 IP：扫描但不误报。
+        let dave = seed_user(&state, "dave").await;
+        repo::user_telegram::bind(&state.db.pool, &dave, "chat-dave", None, "zh-CN", now)
+            .await
+            .unwrap();
+        repo::user_telegram::set_pref(&state.db.pool, &dave, "leak", true)
+            .await
+            .unwrap();
+        repo::subscription_fetches::record(
+            &state.db.pool,
+            repo::subscription_fetches::NewSubscriptionFetch {
+                user_id: &dave,
+                short_code: "code-4",
+                ip: Some("198.51.100.7"),
+                user_agent: None,
+                client: "browser",
+                target: "uri",
+                fetched_at: now - 60,
+            },
+        )
+        .await
+        .unwrap();
+        let report = run_leak_alert_scan(&state, now).await.unwrap();
+        assert_eq!(report.users_scanned, 2, "{report:?}");
+        assert_eq!(report.enqueued, 0, "单 IP 正常拉取不能告警：{report:?}");
+        assert!(repo::user_telegram::list_outbox(&state.db.pool, &dave, 10)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    /// 周期任务的间隔是 15 分钟；spawner 可启动并可取消（不依赖真实 sleep）。
+    #[tokio::test]
+    async fn leak_scan_spawner_is_wired_and_cancellable() {
+        assert_eq!(LEAK_ALERT_SCAN_INTERVAL, Duration::from_secs(15 * 60));
+        let handle = spawn_leak_alert_scan(scheduler_state().await);
+        handle.abort();
+        assert!(handle.await.unwrap_err().is_cancelled());
+    }
+
+    /// 待确认断流事件清理：超过 7 天（含旧 Agent version=0）或服务器已删除
+    /// 的 pending 标 `expired`；近期且服务器仍在的 pending 保留；重复执行幂等；
+    /// applied 列表不被 pending 污染；清理写系统审计且不含用户名。
+    #[tokio::test]
+    async fn pending_event_sweep_expires_only_stale_or_deleted_servers() {
+        let state = scheduler_state().await;
+        let now = repo::now();
+        let (server, _) = repo::servers::create(&state.db.pool, "hk-1", "10.0.0.1", "external")
+            .await
+            .unwrap();
+        let stale_cutoff = now - repo::enforcement::PENDING_STALE_SECS;
+
+        seed_pending_event(&state, &server.id, "stale-user", stale_cutoff - 1, 2).await;
+        seed_pending_event(&state, &server.id, "old-agent-user", stale_cutoff - 10, 0).await;
+        seed_pending_event(&state, &server.id, "recent-user", now - 3600, 5).await;
+        seed_pending_event(&state, "deleted-server", "gone-user", now - 60, 3).await;
+        repo::enforcement::insert_event_at(
+            &state.db.pool,
+            repo::enforcement::NewEvent {
+                kind: "removed",
+                user_id: "user-old",
+                username: "applied-user",
+                server_id: &server.id,
+                server_name: "hk-1",
+                reason: "exhausted",
+                message: "历史已生效事件",
+            },
+            now - 30 * time::SECONDS_PER_DAY,
+        )
+        .await
+        .unwrap();
+
+        let expired = run_enforcement_pending_sweep(&state, now).await.unwrap();
+        assert_eq!(expired, 3, "两个超期（含 version=0）+ 一个已删服务器");
+
+        assert_eq!(
+            repo::enforcement::count_pending_events(&state.db.pool)
+                .await
+                .unwrap(),
+            1,
+            "近期且服务器仍在的 pending 不能误清"
+        );
+        assert_eq!(
+            repo::enforcement::list_events(&state.db.pool, 10)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "pending / expired 不进入 applied 完成日志"
+        );
+        let pending = repo::enforcement::list_events_by_status(&state.db.pool, "pending", 10)
+            .await
+            .unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].username, "recent-user");
+        assert_eq!(pending[0].config_version, Some(5));
+        let expired_rows = repo::enforcement::list_events_by_status(&state.db.pool, "expired", 10)
+            .await
+            .unwrap();
+        assert_eq!(expired_rows.len(), 3);
+        assert!(expired_rows.iter().all(|row| row.applied_at == Some(now)));
+
+        // 幂等：再跑一轮不再改动。
+        assert_eq!(run_enforcement_pending_sweep(&state, now).await.unwrap(), 0);
+
+        // 近期 pending 只要 Agent 随后确认仍能正常 applied。
+        let applied = repo::enforcement::mark_applied_events(&state.db.pool, &server.id, 5)
+            .await
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(applied[0].username, "recent-user");
+        assert_eq!(
+            repo::enforcement::count_pending_events(&state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+
+        let entries = repo::audit::list(&state.db.pool, 20).await.unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.action == "enforcement_events.expire_stale")
+            .expect("缺少待确认事件清理审计");
+        let detail = entry.detail.as_ref().unwrap();
+        assert_eq!(detail["expired"], 3);
+        let serialized = detail.to_string();
+        for username in ["stale-user", "old-agent-user", "gone-user"] {
+            assert!(!serialized.contains(username), "审计不能含用户名");
+        }
     }
 }

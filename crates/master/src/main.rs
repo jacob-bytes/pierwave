@@ -329,6 +329,8 @@ async fn main() -> anyhow::Result<()> {
     // 断流：流量上报实时标记 + 每 5 分钟过期对账，统一交给去抖 worker 收敛。
     let _enforce_worker = enforcement::spawn_worker(state.clone());
     let _enforce_reconcile = scheduler::spawn_enforcement_reconcile(state.clone());
+    // 待确认断流事件清理：每小时一轮，超过 7 天或服务器已删除的 pending 标 expired。
+    let _enforce_pending_sweep = scheduler::spawn_enforcement_pending_sweep(state.clone());
     let _failed_apply_retry = scheduler::spawn_failed_apply_retry(state.clone());
     let _upgrade_sweep = scheduler::spawn_upgrade_sweep(state.clone());
     // 心跳超时巡检：每 60 秒扫一次 last_seen_at，假死/黑洞连接的服务器标离线并告警。
@@ -365,6 +367,9 @@ async fn main() -> anyhow::Result<()> {
     let _user_telegram = user_telegram::spawn(state.clone());
     // 每日续费扫描：按 7/3/1 天阈值入队，outbox 唯一键保证同一阈值只发一次。
     let _renewal_scan = scheduler::spawn_user_renewal(state.clone());
+    // 订阅泄露周期扫描：每 15 分钟扫有 leak 偏好且已绑定 Telegram 的用户，
+    // 与拉取后检查共用按日去重，不影响订阅拉取。
+    let _leak_scan = scheduler::spawn_leak_alert_scan(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on http://{addr}, web dir = {web_dir}");
     // 监听之后才启动索引后台构建：推迟的 0088 在这里补齐，启动到监听之间

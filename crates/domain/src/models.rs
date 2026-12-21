@@ -1941,6 +1941,28 @@ pub struct EnforcementEvent {
     pub created_at: i64,
 }
 
+/// 管理端事件列表用的完整视图：在 [`EnforcementEvent`] 基础上带上确认状态、
+/// 发布时的配置版本与最终确认时间。
+///
+/// `status` 取值：`applied`（已确认）/ `pending`（等 Agent 确认）/ `superseded`
+/// （版本被覆盖，从未生效）/ `expired`（超过保留期或服务器已删除，不再重试）。
+/// 默认事件列表（`status=applied`）不含 pending，避免把未生效的意图写进完成日志。
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct EnforcementEventAdminView {
+    pub id: String,
+    pub kind: String,
+    pub user_id: String,
+    pub username: String,
+    pub server_id: String,
+    pub server_name: String,
+    pub reason: String,
+    pub message: String,
+    pub created_at: i64,
+    pub status: String,
+    pub config_version: Option<i64>,
+    pub applied_at: Option<i64>,
+}
+
 /// 套餐实例额度合计：任意一张不限量（生效额度为 `None` 或 `0`）则整体不限。
 ///
 /// 用户列表的 `package_quota_bytes` 与订阅 `Subscription-Userinfo` 的 `total`

@@ -53,6 +53,30 @@ jobs:
       - name: Build master for verification
         run: cargo build --release --locked -p pierwave-master
 
+      # 安装器优先读取 schema-compat 并和 SHA256SUMS 一起验签；它由同一 tag 的
+      # 已构建主控生成，linux matrix 会把它算进每个 target 的签名清单。旧发布
+      # 没有这个资产时，安装器才回退到二进制 --schema-compat 探测。
+      - name: Generate schema compatibility metadata
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          compat="$(target/release/pierwave-master --schema-compat)"
+          case "${compat}" in
+            compatible|breaking) ;;
+            *)
+              echo "::error::--schema-compat 输出非法：${compat}"
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "${compat}" > dist/schema-compat
+          cat dist/schema-compat
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pierwave-schema-compat
+          path: dist/schema-compat
+          if-no-files-found: error
+
       # 最小发布冒烟：版本号必须与 workspace 一致，主控真的能建库、监听、返回 SPA。
       - name: Release smoke (version + health)
         run: |
@@ -214,11 +238,23 @@ jobs:
           name: pierwave-web
           path: dist
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: pierwave-schema-compat
+          path: dist
+
       - name: Package
         run: |
           # web 包从 web job 下载，写进每个 target 的签名清单；
           # 安装器按同一份 SHA256SUMS-<target> 校验二进制、前端与 Agent 分发。
           mkdir -p dist
+          case "$(cat dist/schema-compat)" in
+            compatible|breaking) ;;
+            *)
+              echo "::error::schema-compat 资产内容非法（期望 compatible 或 breaking）"
+              exit 1
+              ;;
+          esac
           for bin in pierwave-master; do
             cp "target/${{ matrix.target }}/release/$bin" "dist/$bin-${{ matrix.target }}"
           done
@@ -342,7 +378,8 @@ jobs:
 
           - \`pierwave-master-x86_64-unknown-linux-musl\`, \`pierwave-master-aarch64-unknown-linux-musl\`
           - \`pierwave-web-${GITHUB_REF_NAME}.tar.gz\` (panel frontend, \`dist/\` / 面板前端)
-          - \`SHA256SUMS-<target>\` + \`SHA256SUMS-<target>.sig\` (covers the binary and the web bundle / 覆盖二进制与前端包)
+          - \`schema-compat\` (signed schema compatibility metadata / 已签名的 schema 兼容性元数据)
+          - \`SHA256SUMS-<target>\` + \`SHA256SUMS-<target>.sig\` (covers the binary, web bundle and schema-compat / 覆盖二进制、前端包与 schema-compat)
           NOTES
 
       - uses: softprops/action-gh-release@v2
@@ -352,4 +389,5 @@ jobs:
             dist/SHA256SUMS-${{ matrix.target }}
             dist/SHA256SUMS-${{ matrix.target }}.sig
             ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'dist/pierwave-web-*.tar.gz' || '' }}
+            ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'dist/schema-compat' || '' }}
           body_path: release-notes.md

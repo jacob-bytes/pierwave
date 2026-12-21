@@ -34,12 +34,22 @@ readonly WEB_DIR="${WEB_ROOT}/dist"
 readonly AGENT_DIST_DIR="${OPT_DIR}/agent-dist"
 readonly BACKUP_ROOT="${OPT_DIR}/backups"
 readonly XRAY_BIN_PATH="${BIN_DIR}/xray"
+readonly INSTALL_LOCK_FILE="${OPT_DIR}/.install.lock"
+readonly INSTALL_LOCK_DIR="${OPT_DIR}/.install-lock.d"
 readonly SYSTEMCTL="${PIERWAVE_SYSTEMCTL:-systemctl}"
 readonly REPO="jacob-bytes/pierwave"
 readonly INSTALL_URL="https://raw.githubusercontent.com/${REPO}/main/scripts/install.sh"
 # 发布产物下载根；测试时指向本地目录（curl 支持 file://）
 readonly RELEASE_BASE="${PIERWAVE_RELEASE_BASE:-https://github.com/${REPO}/releases/download}"
 readonly RELEASE_PUBKEY="7jv3o9IbYpCPIrQyVEyxDph66U8A0Q0NspkoK1cY/RE="
+# --schema-compat was added in 0.20.0. Older target binaries do not know the
+# flag and would start the service, so their probe is skipped deterministically
+# instead of waiting for the timeout. Tests can override this only to exercise
+# the timeout fallback with synthetic old version numbers.
+readonly SCHEMA_COMPAT_MIN_VERSION="${PIERWAVE_SCHEMA_COMPAT_MIN_VERSION:-0.20.0}"
+# Number of version directories kept after a successful install/upgrade. The
+# active current target and the previous target needed for rollback always win.
+readonly RELEASE_KEEP_DEFAULT="5"
 
 # Agent 自 0.19.x 起在独立仓库发布；主控安装器把发布资产放进
 # PIERWAVE_AGENT_DIST，面板的安装端点才可用（否则 502）。
@@ -117,6 +127,9 @@ CURRENT_PREV_EXISTS=0
 CURRENT_PREV_IS_SYMLINK=0
 CURRENT_PREV_TARGET=""
 RELEASE_DIR=""
+INSTALL_LOCK_HELD=0
+INSTALL_LOCK_KIND=""
+INSTALL_LOCK_PATH=""
 
 # ---------------------------------------------------------------- logging
 function cleanup_work() {
@@ -134,6 +147,11 @@ function on_exit() {
     rollback_install || true
   fi
   cleanup_work
+  # Only call the release helper after it has been defined (early prefix
+  # validation can die before the function-definition section is reached).
+  if [ "${INSTALL_LOCK_HELD:-0}" = "1" ]; then
+    release_install_lock || true
+  fi
 }
 trap on_exit EXIT
 
@@ -195,6 +213,177 @@ function require_systemd() {
   if ! command -v "${SYSTEMCTL}" >/dev/null 2>&1; then
     die "systemd is required for this installer. Use the Docker deployment instead."
   fi
+}
+
+# ---------------------------------------------------------------- install lock
+#
+# install / upgrade 互斥：有 util-linux flock 时用 flock（进程退出自动释放）；
+# macOS 等没有 flock 时退回 mkdir 原子锁。锁都放在 root 管理的
+# ${OPT_DIR} 下（不占用 /tmp 这种共享路径），mkdir 锁目录 0700、pid 文件 0600。
+# 持锁失败立即退出（不等待）；mkdir 锁记录持有者 PID，死进程留下的锁会被
+# 自动清理，PID 被复用的极端情况在错误提示里给出手动清理命令。
+
+function install_lock_pid_from_dir() {
+  local lockdir="$1" holder=""
+  [ -r "${lockdir}/pid" ] || return 1
+  IFS= read -r holder < "${lockdir}/pid" || true
+  holder="$(printf '%s' "${holder}" | tr -d '[:space:]')"
+  case "${holder}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  printf '%s' "${holder}"
+  return 0
+}
+
+function install_lock_held_detail() {
+  local holder="$1"
+  if [ -n "${holder}" ]; then
+    printf 'lock %s, holder PID %s' "${INSTALL_LOCK_PATH}" "${holder}"
+  else
+    printf 'lock %s' "${INSTALL_LOCK_PATH}"
+  fi
+}
+
+function die_install_lock_held() {
+  local holder="${1:-}" manual="${2:-}" detail
+  detail="$(install_lock_held_detail "${holder}")"
+  die "Another PierWave install/upgrade is already running (${detail}). Wait for it to finish and rerun; this run changed nothing. / 另一个 PierWave 安装/升级任务正在运行（${detail}）。请等待该任务结束后重跑；本次运行未改动任何文件。${manual:+ ${manual}}"
+}
+
+function acquire_install_lock() {
+  [ "${INSTALL_LOCK_HELD:-0}" = "1" ] && return 0
+  assert_confined "${OPT_DIR}"
+  if ! install -d -m 0755 "${OPT_DIR}" 2>/dev/null; then
+    die "Could not create ${OPT_DIR} for the install lock. / 无法创建安装锁目录 ${OPT_DIR}。"
+  fi
+
+  local mode="${PIERWAVE_INSTALL_LOCK_MODE:-auto}" use_flock=0 holder=""
+  case "${mode}" in
+    auto)
+      # util-linux flock's fd mode relies on Linux open-file-description lock
+      # semantics; on macOS (even with a third-party flock binary) use the
+      # portable mkdir lock instead.
+      if [ "$(uname -s)" = "Linux" ] && command -v flock >/dev/null 2>&1; then use_flock=1; fi
+      ;;
+    flock)
+      command -v flock >/dev/null 2>&1 \
+        || die "PIERWAVE_INSTALL_LOCK_MODE=flock requires the flock command, which was not found. / PIERWAVE_INSTALL_LOCK_MODE=flock 需要 flock 命令，但未找到。"
+      use_flock=1
+      ;;
+    mkdir) use_flock=0 ;;
+    *)
+      die "Invalid PIERWAVE_INSTALL_LOCK_MODE='${mode}'; use auto, flock or mkdir. / 非法 PIERWAVE_INSTALL_LOCK_MODE='${mode}'；请使用 auto、flock 或 mkdir。"
+      ;;
+  esac
+
+  if [ "${use_flock}" = "1" ]; then
+    if [ -L "${INSTALL_LOCK_FILE}" ] || { [ -e "${INSTALL_LOCK_FILE}" ] && [ ! -f "${INSTALL_LOCK_FILE}" ]; }; then
+      die "Install lock path ${INSTALL_LOCK_FILE} exists but is not a regular file; refusing to use it. / 安装锁路径 ${INSTALL_LOCK_FILE} 存在但不是普通文件；拒绝使用。"
+    fi
+    # 用 >> 打开，避免在拿到锁之前截断别的持锁进程写下的 PID。
+    if ! exec 9>>"${INSTALL_LOCK_FILE}"; then
+      die "Could not open the install lock file ${INSTALL_LOCK_FILE}. / 无法打开安装锁文件 ${INSTALL_LOCK_FILE}。"
+    fi
+    if ! chmod 0600 "${INSTALL_LOCK_FILE}" 2>/dev/null; then
+      die "Could not set ${INSTALL_LOCK_FILE} to mode 0600. / 无法把安装锁文件 ${INSTALL_LOCK_FILE} 设为 0600。"
+    fi
+    if ! flock -n 9; then
+      holder="$(head -n 1 "${INSTALL_LOCK_FILE}" 2>/dev/null | tr -d '[:space:]' || true)"
+      case "${holder}" in ''|*[!0-9]*) holder="" ;; esac
+      INSTALL_LOCK_HELD=0
+      INSTALL_LOCK_PATH="${INSTALL_LOCK_FILE}"
+      die_install_lock_held "${holder}"
+    fi
+    INSTALL_LOCK_HELD=1
+    INSTALL_LOCK_KIND="flock"
+    INSTALL_LOCK_PATH="${INSTALL_LOCK_FILE}"
+    printf '%s\n' "$$" > "${INSTALL_LOCK_FILE}" 2>/dev/null || true
+    return 0
+  fi
+
+  local waited=0 stale="${INSTALL_LOCK_DIR}.stale.$$" moved_holder=""
+  while :; do
+    if mkdir -m 0700 "${INSTALL_LOCK_DIR}" 2>/dev/null; then
+      chmod 0700 "${INSTALL_LOCK_DIR}" 2>/dev/null || true
+      if (umask 077; printf '%s\n' "$$" > "${INSTALL_LOCK_DIR}/pid") 2>/dev/null; then
+        INSTALL_LOCK_HELD=1
+        INSTALL_LOCK_KIND="mkdir"
+        INSTALL_LOCK_PATH="${INSTALL_LOCK_DIR}"
+        return 0
+      fi
+      rm -rf "${INSTALL_LOCK_DIR}" 2>/dev/null || true
+      die "Could not write the install lock owner file in ${INSTALL_LOCK_DIR}. / 无法写入安装锁持有者文件 ${INSTALL_LOCK_DIR}/pid。"
+    fi
+    if [ -L "${INSTALL_LOCK_DIR}" ] || { [ -e "${INSTALL_LOCK_DIR}" ] && [ ! -d "${INSTALL_LOCK_DIR}" ]; }; then
+      die "Install lock path ${INSTALL_LOCK_DIR} exists but is not a directory (symlinks are refused); remove it manually if no installer is running. / 安装锁路径 ${INSTALL_LOCK_DIR} 存在但不是目录（拒绝符号链接）；若确认没有安装器在运行，请手动清理。"
+    fi
+    if [ ! -d "${INSTALL_LOCK_DIR}" ]; then
+      # 目录刚被其他进程释放/清理，立刻重试。
+      continue
+    fi
+    holder="$(install_lock_pid_from_dir "${INSTALL_LOCK_DIR}" || true)"
+    if [ -n "${holder}" ]; then
+      if kill -0 "${holder}" 2>/dev/null; then
+        INSTALL_LOCK_PATH="${INSTALL_LOCK_DIR}"
+        die_install_lock_held "${holder}" "If that PID was reused and no installer is running, remove the stale lock: rm -rf '${INSTALL_LOCK_DIR}'. / 若该 PID 已被复用且确认没有安装器在运行，可手动清除残留锁：rm -rf '${INSTALL_LOCK_DIR}'。"
+      fi
+      log_warn "Removing stale install lock ${INSTALL_LOCK_DIR} left by PID ${holder} (process is no longer running) / 正在清除残留安装锁 ${INSTALL_LOCK_DIR}（PID ${holder} 已不存在）"
+    elif [ "${waited}" -lt 20 ]; then
+      # mkdir 成功后写 pid 之前有极短窗口；给新持有者约 1 秒时间写好 owner。
+      waited=$((waited + 1))
+      sleep 0.05
+      continue
+    else
+      log_warn "Removing stale install lock ${INSTALL_LOCK_DIR} with no valid owner PID after 1s / 安装锁 ${INSTALL_LOCK_DIR} 1 秒内没有有效持有者 PID，按残留锁清除"
+    fi
+
+    rm -rf "${stale}" 2>/dev/null || true
+    assert_confined "${stale}"
+    # 原子改名抢占残留锁，避免两个等待者同时 rm -rf 时删掉别人的新锁。
+    if ! mv "${INSTALL_LOCK_DIR}" "${stale}" 2>/dev/null; then
+      waited=0
+      sleep 0.05
+      continue
+    fi
+    # 改名后重新看一眼：若原持有者恰在此刻写好了仍然存活的 PID，把锁还回去。
+    moved_holder="$(install_lock_pid_from_dir "${stale}" || true)"
+    if [ -n "${moved_holder}" ] && kill -0 "${moved_holder}" 2>/dev/null; then
+      if mv "${stale}" "${INSTALL_LOCK_DIR}" 2>/dev/null; then
+        INSTALL_LOCK_PATH="${INSTALL_LOCK_DIR}"
+        die_install_lock_held "${moved_holder}"
+      fi
+      die "Install lock ${stale} belongs to live PID ${moved_holder} but could not be restored to ${INSTALL_LOCK_DIR}. Verify no installer is running before removing it manually. / 安装锁 ${stale} 属于仍在运行的 PID ${moved_holder}，但无法恢复到 ${INSTALL_LOCK_DIR}；请确认没有安装器在运行后再手动清理。"
+    fi
+    rm -rf "${stale}" 2>/dev/null || true
+    waited=0
+  done
+}
+
+function release_install_lock() {
+  [ "${INSTALL_LOCK_HELD:-0}" = "1" ] || return 0
+  local kind="${INSTALL_LOCK_KIND:-}" path="${INSTALL_LOCK_PATH:-}" holder=""
+  INSTALL_LOCK_HELD=0
+  INSTALL_LOCK_KIND=""
+  INSTALL_LOCK_PATH=""
+  if [ "${kind}" = "flock" ]; then
+    # 关闭 fd 9 即释放；锁文件本身保留，避免 unlink 后出现两个 inode 的“双锁”。
+    exec 9>&- 2>/dev/null || true
+    return 0
+  fi
+  if [ "${kind}" = "mkdir" ] && [ -n "${path}" ]; then
+    holder="$(install_lock_pid_from_dir "${path}" || true)"
+    if [ -n "${holder}" ] && [ "${holder}" != "$$" ]; then
+      log_warn "Install lock ${path} is owned by PID ${holder}, not this process; not removing it. / 安装锁 ${path} 已属于 PID ${holder}，本进程不删除它。"
+      return 0
+    fi
+    if [ -d "${path}" ] && [ ! -L "${path}" ]; then
+      rm -f "${path}/pid" 2>/dev/null || true
+      if ! rmdir "${path}" 2>/dev/null; then
+        rm -rf "${path}" 2>/dev/null || true
+      fi
+    fi
+  fi
+  return 0
 }
 
 function detect_target() {
@@ -748,12 +937,26 @@ function require_openssl3() {
   printf '%s' "${bin}"
 }
 
-# Verify SHA256SUMS and its Ed25519 signature with the embedded public key.
-# Returns non-zero (via die) instead of ever falling back to checksum-only.
-function verify_release() {
-  local sums="$1" sig="$2" asset="$3" file="$4"
-  local openssl public_key pem sigbin key_der expected actual
+# Return the manifest's sha256 for one exact asset name (also accepts ./ and *
+# prefixes written by different sha256sum implementations). Prints nothing when
+# the asset is not listed.
+function manifest_expected_sha() {
+  local sums="$1" asset="$2"
+  awk -v name="${asset}" '
+    function norm(n) {
+      sub(/^\*/, "", n)
+      while (n ~ /^\.\//) sub(/^\.\//, "", n)
+      return n
+    }
+    norm($2) == name { print $1; exit }
+  ' "${sums}"
+}
 
+# Verify the Ed25519 signature over SHA256SUMS with the embedded public key.
+# Returns non-zero (via die) instead of ever falling back to checksum-only.
+function verify_manifest_signature() {
+  local sums="$1" sig="$2"
+  local openssl public_key pem sigbin key_der
   if [ ! -s "${sums}" ]; then
     die "Signed checksum manifest '$(basename "${sums}")' is missing or empty. Refusing to install without verification. / 缺少签名清单或清单为空；拒绝在没有校验的情况下安装。"
   fi
@@ -793,23 +996,58 @@ function verify_release() {
     die "Signature verification failed. The download may have been tampered with; refusing to install. / 签名校验失败，下载可能被篡改；拒绝安装。"
   fi
   log_ok "Checksum manifest signature verified"
+}
+
+# Verify SHA256SUMS, its Ed25519 signature and the sha256 of one asset.
+# Returns non-zero (via die) instead of ever falling back to checksum-only.
+function verify_release() {
+  local sums="$1" sig="$2" asset="$3" file="$4"
+  local expected actual
+  verify_manifest_signature "${sums}" "${sig}"
 
   # 发布清单由 `(cd dist && sha256sum ./*)` 生成，文件名带 `./` 前缀；
   # 同时兼容无前缀与 `*` 二进制标记。只匹配完整的文件名，不做后缀匹配。
-  expected="$(awk -v name="${asset}" '
-    function norm(n) {
-      sub(/^\*/, "", n)
-      while (n ~ /^\.\//) sub(/^\.\//, "", n)
-      return n
-    }
-    norm($2) == name { print $1; exit }
-  ' "${sums}")"
+  expected="$(manifest_expected_sha "${sums}" "${asset}")"
   [ -n "${expected}" ] || die "Checksum manifest does not list ${asset}. Refusing to install. / 签名清单里没有 ${asset}；拒绝安装。"
   actual="$(sha256_of "${file}")"
   if [ "${expected}" != "${actual}" ]; then
     die "Checksum mismatch for ${asset}: expected ${expected}, got ${actual}. Refusing to install. / ${asset} 的 sha256 不匹配；拒绝安装。"
   fi
   log_ok "Checksum verified (${asset})"
+}
+
+# Read the optional schema-compat asset only when it is covered by the manifest
+# whose Ed25519 signature verify_release() already verified, and only when its
+# sha256 matches. Untrusted / missing / malformed assets are ignored so the
+# caller falls back to probing the signed binary. Sets SCHEMA_COMPAT_RESULT on
+# success (return 0).
+function read_schema_compat_asset() {
+  local sums="$1" file="$2" expected actual content
+  SCHEMA_COMPAT_RESULT="breaking"
+  SCHEMA_COMPAT_DETAIL="schema-compat asset was not usable"
+  [ -s "${file}" ] || return 1
+  expected="$(manifest_expected_sha "${sums}" "schema-compat")"
+  if [ -z "${expected}" ]; then
+    log_warn "Signed checksum manifest does not list schema-compat; ignoring the downloaded asset and probing the verified binary instead. / 签名校验清单没有列出 schema-compat；忽略该下载文件，改为探测已验签二进制。"
+    return 1
+  fi
+  actual="$(sha256_of "${file}")"
+  if [ "${expected}" != "${actual}" ]; then
+    log_warn "schema-compat asset sha256 mismatch (expected ${expected}, got ${actual}); ignoring it and probing the verified binary instead. / schema-compat 资产 sha256 不匹配（期望 ${expected}，实际 ${actual}）；忽略该文件，改为探测已验签二进制。"
+    return 1
+  fi
+  content="$(tr -d '\r' < "${file}" 2>/dev/null || true)"
+  case "${content}" in
+    compatible|breaking)
+      SCHEMA_COMPAT_RESULT="${content}"
+      SCHEMA_COMPAT_DETAIL="signed schema-compat asset"
+      return 0
+      ;;
+    *)
+      log_warn "schema-compat asset has unrecognized content after sha256 verification; falling back to the verified binary probe. / schema-compat 资产内容无法识别（sha256 已匹配）；回退探测已验签二进制。"
+      return 1
+      ;;
+  esac
 }
 
 # ---------------------------------------------------------------- web / agent payloads
@@ -1660,19 +1898,50 @@ function recover_pending_database_restore() {
   return 0
 }
 
+# 先读发布资产 schema-compat：只有它出现在已经通过 Ed25519 验签的
+# SHA256SUMS 里，且 sha256 与清单一致、内容为 compatible|breaking 时才信任。
+# 资产缺失、未列入签名清单、sha256 不匹配或内容非法时都回退到二进制探测。
+function resolve_schema_compat() {
+  local binary="$1" label="${2:-target}" version="${3:-}" work="${4:-}" sumfile="${5:-}" asset
+  if [ -n "${work}" ] && [ -n "${sumfile}" ]; then
+    asset="${work}/schema-compat"
+    if [ -s "${asset}" ]; then
+      if read_schema_compat_asset "${work}/${sumfile}" "${asset}"; then
+        if [ "${SCHEMA_COMPAT_RESULT}" = "compatible" ]; then
+          log_ok "Schema compatibility (${label}): compatible from the signed schema-compat asset (sha256 matched the verified manifest) / schema 兼容性（${label}）：来自已签名 schema-compat 资产（sha256 与已验签清单一致）：compatible。"
+        else
+          log_warn "Schema compatibility (${label}): breaking from the signed schema-compat asset (sha256 matched the verified manifest); a maintenance window (--maintenance) is required. / schema 兼容性（${label}）：来自已签名 schema-compat 资产（sha256 与已验签清单一致）：breaking；需要维护窗口（--maintenance）。"
+        fi
+        return 0
+      fi
+    else
+      log_info "No signed schema-compat asset for this release; probing the verified binary. / 此发布没有已签名的 schema-compat 资产；改为探测已验签二进制。"
+    fi
+  fi
+  probe_schema_compat "${binary}" "${label}" "${version}"
+  return 0
+}
+
 # 探测新下载（已验签）二进制的 schema 兼容性。只有输出 compatible 才视为兼容；
-# breaking、未知输出、非 0 退出和超时都按 breaking 处理（fail safe）。旧版本
-# 不认识 --schema-compat 会直接启动服务，所以必须用短超时，并在临时目录、
-# 临时数据库与 127.0.0.1:0 上运行，绝不能碰真实数据或端口。
+# breaking、未知输出、非 0 退出和超时都按 breaking 处理（fail safe）。
+# 旧版本（目标 < 0.20.0，--schema-compat 出现之前）不认识该参数，会直接启动
+# 服务：按版本直接判 breaking 并跳过探测，不再白等 6 秒。对于知道该参数却
+# 没有资产兜底的版本，仍在临时目录、临时数据库与 127.0.0.1:0 上短超时探测，
+# 绝不能碰真实数据或端口。
 # 结果写入 SCHEMA_COMPAT_RESULT（compatible|breaking）与 SCHEMA_COMPAT_DETAIL。
 function probe_schema_compat() {
-  local binary="$1" label="${2:-target}"
+  local binary="$1" label="${2:-target}" target_version="${3:-}"
   local dir out err pid i rc=0 output="" reason="" result="breaking" started
   SCHEMA_COMPAT_RESULT="breaking"
   SCHEMA_COMPAT_DETAIL="probe did not run"
   if [ ! -x "${binary}" ]; then
     SCHEMA_COMPAT_DETAIL="binary is missing or not executable"
     log_warn "Schema compatibility probe (${label}): ${SCHEMA_COMPAT_DETAIL}; treating as breaking (fail safe) / schema 兼容性探测（${label}）：${SCHEMA_COMPAT_DETAIL}；按 breaking 处理（fail safe）。"
+    return 0
+  fi
+  if [ -n "${target_version}" ] && version_gt "${SCHEMA_COMPAT_MIN_VERSION}" "${target_version}"; then
+    SCHEMA_COMPAT_DETAIL="release ${target_version} predates --schema-compat (introduced in ${SCHEMA_COMPAT_MIN_VERSION}); probe skipped"
+    log_warn "Schema compatibility probe (${label}): ${SCHEMA_COMPAT_DETAIL}; treating as breaking (fail safe). A maintenance window (--maintenance) is required. / schema 兼容性探测（${label}）：${SCHEMA_COMPAT_DETAIL}；按 breaking 处理（fail safe），需要维护窗口（--maintenance）。"
     return 0
   fi
   dir="$(mktemp -d "${TMPDIR:-/tmp}/pierwave-schema-probe.XXXXXX" 2>/dev/null || true)"
@@ -1800,9 +2069,227 @@ function prune_upgrade_backups() {
   return 0
 }
 
+# ---------------------------------------------------------------- release directory pruning
+#
+# 安装/升级成功后才清理 releases/<id> 目录。默认保留最近 5 个，可用
+# PIERWAVE_RELEASE_KEEP 调整；current 指向的版本、切换前的 current 目标（回滚
+# 需要）以及当前 BIN_PATH 指向的版本目录永远受保护。只处理直接位于
+# releases/ 下的真实目录（不是符号链接、名称安全、能解析成数字版本），
+# 其他条目保持不动。清理失败只 warn，绝不改变“安装成功”的结果。
+
+function release_keep_count() {
+  local keep="${PIERWAVE_RELEASE_KEEP:-${RELEASE_KEEP_DEFAULT}}"
+  case "${keep}" in
+    ''|*[!0-9]*)
+      log_warn "Invalid PIERWAVE_RELEASE_KEEP='${keep}'; using ${RELEASE_KEEP_DEFAULT}. / 非法值，改用默认 ${RELEASE_KEEP_DEFAULT}。" >&2
+      printf '%s' "${RELEASE_KEEP_DEFAULT}"
+      return 0
+      ;;
+  esac
+  keep="$(printf '%s' "${keep}" | sed 's/^0*//')"
+  if [ -z "${keep}" ]; then
+    log_warn "PIERWAVE_RELEASE_KEEP must be a positive integer >= 1; using ${RELEASE_KEEP_DEFAULT}. / 必须为不小于 1 的正整数，改用默认 ${RELEASE_KEEP_DEFAULT}。" >&2
+    printf '%s' "${RELEASE_KEEP_DEFAULT}"
+    return 0
+  fi
+  printf '%s' "${keep}"
+}
+
+# Follow symlinks (including relative targets) without readlink -f, which is not
+# portable to macOS, then canonicalize the parent directory. Returns the
+# physical path string even if the final component does not exist.
+function resolve_physical_path() {
+  local path="$1" target dir hops=0
+  [ -n "${path}" ] || return 1
+  while [ -L "${path}" ]; do
+    [ "${hops}" -lt 40 ] || return 1
+    target="$(readlink "${path}" 2>/dev/null)" || return 1
+    case "${target}" in
+      /*) path="${target}" ;;
+      *) path="$(dirname "${path}")/${target}" ;;
+    esac
+    hops=$((hops + 1))
+  done
+  dir="$(cd -P "$(dirname "${path}")" 2>/dev/null && pwd -P)" || return 1
+  [ -n "${dir}" ] || return 1
+  if [ "${dir}" = "/" ]; then
+    printf '/%s\n' "$(basename "${path}")"
+  else
+    printf '%s/%s\n' "${dir%/}" "$(basename "${path}")"
+  fi
+}
+
+# Numeric semver-style sort key: each dotted numeric component is zero-padded
+# to 12 chars, independent of locale. Non-version directory names (e.g. a
+# random admin file) are rejected instead of guessed at.
+function release_sort_key() {
+  local name="$1" rest actual part padded key="" i
+  local -a parts=()
+  case "${name}" in
+    legacy-*) rest="${name#legacy-}" ;;
+    *) rest="${name}" ;;
+  esac
+  rest="${rest#v}"
+  [[ "${rest}" =~ ^([0-9]+(\.[0-9]+)*) ]] || return 1
+  actual="${BASH_REMATCH[1]}"
+  IFS='.' read -r -a parts <<< "${actual}"
+  for ((i = 0; i < 6; i++)); do
+    part="${parts[i]:-0}"
+    padded="$(printf '%012s' "${part}" | tr ' ' '0')"
+    key="${key}${padded}."
+  done
+  printf '%s' "${key}"
+  return 0
+}
+
+function release_add_protected_path() {
+  local path="$1" resolved dir
+  [ -n "${path}" ] || return 0
+  resolved="$(resolve_physical_path "${path}" 2>/dev/null || true)"
+  [ -n "${resolved}" ] || return 0
+  if [ -d "${resolved}" ]; then
+    dir="${resolved}"
+  else
+    # BIN_PATH resolves to a file (…/<release>/pierwave-master): protect its dir.
+    dir="$(dirname "${resolved}")"
+    [ -d "${dir}" ] || return 0
+  fi
+  case "${RELEASE_PROTECTED_LOOKUP}" in
+    *$'\n'"${dir}"$'\n'*) ;;
+    *) RELEASE_PROTECTED_LOOKUP="${RELEASE_PROTECTED_LOOKUP}${dir}"$'\n' ;;
+  esac
+  return 0
+}
+
+function release_add_protected_link_value() {
+  local link="$1" value="$2" path
+  [ -n "${value}" ] || return 0
+  case "${value}" in
+    /*) path="${value}" ;;
+    *) path="$(dirname "${link}")/${value}" ;;
+  esac
+  release_add_protected_path "${path}"
+  return 0
+}
+
+function prune_releases() {
+  local keep releases_real entry name key candidate candidate_real sorted nl=$'\n'
+  local is_protected protected=0 used removed=0
+  local -a candidates=()
+
+  keep="$(release_keep_count)"
+  if [ ! -d "${RELEASES_DIR}" ]; then
+    return 0
+  fi
+  if [ -L "${RELEASES_DIR}" ]; then
+    log_warn "Refusing to prune: ${RELEASES_DIR} is a symlink. / 拒绝清理：${RELEASES_DIR} 是符号链接。"
+    return 0
+  fi
+  if ! releases_real="$(cd -P "${RELEASES_DIR}" 2>/dev/null && pwd -P)"; then
+    log_warn "Could not resolve ${RELEASES_DIR}; skipping release pruning. / 无法解析 ${RELEASES_DIR}；跳过版本目录清理。"
+    return 0
+  fi
+
+  RELEASE_PROTECTED_LOOKUP=$'\n'
+  release_add_protected_path "${CURRENT_LINK}"
+  release_add_protected_path "${BIN_PATH}"
+  if [ -n "${RELEASE_DIR:-}" ]; then
+    release_add_protected_path "${RELEASE_DIR}"
+  fi
+  if [ "${CURRENT_PREV_IS_SYMLINK:-0}" = "1" ]; then
+    release_add_protected_link_value "${CURRENT_LINK}" "${CURRENT_PREV_TARGET:-}"
+  fi
+  if [ "${BIN_PREV_IS_SYMLINK:-0}" = "1" ]; then
+    release_add_protected_link_value "${BIN_PATH}" "${BIN_PREV_LINK_TARGET:-}"
+  fi
+
+  for entry in "${RELEASES_DIR}"/*; do
+    [ -e "${entry}" ] || [ -L "${entry}" ] || continue
+    name="${entry##*/}"
+    if [ -L "${entry}" ]; then
+      log_warn "Skipping symlink in release directory (not following/deleting it): ${entry} / 跳过版本目录中的符号链接（不跟随、不删除）：${entry}"
+      continue
+    fi
+    [ -d "${entry}" ] || continue
+    if ! release_id_is_valid "${name}"; then
+      log_warn "Skipping release directory with an invalid name: ${entry} / 跳过名称非法的版本目录：${entry}"
+      continue
+    fi
+    if ! key="$(release_sort_key "${name}")"; then
+      log_warn "Skipping unrecognized release directory ${entry}; leaving it untouched. / 跳过无法识别版本的版本目录 ${entry}；保持不动。"
+      continue
+    fi
+    candidates+=("${key}"$'\t'"${name}")
+  done
+
+  if [ "${#candidates[@]}" -eq 0 ]; then
+    log_ok "Release directories kept: 0 in ${RELEASES_DIR} (limit ${keep}) / 已保留 0 个版本目录（目录 ${RELEASES_DIR}，上限 ${keep}）。"
+    return 0
+  fi
+  if ! sorted="$(printf '%s\n' "${candidates[@]}" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -r)"; then
+    log_warn "Could not sort release directories; leaving them untouched. / 无法排序版本目录；保持不动。"
+    return 0
+  fi
+
+  # First pass: count the always-protected entries (they consume part of the
+  # keep budget, so a low KEEP can never starve current/rollback).
+  while IFS=$'\t' read -r key name; do
+    [ -n "${name}" ] || continue
+    candidate_real="${releases_real}/${name}"
+    is_protected=0
+    case "${RELEASE_PROTECTED_LOOKUP}" in
+      *"${nl}${candidate_real}${nl}"*) is_protected=1 ;;
+    esac
+    if [ "${is_protected}" = "1" ]; then
+      protected=$((protected + 1))
+    fi
+  done <<< "${sorted}"
+  used="${protected}"
+
+  while IFS=$'\t' read -r key name; do
+    [ -n "${name}" ] || continue
+    candidate="${RELEASES_DIR}/${name}"
+    candidate_real="${releases_real}/${name}"
+    is_protected=0
+    case "${RELEASE_PROTECTED_LOOKUP}" in
+      *"${nl}${candidate_real}${nl}"*) is_protected=1 ;;
+    esac
+    if [ "${is_protected}" = "1" ]; then
+      continue
+    fi
+    if decimal_le "${keep}" "${used}"; then
+      # Revalidate immediately before deleting; never follow/delete symlinks.
+      if [ -L "${candidate}" ] || [ ! -d "${candidate}" ]; then
+        continue
+      fi
+      if ! release_id_is_valid "${name}"; then
+        continue
+      fi
+      case "${candidate}" in
+        "${RELEASES_DIR}"/*) ;;
+        *)
+          log_warn "Refusing to remove ${candidate}: outside ${RELEASES_DIR} / 拒绝删除 ${candidate}：不在 ${RELEASES_DIR} 内"
+          continue
+          ;;
+      esac
+      if rm -rf "${candidate}" 2>/dev/null; then
+        removed=$((removed + 1))
+        log_info "Removed old release directory: ${candidate} / 已删除旧版本目录：${candidate}"
+      else
+        log_warn "Could not remove old release directory: ${candidate}; the install/upgrade still succeeded. / 无法删除旧版本目录 ${candidate}；安装/升级仍然成功。"
+      fi
+    else
+      used=$((used + 1))
+    fi
+  done <<< "${sorted}"
+  log_ok "Release directories kept: ${used} in ${RELEASES_DIR} (limit ${keep}; removed ${removed}; current and rollback targets are always protected) / 已保留 ${used} 个版本目录（目录 ${RELEASES_DIR}，上限 ${keep}；删除 ${removed} 个；current 与回滚目标始终受保护）。"
+  return 0
+}
+
 function do_install() {
   require_root
   require_systemd
+  acquire_install_lock
 
   # 上一次破坏性升级/安装失败留下了等待显式确认的快照：--restore-db 只做恢复，
   # 不重新下载或安装。没有待恢复标记时，--restore-db 留给本次失败回滚使用。
@@ -1877,9 +2364,10 @@ function do_install() {
   INSTALL_SCHEMA_COMPAT=""
   INSTALL_SCHEMA_BREAKING=0
   if [ "${was_existing}" = "1" ]; then
+    download_optional "${RELEASE_BASE}/${version}/schema-compat" "${work}/schema-compat"
     # 下载的文件还不是可执行位；只在临时工作目录里加，不动已安装的二进制。
     chmod 0755 "${work}/${asset}" 2>/dev/null || true
-    probe_schema_compat "${work}/${asset}" "install over existing installation"
+    resolve_schema_compat "${work}/${asset}" "install over existing installation" "${version}" "${work}" "${sumfile}"
     INSTALL_SCHEMA_COMPAT="${SCHEMA_COMPAT_RESULT}"
     if [ "${SCHEMA_COMPAT_RESULT}" != "compatible" ]; then
       INSTALL_SCHEMA_BREAKING=1
@@ -2005,11 +2493,15 @@ function do_install() {
   if [ "${was_existing}" = "1" ]; then
     log_ok "Install snapshot kept at ${INSTALL_BACKUP_DIR} (previous database/config). On a failed repair install, rollback keeps the database and does not restore this snapshot; only --restore-db restores it and discards writes made after the snapshot. Snapshots are not auto-pruned; remove manually or with uninstall --purge. / 安装快照保留在 ${INSTALL_BACKUP_DIR}（旧数据库与配置）。覆盖安装失败回滚时保留数据库，不恢复该快照；只有 --restore-db 才会恢复（并丢弃快照之后的写入）。快照不会自动清理，可手动删除或用 uninstall --purge。"
   fi
+  if ! prune_releases; then
+    log_warn "Release directory pruning failed; the install still succeeded. / 版本目录清理失败；安装仍然成功。"
+  fi
 }
 
 function do_upgrade() {
   require_root
   [ -x "${BIN_PATH}" ] || die "PierWave is not installed. Run 'install' first."
+  acquire_install_lock
 
   record_binary_state
 
@@ -2052,6 +2544,7 @@ function do_upgrade() {
   download "${RELEASE_BASE}/${version}/${asset}" "${work}/${asset}"
   download_optional "${RELEASE_BASE}/${version}/${sumfile}" "${work}/${sumfile}"
   download_optional "${RELEASE_BASE}/${version}/${sumfile}.sig" "${work}/${sumfile}.sig"
+  download_optional "${RELEASE_BASE}/${version}/schema-compat" "${work}/schema-compat"
   verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
   # 用新下载（已验签）的二进制判断 schema 兼容性：只有 compatible 才走默认路径，
@@ -2060,7 +2553,7 @@ function do_upgrade() {
   UPGRADE_SCHEMA_BREAKING=0
   # 下载的文件还不是可执行位；只在临时工作目录里加，不动已安装的二进制。
   chmod 0755 "${work}/${asset}" 2>/dev/null || true
-  probe_schema_compat "${work}/${asset}" "upgrade ${current:-unknown} -> ${version}"
+  resolve_schema_compat "${work}/${asset}" "upgrade ${current:-unknown} -> ${version}" "${version}" "${work}" "${sumfile}"
   UPGRADE_SCHEMA_COMPAT="${SCHEMA_COMPAT_RESULT}"
   if [ "${SCHEMA_COMPAT_RESULT}" != "compatible" ]; then
     UPGRADE_SCHEMA_BREAKING=1
@@ -2144,6 +2637,9 @@ function do_upgrade() {
     fi
     clear_pending_restore_markers
     prune_upgrade_backups
+    if ! prune_releases; then
+      log_warn "Release directory pruning failed; the upgrade still succeeded. / 版本目录清理失败；升级仍然成功。"
+    fi
   else
     rollback_upgrade
     exit 1
@@ -2404,6 +2900,10 @@ function do_uninstall() {
   rm -f "${BIN_PATH}" "${BIN_PATH}.bak"
   rm -f "${CURRENT_LINK}"
   rm -rf "${RELEASES_DIR}"
+  # The flock file is intentionally kept across installs (unlinking a lock
+  # file can split the lock); uninstall removes it only after the release tree.
+  rm -f "${INSTALL_LOCK_FILE}"
+  rm -rf "${INSTALL_LOCK_DIR}"
   rm -f "${ENV_FILE}"
   rm -rf "${WEB_ROOT}"
   rm -rf "${AGENT_DIST_DIR}"
@@ -2501,6 +3001,17 @@ Environment / 环境变量:
   PIERWAVE_UPGRADE_BACKUP_KEEP Upgrade snapshots to keep in ${BACKUP_ROOT} (default: 5)
                                Non-numeric, zero and negative values warn and fall back to 5.
                                升级成功后保留的 upgrade-* 快照数量（默认 5）；非数字、0、负数告警并回落 5。
+  PIERWAVE_RELEASE_KEEP        Release directories to keep in ${RELEASES_DIR} after a successful
+                               install/upgrade (default: ${RELEASE_KEEP_DEFAULT}). current and the
+                               previous rollback target are always kept. Non-numeric, zero and
+                               negative values warn and fall back to ${RELEASE_KEEP_DEFAULT}.
+                               安装/升级成功后保留的版本目录数量（默认 ${RELEASE_KEEP_DEFAULT}）；current
+                               与回滚需要的上一版本始终保留；非数字、0、负数告警并回落默认值。
+
+  Install lock / 安装锁: install/upgrade 持锁失败会立即退出（不等待）。锁位于
+  ${OPT_DIR}/.install.lock（flock）或 ${OPT_DIR}/.install-lock.d（无 flock 时的 mkdir 原子锁）。
+  A live holder makes a second install/upgrade fail fast with a bilingual message;
+  a mkdir lock whose PID is gone is removed automatically.
 USAGE
 }
 

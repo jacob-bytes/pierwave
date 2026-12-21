@@ -859,7 +859,7 @@ export default function TrafficView({
   const traffic = useTraffic(OVERVIEW_TRAFFIC_DAYS);
   const events = useEnforcementEvents(50);
   const recentRemoved =
-    events.data?.filter((event) => event.kind === "removed").length ?? 0;
+    events.data?.items.filter((event) => event.kind === "removed").length ?? 0;
 
   const scopeFiltered = filtered && selectedIds.length > 0;
   const aggregateScope = aggregate.data?.scope ?? null;

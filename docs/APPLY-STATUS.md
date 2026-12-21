@@ -208,18 +208,27 @@ rule (only the changed rule restarts); `legacy` behavior is unchanged. See
 
 **阶段 3 更新（协议 38）**：`AgentHello` 新增可选 `instance_id`（持久化
 `state_dir/instance-id` UUID）与 `boot_id`（每次进程启动新随机 UUID），
-`ApplyResult` / 期望态形状不变，旧 Agent 缺字段兼容。发布顺序为
-**master → proto 38 → agent**（先让主控兼容缺字段 Hello，再发布协议 crate，
-最后升级 Agent）；回滚先 Agent。冲突矩阵与 legacy 语义见
+`ApplyResult` / 期望态形状不变，旧 Agent 缺字段仍能首连/在旧连接过期后接管，
+但**默认不能再顶替仍然活跃的当前连接**（即使同 hostname；返回 1008
+`AgentRejectReason::LegacyTakeoverBlocked`）。紧急兼容可显式设置
+`PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` 恢复旧的 hostname-only 顶替。
+发布顺序为 **master → proto 38 → agent**（先让主控兼容缺字段 Hello，再发布
+协议 crate，最后升级 Agent）；回滚先 Agent。冲突矩阵与 legacy 语义见
 `ARCHITECTURE-BOUNDARIES.md` §3 与 `DEPLOY.md`。
 
 English: **Phase 3 update (protocol 38)**: `AgentHello` adds optional
 `instance_id` (persistent `state_dir/instance-id` UUID) and `boot_id` (fresh
 random UUID per process start); `ApplyResult` and desired-state shapes are
-unchanged and legacy Agents missing the fields remain compatible. Roll out in
-the order **master → proto 38 → agent** (master first for legacy Hello
-compatibility, then the protocol crate, then Agents); roll back Agents first.
-See section 3 of `ARCHITECTURE-BOUNDARIES.md` and `DEPLOY.md`.
+unchanged. Legacy Agents missing the fields can still make a first connection
+or take over once the current connection is stale, but by default can no longer
+replace an active current connection (even on the same hostname): the master
+closes the new connection with 1008 (`AgentRejectReason::LegacyTakeoverBlocked`).
+Emergency compatibility is the explicit
+`PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` environment fallback that restores the
+old hostname-only takeover. Roll out in the order **master → proto 38 → agent**
+(master first for legacy Hello compatibility, then the protocol crate, then
+Agents); roll back Agents first. See section 3 of `ARCHITECTURE-BOUNDARIES.md`
+and `DEPLOY.md`.
 
 **Connection pool**: `AppState.write_tx_gate` limits concurrent `BEGIN IMMEDIATE`
 transactions to 2; queued requests wait on the semaphore without holding a pool
@@ -372,7 +381,12 @@ config_version / warnings / apply_status / apply_error` 字段。保存完成即
 同一快照差集补写 `enforcement_events`（绑定恢复、解绑移除）。事件先写
 `pending` 并记录 `config_version`，只有 Agent 回报匹配版本的 `ApplyResult.ok`
 才转为 `applied` 并发送告警/Telegram；失败保持 `pending`，由 5 分钟对账重发
-当前期望态重试，查询/UI 只返回已生效事件。管理员名下规则 /
+当前期望态重试；默认查询/UI（`GET /api/v1/enforcement/events` 不带 `status`）
+只返回已生效事件，管理端可用 `?status=pending` 查看待确认事件（含
+`config_version`/创建时间）及四态 `counts`，`superseded` / `expired` 也可查。
+后台每小时把超过 7 天或服务器已删除的 pending 标为 `expired`（近期 pending
+仍可确认；旧 Agent 长期 `version=0` 也会最终过期），并写系统审计
+`enforcement_events.expire_stale`。管理员名下规则 /
 管理员账号的管理员豁免保持不变，管理员不受普通成员的资格过滤影响。
 
 English: package-instance bind / unbind / update (quota, expiry, status, reset
@@ -390,7 +404,14 @@ automatic retries and dirty flag; immediate applies also record
 enforcement events are inserted as `pending` with the published `config_version`
 and only become `applied` (visible, with alerts/Telegram) after the matching
 `ApplyResult.ok`; failures stay pending and the 5-minute reconcile republishes
-the current desired state to retry. Admin-owned rules and the
+the current desired state to retry. Default admin queries
+(`GET /api/v1/enforcement/events` without `status`) still return only applied
+events; admins can inspect `?status=pending` (with `config_version` and creation
+time) plus the four-state `counts`, and `superseded` / `expired` too. An hourly
+background sweep marks pending rows older than 7 days or whose server was
+deleted as `expired` (recent pending stays confirmable, and legacy Agents stuck
+at `version=0` eventually expire too), with system audit
+`enforcement_events.expire_stale`. Admin-owned rules and the
 admin-account exemption are unchanged, so administrators are not affected by
 member eligibility filtering. Tests cover bind / unbind / instance update /
 renew / fulfillment / failure retry plus the existing admin-exemption and

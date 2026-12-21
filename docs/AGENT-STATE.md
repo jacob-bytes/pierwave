@@ -95,9 +95,15 @@ Agent 本地配置 `realm_process_mode` 默认是 `per_rule`：每条期望态 r
 空值按默认 `per_rule`；拼错等非法值会 `warn` 后回落 `per_rule`；显式
 `realm_process_mode = "legacy"` 仍保留为回退（一份合并配置 + 一个进程），其
 行为、`<state_dir>/realm.toml` 路径、清理与按 rule id 的状态合并都不变。
-`realm_max_workers` 默认 32，0 按 1 处理；上限按 `workers` 中已占用的 rule id
-计数：启动失败/退避中的 worker 仍以原 rule id 占一个名额，直到该规则从期望态
-移除；超限的新增规则写显式 `realm_max_workers=N` 错误状态，不静默退化。
+`realm_max_workers` 默认 32，0 按 1 处理。名额只计「占用中」的 worker：进程
+活着（正在运行/首次启动）或刚准入、尚未尝试首次启动的 worker。启动失败或
+退避中的 worker 仍留在 `workers` 里，保留规则、状态与 5s → 30s → 300s 退避并
+继续参与重试，但不再占名额；`realm_max_workers=1` 时它不会阻止新规则准入。
+名额被运行中/首次启动的 worker 占满时，失败 worker 到期的重试会延后（状态
+不丢、绝不越限），等名额释放后再拉起。超限的新增规则写显式
+`realm_max_workers=N` 错误状态，不静默退化；正常满载（名额都被运行中的
+worker 占用）仍拒绝新规则。调低上限不会杀掉已在运行的 worker，只约束后续
+准入与退避重试。
 
 `per_rule` 的配置落在 `<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml`
 （0600；rule id 的 `/`、`.`、空白等字节转成 `%XX` 再拼哈希，不能逃出该目录）。
@@ -106,27 +112,57 @@ worker 并清空 `<state_dir>/realm/*.toml`；Drop 与 SIGTERM 退出路径同�
 kill 记录的 worker PID 并清配置。`legacy` 仍只用 `<state_dir>/realm.toml`，
 配置路径与旧清理语义不变。
 
-进程模型在 Agent 启动时从配置读取一次，切换 `per_rule`/`legacy` 必须重启 Agent
-才生效（没有热切换）；切换会短暂中断本机全部 realm 连接，不涉及数据库/协议。
-单个 worker 的失败、探针和流量仍按 rule id 合并进状态，顺序与 legacy 一致。
+热切换：Agent 运行期每 5 秒（`WORKER_RETRY_TICK`）轮询主配置文件（连接时的
+主循环 tick、断线重连退避期间也轮询），按内容哈希去重后只热应用
+`realm_process_mode` 与 `realm_max_workers`。其它字段变化被忽略并 `warn` 一次
+提示需重启 Agent；配置文件读不了或 TOML 解析失败时保留当前进程模型与上限，
+并 `warn` 一次（同一内容/错误不重复刷屏），文件修好后按新内容生效。模式切换
+按当前 `rules` 收敛：`legacy → per_rule` 先停旧单进程并等它释放端口，再按规则
+建 workers；`per_rule → legacy` 先停全部 worker、清
+`<state_dir>/realm/*.toml`，再合并当前规则写 `<state_dir>/realm.toml` 起单个
+进程。切换期间只重建 realm 连接，native / nftables / tunnel、心跳与流量上报
+不受影响；不涉及数据库/协议。只改 worker 上限会立即重新评估此前被上限拒绝
+的规则（额度允许时补上），不重启未变化的 worker。单个 worker 的失败、探针和
+流量仍按 rule id 合并进状态，顺序与 legacy 一致。
 
 English: the Agent-local `realm_process_mode` option defaults to `per_rule`
 (one independent worker/config/probe/backoff per `DesiredForward.id`). Missing or
 empty values mean `per_rule`; invalid values warn and fall back to `per_rule`;
 explicit `legacy` remains a rollback with the unchanged merged
 `<state_dir>/realm.toml` path, cleanup and rule-id status merging.
-`realm_max_workers` defaults to 32 (0 is treated as 1) and counts occupied rule
-ids in the worker map: a failed/backing-off worker keeps its rule id and still
-occupies one slot until the rule leaves the desired state; an over-limit new rule
-gets an explicit `realm_max_workers=N` error status instead of silently falling
-back. Per-rule configs are
+`realm_max_workers` defaults to 32 (0 is treated as 1). A slot is held only by an
+occupying worker: one whose process is alive (running / first start) or one just
+admitted and not yet first-started. A worker that failed to start or is backing
+off stays in `workers` with its rule, status and 5s → 30s → 300s backoff and
+keeps retrying, but no longer holds a slot; with `realm_max_workers=1` it does
+not block a new rule. When running/first-starting workers fill the limit, a due
+retry of a failed worker is deferred (state preserved, never over the limit)
+until a slot frees up. An over-limit new rule gets an explicit
+`realm_max_workers=N` error status instead of silently falling back; normal
+saturation (all slots held by live workers) still rejects new rules. Lowering the
+limit does not kill already-running workers; it only gates future admissions and
+backoff retries. Per-rule configs are
 `<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml` (0600, `%XX`-encoded rule id
 plus hash, unable to escape the directory); removing a rule stops its worker then
 deletes its config, and empty-apply/revocation/missing-binary stops workers and
 clears `<state_dir>/realm/*.toml`. Drop and SIGTERM paths also kill recorded
-worker PIDs and remove configs. The mode is read once at Agent startup, so
-switching requires an Agent restart (no hot switch) and briefly interrupts all
-local realm connections; no database or protocol change.
+worker PIDs and remove configs.
+
+Hot reload: while the Agent runs it polls the main config file every 5 seconds
+(`WORKER_RETRY_TICK`, including during reconnect backoff), deduplicates by content
+hash and hot-applies only `realm_process_mode` and `realm_max_workers`. Changes to
+other fields are ignored with a one-time warning that an Agent restart is needed.
+If the file is unreadable or TOML parsing fails, the current process mode and
+limit are kept and a warning is logged once for the same content/error until the
+file changes. A mode switch converges from the current `rules`: `legacy →
+per_rule` stops the old single process (waiting for its port to be released) then
+creates workers for the rules; `per_rule → legacy` stops every worker, clears
+`<state_dir>/realm/*.toml`, merges the current rules into
+`<state_dir>/realm.toml` and starts one process. Only realm connections are
+rebuilt; native / nftables / tunnel, heartbeats and traffic reporting are
+unaffected, with no database or protocol change. Changing only the limit
+immediately re-evaluates previously rejected rules (admitting them when budget
+allows) without restarting unchanged workers.
 
 ## 何时重启 xray / When xray restarts
 

@@ -753,7 +753,7 @@ pub async fn subscription_alert(
 ) -> AppResult<Json<Value>> {
     let now = repo::now();
     let alert = subscription_alert_for_user(&state, &user.0.id, now).await?;
-    enqueue_leak_alert(&state, &user.0.id, &alert, now).await;
+    let _ = enqueue_leak_alert(&state, &user.0.id, &alert, now).await;
     Ok(Json(json!({
         "suspected": alert.suspected,
         "level": alert.level.as_str(),
@@ -796,9 +796,9 @@ async fn enqueue_leak_alert(
     user_id: &str,
     alert: &pierwave_domain::subscription_alert::SubscriptionAlert,
     now: i64,
-) {
+) -> bool {
     if alert.level.as_str() != "warning" {
-        return;
+        return false;
     }
     let business_date = pierwave_domain::time::business_date(now);
     crate::user_telegram::enqueue(
@@ -811,7 +811,23 @@ async fn enqueue_leak_alert(
             "reasons": alert.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>(),
         }),
     )
-    .await;
+    .await
+}
+
+/// 评估一个用户的最近 24 小时拉取并（warning 时）按日去重入队。
+///
+/// 订阅入口的拉取后检查与后台周期扫描共用这一份逻辑：
+/// * 同一用户同一自然日使用同一个 `leak_dedupe_key`，谁先入队谁生效，
+///   另一边 `INSERT OR IGNORE` 返回 false，不会重复通知；
+/// * 返回是否真的插入了新的 outbox 行；
+/// * 只读拉取记录与写 outbox，不改订阅响应、不影响拉取请求。
+pub(crate) async fn evaluate_and_enqueue_leak_alert(
+    state: &AppState,
+    user_id: &str,
+    now: i64,
+) -> AppResult<bool> {
+    let alert = subscription_alert_for_user(state, user_id, now).await?;
+    Ok(enqueue_leak_alert(state, user_id, &alert, now).await)
 }
 
 /// 订阅入口写完拉取记录后的旁路检查：不等用户打开门户，疑似泄露立即入队。
@@ -832,8 +848,8 @@ pub(crate) async fn check_leak_alert_after_fetch(state: &AppState, user_id: &str
             return;
         }
     }
-    match subscription_alert_for_user(state, user_id, now).await {
-        Ok(alert) => enqueue_leak_alert(state, user_id, &alert, now).await,
+    match evaluate_and_enqueue_leak_alert(state, user_id, now).await {
+        Ok(_) => {}
         Err(error) => {
             tracing::warn!(
                 user = %user_id,

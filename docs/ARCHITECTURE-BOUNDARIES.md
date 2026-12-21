@@ -61,9 +61,9 @@ RealmSupervisor
 - 探测：每 worker 保留自己的 probe（现有 `sync_probe` 逻辑按规则 id 隔离），或由一个
   全局 probe 任务按规则拆分；推荐前者，避免一个探针循环阻塞全部状态。
 - 进程数量上限：配置 `realm_max_workers`（默认 32，0 按 1 处理）；超过上限时
-  拒绝新增 realm 规则并给出明确错误，不静默退化。上限按 `workers` 中已占用的
-  rule id 计数：启动失败/退避中的 worker 仍保留原名并占用一个名额，直到该规则
-  从期望态移除。
+  拒绝新增 realm 规则并给出明确错误，不静默退化。名额只计运行中/首次启动的
+  worker：启动失败/退避中的 worker 保留规则、状态与退避但不占名额；名额占满时
+  其到期重试延后，等名额释放后再拉起。
 - 启动/重试：worker 独立 backoff（5s → 30s → 300s）；重启一个 worker 不影响其它
   worker；撤销时先停所有 worker 再删配置。
 
@@ -92,8 +92,8 @@ RealmSupervisor
   （非法值另外 `warn`）；显式 `legacy` 仍保留。
 - `legacy` 行为与切换前完全一致（显式配置时一份合并配置、一个进程、原清理与
   状态合并语义不变）；`per_rule` 是默认模式。
-- 回滚：显式配置 `legacy` 并重启 Agent 一次，配置重新合并为 `realm.toml`；
-  不改变数据库/协议。切换进程模型不会热生效，必须重启 Agent。
+- 回滚：显式配置 `legacy` 后无需重启 Agent，热切换会停掉 per-rule workers、
+  清理配置并把当前规则合并为 `realm.toml`；不改变数据库/协议。
 - 验收 / Acceptance:
   - 两条规则时修改 A，只重启 A 的 worker，B 的连接/状态不受影响；
   - A 启动失败不改变 B 的 `listening` 状态；
@@ -105,8 +105,9 @@ RealmSupervisor
 - 开关：Agent 配置 `realm_process_mode = "legacy" | "per_rule"`，默认
   `per_rule`；缺省/空值按 `per_rule`，非法值 warn 后也回落 `per_rule`；显式
   `legacy` 保留为回退。`realm_max_workers` 缺省 32（0 按 1 处理）。没有新增
-  CLI 参数，也没有主控协议变更。配置只在 Agent 启动时读取，切换模式需重启
-  Agent。
+  CLI 参数，也没有主控协议变更。`realm_process_mode` 与 `realm_max_workers`
+  由 5 秒一次的配置文件轮询热应用（内容哈希去重；其它字段变化 warn 需重启）；
+  配置文件读不了/TOML 非法时保留当前模式与上限并 warn。
 - 配置路径：`per_rule` 每 worker 一份
   `<state_dir>/realm/<sanitized-rule-id>-<fnv64>.toml`（权限 0600；rule id 的
   `/`、`.`、空白等字节转成 `%XX`，再拼 64 位哈希避免超长名与碰撞，不可能
@@ -114,9 +115,9 @@ RealmSupervisor
 - diff：`unchanged` 不触碰进程/状态/探针；`removed` 先停 worker 再删配置与状态；
   `added` 受 `realm_max_workers` 限制，超限拒绝新增并写显式错误状态
   （`realm_max_workers=N`），不静默退化；`changed` 只重写并重启该 rule 的
-  worker，渲染/启动/退避失败只影响它自己。重复 apply 幂等。上限按 `workers`
-  的 rule id 数计算：启动失败/写配置失败后留在独立退避中的 worker 仍占一个
-  名额（失败 worker 的名字不会被释放，直到该规则从期望态移除）。
+  worker，渲染/启动/退避失败只影响它自己。重复 apply 幂等。上限只计占用名额
+  的 worker（进程活着/首次启动/刚准入未启动）；启动失败/写配置失败后留在独立
+  退避中的 worker 保留规则与退避状态但不占名额，名额占满时其到期重试延后。
 - 退避：每 worker 独立 5s → 30s → 300s；主循环每 5s 做一次轻量重试 tick，15s
   心跳做完整对账（能力门禁）；worker 稳定存活 60s 后失败计数清零。旧进程崩溃
   后的退出状态仍由监视任务写入，随后按该 worker 自己的退避重试。
@@ -125,15 +126,17 @@ RealmSupervisor
   归属的 nft `traffic_in/traffic_out`；单个 worker 失败只清自己的探针/流量。
 - 清理：`apply(&[])`/撤销停掉全部 worker 并清 `<state_dir>/realm/*.toml`；
   Drop 与 SIGTERM 退出路径也会同步 kill 记录的 worker PID 并清配置文件。
-- 切换/回滚：改 `realm_process_mode` 后必须重启 Agent 才生效；观察
-  `journalctl -u pierwave-agent` 与面板状态。回滚把 `realm_process_mode` 显式
-  设为 `legacy` 并重启一次，配置重新合并为 `realm.toml`，不涉及数据库/协议。
+- 切换/回滚：改 `realm_process_mode` 后无需重启 Agent，5 秒轮询内热切换：
+  先停旧模型进程，再按当前规则重建（切 `legacy` 时合并为 `realm.toml`），
+  不涉及数据库/协议；只重建 realm 连接。观察 `journalctl -u pierwave-agent`
+  与面板状态。
   每 worker 配置里的 `listen`/`remote` 仍由规则字段渲染，证书 `cert`/`key`
   路径、`remote_transport` 的 SNI 与 `realm_log_level` 保持不变；realm stderr
   仍进 Agent 日志。
 - 仍存限制：`per_rule` 的 nft 计数仍依赖端口/rule id comment（`0.0.0.0`/`::`
-  仍只能按端口近似归属）；没有热切换（改配置需重启 Agent）；`per_rule` 上限
-  只约束 Agent 侧 worker（失败 worker 也占名额），主控端口唯一性约束不变；
+  仍只能按端口近似归属）；除 `realm_process_mode` / `realm_max_workers` 外的
+  配置字段仍需重启 Agent；`per_rule` 上限只约束 Agent 侧 worker（启动失败/退避
+  的 worker 不占名额，运行中的健康 worker 占名额），主控端口唯一性约束不变；
   单机切换模式时会经历一次全部 realm 连接短暂中断。
 
 English summary: the Agent option `realm_process_mode` defaults to `per_rule`
@@ -142,14 +145,17 @@ English summary: the Agent option `realm_process_mode` defaults to `per_rule`
 worker per `DesiredForward.id` with a 0600 config under
 `<state_dir>/realm/<sanitized-id>-<hash>.toml`, diff-based apply (unchanged is
 untouched, removed cleans config/state, changed restarts only that worker, added
-is capped by `realm_max_workers` default 32 with an explicit rejected status; the
-cap counts occupied rule ids, including failed workers still backing off, by name),
-per-worker probes and nft traffic keyed by rule id, independent 5s/30s/300s
-backoff (60s stable reset, 5s retry tick + 15s heartbeat), and full cleanup on
-empty apply/Drop/SIGTERM. A mode change requires restarting the Agent; rollback is
-one Agent restart with explicit `legacy`; no database or protocol change.
-Remaining: nft attribution is still port/comment based for wildcard listen hosts,
-no hot mode switch, and switching modes briefly interrupts all realm connections.
+is capped by `realm_max_workers` default 32 with an explicit rejected status; a
+slot is held only by running/first-starting workers, while failed or backing-off
+workers keep their rule/status/backoff without holding one and retry once budget
+frees up), per-worker probes and nft traffic keyed by rule id, independent
+5s/30s/300s backoff (60s stable reset, 5s retry tick + 15s heartbeat), and full
+cleanup on empty apply/Drop/SIGTERM. `realm_process_mode` and `realm_max_workers`
+are hot-reloaded by a 5s config-file poll without an Agent restart (other fields
+warn that a restart is needed; unreadable/invalid TOML keeps the current mode);
+a mode switch rebuilds only realm connections, with no database or protocol
+change. Remaining: nft attribution is still port/comment based for wildcard
+listen hosts, and other config fields still require an Agent restart.
 
 ---
 
@@ -254,10 +260,12 @@ AgentHello {
      already connected with this token`；不踢旧连接；
    - 旧连接不响应（半开/已死）→ 接受新连接并替换。
    - 主机名不同 → 沿用现有立即拒绝，不进入 Ping 探测。
-4. 旧 Agent（无 instance_id）或新旧混合（任一连接缺 `instance_id` / `boot_id`）→
-   保留当前 hostname-only 顶替行为并记 warning（同 hostname 允许替换、不同
-   hostname 立即拒绝）；在最低支持版本提高后强制要求协议 38，旧 Agent 升级前
-   不被拒绝。
+4. 当前连接活跃且**新 Hello 缺身份**（旧 Agent）→ 默认直接拒绝 1008
+   （`LegacyTakeoverBlocked`，同 hostname 也不能顶替），只有当前连接过期/
+   断开时才允许接管；不同 hostname 仍报 `OtherHost`。设置
+   `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` 才恢复旧的 hostname-only 顶替
+   （同 hostname 允许替换、不同 hostname 立即拒绝，默认关闭）。新 Hello 身份
+   完整但当前连接是旧 legacy 时保留原行为（同 hostname 替换）。
 
 实现备注：活动计数按“当前登记连接的 sender”校验，被顶替的旧连接继续上报不会
 覆盖新连接；拒绝/替换日志带 server、hostname、instance 与 boot_id。
@@ -296,8 +304,9 @@ Without rotation the original path succeeds.
 
 - `PROTOCOL_VERSION` 回归兼容：新增可选字段为协议 38；
 - master 先发（能处理缺失字段），Agent 后发（开始发送字段）；
-- 旧 Agent 兼容路径保留一个版本，之后 `AgentHello` 缺 `instance_id` 时仍按 legacy
-  行为并不 500；
+- 旧 Agent 兼容路径保留（无连接/旧连接过期时可连接），但活跃连接上默认不再
+  允许 hostname-only 顶替；紧急兼容开关 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`
+  默认关闭；
 - 验收：重复活实例被拒且不踢旧连接；同实例重连环替换；死旧连接可接管；不同主机
   仍拒绝；旧 Agent 回归通过。
 
@@ -315,10 +324,12 @@ Without rotation the original path succeeds.
 ### 500 个 server_ids 的 GET / Oversized GET
 
 - Web 超过 128 个 id 已使用 POST JSON；
-- legacy GET 的紧凑编码 500 个仍约 10.4KB，大于 nginx 默认 8KB；
-- 目标策略：新客户端只用 POST；legacy GET 保留兼容，但文档要求反代放大请求行，
-  或由后台返回明确的“请用 POST”错误；不做无法实现的“把 500 个随机 UUID 压进
-  8KB GET”。
+- 服务端 GET（legacy 或 compact）现在按解码去重后数量上限 **128**：超过返回
+  400 `query.server_ids_too_many_get`（`params.limit` / `actual`，双语提示
+  POST），与 Web 的 `SERVER_IDS_GET_LIMIT` 一致；POST JSON body 仍支持 500；
+- 128 个 legacy UUID 的 GET 约 4.8 KB，在 nginx 默认 8 KB 请求行内，不再依赖
+  反代放大；若旧客户端仍发超限 GET，反代可能先回 414，主控收到时返回明确 400；
+  不做“把 500 个随机 UUID 压进 8KB GET”。
 
 ---
 

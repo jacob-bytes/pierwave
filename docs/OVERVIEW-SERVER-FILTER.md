@@ -19,41 +19,37 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
   升序排序。因此 `?server_ids=b,a` 与 `?server_ids=a,b,b` 是同一个筛选、也是
   同一个缓存 key。
 - 空项（`a,,b`、首尾逗号、纯空白）直接跳过。
-- 一次最多 **500** 个 id（`MAX_FILTER_SERVERS`）：URL 长度与 SQLite 绑定变量数
-  都不该被一个查询参数打穿；超过返回 400 `query.server_ids_too_many`。
-  上限按**去重后**的 id 数判断：同一个 id 重复写 501 次仍只是一个筛选条件，
-  不会 400。
-- **URL 长度与反代（legacy 查询）**：500 个 UUID 的旧查询串约 **18.5 KB**
-  （`36` 字符 id + 逗号 ≈ 37 B/个）。主控自身不限制请求行长度，但 nginx 默认
-  `large_client_header_buffers 4 8k` 会把请求行卡在 8 KB，直接回
-  **414 Request-URI Too Large**——这不是后端 400，而是请求还没到主控。
-  反代后面板若要兼容旧查询，要放开到至少 32 KB：
-
-  ```nginx
-  # http {} 或 server {} 中
-  large_client_header_buffers 4 32k;
-  ```
-
-  Caddy / Go 默认 `MaxHeaderBytes = 1 MB`，500 个 id 无需额外配置；如果前面
-  还有 CDN / WAF / 负载均衡，也要确认它们的请求行（URI）上限 ≥ 32 KB。
-  超过 500 个仍由主控返回 400 `query.server_ids_too_many`。
+- 上限按**传输方式**区分，都按**解码、去重后**的 id 数判断：
+  - **GET**（查询串的 `server_ids` 或 `server_ids_b64u`）最多 **128** 个
+    （`MAX_GET_FILTER_SERVERS`，与 Web 的 `SERVER_IDS_GET_LIMIT` 完全一致）。
+    超过返回 400 `query.server_ids_too_many_get`，`params` 为
+    `{ "limit": 128, "actual": <n> }`，双语错误信息明确提示改用 POST。
+    不是按 URL 字符串长度粗略拒绝：同一个 id 重复写 129 次去重后仍只有 1 个
+    筛选条件，不会报错。128 个 legacy UUID 的 GET 约 4.8 KB、128 个 compact
+    约 2.7 KB，都在 nginx 默认 8 KB 请求行内——Web 不再把大筛选塞进 GET，
+    也不依赖反代放大请求行。
+  - **POST**（同一路径；JSON body 的 `server_ids` / `server_ids_b64u` 与 query
+    里的筛选合并去重）最多 **500** 个（`MAX_FILTER_SERVERS`）；超过返回 400
+    `query.server_ids_too_many`，`params` 为 `{ "max": 500, "count": <n> }`。
 - **紧凑编码 `server_ids_b64u`**：把每个 UUID 的 16 字节直接拼接后做
-  base64url（无 padding），格式 `?server_ids_b64u=<encoded>`；500 个 id 为
-  10,667 个字符（约 10.4 KiB），比 legacy 短约 42%。它可以和 `server_ids`
-  同时给（合并、去重、排序），上限 / 空值语义相同；非法 base64、长度不是
-  16 的倍数同样 400 `query.server_ids_invalid`。500 个随机 UUID 的原始信息量
-  就有 8 KB，base64 无法压进 nginx 默认 8 KB 请求行，所以大列表推荐 POST。
+  base64url（无 padding）。与 `server_ids` 合并、去重、排序；GET 时与 legacy
+  共用 128 上限，POST body 时同样可到 500；非法 base64、长度不是 16 的倍数
+  返回 400 `query.server_ids_invalid`。
 - **POST + JSON body**：同一路径（`/api/v1/overview`、
   `/api/v1/overview/server-health`、`/api/v1/overview/chain-health`）也接受
   `POST`；`days` / `hours` / `bucket` / `summary_only` 仍在 query 上，JSON body
   是 `{"server_ids":["<uuid>", ...]}`（也接受 `server_ids_b64u`）。body 不受
   请求行长度限制；空数组仍是**空筛选**（不是全站）；可以和 query 的筛选同时给，
-  合并去重；500 上限与非法 UUID 校验完全相同。Cookie 会话的 POST 走既有的
-  同源 CSRF 校验；反代需允许 JSON 请求体（nginx 默认 `client_max_body_size 1m`
-  足够）。
+  合并去重；POST 的 500 上限与非法 UUID 校验完全相同。Cookie 会话的 POST 走
+  既有的同源 CSRF 校验；反代需允许 JSON 请求体（nginx 默认
+  `client_max_body_size 1m` 足够）。
+  - 若旧客户端的超限 GET 在到达主控前先被反代按请求行上限拦下，会得到反代的
+    **414**；升级 Web 或改用 POST 即可。主控能收到请求时返回上面的 400
+    `query.server_ids_too_many_get`，不会静默截断或让 SQL 在运行时失败。
 - **Web 行为**：≤128 个 id 继续用 legacy GET（兼容旧主控）；>128 个 id 自动
-  POST（旧主控无 POST 路由 404/405 时回退 legacy GET，此时按上面的反代限制
-  配置）。
+  POST（旧主控无 POST 路由 404/405 时回退 legacy GET，此时由旧主控的 500
+  上限决定，可能仍需按旧版说明放宽反代请求行）。新主控 GET >128 一律拒绝并
+  提示 POST。
 - 不传 `server_ids` = 全站（`scope.filtered = false`）。
 
 ## 2. 过滤语义表
@@ -203,7 +199,7 @@ enum OverviewTrafficKey {
 ## 6. 同一参数也用于服务器态势（`/api/v1/overview/server-health`）
 
 `GET /api/v1/overview/server-health?hours=&bucket=&server_ids=` 复用**完全相同**
-的解析、归一化、未知 id / 非法 id / 500 上限语义，并且：
+的解析、归一化、未知 id / 非法 id，以及 GET 128 / POST 500（去重后）上限语义，并且：
 
 - `servers` 只返回选中的服务器；
 - `summary` 按筛选集合**重算**（24h 在线率按样本加权、异常台数、最坏磁盘），
@@ -238,9 +234,11 @@ enum OverviewTrafficKey {
 2. `overview_server_ids_empty_array_returns_empty_result_and_keeps_globals`：
    空数组（`?server_ids=`）；
 3. `overview_server_ids_unknown_are_reported_and_ignored`：未知 id 与「全部未知」；
-4. `overview_rejects_invalid_server_ids_with_400`：非法格式与超过 500 个；
-   新增 `overview_accepts_250_and_500_server_ids_but_rejects_501`：
-   250 台与 500 台返回 200，501 台返回 400（`params.max = 500`）；
+4. `overview_rejects_invalid_server_ids_with_400`：非法格式与 GET 超过 128 个
+   （`query.server_ids_too_many_get`，`params.limit = 128` / `actual`）；
+   `get_server_ids_limit_is_128_while_post_accepts_500`：三个接口 GET 128 成功、
+   GET 129（legacy 与 compact）400、POST 129/500 成功、POST 501 仍
+   `query.server_ids_too_many`（`params.max = 500`）；
 5. `overview_server_ids_requires_admin`：非管理员 403、未登录 401；
 6. `overview_cache_is_keyed_by_server_ids`：先全量后筛选、先筛选后全量都不串；
 7. 既有契约测试更新：顶层键集合 = 旧 9 个 + `scope` / `warnings` / `global`。
@@ -252,7 +250,7 @@ enum OverviewTrafficKey {
 `server_health_bucket_exposes_sample_weight_and_online_ratio`（7/12 → 0.5833）、
 `server_health_server_ids_filter_recomputes_summary`（单台/多台/筛选后 summary）、
 `server_health_server_ids_edge_cases_match_overview_semantics`（空/未知/非法/
-去重后 500 上限）、`server_health_cache_is_keyed_by_server_ids`（None 与 Some([])
+GET 128 / POST 500 去重后上限）、`server_health_cache_is_keyed_by_server_ids`（None 与 Some([])
 隔离、未知 id 不串 warnings）；恢复备份清缓存见
 `routes::backup::tests::successful_restore_clears_overview_and_server_health_caches`。
 
@@ -261,8 +259,8 @@ enum OverviewTrafficKey {
 - **`chains` 不按服务器筛**：一条链的成员可以分布在多台服务器上（还有
   `forwards` / 双向成员），「按服务器切链」没有唯一答案，会产生重复计数；
   本轮保持全局口径，并在 `scope.global = true` 里标注。
-- 只能按具体服务器 id 筛，不能按分组名 / 国家 / 在线状态等条件筛；上限
-  500 个 id，也没有分页/搜索式的筛选接口。服务器很多时前端应让用户选具体的
+- 只能按具体服务器 id 筛，不能按分组名 / 国家 / 在线状态等条件筛；GET 上限
+  128 个、POST 上限 500 个 id，也没有分页/搜索式的筛选接口。服务器很多时前端应让用户选具体的
   几台，而不是「全选再裁」。
 - 缓存仍是进程内 TTL 语义，多实例部署不互相通知；恢复备份重启后各实例都从空
   缓存开始。
@@ -287,49 +285,45 @@ sort, in order of appearance. Each entry must be a UUID; uppercase and
 non-hyphenated forms are accepted and normalized to lowercase hyphenated form
 (the same representation `Uuid::new_v4().to_string()` produces), then deduped
 and sorted, so `?server_ids=b,a` and `?server_ids=a,b,b` are the same filter and
-the same cache key. Empty entries are skipped. At most **500** ids are accepted
-**after dedupe** (`query.server_ids_too_many` otherwise), so the same id repeated
-501 times is still one filter and is not rejected; omitting the parameter means
-all servers (`scope.filtered = false`).
-
-**URL length and reverse proxies (legacy query).** 500 UUIDs make a query string
-of roughly **18.5 KB** (37 bytes per id including the comma). nginx's default
-`large_client_header_buffers 4 8k` caps the request line at 8 KB and answers
-**414 Request-URI Too Large** before the request reaches the master; raise it to
-at least 32 KB in the `http {}` or `server {}` block:
-
-```nginx
-large_client_header_buffers 4 32k;
-```
-
-Caddy / Go default to a 1 MB `MaxHeaderBytes`, so 500 ids need no extra config
-there. Any CDN / WAF / load balancer in front must also allow an URI of at least
-32 KB. Above 500 ids the master itself returns 400
-`query.server_ids_too_many`.
+the same cache key. Empty entries are skipped. At most **128** ids are accepted on **GET** (either `server_ids` or
+`server_ids_b64u`, counted **after decode and dedupe**), matching the web
+client's `SERVER_IDS_GET_LIMIT`; more returns 400
+`query.server_ids_too_many_get` with `params: { "limit": 128, "actual": <n> }`
+and a bilingual message telling clients to use POST. This is not a crude URL
+length rejection: the same id repeated 129 times still dedupes to one filter
+and is accepted. 128 legacy UUIDs are ~4.8 KB and 128 compact ids ~2.7 KB, both
+inside nginx's default 8 KB request line, so the web client no longer depends
+on enlarged proxy request-line limits. `POST` accepts up to **500** ids after
+dedupe (query and JSON body sources merged), otherwise 400
+`query.server_ids_too_many` with `{ "max": 500, "count": <n> }`.
 
 **Compact encoding `server_ids_b64u`.** Concatenate the 16 raw bytes of every
-UUID and base64url-encode them without padding: `?server_ids_b64u=<encoded>`.
-500 ids take 10,667 characters (~10.4 KiB), about 42% shorter than legacy. It can
-be combined with `server_ids` (merged, deduped, sorted) with the same limit and
-empty-filter semantics; invalid base64 or a byte length that is not a multiple of
-16 returns 400 `query.server_ids_invalid`. 500 random UUIDs already carry 8 KB of
-entropy, so base64 cannot fit inside nginx's default 8 KB request line — use POST
-for large lists.
+UUID and base64url-encode them without padding. It merges with `server_ids`,
+dedupes and sorts; GET shares the 128 cap, POST bodies accept up to 500.
+Invalid base64 or a byte length that is not a multiple of 16 returns 400
+`query.server_ids_invalid`.
 
 **POST + JSON body.** The same paths (`/api/v1/overview`,
 `/api/v1/overview/server-health`, `/api/v1/overview/chain-health`) also accept
 `POST`; `days` / `hours` / `bucket` / `summary_only` stay in the query and the
 JSON body is `{"server_ids":["<uuid>", ...]}` (it also accepts
 `server_ids_b64u`). The body is not bound by request-line limits; an empty array
-is still an empty filter (not all servers); query and body filters are merged and
-deduped; the 500 limit and invalid-UUID validation are identical. Cookie-authenticated
-POST goes through the existing same-origin CSRF check; the proxy must allow a JSON
-body (nginx's default `client_max_body_size 1m` is enough).
+is still an empty filter (not all servers); query and body filters are merged
+and deduped; the POST cap of 500 and invalid-UUID validation are identical.
+Cookie-authenticated POST goes through the existing same-origin CSRF check; the
+proxy must allow a JSON body (nginx's default `client_max_body_size 1m` is enough).
+An oversized legacy GET may still be stopped by a reverse proxy's request-line
+limit with **414** before reaching the master; upgrade the web client or use
+POST. When the request does reach the master it returns the explicit 400
+`query.server_ids_too_many_get` above.
 
 **Web behaviour.** Up to 128 ids keep using legacy GET (compatible with old
 masters); above 128 the web client switches to POST automatically (if an old
-master has no POST route and returns 404/405, it falls back to legacy GET, which
-then needs the proxy limits above).
+master has no POST route and returns 404/405, it falls back to legacy GET,
+which is bounded by that old master's 500 cap and may still need the old proxy
+request-line setting). A new master always rejects GET with more than 128 ids
+and points the client at POST. Omitting the parameter means all servers
+(`scope.filtered = false`).
 
 ## Semantics
 
@@ -423,7 +417,8 @@ request and never cached.
 ## The same parameter on `/api/v1/overview/server-health`
 
 The health aggregate accepts `?hours=&bucket=&server_ids=` with exactly the same
-parsing, normalization, unknown/invalid/500-cap semantics. It returns only the
+parsing, normalization, unknown/invalid ID and GET 128 / POST 500 (after dedupe)
+cap semantics. It returns only the
 selected servers, and its `summary` is recomputed over the selected set
 (sample-weighted 24 h uptime, abnormal count, worst disk), so the frontend does
 not have to recompute it. An empty array means an empty result, not the global
@@ -440,7 +435,8 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
   so a per-server split has no single correct answer; it stays global and is
   marked by `scope.global = true`.
 - Filtering only accepts concrete server ids (not group names, countries or
-  online state), capped at 500 ids, with no paged/searchable server picker.
+  online state), capped at 128 ids on GET and 500 on POST, with no
+  paged/searchable server picker.
 - The cache is still per-process and TTL based; multi-instance deployments do
   not coordinate invalidation.
 - No `web/` changes (another lane owns the filter control and the "global"
@@ -449,7 +445,8 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
 ## 8. 链路时延（`/api/v1/overview/chain-health`）
 
 `GET /api/v1/overview/chain-health?hours=&bucket=&server_ids=` 复用同一套
-`server_ids` 解析、归一化、未知 id / 非法 id / 去重后 500 上限语义，并且：
+`server_ids` 解析、归一化、未知 id / 非法 id，以及按传输方式区分的
+GET 128 / POST 500（去重后）上限语义，并且：
 
 - 保留「至少一个成员落在选中服务器」的链；链内的段仍完整返回，不按服务器
   拆段（一条链的段本来就跨两台服务器，拆开没有唯一答案）；
@@ -463,8 +460,8 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
 [CHAIN-HEALTH.md](CHAIN-HEALTH.md)。
 
 English: `/api/v1/overview/chain-health` reuses exactly the same `server_ids`
-parsing, normalization, unknown-id, invalid-id and deduplicated-500-cap
-semantics. It keeps chains with at least one selected member, stays a full
+parsing, normalization, unknown-id, invalid-id, and method-specific caps
+(GET 128 / POST 500 after dedupe) semantics. It keeps chains with at least one selected member, stays a full
 empty result for an empty array (not global), reports unknown ids, recomputes
 `summary` over the kept chains, and caches by
 `(hours, bucket, normalized request server_ids)` including unknown ids. See

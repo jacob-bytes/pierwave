@@ -55,6 +55,8 @@ import {
   type CreateServerResponse,
   type CreateUserInput,
   type EnforcementEvent,
+  type EnforcementEventsResponse,
+  type EnforcementEventStatus,
   type Forward,
   type ForwardUsage,
   type Health,
@@ -314,8 +316,8 @@ export const queryKeys = {
     ["agent-upgrade-batches", limit] as const,
   agentUpgradeBatch: (batchId: string) =>
     ["agent-upgrade-batch", batchId] as const,
-  enforcementEvents: (limit: number) =>
-    ["enforcement", "events", limit] as const,
+  enforcementEvents: (limit: number, status: EnforcementEventStatus) =>
+    ["enforcement", "events", status, limit] as const,
   /**
    * 审计日志：筛选条件与每页条数都进 key，切换筛选即换一条查询（列表自动重置）。
    * 分页游标不进 key，由 infinite query 的 `pageParam` 管理。
@@ -1861,11 +1863,14 @@ export function useCreateServer() {
   });
 }
 
-/** 断流 / 恢复事件，按条数取最新记录；筛选在页面内完成。 */
-export function useEnforcementEvents(limit: number) {
-  return useQuery<EnforcementEvent[]>({
-    queryKey: queryKeys.enforcementEvents(limit),
-    queryFn: async () => (await api.enforcement.events(limit)).items,
+/** 断流 / 恢复事件（含计数），按条数取最新记录；筛选在页面内完成。 */
+export function useEnforcementEvents(
+  limit: number,
+  status: EnforcementEventStatus = "applied",
+) {
+  return useQuery<EnforcementEventsResponse>({
+    queryKey: queryKeys.enforcementEvents(limit, status),
+    queryFn: async () => api.enforcement.events(limit, status),
     enabled: limit > 0,
     placeholderData: keepPreviousData,
     staleTime: 15_000,

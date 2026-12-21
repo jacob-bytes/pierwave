@@ -16974,6 +16974,70 @@ pub mod enforcement {
         .await?)
     }
 
+    /// 管理端按状态列出事件（已确认 / 待确认 / superseded / expired）。
+    ///
+    /// 默认列表只查 `applied`；pending 必须显式请求，不能混进完成日志。
+    pub async fn list_events_by_status(
+        pool: &SqlitePool,
+        status: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<EnforcementEventAdminView>> {
+        Ok(sqlx::query_as::<_, EnforcementEventAdminView>(
+            "SELECT id, kind, user_id, username, server_id, server_name, reason, message,
+                    created_at, status, config_version, applied_at
+             FROM enforcement_events
+             WHERE status = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?",
+        )
+        .bind(status)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 各状态的事件数（管理端可见性计数）。
+    pub async fn count_events_by_status(pool: &SqlitePool) -> anyhow::Result<Vec<(String, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT status, COUNT(*) FROM enforcement_events
+             GROUP BY status ORDER BY status",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 待确认事件保留期：超过这个年龄仍未确认就标为 `expired`，不再重试。
+    ///
+    /// 旧 Agent 永远上报 `version=0`、或服务器已删除时 pending 会长期留着；
+    /// 7 天足够覆盖正常的离线重连窗口，又不会误清仍可确认的近期 pending。
+    pub const PENDING_STALE_SECS: i64 = 7 * 24 * 60 * 60;
+
+    /// 清理超期或服务器已删除的 pending 事件：标 `expired` 并记录最终时间，
+    /// 返回本次转换的条数。
+    ///
+    /// 只动 `status = 'pending'` 且 `created_at <= now - 7 天` 或所属服务器行
+    /// 已不存在的记录：近期且服务器仍在的 pending 保持可确认。条件 UPDATE
+    /// 天然幂等，重复调用不会重复计数；不删除历史，审计仍可查。
+    pub async fn expire_stale_pending_events(pool: &SqlitePool, now: i64) -> anyhow::Result<u64> {
+        let cutoff = now.saturating_sub(PENDING_STALE_SECS);
+        let result = sqlx::query(
+            "UPDATE enforcement_events
+             SET status = 'expired', applied_at = ?
+             WHERE status = 'pending'
+               AND (
+                   created_at <= ?
+                   OR NOT EXISTS (
+                       SELECT 1 FROM servers WHERE servers.id = enforcement_events.server_id
+                   )
+               )",
+        )
+        .bind(now)
+        .bind(cutoff)
+        .execute(pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     /// 单个用户自己的断流/恢复事件（用户自助页用）。
     ///
     /// 过滤条件只有 `user_id = ?`：调用方必须传会话用户，绝不能把请求参数透传进来。
@@ -28105,6 +28169,32 @@ pub mod user_telegram {
         )
         .bind(chat_id)
         .fetch_optional(pool)
+        .await?)
+    }
+
+    /// 订阅泄露周期扫描的候选用户：**已绑定 Telegram 且开启 `leak` 偏好**。
+    ///
+    /// 用 keyset 分页（`user_id > after`，ORDER BY user_id）保证每轮限量后
+    /// 下一轮能接着扫，不会永远只扫到排在前面的用户；`limit` 由调用方夹在
+    /// 1..=500。未绑定或未开启偏好（leak 默认关闭）没有投递目标/发送意愿，
+    /// 直接跳过，不读取他们的拉取记录。
+    pub async fn list_leak_scan_candidates(
+        pool: &SqlitePool,
+        after_user_id: Option<&str>,
+        limit: i64,
+    ) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT b.user_id
+             FROM user_telegram_bindings b
+             JOIN user_notification_prefs p
+               ON p.user_id = b.user_id AND p.kind = 'leak' AND p.enabled <> 0
+             WHERE b.user_id > ?
+             ORDER BY b.user_id
+             LIMIT ?",
+        )
+        .bind(after_user_id.unwrap_or(""))
+        .bind(limit.clamp(1, 500))
+        .fetch_all(pool)
         .await?)
     }
 

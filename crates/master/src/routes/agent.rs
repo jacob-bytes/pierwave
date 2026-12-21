@@ -21,7 +21,8 @@ use pierwave_proto::{
 use crate::enforcement::RemovalCandidate;
 use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::{
-    AgentHelloIdentity, AgentSubscribeOutcome, AgentSubscription, AppState, DisconnectReason,
+    AgentHelloIdentity, AgentRejectReason, AgentSubscribeOutcome, AgentSubscription, AppState,
+    DisconnectReason,
 };
 
 /// Agent 连上后必须在此时限内发出 Hello，否则直接关闭。
@@ -208,8 +209,9 @@ async fn handle_with_timeout(
     let existing_stale = server
         .last_seen_at
         .is_none_or(|seen| time::now() - seen > AGENT_DUPLICATE_STALE_SECS);
-    // 协议 38：带身份的握手走冲突矩阵；旧 Agent（缺字段）在 hub 内保持
-    // hostname-only 的替换语义。可能出现最长 2s 的旧连接 Ping 探测。
+    // 协议 38：带身份的握手走冲突矩阵；旧 Agent（缺字段）默认不能再顶替
+    // 仍然活跃的当前连接（当前连接过期/断开时才允许接管），紧急兼容需
+    // PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1。带身份的冲突探测最长 2s。
     let hello_identity = AgentHelloIdentity::new(hello.instance_id.clone(), hello.boot_id.clone());
     let outcome = state
         .hub
@@ -265,12 +267,12 @@ async fn handle_with_timeout(
                 current_boot_id = current.boot_id.as_deref().unwrap_or("-"),
                 "rejected duplicate agent connection with the same token"
             );
-            reject(
-                &mut socket,
-                "another agent instance is already connected with this token",
-                close_code::POLICY,
-            )
-            .await;
+            let close_reason = if reason == AgentRejectReason::LegacyTakeoverBlocked {
+                "another agent instance is already connected with this token; legacy agent takeover is disabled"
+            } else {
+                "another agent instance is already connected with this token"
+            };
+            reject(&mut socket, close_reason, close_code::POLICY).await;
             return;
         }
     };
@@ -5369,6 +5371,9 @@ mod ws_tests {
 
     /// 两个真实连接同一 token：新连接顶替旧连接后，旧连接关闭不能把新连接
     /// 标成离线，也不能发 offline 告警。
+    ///
+    /// 用带身份的同一进程重连（协议 38 的合法顶替路径）；缺身份的旧 Agent
+    /// 已改为不能在活跃连接上顶替（见 legacy duplicate 用例）。
     #[tokio::test]
     async fn stale_connection_close_does_not_mark_new_online_server_offline() {
         let (state, server_id, token) = state_with_server().await;
@@ -5377,10 +5382,12 @@ mod ws_tests {
         let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
 
         let mut old = server.connect().await;
-        old.send(ClientMessage::Text(hello_json(
+        old.send(ClientMessage::Text(hello_json_with_identity(
             &token,
             "hk-shared",
-            "0.14.2",
+            "0.19.15",
+            "inst-shared",
+            "boot-shared",
         )))
         .await
         .unwrap();
@@ -5390,10 +5397,12 @@ mod ws_tests {
         ));
 
         let mut new = server.connect().await;
-        new.send(ClientMessage::Text(hello_json(
+        new.send(ClientMessage::Text(hello_json_with_identity(
             &token,
             "hk-shared",
-            "0.14.2",
+            "0.19.15",
+            "inst-shared",
+            "boot-shared",
         )))
         .await
         .unwrap();
@@ -5871,6 +5880,72 @@ mod ws_tests {
         assert!(row.agent_boot_id.is_none());
 
         legacy.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+    }
+
+    /// 收紧旧 Agent 兼容：无 instance_id/boot_id 的旧 Agent 不能顶替仍然
+    /// 活跃的同 hostname 连接（1008，不踢旧连接）；旧连接断开后仍可正常重连。
+    #[tokio::test]
+    async fn legacy_duplicate_same_hostname_is_rejected_while_current_connection_is_active() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+
+        let mut first = server.connect().await;
+        first
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-legacy",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ack(_))
+        ));
+        wait_status(&state, &server_id, "online").await;
+
+        let mut second = server.connect().await;
+        second
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-legacy",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        let (code, reason) = wait_close_code(&mut second).await;
+        assert_eq!(code, close_code::POLICY, "旧 Agent 必须被 1008 拒绝");
+        assert!(
+            reason.contains("already connected") && reason.contains("legacy"),
+            "Close 原因要说明旧 Agent 不能顶替活跃连接：{reason}"
+        );
+
+        // 当前连接仍是当前连接，没有被顶替、没有离线、也没有收到 Ping。
+        wait_status(&state, &server_id, "online").await;
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(matches!(
+            next_message(&mut first).await,
+            Some(MasterMessage::Ping)
+        ));
+
+        // 旧连接正常断开后，无当前连接，旧 Agent 再次握手仍允许。
+        first.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
+        let mut third = server.connect().await;
+        third
+            .send(ClientMessage::Text(hello_json(
+                &token,
+                "hk-legacy",
+                "0.14.2",
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut third).await,
+            Some(MasterMessage::Ack(_))
+        ));
+        third.close(None).await.unwrap();
         wait_status(&state, &server_id, "offline").await;
     }
 

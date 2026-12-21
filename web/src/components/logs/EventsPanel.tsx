@@ -106,9 +106,11 @@ function EventTypeBadge({ kind }: { kind: EnforcementEventKind }) {
 
 function EmptyRow({
   filter,
+  pending,
   onReset,
 }: {
   filter: KindFilter;
+  pending?: boolean;
   onReset: () => void;
 }) {
   const filtered = filter !== "all";
@@ -126,12 +128,16 @@ function EmptyRow({
           title={
             filtered
               ? t("events.empty.filtered", { label })
-              : t("events.empty.all")
+              : pending
+                ? t("events.empty.pending")
+                : t("events.empty.all")
           }
           description={
             filtered
               ? t("events.empty.filteredDesc")
-              : t("events.empty.allDesc")
+              : pending
+                ? t("events.empty.pendingDesc")
+                : t("events.empty.allDesc")
           }
           action={
             filtered ? (
@@ -153,11 +159,14 @@ function EmptyRow({
  */
 export function EventsPanel() {
   useI18n();
+  const [status, setStatus] = useState<"applied" | "pending">("applied");
   const [filter, setFilter] = useState<KindFilter>("all");
   const [limit, setLimit] = useState<number>(LIMIT_OPTIONS[0]);
-  const events = useEnforcementEvents(limit);
+  const events = useEnforcementEvents(limit, status);
 
-  const items = events.data ?? [];
+  const items = events.data?.items ?? [];
+  const counts = events.data?.counts;
+  const pendingCount = counts?.pending;
   const filteredItems =
     filter === "all" ? items : items.filter((item) => item.kind === filter);
   const noFilteredResults = items.length > 0 && filteredItems.length === 0;
@@ -203,16 +212,42 @@ export function EventsPanel() {
       </CardHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-        <Tabs
-          value={filter}
-          onValueChange={(value) => setFilter(value as KindFilter)}
-        >
-          <TabsList>
-            <TabsTrigger value="all">{t("events.filter.all")}</TabsTrigger>
-            <TabsTrigger value="removed">{t("events.filter.removed")}</TabsTrigger>
-            <TabsTrigger value="restored">{t("events.filter.restored")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs
+            value={status}
+            onValueChange={(value) =>
+              setStatus(value as "applied" | "pending")
+            }
+          >
+            <TabsList>
+              <TabsTrigger value="applied">
+                {t("events.status.applied")}
+              </TabsTrigger>
+              <TabsTrigger value="pending">
+                {t("events.status.pending")}
+                {typeof pendingCount === "number" && pendingCount > 0 ? (
+                  <Badge
+                    variant="secondary"
+                    className="font-mono type-micro font-normal"
+                  >
+                    {pendingCount}
+                  </Badge>
+                ) : null}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <Tabs
+            value={filter}
+            onValueChange={(value) => setFilter(value as KindFilter)}
+          >
+            <TabsList>
+              <TabsTrigger value="all">{t("events.filter.all")}</TabsTrigger>
+              <TabsTrigger value="removed">{t("events.filter.removed")}</TabsTrigger>
+              <TabsTrigger value="restored">{t("events.filter.restored")}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
@@ -266,7 +301,11 @@ export function EventsPanel() {
                   retrying={events.isFetching}
                 />
             ) : items.length === 0 ? (
-              <EmptyRow filter="all" onReset={() => setFilter("all")} />
+              <EmptyRow
+                filter="all"
+                pending={status === "pending"}
+                onReset={() => setFilter("all")}
+              />
             ) : noFilteredResults ? (
               <EmptyRow
                 filter={filter}
@@ -302,6 +341,16 @@ export function EventsPanel() {
                     {reasonLabel(event.reason)}
                   </TableCell>
                   <TableCell className="max-w-[460px] min-w-[240px] px-4 py-2.5 text-xs whitespace-normal text-muted-foreground">
+                    {event.status === "pending" ? (
+                      <Badge
+                        variant="outline"
+                        className="mr-1.5 border-transparent bg-muted font-mono font-normal text-muted-foreground"
+                      >
+                        {t("events.pendingVersion", {
+                          version: event.config_version ?? "—",
+                        })}
+                      </Badge>
+                    ) : null}
                     {enforcementEventMessage(event, t)}
                   </TableCell>
                 </TableRow>

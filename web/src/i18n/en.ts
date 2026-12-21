@@ -2479,6 +2479,11 @@ const en = {
       removed: "Suspension",
       restored: "Recovery",
     },
+    status: {
+      applied: "Confirmed",
+      pending: "Pending",
+    },
+    pendingVersion: "Config version v{version}",
     kind: {
       removed: "Suspension",
       restored: "Recovery",
@@ -2507,6 +2512,9 @@ const en = {
       filteredDesc: "No events of this kind in the loaded range. Try another filter.",
       allDesc:
         "When a user runs out of traffic, a package expires, or a package is disabled, the controller records suspensions and recoveries here.",
+      pending: "No pending events",
+      pendingDesc:
+        "Suspension/recovery events sent to an Agent but not yet confirmed applied appear here.",
     },
     loadFailed: "Event records failed to load",
     loadError: "Could not load event records. Check your network and try again.",
@@ -5842,6 +5850,10 @@ const en = {
     "query.days_invalid": "days must be between {min} and {max}",
     "query.server_ids_invalid": "server_ids contains an invalid UUID: {value}",
     "query.server_ids_too_many": "At most {max} server_ids per request (got {count})",
+    "query.server_ids_too_many_get":
+      "GET accepts at most {limit} server_ids (got {actual}); use POST with a JSON body",
+    "query.event_status_invalid":
+      "status must be one of applied / pending / superseded / expired",
     "redeem_code.count_invalid": "The number of codes must be between {min} and {max}",
     "redeem_code.expires_at_invalid": "The redeem code expiry must be in the future",
     "redeem_code.creator_missing":

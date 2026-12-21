@@ -338,6 +338,10 @@ messages; clients do not need to parse the text.
 | `query.chain_health_bucket_invalid` | bucket 必须是 300-86400 之间 300 的倍数，且能整除 hours*3600（默认 900） | bucket must be a multiple of 300 between 300 and 86400 that divides hours*3600 (default 900) | min, max, step, default |
 | `query.chain_templates_hours_invalid` | hours 只能是 24 或 168（默认 24） | hours must be 24 or 168 (default 24) | allowed, default |
 | `query.server_health_summary_only_invalid` | summary_only 只接受 true / false / 1 / 0 | summary_only accepts only true / false / 1 / 0 | value, allowed |
+| `query.server_ids_invalid` | server_ids 里有一项不是合法 UUID：{value} | server_ids contains an invalid UUID: {value} | value |
+| `query.server_ids_too_many` | server_ids 一次最多 {max} 个（当前 {count} 个） | At most {max} server_ids per request (got {count}) | max, count |
+| `query.server_ids_too_many_get` | GET 查询最多 {limit} 个 server_ids（当前 {actual} 个），请改用 POST JSON body | GET supports at most {limit} server_ids (got {actual}); use POST with a JSON body | limit, actual |
+| `query.event_status_invalid` | status 只能是 applied / pending / superseded / expired | status must be one of applied / pending / superseded / expired | allowed |
 
 `query.chain_health_*` 来自 `/api/v1/overview/chain-health`（口径见
 [CHAIN-HEALTH.md](CHAIN-HEALTH.md)）；`query.chain_templates_hours_invalid` 来自
@@ -352,6 +356,37 @@ Their `errors.*` entries are owned by the Web lane; until they land the UI falls
 back to the bilingual backend message. The `query.server_health_*` codes used by
 `/overview/server-health` are documented in
 [FX-AND-SERVER-HEALTH.md](FX-AND-SERVER-HEALTH.md).
+
+## 断流/恢复事件的确认状态 / Enforcement event statuses
+
+`GET /api/v1/enforcement/events?status=<status>&limit=<1..=200>`（管理员）：
+`status` 缺省为 `applied`（旧行为：只返回已确认事件）。`pending` 返回等 Agent
+确认的事件，字段含 `server_id` / `server_name` / `user_id` / `username` /
+`kind` / `reason` / `config_version` / `created_at` / `status` / `applied_at`，
+**不会混进**默认的已确认列表。响应还带 `status` 与 `counts`
+（`applied` / `pending` / `superseded` / `expired` 四个计数）。非法 `status`
+返回 400 `query.event_status_invalid`（`params.allowed`）。
+
+后台每小时执行待确认事件清理：`created_at` 超过 7 天（604800 秒）或所属
+服务器已被删除的 `pending` 标为 `expired`（并写 `applied_at`）；近期且服务器
+仍在的 pending 保持可确认，Agent 匹配版本的 `ApplyResult.ok` 仍会把它转为
+`applied`。旧 Agent 永远上报 `version=0` 时也会在 7 天后过期。条件 UPDATE
+幂等，不删除历史；有清理时写系统审计 `enforcement_events.expire_stale`
+（detail 仅 `expired` 数量与 `stale_secs`，不含用户名）。
+
+English: `GET /api/v1/enforcement/events?status=...` (admin) defaults to
+`applied` (the old behaviour). `status=pending` returns events awaiting Agent
+confirmation with `server/user/kind/reason/config_version/created_at/status`,
+never mixed into the confirmed list; responses also include per-status `counts`
+(`applied` / `pending` / `superseded` / `expired`). Invalid status returns 400
+`query.event_status_invalid`. An hourly background sweep marks pending rows
+older than 7 days (604800 seconds) or whose server row is gone as `expired`
+(and sets `applied_at`). Recent pending rows for existing servers remain
+confirmable and still become `applied` on a matching `ApplyResult.ok`; legacy
+Agents stuck at `version=0` also expire after 7 days. The conditional UPDATE is
+idempotent and keeps history; it writes system audit
+`enforcement_events.expire_stale` with only the expired count and `stale_secs`
+(no usernames).
 
 ## 请求体 JSON / Request body parsing
 

@@ -21,6 +21,11 @@ if [ "${PIERWAVE_TEST_SHELL_GUARD_ONLY:-0}" = "1" ]; then
 fi
 set -euo pipefail
 
+# Synthetic fixture versions (v0.1.0 … v0.3.0) predate the real 0.20.0
+# --schema-compat flag. Keep the generic upgrade tests on the probe path and
+# override this to 0.20.0 in the dedicated "old target version" gate test.
+export PIERWAVE_SCHEMA_COMPAT_MIN_VERSION="${PIERWAVE_SCHEMA_COMPAT_MIN_VERSION:-0.0.0}"
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INSTALL_SH="${ROOT}/scripts/install.sh"
 [ -x "${INSTALL_SH}" ] || { echo "找不到 ${INSTALL_SH}"; exit 1; }
@@ -171,7 +176,7 @@ chmod +x "${STUB_BIN}/xray"
 # ---- 假 release：每个版本由测试生成二进制、web 包、清单与临时签名 ----
 make_release() {
   local version="$1" payload="$2" with_web="${3:-1}" manifest_style="${4:-dot-slash}"
-  local schema_compat="${5:-compatible}" schema_script
+  local schema_compat="${5:-compatible}" schema_script schema_asset="${6:-}"
   local dir="${RELEASE}/${version}"
   local target="x86_64-unknown-linux-musl"
   local web_asset="pierwave-web-${version}.tar.gz"
@@ -212,6 +217,10 @@ HTMLEOF
     rm -rf "${webstage}"
   fi
 
+  if [ -n "${schema_asset}" ]; then
+    printf '%s\n' "${schema_asset}" > "${dir}/schema-compat"
+  fi
+
   # 与 .github/workflows/release.yml 完全同款：`cd dist && sha256sum ./*`
   # 生成的清单文件名带 `./` 前缀。以前夹具手工写不带前缀的清单，导致
   # install.sh / release.rs 只匹配无前缀时测试仍然全绿、线上 systemd 安装全挂。
@@ -245,6 +254,17 @@ make_release "v0.3.0" "newest-binary"
 make_release "v0.10.0" "breaking-binary" 1 dot-slash breaking
 make_release "v0.11.0" "legacy-binary" 1 dot-slash legacy
 make_release "v0.12.0" "unknown-binary" 1 dot-slash unknown
+# 签名清单覆盖的 schema-compat 资产用例
+make_release "v0.13.0" "asset-legacy-binary" 1 dot-slash legacy compatible
+make_release "v0.14.0" "asset-breaking-binary" 1 dot-slash compatible breaking
+make_release "v0.15.0" "asset-unlisted-binary" 1 dot-slash compatible
+printf 'compatible\n' > "${RELEASE}/v0.15.0/schema-compat"
+make_release "v0.16.0" "asset-tampered-binary" 1 dot-slash compatible compatible
+printf 'breaking\n' > "${RELEASE}/v0.16.0/schema-compat"
+make_release "v0.17.0" "asset-invalid-binary" 1 dot-slash compatible invalid
+# release 目录清理用例（升级序列需要更多可用版本）
+make_release "v0.18.0" "newer-18-binary"
+make_release "v0.19.0" "newer-19-binary"
 # v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
 make_release "v0.7.0" "no-web-binary" 0
 # 清单文件名兼容性：无前缀与 `*` 二进制标记（默认已由前面版本覆盖 `./` 风格）
@@ -324,6 +344,9 @@ run_installer_at() {
   PIERWAVE_AGENT_TARGETS="x86_64-unknown-linux-musl aarch64-unknown-linux-musl" \
   PIERWAVE_TEST_SQLITE3="${RUN_SQLITE3:-}" \
   PIERWAVE_UPGRADE_BACKUP_KEEP="${RUN_UPGRADE_BACKUP_KEEP:-5}" \
+  PIERWAVE_RELEASE_KEEP="${RUN_RELEASE_KEEP:-5}" \
+  PIERWAVE_INSTALL_LOCK_MODE="${RUN_INSTALL_LOCK_MODE:-}" \
+  PIERWAVE_SCHEMA_COMPAT_MIN_VERSION="${RUN_SCHEMA_COMPAT_MIN_VERSION:-0.0.0}" \
   PIERWAVE_TEST_SYSTEMCTL_HOOK="${RUN_SYSTEMCTL_HOOK:-}" \
   SYSTEMCTL_ENABLED_STATE="${prefix}/.systemctl-enabled" \
   bash "${INSTALL_SH}" "$@"
@@ -1546,6 +1569,110 @@ else
   echo "  SKIP 旧二进制 schema 探测用例（缺少 python3）"
 fi
 
+echo "--- schema 资产：签名清单覆盖的 compatible 资产优先，不触发二进制探测 ---"
+ASSET_OK="$(fresh_prefix schema-asset-compatible)"
+run_installer_at "${ASSET_OK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-asset-ok" \
+  >/dev/null 2>&1 || fail "schema 资产 compatible 用例的初始安装失败"
+grep -q 'schema-compat' "${RELEASE}/v0.13.0/SHA256SUMS-${TARGET}" \
+  || fail "schema-compat 资产夹具没有被签名清单覆盖"
+rm -f "${SANDBOX}/schema-probe-isolation.txt"
+run_installer_at "${ASSET_OK}" "${OPENSSL_BIN}" upgrade --version v0.13.0 \
+  > "${SANDBOX}/schema-asset-compatible.log" 2>&1 \
+  || { cat "${SANDBOX}/schema-asset-compatible.log"; fail "已签名 compatible 资产存在时升级失败"; }
+grep -q 'from the signed schema-compat asset' "${SANDBOX}/schema-asset-compatible.log" \
+  || fail "没有使用已签名的 schema-compat 资产"
+grep -q 'sha256 matched the verified manifest' "${SANDBOX}/schema-asset-compatible.log" \
+  || fail "没有说明 schema-compat 资产 sha256 与已验签清单一致"
+[ ! -e "${SANDBOX}/schema-probe-isolation.txt" ] \
+  || fail "已签名 schema-compat 资产可用时仍运行了二进制探测"
+[ "$(readlink "${ASSET_OK}/opt/pierwave/current")" = "${ASSET_OK}/opt/pierwave/releases/v0.13.0" ] \
+  || fail "已签名 compatible 资产没有允许升级"
+pass "已签名清单覆盖的 compatible schema-compat 资产优先于二进制探测"
+
+echo "--- schema 资产：签名清单覆盖的 breaking 资产在改动前拒绝 ---"
+ASSET_BREAKING="$(fresh_prefix schema-asset-breaking)"
+run_installer_at "${ASSET_BREAKING}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-asset-breaking" \
+  >/dev/null 2>&1 || fail "schema 资产 breaking 用例的初始安装失败"
+if run_installer_at "${ASSET_BREAKING}" "${OPENSSL_BIN}" upgrade --version v0.14.0 \
+   > "${SANDBOX}/schema-asset-breaking.log" 2>&1; then
+  cat "${SANDBOX}/schema-asset-breaking.log"
+  fail "已签名 breaking 资产存在时升级居然成功"
+fi
+grep -q 'breaking from the signed schema-compat asset' "${SANDBOX}/schema-asset-breaking.log" \
+  || fail "没有读取已签名 breaking 资产"
+grep -q -- '--maintenance' "${SANDBOX}/schema-asset-breaking.log" \
+  || fail "已签名 breaking 资产没有提示维护窗口"
+[ "$(readlink "${ASSET_BREAKING}/opt/pierwave/current")" = "${ASSET_BREAKING}/opt/pierwave/releases/v0.1.0" ] \
+  || fail "已签名 breaking 资产没有在改动前拒绝"
+pass "已签名清单覆盖的 breaking schema-compat 资产按 breaking 拒绝"
+
+echo "--- schema 资产：未列入签名清单的资产不被信任，回退探测 ---"
+ASSET_UNLISTED="$(fresh_prefix schema-asset-unlisted)"
+run_installer_at "${ASSET_UNLISTED}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-asset-unlisted" \
+  >/dev/null 2>&1 || fail "schema 资产 unlisted 用例的初始安装失败"
+if grep -q 'schema-compat' "${RELEASE}/v0.15.0/SHA256SUMS-${TARGET}"; then
+  fail "unlisted 夹具的签名清单不应包含 schema-compat"
+fi
+run_installer_at "${ASSET_UNLISTED}" "${OPENSSL_BIN}" upgrade --version v0.15.0 \
+  > "${SANDBOX}/schema-asset-unlisted.log" 2>&1 \
+  || { cat "${SANDBOX}/schema-asset-unlisted.log"; fail "未列入清单的资产导致升级失败"; }
+grep -q 'does not list schema-compat' "${SANDBOX}/schema-asset-unlisted.log" \
+  || fail "未列入签名清单的 schema-compat 资产没有告警并忽略"
+grep -q 'Schema compatibility probe' "${SANDBOX}/schema-asset-unlisted.log" \
+  || fail "未列入签名清单的资产没有回退二进制探测"
+pass "未列入签名清单的 schema-compat 资产不被信任，回退二进制探测"
+
+echo "--- schema 资产：列入清单但 sha256 不匹配的资产不被信任，回退探测 ---"
+ASSET_TAMPERED="$(fresh_prefix schema-asset-tampered)"
+run_installer_at "${ASSET_TAMPERED}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-asset-tampered" \
+  >/dev/null 2>&1 || fail "schema 资产 tampered 用例的初始安装失败"
+run_installer_at "${ASSET_TAMPERED}" "${OPENSSL_BIN}" upgrade --version v0.16.0 \
+  > "${SANDBOX}/schema-asset-tampered.log" 2>&1 \
+  || { cat "${SANDBOX}/schema-asset-tampered.log"; fail "sha256 不匹配的 schema 资产导致升级失败"; }
+grep -q 'schema-compat asset sha256 mismatch' "${SANDBOX}/schema-asset-tampered.log" \
+  || fail "sha256 不匹配的 schema-compat 资产没有告警"
+grep -q 'Schema compatibility probe' "${SANDBOX}/schema-asset-tampered.log" \
+  || fail "sha256 不匹配的 schema-compat 资产没有回退二进制探测"
+if grep -q 'from the signed schema-compat asset' "${SANDBOX}/schema-asset-tampered.log"; then
+  fail "sha256 不匹配的 schema-compat 资产被信任了"
+fi
+pass "sha256 不匹配的 schema-compat 资产不被信任，回退二进制探测"
+
+echo "--- schema 资产：签名覆盖但内容非法的资产不被信任，回退探测 ---"
+ASSET_INVALID="$(fresh_prefix schema-asset-invalid)"
+run_installer_at "${ASSET_INVALID}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-asset-invalid" \
+  >/dev/null 2>&1 || fail "schema 资产 invalid 用例的初始安装失败"
+run_installer_at "${ASSET_INVALID}" "${OPENSSL_BIN}" upgrade --version v0.17.0 \
+  > "${SANDBOX}/schema-asset-invalid.log" 2>&1 \
+  || { cat "${SANDBOX}/schema-asset-invalid.log"; fail "内容非法的 schema 资产导致升级失败"; }
+grep -q 'unrecognized content after sha256 verification' "${SANDBOX}/schema-asset-invalid.log" \
+  || fail "内容非法的 schema-compat 资产没有告警"
+grep -q 'Schema compatibility probe' "${SANDBOX}/schema-asset-invalid.log" \
+  || fail "内容非法的 schema-compat 资产没有回退二进制探测"
+pass "签名覆盖但内容非法的 schema-compat 资产不被信任，回退二进制探测"
+
+echo "--- schema 版本分档：目标低于 0.20.0 直接按 breaking 跳过探测 ---"
+SCHEMA_OLD="$(fresh_prefix schema-version-gate)"
+run_installer_at "${SCHEMA_OLD}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-schema-gate" \
+  >/dev/null 2>&1 || fail "schema 版本分档用例的初始安装失败"
+rm -f "${SANDBOX}/schema-probe-isolation.txt"
+if RUN_SCHEMA_COMPAT_MIN_VERSION="0.20.0" \
+   run_installer_at "${SCHEMA_OLD}" "${OPENSSL_BIN}" upgrade --version v0.11.0 \
+   > "${SANDBOX}/schema-version-gate.log" 2>&1; then
+  cat "${SANDBOX}/schema-version-gate.log"
+  fail "低于 0.20.0 的旧目标版本没有按 breaking 拒绝"
+fi
+grep -q 'predates --schema-compat' "${SANDBOX}/schema-version-gate.log" \
+  || fail "目标低于 0.20.0 没有说明版本分档"
+grep -q 'probe skipped' "${SANDBOX}/schema-version-gate.log" \
+  || fail "目标低于 0.20.0 没有跳过探测"
+if grep -q 'timed out' "${SANDBOX}/schema-version-gate.log"; then
+  fail "目标低于 0.20.0 仍然等待了探测超时"
+fi
+[ ! -e "${SANDBOX}/schema-probe-isolation.txt" ] \
+  || fail "目标低于 0.20.0 按版本跳过探测时仍启动了二进制"
+pass "目标低于 0.20.0 按版本确定地跳过探测并按 breaking 拒绝"
+
 echo "--- breaking 升级无 --maintenance：在改动前拒绝并提示维护窗口 ---"
 if [ "${HAVE_PYTHON}" = "1" ]; then
   BNO="$(fresh_prefix upgrade-breaking-refuse)"
@@ -1759,6 +1886,242 @@ else
   echo "  SKIP breaking --restore-db 用例（缺少 python3）"
 fi
 
+echo "--- releases 清理：多次升级后保留 N 个，current 与回滚目标可用 ---"
+PRUNE_OK="$(fresh_prefix releases-prune-ok)"
+run_installer_at "${PRUNE_OK}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-prune-ok" \
+  >/dev/null 2>&1 || fail "releases 清理用例的初始安装失败"
+RUN_RELEASE_KEEP=2 run_installer_at "${PRUNE_OK}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+  > "${SANDBOX}/releases-prune-ok-1.log" 2>&1 \
+  || { cat "${SANDBOX}/releases-prune-ok-1.log"; fail "KEEP=2 的第一次升级失败"; }
+RUN_RELEASE_KEEP=2 run_installer_at "${PRUNE_OK}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/releases-prune-ok-2.log" 2>&1 \
+  || { cat "${SANDBOX}/releases-prune-ok-2.log"; fail "KEEP=2 的第二次升级失败"; }
+[ "$(readlink "${PRUNE_OK}/opt/pierwave/current")" = "${PRUNE_OK}/opt/pierwave/releases/v0.3.0" ] \
+  || fail "KEEP=2 后 current 不是最新版本"
+[ ! -e "${PRUNE_OK}/opt/pierwave/releases/v0.1.0" ] \
+  || fail "KEEP=2 后最旧版本目录没有删除"
+[ -x "${PRUNE_OK}/opt/pierwave/releases/v0.2.0/pierwave-master" ] \
+  || fail "KEEP=2 清理删除了回滚所需的上一版本"
+[ "$("${PRUNE_OK}/opt/pierwave/releases/v0.2.0/pierwave-master")" = "new-binary" ] \
+  || fail "保留的上一版本目录内容不可用"
+RUN_RELEASE_KEEP=3 run_installer_at "${PRUNE_OK}" "${OPENSSL_BIN}" upgrade --version v0.18.0 \
+  > "${SANDBOX}/releases-prune-ok-3.log" 2>&1 \
+  || { cat "${SANDBOX}/releases-prune-ok-3.log"; fail "KEEP=3 的第三次升级失败"; }
+RUN_RELEASE_KEEP=3 run_installer_at "${PRUNE_OK}" "${OPENSSL_BIN}" upgrade --version v0.19.0 \
+  > "${SANDBOX}/releases-prune-ok-4.log" 2>&1 \
+  || { cat "${SANDBOX}/releases-prune-ok-4.log"; fail "KEEP=3 的第四次升级失败"; }
+PRUNE_NAMES="$(ls "${PRUNE_OK}/opt/pierwave/releases" | LC_ALL=C sort | tr '\n' ' ')"
+[ "${PRUNE_NAMES}" = "v0.18.0 v0.19.0 v0.3.0 " ] \
+  || fail "多次升级后没有按 KEEP=3 保留最近版本：${PRUNE_NAMES}"
+[ "$(readlink "${PRUNE_OK}/opt/pierwave/current")" = "${PRUNE_OK}/opt/pierwave/releases/v0.19.0" ] \
+  || fail "多次升级后 current 不是最新版本"
+[ -x "${PRUNE_OK}/opt/pierwave/releases/v0.18.0/pierwave-master" ] \
+  || fail "多次升级后上一版本目录不可用"
+grep -q 'Release directories kept' "${SANDBOX}/releases-prune-ok-4.log" \
+  || fail "成功升级没有记录版本目录保留结果"
+pass "多次升级后只保留 KEEP 个最近版本，current 与回滚目标可用"
+
+echo "--- releases 清理：同版本 sha 目录计数，符号链接与未知名称目录不误删 ---"
+PRUNE_EDGE="$(fresh_prefix releases-prune-edge)"
+run_installer_at "${PRUNE_EDGE}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-prune-edge" \
+  >/dev/null 2>&1 || fail "releases 边界清理用例的初始安装失败"
+EDGE_RELEASES="${PRUNE_EDGE}/opt/pierwave/releases"
+for EDGE_SUFFIX in aaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbb cccccccccccccccc; do
+  mkdir -p "${EDGE_RELEASES}/v0.1.1-${EDGE_SUFFIX}"
+  printf '%s\n' "${EDGE_SUFFIX}" > "${EDGE_RELEASES}/v0.1.1-${EDGE_SUFFIX}/marker"
+done
+mkdir -p "${EDGE_RELEASES}/not-a-release"
+printf 'keep\n' > "${EDGE_RELEASES}/not-a-release/marker"
+mkdir -p "${EDGE_RELEASES}/v0.1.2 bad"
+printf 'keep\n' > "${EDGE_RELEASES}/v0.1.2 bad/marker"
+mkdir -p "${SANDBOX}/release-prune-symlink-target"
+printf 'keep\n' > "${SANDBOX}/release-prune-symlink-target/marker"
+ln -s "${SANDBOX}/release-prune-symlink-target" "${EDGE_RELEASES}/v0.99.0"
+RUN_RELEASE_KEEP=3 run_installer_at "${PRUNE_EDGE}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+  > "${SANDBOX}/releases-prune-edge.log" 2>&1 \
+  || { cat "${SANDBOX}/releases-prune-edge.log"; fail "releases 边界清理升级失败"; }
+[ -x "${EDGE_RELEASES}/v0.1.0/pierwave-master" ] \
+  || fail "边界清理删除了回滚所需的 v0.1.0"
+[ -d "${EDGE_RELEASES}/v0.1.1-cccccccccccccccc" ] \
+  || fail "同版本的最新 sha 目录没有保留"
+[ ! -e "${EDGE_RELEASES}/v0.1.1-aaaaaaaaaaaaaaaa" ] \
+  || fail "超出 KEEP 的同版本 sha 目录没有删除"
+[ ! -e "${EDGE_RELEASES}/v0.1.1-bbbbbbbbbbbbbbbb" ] \
+  || fail "超出 KEEP 的同版本 sha 目录没有删除"
+[ -d "${EDGE_RELEASES}/not-a-release" ] \
+  || fail "无法识别版本的目录被误删"
+[ -d "${EDGE_RELEASES}/v0.1.2 bad" ] \
+  || fail "非法名称的目录被误删"
+[ -L "${EDGE_RELEASES}/v0.99.0" ] && [ -d "${SANDBOX}/release-prune-symlink-target" ] \
+  || fail "清理跟随或删除了符号链接目标"
+[ -f "${SANDBOX}/release-prune-symlink-target/marker" ] \
+  || fail "符号链接目标内容被清理破坏"
+pass "同版本 sha 目录按版本计数清理；符号链接与未知/非法名称目录保持不动"
+
+echo "--- releases 清理：非法 KEEP 告警并回落 5 ---"
+KEEP_INDEX=0
+for KEEP_VALUE in "abc" "0" "-1" "000"; do
+  KEEP_INDEX=$((KEEP_INDEX + 1))
+  RKI="$(fresh_prefix "releases-keep-invalid-${KEEP_INDEX}")"
+  run_installer_at "${RKI}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-release-keep" \
+    >/dev/null 2>&1 || fail "非法 RELEASE_KEEP=${KEEP_VALUE} 用例的初始安装失败"
+  for KEEP_N in 1 2 3 4 5 6 7; do
+    mkdir -p "${RKI}/opt/pierwave/releases/v0.1.${KEEP_N}"
+  done
+  RUN_RELEASE_KEEP="${KEEP_VALUE}" run_installer_at "${RKI}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+    > "${SANDBOX}/releases-keep-invalid-${KEEP_INDEX}.log" 2>&1 \
+    || { cat "${SANDBOX}/releases-keep-invalid-${KEEP_INDEX}.log"; fail "RELEASE_KEEP=${KEEP_VALUE} 时升级失败"; }
+  grep -q 'PIERWAVE_RELEASE_KEEP' "${SANDBOX}/releases-keep-invalid-${KEEP_INDEX}.log" \
+    || fail "RELEASE_KEEP=${KEEP_VALUE} 没有告警"
+  if grep -q 'integer expression expected' "${SANDBOX}/releases-keep-invalid-${KEEP_INDEX}.log"; then
+    fail "RELEASE_KEEP=${KEEP_VALUE} 触发了算术错误"
+  fi
+  RKI_KEPT="$(ls -d "${RKI}"/opt/pierwave/releases/* 2>/dev/null | wc -l | tr -d ' ')"
+  [ "${RKI_KEPT}" = "5" ] || fail "RELEASE_KEEP=${KEEP_VALUE} 未回落到 5（实际保留 ${RKI_KEPT} 个）"
+  [ -x "${RKI}/opt/pierwave/releases/v0.1.0/pierwave-master" ] \
+    || fail "RELEASE_KEEP=${KEEP_VALUE} 清理误删回滚目标"
+  [ "$(readlink "${RKI}/opt/pierwave/current")" = "${RKI}/opt/pierwave/releases/v0.2.0" ] \
+    || fail "RELEASE_KEEP=${KEEP_VALUE} 清理破坏了 current"
+done
+pass "RELEASE_KEEP 非数字 / 0 / 负数 / 全零告警后回落 5，但 current 与回滚目标不受影响"
+
+echo "--- releases 清理失败只 warn，不影响升级成功 ---"
+PRUNE_FAIL="$(fresh_prefix releases-prune-failure)"
+run_installer_at "${PRUNE_FAIL}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-prune-fail" \
+  >/dev/null 2>&1 || fail "清理失败用例的初始安装失败"
+PRUNE_LOCKED="${PRUNE_FAIL}/opt/pierwave/releases/v0.1.5-locked"
+mkdir -p "${PRUNE_LOCKED}/sub"
+printf 'locked\n' > "${PRUNE_LOCKED}/sub/file"
+chmod 555 "${PRUNE_LOCKED}/sub"
+if ! RUN_RELEASE_KEEP=1 run_installer_at "${PRUNE_FAIL}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+     > "${SANDBOX}/releases-prune-failure.log" 2>&1; then
+  chmod -R u+rwX "${PRUNE_LOCKED}" 2>/dev/null || true
+  cat "${SANDBOX}/releases-prune-failure.log"
+  fail "版本目录清理失败不应导致升级失败"
+fi
+chmod -R u+rwX "${PRUNE_LOCKED}" 2>/dev/null || true
+grep -q 'Could not remove old release directory' "${SANDBOX}/releases-prune-failure.log" \
+  || fail "清理失败没有只发告警"
+grep -q 'Upgrade finished' "${SANDBOX}/releases-prune-failure.log" \
+  || fail "清理失败时升级没有完成"
+[ "$(readlink "${PRUNE_FAIL}/opt/pierwave/current")" = "${PRUNE_FAIL}/opt/pierwave/releases/v0.2.0" ] \
+  || fail "清理失败后 current 不正确"
+[ -d "${PRUNE_LOCKED}" ] || fail "清理失败后目录应保持原样（而不是假装成功）"
+rm -rf "${PRUNE_LOCKED}" 2>/dev/null || true
+pass "版本目录清理失败只 warn，升级仍成功且 current 正常"
+
+echo "--- 安装锁：持锁时第二次 upgrade 快速失败（双语），释放后可继续 ---"
+LOCKP="$(fresh_prefix install-lock)"
+run_installer_at "${LOCKP}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-install-lock" \
+  >/dev/null 2>&1 || fail "安装锁用例的初始安装失败"
+LOCK_DIR="${LOCKP}/opt/pierwave/.install-lock.d"
+[ ! -e "${LOCK_DIR}" ] || fail "成功安装后 mkdir 锁目录没有释放"
+mkdir -p "${LOCK_DIR}"
+chmod 700 "${LOCK_DIR}"
+sleep 30 &
+LOCK_HOLDER_PID=$!
+printf '%s\n' "${LOCK_HOLDER_PID}" > "${LOCK_DIR}/pid"
+chmod 600 "${LOCK_DIR}/pid"
+LOCK_BEFORE_CURRENT="$(readlink "${LOCKP}/opt/pierwave/current")"
+LOCK_REJECT_RC=0
+RUN_INSTALL_LOCK_MODE=mkdir run_installer_at "${LOCKP}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+  > "${SANDBOX}/install-lock-held.log" 2>&1 || LOCK_REJECT_RC=$?
+kill "${LOCK_HOLDER_PID}" 2>/dev/null || true
+wait "${LOCK_HOLDER_PID}" 2>/dev/null || true
+[ "${LOCK_REJECT_RC}" != "0" ] || fail "持锁时第二次 upgrade 居然成功"
+grep -q 'already running' "${SANDBOX}/install-lock-held.log" \
+  || fail "持锁拒绝没有英文提示"
+grep -q '另一个 PierWave 安装/升级任务正在运行' "${SANDBOX}/install-lock-held.log" \
+  || fail "持锁拒绝没有中文提示"
+grep -q "PID ${LOCK_HOLDER_PID}" "${SANDBOX}/install-lock-held.log" \
+  || fail "持锁拒绝没有给出持锁 PID"
+[ "$(readlink "${LOCKP}/opt/pierwave/current")" = "${LOCK_BEFORE_CURRENT}" ] \
+  || fail "持锁拒绝时仍改动了 current"
+[ ! -e "${LOCKP}/opt/pierwave/releases/v0.2.0" ] \
+  || fail "持锁拒绝时仍写入了新版本目录"
+[ -f "${LOCK_DIR}/pid" ] || fail "被拒绝的安装器删掉了别人的锁"
+RUN_INSTALL_LOCK_MODE=mkdir run_installer_at "${LOCKP}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+  > "${SANDBOX}/install-lock-stale.log" 2>&1 \
+  || { cat "${SANDBOX}/install-lock-stale.log"; fail "死 PID 残留锁阻塞了后续 upgrade"; }
+grep -q 'Removing stale install lock' "${SANDBOX}/install-lock-stale.log" \
+  || fail "死 PID 残留锁没有自动清除"
+[ ! -e "${LOCK_DIR}" ] || fail "升级成功后 mkdir 锁目录没有释放"
+[ "$(readlink "${LOCKP}/opt/pierwave/current")" = "${LOCKP}/opt/pierwave/releases/v0.2.0" ] \
+  || fail "残留锁清除后 upgrade 没有成功"
+pass "持锁第二次 upgrade 快速失败并给出双语提示；死 PID 残留锁自动清除后可继续"
+
+echo "--- 安装锁：无 PID 的残留 mkdir 锁不永久阻塞 ---"
+mkdir -p "${LOCK_DIR}"
+chmod 700 "${LOCK_DIR}"
+RUN_INSTALL_LOCK_MODE=mkdir run_installer_at "${LOCKP}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/install-lock-nopid.log" 2>&1 \
+  || { cat "${SANDBOX}/install-lock-nopid.log"; fail "无 PID 的残留 mkdir 锁导致 upgrade 永久阻塞"; }
+grep -q 'no valid owner PID' "${SANDBOX}/install-lock-nopid.log" \
+  || fail "无 PID 的残留锁没有告警并清除"
+[ ! -e "${LOCK_DIR}" ] || fail "无 PID 的残留锁在成功后没有释放"
+[ "$(readlink "${LOCKP}/opt/pierwave/current")" = "${LOCKP}/opt/pierwave/releases/v0.3.0" ] \
+  || fail "无 PID 残留锁清除后 upgrade 没有成功"
+pass "无 PID 的残留 mkdir 锁等待短暂 owner 窗口后自动清除，不永久阻塞"
+
+echo "--- 安装锁：失败退出后释放，下一次 upgrade 可继续 ---"
+if RUN_INSTALL_LOCK_MODE=mkdir run_installer_at "${LOCKP}" "${OPENSSL_BIN}" upgrade --version v0.4.0 \
+   > "${SANDBOX}/install-lock-failure.log" 2>&1; then
+  cat "${SANDBOX}/install-lock-failure.log"
+  fail "缺签名的 upgrade 居然成功"
+fi
+[ ! -e "${LOCK_DIR}" ] || fail "失败退出后 mkdir 锁目录没有释放"
+RUN_INSTALL_LOCK_MODE=mkdir run_installer_at "${LOCKP}" "${OPENSSL_BIN}" upgrade --version v0.18.0 \
+  > "${SANDBOX}/install-lock-after-failure.log" 2>&1 \
+  || { cat "${SANDBOX}/install-lock-after-failure.log"; fail "失败退出后的残留锁阻塞了后续 upgrade"; }
+[ "$(readlink "${LOCKP}/opt/pierwave/current")" = "${LOCKP}/opt/pierwave/releases/v0.18.0" ] \
+  || fail "失败退出后释放锁的 upgrade 没有成功"
+[ ! -e "${LOCK_DIR}" ] || fail "成功升级后 mkdir 锁目录没有释放"
+pass "失败退出（trap）释放锁，随后 upgrade 可继续成功"
+
+if [ "$(uname -s)" = "Linux" ] && command -v flock >/dev/null 2>&1; then
+  echo "--- 安装锁：flock 持锁时第二次 upgrade 失败，释放后可继续 ---"
+  LOCKF="$(fresh_prefix install-lock-flock)"
+  RUN_INSTALL_LOCK_MODE=flock run_installer_at "${LOCKF}" "${OPENSSL_BIN}" install --version v0.1.0 \
+    --admin-password "pw-install-lock-flock" >/dev/null 2>&1 \
+    || fail "flock 锁用例的初始安装失败"
+  LOCKF_FILE="${LOCKF}/opt/pierwave/.install.lock"
+  [ -f "${LOCKF_FILE}" ] || fail "flock 模式没有创建锁文件"
+  LOCKF_READY="${SANDBOX}/install-lock-flock-ready"
+  rm -f "${LOCKF_READY}"
+  (
+    exec 9>>"${LOCKF_FILE}"
+    flock -n 9 || exit 1
+    printf '%s\n' "${BASHPID:-$$}" > "${LOCKF_FILE}"
+    : > "${LOCKF_READY}"
+    sleep 30
+  ) &
+  LOCKF_HOLDER=$!
+  LOCKF_READY_TRIES=0
+  while [ ! -e "${LOCKF_READY}" ] && [ "${LOCKF_READY_TRIES}" -lt 100 ]; do
+    sleep 0.05
+    LOCKF_READY_TRIES=$((LOCKF_READY_TRIES + 1))
+  done
+  [ -e "${LOCKF_READY}" ] || fail "flock 持锁辅助进程没有拿到锁"
+  LOCKF_REJECT_RC=0
+  RUN_INSTALL_LOCK_MODE=flock run_installer_at "${LOCKF}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+    > "${SANDBOX}/install-lock-flock-held.log" 2>&1 || LOCKF_REJECT_RC=$?
+  kill "${LOCKF_HOLDER}" 2>/dev/null || true
+  wait "${LOCKF_HOLDER}" 2>/dev/null || true
+  [ "${LOCKF_REJECT_RC}" != "0" ] || fail "flock 持锁时第二次 upgrade 居然成功"
+  grep -q 'already running' "${SANDBOX}/install-lock-flock-held.log" \
+    || fail "flock 持锁拒绝没有英文提示"
+  grep -q '另一个 PierWave 安装/升级任务正在运行' "${SANDBOX}/install-lock-flock-held.log" \
+    || fail "flock 持锁拒绝没有中文提示"
+  RUN_INSTALL_LOCK_MODE=flock run_installer_at "${LOCKF}" "${OPENSSL_BIN}" upgrade --version v0.2.0 \
+    > "${SANDBOX}/install-lock-flock-released.log" 2>&1 \
+    || { cat "${SANDBOX}/install-lock-flock-held.log"; fail "flock 释放后 upgrade 失败"; }
+  [ "$(readlink "${LOCKF}/opt/pierwave/current")" = "${LOCKF}/opt/pierwave/releases/v0.2.0" ] \
+    || fail "flock 释放后 upgrade 没有成功"
+  pass "flock 持锁时第二次 upgrade 快速失败（双语），进程退出释放锁后可继续"
+else
+  echo "  SKIP flock 锁用例（当前系统没有 flock；mkdir fallback 用例已覆盖）"
+fi
+
 echo "--- uninstall：默认保留数据目录 ---"
 mkdir -p "${PREFIX}/var/lib/pierwave"
 echo "keep-me" > "${PREFIX}/var/lib/pierwave/pierwave.db"
@@ -1770,6 +2133,8 @@ run_installer uninstall >/dev/null 2>&1 || fail "uninstall 失败"
 [ ! -f "${PREFIX}/etc/systemd/system/pierwave-master.service" ] || fail "unit 没删"
 [ ! -e "${PREFIX}/opt/pierwave/web" ] || fail "前端没删"
 [ ! -e "${PREFIX}/opt/pierwave/agent-dist" ] || fail "Agent 分发没删"
+[ ! -e "${PREFIX}/opt/pierwave/.install.lock" ] || fail "安装锁文件没删"
+[ ! -e "${PREFIX}/opt/pierwave/.install-lock.d" ] || fail "mkdir 锁目录没删"
 [ -f "${PREFIX}/var/lib/pierwave/pierwave.db" ] || fail "数据目录被误删了"
 pass "卸载移除 BIN 符号链接 / current / releases / 前端 / Agent 分发但保留数据"
 

@@ -1158,6 +1158,8 @@ export interface AgentUpgradeBatchDetail {
 
 /** 断流 / 恢复事件；管理员接口，按时间倒序返回。 */
 export type EnforcementEventKind = "removed" | "restored";
+/** 事件确认状态：pending 等 Agent 确认，不混进默认的 applied 列表。 */
+export type EnforcementEventStatus = "applied" | "pending" | "superseded" | "expired";
 
 export interface EnforcementEvent {
   id: string;
@@ -1172,6 +1174,24 @@ export interface EnforcementEvent {
   message: string;
   /** Unix 秒。 */
   created_at: number;
+  /** 旧主控不返回这些字段；按可选处理。 */
+  status?: EnforcementEventStatus;
+  /** 发布该事件时的期望态版本（pending 必填口径）。 */
+  config_version?: number | null;
+  applied_at?: number | null;
+}
+
+export interface EnforcementEventCounts {
+  applied: number;
+  pending: number;
+  superseded: number;
+  expired: number;
+}
+
+export interface EnforcementEventsResponse {
+  status?: EnforcementEventStatus;
+  items: EnforcementEvent[];
+  counts?: EnforcementEventCounts;
 }
 
 /**
@@ -4156,11 +4176,11 @@ export const api = {
       ),
   },
 
-  /** 管理员可见的断流 / 恢复事件流。 */
+  /** 管理员可见的断流 / 恢复事件流；status 缺省 applied（旧行为）。 */
   enforcement: {
-    events: (limit: number) =>
-      request<{ items: EnforcementEvent[] }>(
-        `/api/v1/enforcement/events?limit=${encodeURIComponent(String(limit))}`,
+    events: (limit: number, status: EnforcementEventStatus = "applied") =>
+      request<EnforcementEventsResponse>(
+        `/api/v1/enforcement/events?limit=${encodeURIComponent(String(limit))}&status=${encodeURIComponent(status)}`,
       ),
     /** `days = null` 表示清理全部；后端返回实际删除条数。 */
     cleanup: (days: number | null) =>

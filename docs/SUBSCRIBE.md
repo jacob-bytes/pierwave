@@ -1366,6 +1366,19 @@ GET /api/v1/me/security/subscription-alert
 `leak:<user>:<YYYY-MM-DD>` 去重，偏好关闭时照旧入队但 outbox 发送阶段跳过；
 评估 / 入队失败只记 warn，不影响订阅响应，也不会把通知发给其它用户。
 
+**后台周期扫描**：`scheduler::spawn_leak_alert_scan` 每 **15 分钟**
+（`LEAK_ALERT_SCAN_INTERVAL`，启动后立即一轮）扫描候选用户——**已绑定
+Telegram 且显式开启 `leak` 偏好**（`user_notification_prefs` 中 `leak=1`；
+默认关闭的偏好/未绑定用户直接跳过，不读其拉取记录）。每个候选用户仍只看
+最近 24 小时、每用户最多 200 行（`list_since` 的既有上限），与订阅入口共用
+`evaluate_and_enqueue_leak_alert` 和同一个每日 dedupe key，因此两边
+谁先入队都只有一条通知，不会重复。为防过载：候选按 `user_id` keyset 分批
+（每批 100 个），单轮最多 1000 个用户（`LEAK_ALERT_SCAN_MAX_USERS`），超出时
+下一轮从游标继续；单个用户失败只 warn 并继续，轮次结束打日志（有入队为
+info，否则 debug；达到上限 warn）。它是独立后台任务，不进入订阅拉取请求
+路径，不改订阅响应；测试直接调用 `run_leak_alert_scan(state, now)`，不依赖
+真实 sleep。
+
 > English: this section adds a read-only, advisory heuristic on top of the fetch
 > log. `GET /api/v1/me/security/subscription-alert` looks only at the session
 > user's rows from the last 24 hours (no `limit`, no pagination). It flags
@@ -1407,6 +1420,22 @@ GET /api/v1/me/security/subscription-alert
 > `leak:<user>:<YYYY-MM-DD>` dedupe key. Preference-off users are still
 > enqueued and skipped at delivery (existing behaviour). Evaluation failures
 > only log a warning and never affect the subscription response.
+>
+> **Periodic background scan:** `scheduler::spawn_leak_alert_scan` runs every
+> **15 minutes** (`LEAK_ALERT_SCAN_INTERVAL`, first round immediately) over
+> candidates that are both bound to Telegram and explicitly enabled the `leak`
+> preference (`leak=1`; default-off or unbound users are skipped without reading
+> their fetch rows). Each candidate is still evaluated over the last 24 hours
+> with at most the latest 200 rows per user (`list_since`'s existing cap), using
+> the shared `evaluate_and_enqueue_leak_alert` implementation and the same daily
+> dedupe key, so fetch-triggered and periodic paths never notify twice. To bound
+> load, candidates are paged by `user_id` keyset in batches of 100 with at most
+> 1000 users per round (`LEAK_ALERT_SCAN_MAX_USERS`); overflow continues from
+> the cursor next round. Per-user failures only warn and continue; the round
+> logs its counts (info when something was enqueued, else debug; warn when the
+> cap is hit). This is an independent background task and never enters the
+> subscription fetch request path or changes its response. Tests call
+> `run_leak_alert_scan(state, now)` directly without real sleeps.
 
 
 ## 12. 规则策略校验与未知策略兜底（第七轮）/ Rule-policy validation and unknown-policy fallback (round 7)

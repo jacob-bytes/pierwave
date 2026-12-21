@@ -2,13 +2,16 @@
  * 概览接口的服务器筛选 id：URL 传输与紧凑编码。
  *
  * 背景：500 个 UUID 的 legacy GET 查询串约 18.5 KB，超过 nginx 默认 8 KB
- * 请求行上限（414）。因此：
+ * 请求行上限（414）；新主控也把 GET 的 `server_ids` 上限收紧为 128（与下面的
+ * `SERVER_IDS_GET_LIMIT` 一致，超过返回 400 `query.server_ids_too_many_get`）。
+ * 因此：
  * - 少量 id（<= `SERVER_IDS_GET_LIMIT`）继续用 legacy `?server_ids=a,b`，
  *   旧主控完全兼容；
- * - 大筛选走 `POST` + JSON body `{ server_ids: [...] }`（后端同路径接受），
- *   URL 长度不随 id 数增长；旧主控没有 POST 路由时 api.ts 回退 legacy GET；
- * - 脚本 / curl 可以改用 `?server_ids_b64u=`：连续 16 字节 UUID 的
- *   base64url（无 padding）拼接，500 个 id 约 11 KB。
+ * - 大筛选走 `POST` + JSON body `{ server_ids: [...] }`（后端同路径接受，
+ *   最多 500 个），URL 长度不随 id 数增长；旧主控没有 POST 路由时 api.ts
+ *   回退 legacy GET；
+ * - 脚本 / curl 可以改用紧凑 `server_ids_b64u`（连续 16 字节 UUID 的
+ *   base64url 拼接）；GET 同样最多 128 个，500 个需放进 POST body。
  *
  * 本模块不依赖 DOM / React，node:test 可直接导入。
  */

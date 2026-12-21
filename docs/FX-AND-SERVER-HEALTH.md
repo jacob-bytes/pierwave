@@ -172,7 +172,7 @@ successful fetch, so there is only one rule to reason about.
 |---|---|---|
 | `hours` | `24` | 1..=168（采样只保留 7 天） |
 | `bucket` | `3600` | `300..=86400`，且必须是 300 的倍数、能整除 `hours*3600` |
-| `server_ids` | 全部 | 逗号分隔或重复参数；UUID；去重后最多 500 个 |
+| `server_ids` | 全部 | 逗号分隔或重复参数；UUID；GET 去重后最多 128 个，POST JSON body 去重后最多 500 个 |
 | `summary_only` | `0` | `1` / `true`：只跑 24h 汇总、不跑 buckets；`0` / `false`：默认全量桶 |
 
 `server_ids` 与 `/api/v1/overview` **完全同语义**：
@@ -181,9 +181,13 @@ successful fetch, so there is only one rule to reason about.
   空结果（`servers: []`、`summary` 三个字段全 `null`/`0`），不会回落到全站；
 - 未知 id（格式合法、库里不存在）忽略并进 `warnings.unknown_ids`；全部未知时
   同样是空结果；
-- 非法 UUID → 400 `query.server_ids_invalid`；超过 500 个**去重后**的 id →
-  400 `query.server_ids_too_many`（同一个 id 写 501 次只是一个筛选条件，不报错；
-  500 个 UUID 的 URL 约 18.5 KB，反代需要放宽请求行长度，见
+- 非法 UUID → 400 `query.server_ids_invalid`；GET 查询串（legacy 或
+  `server_ids_b64u`）去重后超过 **128** 个 → 400
+  `query.server_ids_too_many_get`（`params.limit` / `params.actual`，双语提示
+  改用 POST）；POST JSON body 去重后超过 **500** 个 → 400
+  `query.server_ids_too_many`（`params.max` / `params.count`）。两者都按去重后
+  的 id 数判断：同一个 id 写 501 次仍只是一个筛选条件。128 个 UUID 的 GET
+  约 4.8 KB，nginx 默认 8 KB 请求行足够，更大列表走 POST（见
   [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md) §1）；
 - `scope.server_ids` 是命中的 id（已排序去重），`scope.servers_matched` 是台数，
   `scope.filtered` 表示请求是否带了参数（空数组也算 `true`）。

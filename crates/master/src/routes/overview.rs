@@ -35,6 +35,11 @@ const MAX_DAYS: i64 = 90;
 /// `server_ids` 一次最多多少个：URL 长度与 SQLite 绑定变量数都不该被一个
 /// 查询参数打穿；超过直接 400，而不是让 SQL 在运行时失败。
 const MAX_FILTER_SERVERS: usize = 500;
+/// GET 查询串一次最多多少个 `server_ids`：必须与 Web 的
+/// `SERVER_IDS_GET_LIMIT`（128）一致。超过这个数量 Web 会改走 POST JSON，
+/// 不再把几千字节塞进请求行依赖反代放大；脚本/旧客户端仍用 GET 时直接返回
+/// 明确的双语 400，提示改用 POST，而不是等反代 414 或静默截断。
+pub(crate) const MAX_GET_FILTER_SERVERS: usize = 128;
 
 /// 服务器态势的窗口上限：采样只保留 7 天，再大也查不到数据。
 const HEALTH_MAX_HOURS: i64 = 168;
@@ -127,13 +132,15 @@ struct OverviewResponse {
 pub async fn overview(
     State(state): State<AppState>,
     user: CurrentUser,
+    method: axum::http::Method,
     Query(params): Query<Vec<(String, String)>>,
     body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
     user.require_admin()?;
     let body = parse_server_ids_body(&body)?;
     let days = parse_days(last_query_value(&params, "days"))?;
-    let requested = parse_server_ids_request(&params, body.as_ref())?;
+    let requested =
+        parse_server_ids_request(&params, body.as_ref(), method == axum::http::Method::GET)?;
     let filtered = matches!(requested, RequestedServers::Ids(_));
     let pool = &state.db.pool;
     let scope = resolve_scope(pool, requested).await?;
@@ -269,15 +276,16 @@ pub(crate) fn parse_server_ids_body(raw: &[u8]) -> AppResult<Option<ServerIdsPay
 ///
 /// * `values` 为空数组 / `b64_values` 为空 / body 两个字段都不存在 → 未筛选；
 /// * 任一处显式给了参数但内容为空 → `Ids([])`（空结果），不是回落全站；
-/// * 紧凑编码 = 连续 16 字节 UUID 的 base64url（无 padding）拼接，500 个 id
-///   从约 18.5 KB 降到约 11 KB；
-/// * 500 个 id 的 URL 仍可能超过 nginx 默认 8 KB 请求行，此时用
-///   `POST` + JSON body `{"server_ids":[...]}`（无请求行长度限制）。
+/// * 紧凑编码 = 连续 16 字节 UUID 的 base64url（无 padding）拼接；
+/// * GET（legacy 或 compact）上限 128（与 Web 的 `SERVER_IDS_GET_LIMIT` 一致），
+///   超过返回 400 `query.server_ids_too_many_get` 并提示 POST；
+/// * `POST` + JSON body `{"server_ids":[...]}` 上限 500，无请求行长度限制。
 pub(crate) fn parse_server_ids_sources(
     values: &[&str],
     b64_values: &[&str],
     body_ids: Option<&[String]>,
     body_b64: Option<&str>,
+    is_get: bool,
 ) -> AppResult<RequestedServers> {
     let present =
         !values.is_empty() || !b64_values.is_empty() || body_ids.is_some() || body_b64.is_some();
@@ -320,6 +328,11 @@ pub(crate) fn parse_server_ids_sources(
     // URL/sqlite 绑定变量并没有被打穿，不该 400。
     ids.sort_unstable();
     ids.dedup();
+    // GET 上限比 POST 更严（128 vs 500），并且按**解码、去重后**的数量判断：
+    // 501 个重复的同一个 id 仍然只有一个筛选条件，不因原文长度被拒绝。
+    if is_get && ids.len() > MAX_GET_FILTER_SERVERS {
+        return Err(server_ids_too_many_get(ids.len()));
+    }
     if ids.len() > MAX_FILTER_SERVERS {
         return Err(server_ids_too_many(ids.len()));
     }
@@ -360,6 +373,7 @@ fn push_b64_server_ids(ids: &mut Vec<String>, raw: &str) -> AppResult<()> {
 pub(crate) fn parse_server_ids_request(
     params: &[(String, String)],
     body: Option<&ServerIdsPayload>,
+    is_get: bool,
 ) -> AppResult<RequestedServers> {
     let values = query_values(params, "server_ids");
     let b64_values = query_values(params, "server_ids_b64u");
@@ -368,6 +382,7 @@ pub(crate) fn parse_server_ids_request(
         &b64_values,
         body.and_then(|payload| payload.server_ids.as_deref()),
         body.and_then(|payload| payload.server_ids_b64u.as_deref()),
+        is_get,
     )
 }
 
@@ -388,6 +403,17 @@ fn server_ids_b64_invalid() -> AppError {
         Some(json!({ "value": "server_ids_b64u" })),
         "server_ids_b64u 不是合法的紧凑 UUID 列表（16 字节 UUID 的 base64url 拼接） / \
          server_ids_b64u is not a valid compact UUID list (base64url of concatenated 16-byte UUIDs)",
+    )
+}
+
+fn server_ids_too_many_get(actual: usize) -> AppError {
+    AppError::coded(
+        "query.server_ids_too_many_get",
+        Some(json!({ "limit": MAX_GET_FILTER_SERVERS, "actual": actual })),
+        format!(
+            "GET 查询最多 {MAX_GET_FILTER_SERVERS} 个 server_ids（实际 {actual} 个），请改用 POST JSON body / \
+             GET supports at most {MAX_GET_FILTER_SERVERS} server_ids (got {actual}); use POST with a JSON body"
+        ),
     )
 }
 
@@ -543,7 +569,8 @@ struct ServerHealthResponse {
 /// * 一台服务器的 `buckets` 长度固定等于 `hours * 3600 / bucket`，空桶补 null；
 /// * 24h 汇总独立于请求窗口：`hours=1` 时也能得到真实的 24h 可用率；
 /// * `server_ids` 与 `/api/v1/overview` 同语义：不传 = 全部；空数组 = 空结果；
-///   未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400；上限 500（去重后）。
+///   未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400；GET 上限 128、
+///   POST 上限 500（均按去重后计数）。
 ///   `summary` / `servers` 都按筛选后的集合重算。
 /// * `summary_only=1`（也接受 `true`）：只跑 24h 汇总查询，不跑 buckets；
 ///   响应形状不变，但 `servers` 恒为 `[]`，`summary` / `scope` 仍按**全部**
@@ -554,6 +581,7 @@ struct ServerHealthResponse {
 pub async fn server_health(
     State(state): State<AppState>,
     user: CurrentUser,
+    method: axum::http::Method,
     Query(params): Query<Vec<(String, String)>>,
     body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
@@ -562,7 +590,8 @@ pub async fn server_health(
     let hours = parse_health_hours(last_query_value(&params, "hours"))?;
     let bucket = parse_health_bucket(last_query_value(&params, "bucket"), hours)?;
     let summary_only = parse_summary_only(last_query_value(&params, "summary_only"))?;
-    let requested = parse_server_ids_request(&params, body.as_ref())?;
+    let requested =
+        parse_server_ids_request(&params, body.as_ref(), method == axum::http::Method::GET)?;
     let scope = resolve_scope(&state.db.pool, requested).await?;
     // 缓存 key 分开存「命中的」与「未知的」：warnings/scope 与 body 一起
     // 缓存，合并成一个集合会让「X 未知」与「X 存在」共用 key。
@@ -1883,7 +1912,12 @@ mod tests {
         let uri = format!("/api/v1/overview?server_ids={}", many.join(","));
         let (status, body) = request(&app, Some(&admin), &uri).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
-        assert_eq!(body["code"], "query.server_ids_too_many", "{uri}: {body}");
+        assert_eq!(
+            body["code"], "query.server_ids_too_many_get",
+            "{uri}: {body}"
+        );
+        assert_eq!(body["params"]["limit"], 128, "{uri}: {body}");
+        assert_eq!(body["params"]["actual"], 501, "{uri}: {body}");
 
         // 上限 +1 个相同 id：去重后只有一个筛选条件，不能因为原文长度 400。
         let repeated = vec![hk.id.clone(); MAX_FILTER_SERVERS + 1];
@@ -1894,40 +1928,103 @@ mod tests {
         assert_eq!(body["scope"]["server_ids"], json!([hk.id.clone()]));
     }
 
-    /// 筛选规模上限是 500：250 台（旧 200 上限挡住、本轮明确要放开的规模）
-    /// 与 500 台都必须返回 200，501 台才 400。
-    ///
-    /// 用随机 UUID 而不是先建 500 台服务器：这里验证的是参数解析与上限本身；
-    /// 未知 id 会进 `warnings.unknown_ids`，不影响「参数被接受」的结论。
+    /// GET 的 `server_ids` 上限必须是 Web 的 128（`SERVER_IDS_GET_LIMIT`）：
+    /// 128 个成功；129 个直接 400 `query.server_ids_too_many_get` 并提示 POST
+    /// （不整串拒绝，也不等反代 414）；POST JSON 仍支持到 500，501 才 400。
+    /// 三个共用解析的接口（overview / server-health / chain-health）口径一致。
     #[tokio::test]
-    async fn overview_accepts_250_and_500_server_ids_but_rejects_501() {
+    async fn get_server_ids_limit_is_128_while_post_accepts_500() {
         let (app, _state, admin) = setup().await;
         let make_ids = |count: usize| -> Vec<String> {
             (0..count)
                 .map(|_| uuid::Uuid::new_v4().to_string())
                 .collect()
         };
+        let endpoints = [
+            ("/api/v1/overview?days=7", "server_ids"),
+            (
+                "/api/v1/overview/server-health?hours=1&bucket=3600",
+                "server_ids",
+            ),
+            (
+                "/api/v1/overview/chain-health?hours=1&bucket=900",
+                "server_ids",
+            ),
+        ];
 
-        for count in [250_usize, MAX_FILTER_SERVERS] {
-            let ids = make_ids(count);
-            let uri = format!("/api/v1/overview?server_ids={}", ids.join(","));
+        let ids_128 = make_ids(MAX_GET_FILTER_SERVERS);
+        let ids_129 = make_ids(MAX_GET_FILTER_SERVERS + 1);
+        let ids_500 = make_ids(MAX_FILTER_SERVERS);
+        let ids_501 = make_ids(MAX_FILTER_SERVERS + 1);
+        for (base, param) in endpoints {
+            // GET 128：接受。
+            let uri = format!("{base}&{param}={}", ids_128.join(","));
             let (status, body) = request(&app, Some(&admin), &uri).await;
-            assert_eq!(status, StatusCode::OK, "{count} 个 id 应被接受：{body}");
-            assert_eq!(body["scope"]["filtered"], true, "{count}: {body}");
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert_eq!(body["scope"]["filtered"], true, "{uri}: {body}");
             assert_eq!(
                 body["warnings"]["unknown_ids"].as_array().unwrap().len(),
-                count,
-                "{count}: {body}"
+                128,
+                "{uri}: {body}"
             );
-        }
 
-        let ids = make_ids(MAX_FILTER_SERVERS + 1);
-        let uri = format!("/api/v1/overview?server_ids={}", ids.join(","));
-        let (status, body) = request(&app, Some(&admin), &uri).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(body["code"], "query.server_ids_too_many", "{body}");
-        assert_eq!(body["params"]["max"], 500, "{body}");
-        assert_eq!(body["params"]["count"], 501, "{body}");
+            // GET 129（legacy 与 compact 都一样）：明确 400 + limit/actual。
+            let uri = format!("{base}&{param}={}", ids_129.join(","));
+            let (status, body) = request(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+            assert_eq!(
+                body["code"], "query.server_ids_too_many_get",
+                "{uri}: {body}"
+            );
+            assert_eq!(body["params"]["limit"], 128, "{uri}: {body}");
+            assert_eq!(body["params"]["actual"], 129, "{uri}: {body}");
+            assert!(
+                body["error"].as_str().unwrap().contains("POST"),
+                "错误信息要提示改用 POST: {body}"
+            );
+
+            let compact_129 = encode_ids(&ids_129);
+            let uri = format!("{base}&server_ids_b64u={compact_129}");
+            let (status, body) = request(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+            assert_eq!(
+                body["code"], "query.server_ids_too_many_get",
+                "{uri}: {body}"
+            );
+
+            // POST JSON：129 与 500 都接受（不走请求行）。
+            for (count, ids) in [(129_usize, &ids_129), (500, &ids_500)] {
+                let (status, body) = send_json(
+                    &app,
+                    Some(&admin),
+                    Method::POST,
+                    base,
+                    Some(json!({ "server_ids": ids })),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK, "{base} post {count}: {body}");
+                assert_eq!(body["scope"]["filtered"], true, "{base}: {body}");
+                assert_eq!(
+                    body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+                    count,
+                    "{base} post {count}: {body}"
+                );
+            }
+
+            // POST 超过 500（去重后）仍返回原有上限错误。
+            let (status, body) = send_json(
+                &app,
+                Some(&admin),
+                Method::POST,
+                base,
+                Some(json!({ "server_ids": ids_501 })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{base}: {body}");
+            assert_eq!(body["code"], "query.server_ids_too_many", "{base}: {body}");
+            assert_eq!(body["params"]["max"], 500, "{base}: {body}");
+            assert_eq!(body["params"]["count"], 501, "{base}: {body}");
+        }
     }
 
     /// 紧凑 base64url + POST JSON body 都接受 500 个 id；与 legacy 查询同语义。
@@ -1951,22 +2048,50 @@ mod tests {
             legacy.len()
         );
 
+        // GET 的 compact 仍受 128 上限约束；≤128 的 compact GET 正常。
+        let compact_128 = encode_ids(&ids[..MAX_GET_FILTER_SERVERS]);
+        let uri = format!("/api/v1/overview?days=7&server_ids_b64u={compact_128}");
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::OK, "compact 128: {body}");
+        assert_eq!(body["scope"]["filtered"], true);
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            128
+        );
+
         let uri = format!("/api/v1/overview?days=7&server_ids_b64u={compact}");
         let (status, body) = request(&app, Some(&admin), &uri).await;
-        assert_eq!(status, StatusCode::OK, "compact: {body}");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "compact 500 GET: {body}");
+        assert_eq!(body["code"], "query.server_ids_too_many_get");
+        assert_eq!(body["params"]["limit"], 128);
+        assert_eq!(body["params"]["actual"], 500);
+
+        // POST body 的紧凑编码支持 500；compact 重复两次 + legacy 再带一个
+        // 同样的 id，合并去重后仍是 500。
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids_b64u": compact })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "compact POST: {body}");
         assert_eq!(body["scope"]["filtered"], true);
         assert_eq!(
             body["warnings"]["unknown_ids"].as_array().unwrap().len(),
             500
         );
 
-        // 重复：compact 里重复两次 + legacy 里再带一个同样的 id，去重后仍是 500。
         let repeated_compact = encode_ids(&[ids[..].to_vec(), ids[..].to_vec()].concat());
-        let uri = format!(
-            "/api/v1/overview?days=7&server_ids={}&server_ids_b64u={repeated_compact}",
-            ids[0]
-        );
-        let (status, body) = request(&app, Some(&admin), &uri).await;
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids": [ids[0]], "server_ids_b64u": repeated_compact })),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "dedupe: {body}");
         assert_eq!(body["scope"]["filtered"], true);
         assert_eq!(
@@ -1975,16 +2100,26 @@ mod tests {
             "合并 legacy 与 compact 后应去重：{body}"
         );
 
-        // 501 个去重后的 id 仍 400（compact 也不能绕过上限）。
+        // 501 个去重后的 id 仍 400（compact 也不能通过 POST 绕过上限）；
+        // GET 的 compact 超过 128 同样返回明确的 GET 上限错误。
         let mut too_many = ids.clone();
         too_many.push(uuid::Uuid::new_v4().to_string());
-        let uri = format!(
-            "/api/v1/overview?days=7&server_ids_b64u={}",
-            encode_ids(&too_many)
-        );
-        let (status, body) = request(&app, Some(&admin), &uri).await;
+        let too_many_compact = encode_ids(&too_many);
+        let (status, body) = send_json(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/overview?days=7",
+            Some(json!({ "server_ids_b64u": too_many_compact })),
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["code"], "query.server_ids_too_many");
+        let uri = format!("/api/v1/overview?days=7&server_ids_b64u={too_many_compact}");
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "query.server_ids_too_many_get");
+        assert_eq!(body["params"]["actual"], 501);
 
         // 非法紧凑编码 / 长度不是 16 的倍数 → 400。
         for bad in ["not-base64!!", "AAAA", "YWJjZA"] {
@@ -2037,11 +2172,14 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["code"], "query.server_ids_invalid");
 
-        // 服务器态势 / 链路时延共用同一份解析：compact 与 POST 都接受。
-        let (status, body) = request(
+        // 服务器态势 / 链路时延共用同一份解析：POST 的 compact 与
+        // legacy JSON 都接受 500。
+        let (status, body) = send_json(
             &app,
             Some(&admin),
-            &format!("/api/v1/overview/server-health?hours=1&server_ids_b64u={compact}"),
+            Method::POST,
+            "/api/v1/overview/server-health?hours=1",
+            Some(json!({ "server_ids_b64u": compact })),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "server-health compact: {body}");
@@ -2061,10 +2199,12 @@ mod tests {
             500
         );
 
-        let (status, body) = request(
+        let (status, body) = send_json(
             &app,
             Some(&admin),
-            &format!("/api/v1/overview/chain-health?hours=1&server_ids_b64u={compact}"),
+            Method::POST,
+            "/api/v1/overview/chain-health?hours=1",
+            Some(json!({ "server_ids_b64u": compact })),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "chain-health compact: {body}");
@@ -3661,7 +3801,8 @@ mod tests {
         );
         let (status, _, body) = request_full(&app, Some(&admin), &uri).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
-        assert_eq!(body["code"], "query.server_ids_too_many", "{body}");
+        assert_eq!(body["code"], "query.server_ids_too_many_get", "{body}");
+        assert_eq!(body["params"]["limit"], 128, "{body}");
 
         let repeated = vec![hk.id.clone(); MAX_FILTER_SERVERS + 1];
         let uri = format!(

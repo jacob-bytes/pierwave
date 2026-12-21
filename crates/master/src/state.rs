@@ -1202,6 +1202,9 @@ pub enum AgentRejectReason {
     InstanceActive,
     /// hostname 不同；沿用原来的立即拒绝。
     OtherHost,
+    /// 新连接是缺身份的旧 Agent，但当前已有活跃连接：默认禁止 hostname-only
+    /// 顶替（只能等旧连接过期/断开后接管，或显式回退开关）。
+    LegacyTakeoverBlocked,
 }
 
 /// 带身份握手的准入结果。
@@ -1247,6 +1250,24 @@ async fn probe_old_connection(target: &AgentProbeTarget, probe_timeout: Duration
         let sleep_for = (deadline - now).min(Duration::from_millis(10));
         tokio::time::sleep(sleep_for).await;
     }
+}
+
+/// 旧 Agent（Hello 缺 instance_id / boot_id）紧急兼容开关：设 `1` 恢复
+/// hostname-only 顶替。**默认关闭**——旧 Agent 不再能顶替仍然新鲜的当前连接，
+/// 避免同一 token 被另一台主机悄悄占住；只有当前连接已过期 / 断开才允许接管。
+pub const ALLOW_LEGACY_AGENT_TAKEOVER_ENV: &str = "PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER";
+
+/// 解析回退开关：只认去空白后的 `1`，其它值（含空串、`true`）一律关闭。
+pub fn legacy_agent_takeover_enabled_from(raw: Option<&str>) -> bool {
+    raw.is_some_and(|value| value.trim() == "1")
+}
+
+fn legacy_agent_takeover_enabled() -> bool {
+    legacy_agent_takeover_enabled_from(
+        std::env::var(ALLOW_LEGACY_AGENT_TAKEOVER_ENV)
+            .ok()
+            .as_deref(),
+    )
 }
 
 /// 已连接 Agent 的期望态广播中心。
@@ -1400,8 +1421,12 @@ impl AgentHub {
     /// * 当前无登记 / `existing_stale`（DB `last_seen_at` 超过 45s）/ 旧连接
     ///   的广播接收者已关闭 → 接受并替换；
     /// * 当前连接与新的 `(instance_id, boot_id)` 相同 → 同进程重连，接受替换；
-    /// * 新旧任一缺 `instance_id` 或 `boot_id` → legacy：同 hostname 允许替换，
-    ///   不同 hostname 立即拒绝；
+    /// * 当前连接活跃且**新 Hello 缺身份**（旧 Agent）→ 默认直接拒绝
+    ///   `LegacyTakeoverBlocked`（同 hostname 也不能顶替）；不同 hostname 仍
+    ///   报 `OtherHost`。显式设置 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`
+    ///   才恢复旧的 hostname-only 顶替（同 hostname 替换、不同 hostname 拒绝）；
+    /// * 新 Hello 身份完整但当前连接是 legacy / 身份不完整 → 保留原逻辑
+    ///   （同 hostname 替换、不同 hostname 拒绝）；
     /// * 身份不同且 hostname 不同 → 立即拒绝（不 Ping）；
     /// * 身份不同但 hostname 相同 → Ping 旧连接并最多等 `probe_timeout`：
     ///   有活动则拒绝新连接（不踢旧连接）；无活动或活动通道关闭则接管。
@@ -1412,6 +1437,30 @@ impl AgentHub {
         identity: AgentHelloIdentity,
         existing_stale: bool,
         probe_timeout: Duration,
+    ) -> AgentSubscribeOutcome {
+        let allow_legacy_takeover = legacy_agent_takeover_enabled();
+        self.subscribe_agent_identified_with_legacy_takeover(
+            server_id,
+            hostname,
+            identity,
+            existing_stale,
+            probe_timeout,
+            allow_legacy_takeover,
+        )
+        .await
+    }
+
+    /// [`Self::subscribe_agent_identified`] 的显式开关版本：`allow_legacy_takeover`
+    /// 对应环境变量 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`（默认 false）。
+    /// 拆出来让测试无需修改进程环境即可验证两条路径。
+    pub async fn subscribe_agent_identified_with_legacy_takeover(
+        &self,
+        server_id: &str,
+        hostname: &str,
+        identity: AgentHelloIdentity,
+        existing_stale: bool,
+        probe_timeout: Duration,
+        allow_legacy_takeover: bool,
     ) -> AgentSubscribeOutcome {
         let hostname = hostname.trim();
         let hostname_opt = (!hostname.is_empty()).then(|| hostname.to_string());
@@ -1435,7 +1484,7 @@ impl AgentHub {
                         if existing_identity.same_instance_process(&new_identity) {
                             // 同一实例同一进程的重连：接受替换。
                         } else if !existing_identity.is_complete() || !new_identity.is_complete() {
-                            // 旧 Agent（或半升级报文）：保留 hostname-only 语义。
+                            // 旧 Agent（或半升级报文）：不同 hostname 仍立即拒绝。
                             if let Some(current_host) = existing.hostname.as_deref() {
                                 if !current_host.eq_ignore_ascii_case(hostname) {
                                     return AgentSubscribeOutcome::Rejected {
@@ -1443,6 +1492,17 @@ impl AgentHub {
                                         current,
                                     };
                                 }
+                            }
+                            // 新连接是缺身份的旧 Agent：默认不再顶替仍然活跃的
+                            // 当前连接（即使同 hostname）。只有当前连接已过期 /
+                            // 广播通道已关闭时才走到下面的接受分支；紧急兼容
+                            // 需显式设置 PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1。
+                            // 新 Hello 身份完整时（包括替换旧 legacy 连接）保持原逻辑。
+                            if !new_identity.is_complete() && !allow_legacy_takeover {
+                                return AgentSubscribeOutcome::Rejected {
+                                    reason: AgentRejectReason::LegacyTakeoverBlocked,
+                                    current,
+                                };
                             }
                         } else if existing.hostname.as_deref().is_some_and(|current_host| {
                             !current_host.eq_ignore_ascii_case(hostname)
@@ -2169,10 +2229,10 @@ mod tests {
         assert!(hub.is_current("server-1", &old_sender));
     }
 
-    /// 协议 38：旧 Agent 缺 instance_id/boot_id，或新旧混合（任一身份不完整）
-    /// 时保持原来的 hostname-only 语义：同 hostname 允许替换。
+    /// 协议 38：新 Hello 身份完整、当前连接是旧 legacy 时，保持原逻辑：
+    /// 同 hostname 可以直接替换（升级中的旧连接不需要 Ping 探测）。
     #[tokio::test]
-    async fn legacy_and_mixed_identity_hellos_keep_same_hostname_replacement() {
+    async fn complete_identity_hello_may_replace_legacy_connection() {
         let hub = AgentHub::default();
         let old = hub
             .subscribe_agent("server-1", "hk-a", false)
@@ -2195,28 +2255,160 @@ mod tests {
         );
         assert!(!hub.is_current("server-1", &old_sender));
         assert!(hub.is_current("server-1", &new.sender));
+    }
 
-        // 反过来：当前连接带身份，新 Hello 缺 boot_id（半升级报文）→ legacy，
-        // 同 hostname 仍直接替换，不升级为拒绝。
-        let old_sender = new.sender.clone();
-        let (legacy_new, replaced) = expect_accepted(
+    /// 旧 Agent（缺身份）默认不能 replace 仍然活跃的当前连接（同 hostname 也
+    /// 不行），且不踢旧连接；返回专门原因供调用方 1008 关闭。
+    #[tokio::test]
+    async fn legacy_hello_cannot_replace_active_connection_by_default() {
+        let hub = AgentHub::default();
+        let (old, _) = expect_accepted(
             hub.subscribe_agent_identified(
                 "server-1",
                 "hk-a",
-                AgentHelloIdentity::new(Some("inst-b".into()), None),
+                identity("inst-a", "boot-1"),
                 false,
-                Duration::from_secs(2),
+                Duration::from_millis(50),
             )
             .await,
         );
-        assert_eq!(
-            replaced.expect("应替换带身份的旧连接").boot_id.as_deref(),
-            Some("boot-1")
+        let old_sender = old.sender.clone();
+        let outcome = hub
+            .subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                AgentHelloIdentity::default(),
+                false,
+                Duration::from_secs(2),
+            )
+            .await;
+        match outcome {
+            AgentSubscribeOutcome::Rejected { reason, current } => {
+                assert_eq!(reason, AgentRejectReason::LegacyTakeoverBlocked);
+                assert_eq!(current.hostname.as_deref(), Some("hk-a"));
+                assert_eq!(current.instance_id.as_deref(), Some("inst-a"));
+            }
+            AgentSubscribeOutcome::Accepted { .. } => {
+                panic!("旧 Agent 默认不能顶替活跃连接")
+            }
+        }
+        assert!(
+            hub.is_current("server-1", &old_sender),
+            "被拒绝的旧 Agent 不能顶替或踢掉当前连接"
         );
-        assert!(!hub.is_current("server-1", &old_sender));
-        assert!(hub.is_current("server-1", &legacy_new.sender));
-        // 新连接是 legacy：活动计数更新仍然生效（说明登记成功）。
-        assert!(hub.note_agent_activity("server-1", &legacy_new.sender));
+        assert_eq!(hub.publish("server-1", MasterMessage::Ping), 1);
+
+        // 当前连接本身也是 legacy：同样不能活跃时互顶。
+        let legacy_hub = AgentHub::default();
+        let legacy_old = legacy_hub
+            .subscribe_agent("server-2", "hk-b", false)
+            .expect("legacy first connection accepted");
+        let outcome = legacy_hub
+            .subscribe_agent_identified(
+                "server-2",
+                "hk-b",
+                AgentHelloIdentity::default(),
+                false,
+                Duration::from_secs(2),
+            )
+            .await;
+        assert!(matches!(
+            outcome,
+            AgentSubscribeOutcome::Rejected {
+                reason: AgentRejectReason::LegacyTakeoverBlocked,
+                ..
+            }
+        ));
+        assert!(legacy_hub.is_current("server-2", &legacy_old.sender));
+    }
+
+    /// 旧 Agent 无当前连接 / 当前连接已过期（existing_stale=true）时仍可首连
+    /// 与接管；显式回退开关允许同 hostname 顶替活跃连接、不同 hostname 仍拒绝。
+    #[tokio::test]
+    async fn legacy_hello_is_accepted_when_connection_absent_or_stale() {
+        let hub = AgentHub::default();
+        let (first, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                AgentHelloIdentity::default(),
+                false,
+                Duration::from_millis(50),
+            )
+            .await,
+        );
+        assert!(replaced.is_none(), "无当前连接时旧 Agent 正常首连");
+        let first_sender = first.sender.clone();
+
+        // 当前连接已过期（existing_stale）：旧 Agent 允许接管。
+        let (second, replaced) = expect_accepted(
+            hub.subscribe_agent_identified(
+                "server-1",
+                "hk-a",
+                AgentHelloIdentity::default(),
+                true,
+                Duration::from_millis(50),
+            )
+            .await,
+        );
+        assert!(replaced.is_some());
+        assert!(!hub.is_current("server-1", &first_sender));
+        assert!(hub.is_current("server-1", &second.sender));
+
+        // 紧急回退开关：恢复旧的 hostname-only 顶替（同 hostname 允许）。
+        let fallback_hub = AgentHub::default();
+        let legacy_old = fallback_hub
+            .subscribe_agent("server-2", "hk-b", false)
+            .expect("legacy first connection accepted");
+        let (new, replaced) = expect_accepted(
+            fallback_hub
+                .subscribe_agent_identified_with_legacy_takeover(
+                    "server-2",
+                    "HK-B",
+                    AgentHelloIdentity::default(),
+                    false,
+                    Duration::from_millis(50),
+                    true,
+                )
+                .await,
+        );
+        assert!(replaced.is_some());
+        assert!(!fallback_hub.is_current("server-2", &legacy_old.sender));
+        assert!(fallback_hub.is_current("server-2", &new.sender));
+
+        // 回退开关也不允许旧 Agent 跨 hostname 顶替（立即拒绝）。
+        let outcome = fallback_hub
+            .subscribe_agent_identified_with_legacy_takeover(
+                "server-2",
+                "hk-other",
+                AgentHelloIdentity::default(),
+                false,
+                Duration::from_millis(50),
+                true,
+            )
+            .await;
+        assert!(matches!(
+            outcome,
+            AgentSubscribeOutcome::Rejected {
+                reason: AgentRejectReason::OtherHost,
+                ..
+            }
+        ));
+        assert!(fallback_hub.is_current("server-2", &new.sender));
+    }
+
+    /// 回退开关解析只认 `1`，默认关闭；避免任意非零/truthy 值误开。
+    #[test]
+    fn legacy_agent_takeover_env_parser_defaults_to_disabled() {
+        assert!(!legacy_agent_takeover_enabled_from(None));
+        for raw in ["", "0", "false", "true", "yes", "2"] {
+            assert!(
+                !legacy_agent_takeover_enabled_from(Some(raw)),
+                "{raw:?} 不能打开回退开关"
+            );
+        }
+        assert!(legacy_agent_takeover_enabled_from(Some("1")));
+        assert!(legacy_agent_takeover_enabled_from(Some(" 1 ")));
     }
 
     /// 协议 38：旧连接 last_seen_at 过期（existing_stale）时，即便身份/主机名

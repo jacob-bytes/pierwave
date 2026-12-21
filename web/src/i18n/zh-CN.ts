@@ -2370,6 +2370,11 @@ const zhCN = {
       removed: "移除",
       restored: "恢复",
     },
+    status: {
+      applied: "已确认",
+      pending: "待确认",
+    },
+    pendingVersion: "配置版本 v{version}",
     kind: {
       removed: "移除",
       restored: "恢复",
@@ -2397,6 +2402,8 @@ const zhCN = {
       all: "还没有断流记录",
       filteredDesc: "当前条数范围内没有这类事件，换个筛选条件看看。",
       allDesc: "用户流量用尽、套餐过期或被停用时，主控会在这里记录断流与恢复。",
+      pending: "还没有待确认事件",
+      pendingDesc: "已下发但还没收到 Agent 成功确认的断流/恢复事件会显示在这里。",
     },
     loadFailed: "事件记录加载失败",
     loadError: "加载事件记录失败，请检查网络后重试",
@@ -5535,6 +5542,10 @@ const zhCN = {
     "query.days_invalid": "days 必须在 {min}-{max} 之间",
     "query.server_ids_invalid": "server_ids 里有一项不是合法 UUID：{value}",
     "query.server_ids_too_many": "server_ids 一次最多 {max} 个（当前 {count} 个）",
+    "query.server_ids_too_many_get":
+      "GET 查询最多 {limit} 个 server_ids（当前 {actual} 个），请改用 POST JSON body",
+    "query.event_status_invalid":
+      "status 只能是 applied / pending / superseded / expired",
     "redeem_code.count_invalid": "单次生成数量必须在 {min}-{max} 之间",
     "redeem_code.expires_at_invalid": "兑换码有效期必须晚于当前时间",
     "redeem_code.creator_missing": "该 API Token 未绑定创建者用户，无法生成兑换码",

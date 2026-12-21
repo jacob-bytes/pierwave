@@ -97,7 +97,7 @@ an explicit maintenance mode.
 - [x] `AgentHello` 增加可选 `instance_id`、`boot_id`；
   `PROTOCOL_VERSION` 37 → 38（只增不改）。
 - [x] Agent 持久化 `instance_id`（`state_dir/instance-id`, 0600），Hello 发送；
-- [x] 主控 Hub 保存连接身份；旧 Agent 缺字段保留 legacy 顶替行为。
+- [x] 主控 Hub 保存连接身份；旧 Agent 缺字段仅在无当前连接/旧连接过期时允许接管，默认不再顶替活跃连接（1008）；紧急回退回退开关 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`。
 
 实现备注：`AgentHello.boot_id` 是每次进程启动新生成的 UUID；现有
 `AgentContext.boot_id` / `TrafficSampler.boot_id()` 是**持久化流量幂等身份**，

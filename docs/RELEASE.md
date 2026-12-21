@@ -109,10 +109,15 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 
 ## 升级兼容性与维护窗口 / Upgrade compatibility and maintenance window
 
-`pierwave-master --schema-compat` 输出 `compatible` 或 `breaking`。安装器在升级/覆盖已有
-安装前用新下载并验签的二进制探测（临时目录、临时数据库、`127.0.0.1:0`、短超时）；只有
-`compatible` 走默认路径，`breaking`、未知输出、非 0 退出与超时都按 breaking 处理。旧版本
-不认识该参数时会启动服务，所以探测必须保持短超时。
+`pierwave-master --schema-compat` 输出 `compatible` 或 `breaking`。release workflow 在
+`verify` job 用同 tag 构建的主控生成 `schema-compat` 资产；Linux matrix 在打包时把它放进
+`dist/`，再一起计算并签名 `SHA256SUMS-<target>`，因此它被签名清单覆盖。安装器在升级/覆盖
+已有安装前优先读取该资产：**只有它列在已验签清单中、sha256 匹配且内容为合法值时**才信任。
+资产缺失、未列入清单、sha256 不匹配或内容非法时，安装器回退用新下载并验签的二进制探测
+（临时目录、临时数据库、`127.0.0.1:0`、约 6 秒短超时）；只有 `compatible` 走默认路径，
+`breaking`、未知输出、非 0 退出与超时都按 breaking 处理。目标版本早于 0.20.0
+（`--schema-compat` 引入之前）时已知它不支持该参数，直接按 breaking 跳过探测（不再等 6 秒）；
+未知输出/超时的探测仍只发生在 Linux systemd 安装路径，没有额外的平台分档。
 
 - 默认兼容升级失败只回滚二进制 / 前端 / Agent 分发 / unit 并保留数据库（包括快照之后的
   写入）。快照仍保留作灾难恢复，日志明确提示只有 `--restore-db` 才恢复（会丢弃快照之后
@@ -122,8 +127,15 @@ openssl genpkey -algorithm ed25519 -out priv.pem
   是指向当前版本目录的符号链接，`/usr/local/bin/pierwave-master` 经 `current` 解析（unit 的
   `ExecStart` 仍是该路径）。升级写入新版本目录后原子切换 `current`；升级前记录旧 `current`
   目标，失败回滚切回旧目录 / 旧链接（首次从旧普通文件迁移时恢复普通文件），不复制覆盖版本
-  目录。旧版本目录保留供回滚、不会自动 prune；`uninstall` 移除 `current` 与 `releases/`。
+  目录。安装/升级成功后按 `PIERWAVE_RELEASE_KEEP`（默认 5；非数字、0、负数告警回落 5）清理旧
+  版本目录，但 `current`、回滚所需的上一版本与当前 `BIN_PATH` 目标始终保留（包括同版本
+  `-<sha16>` 目录计入数量）；只清理 `releases/` 直接子目录中的真实目录，跳过符号链接与无法
+  解析版本号的目录，清理失败只 warn。`uninstall` 仍移除 `current` 与整个 `releases/`。
   版本字符串会校验（仅字母、数字、`.`、`_`、`-`，禁止 `/`、`..`），非法版本在改动前拒绝。
+- 安装/升级互斥：`install` / `upgrade` 在改动前持锁，Linux 且有 `flock` 时使用
+  `/opt/pierwave/.install.lock` 上的 `flock`，否则（包括 macOS）退回
+  `/opt/pierwave/.install-lock.d` 的原子 `mkdir` 锁（0700，PID 文件 0600）。第二个操作立即
+  失败并给出双语提示；正常/失败/信号退出由 trap 释放，PID 已死的 `mkdir` 锁自动清除。
 - 破坏性升级必须 `--maintenance`，否则在改动前拒绝。维护模式先停服务再做停写数据库快照；
   失败默认停服并执行 `systemctl disable pierwave-master`（否则机器重启会用已还原的旧二进制
   启动在迁移后的新库上）、不恢复数据库、保留 `migrated.db` / 快照 / 日志并提示
@@ -139,12 +151,19 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 - `systemctl restart` 是 systemd 提交点：提交点前可取消并完整回滚，提交点后不并发发第二个
   restart，等当前 job 结束，再由健康检查决定是否回滚；只有回滚流程会再次启动旧版本。
 
-> **English.** `pierwave-master --schema-compat` prints `compatible` or `breaking`. Before an
-> upgrade or reinstall over an existing installation, `install.sh` probes the freshly
-> downloaded, signature-verified binary in a temporary directory with a temporary database, a
-> `127.0.0.1:0` address and a short timeout. Only `compatible` uses the default path;
+> **English.** `pierwave-master --schema-compat` prints `compatible` or `breaking`. The release
+> workflow's `verify` job generates a `schema-compat` asset from the master built at the same
+> tag; the Linux matrix puts it in `dist/` before computing and signing
+> `SHA256SUMS-<target>`, so the signed manifest covers it. Before an upgrade or reinstall over
+> an existing installation, `install.sh` prefers that asset and trusts it **only** when it is
+> listed in the verified manifest, its sha256 matches and its content is valid. A missing,
+> unlisted, mismatched or malformed asset falls back to probing the freshly downloaded,
+> signature-verified binary in a temporary directory with a temporary database, a
+> `127.0.0.1:0` address and a short (~6 s) timeout. Only `compatible` uses the default path;
 > `breaking`, unknown output, a nonzero exit and timeout are all treated as breaking (fail
-> safe). Old binaries ignore the flag and start the service, so the probe must stay short.
+> safe). A target older than 0.20.0 (before the flag existed) is known not to support it and is
+> treated as breaking without probing (no six-second wait). The probe only exists on the Linux
+> systemd install path; there is no additional platform timeout tier.
 > A failed compatible upgrade rolls back the binary, frontend, Agent distribution and unit
 > but **keeps the database**, including writes made after the snapshot, and restarts the
 > previous version without disabling the unit. The snapshot remains
@@ -157,8 +176,17 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > that path). An upgrade writes the new version directory and then atomically switches
 > `current`; it records the previous `current` target first, and a failed upgrade rolls back by
 > switching `current` back to the old directory / link (restoring a plain file after the first
-> legacy migration) without overwriting version directories. Old release directories are kept
-> for rollback and are not auto-pruned; `uninstall` removes `current` and `releases/`. Version
+> legacy migration) without overwriting version directories. After a successful install or
+> upgrade, old release directories are pruned with `PIERWAVE_RELEASE_KEEP` (default 5;
+> non-numeric, zero or negative values warn and fall back to 5); `current`, the rollback
+> target and the active `BIN_PATH` target are always kept, and same-version `-<sha16>`
+> directories count toward the limit. Only real direct subdirectories are considered;
+> symlinks and names without a parsable version are left untouched, and pruning failures only
+> warn. `uninstall` still removes `current` and `releases/`. `install` / `upgrade` hold an
+> installer mutex (`flock` on `/opt/pierwave/.install.lock` on Linux when available, or an
+> atomic `mkdir` lock at `/opt/pierwave/.install-lock.d`, 0700 with a 0600 PID file,
+> otherwise, including macOS). A second operation fails fast with a bilingual message; the exit trap
+> releases the lock, and a `mkdir` lock whose PID is gone is removed automatically. Version
 > strings are validated (letters, digits, `.`, `_`, `-` only; no `/`, `..`) and invalid
 > versions are refused before any change. A breaking
 > upgrade requires `--maintenance` and is refused before any change without it. Maintenance
@@ -188,7 +216,7 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 
 | 组合 | 行为 |
 |---|---|
-| 新 master + 旧 Agent（协议 < 38） | Hello 缺 `instance_id/boot_id` → legacy hostname-only 顶替；仍可用，无实例身份 UI |
+| 新 master + 旧 Agent（协议 < 38） | Hello 缺 `instance_id/boot_id`：无当前连接或旧连接过期时可连接/接管；默认**不能**顶替仍活跃的连接（1008）；紧急回退 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`；无实例身份 UI |
 | 新 master + 新 Agent（协议 38） | 持久 `instance_id` + 进程 `boot_id`；同主机重复活实例经 Ping 拒绝，死连接可接管 |
 | 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
 | 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
@@ -203,7 +231,8 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 0096 的事件确认列只追加带默认值的列，上一版二进制可读。
 
 > **English.** Confirmed for this release: master 0.20.2, proto-v0.8.0 and Agent 0.20.2. New master + old agent
-> falls back to hostname-only replacement. New master + new agent (protocol 38) uses a
+> can connect when no connection exists or the old one is stale, but by default cannot replace an active
+> connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
 > master ignores the new Hello fields. `0094_agent_identity` and
 > `0096_enforcement_event_confirmation` are additive and nullable/defaulted;
@@ -318,26 +347,31 @@ git push origin v0.19.0
 
 推送 tag 会触发主仓的 `.github/workflows/release.yml`：
 
-1. `verify` job 先跑发布闸门（tag ref 校验 → 构建 → 最小发布冒烟 → 真实 Xray 全链路）；
+1. `verify` job 先跑发布闸门（tag ref 校验 → 构建 → 生成并上传 `schema-compat` 资产 → 最小
+   发布冒烟 → 真实 Xray 全链路）；
 2. `web` job 构建并预压缩前端，打成 `pierwave-web-<tag>.tar.gz`（内容为 `dist/`），断言
    `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；
 3. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`，
-   并把 web 包写进两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时覆盖二进制与前端）；
+   并把 web 包与 `schema-compat` 写进两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时
+   覆盖二进制、前端与 schema 元数据）；
 4. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查；aarch64 在 qemu 下只跑
    `--version`，这一步仍是 advisory（`continue-on-error`），aarch64 的完整启动 + health +
    SPA 由 CI 的 `aarch64` job 阻塞覆盖（见 [QUALITY.md](QUALITY.md)）；覆盖范围仅主控
    二进制，不含真机 Agent/Xray；
 5. 校验主控产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
 6. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
-7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名与 web 包。
+7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名、
+   web 包与（x86_64 job 上传一次的）`schema-compat`。
 
 主仓 release 的资产清单：
 
 - `pierwave-master-x86_64-unknown-linux-musl`、`pierwave-master-aarch64-unknown-linux-musl`
 - `pierwave-web-<tag>.tar.gz`（面板前端，`dist/`；两个 target 的清单都列出它）
+- `schema-compat`（`compatible` 或 `breaking`；两个 target 的签名清单都覆盖它）
 - `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`
 
-`scripts/install.sh` 依赖这些资产：缺少 web 包的全新安装会失败；Agent 分发目录从
+`scripts/install.sh` 依赖这些资产：缺少 web 包的全新安装会失败；没有 `schema-compat` 的旧
+发布仍可安装，回退用二进制 `--schema-compat` 探测；Agent 分发目录从
 `jacob-bytes/pierwave-agent` 的 release 单独下载（见 [DEPLOY.md](DEPLOY.md)）。
 
 Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`）；CI 用
@@ -345,15 +379,17 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`�
 `make check` 全绿，再改文件里的 `channel`。
 
 > **English.** A tag push triggers `release.yml`: the `verify` job gates the run
-> (tag check → build → release smoke → real-Xray round-trip); a `web` job then builds and
+> (tag check → build → generate and upload `schema-compat` → release smoke → real-Xray
+> round-trip); a `web` job then builds and
 > precompresses the SPA into `pierwave-web-<tag>.tar.gz` (containing `dist/`), asserts
 > `dist/index.html` has `id="root"` and the archive size is sane, and the Linux matrix adds
-> that archive's hash to each target's `SHA256SUMS-<target>`. The matrix builds and executes
+> that archive's hash and `schema-compat` to each target's `SHA256SUMS-<target>`. The matrix builds and executes
 > the musl master artifacts (native x86_64 version + minimal startup; aarch64 `--version`
 > under qemu as an advisory probe — full aarch64 startup/health/SPA is covered by the blocking
-> CI `aarch64` job, not here), checks their size, signs the checksum manifest (covering binary + web bundle)
+> CI `aarch64` job, not here), checks their size, signs the checksum manifest (covering binary +
+> web bundle + `schema-compat`)
 > and publishes master binaries, manifests, signatures and the web bundle with a generated
-> asset list appended to the tag body. The Rust toolchain is pinned in `rust-toolchain.toml`
+> asset list (including `schema-compat`) appended to the tag body. The Rust toolchain is pinned in `rust-toolchain.toml`
 > (currently `1.98.1`) and CI
 > installs that exact channel instead of floating `@stable`; bump the file only after
 > `make check` passes on the new version.

@@ -36,18 +36,15 @@ docker compose up -d
    （`X-Forwarded-Host` 可选）。nginx 要写 `proxy_set_header Host $http_host;`
    ——`$host` 会丢掉非默认端口；否则生成的 Agent 安装命令会退回 `http://`，
    面板的 CSRF 同源校验也会对不上；
-4. **长查询串**：概览按服务器筛选时一次最多 **500** 个 `server_ids`，URL 约
-   **18.5 KB**。nginx 默认 `large_client_header_buffers 4 8k` 会把请求行卡在
-   8 KB 并直接回 **414**（请求根本没到主控），所以要放宽到至少 32 KB：
-
-   ```nginx
-   # http {} 或 server {} 中
-   large_client_header_buffers 4 32k;
-   ```
-
-   Caddy / Go 默认请求头上限 1 MB，无需额外配置；CDN / WAF / 负载均衡也要
-   允许 ≥ 32 KB 的 URI。超过 500 个 id 由主控返回 400
-   `query.server_ids_too_many`（见 [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)）。
+4. **概览筛选查询串**：GET 的 `server_ids` 上限是 **128** 个（与 Web 的
+   `SERVER_IDS_GET_LIMIT` 一致；128 个 legacy UUID 约 4.8 KB、compact 约
+   2.7 KB，nginx 默认 `large_client_header_buffers 4 8k` 已足够，**不需要**
+   为筛选放宽请求行）。更大的筛选 Web 会自动改走同一路径的 **POST + JSON
+   body**，支持去重后最多 **500** 个 id，不占请求行。旧客户端若仍发超限 GET，
+   主控返回 400 `query.server_ids_too_many_get`（`params.limit` / `actual`，
+   提示改用 POST）；若请求先被反代的请求行上限拦下则是反代的 **414**。POST
+   超过 500 个返回 400 `query.server_ids_too_many`（见
+   [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)）。
 5. **上传体积**：备份恢复等接口会上传较大的文件，nginx 默认
    `client_max_body_size 1m` 会直接返回 **413**（请求没到主控）。按
    `PIERWAVE_BACKUP_MAX_BYTES`（默认 2 GiB）调整，例如：
@@ -70,9 +67,8 @@ server {
     http2 on;
     server_name panel.example.com;
 
-    # 概览按服务器筛选一次最多 500 个 UUID（URL 约 18.5 KB）；
-    # 默认 4 8k 会 414 Request-URI Too Large。
-    large_client_header_buffers 4 32k;
+    # 概览筛选 GET 最多 128 个 UUID（约 4.8 KB，默认 8k 请求行已够）；
+    # 更大筛选由 Web 自动走 POST JSON body（最多 500 个）。
     # 备份恢复等上传较大；默认 1m 会 413。按 PIERWAVE_BACKUP_MAX_BYTES 调整。
     client_max_body_size 2g;
 
@@ -151,12 +147,14 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > client_max_body_size 2g;
 > ```
 >
-> It must also allow long request lines: the overview server filter accepts
-> up to **500** `server_ids` (a ~18.5 KB URL), while nginx's default
-> `large_client_header_buffers 4 8k` answers **414** before the request reaches
-> the master — set `large_client_header_buffers 4 32k;` (Caddy / Go default to a
-> 1 MB header limit and need nothing). More than 500 ids is rejected by the
-> master with 400 `query.server_ids_too_many`
+> The overview filter accepts at most **128** `server_ids` on GET (128 legacy
+> UUIDs are ~4.8 KB, inside nginx's default 8 KB request line, so no request-line
+> enlargement is needed). Larger filters automatically use POST + JSON body on
+> the same paths, accepting up to **500** ids after dedupe. A legacy oversized
+> GET is rejected by the master with 400 `query.server_ids_too_many_get`
+> (`params.limit` / `actual`, telling clients to use POST); a request stopped by
+> the proxy's request-line limit first gets its **414**. POST with more than 500
+> ids returns 400 `query.server_ids_too_many`
 > (see [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)).
 > Behind Docker the container sees the bridge gateway as the peer; set
 > `PIERWAVE_TRUSTED_PROXIES` (for example `172.16.0.0/12`) to trust the forwarded
@@ -182,7 +180,7 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 
 | 路径 | 内容 |
 |---|---|
-| `/opt/pierwave/releases/<version>/pierwave-master` | 版本化主控二进制（每个版本一个目录，0755；旧版本目录保留，不覆盖） |
+| `/opt/pierwave/releases/<version>/pierwave-master` | 版本化主控二进制（每个版本一个目录，0755；不覆盖；安装/升级成功后按 `PIERWAVE_RELEASE_KEEP` 清理旧目录） |
 | `/opt/pierwave/current` | 指向当前版本目录的符号链接（临时链接 + rename 原子切换） |
 | `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
@@ -204,23 +202,42 @@ systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
 会把它备份到 `/opt/pierwave/releases/legacy-<旧版本>/pierwave-master`（0755），生成 `current`
 链接并把旧路径改为符号链接，随后再把 `current` 切到新版本。重复安装同一版本会复用内容相同的
 版本目录（幂等）；版本目录永不覆盖：同版本内容不同时会另建
-`releases/<version>-<sha16>/` 目录。升级前记录旧 `current` 目标；兼容升级失败回滚只把
-`current` 切回旧版本目录并恢复 `BIN_PATH` 的旧形态（首次迁移时是普通文件），不复制覆盖
-版本目录。旧版本目录保留供回滚/人工切换，不会自动 prune（`PIERWAVE_UPGRADE_BACKUP_KEEP`
-只清理 `backups/upgrade-*`，不会碰 `releases/`）；`uninstall` 会移除 `current` 链接与整个
-`releases/` 树（`--purge` 仍按原逻辑删除数据目录与 `backups/`）。
+`releases/<version>-<sha16>/` 目录（再撞名时带 `-<pid>` 后缀）。升级前记录旧 `current` 目标；
+兼容升级失败回滚只把 `current` 切回旧版本目录并恢复 `BIN_PATH` 的旧形态（首次迁移时是普通
+文件），不复制覆盖版本目录。**安装/升级成功后**按 `PIERWAVE_RELEASE_KEEP`（默认 5；非数字、`0`、
+负数告警并回落 5）清理 `releases/` 下的旧版本目录：始终保留 `current` 目标、切换前的
+`current` 目标（回滚所需）以及当前 `BIN_PATH` 解析到的版本目录（即使超过上限）；同版本的
+`-<sha16>` 目录也计入保留数量。只处理 `releases/` 直接子目录中的真实目录（不跟随、不删除
+符号链接；名称非法或无法解析版本号的目录保持不动）；清理失败只告警，不影响已经成功的
+安装/升级。`PIERWAVE_UPGRADE_BACKUP_KEEP` 仍然只清理 `backups/upgrade-*`，不会碰 `releases/`；
+`uninstall` 逻辑不变，仍移除 `current` 链接与整个 `releases/` 树（`--purge` 仍按原逻辑删除
+数据目录与 `backups/`）。
+
+**并发安装锁：** `install` / `upgrade` 开始改动前会获取安装器互斥锁。Linux 且系统有
+`flock` 时用 `flock` 锁文件 `/opt/pierwave/.install.lock`；其余情况（包括 macOS）退回 `mkdir` 原子锁
+`/opt/pierwave/.install-lock.d`（0700，内部 PID 文件 0600）。第二个 `install` / `upgrade`
+会立即失败并给出双语提示（不等待、不覆盖正在进行的操作）；正常结束、失败回滚或信号退出时
+由退出 trap 释放。`mkdir` 锁记录持有者 PID：持有者已不存在时自动清除残留锁；若 PID 被
+复用，错误提示会给出手动 `rm -rf` 锁目录的确认命令。`uninstall` 不获取该锁；其删除/保留
+语义不变，并会清理安装锁文件。
 
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
 非 0 退出并提示如何补装前端。失败时的回滚语义见下；`--restore-db` 只有显式确认才会恢复
 数据库快照。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
 
-**schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器在改动任何已安装文件之前，用刚下载
-并验签的新二进制运行 `--schema-compat`。探测在临时目录、临时数据库
-（`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`）和 `127.0.0.1:0` 上执行，约 6 秒超时
-后终止，不会碰真实数据或端口。只有输出 `compatible` 才按兼容升级处理；`breaking`、未知
-输出、非 0 退出或超时（旧版本不认识这个参数，会直接启动服务）一律按 breaking 处理
-（fail safe），结果会写入日志。全新安装（不存在已有安装/数据）不做探测。
+**schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器优先读取同发布的 `schema-compat`
+资产（release workflow 在打包前用同 tag 构建的主控执行 `--schema-compat` 生成）。
+**只有该资产列在已通过 Ed25519 验签的 `SHA256SUMS-<target>` 中、sha256 与清单一致、内容恰为
+`compatible` 或 `breaking` 时才信任**；缺失、未列入签名清单、sha256 不匹配或内容非法时会
+记录告警并回退。
+回退时，若目标版本早于 0.20.0（`--schema-compat` 引入之前），已知它不认识该参数，直接按
+breaking 处理并跳过探测（不再空等 6 秒）；其余目标用刚下载并验签的新二进制在临时目录、临时
+数据库（`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`）和 `127.0.0.1:0` 上探测，约 6 秒
+超时后终止，不会碰真实数据或端口。只有输出 `compatible` 才按兼容升级处理；`breaking`、未知
+输出、非 0 退出或超时一律按 breaking 处理（fail safe），结果会写入日志。全新安装（不存在
+已有安装/数据）不做探测。该探测只存在于 Linux systemd 安装路径（安装器只支持 Linux
+x86_64 / aarch64），没有额外的平台分档。
 
 **兼容升级（默认，`compatible`）：** `upgrade` 在启动新版本（以及任何数据库迁移）之前，把
 `/var/lib/pierwave/pierwave.db` 一致性快照到 `/opt/pierwave/backups/upgrade-<时间戳>/`：
@@ -349,12 +366,20 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > xray config on its own. `--with-xray` downloads the official binary, verifies the published
 > `.dgst` SHA2-256 and installs it without creating a service or config, then still warns that
 > an `xray` service must be enabled separately. Before changing installed files, the installer
-> probes the freshly downloaded, signature-verified binary with `--schema-compat` in a temporary
+> reads the same release's `schema-compat` asset (generated by the release workflow by running
+> the master built from that tag with `--schema-compat`). It trusts **only** an asset that is
+> listed in the Ed25519-verified `SHA256SUMS-<target>`, whose sha256 matches that manifest and
+> whose content is exactly `compatible` or `breaking`; missing, unlisted, mismatched or
+> malformed assets warn and fall back.
+> On fallback, a target older than 0.20.0 (before `--schema-compat` existed) is known not to
+> understand the flag, so it is treated as breaking without running the probe (no six-second
+> wait). Other targets probe the freshly downloaded, signature-verified binary in a temporary
 > directory with a temporary database (`PIERWAVE_DB=sqlite://<tmp>/probe.db?mode=rwc`) and a
 > `127.0.0.1:0` address, with a short (~6 s) timeout. Only `compatible` is treated as
-> compatible; `breaking`, unknown output, a nonzero exit and timeout (old binaries ignore the
-> flag and start the service) are all treated as breaking (fail safe) and logged. Fresh
-> installs (no existing installation/data) skip the probe.
+> compatible; `breaking`, unknown output, a nonzero exit and timeout are all treated as
+> breaking (fail safe) and logged. Fresh installs (no existing installation/data) skip the
+> probe. This probe only exists on the Linux systemd installer path (the installer supports
+> only Linux x86_64 / aarch64); there is no further per-platform timeout tier.
 > **Versioned releases.** The master binary lives at
 > `/opt/pierwave/releases/<version>/pierwave-master` (0755); `/opt/pierwave/current` is a symlink
 > to the active version directory, updated atomically (temporary symlink + rename).
@@ -367,13 +392,29 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > is created, and the old path becomes a symlink before `current` switches to the new release.
 > Reinstalling the same version reuses the identical version directory (idempotent); version
 > directories are never overwritten (different bytes under the same version use
-> `releases/<version>-<sha16>/`). The previous `current` target is recorded before an upgrade;
-> rollback switches `current` back to it and restores the old `BIN_PATH` form (a plain file for
-> the first migration) without copying over version directories. Old release directories are
-> kept for rollback/manual switching and are not auto-pruned
-> (`PIERWAVE_UPGRADE_BACKUP_KEEP` only cleans `backups/upgrade-*`, never `releases/`);
-> `uninstall` removes the `current` symlink and the whole `releases/` tree (`--purge` keeps its
-> existing data/backups semantics).
+> `releases/<version>-<sha16>/`, and an additional collision uses a `-<pid>` suffix). The
+> previous `current` target is recorded before an upgrade; rollback switches `current` back to
+> it and restores the old `BIN_PATH` form (a plain file for the first migration) without
+> copying over version directories. **After a successful install/upgrade** old release
+> directories are pruned according to `PIERWAVE_RELEASE_KEEP` (default 5; non-numeric, zero or
+> negative values warn and fall back to 5). The `current` target, the previous `current` target
+> needed for rollback, and the directory currently resolved from `BIN_PATH` are always kept
+> (even above the limit); `-<sha16>` variants count toward the limit. Only real direct
+> subdirectories of `releases/` are considered: symlinks are never followed or deleted, and
+> names that are invalid or have no parsable version are left untouched. Pruning failures only
+> warn and never fail a successful install/upgrade. `PIERWAVE_UPGRADE_BACKUP_KEEP` still only
+> cleans `backups/upgrade-*`. `uninstall` is unchanged and removes the `current` symlink and
+> the whole `releases/` tree (`--purge` keeps its existing data/backups semantics).
+> **Install lock.** `install` and `upgrade` acquire an installer mutex before changing
+> anything. On Linux, when available, this is an `flock` on `/opt/pierwave/.install.lock`;
+> otherwise (including macOS) the fallback is an atomic `mkdir` lock at
+> `/opt/pierwave/.install-lock.d` (0700, with a 0600 PID file). A second install/upgrade fails
+> fast with a bilingual message (no waiting, no overwriting the active operation). The exit
+> trap releases the lock on success, failure rollback or signal exit. The `mkdir` lock records
+> its holder PID: a lock whose PID is gone is removed automatically, and if the PID was reused
+> the error message includes the manual `rm -rf` command after confirming no installer runs.
+> `uninstall` does not take this lock; its delete/keep semantics are unchanged, and it also
+> removes the install lock file.
 > A compatible upgrade takes a consistent snapshot of `/var/lib/pierwave/pierwave.db` under
 > `/opt/pierwave/backups/upgrade-<timestamp>/` before starting the new version (and any
 > migration): it uses sqlite3 `.backup` when available, otherwise it stops the service and
@@ -518,7 +559,9 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
 | `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
 | `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 快照数量（正整数；非数字、0、负数告警并回落 5，仍继续清理）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` snapshots kept after a successful `install.sh upgrade` (positive integer; non-numeric, zero and negative values warn and fall back to 5; pruning still runs); used only by the installer |
+| `PIERWAVE_RELEASE_KEEP` | `5` | `install.sh` 安装/升级成功后保留的 `/opt/pierwave/releases/` 版本目录数量（正整数；非数字、0、负数告警并回落 5）；`current`、回滚所需的上一版本与当前 `BIN_PATH` 目标始终保留，清理失败只告警 / Number of `/opt/pierwave/releases/` version directories kept after a successful `install.sh` install/upgrade (positive integer; non-numeric, zero and negative values warn and fall back to 5); the current target, the rollback target and the active `BIN_PATH` target are always kept; pruning failures only warn |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
+| `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER` | 关闭 | 设为 `1` 才恢复旧 Agent（Hello 缺 `instance_id`/`boot_id`）的 hostname-only 顶替；默认关闭——活跃连接存在时旧 Agent 新连接被 1008 拒绝，只在无连接/旧连接过期后允许接管；紧急兼容用，重启主控生效 / Set to `1` to restore hostname-only takeover for legacy Agents missing `instance_id`/`boot_id`; off by default (an active connection makes the master reject a new legacy connection with 1008; takeover is allowed only when no connection exists or the old one is stale). Emergency compatibility only; restart the master |
 | `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` | `99` | 链可用率告警阈值（百分比 0–100）/ Chain availability alert threshold (percent, 0–100) |
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
 | `PIERWAVE_HEARTBEAT_TIMEOUT_SECS` | `90` | 心跳超时判定阈值（秒，正整数）：超过该时长没有心跳就把服务器标为离线并发 `server_offline` 告警 / Heartbeat timeout in seconds (positive integer); a server with no heartbeat for longer is marked offline and a `server_offline` alert is sent |
@@ -1161,8 +1204,9 @@ realm_process_mode = "per_rule"   # 默认 "per_rule"；写 "legacy" 可回退�
 realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 ```
 
-改完重启 Agent（`systemctl restart pierwave-agent`）生效；没有新增 CLI 参数，
-主控也不用升级。`per_rule` 下每个 `DesiredForward.id` 有独立配置
+改完无需重启 Agent：运行期每 5 秒轮询一次配置文件，只热应用
+`realm_process_mode` 与 `realm_max_workers`（其它字段变化会 warn 提示需重启）。
+没有新增 CLI 参数，主控也不用升级。`per_rule` 下每个 `DesiredForward.id` 有独立配置
 `<state_dir>/realm/<清理后的 rule id>-<64 位哈希>.toml`（0600）、独立 realm
 子进程、独立 bind 探针/目标探针与独立退避。`listen`/`remote` 仍由规则字段
 渲染，证书 `cert`/`key` 路径与 `remote_transport` 的 SNI 不变，`realm_log_level`
@@ -1175,7 +1219,10 @@ realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
 - 每 worker 独立退避 **5s → 30s → 300s**（稳定运行 60s 后清零）；主循环每 5s
   做一次重试 tick，15s 心跳做完整对账，所以最坏等待 5s 起的一档退避。
 - 超过 `realm_max_workers` 时拒绝新增规则并在该规则状态里写明确错误
-  （`realm_max_workers=N`），不会悄悄降级；已有 worker 保留。
+  （`realm_max_workers=N`），不会悄悄降级；已有 worker 保留。名额只计正在
+  运行/首次启动的 worker：启动失败或退避中的 worker 保留规则、状态与退避
+  但不占名额，不会挡住新规则；名额被运行中 worker 占满时它的到期重试会延后
+  到名额释放（不丢状态、不越限）。调低上限不会杀掉已在运行的 worker。
 - 状态仍按 rule id 合并到面板：`listening/error` 来自 bind 探针，
   `target_ok/target_error/targets` 来自该 worker 自己的探针；nft 流量仍按 rule
   id 的 comment 归属（`0.0.0.0`/`::` 规则仍是按端口近似计数）。
@@ -1183,56 +1230,89 @@ realm_max_workers = 32            # 可选，默认 32；0 按 1 处理
   `<state_dir>/realm/*.toml`。
 
 灰度与回滚：默认已为 `per_rule`；如需回退到单进程，把
-`realm_process_mode` 改成 `legacy` 后重启 Agent 一次，配置重新合并为
-`realm.toml`；不改数据库/协议。切换模式本身会有一次全部 realm 连接的短暂中断。
+`realm_process_mode` 改成 `legacy`，无需重启：Agent 会停掉全部 per-rule
+worker、清掉 `<state_dir>/realm/*.toml` 并把当前规则合并成 `realm.toml` 起单个
+进程。改回 `per_rule` 同理，会停旧单进程后按当前规则重建 workers。切换只
+重建 realm 连接，native / nftables / tunnel、心跳与流量上报不受影响；不改
+数据库/协议。配置文件读不了或 TOML 非法时保留当前模式与上限并 warn。
 
-剩余限制：没有热切换（改配置必须重启 Agent）；失败 worker 仍占用一个 worker
-名额直到它的规则被删除/修复；nft 计数在通配监听地址上仍是近似归属。
+剩余限制：nft 计数在通配监听地址上仍是近似归属；除 `realm_process_mode` /
+`realm_max_workers` 外的配置字段仍需重启 Agent 才生效。
 
 > **English.** `realm_process_mode` defaults to `per_rule` (set `"legacy"` to
 > restore one config `<state_dir>/realm.toml` and one realm process per host;
 > invalid values warn and fall back to `per_rule`). Optionally set
-> `realm_max_workers` (default 32; 0 is treated as 1), then restart the Agent.
+> `realm_max_workers` (default 32; 0 is treated as 1). Both are hot-reloaded:
+> the Agent polls the config file every 5s and applies only those two fields
+> without a restart (other field changes warn that a restart is needed;
+> unreadable/invalid TOML keeps the current mode and limit).
 > Each `DesiredForward.id` gets a 0600 config at
 > `<state_dir>/realm/<sanitized-id>-<hash>.toml`, its own realm child, probes and
 > independent 5s→30s→300s backoff (60s stable reset; 5s retry tick plus 15s
 > heartbeat). Unchanged rules are untouched, removed rules stop and clean their
 > config/state, added rules are capped with an explicit error status when the
-> limit is reached, and changed rules restart only their own worker. `listen` /
+> limit is reached, and changed rules restart only their own worker. Only
+> running/first-starting workers hold a slot; failed or backing-off workers keep
+> their rule, status and backoff without holding a slot, so they do not block
+> new rules. When live workers fill the limit, a failed worker's due retry is
+> deferred until a slot frees up (no lost state, never over the limit); lowering
+> the limit does not kill already-running workers. `listen` /
 > `remote` rendering, certificate paths, SNI and `realm_log_level` stay the
 > same; realm stderr still goes to `journalctl -u pierwave-agent`. Empty apply,
 > revocation, Drop and SIGTERM remove all worker configs and stop the children.
-> Roll back by setting `legacy` and restarting; no database or protocol change.
-> Remaining: no hot switch (restart required), failed workers still occupy a slot
-> until their rule is removed/fixed, and nft attribution for wildcard listen hosts
-> is still approximate.
+> Switch `realm_process_mode` to `legacy` (or back) without a restart: the
+> Agent stops the old model's processes, clears per-rule configs, merges the
+> current rules into `realm.toml` (or rebuilds per-rule workers), and only realm
+> connections are rebuilt; native / nftables / tunnel, heartbeats and traffic
+> reporting are unaffected, with no database or protocol change. Remaining: nft
+> attribution for wildcard listen hosts is still approximate, and all other
+> config fields still require an Agent restart.
 
 ## 协议 38：同主机双 Agent / Protocol 38: dual Agents on one host
 
 协议 38 给 `AgentHello` 增加可选的 `instance_id`（持久化 UUID，
 `<state_dir>/instance-id`，0600）与 `boot_id`（每次进程启动新随机 UUID）。
-旧 Agent 缺字段仍按 legacy 的 hostname-only 行为处理；同 hostname 的不同身份
-只有在旧连接 2s 内对 Ping 无活动时才允许接管，旧连接有活动时新连接被拒绝
-1008。`instance-id` 损坏/为空会备份为 `instance-id.corrupt-<unix_secs>[-N]`
+旧 Agent 缺字段仍可首连、也可在当前连接过期/断开后接管；但**默认不再能用
+hostname-only 顶替仍然活跃的当前连接**（同 hostname 也会被 1008 拒绝，原因
+`another agent instance is already connected with this token; legacy agent
+takeover is disabled`）。需要紧急兼容旧行为时，在主控上显式设置
+`PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` 后重启（默认关闭；只认 `1`）：
+恢复同 hostname 旧 Agent 顶替、不同 hostname 仍拒绝。**升级窗口风险**：先升
+主控再升 Agent 时，同一主机若同时跑着旧版（无身份）和已升级 Agent，旧连接
+仍活跃时新版可正常接管；反之旧版在活跃连接上重连/被重复启动会被拒绝，
+应停止重复实例并升级 Agent。同 hostname 的不同身份新版 Agent 只有在旧连接
+2s 内对 Ping 无活动时才允许接管，旧连接有活动时新连接被拒绝 1008。
+`instance-id` 损坏/为空会备份为 `instance-id.corrupt-<unix_secs>[-N]`
 后重建。`TrafficReport.boot_id` 的持久流量幂等语义保持不变。
 
 发布顺序：**先 master → 再 proto 38 → 最后 agent**。先升级主控，使其能解析
 旧 Agent 缺字段的 Hello 并识别新字段；随后发布协议 crate；最后升级 Agent
-开始携带身份。旧 Agent 的兼容路径至少保留一个版本；回滚时先回滚 Agent
-（新字段是可选增量），再回滚 proto / master。
+开始携带身份。旧 Agent 在“无当前连接 / 旧连接已过期”时仍兼容，但不再能顶替
+活跃连接；回滚时先回滚 Agent（新字段是可选增量），再回滚 proto / master。
 
 > **English.** Protocol 38 adds optional `AgentHello.instance_id` (a persistent
 > UUID at `<state_dir>/instance-id`, mode 0600) and `AgentHello.boot_id` (a fresh
-> random UUID per process start). Legacy Agents without these fields keep the
-> hostname-only behavior. A different identity on the same hostname may take over
-> only if the old connection shows no activity after a Ping within 2s; otherwise
-> the new connection is rejected with 1008. A corrupt/empty `instance-id` is
-> backed up as `instance-id.corrupt-<unix_secs>[-N]` and regenerated.
+> random UUID per process start). Legacy Agents without these fields can still
+> connect for the first time, or take over once the current connection is stale
+> or gone, but by default can no longer replace an active current connection
+> (even on the same hostname): the master closes the new connection with 1008
+> and the reason `another agent instance is already connected with this token;
+> legacy agent takeover is disabled`. Emergency compatibility requires setting
+> `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` on the master and restarting (off by
+> default; only `1` counts), restoring same-hostname legacy takeover while a
+> different hostname is still rejected. **Upgrade-window risk:** when the master
+> is upgraded before Agents, a legacy (no-identity) Agent cannot replace an
+> active connection; stop duplicate legacy instances and upgrade the Agent. A
+> different identity on the same hostname may take over only if the old
+> connection shows no activity after a Ping within 2s; otherwise the new
+> connection is rejected with 1008. A corrupt/empty `instance-id` is backed up as
+> `instance-id.corrupt-<unix_secs>[-N]` and regenerated.
 > `TrafficReport.boot_id` keeps its persistent traffic-idempotency semantics.
 > Roll out in the order **master → proto 38 → agent**: upgrade the master first so
 > it accepts legacy Hellos without the fields and understands the new ones, then
-> publish the protocol crate, then upgrade Agents. Keep the legacy compatibility
-> path for at least one release; roll back Agents first (the fields are optional
+> publish the protocol crate, then upgrade Agents. Legacy Agents stay compatible
+> when there is no current connection or the old one is stale, but can no longer
+> replace an active connection; roll back Agents first (the fields are optional
 > additions), then proto / master.
 
 ## 可选：链路的跳间加密（P15.3）

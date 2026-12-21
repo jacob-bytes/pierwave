@@ -40,7 +40,8 @@
 //!
 //! `server_ids` 与 `/api/v1/overview`、`/overview/server-health` **完全同语义**：
 //! 不传 = 全部；空数组 = 空结果；未知 id 忽略并进 `warnings.unknown_ids`；
-//! 非法 id 400；去重后上限 500。筛选保留「至少一个成员落在选中服务器」的链，
+//! 非法 id 400；GET 去重后上限 128、POST 去重后上限 500。筛选保留「至少一个
+//! 成员落在选中服务器」的链，
 //! `summary` 只按这些链重算；链内的段仍然完整返回。
 //!
 //! 结果缓存 30 秒，key = `(hours, bucket, (命中的 server_ids, 未知的
@@ -164,6 +165,7 @@ fn bucket_invalid() -> AppError {
 pub async fn chain_health(
     State(state): State<AppState>,
     user: CurrentUser,
+    method: axum::http::Method,
     Query(params): Query<Vec<(String, String)>>,
     body: axum::body::Bytes,
 ) -> AppResult<(HeaderMap, Json<Value>)> {
@@ -171,7 +173,8 @@ pub async fn chain_health(
     let body = parse_server_ids_body(&body)?;
     let hours = parse_hours(last_query_value(&params, "hours"))?;
     let bucket = parse_bucket(last_query_value(&params, "bucket"), hours)?;
-    let requested = parse_server_ids_request(&params, body.as_ref())?;
+    let requested =
+        parse_server_ids_request(&params, body.as_ref(), method == axum::http::Method::GET)?;
     let scope = resolve_scope(&state.db.pool, requested).await?;
     // 与 server-health 一样把「命中的」与「未知的」分开放进 key：
     // warnings / scope 和 body 一起缓存，合并成一个集合会让「X 未知」与
@@ -449,6 +452,37 @@ mod tests {
         let response = app
             .clone()
             .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, headers, value)
+    }
+
+    async fn post_json(
+        app: &Router,
+        cookie: Option<&str>,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::from(body.to_string())).unwrap())
             .await
             .unwrap();
         let status = response.status();
@@ -1298,7 +1332,8 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
         assert_eq!(body["code"], "query.server_ids_invalid");
 
-        // 去重后上限 500：501 个不同 id 才 400。
+        // GET 去重后上限 128：129 个不同 id 就 400（GET 专属错误码），
+        // POST JSON 仍支持到 500（501 才报原有上限错误）。
         const MAX_FILTER_SERVERS: usize = 500;
         let mut ids: Vec<String> = (0..=MAX_FILTER_SERVERS)
             .map(|index| format!("00000000-0000-4000-8000-{index:012}"))
@@ -1306,13 +1341,43 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), MAX_FILTER_SERVERS + 1);
-        let (status, _, body) = request(
+        let uri = format!(
+            "/api/v1/overview/chain-health?hours=1&bucket=900&server_ids={}",
+            ids[..129].join(",")
+        );
+        let (status, _, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
+        assert_eq!(body["code"], "query.server_ids_too_many_get");
+        assert_eq!(body["params"]["limit"], 128);
+        assert_eq!(body["params"]["actual"], 129);
+
+        let uri = format!(
+            "/api/v1/overview/chain-health?hours=1&bucket=900&server_ids={}",
+            ids.join(",")
+        );
+        let (status, _, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
+        assert_eq!(body["code"], "query.server_ids_too_many_get");
+        assert_eq!(body["params"]["actual"], 501);
+
+        let (status, _, body) = post_json(
             &app,
             Some(&admin),
-            &format!(
-                "/api/v1/overview/chain-health?hours=1&bucket=900&server_ids={}",
-                ids.join(",")
-            ),
+            "/api/v1/overview/chain-health?hours=1&bucket=900",
+            json!({ "server_ids": ids[..500] }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "body: {body}");
+        assert_eq!(
+            body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+            500
+        );
+
+        let (status, _, body) = post_json(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/chain-health?hours=1&bucket=900",
+            json!({ "server_ids": ids }),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");

@@ -1113,6 +1113,17 @@ impl ForwardEngines {
         self.realm.retry_due().await;
     }
 
+    /// 注册 Agent 主配置文件路径：realm 的热加载只读取这个文件的
+    /// `realm_process_mode` 与 `realm_max_workers`。
+    fn watch_config_file(&mut self, path: &Path) {
+        self.realm.watch_config_file(path);
+    }
+
+    /// 轮询配置文件并热应用 realm 运行参数（不触碰 native / nftables / tunnel）。
+    async fn reload_realm_config(&mut self) {
+        self.realm.poll_config_file().await;
+    }
+
     /// 本机 nftables 是否可用（心跳上报；旧 Agent 没有这个字段）。
     ///
     /// 探测本身是异步 + 2s 超时 + 60s 缓存：`reconcile()` 刚测过就命中缓存，
@@ -1368,6 +1379,9 @@ async fn main() -> Result<()> {
     );
     // 端口转发监听跨重连常驻：断线时继续服务，重连后主控重放期望态只做空 diff。
     let mut forward_engines = ForwardEngines::new(&cfg);
+    // realm 的 realm_process_mode / realm_max_workers 支持运行时热加载；
+    // 其余字段的变化只提示需要重启 Agent，不在这里重新加载整份配置。
+    forward_engines.watch_config_file(Path::new(&path));
     // nft 表不会随进程退出自动消失：信号处理任务持有清理句柄，优雅退出时删除。
     let nft_cleanup = forward_engines.nftables_cleanup();
     let nft_cleanup_for_revocation = nft_cleanup.clone();
@@ -1445,8 +1459,9 @@ async fn main() -> Result<()> {
                     "connection ended without a close frame; reconnecting with backoff"
                 );
                 backoff = 1;
-                wait_reconnect_backoff(
+                wait_reconnect_backoff_reloading_realm(
                     &context.upgrade,
+                    &mut forward_engines,
                     Duration::from_secs(CLEAN_CLOSE_BACKOFF_SECS),
                 )
                 .await;
@@ -1501,7 +1516,12 @@ async fn main() -> Result<()> {
                         delay
                     };
                     tracing::warn!(error = %e, backoff, delay_secs = delay, "connection dropped");
-                    wait_reconnect_backoff(&context.upgrade, Duration::from_secs(delay)).await;
+                    wait_reconnect_backoff_reloading_realm(
+                        &context.upgrade,
+                        &mut forward_engines,
+                        Duration::from_secs(delay),
+                    )
+                    .await;
                     backoff = (backoff * 2).min(60);
                 }
             },
@@ -2088,6 +2108,31 @@ async fn wait_reconnect_backoff(upgrade: &UpgradeControl, duration: Duration) {
     }
 }
 
+/// 断线退避期间每 [`realm::WORKER_RETRY_TICK`] 轮询一次 Agent 配置，让
+/// realm 的热切换不必等 WebSocket 重连；升级成功时与原等待逻辑一样立即返回。
+async fn wait_reconnect_backoff_reloading_realm(
+    upgrade: &UpgradeControl,
+    forwards: &mut ForwardEngines,
+    duration: Duration,
+) {
+    let deadline = tokio::time::Instant::now() + duration;
+    loop {
+        if upgrade.upgraded_version().is_some() {
+            return;
+        }
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return;
+        }
+        let slice = remaining.min(realm::WORKER_RETRY_TICK);
+        wait_reconnect_backoff(upgrade, slice).await;
+        forwards.reload_realm_config().await;
+        if upgrade.upgraded_version().is_some() {
+            return;
+        }
+    }
+}
+
 /// 升级成功后的退场收尾：退出前拆掉自己的 qdisc，避免新进程拉起前失败时
 /// 限速规则永久残留（没有 Agent 的安全阀兜底）。
 fn exit_after_upgrade(tc_manager: &Arc<Mutex<tc::TcManager>>, version: &str) -> ! {
@@ -2128,6 +2173,8 @@ async fn run_once(
     tc_manager: &Arc<Mutex<tc::TcManager>>,
     forwards: &mut ForwardEngines,
 ) -> Result<()> {
+    // 断线期间配置文件可能已经改动；连上之前先热应用 realm 参数。
+    forwards.reload_realm_config().await;
     let boot_id = &context.traffic_boot_id;
     let url = cfg.ws_url();
     let (mut ws, _) = tokio_tungstenite::connect_async(&url)
@@ -2545,6 +2592,9 @@ async fn run_once(
                     .mark_contact(Instant::now());
             }
             _ = realm_retry.tick() => {
+                // 每 5 秒轮询一次 Agent 主配置，只热应用 realm_process_mode /
+                // realm_max_workers；内容未变化时不解析、不打印日志。
+                forwards.reload_realm_config().await;
                 forwards.realm_retry_due().await;
             }
             _ = traffic.tick() => {
@@ -10159,6 +10209,38 @@ mod tests {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    #[cfg(unix)]
+    fn realm_launch_lines(path: &Path) -> Vec<(String, String)> {
+        std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| {
+                let (pid, config) = line.split_once(' ')?;
+                Some((pid.to_string(), config.to_string()))
+            })
+            .collect()
+    }
+
+    #[cfg(unix)]
+    async fn wait_for_realm_launches(
+        path: &Path,
+        what: &str,
+        predicate: impl Fn(&[(String, String)]) -> bool,
+    ) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let lines = realm_launch_lines(path);
+            if predicate(&lines) {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "等待{what}超时：{lines:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// 在本线程注入 `unit_active` 的返回值；离开作用域（包括 panic 展开）时
     /// 自动清空，避免影响同一线程后面的测试。
     struct UnitStateGuard;
@@ -10638,6 +10720,159 @@ mod tests {
         let mut buf = [0u8; 7];
         client.read_exact(&mut buf).await.unwrap();
         assert_eq!(&buf, b"coexist", "native 规则应完成一次完整回环");
+    }
+
+    /// 热加载接线：改 Agent 主配置里的 realm 字段能切换 realm 进程模型，
+    /// 同一次切换不能动 native 监听/状态。只走 realm supervisor，不重启 Agent。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn config_hot_reload_switches_realm_without_touching_native() {
+        let dir = TempDir::new();
+        let launches = dir.path().join("realm-launches");
+        let script = dir.path().join("realm-hot");
+        write_exec_script(
+            &script,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  echo '2.9.6 [transport]'\n  exit 0\nfi\nprintf '%s %s\\n' \"$$\" \"$2\" >> \"{}\"\nsleep 30\n",
+                launches.display()
+            ),
+        );
+        let config_path = dir.path().join("agent-config.toml");
+        let base = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             state_dir = \"{}\"\n\
+             realm_bin = \"{}\"\n\
+             xray_config_path = \"{}\"\n\
+             xray_test_command = \"true\"\n\
+             restart_command = \"true\"\n\
+             stats_query_command = \"true\"\n",
+            dir.path().display(),
+            script.display(),
+            dir.path().join("config.json").display()
+        );
+        let per_rule_config =
+            format!("{base}realm_process_mode = \"per_rule\"\nrealm_max_workers = 2\n");
+        std::fs::write(&config_path, &per_rule_config).unwrap();
+        let cfg: Config = toml::from_str(&per_rule_config).unwrap();
+        let mut engines = ForwardEngines::new(&cfg);
+        engines.watch_config_file(&config_path);
+
+        let native = DesiredForward {
+            id: "hot-native".into(),
+            listen_port: 0,
+            target_host: "127.0.0.1".into(),
+            target_port: 1,
+            resolved_ip: None,
+            targets: Vec::new(),
+            strategy: Default::default(),
+            engine: ForwardEngine::Native,
+            protocol: Default::default(),
+            udp: false,
+            listen_transport: None,
+            remote_transport: None,
+            disable_udp: false,
+            proxy_protocol: false,
+            listen_host: None,
+            tunnel: None,
+        };
+        let realm_rule = DesiredForward {
+            id: "hot-realm".into(),
+            // 假 realm 不真的绑定端口，只验证进程模型切换。
+            listen_port: 0,
+            target_host: "10.0.0.8".into(),
+            target_port: 443,
+            resolved_ip: None,
+            targets: Vec::new(),
+            strategy: Default::default(),
+            engine: ForwardEngine::Realm,
+            protocol: Default::default(),
+            udp: false,
+            listen_transport: None,
+            remote_transport: None,
+            disable_udp: false,
+            proxy_protocol: false,
+            listen_host: None,
+            tunnel: None,
+        };
+        engines.apply(&[native.clone(), realm_rule.clone()]).await;
+        let worker_prefix = format!("{}/", dir.path().join("realm").display());
+        wait_for_realm_launches(&launches, "per-rule worker 启动", |lines| {
+            lines
+                .iter()
+                .any(|(_, config)| config.starts_with(&worker_prefix))
+        })
+        .await;
+        let native_before = engines
+            .status_snapshot()
+            .into_iter()
+            .find(|status| status.id == "hot-native")
+            .expect("native 规则必须有状态");
+        assert!(native_before.listening && native_before.error.is_empty());
+
+        // per_rule → legacy：realm 只停 workers、起合并的单进程。
+        let legacy_config = per_rule_config.replace(
+            "realm_process_mode = \"per_rule\"",
+            "realm_process_mode = \"legacy\"",
+        );
+        std::fs::write(&config_path, &legacy_config).unwrap();
+        engines.reload_realm_config().await;
+        let legacy_path = dir
+            .path()
+            .join(realm::CONFIG_FILE_NAME)
+            .display()
+            .to_string();
+        wait_for_realm_launches(&launches, "legacy 单进程启动", |lines| {
+            lines.iter().any(|(_, config)| config == &legacy_path)
+        })
+        .await;
+        assert!(
+            !dir.path().join("realm").exists(),
+            "切 legacy 后 per-rule 配置目录必须清掉"
+        );
+        let statuses = engines.status_snapshot();
+        assert_eq!(statuses.len(), 2, "两条规则的状态都必须保留：{statuses:?}");
+        let native_legacy = statuses
+            .iter()
+            .find(|status| status.id == "hot-native")
+            .expect("native 状态不能丢");
+        assert_eq!(native_legacy.listening, native_before.listening);
+        assert_eq!(native_legacy.error, native_before.error);
+
+        // legacy → per_rule：单进程停止，worker 恢复；native 仍不受影响。
+        let per_rule_again =
+            per_rule_config.replace("realm_max_workers = 2", "realm_max_workers = 1");
+        std::fs::write(&config_path, &per_rule_again).unwrap();
+        engines.reload_realm_config().await;
+        wait_for_realm_launches(&launches, "per-rule worker 恢复", |lines| {
+            lines
+                .iter()
+                .filter(|(_, config)| config.starts_with(&worker_prefix))
+                .count()
+                >= 2
+        })
+        .await;
+        let statuses = engines.status_snapshot();
+        assert_eq!(statuses.len(), 2);
+        let native_final = statuses
+            .iter()
+            .find(|status| status.id == "hot-native")
+            .expect("native 状态不能丢");
+        assert_eq!(native_final.listening, native_before.listening);
+        assert_eq!(native_final.error, native_before.error);
+        assert!(
+            dir.path().join("realm").exists(),
+            "切回 per_rule 后 worker 配置目录必须重建"
+        );
+
+        // 再跑一次心跳会用的对账：legacy 进程不能被再次拉起。
+        engines.reconcile().await;
+        let legacy_launches = realm_launch_lines(&launches)
+            .into_iter()
+            .filter(|(_, config)| config == &legacy_path)
+            .count();
+        assert_eq!(legacy_launches, 1);
+        engines.apply(&[]).await;
     }
 
     /// 受管文件的权限必须精确按 `ManagedFile.mode` 落盘：私钥 0600、证书 0644。

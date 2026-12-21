@@ -25,6 +25,26 @@ const CLEANUP_MAX_DAYS: i64 = 3650;
 pub struct EventsQuery {
     /// 返回条数；缺省 50，超出 1..=200 时夹到边界。
     pub limit: Option<String>,
+    /// 事件状态：缺省 `applied`（旧行为，只含已确认事件）。
+    /// `pending` 是等 Agent 确认的意图，绝不混进默认列表；
+    /// `superseded` / `expired` 是未生效的历史结论，供管理端排查。
+    pub status: Option<String>,
+}
+
+/// 管理端可查询的事件状态；与 DB 的 `status` 列取值一一对应。
+const EVENT_STATUSES: [&str; 4] = ["applied", "pending", "superseded", "expired"];
+
+fn events_status_invalid(raw: &str) -> AppError {
+    AppError::coded(
+        "query.event_status_invalid",
+        Some(json!({ "allowed": EVENT_STATUSES })),
+        format!(
+            "status 只能是 {} 之一，收到 {raw} / \
+             status must be one of {} (got {raw})",
+            EVENT_STATUSES.join(", "),
+            EVENT_STATUSES.join(", ")
+        ),
+    )
 }
 
 pub async fn events(
@@ -44,9 +64,26 @@ pub async fn events(
         })?,
     }
     .clamp(1, MAX_LIMIT);
+    let status = query.status.as_deref().unwrap_or("applied").trim();
+    if !EVENT_STATUSES.contains(&status) {
+        return Err(events_status_invalid(status));
+    }
 
-    let items = repo::enforcement::list_events(&state.db.pool, limit).await?;
-    Ok(Json(json!({ "items": items })))
+    let items = repo::enforcement::list_events_by_status(&state.db.pool, status, limit).await?;
+    let rows = repo::enforcement::count_events_by_status(&state.db.pool).await?;
+    // 始终给出四种状态的计数（没有记录的为 0），前端可直接显示 pending 角标。
+    let mut counts = serde_json::Map::new();
+    for name in EVENT_STATUSES {
+        counts.insert(name.to_string(), json!(0));
+    }
+    for (name, count) in rows {
+        counts.insert(name, json!(count));
+    }
+    Ok(Json(json!({
+        "status": status,
+        "items": items,
+        "counts": counts,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -410,5 +447,115 @@ mod tests {
             1,
             "非管理员请求不能删除任何记录"
         );
+    }
+
+    /// 管理端可见性：`status=pending` 返回待确认事件（含 config_version），
+    /// 默认 / `status=applied` 仍只含已确认事件（旧查询兼容）；计数随响应返回。
+    #[tokio::test]
+    async fn events_status_filter_exposes_pending_without_polluting_applied() {
+        let (app, state, cookie) = setup().await;
+        let now = time::now();
+        seed_event(&state, "confirmed-user", now - 120).await;
+        repo::enforcement::insert_pending_event(
+            &state.db.pool,
+            repo::enforcement::NewEvent {
+                kind: "removed",
+                user_id: "user-2",
+                username: "pending-user",
+                server_id: "server-1",
+                server_name: "hk-1",
+                reason: "expired",
+                message: "待确认断流事件",
+            },
+            3,
+            now - 60,
+        )
+        .await
+        .unwrap();
+
+        // 旧查询（不带 status）等价于 status=applied，只含已确认事件。
+        let (status, default_body) = get(&app, Some(&cookie), "/api/v1/enforcement/events").await;
+        assert_eq!(status, StatusCode::OK, "{default_body}");
+        let items = default_body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["username"], "confirmed-user");
+        assert_eq!(items[0]["status"], "applied");
+        assert_eq!(default_body["counts"]["applied"], 1);
+        assert_eq!(default_body["counts"]["pending"], 1);
+        assert_eq!(default_body["counts"]["superseded"], 0);
+        assert_eq!(default_body["counts"]["expired"], 0);
+
+        let (status, applied_body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/enforcement/events?status=applied",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(applied_body["items"], default_body["items"]);
+
+        // 显式 status=pending：字段齐全，且不会混进 applied。
+        let (status, pending_body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/enforcement/events?status=pending",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{pending_body}");
+        let pending = pending_body["items"].as_array().unwrap();
+        assert_eq!(pending.len(), 1, "{pending_body}");
+        assert_eq!(pending[0]["username"], "pending-user");
+        assert_eq!(pending[0]["server_id"], "server-1");
+        assert_eq!(pending[0]["kind"], "removed");
+        assert_eq!(pending[0]["reason"], "expired");
+        assert_eq!(pending[0]["config_version"], 3);
+        assert_eq!(pending[0]["status"], "pending");
+        assert_eq!(pending[0]["created_at"], now - 60);
+        assert_eq!(pending_body["counts"]["pending"], 1);
+
+        // superseded / expired：可查询且默认列表仍不受影响。
+        for name in ["superseded", "expired"] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/enforcement/events?status={name}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{name}: {body}");
+            assert!(
+                body["items"].as_array().unwrap().is_empty(),
+                "{name}: {body}"
+            );
+            assert_eq!(body["status"], name);
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/enforcement/events?status=bogus",
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "query.event_status_invalid");
+        assert!(body["params"]["allowed"].is_array());
+
+        // Agent 确认后：pending 变 applied，默认列表立即可见。
+        let applied = repo::enforcement::mark_applied_events(&state.db.pool, "server-1", 3)
+            .await
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/enforcement/events").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"].as_array().unwrap().len(), 2);
+        assert_eq!(body["counts"]["pending"], 0);
+        assert_eq!(body["counts"]["applied"], 2);
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/enforcement/events?status=pending",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body["items"].as_array().unwrap().is_empty());
     }
 }
