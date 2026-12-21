@@ -1049,6 +1049,22 @@ pub mod users {
         Uuid::new_v4().simple().to_string()[..10].to_string()
     }
 
+    /// 自助重置订阅的冷却：同一个用户两次成功重置之间至少间隔 60 秒。
+    ///
+    /// 复用已有 `users.short_code_updated_at`（毫秒时间戳），不新增表。
+    pub const RESET_SHORT_CODE_COOLDOWN_SECS: i64 = 60;
+
+    /// 用户自助重置订阅的结果。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum ResetShortCodeOutcome {
+        /// 已轮换：新短码 + 写入的时间戳（毫秒）。
+        Reset { short_code: String, updated_at: i64 },
+        /// 用户不存在。
+        NotFound,
+        /// 冷却中：建议等待的秒数（>= 1）。
+        TooSoon { retry_after_secs: u64 },
+    }
+
     /// 用户自助重置订阅：只改 `id` 指定的这一行，返回新短码与时间戳。
     ///
     /// 同一条 `UPDATE` 里把 `subscription_credential_version` 加一：
@@ -1057,32 +1073,74 @@ pub mod users {
     /// 旧凭据在服务器重新 apply 后失效。单条语句保证两者要么一起生效，
     /// 要么（唯一索引冲突时）一起不生效；冲突重试不会重复递增。
     ///
+    /// **冷却**：`subscription_credential_version > 0` 的用户必须等
+    /// `RESET_SHORT_CODE_COOLDOWN_SECS` 才能再次重置（第一次重置总是允许，
+    /// 兼容旧用户）；条件写在同一条 `UPDATE` 的 WHERE 里，并发请求只有一个
+    /// 能成功，另一个返回 `TooSoon` 而不是双重轮换。冷却从上次成功写入的
+    /// `short_code_updated_at` 算起。
+    ///
     /// 唯一索引冲突理论上只有 16^10 分之一，但并发/倒霉时不能 500：
     /// 换一个短码重试，最多 5 次。**不接受任何调用方传入的用户 id 之外的过滤条件**，
     /// 越权由路由层取会话用户保证。
     pub async fn reset_short_code(
         pool: &SqlitePool,
         id: &str,
-    ) -> anyhow::Result<Option<(String, i64)>> {
+    ) -> anyhow::Result<ResetShortCodeOutcome> {
+        let cooldown_ms = RESET_SHORT_CODE_COOLDOWN_SECS.saturating_mul(1000);
         for _ in 0..5 {
             let short_code = new_short_code();
             let ts = now();
+            let cutoff = ts.saturating_sub(cooldown_ms);
             let result = sqlx::query(
                 "UPDATE users
                  SET short_code = ?, short_code_updated_at = ?, updated_at = ?,
                      subscription_credential_version = subscription_credential_version + 1
-                 WHERE id = ?",
+                 WHERE id = ?
+                   AND (subscription_credential_version = 0 OR short_code_updated_at <= ?)",
             )
             .bind(&short_code)
             .bind(ts)
             .bind(ts)
             .bind(id)
+            .bind(cutoff)
             .execute(pool)
             .await;
 
             match result {
-                Ok(res) if res.rows_affected() > 0 => return Ok(Some((short_code, ts))),
-                Ok(_) => return Ok(None),
+                Ok(res) if res.rows_affected() > 0 => {
+                    return Ok(ResetShortCodeOutcome::Reset {
+                        short_code,
+                        updated_at: ts,
+                    });
+                }
+                Ok(_) => {
+                    let row: Option<(i64, i64)> = sqlx::query_as(
+                        "SELECT short_code_updated_at, subscription_credential_version
+                         FROM users WHERE id = ?",
+                    )
+                    .bind(id)
+                    .fetch_optional(pool)
+                    .await?;
+                    return match row {
+                        None => Ok(ResetShortCodeOutcome::NotFound),
+                        Some((updated_at, version)) => {
+                            if version == 0 {
+                                // 版本 0 总是允许；走到这里说明被并发者抢先
+                                // 改了版本 / 短码，按剩余冷却返回。
+                                Ok(ResetShortCodeOutcome::TooSoon {
+                                    retry_after_secs: 1,
+                                })
+                            } else {
+                                let remaining_ms =
+                                    (updated_at.saturating_add(cooldown_ms)).saturating_sub(now());
+                                let secs = ((remaining_ms.max(1) + 999) / 1000).max(1) as u64;
+                                Ok(ResetShortCodeOutcome::TooSoon {
+                                    retry_after_secs: secs,
+                                })
+                            }
+                        }
+                    };
+                }
                 Err(sqlx::Error::Database(error)) if error.is_unique_violation() => continue,
                 Err(error) => return Err(error.into()),
             }
@@ -3875,6 +3933,20 @@ pub mod servers {
         Ok(())
     }
 
+    /// 每台服务器是否在公开页展示费用与到期（迁移 0102）。
+    pub async fn set_public_billing_visible(
+        pool: &SqlitePool,
+        id: &str,
+        public_billing_visible: bool,
+    ) -> anyhow::Result<()> {
+        sqlx::query("UPDATE servers SET public_billing_visible = ? WHERE id = ?")
+            .bind(public_billing_visible)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        Ok(())
+    }
+
     /// 用白名单整体替换公开可见集合：`ids` 里的设为可见，其余全部隐藏。
     ///
     /// 单事务两条 UPDATE，避免中间态（先全藏、再逐个放开）被公开页读到；
@@ -4413,6 +4485,37 @@ pub mod servers {
                 .bind(id)
                 .execute(&mut *tx.conn())
                 .await?;
+                // 同一事务里把该版本发布时记录的订阅凭据快照提升为「实际
+                // 运行」：订阅只在 Agent 真正成功后才切换 UUID / 节点集合。
+                // 直接写库的调用方（测试 / 旧数据）也走这一条，不依赖 master
+                // 路由层的额外调用。
+                if report.status == crate::apply::ApplyStatus::Ok {
+                    let plan: Option<String> = sqlx::query_scalar(
+                        "SELECT plan FROM desired_credential_plans
+                         WHERE server_id = ? AND config_version = ?",
+                    )
+                    .bind(id)
+                    .bind(report.version)
+                    .fetch_optional(&mut *tx.conn())
+                    .await?;
+                    if let Some(plan) = plan {
+                        sqlx::query(
+                            "INSERT INTO applied_credential_plans
+                                (server_id, config_version, plan, applied_at)
+                             VALUES (?, ?, ?, ?)
+                             ON CONFLICT(server_id) DO UPDATE SET
+                                config_version = excluded.config_version,
+                                plan = excluded.plan,
+                                applied_at = excluded.applied_at",
+                        )
+                        .bind(id)
+                        .bind(report.version)
+                        .bind(&plan)
+                        .bind(now())
+                        .execute(&mut *tx.conn())
+                        .await?;
+                    }
+                }
             }
             ApplyReportDecision::MergeDetail => {
                 // 同版本补充最终失败详情：版本不动、不产生新事件；apply_at 取
@@ -5574,6 +5677,128 @@ pub mod desired {
         )
         .bind(server_id)
         .fetch_optional(pool)
+        .await?)
+    }
+
+    /// 订阅凭据快照里的单个用户：实际下发的凭据世代 + 该用户可用的节点集合。
+    #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    pub struct CredentialGrant {
+        pub version: i64,
+        pub nodes: Vec<String>,
+    }
+
+    /// user_id → 凭据世代 / 节点集合的映射。JSON 存在 `desired_credential_plans`
+    /// / `applied_credential_plans.plan`。
+    pub type CredentialPlan = std::collections::BTreeMap<String, CredentialGrant>;
+
+    /// 最近一次 Agent 确认应用成功的凭据快照。
+    #[derive(Debug, Clone, sqlx::FromRow)]
+    pub struct AppliedCredentialPlan {
+        pub server_id: String,
+        pub config_version: i64,
+        pub plan: String,
+    }
+
+    /// 发布一个版本的期望态时，把该版本的用户凭据世代 + 节点集合记下来。
+    ///
+    /// 只保留最近 16 个版本：Agent 的 `ApplyResult` 可能对应最近发布过的某个
+    /// 版本，留一点历史避免并行发布时找不到；更老的版本不会再有有效回报。
+    pub async fn save_credential_plan(
+        pool: &SqlitePool,
+        server_id: &str,
+        config_version: i64,
+        plan: &str,
+        created_at: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO desired_credential_plans
+                (server_id, config_version, plan, created_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(server_id, config_version) DO UPDATE SET
+                plan = excluded.plan,
+                created_at = excluded.created_at",
+        )
+        .bind(server_id)
+        .bind(config_version)
+        .bind(plan)
+        .bind(created_at)
+        .execute(pool)
+        .await?;
+        sqlx::query(
+            "DELETE FROM desired_credential_plans
+             WHERE server_id = ?
+               AND config_version NOT IN (
+                   SELECT config_version FROM desired_credential_plans
+                   WHERE server_id = ? ORDER BY config_version DESC LIMIT 16
+               )",
+        )
+        .bind(server_id)
+        .bind(server_id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Agent 回报某版本 `ok` 时调用：把该版本发布时记录的凭据快照提升为
+    /// 「服务器实际运行」快照。找不到对应发布记录（旧安装 / 手工数据）时返回
+    /// `false`，订阅继续走旧口径。
+    pub async fn record_applied_credential_plan(
+        pool: &SqlitePool,
+        server_id: &str,
+        config_version: i64,
+        applied_at: i64,
+    ) -> anyhow::Result<bool> {
+        let plan: Option<String> = sqlx::query_scalar(
+            "SELECT plan FROM desired_credential_plans
+             WHERE server_id = ? AND config_version = ?",
+        )
+        .bind(server_id)
+        .bind(config_version)
+        .fetch_optional(pool)
+        .await?;
+        let Some(plan) = plan else {
+            return Ok(false);
+        };
+        sqlx::query(
+            "INSERT INTO applied_credential_plans
+                (server_id, config_version, plan, applied_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(server_id) DO UPDATE SET
+                config_version = excluded.config_version,
+                plan = excluded.plan,
+                applied_at = excluded.applied_at",
+        )
+        .bind(server_id)
+        .bind(config_version)
+        .bind(&plan)
+        .bind(applied_at)
+        .execute(pool)
+        .await?;
+        Ok(true)
+    }
+
+    /// 这台服务器是否已有「实际运行」的凭据快照（升级回填判重用）。
+    pub async fn has_applied_credential_plan(
+        pool: &SqlitePool,
+        server_id: &str,
+    ) -> anyhow::Result<bool> {
+        let found: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM applied_credential_plans WHERE server_id = ?")
+                .bind(server_id)
+                .fetch_optional(pool)
+                .await?;
+        Ok(found.is_some())
+    }
+
+    /// 所有服务器最近一次成功应用对应的凭据快照（订阅渲染用）。
+    pub async fn applied_credential_plans(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<Vec<AppliedCredentialPlan>> {
+        Ok(sqlx::query_as::<_, AppliedCredentialPlan>(
+            "SELECT server_id, config_version, plan FROM applied_credential_plans
+             ORDER BY server_id ASC",
+        )
+        .fetch_all(pool)
         .await?)
     }
 
@@ -24148,15 +24373,21 @@ pub mod stats {
 
         let today = crate::time::business_date(now);
         let (month_start, month_end) = crate::time::business_month_bounds(now);
+        // 公开页的流量汇总必须与服务器 / 节点清单同一白名单：隐藏的服务器
+        // 不能通过 today / month 两个数字继续泄漏流量。`traffic_daily` 有
+        // `server_id`，直接 JOIN servers 过滤 public_visible = 1。
         let today_bytes: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily WHERE day = ?",
+            "SELECT COALESCE(SUM(t.weighted), 0) FROM traffic_daily t
+             JOIN servers s ON s.id = t.server_id
+             WHERE t.day = ? AND s.public_visible = 1",
         )
         .bind(&today)
         .fetch_one(pool)
         .await?;
         let month_bytes: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily
-             WHERE day >= ? AND day <= ?",
+            "SELECT COALESCE(SUM(t.weighted), 0) FROM traffic_daily t
+             JOIN servers s ON s.id = t.server_id
+             WHERE t.day >= ? AND t.day <= ? AND s.public_visible = 1",
         )
         .bind(&month_start)
         .bind(&month_end)

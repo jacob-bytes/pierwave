@@ -295,7 +295,8 @@ regression invariants; absolute times vary by machine, build and load.
 | 配置 | 位置 | 默认 | 语义 |
 |---|---|---|---|
 | `public_status_enabled` | `settings` 表（`"0"` / `"1"`） | `"1"` | 整页总开关；`"0"` 时接口 404（`public_status.disabled`）。 |
-| `servers.public_visible` | 每台服务器一列（迁移 `0064`） | `1` | 该服务器是否出现在公开页。 |
+| `servers.public_visible` | 每台服务器一列（迁移 `0064`） | `1` | 该服务器是否出现在公开页。API 新建默认 `false`。 |
+| `servers.public_billing_visible` | 每台服务器一列（迁移 `0102`） | `1` | 该服务器是否公开费用与到期（仍受全局开关约束）。API 新建默认 `false`。 |
 | `public_billing_visible` | `settings` 表（`"0"` / `"1"`） | `"1"` | 费用与到期字段是否公开；`"0"` 时这些字段一律 `null`（含计费周期数量 / 单位 / 派生旧值）。 |
 | `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。独立趋势接口在关闭时返回 `403 metrics_hidden`。 |
 | `public_server_conn_process` | `settings` 表（`"0"` / `"1"`） | `"0"` | 是否在 `metrics_24h` 和 `/metrics` 响应里追加连接数 / 进程数；只在 `public_server_metrics = "1"` 时生效。 |
@@ -449,58 +450,48 @@ appear in the public response outside `summary`.
 ### 每台服务器的白名单 / Per-server allow-list
 
 - `servers.public_visible = 0` 的服务器**同时**从 `servers`、`groups`、
-  `summary`（`servers_total` / `servers_online` / `nodes_total`）和全局
-  `series` 里消失。不存在「分组里还有 5 台、列表只显示 3 台」的错位：
-  `groups` 的 `servers` / `online` / `uptime_24h` 只按可见集合累加，全局
-  `series` 的 SQL 也只聚合 `public_visible = 1` 的采样。
-- `summary.traffic_today` / `traffic_month` 是**账号维度**的全局流量：**这是
-  账号级流量，白名单隐藏节点不会减少它**。口径见下面单独一节。
+  `summary`（`servers_total` / `servers_online` / `nodes_total` /
+  `traffic_today` / `traffic_month`）和全局 `series` 里消失。不存在「分组里
+  还有 5 台、列表只显示 3 台」或「列表隐藏了但流量还在涨」的错位：
+  `groups` 的 `servers` / `online` / `uptime_24h` 只按可见集合累加，
+  `traffic_daily` 的 today / month 汇总 JOIN `servers` 过滤
+  `public_visible = 1`，全局 `series` 的 SQL 也只聚合 `public_visible = 1`
+  的采样。
 - 该列只影响公开读接口，不参与鉴权、期望态下发、计费或订阅。
 - 存量数据兼容：迁移 `0064` 的默认值是 `1`，升级前已有的服务器全部继续
-  公开，行为与升级前一致；管理员需要时再显式隐藏。
+  公开，行为与升级前一致；管理员需要时再显式隐藏。**API 新建服务器默认
+  不公开**（`public_visible: false`），只有请求显式传 `true` 才公开。
+  每台服务器还有 `public_billing_visible`（迁移 `0102`，存量默认 `1`）：
+  API 新建默认 `false`，只有显式 `true` 才展示费用与到期；全局
+  `public_billing_visible` 设置仍是总开关。
 
 English: a server with `public_visible = 0` disappears from `servers`,
-`groups`, `summary` (`servers_total` / `servers_online` / `nodes_total`) and
-the global `series` at the same time, so group counts can never disagree with
-the visible list. `summary.traffic_today` / `traffic_month` are
-**account-level** totals: hiding a server does not subtract its traffic. The
-column never affects auth, desired state, billing or subscriptions. Migration
-`0064` defaults to `1`, so every existing server stays public after upgrading.
+`groups`, `summary` (`servers_total` / `servers_online` / `nodes_total` /
+`traffic_today` / `traffic_month`) and the global `series` at the same time, so
+group counts can never disagree with the visible list. `traffic_daily` totals
+join `servers` and filter `public_visible = 1`. The column never affects auth,
+desired state, billing or subscriptions. Migration `0064` defaults to `1`, so
+every existing server stays public after upgrading; the API create endpoint
+defaults to `false` and only an explicit `true` publishes a new server. Each
+server also carries `public_billing_visible` (migration `0102`, default `1` for
+existing rows; API create defaults to `false`) and the global
+`public_billing_visible` setting remains the master switch.
 
-### `traffic_today` / `traffic_month` 是账号级流量 / Account-level traffic
+### `traffic_today` / `traffic_month` 跟随可见服务器 / Visible-server traffic
 
-`summary.traffic_today` / `traffic_month` 是**账号级流量**：
-`SUM(traffic_daily.weighted)`（今天 / 本月，UTC+8 自然日），覆盖**所有**用户
-和**所有**服务器，包括未公开的服务器。**这是账号级流量，白名单隐藏节点不会
-减少它**——隐藏一台服务器只影响它是否出现在 `servers` / `groups` / `series`，
-不会修改这两个汇总数字。转发规则（`forward_traffic_daily`）的流量也不计入
-这两个数字，它们是 Xray 流量的口径。
+`summary.traffic_today` / `traffic_month` 是
+`SUM(traffic_daily.weighted)`（今天 / 本月，UTC+8 自然日）**限定在白名单
+`public_visible = 1` 的服务器**上：`traffic_daily` 有 `server_id`，两条汇总
+SQL 都 JOIN `servers` 过滤。隐藏一台服务器后它不再出现在 `servers` /
+`groups` / `series`，它的流量也从这两个汇总里移除；重新公开后恢复。转发规则
+（`forward_traffic_daily`）的流量也不计入这两个数字，它们是 Xray 流量的口径。
 
-为什么不做「按服务器拆分」：
-
-- **技术上可以拆**：`traffic_daily` 与 `traffic_node_daily` 都有 `server_id`
-  （`traffic_daily` 的主键就是 `(day, server_id, subject)`，`traffic_node_daily`
-  是 `(day, server_id, node_tag, user_id)`），按 `server_id` 聚合一行的 SQL
-  成本很低。早期文档写「`traffic_daily` 没有服务器列」是错的，这里更正。
-- **但语义会变**：这两个数字是面板首页的「今日 / 本月总流量」KPI，公开页只是
-  复用它。改成「只算可见服务器」会让管理员一隐藏服务器，历史总量就突然变小；
-  这是对已验收行为的静默改口径，比不做更糟。
-- **拆分结果也不该公开**：逐服务器的流量属于客户用量，公开页的 allow-list
-  刻意只给全站汇总。真要做，应该新增独立的逐服务器字段（纯增量、可单独隐藏），
-  而不是改这两个汇总的含义。本轮不做，保持全站口径并在文档里写清楚。
-
-English: `summary.traffic_today` / `traffic_month` are account-level totals:
-`SUM(traffic_daily.weighted)` for today / this month (UTC+8), across every user
-and every server — **including servers hidden from the page**. Hiding a server
-does not reduce these numbers; it only removes the server from `servers` /
-`groups` / the global `series`. Forwarded traffic (`forward_traffic_daily`) is
-not included. Per-server splitting is technically cheap (`traffic_daily` and
-`traffic_node_daily` both carry `server_id`; the older claim that
-`traffic_daily` has no server column was wrong), but it would silently change
-the meaning of an accepted KPI: hiding a server would shrink the historical
-totals. Per-server traffic is also customer usage that the public allow-list
-deliberately does not expose. If needed, add a separate additive per-server
-field instead of redefining these totals.
+English: `summary.traffic_today` / `traffic_month` are
+`SUM(traffic_daily.weighted)` for today / this month (UTC+8) over servers with
+`public_visible = 1`: both queries join `servers` on `traffic_daily.server_id`.
+Hiding a server removes it from `servers` / `groups` / `series` and from these
+two totals; publishing it again restores them. Forwarded traffic
+(`forward_traffic_daily`) is not included.
 
 ### 管理端白名单接口 / Admin allow-list endpoints
 

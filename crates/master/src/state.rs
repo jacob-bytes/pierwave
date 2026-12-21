@@ -1743,12 +1743,22 @@ pub struct AppState {
     pub enforcement: Enforcer,
     /// 写路径「保存即下发」的合并队列。
     pub write_apply: WriteApplyQueue,
+    /// 失败 apply 自动重试的退避状态（只对确定性失败；见
+    /// [`crate::enforcement::FailedApplyRetry`]）。
+    pub failed_apply_retry: crate::enforcement::FailedApplyRetry,
     /// 等待 Agent `ApplyResult` 确认（每台服务器一条 128 容量的广播）。
     pub apply_events: broadcast::Sender<ApplyEvent>,
     /// 写路径等待 ApplyResult 的上限；0 = 不等待（只报 pending）。
     pub apply_ack_timeout: Duration,
     /// 登录失败限流；阈值每次登录时从设置表刷新。
     pub login_throttle: Arc<LoginThrottle>,
+    /// 不存在用户名的独立 **IP 级** 失败计数桶。
+    ///
+    /// 与 [`Self::login_throttle`] 隔离：未知用户名失败只递增这里（以及该
+    /// `(用户名, IP)` 的配对桶），绝不占用真实账号 / 管理员共享的 IP 桶，
+    /// 因此匿名攻击者轮换用户名不能把同 IP 的管理员连坐锁死。阈值沿用
+    /// `login_max_attempts`，窗口 / 锁定沿用 `login_lock_secs`。
+    pub unknown_login_throttle: Arc<LoginThrottle>,
     /// 自助改密码时旧密码校验失败的独立限流（按用户名 + IP，不占用登录桶）。
     pub password_change_throttle: Arc<LoginThrottle>,
     /// 认证失败的 IP 维度限流（Bearer / Agent Hello）；进程内计数。
@@ -1826,9 +1836,11 @@ impl AppState {
             hub: AgentHub::default(),
             enforcement: Enforcer::from_env(),
             write_apply: WriteApplyQueue::new(write_apply_window_from_env()),
+            failed_apply_retry: crate::enforcement::FailedApplyRetry::default(),
             apply_events: broadcast::channel(128).0,
             apply_ack_timeout: apply_ack_timeout_from_env(),
             login_throttle: Arc::new(LoginThrottle::default()),
+            unknown_login_throttle: Arc::new(LoginThrottle::default()),
             password_change_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),

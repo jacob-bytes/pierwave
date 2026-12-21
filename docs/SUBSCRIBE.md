@@ -92,8 +92,24 @@ uuid      = 前 16 字节，按 RFC 4122 写成 UUIDv4 形式
   重复递增）。订阅渲染（`SubNode::from_node_with_version`）与期望态 / Xray
   client（`Grant::limited_with_credential_version` + `EligiblePair.credential_version`）
   使用同一个世代，因此重置后旧 UUID 既不在新订阅里、也不再被 desired 下发。
-  重置还会触发一次 `write_apply_all_servers`，让服务器上的旧 client 尽快失效
-  （失败留在日志里由队列重试 / 失败 apply 自愈兜底，响应与审计形状不变）。
+  重置只对**该用户实际有资格的服务器**调用 `write_apply_servers_lenient`
+  （`eligible_pairs_for_user` 非空），只 bump 这些服务器的配置版本，不再把
+  全站所有服务器的 xray 一起重启；失败留在日志里由队列重试 / 失败 apply
+  自愈兜底，响应与审计形状不变。
+- **冷却**：复用 `users.short_code_updated_at`，同一用户两次成功重置至少间隔
+  **60 秒**（`subscription_credential_version = 0` 的首个历史用户总是允许）。
+  最近一次成功重置在 60 秒内时返回 `429` +
+  `code=subscription.reset_too_frequent`、`params.retry_after_secs` 与
+  `Retry-After` 头；冷却期内不轮换短码 / 凭据，也不触发 apply。前端确认框
+  明说会短暂重连、已导入的节点会失效、每 60 秒只能重置一次。
+- **失败态订阅与实际运行凭据一致**（迁移 `0101_server_applied_credentials.sql`）：
+  发布时把该版本的「用户 → 凭据世代 + 节点集合」写入
+  `desired_credential_plans`；Agent 回报对应版本 `ok` 后才复制到
+  `applied_credential_plans`。服务器处于 `failed` / `partial` / 待确认（
+  `apply_status != ok` 或 `apply_version != config_version`）时，订阅按最后
+  一次成功应用的快照渲染：重置后如果下发失败，订阅仍展示实际在跑的旧 UUID /
+  旧节点集合，新 UUID 只在应用成功后出现；自愈收敛后自动切换。没有快照的
+  旧数据继续走原有的失败态节点过滤。
 
 **EN.** Rotating the short code only makes the old URL 404; the client UUID /
 trojan password / SS2022 per-user key already installed on the nodes stays valid.
@@ -114,9 +130,30 @@ Migration `0098_subscription_credential_version.sql` adds
   desired-state / Xray clients (`Grant::limited_with_credential_version` plus
   `EligiblePair.credential_version`) use the same generation, so the old UUID
   disappears from both the new subscription and the next desired state. The
-  reset also triggers `write_apply_all_servers` so the running server clients
-  change promptly; failures are logged and left to the queue retry / failed
-  apply self-heal, while the response and audit shape stay unchanged.
+  reset only calls `write_apply_servers_lenient` for servers where the user
+  actually has eligible pairs (non-empty `eligible_pairs_for_user`), bumping
+  only those servers instead of restarting every server's xray; failures are
+  logged and left to the queue retry / failed apply self-heal, while the
+  response and audit shape stay unchanged.
+- **Cooldown**: reuses `users.short_code_updated_at`; two successful resets for
+  the same user must be at least **60 seconds** apart (the first historical
+  reset with `subscription_credential_version = 0` is always allowed). Inside
+  the cooldown the API returns `429` + `code=subscription.reset_too_frequent`,
+  `params.retry_after_secs` and a `Retry-After` header; the short code /
+  credential version do not rotate and no apply is triggered. The frontend
+  confirmation dialog states the brief reconnect, that imported nodes stop
+  working, and the 60-second limit.
+- **Failed-state subscriptions match the running credentials** (migration
+  `0101_server_applied_credentials.sql`): on publish the version's
+  "user → credential version + node set" map is stored in
+  `desired_credential_plans`; only an Agent `ok` for that version copies it to
+  `applied_credential_plans`. While a server is `failed` / `partial` / pending
+  (`apply_status != ok` or `apply_version != config_version`) subscriptions
+  render from the last applied snapshot: after a reset whose apply failed they
+  keep showing the old UUID / old node set that is actually running, and the new
+  UUID appears only after a successful apply; self-heal converges and flips it
+  automatically. Old data without a snapshot keeps the previous failed-node
+  filtering.
 
 > 为什么不存表：存表意味着每次加节点要给所有用户插 N 行（拼车场景下是 O(用户×节点)），
 > 而且节点删除要级联清理。派生法在扩容时是 O(1)。

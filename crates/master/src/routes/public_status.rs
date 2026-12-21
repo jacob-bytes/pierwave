@@ -231,6 +231,10 @@ struct PublicServer {
     ///
     /// 只为旧客户端保留：`3 个月` / `2 年` 没有对应的旧值，这里就是 `null`。
     billing_cycle: Option<String>,
+    /// 这台服务器的费用与到期是否未公开（全局设置关闭或该服务器
+    /// `public_billing_visible = 0`）。为 true 时上面的费用字段都是 null，
+    /// 前端据此区分「未公开」与「未填写」。
+    billing_hidden: bool,
     /// Agent 上报的发行版名称；旧 Agent 或读不到为 null。
     os_name: Option<String>,
     /// Agent 上报的发行版版本；旧 Agent 或读不到为 null。
@@ -996,6 +1000,10 @@ async fn build_snapshot(
             }
             // 存量脏值（手工改库 / 旧版本）一律按未填写处理：公开页不能 500。
             let billing = BillingMeta::from_server(&server);
+            // 旧 schema（没有 0102 列）缺失 = None，按历史语义视为公开；
+            // 只有明确 Some(false) 才由该服务器自身隐藏费用。
+            let server_billing_hidden =
+                billing_hidden || server.public_billing_visible == Some(false);
             let buckets_24h = starts
                 .iter()
                 .map(|ts| {
@@ -1094,36 +1102,37 @@ async fn build_snapshot(
                 latency_ms: server.latency_ms,
                 country_code: server.country_code.clone(),
                 group_name: server.group_name.clone(),
-                paid_until: if billing_hidden {
+                paid_until: if server_billing_hidden {
                     None
                 } else {
                     billing.paid_until
                 },
-                price_cents: if billing_hidden {
+                price_cents: if server_billing_hidden {
                     None
                 } else {
                     billing.price_cents
                 },
-                currency: if billing_hidden {
+                currency: if server_billing_hidden {
                     None
                 } else {
                     billing.currency
                 },
-                billing_cycle_count: if billing_hidden {
+                billing_cycle_count: if server_billing_hidden {
                     None
                 } else {
                     billing.billing_cycle_count
                 },
-                billing_cycle_unit: if billing_hidden {
+                billing_cycle_unit: if server_billing_hidden {
                     None
                 } else {
                     billing.billing_cycle_unit
                 },
-                billing_cycle: if billing_hidden {
+                billing_cycle: if server_billing_hidden {
                     None
                 } else {
                     billing.billing_cycle
                 },
+                billing_hidden: server_billing_hidden,
                 os_name: server.os_name,
                 os_version: server.os_version,
                 virt: server.virt,
@@ -4319,6 +4328,7 @@ mod tests {
             "billing_cycle_count",
             "billing_cycle_unit",
             "billing_cycle",
+            "billing_hidden",
             "os_name",
             "os_version",
             "virt",
@@ -5253,6 +5263,48 @@ mod tests {
         assert_eq!(body["servers"][0]["billing_cycle"], "monthly", "{body}");
     }
 
+    /// 每台服务器的 `public_billing_visible`（0102）：默认 true（存量不变），
+    /// 单独隐藏某台时只清空它的费用字段并给它自己的 `billing_hidden: true`。
+    #[tokio::test]
+    async fn per_server_public_billing_visibility_hides_only_that_server() {
+        let (app, state) = setup().await;
+        let visible = seed_server(&state, "edge-visible", "203.0.113.9").await;
+        let hidden = seed_server(&state, "edge-hidden", "203.0.113.10").await;
+        for id in [&visible, &hidden] {
+            set_billing(
+                &state.db.pool,
+                id,
+                Some("2026-12-31"),
+                Some(4999),
+                Some("CNY"),
+                Some(1),
+                Some("month"),
+            )
+            .await
+            .unwrap();
+        }
+        repo::servers::set_public_billing_visible(&state.db.pool, &hidden, false)
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["billing_hidden"], false, "全局开关仍是公开：{body}");
+        let row = |name: &str| {
+            body["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["name"] == name)
+                .unwrap()
+        };
+        assert_eq!(row("edge-visible")["billing_hidden"], false, "{body}");
+        assert_eq!(row("edge-visible")["price_cents"], 4999, "{body}");
+        assert_eq!(row("edge-hidden")["billing_hidden"], true, "{body}");
+        assert!(row("edge-hidden")["price_cents"].is_null(), "{body}");
+        assert!(row("edge-hidden")["paid_until"].is_null(), "{body}");
+    }
+
     /// 主控国家：有效值 = override 非空 ? override : detected；只有
     /// `public_master_location = true` 且有效值非空才输出，否则一律 `null`。
     #[tokio::test]
@@ -5540,13 +5592,10 @@ mod tests {
         );
     }
 
-    /// `summary.traffic_today` / `traffic_month` 是**账号级流量**：白名单隐藏
-    /// 服务器只影响服务器清单 / 分组 / 全站速率，**不会**让这两个数字变小。
-    ///
-    /// 这条口径写进了 `docs/PUBLIC-STATUS.md`，用测试钉住，防止有人把它「顺手
-    /// 修成」只算可见服务器——那会让管理员一隐藏服务器，历史总量就突然变小。
+    /// 公开流量汇总与服务器 / 节点清单共用同一个 `public_visible` 白名单：
+    /// 隐藏服务器后 today / month 必须同步变小，重新公开后恢复。
     #[tokio::test]
-    async fn traffic_totals_are_account_level_and_ignore_the_whitelist() {
+    async fn traffic_totals_follow_the_public_whitelist() {
         let (app, state) = setup().await;
         let visible = seed_server(&state, "edge-visible", "203.0.113.1").await;
         let hidden = seed_server(&state, "edge-hidden", "203.0.113.2").await;
@@ -5565,7 +5614,7 @@ mod tests {
         assert_eq!(body["summary"]["traffic_today"], 300, "{body}");
         assert_eq!(body["summary"]["traffic_month"], 300, "{body}");
 
-        // 隐藏其中一台：清单变小，但账号级流量保持 300。
+        // 隐藏其中一台：流量汇总必须只剩可见服务器的 100。
         repo::servers::set_public_visible(&state.db.pool, &hidden, false)
             .await
             .unwrap();
@@ -5582,13 +5631,23 @@ mod tests {
             "隐藏的服务器不能出现在列表里：{body}"
         );
         assert_eq!(
-            body["summary"]["traffic_today"], 300,
-            "账号级流量不能因为隐藏服务器而变小：{body}"
+            body["summary"]["traffic_today"], 100,
+            "隐藏服务器的流量不能继续出现在公开汇总：{body}"
         );
         assert_eq!(
-            body["summary"]["traffic_month"], 300,
-            "账号级流量不能因为隐藏服务器而变小：{body}"
+            body["summary"]["traffic_month"], 100,
+            "隐藏服务器的流量不能继续出现在公开汇总：{body}"
         );
+
+        // 重新公开后恢复 300（隐藏 / 公开切换对称）。
+        repo::servers::set_public_visible(&state.db.pool, &hidden, true)
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["summary"]["traffic_today"], 300, "{body}");
+        assert_eq!(body["summary"]["traffic_month"], 300, "{body}");
     }
 
     /// 白名单批量端点：往返、空数组全部隐藏、未知 id 整单 400、非管理员 403、

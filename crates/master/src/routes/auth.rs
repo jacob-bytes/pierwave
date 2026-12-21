@@ -10,7 +10,9 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use serde_json::json;
 
-use pierwave_domain::models::{SessionUser, User};
+use pierwave_domain::models::SessionUser;
+#[cfg(test)]
+use pierwave_domain::models::User;
 use pierwave_domain::user_telegram::{self as user_telegram_rules, NotificationKind};
 use pierwave_domain::{password, repo, user_agent as ua};
 
@@ -40,6 +42,7 @@ const DUMMY_PASSWORD_HASH: &str =
 ///
 /// 先抽出可注入的 `verify` 版本：测试可以在纯函数层面断言「未知用户也调用了一次
 /// 哈希校验」，不必依赖容易 flake 的耗时断言。
+#[cfg(test)]
 fn verify_credentials_with(
     user: Option<&User>,
     password: &str,
@@ -53,10 +56,6 @@ fn verify_credentials_with(
             false
         }
     }
-}
-
-fn verify_credentials(user: Option<&User>, password: &str) -> bool {
-    verify_credentials_with(user, password, &mut password::verify)
 }
 
 /// 规范化后的客户端地址。
@@ -446,6 +445,12 @@ async fn maybe_alert_login_failure(state: &AppState, threshold: u32, username: &
     .await;
 }
 
+/// 不存在用户名的 IP 级桶在 [`LoginThrottle`] 里使用的保留用户名。
+///
+/// 该桶是独立实例，永远不会与真实账号的 key 相交；这里只是让
+/// `LoginThrottle` 复用同一套窗口 / 锁定 / 容量淘汰逻辑。
+const UNKNOWN_USER_IP_KEY: &str = "\0unknown-user";
+
 pub async fn login(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -457,6 +462,10 @@ pub async fn login(
     let settings = state.settings.get_or_load(&state.db).await;
     let max_attempts = settings.login_max_attempts.clamp(1, 20) as u32;
     state.login_throttle.configure(
+        max_attempts,
+        settings.login_lock_secs.clamp(60, 86400) as u64,
+    );
+    state.unknown_login_throttle.configure(
         max_attempts,
         settings.login_lock_secs.clamp(60, 86400) as u64,
     );
@@ -502,9 +511,31 @@ pub async fn login(
         None => LockoutScope::PairOnly,
     };
 
+    // 不存在的用户名有一个**独立**的 IP 级桶：攻击者轮换用户名时按 IP
+    // 累计并在超限后直接 429，不写审计、不发管理员告警。它复用的是同一
+    // `LoginThrottle` 类型但独立实例，所以绝不会占用真实账号 / 管理员
+    // 共享的 IP 桶（同 IP 管理员仍能正常登录 / 自救）。
+    let unknown_key = Key::new(UNKNOWN_USER_IP_KEY, ip_key);
+    let unknown_user = user.is_none();
+    if unknown_user {
+        if let Err(retry_after) = state
+            .unknown_login_throttle
+            .reserve(&unknown_key, LockoutScope::PairOnly)
+        {
+            // 超限分支：直接 429，不写审计、不发告警，避免匿名请求无限
+            // 放大审计表和管理员告警。
+            return Err(AppError::TooManyAttempts(retry_after));
+        }
+    }
+
     // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
     // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
     if let Err(retry_after) = state.login_throttle.reserve(&key, lockout_scope) {
+        // 未知用户的限流分支同样保持静默：不为攻击者可无限触发的请求写
+        // 审计 / 告警。真实账号的 429 仍是攻击证据，按既有 5 分钟去重审计。
+        if unknown_user {
+            return Err(AppError::TooManyAttempts(retry_after));
+        }
         // 429 是攻击者唯一能无限触发的分支：同一 `(username, ip_key)` 的
         // `rate_limited` 审计 5 分钟内只写第一行，后续只计数。正常失败
         // （bad_password / unknown_user / disabled）不受影响，仍逐条记录。
@@ -524,18 +555,36 @@ pub async fn login(
         return Err(AppError::TooManyAttempts(retry_after));
     }
 
-    // 未知用户也要跑一次固定 dummy 哈希，避免通过响应耗时枚举用户名。
-    if !verify_credentials(user.as_ref(), &req.password) {
-        let (user_id, reason) = match user.as_ref() {
-            Some(user) => (Some(user.id.as_str()), "bad_password"),
-            None => (None, "unknown_user"),
-        };
-        audit_login_failure(&state, user_id, username, &ip_text, reason).await;
-        maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
+    // Argon2 是 CPU + 内存敏感操作：放到 blocking 线程池，避免占着 tokio
+    // worker 导致其它请求 / 心跳在暴力尝试期间卡顿。未知用户仍校验固定
+    // dummy 哈希，保持响应耗时接近，不能靠时间枚举用户名。
+    let password_for_verify = req.password.clone();
+    let password_hash = user
+        .as_ref()
+        .map(|user| user.password_hash.clone())
+        .unwrap_or_else(|| DUMMY_PASSWORD_HASH.to_string());
+    let verified = match tokio::task::spawn_blocking(move || {
+        password::verify(&password_for_verify, &password_hash)
+    })
+    .await
+    {
+        Ok(verified) => verified,
+        Err(error) => {
+            tracing::error!(error = %error, "登录密码校验的 blocking 任务失败");
+            false
+        }
+    };
+    if !verified {
+        // 未知用户失败不再写审计 / 告警：否则换用户名就能无限刷管理员
+        // 告警和审计（P1）。普通密码错误与禁用账号的语义不变。
+        if let Some(user) = user.as_ref() {
+            audit_login_failure(&state, Some(&user.id), username, &ip_text, "bad_password").await;
+            maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
+        }
         return Err(AppError::InvalidCredentials);
     }
     let Some(user) = user else {
-        // `verify_credentials_with(None, ..)` 恒为 false，正常不会走到这里。
+        // 未知用户固定校验 dummy，恒为 false；正常不会走到这里。
         return Err(AppError::InvalidCredentials);
     };
     if user.status != "active" {
@@ -549,6 +598,7 @@ pub async fn login(
     }
 
     state.login_throttle.clear(&key);
+    state.unknown_login_throttle.clear(&unknown_key);
     state.login_watch.clear(username);
     // 登录成功也是一次成功的认证：清掉该 IP 的 Bearer / Agent Hello 失败计数。
     if ip.0.is_some() {
@@ -1300,6 +1350,116 @@ mod tests {
             StatusCode::OK,
             "匿名轮换用户名不能锁死共享 IP 管理员：{body}"
         );
+    }
+
+    /// P1：不存在用户名不再写审计 / 发管理员告警；轮换用户名由独立的 IP 桶
+    /// 在阈值处直接 429，且同 IP 的真实管理员不受影响。
+    #[tokio::test]
+    async fn unknown_users_are_silent_and_ip_capped_across_usernames() {
+        use std::sync::Arc;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "admin".into(),
+                password: "devpass".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let mut state = AppState::new(db, "web/dist");
+        let transport = Arc::new(crate::alerts::RecordingTransport::default());
+        state.alerts = crate::alerts::Alerts::new(transport.clone());
+        repo::settings::set(&state.db.pool, "webhook_url", "https://example.test/hook")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let app = crate::app::router(state.clone());
+        let ip = "203.0.113.246";
+
+        // 阈值 5：5 个不同不存在用户名都返回 401（不可区分），第 6 个直接 429。
+        for index in 0..5 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (status, _, body) = login(&app, "ghost-5", "whatever", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "轮换用户名必须在独立 IP 桶处被限流：{body}"
+        );
+
+        // 不写审计（包括 429），也不发管理员告警。
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        assert!(
+            page.items.is_empty(),
+            "未知用户失败 / 超限不能写审计：{:?}",
+            page.items
+        );
+        transport
+            .assert_no_more(0, std::time::Duration::from_millis(100))
+            .await;
+
+        // 同 IP 的真实管理员仍可登录（独立桶，不连坐）；成功登录也清理 IP
+        // 级别未知用户计数，后续再轮换不会立刻 429。
+        let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "未知用户不能锁死同 IP 管理员：{body}"
+        );
+        let (status, _, body) = login(&app, "ghost-after-clear", "whatever", ip).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        // 普通 bad_password 仍逐条审计并触发 login_failed 告警。
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", "203.0.113.247").await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let mut login_failed_alert = None;
+        for _ in 0..500 {
+            if let Some(alert) = transport
+                .sent()
+                .into_iter()
+                .find(|alert| alert.kind == "login_failed")
+            {
+                login_failed_alert = Some(alert);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let alert = login_failed_alert.expect("普通 bad_password 达到阈值必须发 login_failed 告警");
+        assert_eq!(alert.kind, "login_failed");
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.items.len(), 5, "真实 bad_password 仍逐条审计");
     }
 
     /// 超长输入必须是 400，且不能进限流表（否则攻击者可以用超长用户名灌表）。

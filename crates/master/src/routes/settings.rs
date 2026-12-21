@@ -2092,11 +2092,12 @@ fn normalize_webhook_url(raw: &str) -> Result<String, String> {
     if url.chars().count() > MAX_WEBHOOK_URL_CHARS {
         return Err(format!("Webhook URL 最多 {MAX_WEBHOOK_URL_CHARS} 个字符"));
     }
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"));
-    let Some(rest) = rest else {
-        return Err("Webhook URL 必须以 http:// 或 https:// 开头".to_string());
+    // Webhook 正文可能包含告警里的秘密（IP、用户名、错误文本）：只允许
+    // 加密传输。回环 http 也不放行——例外会悄悄变成生产绕过口。
+    let Some(rest) = url.strip_prefix("https://") else {
+        return Err(
+            "Webhook URL 必须以 https:// 开头 / Webhook URL must start with https://".to_string(),
+        );
     };
     if url
         .chars()
@@ -3447,6 +3448,8 @@ mod tests {
             json!({"telegram_chat_id": "x".repeat(MAX_TELEGRAM_CHAT_ID_CHARS + 1)}),
             json!({"webhook_url": "ftp://example.test/hook"}),
             json!({"webhook_url": "example.test/hook"}),
+            json!({"webhook_url": "http://example.test/hook"}),
+            json!({"webhook_url": "http://127.0.0.1:8787/hook"}),
             json!({"webhook_url": "http://"}),
             json!({"webhook_url": "https://exa mple.test/hook"}),
             json!({"webhook_url": "x".repeat(MAX_WEBHOOK_URL_CHARS + 1)}),

@@ -18,11 +18,13 @@
 //! `/64` 内轮换单地址仍算同一个键，不能靠换地址绕过审计去重；审计 detail
 //! 里的 `ip` 仍是第一条请求的完整地址。
 //!
-//! 只对 `reason = rate_limited` 生效。`bad_password` / `unknown_user` /
-//! `disabled` 仍然每次失败写一条：这些请求在进入 Argon2 之前已经被
-//! `LoginThrottle` 限次，单个键在一个锁定窗口内最多 `login_max_attempts`
-//! 条，不会被无限放大，同时它们是判断「撞库 / 密码喷洒」的关键证据，不能
-//! 被去重掉。
+//! 只对 `reason = rate_limited` 生效。`bad_password` / `disabled` 仍然每次
+//! 失败写一条：这些请求在进入 Argon2 之前已经被 `LoginThrottle` 限次，单个
+//! 键在一个锁定窗口内最多 `login_max_attempts` 条，不会被无限放大，同时它
+//! 们是判断「撞库 / 密码喷洒」的关键证据，不能被去重掉。
+//!
+//! 不存在的用户名（`unknown_user`）自第 16 轮起完全不写审计、不发告警：
+//! 由独立的 IP 级 unknown-user 桶限流（换用户名也会累计），超限直接 429。
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;

@@ -242,15 +242,15 @@ test("parse/serialize round-trips every non-empty subset", () => {
   }
 });
 
-test("isHttpUrl accepts only http(s) absolute URLs", () => {
-  assert.equal(isHttpUrl("http://example.com"), true);
+test("isHttpUrl accepts only absolute https URLs", () => {
   assert.equal(isHttpUrl("https://example.com/hooks/pierwave"), true);
   assert.equal(isHttpUrl("HTTPS://Example.com:8443/hook?a=1"), true);
-  assert.equal(isHttpUrl("http://127.0.0.1:8787/hook"), true);
   assert.equal(isHttpUrl("  https://example.com  "), true);
+  assert.equal(isHttpUrl("http://example.com"), false);
+  assert.equal(isHttpUrl("http://127.0.0.1:8787/hook"), false);
 });
 
-test("isHttpUrl rejects other schemes, relative paths and malformed input", () => {
+test("isHttpUrl rejects plaintext http, other schemes, relative paths and malformed input", () => {
   assert.equal(isHttpUrl(""), false);
   assert.equal(isHttpUrl("   "), false);
   assert.equal(isHttpUrl("example.com/hook"), false);

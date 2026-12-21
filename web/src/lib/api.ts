@@ -891,6 +891,10 @@ export interface Server {
 
   /** 分组名；null = 未分组。旧后端可能不返回该字段。 */
   group_name?: string | null;
+  /** 是否出现在公开状态页。旧后端可能不返回该字段。 */
+  public_visible?: boolean;
+  /** 是否在公开状态页展示费用与到期。旧后端可能不返回该字段。 */
+  public_billing_visible?: boolean;
   /** 该服务器的节点总数（含停用节点）；只读聚合，旧后端可能缺失。 */
   node_count?: number;
   /** 其中已启用的节点数；只读聚合，旧后端可能缺失。 */
@@ -1028,6 +1032,10 @@ export interface CreateServerInput {
   billing_cycle_count?: number | null;
   /** 计费周期单位：month / year / once。 */
   billing_cycle_unit?: string | null;
+  /** 省略 = 不公开；只有显式 true 才出现在公开状态页。 */
+  public_visible?: boolean;
+  /** 省略 = 不展示费用与到期；只有显式 true 才公开。 */
+  public_billing_visible?: boolean;
 }
 
 export interface UpdateServerInput {
@@ -1037,6 +1045,10 @@ export interface UpdateServerInput {
   address?: string;
   /** 是否允许向这台服务器下发 Agent 升级。 */
   allow_agent_upgrade?: boolean;
+  /** 是否在公开状态页显示；缺省 = 不改。 */
+  public_visible?: boolean;
+  /** 是否在公开状态页显示费用与到期；缺省 = 不改。 */
+  public_billing_visible?: boolean;
   /** ISO 3166-1 alpha-2；空串 = 清空。 */
   country_code?: string;
   /** 分组名；null = 清空分组。 */
@@ -3655,7 +3667,7 @@ export interface Settings {
   user_bot_username?: string | null;
   /** 长轮询与 outbox 投递的总开关，默认 false。 */
   user_bot_enabled?: boolean | null;
-  /** 只接受 http(s) 绝对地址；空 = 不启用 Webhook。 */
+  /** 只接受 https:// 绝对地址；空 = 不启用 Webhook。 */
   webhook_url?: string | null;
   /**
    * GET 永远返回空串（地址可能带 token，不回显）；是否已保存看这个布尔值。

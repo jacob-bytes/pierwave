@@ -195,3 +195,34 @@ test("write requests have a longer timeout than the master apply wait", () => {
   assert.match(timeout, /REQUEST_TIMEOUT_MS = 15_000/);
   assert.match(timeout, /WRITE_TIMEOUT_MS = 45_000/);
 });
+
+test("members get the neutral saved notice without polling or a 30s timeout", () => {
+  // 会员没有 GET /servers 权限：写入返回 pending 后立即显示中性提示，不能
+  // 进入 loading 30 秒再报红「请检查 Agent 是否在线」。
+  assert.match(WATCHER, /passive: !canPollServers/);
+  assert.match(WATCHER, /watch\.passive/);
+  assert.match(WATCHER, /data-phase="saved"/);
+  assert.match(WATCHER, /circlecheckicon|CircleCheckIcon/i);
+  assert.match(WATCHER, /t\("applyWatch\.memberSavedTitle"\)/);
+  assert.match(WATCHER, /t\("applyWatch\.memberSavedDesc"\)/);
+  assert.match(APP_SHELL, /canPollServers=\{isAdmin\}/);
+  assert.match(PURIST, /passive\?: boolean/);
+  assert.match(ZH, /memberSavedTitle: "已保存，Agent 上线后自动生效"/);
+  assert.match(
+    ZH,
+    /memberSavedDesc:[\s\S]{0,120}Agent 上线后会自动收到并应用/,
+  );
+  assert.match(
+    EN,
+    /memberSavedTitle: "Saved — applies automatically once the Agent is online"/,
+  );
+  assert.match(
+    EN,
+    /memberSavedDesc:[\s\S]{0,200}receive and apply it automatically once it comes online/,
+  );
+  // 会员仍然不轮询服务器接口。
+  assert.match(
+    WATCHER,
+    /useServers\([\s\S]{0,160}canPollServers && withinDeadline \? APPLY_POLL_INTERVAL_MS : undefined/,
+  );
+});

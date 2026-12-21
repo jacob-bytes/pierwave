@@ -509,6 +509,7 @@ mod tests {
             net_rx_bytes: None,
             net_tx_bytes: None,
             health_at: None,
+            public_billing_visible: Some(true),
             allow_agent_upgrade: false,
             agent_target_version: None,
             arch: String::new(),

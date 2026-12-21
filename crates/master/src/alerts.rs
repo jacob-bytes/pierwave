@@ -510,6 +510,9 @@ pub async fn notify_custom(
     true
 }
 
+/// 告警投递失败后的一次短延迟重试间隔（在独立任务里，不阻塞调用方）。
+const ALERT_RETRY_DELAY: Duration = Duration::from_millis(500);
+
 /// 真正把一条通知丢给所有渠道；网络投递与调用方解耦。
 fn deliver(
     state: &AppState,
@@ -531,24 +534,41 @@ fn deliver(
     // curl 最坏要等到 max-time，不能卡住 WS/心跳/断流/更新检测。
     tokio::spawn(async move {
         for channel in channels {
-            let alert = OutgoingAlert {
-                channel: channel.channel,
-                chat_id: &channel.chat_id,
-                url: &channel.url,
-                kind: &payload.kind,
-                target: &payload.target,
-                title: &payload.title,
-                body: &payload.body,
-                at: payload.at,
-            };
-            if let Err(error) = transport.send(alert).await {
-                tracing::warn!(
-                    channel = channel.channel.as_str(),
-                    kind = payload.kind,
-                    target = payload.target,
-                    error = %error,
-                    "告警投递失败"
-                );
+            // 冷却在投递之前就记了；一次瞬时的 curl / 网络失败不能让真实
+            // 告警在冷却期内彻底丢失。失败后短延迟重试一次。
+            for attempt in 0..=1 {
+                let alert = OutgoingAlert {
+                    channel: channel.channel,
+                    chat_id: &channel.chat_id,
+                    url: &channel.url,
+                    kind: &payload.kind,
+                    target: &payload.target,
+                    title: &payload.title,
+                    body: &payload.body,
+                    at: payload.at,
+                };
+                match transport.send(alert).await {
+                    Ok(()) => break,
+                    Err(error) if attempt == 0 => {
+                        tracing::warn!(
+                            channel = channel.channel.as_str(),
+                            kind = payload.kind,
+                            target = payload.target,
+                            error = %error,
+                            "告警投递失败，短延迟后重试一次"
+                        );
+                        tokio::time::sleep(ALERT_RETRY_DELAY).await;
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            channel = channel.channel.as_str(),
+                            kind = payload.kind,
+                            target = payload.target,
+                            error = %error,
+                            "告警投递重试仍失败"
+                        );
+                    }
+                }
             }
         }
     });
@@ -1030,6 +1050,59 @@ mod tests {
         let message = report.message.expect("无渠道时必须有提示");
         assert!(message.contains("未配置"), "{message}");
         transport.assert_no_more(0, Duration::from_millis(50)).await;
+    }
+
+    /// 短延迟重试一次：第一次失败、第二次成功的瞬时故障仍能送达。
+    #[tokio::test]
+    async fn transient_delivery_failure_is_retried_once() {
+        struct FlakyTransport {
+            attempts: Arc<Mutex<u32>>,
+        }
+        impl AlertTransport for FlakyTransport {
+            fn send<'a>(&'a self, _alert: OutgoingAlert<'a>) -> DeliveryFuture<'a> {
+                Box::pin(async move {
+                    let mut attempts = self
+                        .attempts
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    *attempts += 1;
+                    if *attempts == 1 {
+                        Err("瞬时失败".to_string())
+                    } else {
+                        Ok(())
+                    }
+                })
+            }
+        }
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let attempts = Arc::new(Mutex::new(0_u32));
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(Arc::new(FlakyTransport {
+            attempts: attempts.clone(),
+        }));
+        webhook_only(&state).await;
+
+        notify(
+            &state,
+            AlertKind::ServerOffline,
+            "server-retry",
+            "offline",
+            "down",
+        )
+        .await;
+        for _ in 0..300 {
+            if *attempts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                >= 2
+            {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("告警应在短延迟后重试一次");
     }
 
     #[tokio::test]

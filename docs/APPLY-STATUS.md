@@ -114,7 +114,10 @@ NULL, show nothing.
 `node.apply_failed` 问题标记（第十轮起只标出错节点，见下文）。订阅只摘除被错误
 点名的节点，同服务器其它节点继续发布；错误无法归因到任何节点时整台服务器保守
 不发布（安全优先；不可能证明哪个节点健康）。`NULL` / `ok` 的节点保持可见。
-失败 apply 还有 60 秒周期的后台重试，冲突消失后自动恢复（见第十四轮）。
+失败 apply 的后台自愈只对确定性失败（端口占用 / `port_preflight`）生效，
+首次立即重试后按 60s → 2m → 5m → 15m → 30m 退避，达到上限（6 次）停止；
+健康检查 / xray 校验 / 网络等一般失败不自动重发；成功或新配置版本会重置
+退避（见第十六轮）。
 
 English: node, custom outbound and routing-rule writes mark the server dirty and enter
 a coalescing queue (`PIERWAVE_WRITE_APPLY_DEBOUNCE_MS`, default 2500ms): writes to
@@ -131,8 +134,11 @@ the error text get a `node.apply_failed` problem in the list (round 10 narrows t
 to the failing node, see below). Subscriptions remove only those named nodes and
 keep the rest of the server; an error that cannot be attributed to a specific
 node conservatively withholds the whole server (there is no proof which node is
-healthy). `NULL` / `ok` nodes stay visible. Failed applies are retried by a
-60-second background task and recover automatically once the conflict is gone
+healthy). `NULL` / `ok` nodes stay visible. Failed-apply background self-heal
+only retries deterministic failures (port in use / `port_preflight`), with a
+first immediate retry then 60s → 2m → 5m → 15m → 30m backoff and a 6-attempt
+cap; health-check / xray-validation / network failures are not retried; success
+or a new config version resets the backoff (see round 16).
 (round 14).
 
 ## 写路径补充：forward / chain 合并、连接池与 realm 重启边界（第七轮后续） / Write-path follow-ups: forward / chain coalescing, connection pool and realm restart limits

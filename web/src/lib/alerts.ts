@@ -140,7 +140,7 @@ export function toggleAlertEvent(
 }
 
 /**
- * Webhook 只接受 http(s) 绝对地址。
+ * Webhook 只接受 https 绝对地址（明文 http 会被后端拒绝）。
  *
  * 刻意拒绝带空白的串与缺少主机的地址：`new URL` 对 `http://` 会抛错，
  * 但 `http:// example.com` 这类输入在不同浏览器里行为不一致，这里先挡掉。
@@ -151,10 +151,7 @@ export function isHttpUrl(raw: string): boolean {
 
   try {
     const url = new URL(trimmed);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      url.hostname !== ""
-    );
+    return url.protocol === "https:" && url.hostname !== "";
   } catch {
     return false;
   }

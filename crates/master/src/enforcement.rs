@@ -591,6 +591,15 @@ async fn backfill_legacy_snapshot(
         time::now(),
     )
     .await?;
+    let plan_json = serde_json::to_string(&desired.credential_plan).unwrap_or_else(|_| "{}".into());
+    repo::desired::save_credential_plan(
+        &state.db.pool,
+        server_id,
+        snapshot.config_version,
+        &plan_json,
+        time::now(),
+    )
+    .await?;
     tracing::info!(
         server = %server.name,
         config_version = snapshot.config_version,
@@ -745,7 +754,7 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
             continue;
         }
         match retry_apply_server(state, &server).await {
-            Ok(()) => retried += 1,
+            Ok(_) => retried += 1,
             Err(error) => {
                 tracing::warn!(
                     server = %server.name,
@@ -759,7 +768,9 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
 }
 
 /// 不考虑快照是否相同，重新发布一次当前期望态（版本号照常 +1）。
-async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result<()> {
+///
+/// 返回本次发布的新配置版本（调用方据此推进失败重试退避状态）。
+async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result<i64> {
     let snapshot = repo::desired::get(&state.db.pool, &server.id).await?;
     let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
     let desired = desired::render(state, server, &base_url).await?;
@@ -782,22 +793,158 @@ async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result
         delivered = outcome.delivered,
         "待确认断流事件：已重新下发期望态"
     );
-    Ok(())
+    Ok(outcome.version)
+}
+
+/// 失败 apply 自动重试的退避间隔：首次立即重试，之后 60s → 2m → 5m →
+/// 15m → 30m；达到 [`FAILED_APPLY_RETRY_MAX_ATTEMPTS`] 后停止自动重试。
+pub const FAILED_APPLY_RETRY_BACKOFF_SECS: [u64; 5] = [60, 120, 300, 900, 1800];
+
+/// 失败 apply 自动重试的总尝试上限（含首次立即重试）。
+pub const FAILED_APPLY_RETRY_MAX_ATTEMPTS: u32 = 6;
+
+/// 已经做过 `attempts_done` 次自动重试后，到下一次重试前的等待秒数。
+///
+/// `0` 次（尚未重试）立即重试；之后 `[60, 120, 300, 900, 1800]`；达到
+/// [`FAILED_APPLY_RETRY_MAX_ATTEMPTS`] 后返回 `None`（停止自动重试）。
+pub fn failed_apply_retry_delay_secs(attempts_done: u32) -> Option<u64> {
+    if attempts_done >= FAILED_APPLY_RETRY_MAX_ATTEMPTS {
+        return None;
+    }
+    if attempts_done == 0 {
+        return Some(0);
+    }
+    Some(
+        FAILED_APPLY_RETRY_BACKOFF_SECS
+            [(attempts_done as usize - 1).min(FAILED_APPLY_RETRY_BACKOFF_SECS.len() - 1)],
+    )
+}
+
+#[derive(Debug, Clone)]
+struct FailedApplyRetryEntry {
+    config_version: i64,
+    attempts: u32,
+    next_attempt_at: std::time::Instant,
+}
+
+/// 失败 apply 自愈的进程内退避状态。
+///
+/// * 只对**确定性失败**（端口占用 / `port_preflight`，见
+///   [`crate::write_apply::is_deterministic_apply_error`]）安排重试；
+///   健康检查 / xray 校验 / 网络错误等一般失败不自动重发，避免临时检查
+///   每 60 秒重启一次。
+/// * 确定性失败首次立即重试，之后指数退避；同一服务器达到次数上限后停止
+///   自动重试。
+/// * Agent 回报成功（`ApplyStatus::Ok`）或发布了新的配置版本（规则 / 手动
+///   apply 改变 `config_version`）时重置退避。
+/// * 状态只在进程内存里：重启后最多让确定性失败立即再试一次，与登录限流 /
+///   告警去抖同一取舍。
+#[derive(Clone, Default)]
+pub struct FailedApplyRetry {
+    entries: Arc<Mutex<HashMap<String, FailedApplyRetryEntry>>>,
+}
+
+enum FailedApplyRetryGate {
+    Retry { attempts: u32 },
+    Wait { retry_after_secs: u64 },
+    Exhausted,
+}
+
+impl FailedApplyRetry {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, FailedApplyRetryEntry>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Agent 回报成功，或服务器被删除 / 手动重新应用：清掉退避状态。
+    pub fn clear(&self, server_id: &str) {
+        self.lock().remove(server_id);
+    }
+
+    fn gate(
+        &self,
+        server_id: &str,
+        config_version: i64,
+        now: std::time::Instant,
+    ) -> FailedApplyRetryGate {
+        let mut entries = self.lock();
+        if entries
+            .get(server_id)
+            .is_some_and(|entry| entry.config_version != config_version)
+        {
+            // 规则 / 手动 apply 产生了新的配置版本：退避重新开始。
+            entries.remove(server_id);
+        }
+        let Some(entry) = entries.get(server_id) else {
+            return FailedApplyRetryGate::Retry { attempts: 0 };
+        };
+        if entry.attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS {
+            return FailedApplyRetryGate::Exhausted;
+        }
+        if now < entry.next_attempt_at {
+            let remaining = entry.next_attempt_at.saturating_duration_since(now);
+            return FailedApplyRetryGate::Wait {
+                retry_after_secs: remaining.as_secs().max(1),
+            };
+        }
+        FailedApplyRetryGate::Retry {
+            attempts: entry.attempts,
+        }
+    }
+
+    fn record_attempt(
+        &self,
+        server_id: &str,
+        config_version: i64,
+        attempts_before: u32,
+        now: std::time::Instant,
+    ) -> u32 {
+        let attempts = attempts_before.saturating_add(1);
+        let next_attempt_at = match failed_apply_retry_delay_secs(attempts) {
+            Some(delay_secs) => now + Duration::from_secs(delay_secs),
+            None => now,
+        };
+        self.lock().insert(
+            server_id.to_string(),
+            FailedApplyRetryEntry {
+                config_version,
+                attempts,
+                next_attempt_at,
+            },
+        );
+        attempts
+    }
+
+    /// 测试：把下一条到期的重试提前到现在（测试不真的等 60 秒）。
+    #[cfg(test)]
+    pub(crate) fn make_due(&self, server_id: &str) {
+        if let Some(entry) = self.lock().get_mut(server_id) {
+            entry.next_attempt_at = std::time::Instant::now();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attempts(&self, server_id: &str) -> u32 {
+        self.lock()
+            .get(server_id)
+            .map(|entry| entry.attempts)
+            .unwrap_or(0)
+    }
 }
 
 /// 失败 apply 的周期自愈：每 60 秒找一次 `apply_status = failed / partial` 的
 /// 服务器，对仍在线且「最近一次失败对应的就是当前配置版本」的机器重新下发。
 ///
-/// 写队列只自动重试一次（确定性端口冲突甚至会跳过），失败原因（例如占用端口
-/// 的外部进程退出）消失后没有事件源能触发重新 apply，会一直失败到管理员手动
-/// 操作。这里绕过「期望态指纹没变就跳过」的优化，调用 [`retry_apply_server`]
-/// 重新渲染并 bump 新版本，让 Agent 再尝试一次；成功后 ApplyResult 会把
-/// `apply_status` 写回 `ok`，订阅端的失败节点过滤随之自动恢复。
+/// 只重试**确定性失败**（端口占用 / `port_preflight`）：外部进程退出后没有
+/// 事件源能触发重新 apply，会一直失败到管理员手动操作；自动重试并带退避
+/// （首次立即，之后 60s → 2m → 5m → 15m → 30m，达到上限停止）既能在冲突
+/// 消失后恢复，也不会让健康检查 / xray 校验这类一般失败每分钟重启一次。
+/// 成功（`ApplyStatus::Ok`）或新的配置版本会重置退避。
 ///
 /// 只重试 `apply_version == config_version` 的机器：若已有更新的版本正在下发
-/// （config_version 已 bump、Agent 还没回报），不要插队重复 bump；若上一次
-/// 重试仍在等 Agent 回报，apply_version 还是旧值，本轮自然跳过，最多每个
-/// 失败版本重发一次。离线服务器不空转（重连补发同一版本会让 Agent 重新应用）。
+/// （config_version 已 bump、Agent 还没回报），不要插队重复 bump；离线服务器
+/// 不空转（重连补发同一版本会让 Agent 重新应用）。
 pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize> {
     let servers = repo::servers::list_apply_failures(&state.db.pool).await?;
     let mut retried = 0usize;
@@ -808,20 +955,74 @@ pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize
         if !state.hub.is_connected(&server.id) {
             continue;
         }
+        let error = server.apply_error.as_deref().unwrap_or_default();
+        if !crate::write_apply::is_deterministic_apply_error(error) {
+            // 健康检查 / 一般失败：不自动重发（没有确定性修复信号）。等配置
+            // 变化（下一次 apply）或管理员手动操作。
+            tracing::debug!(
+                server = %server.name,
+                "失败 apply 不是确定性错误，跳过周期自动重试"
+            );
+            continue;
+        }
+        let now = std::time::Instant::now();
+        let attempts_before =
+            match state
+                .failed_apply_retry
+                .gate(&server.id, server.config_version, now)
+            {
+                FailedApplyRetryGate::Retry { attempts } => attempts,
+                FailedApplyRetryGate::Wait { retry_after_secs } => {
+                    tracing::debug!(
+                        server = %server.name,
+                        retry_after_secs,
+                        "失败 apply 退避中，本轮跳过"
+                    );
+                    continue;
+                }
+                FailedApplyRetryGate::Exhausted => {
+                    tracing::debug!(
+                        server = %server.name,
+                        "失败 apply 自动重试已达上限，等待人工处理或新的配置版本"
+                    );
+                    continue;
+                }
+            };
         match retry_apply_server(state, &server).await {
-            Ok(()) => {
+            Ok(version) => {
+                let attempts = state.failed_apply_retry.record_attempt(
+                    &server.id,
+                    version,
+                    attempts_before,
+                    std::time::Instant::now(),
+                );
                 retried += 1;
                 tracing::info!(
                     server = %server.name,
                     apply_status = ?server.apply_status,
+                    attempts,
                     "失败 apply 周期自愈：已重新下发期望态"
                 );
+                if attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS {
+                    tracing::warn!(
+                        server = %server.name,
+                        attempts,
+                        "失败 apply 自动重试达到上限，停止自动重发"
+                    );
+                }
             }
             Err(error) => {
+                let attempts = state.failed_apply_retry.record_attempt(
+                    &server.id,
+                    server.config_version,
+                    attempts_before,
+                    std::time::Instant::now(),
+                );
                 tracing::warn!(
                     server = %server.name,
+                    attempts,
                     error = %error,
-                    "失败 apply 周期自愈：重新下发失败，下一轮再试"
+                    "失败 apply 周期自愈：重新下发失败，按退避再试"
                 );
             }
         }

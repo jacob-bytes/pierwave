@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Loader2Icon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  Loader2Icon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -59,8 +64,10 @@ export function ApplyPendingProvider({
     canPollServers,
   );
   const servers = serversQuery.data;
-  const phase: ApplyProgressPhase | null = watch
-    ? applyWatchTargetsPhase(watch, servers, now)
+  const phase: ApplyProgressPhase | "saved" | null = watch
+    ? watch.passive
+      ? "saved"
+      : applyWatchTargetsPhase(watch, servers, now)
     : null;
 
   useEffect(() => {
@@ -152,11 +159,14 @@ export function ApplyPendingProvider({
         startedAt,
         targets,
         offline: isApplyOfflineResponse(response),
+        // 会员没有服务器列表权限（canPollServers=false）：不轮询，不跑
+        // 30 秒超时；立即给中性的「已保存，Agent 上线后自动生效」提示。
+        passive: !canPollServers,
       });
       setNow(startedAt);
       return true;
     },
-    [],
+    [canPollServers],
   );
 
   const trackError = useCallback(
@@ -270,6 +280,28 @@ export function ApplyPendingNotice({
               {failedState.error ?? t("applyWatch.noError")}
             </pre>
           )}
+        </AlertDescription>
+        <AlertAction>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t("applyWatch.dismiss")}
+            onClick={dismiss}
+          >
+            <XIcon />
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
+
+  if (watch && phase === "saved") {
+    return (
+      <Alert data-slot="apply-watch" data-phase="saved" variant="default">
+        <CircleCheckIcon aria-hidden="true" />
+        <AlertTitle>{t("applyWatch.memberSavedTitle")}</AlertTitle>
+        <AlertDescription className="text-muted-foreground">
+          {t("applyWatch.memberSavedDesc")}
         </AlertDescription>
         <AlertAction>
           <Button

@@ -873,6 +873,9 @@ async fn handle_agent_message(
                 });
             }
             if report.status == ApplyStatus::Ok {
+                // 失败 apply 的自动重试退避在成功时归零：下一次新失败从首次
+                // 立即重试 + 60s 退避重新开始。
+                state.failed_apply_retry.clear(server_id);
                 // 断流/恢复事件只有 Agent 真正应用成功（版本匹配）后才生效并
                 // 发送告警/Telegram。重复的成功结果由 repo 的幂等更新吸收。
                 if let Err(error) =

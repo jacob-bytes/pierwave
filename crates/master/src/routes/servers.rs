@@ -320,6 +320,12 @@ pub struct CreateServer {
     /// 限定出入流量的网卡名；省略 / null / 空串 = 不限制。
     #[serde(default)]
     pub nic_name: Option<String>,
+    /// 是否在公开状态页出现；省略 / false = 不公开，只有显式 true 才公开。
+    #[serde(default)]
+    pub public_visible: Option<bool>,
+    /// 是否在公开状态页展示费用与到期；省略 / false = 不展示。
+    #[serde(default)]
+    pub public_billing_visible: Option<bool>,
 }
 
 fn default_xray_mode() -> String {
@@ -425,6 +431,18 @@ pub async fn create(
         group_name.as_deref(),
     )
     .await?;
+    // 新建服务器的公开开关默认关闭：DB 迁移默认值保持 1（存量不变），但 API
+    // 只有显式 true 才公开，避免刚建的服务器连同费用一起出现在匿名状态页。
+    let public_visible = req.public_visible.unwrap_or(false);
+    repo::servers::set_public_visible(&state.db.pool, &server.id, public_visible).await?;
+    server.public_visible = public_visible;
+    let public_billing_visible = req.public_billing_visible.unwrap_or(false);
+    repo::servers::set_public_billing_visible(&state.db.pool, &server.id, public_billing_visible)
+        .await?;
+    server.public_billing_visible = Some(public_billing_visible);
+    if public_visible {
+        state.invalidate_public_visibility();
+    }
     save_port_policy(&state, &mut server, &port_policy, internal_address).await?;
     // 新服务器还没有心跳，网卡列表为空：允许先保存 nic_name，响应里由
     // `server_view` 标成 `nic_unverified`，等 Agent 首次上报后再校验。
@@ -539,6 +557,9 @@ pub struct PatchServer {
     /// 避免一次只改名字的 PATCH 把服务器意外隐藏或公开。
     #[serde(default)]
     pub public_visible: Option<bool>,
+    /// 是否在公开状态页展示这台服务器的费用与到期；缺省 = 不改。
+    #[serde(default)]
+    pub public_billing_visible: Option<bool>,
 }
 
 fn deserialize_present_group_name<'de, D>(
@@ -857,6 +878,12 @@ pub async fn update(
         // 已建立的公开 WS 还会继续推这台服务器直到 5 秒 TTL 到期。
         state.invalidate_public_visibility();
     }
+    if let Some(public_billing_visible) = req.public_billing_visible {
+        repo::servers::set_public_billing_visible(&state.db.pool, &id, public_billing_visible)
+            .await?;
+        server.public_billing_visible = Some(public_billing_visible);
+        state.invalidate_public_visibility();
+    }
 
     let changes = crate::audit::diff(vec![
         (
@@ -969,6 +996,11 @@ pub async fn update(
             "public_visible",
             json!(before.as_ref().map(|server| server.public_visible)),
             json!(server.public_visible),
+        ),
+        (
+            "public_billing_visible",
+            json!(before.as_ref().map(|server| server.public_billing_visible)),
+            json!(server.public_billing_visible),
         ),
     ]);
     crate::audit::record(
@@ -2670,8 +2702,8 @@ mod tests {
         assert!(server["agent_target_version"].is_null());
     }
 
-    /// 公开可见性（迁移 0064）：默认 true、列表返回 boolean；PATCH 三态里
-    /// 「不传」必须保持原值，传 true / false 才改。
+    /// 公开可见性（迁移 0064 / 0102）：API 新建默认不公开（DB 迁移默认值
+    /// 保持 1 供存量），列表返回 boolean；PATCH 三态里「不传」保持原值。
     #[tokio::test]
     async fn server_public_visible_is_boolean_and_patch_is_partial() {
         let (app, state, cookie) = setup().await;
@@ -2687,9 +2719,19 @@ mod tests {
         let id = created["server"]["id"].as_str().unwrap().to_string();
         assert_eq!(
             created["server"]["public_visible"].as_bool(),
-            Some(true),
-            "新服务器默认公开：{created}"
+            Some(false),
+            "API 新建服务器默认不公开：{created}"
         );
+        assert_eq!(
+            created["server"]["public_billing_visible"].as_bool(),
+            Some(false),
+            "API 新建服务器默认不公开费用：{created}"
+        );
+        let stored = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert!(!stored.public_visible);
+        assert_eq!(stored.public_billing_visible, Some(false));
 
         // 只改名字：可见性不变。
         let (status, body) = send(
@@ -2703,49 +2745,117 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
             body["server"]["public_visible"].as_bool(),
-            Some(true),
+            Some(false),
             "没传 public_visible 不能改它：{body}"
         );
+        assert_eq!(
+            body["server"]["public_billing_visible"].as_bool(),
+            Some(false),
+            "没传 public_billing_visible 不能改它：{body}"
+        );
 
-        // 显式隐藏：响应 + 列表 + 库都必须一致。
+        // 显式公开 + 公开费用。
         let (status, body) = send(
             &app,
             &cookie,
             Method::PATCH,
             &format!("/api/v1/servers/{id}"),
-            serde_json::json!({"public_visible": false}),
+            serde_json::json!({"public_visible": true, "public_billing_visible": true}),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["server"]["public_visible"].as_bool(), Some(false));
-        assert!(
-            !repo::servers::find_by_id(&state.db.pool, &id)
-                .await
-                .unwrap()
-                .public_visible
+        assert_eq!(body["server"]["public_visible"].as_bool(), Some(true));
+        assert_eq!(
+            body["server"]["public_billing_visible"].as_bool(),
+            Some(true)
         );
         let (status, listed) =
             send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{listed}");
         assert_eq!(
             listed["items"][0]["public_visible"].as_bool(),
-            Some(false),
+            Some(true),
             "列表必须以 boolean 返回：{listed}"
         );
+        assert_eq!(
+            listed["items"][0]["public_billing_visible"].as_bool(),
+            Some(true)
+        );
 
-        // 再公开。
+        // 显式隐藏：响应 + 库都必须一致。
         let (status, body) = send(
             &app,
             &cookie,
             Method::PATCH,
             &format!("/api/v1/servers/{id}"),
-            serde_json::json!({"public_visible": true}),
+            serde_json::json!({"public_visible": false, "public_billing_visible": false}),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["server"]["public_visible"].as_bool(), Some(true));
+        assert_eq!(body["server"]["public_visible"].as_bool(), Some(false));
+        assert_eq!(
+            body["server"]["public_billing_visible"].as_bool(),
+            Some(false)
+        );
+        let stored = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert!(!stored.public_visible);
+        assert_eq!(stored.public_billing_visible, Some(false));
 
-        // 类型错误仍然 400，而不是把字符串 "false" 当成 false。
+        // 只有显式 true 才公开：创建时带 false 仍不公开。
+        let (status, hidden) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({
+                "name":"hk-2",
+                "address":"1.2.3.5",
+                "public_visible": false,
+                "public_billing_visible": false
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{hidden}");
+        assert_eq!(
+            hidden["server"]["public_visible"].as_bool(),
+            Some(false),
+            "{hidden}"
+        );
+        assert_eq!(
+            hidden["server"]["public_billing_visible"].as_bool(),
+            Some(false),
+            "{hidden}"
+        );
+
+        // 创建时显式 true 才公开。
+        let (status, visible) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({
+                "name":"hk-3",
+                "address":"1.2.3.6",
+                "public_visible": true,
+                "public_billing_visible": true
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{visible}");
+        assert_eq!(
+            visible["server"]["public_visible"].as_bool(),
+            Some(true),
+            "{visible}"
+        );
+        assert_eq!(
+            visible["server"]["public_billing_visible"].as_bool(),
+            Some(true),
+            "{visible}"
+        );
+
+        // 类型错误仍然 422，而不是把字符串 "false" 当成 false。
         let (status, body) = send(
             &app,
             &cookie,

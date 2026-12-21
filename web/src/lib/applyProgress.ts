@@ -23,6 +23,11 @@ export interface ApplyWatch {
    * 如实说明「Agent 不在线，上线后自动下发」，不能装作已下发成功。
    */
   offline?: boolean;
+  /**
+   * 会员没有 `GET /servers` 权限，不能轮询服务器状态：保存后只显示中性
+   * 「已保存，Agent 上线后自动生效」提示，不进入 30 秒超时 / 红框。
+   */
+  passive?: boolean;
 }
 
 /** 一台服务器要等待到的目标配置版本。 */

@@ -3,7 +3,7 @@
 //! 短码不是密钥，但泄漏等于送人流量，所以这里只按短码精确匹配；
 //! 用户不存在、被禁用、短码写错一律 404，不暴露「这个人存在」。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, USER_AGENT};
@@ -253,9 +253,42 @@ async fn render_nodes(
     // 一个（或多个）节点时，其它节点才保留。NULL（从未上报 / 尚未下发）与
     // ok 的服务器不受影响。
     let servers = repo::servers::list(pool).await?;
+    // 失败 / 待确认的服务器：如果保存过「最近一次 Agent 确认成功」的凭据
+    // 快照，订阅必须按它展示正在运行的旧凭据 / 旧节点集合，而不是 DB 里
+    // 刚轮换、尚未生效的新凭据。没有快照的旧数据继续走下面的失败态过滤。
+    let mut applied_plans: HashMap<String, repo::desired::CredentialPlan> = HashMap::new();
+    for row in repo::desired::applied_credential_plans(pool).await? {
+        match serde_json::from_str::<repo::desired::CredentialPlan>(&row.plan) {
+            Ok(plan) => {
+                applied_plans.insert(row.server_id, plan);
+            }
+            Err(error) => tracing::warn!(
+                server_id = %row.server_id,
+                error = %error,
+                "解析实际运行的订阅凭据快照失败，回退失败态过滤"
+            ),
+        }
+    }
+    let mut applied_overrides: HashMap<String, repo::desired::CredentialPlan> = HashMap::new();
+    for server in &servers {
+        let current_confirmed = server.apply_status.as_deref() == Some("ok")
+            && server.apply_version == Some(server.config_version);
+        if current_confirmed {
+            continue;
+        }
+        if let Some(plan) = applied_plans.get(&server.id) {
+            applied_overrides.insert(server.id.clone(), plan.clone());
+        }
+    }
+
     let mut failed_node_ids: HashSet<String> = HashSet::new();
     let mut unattributable_failed_servers: HashSet<String> = HashSet::new();
     for server in &servers {
+        if applied_overrides.contains_key(&server.id) {
+            // 有实际运行快照：失败态过滤不再适用，按快照里的节点集合 / 旧
+            // 凭据发布（正在跑的旧配置本来就在服务）。
+            continue;
+        }
         if !matches!(
             server.apply_status.as_deref(),
             Some("failed") | Some("partial")
@@ -310,7 +343,21 @@ async fn render_nodes(
         if !allowed.contains(&row.node.id) {
             continue;
         }
-        if unattributable_failed_servers.contains(&row.node.server_id)
+        // 失败 / 待确认但有「实际运行」快照的服务器：使用快照里的凭据世代与
+        // 节点集合。旧 UUID 只有在下发成功后才会变成新 UUID；快照之外的
+        // 新节点不能提前出现在订阅里。
+        let mut node_credential_version = credential_version;
+        if let Some(plan) = applied_overrides.get(&row.node.server_id) {
+            let Some(grant) = plan.get(credential_user) else {
+                unavailable += 1;
+                continue;
+            };
+            if !grant.nodes.iter().any(|id| id == &row.node.id) {
+                unavailable += 1;
+                continue;
+            }
+            node_credential_version = grant.version;
+        } else if unattributable_failed_servers.contains(&row.node.server_id)
             || failed_node_ids.contains(&row.node.id)
         {
             tracing::warn!(
@@ -337,7 +384,7 @@ async fn render_nodes(
             &row.server_address,
             credential_user,
             secret,
-            credential_version,
+            node_credential_version,
         ) {
             Some(node) => {
                 nodes.push(node);
@@ -917,6 +964,287 @@ mod tests {
             "节点删掉冲突后应恢复订阅：{body}"
         );
         assert!(body.contains(&healthy_name), "{body}");
+    }
+
+    /// P2 #4：重置订阅后服务器应用失败，订阅必须继续展示实际在跑的旧 UUID；
+    /// 自愈应用成功后才切换为新 UUID。新凭据不能在失败期间提前出现。
+    #[tokio::test]
+    async fn failed_reset_keeps_running_credentials_until_apply_succeeds() {
+        let (app, state, short_code) = setup().await;
+        let server = repo::servers::list(&state.db.pool).await.unwrap().remove(0);
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+        let vless_node = repo::nodes::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|node| node.protocol == "vless")
+            .unwrap();
+        let secret = crate::routes::settings::subscription_secret(&state)
+            .await
+            .unwrap();
+        let old_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &user.id, &vless_node.id, 0);
+        let new_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &user.id, &vless_node.id, 1);
+        assert_ne!(old_uuid, new_uuid);
+
+        // v1 成功应用并记录「实际运行」的凭据快照。
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(1, true, None),
+        )
+        .await
+        .unwrap();
+        assert!(repo::desired::record_applied_credential_plan(
+            &state.db.pool,
+            &server.id,
+            1,
+            repo::now()
+        )
+        .await
+        .unwrap());
+        let (_, _, body) = get(&app, &format!("/api/v1/sub/{short_code}?target=uri"), None).await;
+        assert!(body.contains(&old_uuid), "初始订阅应使用 v0 凭据");
+
+        // 重置凭据版本（第一次允许）并发布 v2，但 Agent 应用失败。
+        let new_code = match repo::users::reset_short_code(&state.db.pool, &user.id)
+            .await
+            .unwrap()
+        {
+            repo::users::ResetShortCodeOutcome::Reset { short_code, .. } => short_code,
+            other => panic!("应当允许首次重置：{other:?}"),
+        };
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 2);
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                2,
+                false,
+                Some("xray 入站端口预检失败: 端口 443 已被占用 / address in use"),
+            ),
+        )
+        .await
+        .unwrap();
+        let (_, _, body) = get(&app, &format!("/api/v1/sub/{new_code}?target=uri"), None).await;
+        assert!(
+            body.contains(&old_uuid),
+            "应用失败期间订阅必须继续提供实际运行的旧 UUID：{body}"
+        );
+        assert!(
+            !body.contains(&new_uuid),
+            "尚未生效的新 UUID 不能出现在订阅里：{body}"
+        );
+
+        // 自愈重发 v3 并成功：订阅切到新 UUID，旧 UUID 消失。
+        let _subscription = state.hub.subscribe(&server.id);
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 1, "确定性端口失败应触发一次自愈重发");
+        let after = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(after.config_version, 3);
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(3, true, None),
+        )
+        .await
+        .unwrap();
+        assert!(
+            crate::routes::desired::record_applied_credential_plan(&state, &server.id, 3)
+                .await
+                .unwrap()
+        );
+        let (_, _, body) = get(&app, &format!("/api/v1/sub/{new_code}?target=uri"), None).await;
+        assert!(
+            body.contains(&new_uuid),
+            "应用成功后订阅必须切到新 UUID：{body}"
+        );
+        assert!(
+            !body.contains(&old_uuid),
+            "应用成功后旧 UUID 必须消失：{body}"
+        );
+    }
+
+    /// P2 #3：健康检查等非确定性失败不进入每个 60 秒的自动重发循环。
+    #[tokio::test]
+    async fn health_check_failure_is_not_retried_every_minute() {
+        let (_app, state, _short_code) = setup().await;
+        let server = repo::servers::list(&state.db.pool).await.unwrap().remove(0);
+        crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                1,
+                false,
+                Some("xray failed health check: connection refused"),
+            ),
+        )
+        .await
+        .unwrap();
+        let _subscription = state.hub.subscribe(&server.id);
+        let before = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .config_version;
+
+        for _ in 0..3 {
+            let retried = crate::enforcement::retry_failed_applies_once(&state)
+                .await
+                .unwrap();
+            assert_eq!(retried, 0, "健康检查失败不得自动重发");
+        }
+        let after = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(after, before, "非确定性失败不能 bump 配置版本");
+    }
+
+    /// P2 #3：确定性端口失败首次立即重试，之后退避；达到次数上限后停止；
+    /// 新的配置版本（规则变化）会重置退避。
+    #[tokio::test]
+    async fn deterministic_failure_uses_bounded_backoff_and_resets_on_new_version() {
+        use crate::enforcement::{
+            failed_apply_retry_delay_secs, FAILED_APPLY_RETRY_BACKOFF_SECS,
+            FAILED_APPLY_RETRY_MAX_ATTEMPTS,
+        };
+        assert_eq!(FAILED_APPLY_RETRY_BACKOFF_SECS, [60, 120, 300, 900, 1800]);
+        assert_eq!(failed_apply_retry_delay_secs(0), Some(0));
+        assert_eq!(failed_apply_retry_delay_secs(1), Some(60));
+        assert_eq!(failed_apply_retry_delay_secs(5), Some(1800));
+        assert_eq!(failed_apply_retry_delay_secs(6), None, "次数上限");
+
+        let (_app, state, _short_code) = setup().await;
+        let server = repo::servers::list(&state.db.pool).await.unwrap().remove(0);
+        crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let port_error =
+            "xray 入站端口预检失败: 端口 443 已被占用 / address in use (tcp 0.0.0.0:443)";
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(1, false, Some(port_error)),
+        )
+        .await
+        .unwrap();
+        let _subscription = state.hub.subscribe(&server.id);
+
+        // 首次立即重试（不等 60 秒）。
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 1, "首次确定性失败应立即重试一次");
+        assert_eq!(state.failed_apply_retry.attempts(&server.id), 1);
+
+        // 同一版本再次失败：总得等 60 秒退避，不能立即重发。
+        let current = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(current.config_version, 2);
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(2, false, Some(port_error)),
+        )
+        .await
+        .unwrap();
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 0, "退避窗口内不得重发");
+
+        // 退避到期后继续重试，直到达到次数上限。
+        for expected_attempts in 2..=FAILED_APPLY_RETRY_MAX_ATTEMPTS {
+            let current = repo::servers::find_by_id(&state.db.pool, &server.id)
+                .await
+                .unwrap();
+            repo::servers::save_apply_report(
+                &state.db.pool,
+                &server.id,
+                &pierwave_domain::apply::ApplyReport::from_result(
+                    current.config_version,
+                    false,
+                    Some(port_error),
+                ),
+            )
+            .await
+            .unwrap();
+            state.failed_apply_retry.make_due(&server.id);
+            let retried = crate::enforcement::retry_failed_applies_once(&state)
+                .await
+                .unwrap();
+            assert_eq!(retried, 1, "退避到期后应再试一次");
+            assert_eq!(
+                state.failed_apply_retry.attempts(&server.id),
+                expected_attempts
+            );
+        }
+        // 上限之后即使到期也不再自动重发。
+        let current = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                current.config_version,
+                false,
+                Some(port_error),
+            ),
+        )
+        .await
+        .unwrap();
+        state.failed_apply_retry.make_due(&server.id);
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 0, "达到次数上限后停止自动重发");
+
+        // 规则 / 手动 apply 产生新的 config_version：退避重置，重新允许尝试。
+        let next_version = current.config_version + 1;
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server.id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                next_version,
+                false,
+                Some(port_error),
+            ),
+        )
+        .await
+        .unwrap();
+        // save_apply_report 只写 apply_version；把 config_version 也推进到同一
+        // 新版本，模拟一次新的配置发布。
+        sqlx::query("UPDATE servers SET config_version = ? WHERE id = ?")
+            .bind(next_version)
+            .bind(&server.id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let retried = crate::enforcement::retry_failed_applies_once(&state)
+            .await
+            .unwrap();
+        assert_eq!(retried, 1, "新配置版本必须重置退避");
+        assert_eq!(state.failed_apply_retry.attempts(&server.id), 1);
     }
 
     async fn user_with_quota(state: &AppState, username: &str, quota_bytes: Option<i64>) -> User {

@@ -4304,72 +4304,65 @@ fn check_xray_health_with_mode(
     let started = Instant::now();
     // StartupGrace 的最小总宽限：TCP 探测不可达时即使 attempts 已经用完，
     // 也继续重试到这个时刻（0 = 不额外延长）。
-    let startup_deadline = (mode == HealthCheckMode::StartupGrace)
-        .then(|| started.checked_add(policy.startup_grace))
-        .flatten();
+    let startup_deadline = (mode == HealthCheckMode::StartupGrace
+        && !policy.startup_grace.is_zero())
+    .then(|| started.checked_add(policy.startup_grace))
+    .flatten();
     let mut last: Option<HealthCheckFailure> = None;
-    let mut attempt: u32 = 0;
+    // 端口探测与健康命令分别计数：StartupGrace 下端口晚开时的快速探测
+    // 不再消耗命令的 attempts，端口可达后命令仍能用满完整预算。
+    let mut probe_attempts: u32 = 0;
+    let mut command_attempts: u32 = 0;
     loop {
-        let _ = last.as_ref();
-        attempt += 1;
-        let mut tcp_probe_failed = false;
+        // 1) TCP 探测：端口不可达时不执行原命令，按快速重试推进；
+        //    StartupGrace 下由最小宽限窗口兜底，普通模式由 attempts 限制探测次数。
         if let Some(Err(mut failure)) = probe_health_server_tcp(command, HEALTH_TCP_PROBE_TIMEOUT) {
-            failure.attempts = attempt;
+            probe_attempts = probe_attempts.saturating_add(1);
+            failure.attempts = probe_attempts;
             last = Some(failure);
-            tcp_probe_failed = true;
-            // Recovery 保持立即快速失败；StartupGrace 仍按原 attempts / interval
-            // 重试，并在最小总宽限窗口内继续探测。
+            // Recovery 保持立即快速失败。
             if mode == HealthCheckMode::Recovery {
-                break;
+                return Err(last.expect("刚写入失败结果"));
             }
-        } else {
-            match probe_xray_health_once(command, policy.command_timeout) {
-                Ok(()) => return Ok(()),
-                Err(mut failure) => {
-                    failure.attempts = attempt;
-                    let fast_fail =
-                        mode == HealthCheckMode::Recovery && failure.kind.is_recovery_fast_fail();
-                    last = Some(failure);
-                    if fast_fail {
-                        break;
-                    }
-                }
-            }
-            if attempt >= policy.attempts {
-                break;
-            }
-        }
-        if tcp_probe_failed {
-            let attempts_left = attempt < policy.attempts;
-            let within_grace = startup_deadline.is_some_and(|deadline| Instant::now() < deadline);
-            if !attempts_left && !within_grace {
-                break;
-            }
-        }
-        // 过了 attempts 预算后继续等待只可能是 StartupGrace 的最小宽限窗口。
-        // 最后一次 sleep 不要越过 deadline，避免慢机失败时间明显超过宽限。
-        let mut delay = policy.interval;
-        if attempt >= policy.attempts {
+            let mut delay = policy.interval;
             if let Some(deadline) = startup_deadline {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
-                    break;
+                    return Err(last.expect("刚写入失败结果"));
                 }
                 delay = delay.min(remaining);
-            } else {
-                break;
+                if delay.is_zero() {
+                    // interval = 0 且仍要等宽限时不能热循环，退到 10ms 粒度。
+                    delay = Duration::from_millis(10).min(remaining);
+                }
+            } else if probe_attempts >= policy.attempts {
+                return Err(last.expect("刚写入失败结果"));
             }
-            if delay.is_zero() {
-                // interval = 0 且仍要等宽限时不能热循环，退到 10ms 粒度。
-                delay = Duration::from_millis(10).min(
-                    startup_deadline
-                        .map(|deadline| deadline.saturating_duration_since(Instant::now()))
-                        .unwrap_or_default(),
-                );
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
+            continue;
+        }
+
+        // 2) 端口可达（或命令里解析不到 --server）：这里才消耗一次命令 attempts。
+        if command_attempts >= policy.attempts {
+            break;
+        }
+        command_attempts += 1;
+        match probe_xray_health_once(command, policy.command_timeout) {
+            Ok(()) => return Ok(()),
+            Err(mut failure) => {
+                failure.attempts = command_attempts;
+                let fast_fail =
+                    mode == HealthCheckMode::Recovery && failure.kind.is_recovery_fast_fail();
+                last = Some(failure);
+                if fast_fail || command_attempts >= policy.attempts {
+                    break;
+                }
             }
         }
-        if !delay.is_zero() {
-            std::thread::sleep(delay);
+        if !policy.interval.is_zero() {
+            std::thread::sleep(policy.interval);
         }
     }
     Err(last.unwrap_or_else(|| HealthCheckFailure {
@@ -12955,6 +12948,60 @@ mod tests {
                 .lines()
                 .count(),
             1
+        );
+        drop(listener);
+        let _ = opener.join();
+    }
+
+    /// 端口晚开不能吃掉健康命令的 attempts：探测阶段快速重试，
+    /// 端口可达后命令仍有完整 attempts 预算（本例第 2 次命令才成功）。
+    #[cfg(unix)]
+    #[test]
+    fn startup_grace_late_port_keeps_the_full_command_attempt_budget() {
+        let dir = TempDir::new();
+        let counter = dir.path().join("health.calls");
+        let reserve = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = reserve.local_addr().unwrap().port();
+        drop(reserve);
+        let health = dir.path().join("health.sh");
+        write_exec_script(
+            &health,
+            &format!(
+                "#!/bin/sh\ncount=$(cat \"{counter}\" 2>/dev/null || echo 0)\ncount=$((count+1))\necho \"$count\" > \"{counter}\"\n[ \"$count\" -ge 2 ] || exit 1\nexit 0\n",
+                counter = counter.display()
+            ),
+        );
+        let command = format!("{} --server=127.0.0.1:{port}", health.display());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let opener = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+            let _ = tx.send(listener);
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        let policy = HealthPolicy {
+            attempts: 2,
+            interval: Duration::from_millis(20),
+            command_timeout: Duration::from_secs(10),
+            startup_grace: Duration::from_secs(10),
+        };
+        let started = Instant::now();
+        check_xray_health_with_mode(&command, policy, HealthCheckMode::StartupGrace)
+            .expect("端口可达后命令必须能用满 attempts 并成功");
+        let elapsed = started.elapsed();
+        let listener = rx.recv().unwrap();
+        assert!(
+            elapsed >= Duration::from_millis(80),
+            "必须等端口真正打开：{elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(10),
+            "端口打开后立即按命令预算完成：{elapsed:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&counter).unwrap_or_default().trim(),
+            "2",
+            "探测不能消耗命令 attempts，必须给命令完整的 2 次机会"
         );
         drop(listener);
         let _ = opener.join();

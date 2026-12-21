@@ -26,7 +26,7 @@ export interface ApplyFailureSnapshot {
 
 export interface ApplyPendingController {
   watch: ApplyWatch | null;
-  phase: ApplyProgressPhase | null;
+  phase: ApplyProgressPhase | "saved" | null;
   error: string | null;
   failure: ApplyFailureSnapshot | null;
   /** 收到写成功响应：pending 时开始等待，已确认时清掉旧提示。 */

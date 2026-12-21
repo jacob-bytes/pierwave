@@ -173,8 +173,8 @@
   计数 / 可用率 / 磁盘峰值是严格等价的。
 - 登录 429 的 `auth.login_failed`（`reason = rate_limited`）已按
   `(username, 限流 IP 键)` 做 5 分钟进程内去重：持续打一个已锁定的键只会
-  留第一行，后续只计数。`bad_password` / `unknown_user` / `disabled` 仍逐条
-  记录（已被登录限流限次，不会无限放大）。
+  留第一行，后续只计数。`bad_password` / `disabled` 仍逐条记录（已被登录
+  限流限次，不会无限放大）；`unknown_user` 失败（含超限 429）不再写审计。
 - 多实例部署时设置缓存与公开快照都是进程内的，最多各自看到 5 秒旧设置；
   设置保存只失效当前进程。
 - SQLite 仍是单写者；8 条连接只提高并发读，写高峰仍可能排队到 10 秒超时。
@@ -362,8 +362,9 @@ availability and the disk maximum are exact). Rate-limited login audits
 (`auth.login_failed` with `reason = rate_limited`) are de-duplicated per
 `(username, rate-limit IP key)` in process memory for five minutes: hammering a
 locked key leaves only the first row and later 429s are counted without being
-persisted. `bad_password` / `unknown_user` / `disabled` still write one row per
-failure and are bounded by login throttling. Settings and public snapshots are
+persisted. `bad_password` / `disabled` still write one row per failure and are
+bounded by login throttling; `unknown_user` failures (including 429s) write no
+audit row. Settings and public snapshots are
 per-process caches, and SQLite remains a single-writer database even with 8
 connections.
 

@@ -631,6 +631,9 @@ const en = {
     successToast: "Agent confirmed apply v{version}",
     noError: "The Agent returned no error details",
     dismiss: "Dismiss the apply status notice",
+    memberSavedTitle: "Saved — applies automatically once the Agent is online",
+    memberSavedDesc:
+      "The configuration is saved. The Agent will receive and apply it automatically once it comes online; no action is needed.",
   },
   overview: {
     alertMore: "View all {n}",
@@ -3320,7 +3323,7 @@ const en = {
         title: "Webhook",
         desc: "Events are POSTed to this URL as JSON; leave it empty to disable the webhook.",
         url: "Webhook URL",
-        urlHint: "Must start with http:// or https://.",
+        urlHint: "Must start with https://.",
         placeholder: "https://example.com/hooks/pierwave",
         savedHint:
           "Configured (leave blank to keep it); enter a new address to replace it.",
@@ -3394,7 +3397,7 @@ const en = {
       },
       validation: {
         webhookUrl:
-          "The Webhook URL must be a valid http:// or https:// address, up to 2048 characters",
+          "The Webhook URL must be a valid https:// address, up to 2048 characters",
         cooldown: "Cooldown must be an integer between 0 and 86400",
         token:
           "Bot Token must be at most 256 characters and contain no whitespace or control characters",
@@ -4861,7 +4864,7 @@ const en = {
       reset: "Reset link",
       resetTitle: "Reset subscription link?",
       resetDesc:
-        "The old link stops working immediately. Devices that imported it must import the new link to keep syncing.",
+        "The old link stops working immediately. Servers re-apply the configuration and reconnect briefly, and imported nodes stop working until you import the new link again. You can reset once every 60 seconds.",
       resetAction: "Reset link",
       resetSuccess: "{username}'s subscription link was reset; the old link is invalid",
       resetError: "Could not reset the link. Please try again.",
@@ -5565,6 +5568,8 @@ const en = {
     "auth.csrf_rejected":
       "Cross-site request rejected: the request origin failed verification; retry from this site",
     "auth.too_many_attempts": "Too many attempts. Try again in {minutes} minutes.",
+    "subscription.reset_too_frequent":
+      "Subscription links can be reset once every 60 seconds; retry in {retry_after_secs} seconds",
     "common.resource_not_found": "Resource not found",
     "common.enum_invalid": "Unsupported {field}: {value}",
     "query.limit_invalid": "limit must be an integer",

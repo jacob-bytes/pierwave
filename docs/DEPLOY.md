@@ -1073,10 +1073,14 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
   `server.billing_cycle_pair_incomplete` / `server.billing_cycle_invalid`（旧字段）/
   `server.billing_pair_incomplete`，`params` 带 `field` 与允许范围（完整表见
   [ERRORS.md](ERRORS.md)）。管理员服务器列表与公开探针页都返回这些字段。
-- 公开页是否展示它们由设置项 `public_billing_visible`（默认 `"1"`）整体控制：设为
-  `"0"` 时费用字段（含计费周期三列）一律返回 `null`，响应顶层 `billing_hidden = true`，前端据此显示
-  「未公开」而不是「未填写」。单个服务器是否出现在公开页由 `servers.public_visible`
-  （迁移 `0064`，默认 `1`）控制，详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
+- 公开页是否展示它们由设置项 `public_billing_visible`（默认 `"1"`）与每台服务器的
+  `servers.public_billing_visible`（迁移 `0102`，存量默认 `1`）共同控制：任一为 0 时
+  该服务器的费用字段（含计费周期三列）一律返回 `null`，顶层 / 该服务器
+  `billing_hidden = true`，前端据此显示「未公开」而不是「未填写」。**API 新建服务器
+  的 `public_visible` 与 `public_billing_visible` 都默认 `false`**，只有请求显式传
+  `true` 才公开（DB 迁移默认值保持 `1`，存量服务器行为不变）。单个服务器是否出现在
+  公开页由 `servers.public_visible`（迁移 `0064`）控制，详见
+  [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
 
 **脏数据承诺 / Dirty-data contract：值域非法按 `null` 处理；列类型被写坏由 `0062` 迁移
 一次性修复。** 读路径（公开页、管理端列表）始终容错：非法值逐字段降级为 `null`，不会让
@@ -1105,23 +1109,30 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
 > `billing_cycle`: `1 month → "monthly"`, `1 year → "yearly"`, `once → "once"`, anything
 > else (3 months, 2 years) is `null`. The old `billing_cycle` input is still accepted as
 > a compatibility fallback (mapped to one unit); new fields take precedence.
-> Whether the public page shows them is controlled globally by
-> `public_billing_visible` (default `"1"`): when `"0"`, all billing fields are `null`
-> and the top-level `billing_hidden` is `true`, so the UI can say "not public"
-> instead of "not set". Per-server page visibility is `servers.public_visible`
-> (migration `0064`, default `1`); see [PUBLIC-STATUS.md](PUBLIC-STATUS.md).
+> Whether the public page shows them is controlled by the global
+> `public_billing_visible` setting (default `"1"`) together with each server's
+> `servers.public_billing_visible` (migration `0102`, default `1` for existing rows):
+> when either is off, that server's billing fields are `null` and the top-level /
+> per-server `billing_hidden` is `true`, so the UI can say "not public" instead of
+> "not set". **API creation defaults both `public_visible` and
+> `public_billing_visible` to `false`**; only an explicit `true` publishes them
+> (the DB migration defaults stay `1`, so existing servers are unchanged).
+> Per-server page visibility is `servers.public_visible` (migration `0064`); see
+> [PUBLIC-STATUS.md](PUBLIC-STATUS.md).
 >
 > **Dirty-data contract: out-of-domain values read as `null`; wrong column storage classes
 > are repaired once by migration `0062`.** Reads never 500 on dirty values; `0062` resets
 > both wrong storage classes and out-of-domain values to `NULL` (idempotent, only these four
 > columns). The normal write path cannot produce such values.
 
-> **⚠️ 公开可见：探针页 `/status` 不需要登录。填写后价格与到期对所有人可见
-> （除非管理员关闭 `public_billing_visible`）。不想公开就不要填。**
+> **⚠️ 公开可见：探针页 `/status` 不需要登录。API 新建服务器默认不公开
+> （`public_visible=false`），费用与到期也默认不公开（`public_billing_visible=false`）；
+> 管理员显式打开且全局 `public_billing_visible` 开启后，填写的内容对所有人可见。**
 >
-> **⚠️ Public by design: the probe page `/status` needs no login. Once filled in,
-> the price and expiry date are visible to everyone unless the admin turns off
-> `public_billing_visible`. If you do not want them public, leave them empty.**
+> **⚠️ Public by design: the probe page `/status` needs no login. New servers created
+> through the API default to hidden (`public_visible=false`), and billing defaults to
+> hidden (`public_billing_visible=false`); once the admin explicitly opts in and the
+> global `public_billing_visible` is on, the filled-in values are visible to everyone.**
 
 ## 日志与备份
 

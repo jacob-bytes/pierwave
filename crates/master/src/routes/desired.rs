@@ -49,6 +49,11 @@ pub struct DesiredConfig {
     pub suppressed_rule_ids: Vec<String>,
     /// 本次是否要下发 Agent 升级计划；`None` = 不升级。
     pub agent_upgrade: Option<AgentUpgradePlan>,
+    /// 本次发布使用的「用户 → 凭据世代 + 节点集合」快照。
+    ///
+    /// 订阅渲染在服务器失败 / 待确认时用它展示服务器实际仍在跑的旧凭据，
+    /// 而不是数据库里刚轮换、尚未生效的新凭据。
+    pub credential_plan: repo::desired::CredentialPlan,
 }
 
 /// 成员规则的 DNS 复查：剔除「解析结果命中回环 / 链路本地 / 元数据 / 组播 /
@@ -359,10 +364,18 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
 
     let mut seen = HashSet::new();
     let mut granted_user_ids = Vec::new();
+    let mut credential_plan: repo::desired::CredentialPlan = Default::default();
     for pair in &pairs {
         if seen.insert(pair.user_id.as_str()) {
             granted_user_ids.push(pair.user_id.clone());
         }
+        let grant = credential_plan.entry(pair.user_id.clone()).or_default();
+        grant.version = pair.credential_version;
+        grant.nodes.push(pair.node_id.clone());
+    }
+    for grant in credential_plan.values_mut() {
+        grant.nodes.sort();
+        grant.nodes.dedup();
     }
 
     let grants: Vec<xray::Grant> = pairs
@@ -886,6 +899,7 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
         forwards: desired_forwards,
         suppressed_rule_ids,
         agent_upgrade: upgrade_plan(state, server, base_url),
+        credential_plan,
     })
 }
 
@@ -1627,6 +1641,27 @@ pub async fn publish(
     let fingerprint = desired.fingerprint();
     let version = repo::servers::bump_config_version(&state.db.pool, &server.id).await?;
 
+    // 先记下这个版本使用的用户凭据世代 / 节点集合：Agent 回报 ok 时据此
+    // 提升为「实际运行」快照。写在广播之前，避免快 Agent 的 ApplyResult
+    // 早于记录落库。
+    let plan_json = serde_json::to_string(&desired.credential_plan).unwrap_or_else(|_| "{}".into());
+    if let Err(error) = repo::desired::save_credential_plan(
+        &state.db.pool,
+        &server.id,
+        version,
+        &plan_json,
+        time::now(),
+    )
+    .await
+    {
+        tracing::error!(
+            server = %server.name,
+            version,
+            error = %error,
+            "保存订阅凭据发布快照失败"
+        );
+    }
+
     let delivered = state.hub.publish(
         &server.id,
         pierwave_proto::MasterMessage::Desired(pierwave_proto::DesiredState {
@@ -1678,6 +1713,93 @@ pub async fn publish(
         warnings: desired.warnings,
         delivered,
     })
+}
+
+/// Agent 回报某版本应用成功：把发布时记录的凭据快照提升为「实际运行」。
+///
+/// 成功时才切换订阅可用的凭据；找不到该版本的发布记录（例如旧安装或测试里
+/// 直接写 apply_status）返回 `false`，订阅沿用旧的失败态过滤。
+pub async fn record_applied_credential_plan(
+    state: &AppState,
+    server_id: &str,
+    config_version: i64,
+) -> anyhow::Result<bool> {
+    repo::desired::record_applied_credential_plan(
+        &state.db.pool,
+        server_id,
+        config_version,
+        time::now(),
+    )
+    .await
+}
+
+/// 升级兼容：某个服务器已经没有实际运行快照、但当前状态是「已确认成功」时，
+/// 用当前渲染结果补一份快照。
+///
+/// 迁移 `0101` 之前成功应用过的服务器没有 `desired_credential_plans` /
+/// `applied_credential_plans` 记录。升级后第一次重置 / 写入如果先失败，订阅
+/// 会缺少可回退的旧凭据。启动时后台与「重置前」调用这个函数，趁数据库仍处于
+/// `apply_version == config_version && apply_status == ok` 时把当前（=实际
+/// 运行）的用户凭据世代 + 节点集合补进两张表。失败只忽略，留待下一次确认。
+pub async fn bootstrap_applied_credential_plan(
+    state: &AppState,
+    server: &Server,
+) -> AppResult<bool> {
+    if server.config_version <= 0
+        || server.apply_status.as_deref() != Some("ok")
+        || server.apply_version != Some(server.config_version)
+    {
+        return Ok(false);
+    }
+    if repo::desired::has_applied_credential_plan(&state.db.pool, &server.id).await? {
+        return Ok(false);
+    }
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let desired = render(state, server, &base_url).await?;
+    let plan_json = serde_json::to_string(&desired.credential_plan).unwrap_or_else(|_| "{}".into());
+    repo::desired::save_credential_plan(
+        &state.db.pool,
+        &server.id,
+        server.config_version,
+        &plan_json,
+        time::now(),
+    )
+    .await?;
+    let recorded = record_applied_credential_plan(state, &server.id, server.config_version).await?;
+    if recorded {
+        tracing::info!(
+            server = %server.name,
+            config_version = server.config_version,
+            "已为升级前成功应用的服务器回填订阅凭据快照"
+        );
+    }
+    Ok(recorded)
+}
+
+/// 启动后回填所有当前确认成功的服务器（升级兼容，后台执行）。
+pub async fn bootstrap_all_applied_credential_plans(state: &AppState) {
+    let servers = match repo::servers::list(&state.db.pool).await {
+        Ok(servers) => servers,
+        Err(error) => {
+            tracing::warn!(error = %error, "查询服务器失败，跳过订阅凭据快照回填");
+            return;
+        }
+    };
+    let mut filled = 0usize;
+    for server in servers {
+        match bootstrap_applied_credential_plan(state, &server).await {
+            Ok(true) => filled += 1,
+            Ok(false) => {}
+            Err(error) => tracing::warn!(
+                server = %server.name,
+                error = %error,
+                "回填订阅凭据快照失败（忽略，稍后由发布 / 成功结果重新建立）"
+            ),
+        }
+    }
+    if filled > 0 {
+        tracing::info!(filled, "订阅凭据快照回填完成");
+    }
 }
 
 /// 渲染结果的稳定指纹（FNV-1a 64 位）。

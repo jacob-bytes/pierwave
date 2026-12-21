@@ -873,9 +873,54 @@ pub async fn reset_subscription(
     headers: HeaderMap,
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
-    let (short_code, updated_at) = repo::users::reset_short_code(&state.db.pool, &user.0.id)
+    // 先把该用户有资格的服务器算出来，并在重置前为「升级前成功应用、尚无快照」
+    // 的服务器补一份实际运行的旧凭据快照；否则第一次重置就失败时没有旧 UUID 可回退。
+    let eligible_servers = servers_with_user_grants(&state, &user.0.id).await;
+    if let Ok(server_ids) = &eligible_servers {
+        for server_id in server_ids {
+            match repo::servers::find_by_id(&state.db.pool, server_id).await {
+                Ok(server) => {
+                    if let Err(error) =
+                        super::desired::bootstrap_applied_credential_plan(&state, &server).await
+                    {
+                        tracing::debug!(
+                            server = %server.name,
+                            error = %error,
+                            "重置前回填订阅凭据快照失败（忽略）"
+                        );
+                    }
+                }
+                Err(error) => tracing::debug!(
+                    server_id,
+                    error = %error,
+                    "读取服务器失败，跳过重置前凭据快照回填"
+                ),
+            }
+        }
+    }
+
+    let (short_code, updated_at) = match repo::users::reset_short_code(&state.db.pool, &user.0.id)
         .await?
-        .ok_or_else(|| AppError::not_found("user.not_found", None, "资源不存在"))?;
+    {
+        repo::users::ResetShortCodeOutcome::Reset {
+            short_code,
+            updated_at,
+        } => (short_code, updated_at),
+        repo::users::ResetShortCodeOutcome::NotFound => {
+            return Err(AppError::not_found("user.not_found", None, "资源不存在"));
+        }
+        repo::users::ResetShortCodeOutcome::TooSoon { retry_after_secs } => {
+            return Err(AppError::too_many_requests(
+                "subscription.reset_too_frequent",
+                retry_after_secs,
+                format!(
+                    "订阅链接每 {cooldown} 秒只能重置一次，请 {retry_after_secs} 秒后再试 / \
+                     Subscription links can be reset once every {cooldown} seconds; retry in {retry_after_secs} seconds",
+                    cooldown = repo::users::RESET_SHORT_CODE_COOLDOWN_SECS,
+                ),
+            ));
+        }
+    };
 
     crate::audit::record(
         &state,
@@ -886,15 +931,30 @@ pub async fn reset_subscription(
     )
     .await;
 
-    // 旧链接 404 之外还必须让节点上的旧 UUID / SS 密码失效：重新 render + apply
-    // 所有有期望态的服务器。失败不能让已提交的凭据轮换回滚（响应仍 200），
-    // 留日志并依赖既有队列重试 / 失败 apply 自愈。
-    if let Err(error) = super::desired::write_apply_all_servers(&state, &headers).await {
-        tracing::warn!(
-            user_id = %user.0.id,
-            error = %error,
-            "重置订阅凭据后重新下发失败；新凭据已落库，后台重试会继续收敛"
-        );
+    // 旧链接 404 之外还必须让节点上的旧 UUID / SS 密码失效：只重新渲染并
+    // 下发**该用户实际有资格的服务器**（凭据只出现在这些服务器的配置里），
+    // 不再为了一个用户的链接重置把全站所有服务器 xray 都重启一遍。失败不能
+    // 让已提交的凭据轮换回滚（响应仍 200），留日志并依赖既有队列重试 /
+    // 失败 apply 自愈。
+    match eligible_servers {
+        Ok(server_ids) => {
+            if let Err(error) =
+                super::desired::write_apply_servers_lenient(&state, &headers, &server_ids).await
+            {
+                tracing::warn!(
+                    user_id = %user.0.id,
+                    error = %error,
+                    "重置订阅凭据后重新下发失败；新凭据已落库，后台重试会继续收敛"
+                );
+            }
+        }
+        Err(error) => {
+            tracing::warn!(
+                user_id = %user.0.id,
+                error = %error,
+                "重置订阅凭据后查询有资格的服务器失败；新凭据已落库，稍后由对账收敛"
+            );
+        }
     }
 
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Subscription).await?;
@@ -902,6 +962,22 @@ pub async fn reset_subscription(
         "url": public_url::subscription_url(&base, &short_code),
         "updated_at": updated_at,
     })))
+}
+
+/// 该会员当前真正有节点资格（`eligible_pairs_for_user` 非空）的、且有期望态
+/// 的服务器 id。重置订阅凭据只需要 bump 这些服务器的配置版本。
+async fn servers_with_user_grants(state: &AppState, user_id: &str) -> AppResult<Vec<String>> {
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
+    let mut selected = Vec::new();
+    for server_id in server_ids {
+        let pairs =
+            repo::authorization::eligible_pairs_for_user(&state.db.pool, &server_id, user_id)
+                .await?;
+        if !pairs.is_empty() {
+            selected.push(server_id);
+        }
+    }
+    Ok(selected)
 }
 
 /// 修改自己的密码：校验旧密码 → 更新 hash → 吊销其它会话（保留当前 token）。
@@ -924,7 +1000,20 @@ pub async fn change_password(
     {
         return Err(AppError::TooManyAttempts(retry_after));
     }
-    if !password::verify(&req.old_password, &user.0.password_hash) {
+    // 旧密码同样跑一次 Argon2：放到 blocking 线程池，不能阻塞 tokio worker。
+    let old_password = req.old_password.clone();
+    let password_hash = user.0.password_hash.clone();
+    let old_password_ok =
+        match tokio::task::spawn_blocking(move || password::verify(&old_password, &password_hash))
+            .await
+        {
+            Ok(ok) => ok,
+            Err(error) => {
+                tracing::error!(error = %error, "改密码旧密码校验的 blocking 任务失败");
+                false
+            }
+        };
+    if !old_password_ok {
         return Err(AppError::WrongPassword);
     }
     let min = password::MIN_LENGTH;
@@ -1266,6 +1355,35 @@ mod tests {
             .unwrap();
         let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         (status, value)
+    }
+
+    /// 与 post 相同，但把响应头也带回来（冷却 429 断言 Retry-After 用）。
+    async fn post_with_headers(
+        app: &Router,
+        cookie: Option<&str>,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, axum::http::HeaderMap, Value) {
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::HOST, "panel.example.com")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(cookie) = cookie {
+            builder = builder.header("cookie", cookie);
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, headers, value)
     }
 
     async fn login(app: &Router, username: &str, password: &str) -> (StatusCode, Value) {
@@ -3005,6 +3123,235 @@ mod tests {
         .unwrap();
         assert_eq!(row.0, "user.reset_subscription");
         assert_eq!(row.1.as_deref(), Some(alice_id.as_str()));
+    }
+
+    /// 重置订阅有 60 秒冷却（429 + Retry-After），冷却后可再次重置；只 bump
+    /// 该用户真正有资格的服务器，不再让全站服务器 xray 一起重启。
+    #[tokio::test]
+    async fn reset_subscription_is_cooled_down_and_only_republishes_eligible_servers() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (eligible_server, node) = make_server_node(&state, "hk", "n1").await;
+        let (ineligible_server, _other_node) =
+            make_server_node_at(&state, "jp", "n2", "198.51.100.66").await;
+        give_package(
+            &state,
+            &alice_id,
+            "卡",
+            Some(1_000),
+            None,
+            Some(vec![node.clone()]),
+        )
+        .await;
+        let app = crate::app::router(state.clone());
+        let eligible_before = repo::servers::find_by_id(&state.db.pool, &eligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        let ineligible_before = repo::servers::find_by_id(&state.db.pool, &ineligible_server)
+            .await
+            .unwrap()
+            .config_version;
+
+        let (status, body) = post(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let first_code = repo::users::find_by_id(&state.db.pool, &alice_id)
+            .await
+            .unwrap()
+            .short_code;
+
+        // 只 bump 有资格的服务器；无关服务器版本不动（不触发 xray 重启）。
+        let eligible_after = repo::servers::find_by_id(&state.db.pool, &eligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        let ineligible_after = repo::servers::find_by_id(&state.db.pool, &ineligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(eligible_after, eligible_before + 1, "有资格的服务器应 bump");
+        assert_eq!(
+            ineligible_after, ineligible_before,
+            "无资格服务器不得被重置订阅牵连重启"
+        );
+
+        // 冷却内再次重置：429 + Retry-After + retry_after_secs，短码 / 世代不变。
+        let (status, headers, body) = post_with_headers(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(body["code"], "subscription.reset_too_frequent", "{body}");
+        let retry_after = headers
+            .get(axum::http::header::RETRY_AFTER)
+            .expect("冷却 429 必须带 Retry-After")
+            .to_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        assert!((1..=60).contains(&retry_after), "{retry_after}");
+        assert_eq!(
+            body["params"]["retry_after_secs"].as_u64(),
+            Some(retry_after),
+            "{body}"
+        );
+        let unchanged = repo::users::find_by_id(&state.db.pool, &alice_id)
+            .await
+            .unwrap();
+        assert_eq!(unchanged.short_code, first_code, "冷却期内不得轮换短码");
+        assert_eq!(unchanged.subscription_credential_version, 1);
+        let eligible_still = repo::servers::find_by_id(&state.db.pool, &eligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(
+            eligible_still, eligible_after,
+            "冷却 429 不得 bump 配置版本"
+        );
+
+        // 冷却结束（把 last reset 时间拨回 61 秒前）后再次重置成功。
+        sqlx::query("UPDATE users SET short_code_updated_at = ? WHERE id = ?")
+            .bind(repo::now() - 61_000)
+            .bind(&alice_id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (status, body) = post(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let after = repo::users::find_by_id(&state.db.pool, &alice_id)
+            .await
+            .unwrap();
+        assert_ne!(after.short_code, first_code, "冷却结束后必须能再次轮换");
+        assert_eq!(after.subscription_credential_version, 2);
+        let eligible_final = repo::servers::find_by_id(&state.db.pool, &eligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(eligible_final, eligible_after + 1);
+        let ineligible_final = repo::servers::find_by_id(&state.db.pool, &ineligible_server)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(ineligible_final, ineligible_before);
+    }
+
+    /// 升级兼容：迁移 0101 之前已成功应用（无凭据快照）的服务器，在第一次重置
+    /// 前应先回填旧的「实际运行」快照；重置后 apply 失败仍展示旧 UUID。
+    #[tokio::test]
+    async fn reset_backfills_a_pre_upgrade_confirmed_server_credential_snapshot() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (server_id, node_id) = make_server_node(&state, "hk", "n1").await;
+        give_package(
+            &state,
+            &alice_id,
+            "卡",
+            Some(1_000),
+            None,
+            Some(vec![node_id.clone()]),
+        )
+        .await;
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        // 模拟升级前：只有 apply_status=ok，没有 applied_credential_plans 快照。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server_id,
+            &pierwave_domain::apply::ApplyReport::from_result(1, true, None),
+        )
+        .await
+        .unwrap();
+        // 模拟迁移 0101 之前的旧库：虽然确认成功，但两张凭据快照表都是空的。
+        sqlx::query("DELETE FROM applied_credential_plans")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM desired_credential_plans")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        assert!(
+            !repo::desired::has_applied_credential_plan(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+        );
+        let secret = crate::routes::settings::subscription_secret(&state)
+            .await
+            .unwrap();
+        let old_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &alice_id, &node_id, 0);
+        let new_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &alice_id, &node_id, 1);
+        let app = crate::app::router(state.clone());
+
+        let (status, body) = post(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let new_code = body["url"]
+            .as_str()
+            .unwrap()
+            .split("/api/v1/sub/")
+            .nth(1)
+            .unwrap()
+            .to_string();
+        // 重置前已回填 v1（旧世代 0）的实际运行快照。
+        assert!(
+            repo::desired::has_applied_credential_plan(&state.db.pool, &server_id)
+                .await
+                .unwrap(),
+            "重置前应回填升级前已确认成功服务器的凭据快照"
+        );
+        // 发布的新版本 v2 apply 失败：订阅必须继续用旧 UUID。
+        repo::servers::save_apply_report(
+            &state.db.pool,
+            &server_id,
+            &pierwave_domain::apply::ApplyReport::from_result(
+                2,
+                false,
+                Some("xray 入站端口预检失败: 端口 443 已被占用 / address in use"),
+            ),
+        )
+        .await
+        .unwrap();
+        let (status, _, body) = sub_get(&app, &new_code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body.contains(&old_uuid),
+            "旧版本兼容应展示实际运行的旧 UUID：{body}"
+        );
+        assert!(
+            !body.contains(&new_uuid),
+            "新 UUID 尚未应用不能出现：{body}"
+        );
     }
 
     /// `/me` 的订阅链接与订阅页共用同一套回退：订阅设置 → Agent 设置 → 请求头。

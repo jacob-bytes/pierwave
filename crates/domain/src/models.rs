@@ -246,6 +246,16 @@ pub struct Server {
     /// `false` 后该服务器从公开接口的 `servers` / `groups` / `summary` /
     /// `series` 里一起消失，而不是只藏起某一处；不参与鉴权或期望态下发。
     pub public_visible: bool,
+    /// 是否在公开状态页展示这台服务器的费用与到期（迁移 0102）。
+    ///
+    /// 迁移默认 `true`（存量服务器行为不变）；API 新建默认 `false`，只有请求
+    /// 显式传 `true` 才公开。全局设置 `public_billing_visible = 0` 仍是总开关。
+    ///
+    /// `#[sqlx(default)]` 让只迁移到旧版本的迁移测试 / 旧 schema 查询也能解码；
+    /// 缺失列 = `None`（按迁移 0102 之前的语义视为公开，而不是隐藏）。生产
+    /// 启动总是先跑完所有迁移，字段为 `Some(true/false)`。
+    #[sqlx(default)]
+    pub public_billing_visible: Option<bool>,
     /// 管理员填写的国家/地区代码（ISO 3166-1 alpha-2）；NULL = 未填写。
     pub country_code: Option<String>,
     /// 服务器分组名（最长 32 个字符）；NULL = 未分组。

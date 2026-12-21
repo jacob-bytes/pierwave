@@ -374,8 +374,9 @@ GET   /api/v1/packages        items[] 含 node_ids / node_count
 - 维度：`(username, 客户端 IP)`，两者任一命中即限流（防单 IP 撞多账号、也防单账号被多 IP 撞）。
 - 默认：15 分钟窗口内失败 5 次 → 锁定 15 分钟；可用设置页调整。
 - 命中时返回 `429` + `Retry-After: <秒>`，body `{"error":"尝试过于频繁，请 N 分钟后再试"}`。
-- **不泄露账号是否存在**：未知用户名与密码错误的行为完全一致（都计数、都返回同样的 401）；
-  未知用户名也校验一个固定的 dummy Argon2 哈希，避免用响应耗时枚举账号。
+- **不泄露账号是否存在**：未知用户名与密码错误都返回同样的 401 / 429；未知用户名
+  走独立的 IP 级计数桶（不写审计、不发管理员告警，成功登录清零），也校验一个
+  固定的 dummy Argon2 哈希（blocking 线程池），避免用响应耗时枚举账号。
 - 输入上限：`username` ≤ 128 字节、`password` ≤ 256 字节（UTF-8）；超限直接 400
   （`auth.username_too_long` / `auth.password_too_long`），**不进限流表、也不跑 Argon2**。
 - 同一 256 字节密码上限也适用于用户创建 / 管理员改密 / 自助改密等所有设置密码入口
@@ -966,19 +967,23 @@ GET /api/v1/public/status
   进度条只在有数值时渲染。口径见 [TELEMETRY.md](TELEMETRY.md)；
 - **费用与到期是管理员主动填写的展示字段**（迁移 0061 / 0067）：
   `paid_until` / `price_cents` / `currency` / `billing_cycle_count` /
-  `billing_cycle_unit` / `billing_cycle` 在
-  `public_billing_visible = 1`（默认）时对所有访客可见，没填或存量值非法时为 `null`；
-  全部隐藏时返回 `null` 且顶层 `billing_hidden = true`。填之前必须知道：
-  **公开页面默认会显示价格与到期**，不想公开可以关闭 `public_billing_visible`。
-  详见 [DEPLOY.md](DEPLOY.md#服务器费用与到期--server-cost-and-expiry)。
+  `billing_cycle_unit` / `billing_cycle` 在全局
+  `public_billing_visible = 1` 且该服务器 `public_billing_visible = 1` 时对所有
+  访客可见，没填或存量值非法时为 `null`；隐藏时返回 `null` 且
+  顶层 / 该服务器 `billing_hidden = true`。每台服务器的
+  `public_billing_visible`（迁移 0102）存量默认 `1`，**API 新建默认 `false`**；
+  `public_visible`（迁移 0064）同样 API 新建默认 `false`，只有显式 `true`
+  才公开。详见 [DEPLOY.md](DEPLOY.md#服务器费用与到期--server-cost-and-expiry)。
 - 设置项 `public_status_enabled`（默认 1）可整体关闭，关闭时 404；
-- 每台服务器另有 `public_visible`（迁移 0064，默认 1）：为 0 时该服务器从
-  `servers` / `groups` / `summary` / `series` 一起消失；管理端用
+- 每台服务器另有 `public_visible`（迁移 0064，存量默认 1，API 新建默认 0）：
+  为 0 时该服务器从 `servers` / `groups` / `summary`（含
+  `traffic_today` / `traffic_month`）/ `series` 一起消失；管理端用
   `GET|PUT /api/v1/public-status/servers` 批量维护白名单；
-- 设置项 `public_billing_visible`（默认 1）控制费用与到期是否公开：为 0 时
-  `paid_until` / `price_cents` / `currency` / `billing_cycle_count` /
-  `billing_cycle_unit` / `billing_cycle` 全部为 `null`，
-  响应顶层 `billing_hidden = true`；为 1 时是 `false`；
+- 设置项 `public_billing_visible`（默认 1）与每台服务器的
+  `public_billing_visible`（迁移 0102，存量默认 1，API 新建默认 0）都须为 1，
+  费用与到期才公开：任一为 0 时 `paid_until` / `price_cents` / `currency` /
+  `billing_cycle_count` / `billing_cycle_unit` / `billing_cycle` 全部为 `null`，
+  顶层 / 该服务器 `billing_hidden = true`；
 - 主控位置分为「人工 override + 自动探测」：
   - `master_country_override`（默认空 = 未设置，人工，ISO 3166-1 alpha-2，
     只收 2 位字母、读归一大写，空串 / `null` 可清空）；
@@ -1139,7 +1144,7 @@ CREATE TABLE chain_hops (          -- 按 seq 升序；seq=0 是入口
 |---|---|---|
 | `telegram_bot_token` | 空 | 不回显：`GET /settings` 只返回 `telegram_bot_has_token`；PATCH 留空 = 保持不变 |
 | `telegram_chat_id` | 空 | 群或个人 id |
-| `webhook_url` | 空 | POST JSON；不回显：`GET /settings` 只返回 `webhook_has_url`，PATCH 留空 = 保持不变、`null` = 清空；投递失败的错误只保留 scheme+host |
+| `webhook_url` | 空 | POST JSON；**只接受 `https://`**（明文 `http://` 含回环一律 400）；不回显：`GET /settings` 只返回 `webhook_has_url`，PATCH 留空 = 保持不变、`null` = 清空；投递失败的错误只保留 scheme+host |
 | `alert_events` | `server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike` | 逗号分隔；`update_available` = 发现新版本；`upgrade_failed` = Agent 升级失败（迁移 0086 默认开启）；`login_failed` / `login_new_ip` = 登录异常（见 `docs/SESSIONS.md`） |
 | `alert_cooldown_secs` | `600` | 同类告警去抖 |
 

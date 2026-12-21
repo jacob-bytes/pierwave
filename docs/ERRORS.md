@@ -216,6 +216,7 @@ makes startup fail before the admin is created.
 | `subscribe.not_found` | 订阅不存在 | — |
 | `subscribe.format_unsupported` | 不支持的订阅格式：{target} | target |
 | `subscribe.rate_limited` | 订阅请求过于频繁，请稍后再试 | Too many subscription requests, please retry later | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |
+| `subscription.reset_too_frequent` | 订阅链接每 60 秒只能重置一次，请 {retry_after_secs} 秒后再试 | Subscription links can be reset once every 60 seconds; retry in {retry_after_secs} seconds | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |
 | `outbound.not_found` | 出站不存在 | — |
 | `outbound.tag_conflict` | 该服务器下已存在相同的出站 tag | — |
 | `outbound.in_use` | 该出站被 {references} 条路由规则引用，无法修改 | references |

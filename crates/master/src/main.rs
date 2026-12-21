@@ -314,6 +314,14 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::new(db, &web_dir);
+    // 升级兼容：迁移 0101 之前成功应用的服务器没有「实际运行」凭据快照，后台
+    // 用当前确认成功的状态补一份，避免首次重置失败时订阅拿不到旧 UUID。
+    {
+        let backfill_state = state.clone();
+        tokio::spawn(async move {
+            crate::routes::desired::bootstrap_all_applied_credential_plans(&backfill_state).await;
+        });
+    }
     // 流量日汇总（概览的读模型）：升级老库 / 恢复备份 / 绕过触发器批量导入后
     // 校验一次，不一致就全量重建。全表求和随历史线性变慢，必须放到后台，
     // 不能挡在 `axum::serve` 前面；失败只 warn，下一次重启再试。

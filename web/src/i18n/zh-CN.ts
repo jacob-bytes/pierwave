@@ -616,6 +616,9 @@ const zhCN = {
     successToast: "Agent 已确认应用 v{version}",
     noError: "Agent 未返回错误详情",
     dismiss: "关闭应用状态提示",
+    memberSavedTitle: "已保存，Agent 上线后自动生效",
+    memberSavedDesc:
+      "配置已保存。Agent 上线后会自动收到并应用，无需手动操作。",
   },
   overview: {
     alertMore: "查看全部 {n} 项",
@@ -3177,7 +3180,7 @@ const zhCN = {
         title: "Webhook",
         desc: "事件会以 JSON POST 到该地址；留空表示不用 Webhook。",
         url: "Webhook URL",
-        urlHint: "必须以 http:// 或 https:// 开头。",
+        urlHint: "必须以 https:// 开头。",
         placeholder: "https://example.com/hooks/pierwave",
         savedHint: "已配置（留空不修改）；要更换请直接填写新地址。",
         savedPlaceholder: "留空保持现有地址",
@@ -3243,7 +3246,7 @@ const zhCN = {
       },
       validation: {
         webhookUrl:
-          "Webhook URL 必须是有效的 http:// 或 https:// 地址，最长 2048 个字符",
+          "Webhook URL 必须是有效的 https:// 地址，最长 2048 个字符",
         cooldown: "去抖秒数需在 0–86400 之间的整数",
         token:
           "Bot Token 最多 256 个字符，且不能包含空白或控制字符",
@@ -4611,7 +4614,8 @@ const zhCN = {
       linkUpdatedAt: "链接更新于 {time}",
       reset: "重置链接",
       resetTitle: "重置订阅链接？",
-      resetDesc: "旧链接会立即失效，已导入旧链接的设备需要重新导入新链接才能继续同步。",
+      resetDesc:
+        "旧链接会立即失效；服务器会重新应用配置并短暂重连，已导入的节点也会随之失效，需要在客户端重新导入新链接。每 60 秒只能重置一次。",
       resetAction: "确认重置",
       resetSuccess: "{username} 的订阅链接已重置，旧链接已失效",
       resetError: "重置失败，请稍后重试",
@@ -5291,6 +5295,7 @@ const zhCN = {
     "auth.account_disabled": "账号已被禁用",
     "auth.csrf_rejected": "跨站请求被拒绝：请求来源校验未通过，请从本站页面重新操作",
     "auth.too_many_attempts": "尝试过于频繁，请 {minutes} 分钟后再试",
+    "subscription.reset_too_frequent": "订阅链接每 60 秒只能重置一次，请 {retry_after_secs} 秒后再试",
     "common.resource_not_found": "资源不存在",
     "common.enum_invalid": "不支持的{field}：{value}",
     "query.limit_invalid": "limit 必须是整数",

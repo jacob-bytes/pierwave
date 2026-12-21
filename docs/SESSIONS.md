@@ -169,8 +169,9 @@ leaves blank UAs at 0. `GET /api/v1/me/login-history` now returns
 | `auth.session_kick` | 踢单个设备 | `session_id`、`ip`、`user_agent`、`current`、`other_user` |
 | `auth.sessions_kick_others` | 退出其它设备 | `revoked` |
 
-`reason` 分类：`bad_password`、`unknown_user`、`rate_limited`、`disabled`。
-失败记录包含用户名（即使账号不存在，便于排查撞库），**任何一条都不包含密码**。
+`reason` 分类：`bad_password`、`rate_limited`、`disabled`（内部仍有
+`unknown_user`，但未知用户失败不写审计、不发告警）。失败记录包含用户名，
+**任何一条都不包含密码**。
 
 **限流审计去重（防审计放大）**：`rate_limited` 是攻击者唯一能无限触发的分支，
 旧实现每个 429 都写一行，持续打一个已锁定的 `(username, ip)` 就能按请求速率
@@ -180,11 +181,16 @@ leaves blank UAs at 0. `GET /api/v1/me/login-history` now returns
 （重启最多多写一行）。IP 键与登录限流一致：IPv6 按 `/64` 聚合，轮换单地址
 不能绕过；审计 detail 里的 `ip` 仍是第一个请求的完整地址。
 
-`bad_password` / `unknown_user` / `disabled` **不参与去重**：它们在进入
-Argon2 前已经被 `LoginThrottle` 限次，单个键在一个锁定窗口内最多
-`login_max_attempts` 条，不会被无限放大；同时它们是判断撞库 / 密码喷洒的
-关键证据，每次失败都必须留一条。去重状态只在进程内（同登录限流），没有新增
-表或迁移。
+`bad_password` / `disabled` **不参与去重**：它们在进入 Argon2 前已经被
+`LoginThrottle` 限次，单个键在一个锁定窗口内最多 `login_max_attempts` 条，
+不会被无限放大；同时它们是判断撞库 / 密码喷洒的关键证据，每次失败都必须
+留一条。**不存在的用户名（`unknown_user`）不再写审计、也不触发管理员告警**：
+匿名攻击者只要轮换用户名就能无限放大审计与告警（第 15 轮 P1）。未知用户有
+独立的 IP 级计数桶（阈值沿用 `login_max_attempts`，窗口 / 锁定沿用
+`login_lock_secs`），只对不存在的用户递增；超过阈值直接 429，不写审计不发
+告警。这个桶与真实账号 / 管理员共享的桶完全隔离，换用户名不会连坐同 IP 的
+管理员。成功登录会清掉该 IP 的未知用户计数。去重状态只在进程内（同登录
+限流），没有新增表或迁移。
 
 `/api/v1/audit` 与 `/logs?tab=audit` 仍然只对管理员开放；普通用户的「最近登录」
 只返回自己的成功登录，不暴露别人的失败尝试。
@@ -298,13 +304,20 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 同一来源 IP 仍然在阈值后 429，另一个未锁定的来源可以正常登录；普通用户保持
 完整的三维锁定（`(用户名, IP)` + 跨 IP 账号级 + IP），防止多 IP 撞库。
 
-**不存在的用户名只按 `(用户名, IP)` 限流**：找不到用户的登录尝试不占用共享 IP
-桶或跨 IP 账号桶，因此匿名者对不存在用户名连续失败 5 次不能把同 IP（如 Docker
-反代后共享来源地址）的真实管理员锁在门外；同一 `(用户名, IP)` 的暴力尝试仍在
-阈值后 429，现有未知用户防枚举行为不变。`POST /api/v1/me/password` 的旧密码
-校验失败另用独立 `(用户名, IP)` 限流器（默认同样 5 次 / 15 分钟）：连续错旧密码
-触发 `429 auth.too_many_attempts`，成功改密清零，不占用登录失败桶；正确旧密码
-在阈值内的正常上下文仍可改密。
+**不存在的用户名**有两层独立计数：`(用户名, IP)` 配对桶（同一用户名在同一
+来源的暴力尝试在阈值后 429）与**独立的 IP 级 unknown-user 桶**（阈值沿用
+`login_max_attempts`，窗口沿用 `login_lock_secs`，只对不存在的用户递增）。
+两者都不占用真实账号 / 管理员共享的 IP 桶或跨 IP 账号桶，所以匿名者无论
+换用户名还是换来源都不能把同 IP（如 Docker 反代后共享来源地址）的真实管理员
+锁在门外；换用户名累计到阈值后直接 429，且未知用户失败 / 超限**不写审计、
+不发管理员告警**。成功登录会清空该 IP 的未知用户计数。Argon2 校验在
+`spawn_blocking` 线程池里执行（登录与改密码旧密码校验一样），不阻塞 tokio
+worker；未知用户仍校验固定 dummy 哈希，响应耗时与密码错误接近，防枚举行为
+不变。`POST /api/v1/me/password` 的旧密码校验失败另用独立 `(用户名, IP)`
+限流器（默认同样 5 次 / 15 分钟）：连续错旧密码触发
+`429 auth.too_many_attempts`，成功改密清零，不占用登录失败桶；正确旧密码
+在阈值内的正常上下文仍可改密。告警投递失败后会在独立任务里短延迟（500ms）
+重试一次，避免渠道瞬时故障把真实告警在冷却期内丢掉。
 
 > **English.** Login throttling now reserves an attempt atomically before Argon2:
 > the reservation is the count, a failed password does not count twice, and a
@@ -324,17 +337,25 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 > another unlocked source can still sign in. Regular users keep the full
 > three-bucket lockout (`(username, IP)` + cross-IP account + IP).
 >
-> **Unknown usernames are limited only by `(username, IP)`**: login attempts for a
-> non-existent user do not consume the shared IP bucket or the cross-IP account
-> bucket, so five anonymous failures against unknown users cannot lock a real
-> administrator behind the same IP (for example a shared Docker proxy source).
-> Brute force against one `(username, IP)` still gets 429 after the threshold, and
-> the existing anti-enumeration response is unchanged. Wrong old passwords on
+> **Unknown usernames** have two independent counters: the `(username, IP)` pair
+> bucket (brute force against one name from one source still gets 429) and a
+> separate **IP-level unknown-user bucket** (threshold reuses
+> `login_max_attempts`, window reuses `login_lock_secs`, only increments for
+> non-existent users). Neither consumes the shared IP bucket or cross-IP account
+> bucket, so rotating usernames cannot lock a real administrator behind the same
+> IP (for example a shared Docker proxy source); rotating names hits 429 at the
+> threshold and unknown-user failures / 429s write **no audit and no admin
+> alert**. A successful login clears the IP's unknown-user count. Argon2 runs on
+> the blocking pool (login and the old-password change check), so it does not
+> occupy tokio workers; unknown users still verify the fixed dummy hash, keeping
+> the anti-enumeration timing behavior. Wrong old passwords on
 > `POST /api/v1/me/password` use a separate `(username, IP)` throttle (also 5
 > failures / 15 minutes by default): repeated wrong old passwords return
 > `429 auth.too_many_attempts`, a successful change clears it, it never consumes
 > the login-failure buckets, and the correct old password still succeeds within
-> the threshold.
+> the threshold. Alert delivery retries once after a short (500ms) delay in its
+> own task, so a transient channel failure does not lose a real alert during the
+> cooldown.
 
 ## English
 
@@ -353,8 +374,9 @@ instances do not cause repeated writes.
 
 Audit actions: `auth.login`, `auth.login_failed`, `auth.logout`,
 `auth.session_kick`, `auth.sessions_kick_others`. Failures include the username
-and a reason (`bad_password`, `unknown_user`, `rate_limited`, `disabled`) but
-never the password. The audit API and panel remain admin-only; regular users
+and a reason (`bad_password`, `rate_limited`, `disabled`; `unknown_user` is an
+internal classification but is no longer audited or alerted) and never the
+password. The audit API and panel remain admin-only; regular users
 can see their own last five successful sign-ins via `/api/v1/me/logins`.
 
 **Rate-limited audit de-duplication:** `rate_limited` is the only branch an
@@ -369,11 +391,19 @@ is the same one login throttling uses (IPv6 aggregated to `/64`), so rotating
 addresses inside one `/64` does not bypass it; `detail.ip` still holds the full
 address of the first request.
 
-`bad_password` / `unknown_user` / `disabled` are **not** de-duplicated: they are
-already bounded by `LoginThrottle` (at most `login_max_attempts` per key per
-lockout window) and are the primary evidence for credential stuffing / password
-spraying. Every such failure keeps its own row. The de-duplication state is
-in-process (like login throttling); no table or migration is added.
+`bad_password` / `disabled` are **not** de-duplicated: they are already bounded
+by `LoginThrottle` (at most `login_max_attempts` per key per lockout window) and
+are the primary evidence for credential stuffing / password spraying. Every
+such failure keeps its own row. **Unknown usernames (`unknown_user`) no longer
+write an audit row or fire the admin alert**: rotating usernames could otherwise
+amplify both without bound (round 15 P1). Unknown users have a separate IP-level
+counter (threshold reuses `login_max_attempts`, window/lock reuse
+`login_lock_secs`) that only increments for non-existent users; past the
+threshold the request gets 429 with no audit and no alert. That bucket is fully
+isolated from real-account / admin buckets, so rotating usernames cannot lock a
+real admin on the same IP. A successful login clears the IP's unknown-user
+count. The de-duplication state is in-process (like login throttling); no table
+or migration is added.
 
 Migration 0071 adds `login_events`; every successful sign-in appends one row and
 each user keeps the latest 200. Migration 0074 appends `is_new_device`, set when
