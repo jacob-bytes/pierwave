@@ -985,4 +985,67 @@ mod tests {
         assert_eq!(next.instances, 1);
         assert_eq!(instance_used(&db, &instance).await, 0);
     }
+
+    /// 并发写者持锁时重置必须等待（`BEGIN IMMEDIATE`），不能拿 DEFERRED 读完
+    /// 旧快照后在 UPDATE 升级写锁时 `database is locked`；写者提交后事务内
+    /// 重读到最新用量，扣减必须包含并发写者刚写入的那 1000 字节。
+    #[tokio::test]
+    async fn daily_reset_waits_for_concurrent_writer_and_deducts_fresh_usage() {
+        struct TempDir(std::path::PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "pierwave-reset-concurrency-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir(dir);
+        let path = dir.0.join("pierwave.db");
+        let url = format!("sqlite://{}?mode=rwc", path.display());
+        let db = Db::connect(&url).await.unwrap();
+        db.migrate().await.unwrap();
+
+        let now = at("2026-11-15T12:00:00+08:00");
+        let (user_id, package) = new_user(&db, "writer", 5000).await;
+        let due = bind(&db, &user_id, &package, Some(15), 3000).await;
+
+        // 并发写者持有写锁：1000 字节用量（实例 3000 → 4000，用户 5000 → 6000）。
+        let mut writer = crate::repo::WriteTx::begin(&db.pool).await.unwrap();
+        users::add_used_bytes_in(writer.conn(), &user_id, 1000)
+            .await
+            .unwrap();
+        user_packages::add_used_bytes_in(writer.conn(), &due, 1000)
+            .await
+            .unwrap();
+
+        let pool = db.pool.clone();
+        let reset = tokio::spawn(async move { run_daily_reset(&pool, now).await });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(
+            !reset.is_finished(),
+            "写者持锁时重置必须等待写锁，不能提前返回"
+        );
+        writer.commit().await.unwrap();
+        let report = reset
+            .await
+            .unwrap()
+            .expect("并发写者下重置不能报 database is locked / busy snapshot");
+        assert_eq!(
+            report,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 4000
+            },
+            "必须按事务内重读的最新用量扣减"
+        );
+        assert_eq!(instance_used(&db, &due).await, 0);
+        assert_eq!(
+            user_used(&db, &user_id).await,
+            2000,
+            "不能丢掉并发写者刚写入的 1000 字节"
+        );
+    }
 }

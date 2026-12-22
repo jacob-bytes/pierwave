@@ -5888,6 +5888,11 @@ pub mod desired {
         /// `None` = 0087 之前的旧快照，无法判断已下发的成员规则集合；对账会在
         /// 确实出现「应剔除规则」时补发一次，避免升级后给所有纯节点服务器空转。
         pub suppressed_rules: Option<String>,
+        /// 最近一次真正下发时的 DNS pin（JSON 对象：host → IP）。
+        ///
+        /// `None` = 0104 之前的旧快照 / 没有转发 pin。下一次渲染在本次解析
+        /// 集合仍包含旧 pin 时优先保留它，集合顺序变化或扩大不会换地址。
+        pub pins: Option<String>,
     }
 
     impl Snapshot {
@@ -5902,12 +5907,28 @@ pub mod desired {
             let raw = self.suppressed_rules.as_deref()?;
             serde_json::from_str::<Vec<String>>(raw).ok()
         }
+
+        /// 解析上次发布的 host → IP pin；旧快照 / 脏数据返回空表。
+        pub fn pinned_addresses(&self) -> std::collections::BTreeMap<String, std::net::IpAddr> {
+            let Some(raw) = self.pins.as_deref() else {
+                return std::collections::BTreeMap::new();
+            };
+            let Ok(stored) =
+                serde_json::from_str::<std::collections::BTreeMap<String, String>>(raw)
+            else {
+                return std::collections::BTreeMap::new();
+            };
+            stored
+                .into_iter()
+                .filter_map(|(host, ip)| Some((host, ip.parse().ok()?)))
+                .collect()
+        }
     }
 
     pub async fn get(pool: &SqlitePool, server_id: &str) -> anyhow::Result<Option<Snapshot>> {
         Ok(sqlx::query_as::<_, Snapshot>(
             "SELECT server_id, fingerprint, config_version, updated_at, granted_users,
-                    suppressed_rules
+                    suppressed_rules, pins
              FROM desired_snapshots WHERE server_id = ?",
         )
         .bind(server_id)
@@ -6037,32 +6058,47 @@ pub mod desired {
         .await?)
     }
 
+    /// 一次期望态快照写入的所有字段（聚合入参，避免 `save` 参数过多）。
+    pub struct SnapshotWrite<'a> {
+        pub fingerprint: &'a str,
+        pub config_version: i64,
+        pub granted_users: &'a [String],
+        /// 必须与本次真正下发的期望态一致（升序、去重）；断流对账靠它判断
+        /// 「owner 资格变化有没有真的让成员规则进入/离开配置」。
+        pub suppressed_rules: &'a [String],
+        pub pins: &'a std::collections::BTreeMap<String, String>,
+        pub updated_at: i64,
+    }
+
     /// 每次 push 成功后覆盖快照；`server_id` 是主键，天然幂等。
-    ///
-    /// `suppressed_rules` 必须与本次真正下发的期望态一致（升序、去重）；断流
-    /// 对账靠它判断「owner 资格变化有没有真的让成员规则进入/离开配置」。
     pub async fn save(
         pool: &SqlitePool,
         server_id: &str,
-        fingerprint: &str,
-        config_version: i64,
-        granted_users: &[String],
-        suppressed_rules: &[String],
-        updated_at: i64,
+        snapshot: SnapshotWrite<'_>,
     ) -> anyhow::Result<()> {
+        let SnapshotWrite {
+            fingerprint,
+            config_version,
+            granted_users,
+            suppressed_rules,
+            pins,
+            updated_at,
+        } = snapshot;
         let granted_users = serde_json::to_string(granted_users).unwrap_or_else(|_| "[]".into());
         let suppressed_rules =
             serde_json::to_string(suppressed_rules).unwrap_or_else(|_| "[]".into());
+        let pins = serde_json::to_string(pins).unwrap_or_else(|_| "{}".into());
         sqlx::query(
             "INSERT INTO desired_snapshots
                 (server_id, fingerprint, config_version, granted_users, suppressed_rules,
-                 updated_at)
-             VALUES (?, ?, ?, ?, ?, ?)
+                 pins, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(server_id) DO UPDATE SET
                 fingerprint = excluded.fingerprint,
                 config_version = excluded.config_version,
                 granted_users = excluded.granted_users,
                 suppressed_rules = excluded.suppressed_rules,
+                pins = excluded.pins,
                 updated_at = excluded.updated_at",
         )
         .bind(server_id)
@@ -6070,6 +6106,7 @@ pub mod desired {
         .bind(config_version)
         .bind(granted_users)
         .bind(suppressed_rules)
+        .bind(pins)
         .bind(updated_at)
         .execute(pool)
         .await?;
@@ -15615,9 +15652,14 @@ pub mod user_packages {
              WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL} AND {guard}"
         );
 
-        let mut tx = pool.begin().await?;
+        // 必须 `BEGIN IMMEDIATE`：DEFERRED 先读候选的旧快照，等真正 UPDATE
+        // 时若并发写者已经提交，SQLite 会以 SQLITE_BUSY_SNAPSHOT（database is
+        // locked）拒绝升级，整批重置失败。IMMEDIATE 先拿写锁并按 busy_timeout
+        // 等并发写者提交，事务内重读 / 条件更新才能原子地看到最新用量。
+        let mut tx = WriteTx::begin(pool).await?;
         let mut instances = 0i64;
         let mut deducted_bytes = 0i64;
+        let conn = tx.conn();
 
         for candidate in candidates {
             // 事务内重读旧用量：扣减的必须是这次真正清零的那部分。
@@ -15628,7 +15670,7 @@ pub mod user_packages {
             if let Some(day_end) = day_end {
                 select = select.bind(day_end);
             }
-            let Some(used) = select.fetch_optional(&mut *tx).await? else {
+            let Some(used) = select.fetch_optional(&mut *conn).await? else {
                 continue;
             };
 
@@ -15640,7 +15682,7 @@ pub mod user_packages {
             if let Some(day_end) = day_end {
                 reset = reset.bind(day_end);
             }
-            if reset.execute(&mut *tx).await?.rows_affected() == 0 {
+            if reset.execute(&mut *conn).await?.rows_affected() == 0 {
                 continue;
             }
 
@@ -15654,7 +15696,7 @@ pub mod user_packages {
                 .bind(deduction)
                 .bind(now)
                 .bind(&candidate.user_id)
-                .execute(&mut *tx)
+                .execute(&mut *conn)
                 .await?;
             }
 
@@ -29421,9 +29463,20 @@ mod schema_upgrade_confirmation_and_redeem_tests {
             .0
             .id;
         // 当前已下发快照里用户在场：v2 的移除从未生效，v3 的恢复才是事实。
-        desired::save(&pool, &server, "fp", 3, &["user-1".to_string()], &[], 10)
-            .await
-            .unwrap();
+        desired::save(
+            &pool,
+            &server,
+            desired::SnapshotWrite {
+                fingerprint: "fp",
+                config_version: 3,
+                granted_users: &["user-1".to_string()],
+                suppressed_rules: &[],
+                pins: &std::collections::BTreeMap::new(),
+                updated_at: 10,
+            },
+        )
+        .await
+        .unwrap();
         enforcement::insert_pending_event(
             &pool,
             enforcement::NewEvent {

@@ -966,17 +966,22 @@ URL 用双引号包住，避免 zsh 把 `?` 当作 glob。三条命令都保留 
 
 Agent 自升级只替换二进制；新版本启动时会补齐 `config.toml` 的新增字段，并在
 systemd unit 仍是已知默认模板时刷新 unit（手改过的 unit 保留并打印 warning
-提示人工对比当前安装脚本模板）。升级失败 / 看门狗回滚后，同一目标版本在 30 分钟
-持久冷却窗口内不再自动重装（`upgrade-failed`，0600 原子写）；目标版本变化、主控
-清空 target（如 900 秒超时）、升级成功或冷却到期后恢复尝试。详见
+提示人工对比当前安装脚本模板）。下载 / 验签 / 校验 / 暂存等尚未替换二进制的
+普通升级失败只走进程内 30 秒 → 5 分钟退避（不写 `upgrade-failed`，不进入 30 分钟
+持久冷却）；只有看门狗回滚 / 替换后未确认才写入 0600 的 `upgrade-failed`，同一
+目标版本在 30 分钟持久冷却窗口内不再自动重装。目标版本变化、主控清空 target
+（如 900 秒超时）、升级成功或冷却到期后恢复尝试。详见
 [AGENT-STATE.md](AGENT-STATE.md)。
 
 An Agent self-upgrade only replaces the binary; on startup the new version adds
 newly introduced `config.toml` fields and refreshes the systemd unit only when it
 still matches a known default template (locally modified units are kept with a
-warning to compare against the current installer template). After a failed upgrade
-or watchdog rollback the same target version is not reinstalled during a 30-minute
-persistent cooldown (`upgrade-failed`, written atomically at 0600); a target
+warning to compare against the current installer template). Ordinary upgrade
+failures before the binary is replaced (download / signature / verification /
+staging) only use the in-memory 30s → 5min backoff (no `upgrade-failed`, no
+30-minute persistent cooldown). Only a watchdog rollback / unconfirmed install
+after replacement writes the 0600 `upgrade-failed` marker, and the same target
+version is not reinstalled during its 30-minute persistent cooldown. A target
 version change, the master clearing the target (e.g. 900s timeout), success, or
 cooldown expiry allows retries again. See
 [AGENT-STATE.md](AGENT-STATE.md).

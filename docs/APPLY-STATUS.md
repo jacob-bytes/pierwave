@@ -1052,57 +1052,68 @@ Other medium items in this round:
 Agent 的退避状态只在进程内；回滚后 systemd 拉起旧进程，内存状态清零，主控重放
 同一目标版本时又立即下载安装同一个坏版本，直到 target 超时。
 
-**修复**：
+**修复（第 17 轮后续更正）**：
 
-- `UpgradeControl` 记录失败 target version，并原子写入
-  `<upgrade_state_dir>/upgrade-failed`（JSON `{version, failed_at}`；临时文件 +
-  fsync + rename，目录 0700、文件 0600）。同一版本在 **30 分钟**冷却窗口
+- 尚未替换二进制的普通升级失败（下载 / 验签 / sha256 校验 / 暂存等）只进入
+  进程内 `UpgradeRetry`：首次 30 秒、连续失败 5 分钟退避，**不**写
+  `upgrade-failed`，也不进入 30 分钟持久冷却；目标仍在时按退避重试同一版本。
+- 只有**已替换后回滚 / 未确认**才持久化：看门狗 helper 回滚后留下
+  `upgrade-pending`；旧版本进程重启时 `startup_check` 看到当前
+  `AGENT_VERSION` 仍比 pending 目标旧，就判定上次安装失败 / 被回滚，清 pending
+  并原子写入 `<upgrade_state_dir>/upgrade-failed`（JSON `{version, failed_at}`；
+  临时文件 + fsync + rename，目录 0700、文件 0600）。`--rollback-check` 与
+  `confirm_upgrade` 路径也同步写 / 清记录；`UpgradeControl` 启动时加载，因此
+  systemd / 主机重启后仍阻止同一坏版本。同一版本在 **30 分钟**冷却窗口
   （`FAILED_TARGET_COOLDOWN_SECS = 1800`，大于 900 秒 target 超时）内不再自动
   下载 / 安装；窗口内期望态重放不下载、不推进冷却。冷却到期后允许再试一次，
   失败则重新计时，不会永久拒绝升级。
-- 看门狗 helper 回滚后留下 `upgrade-pending`；旧版本进程重启时 `startup_check`
-  看到当前 `AGENT_VERSION` 仍比 pending 目标旧，就判定上次安装失败 / 被回滚，
-  清 pending 并把目标版本写入 `upgrade-failed`。`--rollback-check` 与
-  `confirm_upgrade` 路径也同步写 / 清记录；`UpgradeControl` 启动时加载，因此
-  systemd / 主机重启后仍阻止同一坏版本。
 - 清除时机：主控下发空 target（`agent_upgrade` 缺失，例如 900 秒超时清 target
   后）或目标不新于当前版本；目标版本变化；升级成功 / Noop；`upgrade-ok` 确认
-  成功。900 秒后清 target 再重设同一版本可以重试。原有进程内 30 秒 / 5 分钟
-  退避仍在，但持久冷却优先，同版本实际重试间隔不短于 30 分钟。失败标记写盘
-  失败只 warn，不阻断启动。
+  成功。900 秒后清 target 再重设同一版本可以重试。进程内 30 秒 / 5 分钟退避
+  仍在，但持久冷却只对已落盘的回滚失败目标生效。失败标记写盘失败只 warn，
+  不阻断启动。
 - **测试**：`failed_target_cooldown_blocks_only_the_same_version_until_expiry`、
   `failed_target_marker_round_trips_privately_and_clears`、
   `startup_check_records_failed_target_after_rollback`、
-  `failed_upgrade_target_is_persisted_and_blocks_same_version_after_restart`
-  （失败后重放不下载、0600 持久化、重启后仍阻止、换版本恢复）、
+  `transient_upgrade_failure_retries_after_backoff_without_persisting_failed_target`
+  （瞬时失败 30s 可重试、不写标记）、
+  `rollback_failed_target_is_persisted_and_blocks_same_version_after_restart`
+  （真正回滚后 0600 持久化、重启后仍阻止、换版本恢复）、
   `master_clearing_target_resets_failed_upgrade_cooldown`（空 plan 清记录后同
-  版本可重试）。
+  版本可重试）、`successful_upgrade_clears_failed_target_marker`（成功清标记）。
 
 English: **Root cause.** After a failed upgrade or watchdog rollback the master's
 target stays (default 900s timeout) while backoff state was in-memory; the old
 process restarts, forgets the failure, and reinstalls the same bad version on the
 next desired-state replay until the target expires.
 
-**Fix.** `UpgradeControl` records the failed target and atomically writes
-`<upgrade_state_dir>/upgrade-failed` (JSON `{version, failed_at}`, temp file +
-fsync + rename, 0700 dir / 0600 file). The same version is not downloaded /
-installed during a **30 minute** cooldown (`FAILED_TARGET_COOLDOWN_SECS = 1800`,
-longer than the 900s target timeout); replays inside the window neither download
-nor extend it. After expiry one retry is allowed and a failure restarts the
-cooldown — upgrades are never rejected permanently. The watchdog helper leaves
-`upgrade-pending`; on the old version's restart `startup_check` sees the pending
-target is still newer than `AGENT_VERSION`, treats it as a failed / rolled-back
-install, clears pending and writes the target to `upgrade-failed`. The
+**Fix (round-17 follow-up correction).** Ordinary upgrade failures before the
+binary is replaced (download / signature / sha256 verification / staging, etc.)
+only feed the in-memory `UpgradeRetry` (30 seconds first, then 5 minutes after
+consecutive failures) and do **not** write `upgrade-failed` or enter the 30
+minute persistent cooldown; the same target retries at that backoff while it
+remains current. Only a rollback / unconfirmed install after replacement is
+persisted: the watchdog helper leaves `upgrade-pending`; on the old version's
+restart `startup_check` sees the pending target is still newer than
+`AGENT_VERSION`, treats it as a failed / rolled-back install, clears pending and
+atomically writes `<upgrade_state_dir>/upgrade-failed` (JSON `{version,
+failed_at}`, temp file + fsync + rename, 0700 dir / 0600 file). The
 `--rollback-check` and `confirm_upgrade` paths also write / clear it, and
 `UpgradeControl` loads it on startup, so a systemd restart or host reboot still
-blocks the same bad version. The record is cleared by an empty target (e.g. the
-master's 900s timeout clearing it) or a target not newer than current, a target
-version change, upgrade success / Noop, or `upgrade-ok` confirmation; setting the
-same version again afterwards allows a retry. The legacy in-memory 30s / 5min
-backoff remains but the persistent cooldown takes precedence. A failed marker
-write only warns. Tests: the five agent tests named above (no re-download in the
-cooldown, 0600 persistence, rollback detection, restart suppression, target change
-recovery, and clear-target reset).
+blocks the same bad version. The same version is not downloaded / installed
+during a **30 minute** cooldown (`FAILED_TARGET_COOLDOWN_SECS = 1800`, longer
+than the 900s target timeout) that applies to a recorded rollback target; replays
+inside the window neither download nor extend it. After expiry one retry is
+allowed and a failure restarts the cooldown — upgrades are never rejected
+permanently. The record is cleared by an empty target (e.g. the master's 900s
+timeout clearing it) or a target not newer than current, a target version
+change, upgrade success / Noop, or `upgrade-ok` confirmation; setting the same
+version again afterwards allows a retry. The in-memory 30s / 5min backoff
+remains, but the persistent cooldown applies only to a recorded rollback target.
+A failed marker write only warns. Tests: the agent tests named above (transient
+failure retries without a marker, rollback persistence / 0600, restart
+suppression, target change recovery, clear-target reset, success clearing the
+marker).
 
 ### Ping 响应改为真实健康心跳（报告 4）/ Ping replies with a real health heartbeat (report 4)
 

@@ -147,9 +147,13 @@ and only logs failures; it never blocks startup.
   等 3 秒超时），同一份期望态里多个规则指向同一主机名只解析一次；写入路径
   用 `fresh` 查询绕过缓存，但结果会回填缓存。心跳**不解析**目标。
 - **协议 36（DNS pin）**：期望态最终定型前，主控对所有 `DesiredForward` 的目标
-  （单目标 `target_host` 与多目标 `targets[]` 的 `host`）解析 DNS，成功取第一个
-  地址——优先 IPv4，没有 IPv4 时取第一个 IPv6；IP 字面量由 `TargetGuard` 直接
-  返回并 canonical 写入。单目标写 `DesiredForward.resolved_ip`；`targets` 非空时
+  （单目标 `target_host` 与多目标 `targets[]` 的 `host`）解析 DNS。地址选择稳定
+  确定：优先 IPv4，没有 IPv4 时取 IPv6；同族按 IP 字节序取最小，**不依赖
+  resolver 返回顺序**。上次真正发布到 `desired_snapshots.pins`（迁移 `0104`，
+  host → IP）的 old pin 若仍在本次解析集合中，优先保留它；只有 old pin 不在
+  新集合里才选稳定新 IP。`TargetGuard` 的 forbidden / 私网过滤不变，不会固定
+  集合外或未通过校验的地址。IP 字面量由 `TargetGuard` 直接返回并 canonical
+  写入。单目标写 `DesiredForward.resolved_ip`；`targets` 非空时
   每个 `ForwardTarget.resolved_ip` 各写自己的地址，`DesiredForward.resolved_ip`
   留 `None`。解析失败/空结果留 `None`，由 Agent 回退原 `host` 自行解析，主控
   绝不编造地址。**成员目标**在更早的复查里已 fail-closed：解析失败、命中
@@ -162,13 +166,18 @@ and only logs failures; it never blocks startup.
   **不做版本门禁**，对所有 Agent 版本都填（旧 Agent 忽略无害）；
   `TARGET_PIN_PROTOCOL_VERSION = 36` 只标记能力。期望态指纹现在覆盖 xray +
   forwards（含 `resolved_ip`）；现有 5 分钟对账会重渲染所有有启用转发/链的
-  服务器（包括管理员独占的转发机器），解析变化 → 指纹变化 → 标记脏 → 既有
-  30 秒去抖 worker apply，不新增定时器。
+  服务器（包括管理员独占的转发机器），但**只有实际选中的 pin 变化**才改变
+  指纹并标记脏 → 既有 30 秒去抖 worker apply，不新增定时器。同一地址集合
+  只是 resolver 换了顺序、或集合扩大但 old pin 仍可保留时，指纹不变，不再
+  每轮对账标脏 / 重发；pin 真的变化时 xray 内容逐字节未变，Agent 的
+  `apply_state` 按 xray 内容指纹跳过 xray 重启，只收敛 forwards，其它未变化
+  的转发项保持原配置。
 - **协议 37（隧道 DNS pin）**：补齐协议 36 的 tunnel 缺口。
   `TunnelSpec.resolved_ip`（Dialer 的 `remote` 目标）与
   `TunnelDownstream.resolved_ip`（中间跳 `downstream.remote` 目标）由主控在
   最终 pin 阶段写入，口径与转发目标相同（`TargetGuard.resolve` 5 分钟缓存、
-  优先 IPv4 否则 IPv6、IP 字面量 canonical、空/失败留 `None`，不编造）；
+  优先 IPv4 否则 IPv6、同族按字节序稳定选择、old pin 仍在解析集合时保留、
+  IP 字面量 canonical、空/失败留 `None`，不编造）；
   `remote` 字符串、`allowed_targets` 白名单与 TLS SNI 都不变。字段纯增量：
   `#[serde(default, skip_serializing_if = "Option::is_none")]`，旧 Agent 忽略
   未知键并继续按 `remote` 自行解析；`TUNNEL_PIN_PROTOCOL_VERSION = 37` 只标记
@@ -213,9 +222,15 @@ multiple rules for the same hostname resolve once per render. The write path use
 `fresh` lookup that bypasses the cache but writes the result back. Heartbeats never
 resolve targets. **Protocol 36 (DNS pin)**: before the desired state is finalised the
 master resolves every `DesiredForward` target (single `target_host` and each
-`targets[].host`) and fixes the first successful address — IPv4 first, otherwise the
-first IPv6; IP literals are returned directly by `TargetGuard` and written in canonical
-form. Single-target rules write `DesiredForward.resolved_ip`; when `targets` is non-empty
+`targets[].host`) and selects a deterministic address — IPv4 first, otherwise IPv6;
+within a family the byte-wise smallest address wins, **independent of the resolver
+answer order**. The old pin last published to `desired_snapshots.pins` (migration
+`0104`, host → IP) is kept when it is still present in the resolved set; only when
+it disappears is a new stable IP selected. `TargetGuard`'s forbidden / private
+screening is unchanged, and an address outside the resolved set or failing the
+checks is never pinned. IP literals are returned directly by `TargetGuard` and
+written in canonical form.
+Single-target rules write `DesiredForward.resolved_ip`; when `targets` is non-empty
 each `ForwardTarget.resolved_ip` carries its own address and the single-target field
 stays `None`. Resolution failures/empty answers leave `None`, so the Agent falls back
 to resolving `host` itself — the master never invents an address. **Member targets**
@@ -231,14 +246,21 @@ unknown keys and keep resolving themselves; new Agents connect directly to
 them harmlessly); `TARGET_PIN_PROTOCOL_VERSION = 36` only marks the capability. The
 desired-state fingerprint now covers xray + forwards (including `resolved_ip`); the
 existing 5-minute reconcile re-renders every server with enabled forwards/chains
-(including admin-only forward machines), so a DNS change → fingerprint change → dirty
-mark → the existing 30-second debounce worker applies, with no new timer.
+(including admin-only forward machines), but **only an actual selected-pin change**
+changes the fingerprint and marks the server dirty for the existing 30-second
+debounce worker, with no new timer. A mere resolver answer reorder, or a set
+expansion in which the old pin is still retained, leaves the fingerprint unchanged,
+so reconcile no longer marks / re-sends every round. When the pin really changes,
+the xray content is byte-for-byte unchanged, so the Agent's `apply_state` skips the
+xray restart based on its xray-content fingerprint and only converges forwards;
+unrelated forward entries keep their existing configuration.
 **Protocol 37 (tunnel DNS pin)** closes the protocol 36 tunnel gap:
 `TunnelSpec.resolved_ip` (the Dialer's `remote` target) and
 `TunnelDownstream.resolved_ip` (the middle hop's `downstream.remote` target) are
 written by the master in the final pin stage with the same rules as forward
-targets (`TargetGuard.resolve` 5-minute cache, IPv4 preferred otherwise IPv6, IP
-literals canonical, empty/failed lookups stay `None` — never fabricated). The
+targets (`TargetGuard.resolve` 5-minute cache, IPv4 preferred otherwise IPv6,
+stable byte-order selection within a family, old pin kept while still resolved,
+IP literals canonical, empty/failed lookups stay `None` — never fabricated). The
 `remote` string, `allowed_targets` whitelist and TLS SNI do not change. Both are
 purely additive (`#[serde(default, skip_serializing_if = "Option::is_none")]`):
 old Agents ignore the unknown keys and keep resolving `remote`;

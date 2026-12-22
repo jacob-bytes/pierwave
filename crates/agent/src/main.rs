@@ -581,12 +581,14 @@ impl UpgradeExecutor for RealUpgradeExecutor {
 /// [`run_upgrade_worker`] 里执行。主循环不再等待任何一次升级尝试，所以慢下载
 /// 不会阻塞心跳、流量上报与其它主控消息。`attempt_lock` 保证同一时刻只有一次
 /// 下载/替换，`UpgradeRetry` 保证失败后按 30s/5min 重试、成功或目标版本变化后
-/// 不再重复；失败目标版本会持久化到 `upgrade_state_dir/upgrade-failed`，同一
-/// 版本在冷却窗口内不再自动重装（进程重启后仍然有效）。
+/// 不再重复。只有**已替换后的回滚/未确认**（`startup_check` / 看门狗）才把
+/// 目标版本持久化到 `upgrade_state_dir/upgrade-failed`，同一版本在冷却窗口内
+/// 不再自动重装（进程重启后仍然有效）；下载 / 签名 / 校验 / 暂存等尚未替换
+/// 的瞬时失败只走内存 `UpgradeRetry` 的 30s → 300s 退避，不写持久标记。
 struct UpgradeControl {
     plan: Mutex<Option<AgentUpgradePlan>>,
     retry: Mutex<upgrade::UpgradeRetry>,
-    /// 最近一次失败的目标版本（进程内 + 从 `upgrade-failed` 加载）。
+    /// 最近一次**回滚/未确认**的失败目标版本（进程内 + 从 `upgrade-failed` 加载）。
     failed_target: Mutex<Option<upgrade::FailedTarget>>,
     /// 持久化失败目标的目录；测试 / 无持久化场景为 `None`。
     state_dir: Option<PathBuf>,
@@ -667,27 +669,6 @@ impl UpgradeControl {
                     path = %dir.display(),
                     %error,
                     "清除升级失败标记失败 / failed to clear the upgrade failure marker"
-                );
-            }
-        }
-    }
-
-    fn record_failed_target(&self, version: &str) {
-        let record = upgrade::FailedTarget {
-            version: version.trim().to_string(),
-            failed_at: upgrade::unix_now_secs(),
-        };
-        *self
-            .failed_target
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(record);
-        if let Some(dir) = &self.state_dir {
-            if let Err(error) = upgrade::write_failed_target(dir, version) {
-                tracing::warn!(
-                    path = %dir.display(),
-                    version,
-                    %error,
-                    "写入升级失败标记失败 / failed to persist the upgrade failure marker"
                 );
             }
         }
@@ -927,16 +908,18 @@ impl UpgradeControl {
                     .as_ref()
                     .is_some_and(|current| current.version == plan.version)
                 {
-                    self.retry
+                    let retry_at = self
+                        .retry
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .on_failure(&plan.version, Instant::now());
-                    self.record_failed_target(&plan.version);
-                    tracing::error!(
+                    tracing::warn!(
                         version = %plan.version,
                         error = %error,
-                        retry_after_secs = upgrade::FAILED_TARGET_COOLDOWN_SECS,
-                        "agent upgrade failed; the same target is suppressed for the cooldown window"
+                        retry_after_secs = retry_at
+                            .saturating_duration_since(Instant::now())
+                            .as_secs(),
+                        "agent upgrade attempt failed before replacement; retrying with in-memory backoff (no persistent failed-target marker)"
                     );
                 } else {
                     tracing::debug!(
@@ -5261,6 +5244,67 @@ struct HeartbeatSample {
     net_sample: Option<NetSample>,
 }
 
+/// 心跳里必须同步跑子进程的主机探测：`df` 与两次 `systemctl is-active`。
+///
+/// 这些调用单次最多等 [`UNIT_CHECK_TIMEOUT`]，不能占用 tokio 的 async worker
+/// （否则同一线程上的其它任务与心跳都会被卡住）；生产路径用
+/// [`host_probe_offloaded`] 移到 blocking pool，单测仍可同步调用。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct HeartbeatHostProbe {
+    disk_used: u64,
+    disk_total: u64,
+    xray_running: bool,
+    nginx_running: bool,
+}
+
+fn sample_host_probe(xray_unit: &str) -> HeartbeatHostProbe {
+    sample_host_probe_with(xray_unit, unit_active)
+}
+
+fn sample_host_probe_with(
+    xray_unit: &str,
+    unit_active: impl Fn(&str) -> bool,
+) -> HeartbeatHostProbe {
+    let disk = read_disk();
+    HeartbeatHostProbe {
+        disk_used: disk.0,
+        disk_total: disk.1,
+        xray_running: unit_active(xray_unit),
+        nginx_running: unit_active("nginx"),
+    }
+}
+
+/// 把同步子进程探测移到 blocking pool，保留 `read_disk` / `unit_active`
+/// 的失败与超时语义：探测任务 panic 时按 `(0, 0)` 与未运行上报。
+async fn host_probe_offloaded(xray_unit: String) -> HeartbeatHostProbe {
+    #[cfg(test)]
+    let override_states = unit_active_override_snapshot();
+    #[cfg(test)]
+    let override_delay = UNIT_ACTIVE_DELAY.with(|cell| *cell.borrow());
+    tokio::task::spawn_blocking(move || {
+        #[cfg(test)]
+        if let Some(states) = override_states {
+            // 测试注入的「慢 systemctl」：模拟真正阻塞子进程的等待。
+            if let Some(delay) = override_delay {
+                std::thread::sleep(delay);
+            }
+            return sample_host_probe_with(&xray_unit, |unit| {
+                unit_active_snapshot(unit, &states)
+            });
+        }
+        sample_host_probe(&xray_unit)
+    })
+    .await
+    .unwrap_or_else(|error| {
+        tracing::warn!(
+            %error,
+            "心跳主机探测任务失败，磁盘/服务状态按探测失败处理 / heartbeat host probe failed; reporting disk/service probe failure values"
+        );
+        HeartbeatHostProbe::default()
+    })
+}
+
+#[cfg(test)]
 fn sample_heartbeat(
     sample: HeartbeatSample,
     forwards: Vec<ForwardStatus>,
@@ -5269,8 +5313,25 @@ fn sample_heartbeat(
     engines: EngineCapabilities,
     xray_unit: &str,
 ) -> Heartbeat {
+    sample_heartbeat_with_host_probe(
+        sample,
+        forwards,
+        system_info,
+        interfaces,
+        engines,
+        sample_host_probe(xray_unit),
+    )
+}
+
+fn sample_heartbeat_with_host_probe(
+    sample: HeartbeatSample,
+    forwards: Vec<ForwardStatus>,
+    system_info: &system_info::SystemInfo,
+    interfaces: Vec<NetworkInterface>,
+    engines: EngineCapabilities,
+    host: HeartbeatHostProbe,
+) -> Heartbeat {
     let (load1, mem_used, mem_total) = read_load_and_mem();
-    let disk = read_disk();
     // 优先用 1 秒帧的采样（少读一次 `/proc/net/dev`）；没有新帧时才自己读。
     let (net_rx_bytes, net_tx_bytes, net_at) = match sample.net_sample {
         Some(net) => (Some(net.rx_bytes), Some(net.tx_bytes), Some(net.at)),
@@ -5302,10 +5363,10 @@ fn sample_heartbeat(
         load1,
         mem_used,
         mem_total,
-        disk_used: disk.0,
-        disk_total: disk.1,
-        xray_running: unit_active(xray_unit),
-        nginx_running: unit_active("nginx"),
+        disk_used: host.disk_used,
+        disk_total: host.disk_total,
+        xray_running: host.xray_running,
+        nginx_running: host.nginx_running,
     }
 }
 
@@ -5351,7 +5412,8 @@ async fn sample_current_heartbeat(
     // 连接数 / 进程数每轮重新读：读不到就是 None（未知），不是 0。
     let conn_count = metrics::conn_count();
     let process_count = metrics::process_count();
-    sample_heartbeat(
+    let host = host_probe_offloaded(cfg.xray_unit_name().to_string()).await;
+    sample_heartbeat_with_host_probe(
         HeartbeatSample {
             seq,
             uptime_secs: context.started.elapsed().as_secs(),
@@ -5371,7 +5433,7 @@ async fn sample_current_heartbeat(
             nftables_available,
             tunnel_available: true,
         },
-        cfg.xray_unit_name(),
+        host,
     )
 }
 
@@ -5409,8 +5471,22 @@ fn unit_active_override(unit: &str) -> Option<bool> {
 }
 
 #[cfg(test)]
+fn unit_active_override_snapshot() -> Option<std::collections::HashMap<String, bool>> {
+    UNIT_ACTIVE_OVERRIDE.with(|cell| cell.borrow().clone())
+}
+
+#[cfg(test)]
+fn unit_active_snapshot(unit: &str, states: &std::collections::HashMap<String, bool>) -> bool {
+    states.get(unit).copied().unwrap_or(false)
+}
+
+#[cfg(test)]
 std::thread_local! {
     static UNIT_ACTIVE_OVERRIDE: std::cell::RefCell<Option<std::collections::HashMap<String, bool>>> =
+        const { std::cell::RefCell::new(None) };
+    /// 单测注入的阻塞等待：验证 `spawn_blocking` 里的「慢 systemctl」不会
+    /// 阻塞同 runtime 上的其它 async task。
+    static UNIT_ACTIVE_DELAY: std::cell::RefCell<Option<Duration>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -9881,16 +9957,20 @@ mod tests {
             .unwrap();
     }
 
-    /// 同一目标失败后进入持久冷却窗口（≥ 主控 900 秒等待）；窗口内重放
-    /// 期望态不重复下载、不并发尝试。
+    /// 未替换的瞬时失败只走内存 30s 退避：不写持久失败标记，30 秒到期后
+    /// 同一目标仍可重试，不能被 30 分钟持久冷却错误挡住。
     #[tokio::test]
-    async fn upgrade_failure_backs_off_and_repeated_desired_does_not_download() {
+    async fn transient_upgrade_failure_retries_after_backoff_without_persisting_failed_target() {
         let dir = TempDir::new();
-        let cfg = cfg_with_state_dir(dir.path());
-        let control = Arc::new(UpgradeControl::new());
-        let executor = Arc::new(FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!(
-            "download failed"
-        ))]));
+        let mut cfg = cfg_with_state_dir(dir.path());
+        cfg.upgrade_state_dir = dir.path().display().to_string();
+        let control = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
+            &cfg.upgrade_state_dir,
+        )));
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![
+            Err(anyhow::anyhow!("download failed")),
+            Ok(upgrade::UpgradeOutcome::Noop),
+        ]));
         let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
         let plan = upgrade_plan("999.0.0");
 
@@ -9902,6 +9982,19 @@ mod tests {
             deadline > Instant::now() + Duration::from_secs(25),
             "首次失败后应进入 30 秒退避窗口"
         );
+        assert!(
+            deadline < Instant::now() + Duration::from_secs(35),
+            "瞬时失败只能用内存 30 秒退避，不能进入 30 分钟持久冷却"
+        );
+        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        assert!(
+            !failed_path.exists(),
+            "下载失败发生在替换之前，不能落盘 upgrade-failed"
+        );
+        assert!(
+            control.failed_target_wait(&plan.version).is_none(),
+            "进程内也不能记录持久失败目标"
+        );
 
         for _ in 0..10 {
             control.observe_desired(Some(&plan));
@@ -9910,6 +10003,22 @@ mod tests {
         assert_eq!(executor.calls(), 1, "退避窗口内重放期望态不能重复下载");
         assert_eq!(executor.max_in_flight(), 1);
 
+        // 模拟 30 秒到期（不真的睡 30 秒）：把内存退避的基准移到 310 秒前，
+        // 第二次失败后的 300 秒退避因此已到期，同一目标必须允许重试。
+        {
+            let mut retry = control
+                .retry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            retry.on_failure(&plan.version, Instant::now() - Duration::from_secs(310));
+        }
+        control.wake.notify_one();
+        wait_for_condition(|| executor.calls() == 2).await;
+        assert!(
+            !failed_path.exists(),
+            "重试期间仍不能写持久失败标记：目标仍在也只是普通瞬时失败"
+        );
+
         control.stop();
         tokio::time::timeout(Duration::from_secs(2), worker)
             .await
@@ -9917,25 +10026,20 @@ mod tests {
             .unwrap();
     }
 
-    /// 失败目标版本必须落盘；重启后同版本仍不下载，目标版本变化才恢复。
+    /// 真正回滚（startup_check 看到 pending 目标仍比当前新）必须落盘持久
+    /// 失败目标；重启后同版本仍不下载，目标版本变化才恢复。
     #[tokio::test]
-    async fn failed_upgrade_target_is_persisted_and_blocks_same_version_after_restart() {
+    async fn rollback_failed_target_is_persisted_and_blocks_same_version_after_restart() {
         let dir = TempDir::new();
         let mut cfg = cfg_with_state_dir(dir.path());
         cfg.upgrade_state_dir = dir.path().display().to_string();
         let plan = upgrade_plan("999.0.0");
-        let control = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
-            &cfg.upgrade_state_dir,
-        )));
-        let executor = Arc::new(FakeUpgradeExecutor::new(vec![Err(anyhow::anyhow!(
-            "bad binary rolled back"
-        ))]));
-        let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
-
-        control.observe_desired(Some(&plan));
-        wait_for_condition(|| control.pending_retry_deadline().is_some()).await;
-        assert_eq!(executor.calls(), 1);
+        let state = PathBuf::from(&cfg.upgrade_state_dir);
         let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        // 看门狗 helper 回滚后留下 upgrade-pending（目标 999.0.0），旧版本
+        // 启动自检会把它转成持久失败目标。
+        std::fs::write(state.join(upgrade::PENDING_MARKER_FILE), "999.0.0").unwrap();
+        upgrade::startup_check(&state, "0.0.1", None, 0).unwrap();
         let marker = std::fs::read_to_string(&failed_path).expect("失败目标版本必须落盘");
         assert!(marker.contains("999.0.0"), "{marker}");
         #[cfg(unix)]
@@ -9949,20 +10053,8 @@ mod tests {
             assert_eq!(mode, 0o600, "失败标记必须是 0600 私有文件");
         }
 
-        // 同一目标版本在窗口内反复重放：一次下载都不能再发生。
-        for _ in 0..10 {
-            control.observe_desired(Some(&plan));
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(executor.calls(), 1, "失败后同版本不能立即重试");
-        control.stop();
-        tokio::time::timeout(Duration::from_secs(2), worker)
-            .await
-            .expect("stop 后后台任务应退出")
-            .unwrap();
-
-        // 模拟看门狗回滚后 systemd 拉起旧进程：内存状态清零，但持久失败记录
-        // 仍在，必须先阻止同一版本的自动重装。
+        // 模拟看门狗回滚后 systemd 拉起旧进程：内存状态清零，但持久失败
+        // 记录仍在，必须先阻止同一版本的自动重装。
         let restarted = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
             &cfg.upgrade_state_dir,
         )));
@@ -9978,6 +10070,15 @@ mod tests {
             "进程重启后持久化的失败目标仍须阻止同版本重装"
         );
         assert!(restarted.pending_retry_deadline().is_some());
+        for _ in 0..10 {
+            restarted.observe_desired(Some(&plan));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            restarted_executor.calls(),
+            0,
+            "持久冷却窗口内反复重放期望态不能重装"
+        );
 
         // 主控换到新目标版本：立即清除旧失败记录并允许尝试。
         restarted.observe_desired(Some(&upgrade_plan("999.0.1")));
@@ -9998,20 +10099,20 @@ mod tests {
         let mut cfg = cfg_with_state_dir(dir.path());
         cfg.upgrade_state_dir = dir.path().display().to_string();
         let plan = upgrade_plan("999.0.0");
+        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        upgrade::write_failed_target(Path::new(&cfg.upgrade_state_dir), "999.0.0").unwrap();
         let control = Arc::new(UpgradeControl::with_state_dir(PathBuf::from(
             &cfg.upgrade_state_dir,
         )));
-        let executor = Arc::new(FakeUpgradeExecutor::new(vec![
-            Err(anyhow::anyhow!("bad binary rolled back")),
-            Ok(upgrade::UpgradeOutcome::Noop),
-        ]));
+        let executor = Arc::new(FakeUpgradeExecutor::new(vec![Ok(
+            upgrade::UpgradeOutcome::Noop,
+        )]));
         let worker = spawn_test_upgrade_worker(&control, &cfg, &executor);
 
         control.observe_desired(Some(&plan));
-        wait_for_condition(|| control.pending_retry_deadline().is_some()).await;
-        assert_eq!(executor.calls(), 1);
-        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
-        assert!(failed_path.exists());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(executor.calls(), 0, "持久失败冷却仍在时必须阻止同版本");
+        assert!(control.pending_retry_deadline().is_some());
 
         // 900 秒后主控下发不含 agent_upgrade 的期望态。
         control.observe_desired(None);
@@ -10023,12 +10124,35 @@ mod tests {
 
         // 管理员再次设置同一目标版本：应重新尝试，而不是被永久拒绝。
         control.observe_desired(Some(&plan));
-        wait_for_condition(|| executor.calls() == 2).await;
+        wait_for_condition(|| executor.calls() == 1).await;
         control.stop();
         tokio::time::timeout(Duration::from_secs(2), worker)
             .await
             .expect("stop 后后台任务应退出")
             .unwrap();
+    }
+
+    /// 升级成功（含幂等 Noop）必须清除持久失败目标标记。
+    #[tokio::test]
+    async fn successful_upgrade_clears_failed_target_marker() {
+        let dir = TempDir::new();
+        let mut cfg = cfg_with_state_dir(dir.path());
+        cfg.upgrade_state_dir = dir.path().display().to_string();
+        let state = PathBuf::from(&cfg.upgrade_state_dir);
+        let failed_path = dir.path().join(upgrade::FAILED_MARKER_FILE);
+        upgrade::write_failed_target(&state, "999.0.0").unwrap();
+        let control = Arc::new(UpgradeControl::with_state_dir(state));
+        let plan = upgrade_plan("999.0.0");
+        control.observe_desired(Some(&plan));
+
+        assert!(!control.finish_attempt(&plan, Ok(upgrade::UpgradeOutcome::Noop)));
+
+        assert!(
+            !failed_path.exists(),
+            "成功回来后必须清掉旧的 upgrade-failed 标记"
+        );
+        assert!(control.failed_target_wait(&plan.version).is_none());
+        assert!(control.is_target_succeeded(&plan.version));
     }
 
     /// 同一目标成功后重复期望态不再尝试；换到更新的目标版本才重新尝试。
@@ -10598,6 +10722,7 @@ mod tests {
     impl Drop for UnitStateGuard {
         fn drop(&mut self) {
             super::UNIT_ACTIVE_OVERRIDE.with(|cell| *cell.borrow_mut() = None);
+            super::UNIT_ACTIVE_DELAY.with(|cell| *cell.borrow_mut() = None);
         }
     }
 
@@ -10671,6 +10796,92 @@ mod tests {
             unit_active_command("xray@node"),
             "systemctl is-active xray@node",
             "自定义 unit 名必须原样传给 systemctl"
+        );
+    }
+
+    /// 慢 `systemctl` 的阻塞探测必须跑在 blocking pool：同 runtime 上的其它
+    /// async task 不能被卡住，并且探测值仍按既有语义上报。
+    #[tokio::test]
+    async fn slow_systemctl_probe_does_not_block_other_async_tasks() {
+        super::UNIT_ACTIVE_OVERRIDE.with(|cell| {
+            *cell.borrow_mut() = Some(
+                [("xray".to_string(), true), ("nginx".to_string(), false)]
+                    .into_iter()
+                    .collect(),
+            );
+        });
+        super::UNIT_ACTIVE_DELAY.with(|cell| {
+            *cell.borrow_mut() = Some(Duration::from_millis(300));
+        });
+        let _guard = UnitStateGuard;
+
+        let probe = tokio::spawn(host_probe_offloaded("xray".into()));
+        let ticker = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            true
+        });
+        let started = Instant::now();
+        let ticked = tokio::time::timeout(Duration::from_millis(150), ticker).await;
+        assert!(
+            ticked.is_ok(),
+            "慢 systemctl 阻塞了 async worker：其它 task 在 150ms 内没有机会运行"
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "其它 async task 应与阻塞探测并行完成，耗时 {:?}",
+            started.elapsed()
+        );
+        let probe = probe.await.unwrap();
+        assert!(probe.xray_running, "xray unit active 必须原样上报");
+        assert!(!probe.nginx_running, "nginx unit inactive 必须原样上报");
+        assert!(
+            probe.disk_total > 0 && probe.disk_used <= probe.disk_total,
+            "磁盘探测值必须保持非空且合法：{probe:?}"
+        );
+    }
+
+    /// 完整心跳采样（`sample_current_heartbeat`）里的慢 systemctl 同样不能
+    /// 阻塞同 runtime 上的其它 async task；心跳的正常字段值保持不变。
+    #[tokio::test]
+    async fn slow_systemctl_heartbeat_sampling_does_not_block_other_async_tasks() {
+        let dir = TempDir::new();
+        let cfg = cfg_with_state_dir(dir.path());
+        let context = test_context(dir.path(), "instance", "boot", "traffic-boot");
+        let mut engines = test_engines(dir.path());
+        let probe_cache = probe::ProbeCache::default();
+        super::UNIT_ACTIVE_OVERRIDE.with(|cell| {
+            *cell.borrow_mut() = Some(
+                [("xray".to_string(), true), ("nginx".to_string(), false)]
+                    .into_iter()
+                    .collect(),
+            );
+        });
+        super::UNIT_ACTIVE_DELAY.with(|cell| {
+            *cell.borrow_mut() = Some(Duration::from_millis(300));
+        });
+        let _guard = UnitStateGuard;
+
+        let beat = tokio::spawn(async move {
+            sample_current_heartbeat(7, &context, &cfg, &probe_cache, &mut engines, None).await
+        });
+        let ticker = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            true
+        });
+        let ticked = tokio::time::timeout(Duration::from_millis(150), ticker).await;
+        assert!(
+            ticked.is_ok(),
+            "慢 systemctl 阻塞了 async worker：其它 task 在 150ms 内没有运行"
+        );
+        let heartbeat = beat.await.unwrap();
+        assert_eq!(heartbeat.seq, 7);
+        assert!(heartbeat.xray_running, "xray unit active 必须保持上报");
+        assert!(!heartbeat.nginx_running, "nginx unit inactive 必须保持上报");
+        assert!(
+            heartbeat.disk_total > 0 && heartbeat.disk_used <= heartbeat.disk_total,
+            "心跳的磁盘字段必须保持正常值：{} / {}",
+            heartbeat.disk_used,
+            heartbeat.disk_total
         );
     }
 

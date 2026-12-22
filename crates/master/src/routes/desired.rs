@@ -3,7 +3,7 @@
 //! 几处如果各写一遍（尤其是授权集合 + 凭据派生），重连补发就会和上次 apply
 //! 不一致，用户会看到「订阅里有 uuid、服务器配置里没有」。所以收敛到这里。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use axum::http::HeaderMap;
@@ -54,6 +54,9 @@ pub struct DesiredConfig {
     /// 订阅渲染在服务器失败 / 待确认时用它展示服务器实际仍在跑的旧凭据，
     /// 而不是数据库里刚轮换、尚未生效的新凭据。
     pub credential_plan: repo::desired::CredentialPlan,
+    /// 本次期望态实际选定的 DNS pin（host → IP）。发布成功时随快照保存，
+    /// 下一轮渲染在解析集合仍包含旧 pin 时优先保留，避免答案顺序抖动。
+    pub pins: BTreeMap<String, String>,
 }
 
 /// 成员规则的 DNS 复查：剔除「解析结果命中回环 / 链路本地 / 元数据 / 组播 /
@@ -107,14 +110,43 @@ async fn member_target_blocked(state: &AppState, host: &str, port: i64) -> Optio
     }
 }
 
-/// 取解析结果里要固定的那一个地址：优先第一个 IPv4，没有 IPv4 时取第一个
-/// IPv6。Agent 侧连接/探测全是 v4 优先的既有习惯，双栈域名固定到 v4 兼容面
-/// 最大；只有 AAAA 的域名仍能固定到 v6。
-fn preferred_pinned_address(addresses: &[std::net::IpAddr]) -> Option<std::net::IpAddr> {
+/// host → IP pin 的键：大小写不敏感，裸 host（去掉 IPv6 字面量的方括号）。
+///
+/// 解析结果只有 host 维度（TargetGuard 缓存也按 host 去重），所以同一 host
+/// 的 pin 在端口 / 规则变化后仍可沿用；不同 host 不会互相污染。
+fn pin_host_key(host: &str) -> String {
+    let host = host.trim();
+    let host = host
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host);
+    host.to_ascii_lowercase()
+}
+
+/// 取解析结果里要固定的那一个地址。
+///
+/// * 上次真正发布的 old pin 若仍在本次解析集合中，优先保留它：DNS 轮询 /
+///   轮换答案顺序、或集合扩大时不会无谓换地址，期望态指纹保持稳定。
+/// * 否则优先 IPv4（Agent 连接/探测 v4 优先的既有语义），同族取 IP 字节
+///   排序最小的地址（`Ipv4Addr` / `Ipv6Addr` 的 `Ord` 即网络字节序）；
+///   只有 IPv6 时仍固定到最小的 IPv6。
+///
+/// 这里的 old pin 只来自主控上次发布的快照，且必须属于本次解析集合；不会
+/// 绕过 `TargetGuard` 的 forbidden / 私网过滤，也不会固定集合外的地址。
+fn preferred_pinned_address(
+    addresses: &[std::net::IpAddr],
+    previous: Option<std::net::IpAddr>,
+) -> Option<std::net::IpAddr> {
+    if let Some(previous) = previous {
+        if addresses.contains(&previous) {
+            return Some(previous);
+        }
+    }
     addresses
         .iter()
-        .find(|address| address.is_ipv4())
-        .or_else(|| addresses.first())
+        .filter(|address| address.is_ipv4())
+        .min()
+        .or_else(|| addresses.iter().filter(|address| address.is_ipv6()).min())
         .copied()
 }
 
@@ -123,10 +155,15 @@ fn preferred_pinned_address(addresses: &[std::net::IpAddr]) -> Option<std::net::
 /// 走 [`TargetGuard`](crate::target_guard::TargetGuard) 的 5 分钟缓存（`fresh =
 /// false`），与成员 DNS 复查、同一渲染里其它规则共享解析结果；IP 字面量由
 /// `resolve` 直接返回、不发 DNS 查询。解析失败/空结果返回 `None`，绝不编造。
-async fn resolve_pinned_ip(state: &AppState, host: &str, port: i64) -> Option<String> {
+async fn resolve_pinned_ip(
+    state: &AppState,
+    host: &str,
+    port: i64,
+    previous: Option<std::net::IpAddr>,
+) -> Option<String> {
     match state.target_guard.resolve(host, port, false).await {
         crate::target_guard::Resolved::Addresses(addresses) => {
-            preferred_pinned_address(&addresses).map(|address| address.to_string())
+            preferred_pinned_address(&addresses, previous).map(|address| address.to_string())
         }
         crate::target_guard::Resolved::Failed(reason) => {
             tracing::debug!(
@@ -153,21 +190,78 @@ async fn resolve_pinned_ip(state: &AppState, host: &str, port: i64) -> Option<St
 ///
 /// 所有协议版本的 Agent 都填：字段纯增量，旧 Agent 的 serde 忽略未知键并继续
 /// 自己解析；新 Agent 见到 `Some` 才用固定的 IP。这样不需要下发版本门禁。
-async fn pin_forward_targets(state: &AppState, forwards: &mut [DesiredForward]) {
+async fn pin_forward_targets(
+    state: &AppState,
+    forwards: &mut [DesiredForward],
+    previous_pins: &BTreeMap<String, std::net::IpAddr>,
+) {
+    let previous = |host: &str| previous_pins.get(&pin_host_key(host)).copied();
     for forward in forwards {
         if forward.targets.is_empty() {
-            forward.resolved_ip =
-                resolve_pinned_ip(state, &forward.target_host, forward.target_port).await;
+            forward.resolved_ip = resolve_pinned_ip(
+                state,
+                &forward.target_host,
+                forward.target_port,
+                previous(&forward.target_host),
+            )
+            .await;
         } else {
             forward.resolved_ip = None;
             for target in &mut forward.targets {
-                target.resolved_ip = resolve_pinned_ip(state, &target.host, target.port).await;
+                target.resolved_ip =
+                    resolve_pinned_ip(state, &target.host, target.port, previous(&target.host))
+                        .await;
             }
         }
         if let Some(tunnel) = forward.tunnel.as_mut() {
-            pin_tunnel_targets(state, tunnel).await;
+            pin_tunnel_targets(state, tunnel, previous_pins).await;
         }
     }
+}
+
+/// 从已定型的 forwards 收集本次真正写入的 DNS pin（host → IP）。
+fn collect_pinned_addresses(forwards: &[DesiredForward]) -> BTreeMap<String, String> {
+    fn insert(pins: &mut BTreeMap<String, String>, host: &str, ip: Option<&str>) {
+        let Some(ip) = ip else {
+            return;
+        };
+        let key = pin_host_key(host);
+        if !key.is_empty() {
+            pins.insert(key, ip.to_string());
+        }
+    }
+
+    let mut pins = BTreeMap::new();
+    for forward in forwards {
+        if forward.targets.is_empty() {
+            insert(
+                &mut pins,
+                &forward.target_host,
+                forward.resolved_ip.as_deref(),
+            );
+        } else {
+            for target in &forward.targets {
+                insert(&mut pins, &target.host, target.resolved_ip.as_deref());
+            }
+        }
+        if let Some(tunnel) = forward.tunnel.as_ref() {
+            match tunnel.role {
+                pierwave_proto::TunnelRole::Dialer => {
+                    if let Some((host, _)) = split_remote_host_port(&tunnel.remote) {
+                        insert(&mut pins, &host, tunnel.resolved_ip.as_deref());
+                    }
+                }
+                pierwave_proto::TunnelRole::Listener => {
+                    if let Some(downstream) = tunnel.downstream.as_ref() {
+                        if let Some((host, _)) = split_remote_host_port(&downstream.remote) {
+                            insert(&mut pins, &host, downstream.resolved_ip.as_deref());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pins
 }
 
 /// 从隧道 `remote` 的 `host:port` 里拆出 host 与端口；IPv6 必须带方括号
@@ -207,9 +301,14 @@ fn split_remote_host_port(remote: &str) -> Option<(String, i64)> {
 /// 与转发目标 pin 同源：走 `target_guard.resolve` 的 5 分钟缓存，优先 IPv4
 /// 否则 IPv6，IP 字面量 canonical；`remote` 字符串本身、白名单与 SNI 都不改。
 /// 旧 Agent 忽略未知键；新 Agent 见到 `Some` 才用它直连，不设版本门禁。
-async fn pin_tunnel_targets(state: &AppState, tunnel: &mut pierwave_proto::TunnelSpec) {
+async fn pin_tunnel_targets(
+    state: &AppState,
+    tunnel: &mut pierwave_proto::TunnelSpec,
+    previous_pins: &BTreeMap<String, std::net::IpAddr>,
+) {
     use pierwave_proto::TunnelRole;
 
+    let previous = |host: &str| previous_pins.get(&pin_host_key(host)).copied();
     tunnel.resolved_ip = None;
     if let Some(downstream) = tunnel.downstream.as_mut() {
         downstream.resolved_ip = None;
@@ -217,13 +316,14 @@ async fn pin_tunnel_targets(state: &AppState, tunnel: &mut pierwave_proto::Tunne
     match tunnel.role {
         TunnelRole::Dialer => {
             if let Some((host, port)) = split_remote_host_port(&tunnel.remote) {
-                tunnel.resolved_ip = resolve_pinned_ip(state, &host, port).await;
+                tunnel.resolved_ip = resolve_pinned_ip(state, &host, port, previous(&host)).await;
             }
         }
         TunnelRole::Listener => {
             if let Some(downstream) = tunnel.downstream.as_mut() {
                 if let Some((host, port)) = split_remote_host_port(&downstream.remote) {
-                    downstream.resolved_ip = resolve_pinned_ip(state, &host, port).await;
+                    downstream.resolved_ip =
+                        resolve_pinned_ip(state, &host, port, previous(&host)).await;
                 }
             }
         }
@@ -883,10 +983,17 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     // DNS pin：在期望态最终定型前固定每个目标（含链/隧道的 target_host 与
     // 多目标 targets）。缓存命中同一渲染里的成员 DNS 复查；成员目标解析失败
     // 已在前面 fail-closed 剔除，这里不再为成员目标留下未锁定的转发。
-    pin_forward_targets(state, &mut desired_forwards).await;
+    // 上一次真正发布的 DNS pin 来自快照；若本次解析集合仍包含它，优先保留
+    // 旧 pin，resolver 轮换答案顺序 / 集合扩大时不会抖动期望态指纹。
+    let previous_pins = repo::desired::get(&state.db.pool, &server.id)
+        .await?
+        .map(|snapshot| snapshot.pinned_addresses())
+        .unwrap_or_default();
+    pin_forward_targets(state, &mut desired_forwards, &previous_pins).await;
 
     suppressed_rule_ids.sort();
     suppressed_rule_ids.dedup();
+    let pins = collect_pinned_addresses(&desired_forwards);
 
     Ok(DesiredConfig {
         xray,
@@ -900,6 +1007,7 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
         suppressed_rule_ids,
         agent_upgrade: upgrade_plan(state, server, base_url),
         credential_plan,
+        pins,
     })
 }
 
@@ -1672,11 +1780,14 @@ pub async fn publish(
     if let Err(error) = repo::desired::save(
         &state.db.pool,
         &server.id,
-        &fingerprint,
-        version,
-        &desired.granted_user_ids,
-        &desired.suppressed_rule_ids,
-        time::now(),
+        repo::desired::SnapshotWrite {
+            fingerprint: &fingerprint,
+            config_version: version,
+            granted_users: &desired.granted_user_ids,
+            suppressed_rules: &desired.suppressed_rule_ids,
+            pins: &desired.pins,
+            updated_at: time::now(),
+        },
     )
     .await
     {
@@ -4094,7 +4205,7 @@ mod tests {
             ]
         }))
         .unwrap()];
-        pin_forward_targets(&state, &mut forwards).await;
+        pin_forward_targets(&state, &mut forwards, &BTreeMap::new()).await;
         assert_eq!(forwards[0].resolved_ip, None, "多目标时单目标字段不填");
         assert_eq!(
             forwards[0].targets[0].resolved_ip.as_deref(),
@@ -4152,6 +4263,154 @@ mod tests {
             by_id(&missing).single_target_connect_host(),
             "missing.example"
         );
+    }
+
+    /// 同一地址集合不随 resolver 返回顺序变化：优先 IPv4，同族取字节序最小；
+    /// old pin 仍在集合里时保留它（即使新增了更小的地址），消失后才换新。
+    #[test]
+    fn preferred_dns_pin_is_order_independent_and_keeps_the_previous_pin() {
+        let a: std::net::IpAddr = "198.51.100.10".parse().unwrap();
+        let b: std::net::IpAddr = "198.51.100.20".parse().unwrap();
+        let smaller: std::net::IpAddr = "198.51.100.5".parse().unwrap();
+        let v6a: std::net::IpAddr = "2001:db8::10".parse().unwrap();
+        let v6b: std::net::IpAddr = "2001:db8::20".parse().unwrap();
+
+        assert_eq!(preferred_pinned_address(&[a, b], None), Some(a));
+        assert_eq!(
+            preferred_pinned_address(&[b, a], None),
+            Some(a),
+            "resolver 轮换顺序不能改变选择"
+        );
+        assert_eq!(
+            preferred_pinned_address(&[v6b, v6a], None),
+            Some(v6a),
+            "只有 IPv6 时同族仍按字节序稳定选择"
+        );
+        assert_eq!(
+            preferred_pinned_address(&[v6a, b, a], None),
+            Some(a),
+            "双栈仍优先 IPv4"
+        );
+        assert_eq!(
+            preferred_pinned_address(&[smaller, a, b], Some(b)),
+            Some(b),
+            "old pin 仍在解析集合中时优先保留，集合扩大不换地址"
+        );
+        assert_eq!(
+            preferred_pinned_address(&[b, smaller], Some(a)),
+            Some(smaller),
+            "old pin 消失后才选稳定新 IP"
+        );
+        assert_eq!(
+            preferred_pinned_address(&[v6b, v6a], Some(v6b)),
+            Some(v6b),
+            "旧 IPv6 pin 也在集合中时保留"
+        );
+    }
+
+    /// 端到端：发布快照记录 pin；resolver 只换顺序 / 扩大集合（old pin 仍在）
+    /// 时 recheck_forward_pins 不标记脏、不 bump 版本；old pin 消失后才重发新
+    /// IP。xray 部分在 pin-only 变化里逐字节不变。
+    #[tokio::test]
+    async fn dns_pin_keeps_published_pin_across_reorder_and_only_reapplies_when_it_disappears() {
+        let (state, server) = fixture(false, "", None).await;
+        let state = state.with_enforcement(true, std::time::Duration::from_millis(40));
+        let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
+            "198.51.100.20".parse::<std::net::IpAddr>().unwrap(),
+            "198.51.100.10".parse().unwrap(),
+        ]));
+        let lookup_answers = answers.clone();
+        state.target_guard.set_lookup(move |_host, _port| {
+            let addresses = lookup_answers.lock().unwrap().clone();
+            Box::pin(async move { Ok(addresses) })
+        });
+        let forward = add_admin_forward_to(&state, &server.id, 21121, "rotate.example").await;
+
+        let outcome = apply(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        let first = repo::desired::get(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            first.pinned_addresses().get("rotate.example").copied(),
+            Some("198.51.100.10".parse().unwrap()),
+            "首次按字节序选择并持久化 pin"
+        );
+        let first_fingerprint = first.fingerprint.clone();
+        let first_xray = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap()
+            .xray;
+
+        let mut subscription = state.hub.subscribe(&server.id);
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+
+        // 只换答案顺序并扩大集合，old pin (.10) 仍在：不能重发。
+        *answers.lock().unwrap() = vec![
+            "198.51.100.5".parse().unwrap(),
+            "198.51.100.20".parse().unwrap(),
+            "198.51.100.10".parse().unwrap(),
+        ];
+        state.target_guard.clear_cache();
+        crate::enforcement::reconcile_once(&state).await.unwrap();
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(300),
+                subscription.receiver.recv()
+            )
+            .await
+            .is_err(),
+            "old pin 仍在集合中时对账不能触发重发"
+        );
+        let unchanged = repo::desired::get(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(unchanged.fingerprint, first_fingerprint);
+        assert_eq!(unchanged.config_version, 1);
+        let retained = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(retained.xray, first_xray, "pin-only 变化不改 xray 内容");
+        assert_eq!(
+            retained
+                .forwards
+                .iter()
+                .find(|item| item.id == forward_id(&forward))
+                .unwrap()
+                .resolved_ip
+                .as_deref(),
+            Some("198.51.100.10"),
+            "渲染必须保留上一次发布的旧 pin 而不是选新加入的更小地址"
+        );
+
+        // old pin 从集合消失：选稳定新 IP，对账触发版本 2。
+        *answers.lock().unwrap() = vec![
+            "198.51.100.20".parse().unwrap(),
+            "198.51.100.5".parse().unwrap(),
+        ];
+        state.target_guard.clear_cache();
+        crate::enforcement::reconcile_once(&state).await.unwrap();
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("old pin 消失后对账应触发重发")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2);
+        let forwarded = desired
+            .forwards
+            .iter()
+            .find(|item| item.id == forward_id(&forward))
+            .unwrap();
+        assert_eq!(forwarded.resolved_ip.as_deref(), Some("198.51.100.5"));
     }
 
     /// DNS 解析变化（同一主机名、同一 xray 配置）必须换期望态指纹，且下一
@@ -4347,7 +4606,7 @@ mod tests {
             ),
             tunnel_forward_fixture("exit", TunnelRole::Listener, "", None),
         ];
-        pin_forward_targets(&state, &mut forwards).await;
+        pin_forward_targets(&state, &mut forwards, &BTreeMap::new()).await;
 
         let tunnel = |index: usize| forwards[index].tunnel.as_ref().unwrap();
 

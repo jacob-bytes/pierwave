@@ -180,6 +180,11 @@ pub struct LeakScanReport {
 ///
 /// 游标为 `None` 表示候选已扫完（下一轮从头开始）；否则下一轮从这里继续，
 /// 这样超过 [`LEAK_ALERT_SCAN_MAX_USERS`] 的用户也会最终被扫到。
+///
+/// `now` 是一轮内固定的评估时刻：本轮所有用户的 `leak:<user>:<business_date>`
+/// 去重键都用它的 UTC+8 业务日期，不会一轮中途换日期。跨零点后的下一轮由
+/// 调用方传入新的 `now`，业务日期随之推进；游标只是按 user_id 的 keyset
+/// 位置、与日期无关，只前进不回头，扫到末尾回到 `None` 后再完整覆盖新一天。
 pub async fn run_leak_alert_scan_from(
     state: &AppState,
     now: i64,
@@ -3947,6 +3952,115 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+    }
+
+    /// 跨 UTC+8 零点：同一轮内 `now` 固定，dedupe key 用 `business_date(now)`
+    /// （而不是 UTC 日期）；下一轮传入新 `now` 后自然生成新一天的 key。
+    /// 游标是按 user_id 的 keyset，只前进不跳过；跨零点继续从旧游标扫完剩余
+    /// 用户后，从 None 重新开始的一轮会补齐零点前已扫过的用户（不重不漏）。
+    #[tokio::test]
+    async fn leak_scan_across_utc8_midnight_uses_business_date_and_never_skips_candidates() {
+        let state = scheduler_state().await;
+        let at = |timestamp: &str| -> i64 {
+            chrono::DateTime::parse_from_rfc3339(timestamp)
+                .unwrap()
+                .timestamp()
+        };
+        // 东八区 23:59 与次日 00:30；后者在 UTC 仍是前一天。
+        let day1 = at("2026-11-14T23:59:00+08:00");
+        let day2 = at("2026-11-15T00:30:00+08:00");
+        assert_eq!(time::business_date(day1), "2026-11-14");
+        assert_eq!(time::business_date(day2), "2026-11-15");
+        assert_ne!(time::business_date(day2), "2026-11-14");
+
+        let mut ids = Vec::new();
+        for (index, name) in ["midnight-a", "midnight-b", "midnight-c"]
+            .iter()
+            .enumerate()
+        {
+            let user_id = seed_user(&state, name).await;
+            repo::user_telegram::bind(
+                &state.db.pool,
+                &user_id,
+                &format!("chat-{index}"),
+                None,
+                "zh-CN",
+                day1,
+            )
+            .await
+            .unwrap();
+            repo::user_telegram::set_pref(&state.db.pool, &user_id, "leak", true)
+                .await
+                .unwrap();
+            seed_suspicious_fetches(&state, &user_id, day1).await;
+            ids.push(user_id);
+        }
+        ids.sort();
+        let outbox_keys = |user_id: &str| {
+            let pool = state.db.pool.clone();
+            let user_id = user_id.to_string();
+            async move {
+                repo::user_telegram::list_outbox(&pool, &user_id, 10)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|row| row.dedupe_key)
+                    .collect::<Vec<_>>()
+            }
+        };
+
+        // 23:59 的残轮从游标 ids[0] 之后继续：剩余两人拿到 day1 的 dedupe key。
+        let (report, next) = run_leak_alert_scan_from(&state, day1, Some(&ids[0]))
+            .await
+            .unwrap();
+        assert_eq!(report.users_scanned, 2, "{report:?}");
+        assert_eq!(report.enqueued, 2, "{report:?}");
+        assert_eq!(next, None, "候选人已扫完，下一轮从 None 开始");
+        assert!(outbox_keys(&ids[0]).await.is_empty());
+        for user_id in &ids[1..] {
+            assert_eq!(
+                outbox_keys(user_id).await,
+                vec![format!("leak:{user_id}:2026-11-14")]
+            );
+        }
+
+        // 跨过零点后再从同一游标扫：剩余两人使用新一天的 UTC+8 业务日期。
+        let (report, next) = run_leak_alert_scan_from(&state, day2, Some(&ids[0]))
+            .await
+            .unwrap();
+        assert_eq!(report.users_scanned, 2, "{report:?}");
+        assert_eq!(report.enqueued, 2, "新的一天必须重新去重并提醒");
+        assert_eq!(next, None);
+        for user_id in &ids[1..] {
+            let keys = outbox_keys(user_id).await;
+            assert!(keys.contains(&format!("leak:{user_id}:2026-11-14")));
+            assert!(
+                keys.contains(&format!("leak:{user_id}:2026-11-15")),
+                "零点后新入队必须用 UTC+8 的次日日期：{keys:?}"
+            );
+        }
+        assert!(
+            outbox_keys(&ids[0]).await.is_empty(),
+            "keyset 不回头，零点前的游标只扫它之后的用户"
+        );
+
+        // 从 None 重新开始：补齐零点前未覆盖的 ids[0]，其余人不重复。
+        let (report, next) = run_leak_alert_scan_from(&state, day2, None).await.unwrap();
+        assert_eq!(report.users_scanned, 3, "{report:?}");
+        assert_eq!(
+            report.enqueued, 1,
+            "只有 ids[0] 尚未拿到 day2 key：{report:?}"
+        );
+        assert_eq!(next, None);
+        assert_eq!(
+            outbox_keys(&ids[0]).await,
+            vec![format!("leak:{}:2026-11-15", ids[0])]
+        );
+
+        // 同一天再扫：daily dedupe 幂等，不再入队。
+        let (report, _) = run_leak_alert_scan_from(&state, day2, None).await.unwrap();
+        assert_eq!(report.users_scanned, 3, "{report:?}");
+        assert_eq!(report.enqueued, 0, "{report:?}");
     }
 
     /// 周期任务的间隔是 15 分钟；spawner 可启动并可取消（不依赖真实 sleep）。

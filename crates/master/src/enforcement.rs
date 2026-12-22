@@ -610,11 +610,14 @@ async fn backfill_legacy_snapshot(
     repo::desired::save(
         &state.db.pool,
         server_id,
-        &snapshot.fingerprint,
-        snapshot.config_version,
-        &desired.granted_user_ids,
-        &desired.suppressed_rule_ids,
-        time::now(),
+        repo::desired::SnapshotWrite {
+            fingerprint: &snapshot.fingerprint,
+            config_version: snapshot.config_version,
+            granted_users: &desired.granted_user_ids,
+            suppressed_rules: &desired.suppressed_rule_ids,
+            pins: &desired.pins,
+            updated_at: time::now(),
+        },
     )
     .await?;
     let plan_json = serde_json::to_string(&desired.credential_plan).unwrap_or_else(|_| "{}".into());
