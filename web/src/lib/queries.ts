@@ -3082,6 +3082,20 @@ export function useUpdateUser() {
   });
 }
 
+export function useResetAccountUsage() {
+  const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
+
+  return useMutation<UserView, Error, string>({
+    mutationFn: async (id) =>
+      (await trackApplyRequest(applyWatch, () => api.resetAccountUsage(id))).user,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      invalidateSubscriptionViews(queryClient);
+    },
+  });
+}
+
 export function useDeleteUser() {
   const queryClient = useQueryClient();
   const applyWatch = useApplyPendingWatcher();

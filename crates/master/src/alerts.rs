@@ -418,7 +418,9 @@ fn configured_channels(settings: &Settings) -> Vec<ChannelConfig> {
             ),
         });
     }
-    if !settings.webhook_url.is_empty() {
+    // 旧库遗留的 http:// 等非法地址只用于设置页展示/修改：保留原值，
+    // 但不能拿它投递真实告警（与写路径只收 https 的约束一致）。
+    if !settings.webhook_url.is_empty() && !settings.webhook_url_invalid {
         channels.push(ChannelConfig {
             channel: Channel::Webhook,
             chat_id: String::new(),
@@ -995,6 +997,39 @@ mod tests {
         transport
             .assert_no_more(0, Duration::from_millis(100))
             .await;
+    }
+
+    /// 升级前遗留的 http:// Webhook 保留在设置里但不再投递真实告警。
+    #[tokio::test]
+    async fn legacy_http_webhook_is_not_used_for_delivery() {
+        let (state, transport) = setup().await;
+        configure(
+            &state,
+            &[
+                ("webhook_url", "http://legacy.example.test/hook"),
+                ("alert_events", "server_offline"),
+                ("alert_cooldown_secs", "0"),
+            ],
+        )
+        .await;
+        let settings = state.settings.get_or_load(&state.db).await;
+        assert!(settings.webhook_url_invalid);
+        assert!(!settings.webhook_url.is_empty(), "原值仍保留给管理员展示");
+        assert!(configured_channels(&settings).is_empty());
+
+        notify(
+            &state,
+            AlertKind::ServerOffline,
+            "server-1",
+            "offline",
+            "down",
+        )
+        .await;
+        transport
+            .assert_no_more(0, Duration::from_millis(100))
+            .await;
+        let report = test_delivery(&state).await;
+        assert_eq!(report.configured, 0, "{report:?}");
     }
 
     #[tokio::test]

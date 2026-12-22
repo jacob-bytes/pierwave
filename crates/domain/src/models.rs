@@ -1459,9 +1459,13 @@ pub struct UserView {
     /// 是否已超出账户总额度（`users.quota_bytes` 非空且 `used_bytes >= quota_bytes`）。
     /// 由后端算，前端不要自己拿 used/quota 去比。
     pub quota_exceeded: bool,
-    /// 名下套餐实例的额度合计；`null` 表示其中至少一张不限量（合计也就无上限）。
+    /// 当前生效套餐实例的额度合计；`null` 表示其中至少一张不限量（合计也就无上限）。
+    ///
+    /// 有生效卡时只看 `status == active` 的实例（与 `/me/summary` 页面、
+    /// 订阅流量头的 active 口径一致）；没有生效卡但仍有历史卡时回退到全部
+    /// 实例聚合，避免「已用 0 / 某张卡额度」的误导组合。
     pub package_quota_bytes: Option<i64>,
-    /// 名下套餐实例的已用合计。
+    /// 与 `package_quota_bytes` 同一批实例的已用合计（active 优先，否则历史）。
     pub package_used_bytes: i64,
     /// 名下实例里最严重的状态：`exhausted > expired > disabled > active`；无实例为 `none`。
     ///
@@ -1471,6 +1475,18 @@ pub struct UserView {
 
 impl From<(User, Vec<UserPackageView>)> for UserView {
     fn from((user, packages): (User, Vec<UserPackageView>)) -> Self {
+        // 套餐流量列的聚合口径与 /me/summary 对齐：有 active 卡时只算 active
+        // 卡（不把过期 / 用尽旧卡的历史累计混进来）；全都没有生效卡时回退到
+        // 全部历史实例，保留「已用满 / 已过期」的展示。
+        let basis: Vec<UserPackageView> = if packages.iter().any(|item| item.status == "active") {
+            packages
+                .iter()
+                .filter(|item| item.status == "active")
+                .cloned()
+                .collect()
+        } else {
+            packages.clone()
+        };
         Self {
             id: user.id,
             username: user.username,
@@ -1486,8 +1502,8 @@ impl From<(User, Vec<UserPackageView>)> for UserView {
             quota_exceeded: user
                 .quota_bytes
                 .is_some_and(|quota| user.used_bytes >= quota),
-            package_quota_bytes: aggregate_quota(&packages),
-            package_used_bytes: packages.iter().map(|p| p.used_bytes).sum(),
+            package_quota_bytes: aggregate_quota(&basis),
+            package_used_bytes: basis.iter().map(|p| p.used_bytes).sum(),
             package_worst_status: worst_status(&packages).to_string(),
             packages,
         }

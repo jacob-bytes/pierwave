@@ -170,9 +170,16 @@ pub fn login_dedupe_key(event_id: &str) -> String {
     format!("login:{event_id}")
 }
 
-/// 断流/恢复去重键：`enforcement:<enforcement-event-id>`。
+/// 旧版断流/恢复去重键：`enforcement:<enforcement-event-id>`（兼容旧队列行的
+/// 读取 / 渲染；新入队改用用户级键）。
 pub fn enforcement_dedupe_key(event_id: &str) -> String {
     format!("enforcement:{event_id}")
+}
+
+/// 用户级断流/恢复去重键：同一天、同一用户、同一方向（removed / restored）
+/// 只保留一条 outbox —— 多台服务器同时断流不会给用户刷 N 条消息。
+pub fn enforcement_user_dedupe_key(user_id: &str, event_kind: &str, business_date: &str) -> String {
+    format!("enforcement:{user_id}:{event_kind}:{business_date}")
 }
 
 /// 泄露预警去重键：`leak:<user>:<business-date>`，同一自然日只提醒一次。
@@ -319,28 +326,73 @@ fn login_text(locale: Locale, payload: &Value) -> String {
     }
 }
 
+/// 断流正文里的服务器清单：优先新版的 `server_names`（多台聚合），
+/// 回退旧队列行的单个 `server_name`。去空、去重并保持顺序。
+fn enforcement_server_names(payload: &Value) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    if let Some(list) = payload.get("server_names").and_then(Value::as_array) {
+        for name in list {
+            if let Some(name) = name.as_str() {
+                let name = name.trim();
+                if !name.is_empty() && !names.iter().any(|existing| existing == name) {
+                    names.push(name.to_string());
+                }
+            }
+        }
+    }
+    if names.is_empty() {
+        let single = text(payload, "server_name");
+        names.push(if single.is_empty() { "-" } else { single }.to_string());
+    }
+    names
+}
+
 /// 断流 / 恢复正文。`payload` 字段：`event_kind`（removed|restored）、
-/// `server_name`、`reason`（原因码，逗号分隔）。
+/// `server_names`（同用户当天多台服务器聚合）或旧队列的 `server_name`、
+/// `reason`（原因码，逗号分隔）。旧版单服务器 payload 保持原文案不变。
 fn enforcement_text(locale: Locale, payload: &Value) -> String {
-    let server = text(payload, "server_name");
-    let server = if server.is_empty() { "-" } else { server };
+    let names = enforcement_server_names(payload);
     let reason = text(payload, "reason");
     let restored = text(payload, "event_kind") == "restored";
+    if names.len() == 1 {
+        let server = names[0].as_str();
+        return match (locale, restored) {
+            (Locale::ZhCn, false) => format!(
+                "你的账号在服务器「{server}」被暂停（原因：{}）。套餐恢复可用后会自动恢复。",
+                reason_text_zh(reason)
+            ),
+            (Locale::ZhCn, true) => format!(
+                "你的账号在服务器「{server}」已恢复（原因：{}）。",
+                reason_text_zh(reason)
+            ),
+            (Locale::En, false) => format!(
+                "Your account was suspended on server \"{server}\" ({}). It will be restored automatically once the package is usable again.",
+                reason_text_en(reason)
+            ),
+            (Locale::En, true) => format!(
+                "Your account was restored on server \"{server}\" ({}).",
+                reason_text_en(reason)
+            ),
+        };
+    }
+    let count = names.len();
+    let joined_zh = names.join("、");
+    let joined_en = names.join(", ");
     match (locale, restored) {
         (Locale::ZhCn, false) => format!(
-            "你的账号在服务器「{server}」被暂停（原因：{}）。套餐恢复可用后会自动恢复。",
+            "你的账号在 {count} 台服务器上被暂停（原因：{}）：{joined_zh}。套餐恢复可用后会自动恢复。",
             reason_text_zh(reason)
         ),
         (Locale::ZhCn, true) => format!(
-            "你的账号在服务器「{server}」已恢复（原因：{}）。",
+            "你的账号在 {count} 台服务器上已恢复（原因：{}）：{joined_zh}。",
             reason_text_zh(reason)
         ),
         (Locale::En, false) => format!(
-            "Your account was suspended on server \"{server}\" ({}). It will be restored automatically once the package is usable again.",
+            "Your account was suspended on {count} servers ({}): {joined_en}. It will be restored automatically once the package is usable again.",
             reason_text_en(reason)
         ),
         (Locale::En, true) => format!(
-            "Your account was restored on server \"{server}\" ({}).",
+            "Your account was restored on {count} servers ({}): {joined_en}.",
             reason_text_en(reason)
         ),
     }
@@ -590,6 +642,55 @@ mod tests {
         assert!(zh.contains("已恢复"), "{zh}");
         let en = render_notification(NotificationKind::Enforcement, Locale::En, &restored);
         assert!(en.contains("was restored"), "{en}");
+    }
+
+    #[test]
+    fn enforcement_messages_aggregate_multiple_servers_and_keep_old_payload_compat() {
+        let removed = json!({
+            "event_kind": "removed",
+            "server_names": ["hk-1", "jp-1", "us-1"],
+            "server_name": "hk-1",
+            "reason": "expired,exhausted",
+        });
+        let zh = render_notification(NotificationKind::Enforcement, Locale::ZhCn, &removed);
+        assert!(zh.contains("3 台服务器"), "{zh}");
+        assert!(
+            zh.contains("hk-1") && zh.contains("jp-1") && zh.contains("us-1"),
+            "{zh}"
+        );
+        assert!(
+            zh.contains("套餐已到期") && zh.contains("流量额度用尽"),
+            "{zh}"
+        );
+        let en = render_notification(NotificationKind::Enforcement, Locale::En, &removed);
+        assert!(en.contains("3 servers"), "{en}");
+        assert!(
+            en.contains("hk-1") && en.contains("jp-1") && en.contains("us-1"),
+            "{en}"
+        );
+
+        let restored = json!({
+            "event_kind": "restored",
+            "server_names": ["hk-1", "jp-1"],
+            "reason": "recovered",
+        });
+        let zh = render_notification(NotificationKind::Enforcement, Locale::ZhCn, &restored);
+        assert!(zh.contains("2 台服务器") && zh.contains("已恢复"), "{zh}");
+        let en = render_notification(NotificationKind::Enforcement, Locale::En, &restored);
+        assert!(
+            en.contains("2 servers") && en.contains("was restored"),
+            "{en}"
+        );
+
+        // 旧队列行的单服务器 payload（只有 server_name）仍能渲染原文案。
+        let old = json!({
+            "event_kind": "removed",
+            "server_name": "hk-old",
+            "reason": "expired",
+        });
+        let old_zh = render_notification(NotificationKind::Enforcement, Locale::ZhCn, &old);
+        assert!(old_zh.contains("服务器「hk-old」"), "{old_zh}");
+        assert!(!old_zh.contains("台服务器"), "旧单机文案保持不变：{old_zh}");
     }
 
     #[test]

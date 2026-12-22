@@ -91,6 +91,7 @@ const BACKEND_ACTIONS = [
   "user.bulk_disable_over_quota",
   "user.create",
   "user.delete",
+  "user.reset_account_usage",
   "user.reset_subscription",
   "user.update",
   "user_chain.create",

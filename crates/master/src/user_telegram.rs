@@ -773,20 +773,43 @@ pub async fn enqueue(
 }
 
 /// 断流 / 恢复事件入队；正文包含服务器名与原因码。
+///
+/// 同用户同 business day 同方向（removed / restored）聚合为一条：多台服务器
+/// 同时断流时，已有 pending 行的 payload 会把服务器名 / 原因合并进去，而不是
+/// 每台服务器各发一条。dedupe key 是用户级的，不再依赖单条 event id；旧队列
+/// 行仍用旧 key / 旧 payload 渲染，无需迁移。
 pub async fn enqueue_enforcement(state: &AppState, event: &EnforcementEvent) {
+    let dedupe_key = rules::enforcement_user_dedupe_key(
+        &event.user_id,
+        &event.kind,
+        &time::business_date(event.created_at),
+    );
     let payload = json!({
         "event_kind": event.kind,
         "server_name": event.server_name,
+        "server_names": [event.server_name],
         "reason": event.reason,
     });
-    enqueue(
-        state,
+    match repo::user_telegram::enqueue_or_merge_enforcement(
+        &state.db.pool,
         &event.user_id,
-        NotificationKind::Enforcement,
-        rules::enforcement_dedupe_key(&event.id),
-        payload,
+        NotificationKind::Enforcement.as_str(),
+        &dedupe_key,
+        &payload.to_string(),
+        time::now(),
     )
-    .await;
+    .await
+    {
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(
+                user_id = %event.user_id,
+                kind = event.kind,
+                error = %error,
+                "用户断流通知聚合入队失败（已忽略）"
+            );
+        }
+    }
 }
 
 /// 首次失败后等待的秒数：`30, 60, 120, 240, ...`，上限 6 小时。
@@ -1580,6 +1603,107 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+    }
+
+    /// C4：同用户同 business day 多台服务器的断流 / 恢复各聚合成一条，
+    /// 不同用户互不影响；旧队列行仍按单服务器 payload 兼容。
+    #[tokio::test]
+    async fn enforcement_notifications_aggregate_per_user_and_business_day() {
+        let (state, _transport, alice) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &alice, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let make_event =
+            |id: &str, server: &str, kind: &str, reason: &str, created_at: i64| EnforcementEvent {
+                id: id.into(),
+                kind: kind.into(),
+                user_id: alice.clone(),
+                username: "alice".into(),
+                server_id: format!("server-{server}"),
+                server_name: server.into(),
+                reason: reason.into(),
+                message: "message".into(),
+                created_at,
+            };
+
+        // 同一天 3 台服务器断流：只入一条，payload 列出 3 台并合并原因。
+        enqueue_enforcement(&state, &make_event("e1", "hk-1", "removed", "expired", 100)).await;
+        enqueue_enforcement(&state, &make_event("e2", "jp-1", "removed", "expired", 101)).await;
+        enqueue_enforcement(
+            &state,
+            &make_event("e3", "us-1", "removed", "exhausted", 102),
+        )
+        .await;
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "同用户 3 台只允许一条 outbox");
+        assert_eq!(
+            rows[0].dedupe_key,
+            rules::enforcement_user_dedupe_key(&alice, "removed", &time::business_date(100)),
+            "dedupe key 必须是用户 + 方向 + business day 粒度"
+        );
+        let payload: Value = serde_json::from_str(&rows[0].payload_json).unwrap();
+        let names = payload["server_names"].as_array().unwrap();
+        assert_eq!(names.len(), 3, "{payload}");
+        for expected in ["hk-1", "jp-1", "us-1"] {
+            assert!(names.iter().any(|name| name == expected), "{payload}");
+        }
+        assert_eq!(payload["reason"], "expired,exhausted", "{payload}");
+
+        // 恢复方向与断流分开聚合：两台服务器恢复也只入一条。
+        enqueue_enforcement(
+            &state,
+            &make_event("e4", "hk-1", "restored", "recovered", 103),
+        )
+        .await;
+        enqueue_enforcement(
+            &state,
+            &make_event("e5", "jp-1", "restored", "recovered", 104),
+        )
+        .await;
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2, "removed 与 restored 各一条：{rows:?}");
+
+        // 不同用户各自一条，不共用去重键。
+        let bob = users_repo::create(
+            &state.db.pool,
+            users_repo::NewUser {
+                username: "bob-enforcement".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        repo::user_telegram::bind(&state.db.pool, &bob, "-1009999999999", None, "en", 1)
+            .await
+            .unwrap();
+        let mut bob_event = make_event("e6", "hk-2", "removed", "expired", 105);
+        bob_event.user_id = bob.clone();
+        bob_event.username = "bob-enforcement".into();
+        enqueue_enforcement(&state, &bob_event).await;
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &bob, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice, 10)
+                .await
+                .unwrap()
+                .len(),
+            2,
+            "bob 的通知不能占用 alice 的去重键"
         );
     }
 

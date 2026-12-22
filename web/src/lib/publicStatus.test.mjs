@@ -1828,6 +1828,20 @@ test("summarizeAvailability derives outages, coverage and extremes", () => {
     { startTs: 6, endTs: 3606, hours: 1 },
   ]);
 
+  // 不足一小时的部分失败也必须算中断：不能只有整小时 online_ratio === 0 才被标。
+  const partial = summarizeAvailability(fill({ 5: bucket(5, 0.5) }));
+  assert.equal(partial.outageCount, 1, "有失败探测的部分小时应标为中断");
+  assert.equal(partial.outageHours, 1);
+  assert.deepEqual(partial.outagePeriods, [
+    { startTs: 5, endTs: 3605, hours: 1 },
+  ]);
+  const partialConclusion = availabilityConclusion(partial, 15);
+  assert.equal(partialConclusion.key, "publicStatus.detail.summary.outageMinutesOne");
+  assert.equal(partialConclusion.values.minutes, 15);
+  // 比例 0.99 也是「有失败探测」，同样计中断（不再是只有 0% 才计）。
+  const low99 = summarizeAvailability(fill({ 9: bucket(9, 0.99) }));
+  assert.equal(low99.outageCount, 1);
+
   const empty = summarizeAvailability(Array.from({ length: 24 }, () => null));
   assert.equal(empty.sampled, 0);
   assert.equal(empty.coverageRatio, null);

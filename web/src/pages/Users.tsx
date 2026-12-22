@@ -17,6 +17,7 @@ import {
   PlusIcon,
   PowerIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   SearchIcon,
   ShieldIcon,
   Trash2Icon,
@@ -94,6 +95,7 @@ import { packageStatusLabel, packageStatusTone } from "@/lib/labels";
 import {
   useDeleteUser,
   useMe,
+  useResetAccountUsage,
   useUpdateUser,
   useUsersPage,
 } from "@/lib/queries";
@@ -393,6 +395,71 @@ function DeleteUserDialog({
   );
 }
 
+function ResetAccountUsageDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: UserView;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const resetUsage = useResetAccountUsage();
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && resetUsage.isPending) return;
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-warning/10 text-warning">
+            <RotateCcwIcon className="icon-lg" />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{t("users.resetUsage.title")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("users.resetUsage.desc", {
+              username: user.username,
+              used: formatBytes(user.used_bytes),
+            })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={resetUsage.isPending}>
+            {t("common.cancel")}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            disabled={resetUsage.isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              resetUsage.mutate(user.id, {
+                onSuccess: () => {
+                  toast.success(t("users.resetUsage.success"));
+                  onOpenChange(false);
+                },
+                onError: (error) => {
+                  if (isApplySavedFailureError(error)) {
+                    onOpenChange(false);
+                    return;
+                  }
+                  toast.error(
+                    errorText(error, t("users.resetUsage.error")),
+                  );
+                },
+              });
+            }}
+          >
+            {t("users.resetUsage.action")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export default function UsersPage() {
   useI18n();
   const applyWatch = useApplyPendingWatcher();
@@ -415,6 +482,9 @@ export default function UsersPage() {
   } | null>(null);
   const [resetUser, setResetUser] = useState<UserView | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserView | null>(null);
+  const [usageResetTarget, setUsageResetTarget] = useState<UserView | null>(
+    null,
+  );
   const [packagesUser, setPackagesUser] = useState<UserView | null>(null);
   const [subscriptionUser, setSubscriptionUser] = useState<UserView | null>(
     null,
@@ -657,6 +727,10 @@ export default function UsersPage() {
           <DropdownMenuItem onSelect={() => setPackagesUser(user)}>
             <PackageIcon className="icon-sm" />
             {t("users.actions.managePackages")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setUsageResetTarget(user)}>
+            <RotateCcwIcon className="icon-sm" />
+            {t("users.actions.resetAccountUsage")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setSessionsUser(user)}>
             <MonitorSmartphoneIcon className="icon-sm" />
@@ -990,6 +1064,17 @@ export default function UsersPage() {
           // 其它情况由 useDeleteUser 失效 ["users"] 刷新当前页。
           onDeleted={() => {
             if (page > 1 && pageItems.length <= 1) setPage(page - 1);
+          }}
+        />
+      ) : null}
+
+      {usageResetTarget ? (
+        <ResetAccountUsageDialog
+          key={usageResetTarget.id}
+          open
+          user={usageResetTarget}
+          onOpenChange={(open) => {
+            if (!open) setUsageResetTarget(null);
           }}
         />
       ) : null}

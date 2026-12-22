@@ -1152,7 +1152,6 @@ async fn record_delta(
 
     let now = repo::now();
     let instances = repo::user_packages::list_billable_in(write.conn(), &user.id, now).await?;
-    let (direction, node_ratio) = metering::billing_terms(&instances);
     if instances.is_empty() {
         tracing::warn!(
             user = %user.id,
@@ -1160,7 +1159,9 @@ async fn record_delta(
             "用户没有可用的套餐实例，按 1 倍双向计费且不分配到实例"
         );
     }
-    let weighted = metering::weighted_bytes(uplink, downlink, direction, node_ratio);
+    // 多张卡按各自的 (方向, 倍率) 依次拆分边界流量：不再拿第一张可扣费实例的
+    // 倍率给整份上报计费（否则跨卡边界会错按第一张倍率扣下一张卡）。
+    let (weighted, allocations) = metering::allocate_billing(uplink, downlink, &instances);
 
     // 日账本的 subject 用 user_id：同一用户跨节点、跨邮件都归到同一行；
     // 归因失败时才回落到原始 email。
@@ -1190,8 +1191,7 @@ async fn record_delta(
     .await?;
     repo::users::add_used_bytes_in(write.conn(), &user.id, saturating_i64(weighted)).await?;
 
-    // 瀑布分配：多张卡按 created_at 顺序填，先填满第一张再下一张。
-    let allocations = metering::waterfall(weighted, &instances);
+    // 分发到实例：每张卡的扣除额已经按它自身的倍率/方向拆好。
     for (instance_id, amount) in &allocations {
         repo::user_packages::add_used_bytes_in(write.conn(), instance_id, saturating_i64(*amount))
             .await?;
@@ -1946,6 +1946,38 @@ mod tests {
             2500,
             "1000 + 1500"
         );
+    }
+
+    /// C5：同一份上报跨过两张卡的额度边界时，每张卡按自己的倍率/方向拆分，
+    /// 不能把第一张卡的倍率套到下一张卡整份流量上。
+    #[tokio::test]
+    async fn waterfall_boundary_splits_by_each_cards_own_ratio() {
+        let fixture = fixture().await;
+        let first = add_package(&fixture.state, &fixture.user_id, Some(1000), "both", 2.0).await;
+        let second = add_package(&fixture.state, &fixture.user_id, Some(10_000), "both", 3.0).await;
+        repo::user_packages::set_used_bytes(&fixture.state.db.pool, &first.id, 500)
+            .await
+            .unwrap();
+        let email = format!("{}@hk-1", fixture.user_id);
+
+        // 第一张只剩 500 加权额度（250 原始字节）；余下 250 原始字节按第二张的 3 倍计。
+        record_traffic(&fixture.state, "server-1", &report(1, &email, 300, 200))
+            .await
+            .unwrap();
+        let first_after = repo::user_packages::find_view_by_id(&fixture.state.db.pool, &first.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let second_after = repo::user_packages::find_view_by_id(&fixture.state.db.pool, &second.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first_after.used_bytes, 1000, "第一张按自己的 2 倍扣满");
+        assert_eq!(
+            second_after.used_bytes, 750,
+            "第二张按自己的 3 倍扣 250 原始字节"
+        );
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 1250);
     }
 
     #[tokio::test]
@@ -2854,6 +2886,12 @@ mod tests {
         )
         .await
         .unwrap();
+        evaluate().await;
+        transport
+            .assert_no_more(1, std::time::Duration::from_millis(100))
+            .await;
+        // 迟滞恢复需要连续 3 次健康观测才重新武装。
+        evaluate().await;
         evaluate().await;
         transport
             .assert_no_more(1, std::time::Duration::from_millis(100))
@@ -3887,6 +3925,134 @@ mod enforcement_tests {
         );
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "user_exhausted");
+    }
+
+    /// B1：pending 断流事件的重发必须共用失败 apply 的退避闸门，不能每 5 分钟
+    /// 对账就重启一次（第一次立即重发，之后等待退避；成功确认后清除状态）。
+    #[tokio::test]
+    async fn pending_event_retry_respects_shared_backoff_gate() {
+        let mut fixture = fixture(Duration::from_millis(500)).await;
+        let transport = Arc::new(RecordingTransport::default());
+        fixture.state.alerts = Alerts::new(transport.clone());
+        repo::settings::set(
+            &fixture.state.db.pool,
+            "webhook_url",
+            "https://example.test/hook",
+        )
+        .await
+        .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_events", "user_exhausted")
+            .await
+            .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let user_id = add_user(&fixture.state, "alice").await;
+        add_package(&fixture.state, &user_id, Some(1000), None).await;
+        init_desired(&fixture).await;
+
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server.id);
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+
+        record_traffic(
+            &fixture.state,
+            &fixture.server.id,
+            &traffic(1, &format!("{user_id}@{}", fixture.node_tag), 2000),
+        )
+        .await
+        .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2);
+        wait_pending_count(&fixture.state, 1).await;
+
+        let failed = serde_json::json!({
+            "type": "apply_result",
+            "version": 2,
+            "ok": false,
+            "error": "xray apply failed",
+        })
+        .to_string();
+        handle_agent_message(&fixture.state, &fixture.server.id, "0.9.5", &failed).await;
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1
+        );
+
+        // 第一次对账：退避闸门为空 → 立即重发一次 v3，并记下 1 次尝试。
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected retry desired state");
+        };
+        assert_eq!(desired.version, 3);
+        assert_eq!(
+            fixture
+                .state
+                .failed_apply_retry
+                .attempts(&fixture.server.id),
+            1
+        );
+
+        // 紧接着再次 5 分钟对账：仍在 60s 退避窗口内，不得立刻再 bump 版本。
+        let after_first = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
+            .await
+            .unwrap()
+            .config_version;
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        assert_no_more_desired(&mut subscription.receiver, Duration::from_millis(120)).await;
+        let still = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(still, after_first, "退避中不得继续 bump 配置版本");
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1,
+            "重发后仍未确认，事件保持 pending"
+        );
+
+        // 退避到期后允许下一次重发。
+        fixture
+            .state
+            .failed_apply_retry
+            .make_due(&fixture.server.id);
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected second retry desired state");
+        };
+        assert_eq!(desired.version, 4);
+
+        // Agent 成功确认后 pending 生效，退避状态也清零。
+        ack_applied(&fixture.state, &fixture.server.id, 4).await;
+        wait_event_count(&fixture.state, 1).await;
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            fixture
+                .state
+                .failed_apply_retry
+                .attempts(&fixture.server.id),
+            0,
+            "成功 ApplyResult 必须清除共享退避"
+        );
     }
 
     #[tokio::test]

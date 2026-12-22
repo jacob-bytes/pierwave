@@ -253,7 +253,13 @@ pub struct Settings {
     /// 用户 Bot 长轮询 / outbox 发送总开关；默认关闭。
     pub user_bot_enabled: bool,
     /// 空 = 不启用 Webhook。
+    ///
+    /// 旧版本允许 `http://`，升级后仍原样保留（管理员可在设置页看到打码后的
+    /// 原值并改成 https），但 `webhook_url_invalid = true` 时不会投递真实告警。
     pub webhook_url: String,
+    /// 库里保存的 Webhook 不符合当前 `https://` 校验（典型：升级前遗留的
+    /// `http://`）。保留原值用于展示与修改，但不允许作为告警投递渠道。
+    pub webhook_url_invalid: bool,
     /// 逗号分隔的事件名；规范化后存储（去重、固定顺序）。
     pub alert_events: String,
     /// 同类告警冷却秒数；0 = 不去抖。
@@ -343,6 +349,7 @@ impl Default for Settings {
             user_bot_username: String::new(),
             user_bot_enabled: false,
             webhook_url: String::new(),
+            webhook_url_invalid: false,
             alert_events: DEFAULT_ALERT_EVENTS.to_string(),
             alert_cooldown_secs: DEFAULT_ALERT_COOLDOWN_SECS,
             update_check_enabled: DEFAULT_UPDATE_CHECK_ENABLED,
@@ -495,8 +502,19 @@ impl Settings {
             "user_bot_enabled": self.user_bot_enabled,
             // Webhook 地址常把 token 直接放在 path/query 里，和 Token/密码一样
             // 永远不回显；只告诉前端「已保存」，留空保存表示保持不变。
+            // 与旧版相同的白名单契约：合法 Webhook 地址永不回显；
+            // 旧库里不符合 https:// 的地址保留原值并以打码形式回显，让管理员
+            // 能看出是哪一条并就地修改（has_url 仍准确反映「库里有值」）。
             "webhook_url": "",
             "webhook_has_url": !self.webhook_url.is_empty(),
+            "webhook_invalid": self.webhook_url_invalid,
+            "webhook_needs_https": self.webhook_url_invalid
+                && self.webhook_url.trim().to_ascii_lowercase().starts_with("http://"),
+            "webhook_url_masked": if self.webhook_url_invalid && !self.webhook_url.trim().is_empty() {
+                crate::alerts::masked_webhook_url(self.webhook_url.trim())
+            } else {
+                String::new()
+            },
             "alert_events": self.alert_events,
             "alert_cooldown_secs": self.alert_cooldown_secs,
             "update_check_enabled": self.update_check_enabled,
@@ -795,8 +813,8 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         normalize_telegram_token,
     )
     .await;
-    let (webhook_url, error, webhook_broken) =
-        read_secret_text(&rows, master, WEBHOOK_URL_KEY, "", normalize_webhook_url).await;
+    let (webhook_url, webhook_url_invalid, error, webhook_broken) =
+        read_webhook_setting(&rows, master).await;
     secret_error = secret_error.or(error);
     let (backup_webdav_password, error, password_broken) =
         read_secret_text(&rows, master, BACKUP_WEBDAV_PASSWORD_KEY, "", |raw| {
@@ -949,6 +967,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         .await,
         user_bot_enabled: read_bool(&rows, USER_BOT_ENABLED_KEY, false).await,
         webhook_url,
+        webhook_url_invalid,
         alert_events: read_text(
             &rows,
             ALERT_EVENTS_KEY,
@@ -1113,6 +1132,39 @@ async fn read_site_info(rows: &SettingRows) -> SiteInfo {
             defaults.announcement_updated_at,
         )
         .await,
+    }
+}
+
+/// 读取 Webhook 设置：合法值原样返回；旧版遗留的 `http://` 等非法值**保留**
+/// 原值并标记 `invalid`，不能像其它设置那样回落默认空串——静默丢失地址会让
+/// 管理员以为从未配置过，真实告警也从此无处可查。解密失败仍走统一错误路径。
+async fn read_webhook_setting(
+    rows: &SettingRows,
+    master: &SecretKey,
+) -> (String, bool, Option<String>, bool) {
+    match rows.get(WEBHOOK_URL_KEY) {
+        Some(raw) => match secret_box::reveal_setting(master, raw) {
+            Ok(plain) => match normalize_webhook_url(&plain) {
+                Ok(url) => (url, false, None, false),
+                Err(error) => {
+                    tracing::warn!(
+                        key = WEBHOOK_URL_KEY,
+                        %error,
+                        "已保存的 Webhook 地址不符合 https:// 要求；保留原值但暂停告警投递"
+                    );
+                    (plain.trim().to_string(), true, None, false)
+                }
+            },
+            Err(error) => {
+                tracing::error!(
+                    key = WEBHOOK_URL_KEY,
+                    error = %error,
+                    "设置中的秘密无法用当前主密钥解密"
+                );
+                (String::new(), false, Some(secret_decrypt_error()), true)
+            }
+        },
+        None => (String::new(), false, None, false),
     }
 }
 
@@ -3459,6 +3511,120 @@ mod tests {
         );
     }
 
+    /// 升级前遗留的 http:// Webhook 不能被静默清空：原值保留、标记 invalid、
+    /// API 回传打码值，真实告警暂停；保存 https 或清空后恢复正常。
+    #[tokio::test]
+    async fn legacy_http_webhook_is_preserved_flagged_and_repaired_with_https() {
+        let (app, state, admin, _bob) = setup().await;
+        let legacy = "http://legacy.example.test/hooks/secret?token=legacy-secret";
+        repo::settings::set(&state.db.pool, WEBHOOK_URL_KEY, legacy)
+            .await
+            .unwrap();
+
+        // 空值保持空：没有配置时不要伪造 invalid。
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["webhook_has_url"], true);
+        assert_eq!(body["items"]["webhook_invalid"], true);
+        assert_eq!(body["items"]["webhook_needs_https"], true);
+        assert_eq!(
+            body["items"]["webhook_url_masked"],
+            "http://legacy.example.test/***"
+        );
+        assert_eq!(
+            body["items"]["webhook_url"], "",
+            "合法/无效地址都不明文回显"
+        );
+        assert!(
+            !body.to_string().contains("legacy-secret")
+                && !body.to_string().contains("/hooks/secret"),
+            "打码不能泄露 path/query：{body}"
+        );
+
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.webhook_url, legacy, "loader 必须保留库中原值");
+        assert!(loaded.webhook_url_invalid);
+        // 空串仍是「不修改」，不能因此丢掉原值。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "webhook_url": "" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["webhook_invalid"], true);
+        assert_eq!(body["items"]["webhook_has_url"], true);
+        assert_eq!(load(&state.db).await.webhook_url, legacy);
+
+        // 改成合法 https：invalid 清掉，原值被替换，has_url 仍为 true。
+        let fixed = "https://hooks.example.test/new-path";
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "webhook_url": fixed })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["webhook_invalid"], false);
+        assert_eq!(body["items"]["webhook_needs_https"], false);
+        assert_eq!(body["items"]["webhook_url_masked"], "");
+        assert_eq!(body["items"]["webhook_has_url"], true);
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.webhook_url, fixed);
+        assert!(!loaded.webhook_url_invalid);
+
+        // null 清空后回到真正的空状态（不是 invalid）。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "webhook_url": null })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["webhook_has_url"], false);
+        assert_eq!(body["items"]["webhook_invalid"], false);
+        assert_eq!(body["items"]["webhook_url_masked"], "");
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.webhook_url, "");
+        assert!(!loaded.webhook_url_invalid);
+    }
+
+    /// 解密失败仍按既有 secret_errors 路径处理，不能被误当成旧 http 值保留。
+    #[tokio::test]
+    async fn undecryptable_webhook_keeps_secret_error_path_not_legacy_value() {
+        let (app, state, admin, _bob) = setup().await;
+        let other = SecretKey::generate().unwrap();
+        repo::settings::set(
+            &state.db.pool,
+            WEBHOOK_URL_KEY,
+            &secret_box::encrypt_setting(&other, "http://legacy.example.test/hook"),
+        )
+        .await
+        .unwrap();
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.webhook_url, "");
+        assert!(!loaded.webhook_url_invalid, "解密失败不是 http 校验失败");
+        assert!(loaded.secret_error.is_some());
+        assert!(loaded.secret_broken_keys.contains(&WEBHOOK_URL_KEY));
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["webhook_invalid"], false);
+        assert_eq!(body["items"]["webhook_url_masked"], "");
+        assert_eq!(
+            body["secret_errors"]["keys"],
+            json!([WEBHOOK_URL_KEY]),
+            "{body}"
+        );
+    }
+
     #[tokio::test]
     async fn invalid_alert_settings_are_rejected() {
         let (app, _state, admin, _bob) = setup().await;
@@ -3515,7 +3681,10 @@ mod tests {
         let settings = load(&state.db).await;
         assert_eq!(settings.telegram_bot_token, "");
         assert_eq!(settings.telegram_chat_id, "");
-        assert_eq!(settings.webhook_url, "");
+        // Webhook 的非法旧值是例外：不能静默清空，保留原值但标记 invalid，
+        // 管理员仍能在设置页看到打码后的地址并修改。
+        assert_eq!(settings.webhook_url, "ftp://example.test/hook");
+        assert!(settings.webhook_url_invalid);
         assert_eq!(settings.alert_events, DEFAULT_ALERT_EVENTS);
         assert_eq!(settings.alert_cooldown_secs, DEFAULT_ALERT_COOLDOWN_SECS);
 

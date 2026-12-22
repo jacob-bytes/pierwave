@@ -75,6 +75,11 @@ export interface AlertChannelConfig {
    */
   webhookUrl?: string | null;
   webhookHasUrl?: boolean;
+  /** 库里有地址但不符合 https:// 校验：保留展示，不能算作可用渠道。 */
+  webhookInvalid?: boolean;
+  webhookNeedsHttps?: boolean;
+  /** 无效旧地址的打码原值（仅用于内联提示）。 */
+  webhookUrlMasked?: string | null;
   /** 用户通知 Bot 的 Token 是否已保存（`user_bot_has_token`）。 */
   userBotTokenSaved?: boolean;
 }
@@ -177,7 +182,9 @@ export function maskSecret(raw: string): string {
 
 /** 是否至少配置了一个完整可用的渠道（Telegram 需要 Token + Chat ID 同时存在）。 */
 export function hasConfiguredAlertChannel(config: AlertChannelConfig): boolean {
-  if (config.webhookHasUrl === true || hasText(config.webhookUrl)) return true;
+  if (config.webhookInvalid !== true) {
+    if (config.webhookHasUrl === true || hasText(config.webhookUrl)) return true;
+  }
   return hasTelegramToken(config) && hasText(config.telegramChatId);
 }
 

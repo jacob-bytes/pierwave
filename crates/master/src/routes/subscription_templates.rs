@@ -389,9 +389,12 @@ pub async fn preview(
     let secret = crate::routes::settings::subscription_secret(&state).await?;
     let (nodes, effective_rules, label) = match &subject {
         PreviewSubject::User(target_user) => {
-            let nodes =
-                super::subscribe::subscription_nodes(&state.db.pool, &target_user.id, &secret)
-                    .await?;
+            let nodes = super::subscribe::subscription_nodes_for_preview(
+                &state.db.pool,
+                &target_user.id,
+                &secret,
+            )
+            .await?;
             let rules = super::subscribe::rules_for(&state.db.pool, target_user, None).await?;
             (nodes, rules, target_user.username.clone())
         }
@@ -1367,6 +1370,130 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
         assert_eq!(body["code"], "package.not_found", "{body}");
+    }
+
+    /// B2：服务器处于「待确认」（已有实际运行快照、但新版本尚未确认）时，
+    /// 按套餐预览不能拿当前用户的 applied grant 表去过滤 `package-preview:{id}`
+    /// 而变成 0 节点；真实订阅仍必须展示实际在跑的旧凭据快照。
+    #[tokio::test]
+    async fn package_preview_shows_nodes_while_server_pending_confirmation() {
+        let (app, state, cookie, _admin) = setup().await;
+        let (user_id, all_package, _restricted_package) = seed_scope_fixtures(&state).await;
+        let template_id = create_template(
+            &state,
+            "待确认套餐预览",
+            json!([{"name":"节点选择","type":"select","filters":[{}]}]),
+        )
+        .await;
+
+        let server = repo::servers::list(&state.db.pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|server| server.name == "scope-1")
+            .unwrap();
+        // v1 成功应用 → 记录「实际运行」快照（用户凭据世代 0）。
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        assert!(repo::desired::record_applied_credential_plan(
+            &state.db.pool,
+            &server.id,
+            1,
+            repo::now()
+        )
+        .await
+        .unwrap());
+
+        // 重置让凭据世代 +1，并发布 v2，但**不回报 ApplyResult.ok**：
+        // 服务器仍是待确认状态，实际运行的还是 v1 的旧凭据。
+        let reset = repo::users::reset_short_code(&state.db.pool, &user_id)
+            .await
+            .unwrap();
+        let new_code = match reset {
+            repo::users::ResetShortCodeOutcome::Reset { short_code, .. } => short_code,
+            other => panic!("首次重置应成功：{other:?}"),
+        };
+        let outcome = crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 2);
+
+        // 真实订阅：仍旧显示 v0 实际运行凭据，不提前露出版本 1 的新凭据。
+        let secret = crate::routes::settings::subscription_secret(&state)
+            .await
+            .unwrap();
+        let node_id = repo::nodes::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|node| node.name == "香港-SCOPE")
+            .unwrap()
+            .id;
+        let old_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &user_id, &node_id, 0);
+        let new_uuid =
+            pierwave_domain::credentials::sub_uuid_versioned(&secret, &user_id, &node_id, 1);
+        let (status, body) = request(
+            &app,
+            &cookie,
+            Method::GET,
+            &format!("/api/v1/sub/{new_code}?target=uri"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let text = body.as_str().unwrap_or_default();
+        assert!(
+            text.contains(&old_uuid),
+            "真实订阅必须继续使用旧凭据：{text}"
+        );
+        assert!(
+            !text.contains(&new_uuid),
+            "尚未确认的新凭据不能出现：{text}"
+        );
+
+        // 按套餐预览：`package-preview:{id}` 不在 applied grant 表里，但预览是
+        // 假设用户，不能因此把整份预览变成 0 节点。
+        let (status, body) = request(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/subscription-templates/{template_id}/preview"),
+            Some(json!({ "package_id": all_package })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let yaml = body["yaml"].as_str().unwrap_or_default();
+        assert!(
+            yaml.contains("香港-SCOPE"),
+            "待确认服务器套餐预览仍有节点：{yaml}"
+        );
+        assert!(
+            yaml.contains("日本-SCOPE"),
+            "待确认服务器套餐预览仍有节点：{yaml}"
+        );
+
+        // 按用户预览同样不套用真实 applied grant。
+        let (status, body) = request(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/subscription-templates/{template_id}/preview"),
+            Some(json!({ "user_id": user_id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let yaml = body["yaml"].as_str().unwrap_or_default();
+        assert!(
+            yaml.contains("香港-SCOPE"),
+            "用户预览不被 applied grant 清空：{yaml}"
+        );
+        assert!(
+            yaml.contains("日本-SCOPE"),
+            "用户预览不被 applied grant 清空：{yaml}"
+        );
     }
 
     #[tokio::test]

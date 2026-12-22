@@ -1051,13 +1051,13 @@ pub mod users {
 
     /// 自助重置订阅的冷却：同一个用户两次成功重置之间至少间隔 60 秒。
     ///
-    /// 复用已有 `users.short_code_updated_at`（毫秒时间戳），不新增表。
+    /// 复用已有 `users.short_code_updated_at`（UTC Unix 秒，与全库时间戳一致），不新增表。
     pub const RESET_SHORT_CODE_COOLDOWN_SECS: i64 = 60;
 
     /// 用户自助重置订阅的结果。
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum ResetShortCodeOutcome {
-        /// 已轮换：新短码 + 写入的时间戳（毫秒）。
+        /// 已轮换：新短码 + 写入的时间戳（UTC Unix 秒）。
         Reset { short_code: String, updated_at: i64 },
         /// 用户不存在。
         NotFound,
@@ -1086,11 +1086,11 @@ pub mod users {
         pool: &SqlitePool,
         id: &str,
     ) -> anyhow::Result<ResetShortCodeOutcome> {
-        let cooldown_ms = RESET_SHORT_CODE_COOLDOWN_SECS.saturating_mul(1000);
+        let cooldown_secs = RESET_SHORT_CODE_COOLDOWN_SECS;
         for _ in 0..5 {
             let short_code = new_short_code();
             let ts = now();
-            let cutoff = ts.saturating_sub(cooldown_ms);
+            let cutoff = ts.saturating_sub(cooldown_secs);
             let result = sqlx::query(
                 "UPDATE users
                  SET short_code = ?, short_code_updated_at = ?, updated_at = ?,
@@ -1131,9 +1131,10 @@ pub mod users {
                                     retry_after_secs: 1,
                                 })
                             } else {
-                                let remaining_ms =
-                                    (updated_at.saturating_add(cooldown_ms)).saturating_sub(now());
-                                let secs = ((remaining_ms.max(1) + 999) / 1000).max(1) as u64;
+                                let remaining_secs = updated_at
+                                    .saturating_add(cooldown_secs)
+                                    .saturating_sub(now());
+                                let secs = remaining_secs.max(1) as u64;
                                 Ok(ResetShortCodeOutcome::TooSoon {
                                     retry_after_secs: secs,
                                 })
@@ -1560,6 +1561,37 @@ pub mod users {
         }
         tx.commit().await?;
         Ok(updated)
+    }
+
+    /// 管理端「重置账户累计用量」：把 `users.used_bytes` 对齐为**当前仍可用的
+    /// 套餐实例**的已用流量之和，丢弃已过期 / 已用尽 / 停用实例留下的历史
+    /// 累计。这样账户总额度闸门与 `/me/summary` 页面上的 active 卡口径一致：
+    /// 旧用户不再因为多年以前的累计用量把新买的卡永久锁死，但当前有效卡的
+    /// 用量仍然计入，不能借此逃避额度。
+    ///
+    /// 返回新的 `used_bytes`；用户不存在返回 `None`。调用方负责审计与触发
+    /// 期望态重新收敛。
+    pub async fn reset_account_usage(
+        pool: &SqlitePool,
+        id: &str,
+        now: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        let packages = super::user_packages::list_views_by_user(pool, id).await?;
+        let active_used = packages
+            .iter()
+            .filter(|item| item.status_at(now) == "active")
+            .map(|item| item.used_bytes.max(0))
+            .fold(0i64, i64::saturating_add);
+        let result = sqlx::query("UPDATE users SET used_bytes = ?, updated_at = ? WHERE id = ?")
+            .bind(active_used)
+            .bind(now)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Ok(None);
+        }
+        Ok(Some(active_used))
     }
 
     /// 删除用户，并在**同一个 BEGIN IMMEDIATE 事务**里清理该用户名下的
@@ -8772,10 +8804,10 @@ pub mod forward_traffic {
         conn: &mut sqlx::SqliteConnection,
         user_id: &str,
         weighted: i64,
-        instances: &[metering::BillableInstance],
+        allocations: &[(String, u64)],
         now: i64,
     ) -> anyhow::Result<()> {
-        if weighted <= 0 || instances.is_empty() {
+        if weighted <= 0 {
             return Ok(());
         }
         sqlx::query("UPDATE users SET used_bytes = used_bytes + ?, updated_at = ? WHERE id = ?")
@@ -8785,8 +8817,7 @@ pub mod forward_traffic {
             .execute(&mut *conn)
             .await?;
 
-        let allocations = metering::waterfall(u64::try_from(weighted).unwrap_or(0), instances);
-        for (instance_id, amount) in &allocations {
+        for (instance_id, amount) in allocations {
             let amount = i64::try_from(*amount).unwrap_or(i64::MAX);
             sqlx::query("UPDATE user_packages SET used_bytes = used_bytes + ? WHERE id = ?")
                 .bind(amount)
@@ -8899,12 +8930,10 @@ pub mod forward_traffic {
         // `metering::weighted_bytes` 换算；这里不复制换算逻辑。
         let instances = billable_instances(&mut *conn, &candidate.user_id, now).await?;
 
-        let (direction, node_ratio) = metering::billing_terms(&instances);
-        let weighted = metering::weighted_bytes(
+        let (weighted, allocations) = metering::allocate_billing(
             u64::try_from(delta_in).unwrap_or(0),
             u64::try_from(delta_out).unwrap_or(0),
-            direction,
-            node_ratio,
+            &instances,
         );
         let weighted = i64::try_from(weighted).unwrap_or(i64::MAX);
 
@@ -8978,7 +9007,7 @@ pub mod forward_traffic {
 
         // 账户总用量与 Xray 同口径：累加**加权后**的字节。每日重置扣减时
         // 不会出现「套餐扣了、用户总量没加」的不一致。
-        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &instances, now).await?;
+        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &allocations, now).await?;
 
         Ok((delta, weighted))
     }
@@ -9918,9 +9947,8 @@ pub mod forward_traffic {
             assert_eq!(user_used(&pool, &user).await, 2800);
         }
 
-        /// 与 Xray 路径**同一实现**：用 Xray 路径的 `billing_terms` +
-        /// `weighted_bytes` 对同一组输入求值，结果必须与转发采样落库的
-        /// `weighted` 与套餐用量完全相等。
+        /// 与 Xray 路径**同一实现**：用 Xray 路径的 `allocate_billing`
+        /// 对同一组输入求值，结果必须与转发采样落库的 `weighted` 与套餐用量完全相等。
         #[tokio::test]
         async fn forward_weighting_matches_the_xray_path_functions() {
             let pool = setup().await;
@@ -9939,8 +9967,7 @@ pub mod forward_traffic {
             let instances = super::super::user_packages::list_billable(&pool, &user, now)
                 .await
                 .unwrap();
-            let (direction, node_ratio) = metering::billing_terms(&instances);
-            let xray_weighted = metering::weighted_bytes(uplink, downlink, direction, node_ratio);
+            let (xray_weighted, _) = metering::allocate_billing(uplink, downlink, &instances);
             assert_eq!(xray_weighted, 1000, "下行 400 × 2.5");
 
             assert_eq!(
@@ -11038,12 +11065,10 @@ pub mod chain_traffic {
 
         // 套餐实例与普通转发共用同一份查询；口径完全一致。
         let instances = billable_instances(&mut *conn, &candidate.user_id, now).await?;
-        let (direction, node_ratio) = metering::billing_terms(&instances);
-        let weighted = metering::weighted_bytes(
+        let (weighted, allocations) = metering::allocate_billing(
             u64::try_from(delta_in).unwrap_or(0),
             u64::try_from(delta_out).unwrap_or(0),
-            direction,
-            node_ratio,
+            &instances,
         );
         let weighted = i64::try_from(weighted).unwrap_or(i64::MAX);
 
@@ -11111,7 +11136,7 @@ pub mod chain_traffic {
             return Ok((delta, weighted));
         }
 
-        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &instances, now).await?;
+        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &allocations, now).await?;
         Ok((delta, weighted))
     }
 
@@ -12583,8 +12608,9 @@ pub mod chain_probe {
         pool: &SqlitePool,
         chain_id: &str,
     ) -> anyhow::Result<crate::telemetry::DegradationState> {
-        let row: Option<(i64, i64)> = sqlx::query_as(
-            "SELECT consecutive_below, alerted FROM chain_degradation WHERE chain_id = ?",
+        let row: Option<(i64, i64, i64)> = sqlx::query_as(
+            "SELECT consecutive_below, alerted, consecutive_healthy
+             FROM chain_degradation WHERE chain_id = ?",
         )
         .bind(chain_id)
         .fetch_optional(pool)
@@ -12605,7 +12631,7 @@ pub mod chain_probe {
             return Ok(HashMap::new());
         }
         let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-            "SELECT chain_id, consecutive_below, alerted
+            "SELECT chain_id, consecutive_below, alerted, consecutive_healthy
                FROM chain_degradation
               WHERE chain_id IN (",
         );
@@ -12614,28 +12640,32 @@ pub mod chain_probe {
             separated.push_bind(id.clone());
         }
         separated.push_unseparated(")");
-        let rows: Vec<(String, i64, i64)> = builder.build_query_as().fetch_all(pool).await?;
+        let rows: Vec<(String, i64, i64, i64)> = builder.build_query_as().fetch_all(pool).await?;
         Ok(rows
             .into_iter()
-            .map(|(chain_id, consecutive_below, alerted)| {
-                (
-                    chain_id,
-                    crate::telemetry::DegradationState {
-                        consecutive_below,
-                        alerted: alerted != 0,
-                    },
-                )
-            })
+            .map(
+                |(chain_id, consecutive_below, alerted, consecutive_healthy)| {
+                    (
+                        chain_id,
+                        crate::telemetry::DegradationState {
+                            consecutive_below,
+                            alerted: alerted != 0,
+                            consecutive_healthy,
+                        },
+                    )
+                },
+            )
             .collect())
     }
 
-    fn degradation_state(row: Option<(i64, i64)>) -> crate::telemetry::DegradationState {
-        row.map(
-            |(consecutive_below, alerted)| crate::telemetry::DegradationState {
+    fn degradation_state(row: Option<(i64, i64, i64)>) -> crate::telemetry::DegradationState {
+        row.map(|(consecutive_below, alerted, consecutive_healthy)| {
+            crate::telemetry::DegradationState {
                 consecutive_below,
                 alerted: alerted != 0,
-            },
-        )
+                consecutive_healthy,
+            }
+        })
         .unwrap_or_default()
     }
 
@@ -12647,16 +12677,19 @@ pub mod chain_probe {
         at: i64,
     ) -> anyhow::Result<()> {
         sqlx::query(
-            "INSERT INTO chain_degradation (chain_id, consecutive_below, alerted, updated_at)
-             VALUES (?, ?, ?, ?)
+            "INSERT INTO chain_degradation
+                 (chain_id, consecutive_below, alerted, consecutive_healthy, updated_at)
+             VALUES (?, ?, ?, ?, ?)
              ON CONFLICT(chain_id) DO UPDATE SET
                 consecutive_below = excluded.consecutive_below,
                 alerted = excluded.alerted,
+                consecutive_healthy = excluded.consecutive_healthy,
                 updated_at = excluded.updated_at",
         )
         .bind(chain_id)
         .bind(state.consecutive_below)
         .bind(i64::from(state.alerted))
+        .bind(state.consecutive_healthy)
         .bind(at)
         .execute(pool)
         .await?;
@@ -28694,6 +28727,67 @@ pub mod user_telegram {
         Ok(())
     }
 
+    /// 合并两条 enforcement payload：`server_names` 去重保序合并且 `reason`
+    /// 去重合并；同时保留旧版单服务器 `server_name` 字段方便旧读取方。
+    fn merge_enforcement_payload_json(current: &str, incoming: &str) -> String {
+        let old: serde_json::Value = serde_json::from_str(current).unwrap_or_default();
+        let new: serde_json::Value = serde_json::from_str(incoming).unwrap_or_default();
+        let mut names: Vec<String> = Vec::new();
+        for value in [&old, &new] {
+            if let Some(list) = value.get("server_names").and_then(|v| v.as_array()) {
+                for name in list {
+                    if let Some(name) = name.as_str().map(str::trim).filter(|n| !n.is_empty()) {
+                        if !names.iter().any(|existing| existing == name) {
+                            names.push(name.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(name) = value
+                .get("server_name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+            {
+                if !names.iter().any(|existing| existing == name) {
+                    names.push(name.to_string());
+                }
+            }
+        }
+        let mut reasons: Vec<String> = Vec::new();
+        for value in [&old, &new] {
+            if let Some(reason) = value.get("reason").and_then(|v| v.as_str()) {
+                for code in reason.split(',').map(str::trim).filter(|c| !c.is_empty()) {
+                    if !reasons.iter().any(|existing| existing == code) {
+                        reasons.push(code.to_string());
+                    }
+                }
+            }
+        }
+        let event_kind = new
+            .get("event_kind")
+            .or_else(|| old.get("event_kind"))
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        let mut merged = serde_json::Map::new();
+        merged.insert("event_kind".to_string(), event_kind);
+        if let Some(first) = names.first() {
+            merged.insert(
+                "server_name".to_string(),
+                serde_json::Value::String(first.clone()),
+            );
+        }
+        merged.insert(
+            "server_names".to_string(),
+            serde_json::Value::Array(names.into_iter().map(serde_json::Value::String).collect()),
+        );
+        merged.insert(
+            "reason".to_string(),
+            serde_json::Value::String(reasons.join(",")),
+        );
+        serde_json::Value::Object(merged).to_string()
+    }
+
     /// 入队一条通知；返回是否真的插入了新行。
     ///
     /// 前置条件：
@@ -28729,6 +28823,63 @@ pub mod user_telegram {
         .bind(user_id)
         .execute(pool)
         .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// 合并 / 入队用户级断流通知（同用户 + 同方向 + 同 business day 一条）。
+    ///
+    /// 已存在 `dedupe_key` 的 pending 行时把新的服务器名与原因并进原
+    /// payload（一次消息列出所有服务器），不新增 outbox 行；已 sent / failed
+    /// 的行保持不动（当天不再重复发）。没有绑定的用户不写行。返回是否插入了
+    /// 新行（合并返回 false）。
+    pub async fn enqueue_or_merge_enforcement(
+        pool: &SqlitePool,
+        user_id: &str,
+        kind: &str,
+        dedupe_key: &str,
+        payload_json: &str,
+        at: i64,
+    ) -> anyhow::Result<bool> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let existing: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT id, status, payload_json FROM notification_outbox WHERE dedupe_key = ?",
+        )
+        .bind(dedupe_key)
+        .fetch_optional(&mut *tx.conn())
+        .await?;
+        if let Some((id, status, current)) = existing {
+            if status == "pending" {
+                let merged = merge_enforcement_payload_json(&current, payload_json);
+                if merged != current {
+                    sqlx::query("UPDATE notification_outbox SET payload_json = ? WHERE id = ?")
+                        .bind(merged)
+                        .bind(&id)
+                        .execute(&mut *tx.conn())
+                        .await?;
+                }
+            }
+            tx.commit().await?;
+            return Ok(false);
+        }
+        let id = Uuid::now_v7().to_string();
+        let result = sqlx::query(
+            "INSERT OR IGNORE INTO notification_outbox
+                 (id, user_id, kind, payload_json, dedupe_key, status, attempts,
+                  next_attempt_at, created_at, sent_at)
+             SELECT ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL
+             WHERE EXISTS (SELECT 1 FROM user_telegram_bindings WHERE user_id = ?)",
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(kind)
+        .bind(payload_json)
+        .bind(dedupe_key)
+        .bind(at)
+        .bind(at)
+        .bind(user_id)
+        .execute(&mut *tx.conn())
+        .await?;
+        tx.commit().await?;
         Ok(result.rows_affected() == 1)
     }
 
@@ -29372,5 +29523,72 @@ mod schema_upgrade_confirmation_and_redeem_tests {
             1,
             "拒绝删除必须回滚，兑换码不能丢"
         );
+    }
+}
+
+#[cfg(test)]
+mod reset_short_code_cooldown_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reset_cooldown_compares_seconds_not_milliseconds() {
+        let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = &db.pool;
+        let user = users::create(
+            pool,
+            users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let id = user.id;
+
+        // 第一次重置总是允许。
+        assert!(matches!(
+            users::reset_short_code(pool, &id).await.unwrap(),
+            users::ResetShortCodeOutcome::Reset { .. }
+        ));
+
+        // 立刻再次重置：应提示约 60 秒，而不是 16.7 小时（60000 秒）。
+        let retry = match users::reset_short_code(pool, &id).await.unwrap() {
+            users::ResetShortCodeOutcome::TooSoon { retry_after_secs } => retry_after_secs,
+            other => panic!("冷却中不应重置：{other:?}"),
+        };
+        assert!(
+            (59..=60).contains(&retry),
+            "retry_after_secs 应在 60 附近，实际 {retry}"
+        );
+
+        // SECS - 1 秒前重置过：还差 1 秒，仍拒绝且 retry_after_secs 合理。
+        sqlx::query("UPDATE users SET short_code_updated_at = ? WHERE id = ?")
+            .bind(now() - (users::RESET_SHORT_CODE_COOLDOWN_SECS - 1))
+            .bind(&id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let retry = match users::reset_short_code(pool, &id).await.unwrap() {
+            users::ResetShortCodeOutcome::TooSoon { retry_after_secs } => retry_after_secs,
+            other => panic!("未满 SECS 不应重置：{other:?}"),
+        };
+        assert_eq!(retry, 1, "SECS-1 秒前重置后只应等待 1 秒");
+
+        // 61 秒前（>= SECS）重置过：允许再次重置。
+        sqlx::query("UPDATE users SET short_code_updated_at = ? WHERE id = ?")
+            .bind(now() - (users::RESET_SHORT_CODE_COOLDOWN_SECS + 1))
+            .bind(&id)
+            .execute(pool)
+            .await
+            .unwrap();
+        assert!(matches!(
+            users::reset_short_code(pool, &id).await.unwrap(),
+            users::ResetShortCodeOutcome::Reset { .. }
+        ));
     }
 }

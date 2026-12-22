@@ -2954,6 +2954,9 @@ async fn tcp_connect_timed(host: &str, port: i64) -> tls_probe::TimedProbe {
         let started = Instant::now();
         match TcpStream::connect(address).await {
             Ok(stream) => {
+                // 与 native 转发共用 TCP 选项 helper（探测连接立刻关闭，只影响
+                // 这段短暂的探测连接；realm 数据面自己的 socket 由 realm 进程管理）。
+                crate::tcp_opts::tune_tcp_stream_best_effort(&stream, "realm probe");
                 let millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
                 // 明文规则只要「端口能连上」；立刻关闭，不往目标写任何字节。
                 drop(stream);

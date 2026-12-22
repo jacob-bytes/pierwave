@@ -1696,6 +1696,8 @@ const zhCN = {
       nameRequired: "服务器名称不能为空",
       nameTooLong: "服务器名称最多 64 个字符",
       addressRequired: "服务器地址不能为空",
+      publicBilling: "公开页显示费用与到期",
+      publicBillingDesc: "受「设置 → 公开状态页」总开关约束；关闭后这台服务器不展示费用与到期。",
     },
     upgradeDialog: {
       title: "升级 Agent",
@@ -1874,9 +1876,9 @@ const zhCN = {
       loadError: "加载订阅失败，请检查网络后重试",
     },
     quotaExceeded: "超出总额度",
-    quotaExceededTitle: "账户总额度已用尽，该用户在所有节点上失去资格",
-    quotaUsedTitle: "账户已用 {used} / 总额度 {quota}",
-    quotaUsedFull: "账户总额度已用满",
+    quotaExceededTitle: "账户累计用量已达总额度，该用户在所有节点上失去资格",
+    quotaUsedTitle: "账户累计已用 {used} / 总额度 {quota}",
+    quotaUsedFull: "账户累计用量已用满",
     packageCount: "{n} 张",
     noPackagesTitle: "还没有绑定任何套餐",
     packageBreakdown: {
@@ -1898,6 +1900,13 @@ const zhCN = {
       success: "用户已删除",
       error: "删除用户失败，请稍后重试",
     },
+    resetUsage: {
+      title: "重置账户累计用量",
+      desc: "将「{username}」的账户累计用量（当前 {used}）重置为当前仍可用套餐的已用量总和；已过期/已用尽套餐的历史累计不再计入总额度。此操作不会删除流量记录，约 30 秒内恢复符合资格的节点。",
+      action: "重置累计用量",
+      success: "账户累计用量已重置",
+      error: "重置账户累计用量失败，请稍后重试",
+    },
     toggle: {
       disabledToast: "已禁用「{username}」",
       enabledToast: "已启用「{username}」",
@@ -1910,6 +1919,7 @@ const zhCN = {
       disable: "禁用",
       enable: "启用",
       managePackages: "管理套餐",
+      resetAccountUsage: "重置账户累计用量",
       sessions: "登录设备",
       aria: "操作 {username}",
       cannotDisableSelf: "不能禁用当前登录账号",
@@ -1928,7 +1938,7 @@ const zhCN = {
       roleSelfHint: "不能把自己的角色降级，避免锁死后台。",
       rolePlaceholder: "选择角色",
       quota: "总额度（GB）",
-      quotaHint: "留空表示不限；0 不是不限，请输入大于 0 的数值；按 1024³ 换算。",
+      quotaHint: "留空表示不限；0 不是不限，请输入大于 0 的数值；按 1024³ 换算。按账户累计用量判定，可在用户菜单重置累计用量。",
       quotaPlaceholder: "例如 100",
       package: "套餐（可选）",
       packageLoading: "套餐加载中…",
@@ -1975,7 +1985,7 @@ const zhCN = {
       title: "管理套餐",
       quotaExceededTitle: "已超出账户总额度",
       quotaExceededDesc:
-        "该用户已超出账户总额度，所有节点已停用；调大总额度或重置后约 30 秒恢复。",
+        "该用户已超出账户总额度，所有节点已停用；调大总额度，或使用「重置账户累计用量」后约 30 秒恢复。",
       bound: "已绑套餐",
       emptyBound: "还没有绑定套餐",
       emptyBoundDesc: "在下方选择一个套餐模板开始绑定。",
@@ -2475,6 +2485,7 @@ const zhCN = {
       settingsPublicStatusServers: "修改公开状态页服务器",
       settingsResetSubscriptionSecret: "重置订阅密钥",
       passwordChange: "修改密码",
+      userResetAccountUsage: "重置账户累计用量",
       userResetSubscription: "重置订阅链接",
       configApply: "应用配置",
       ruleTemplateCreate: "创建规则模板",
@@ -3071,7 +3082,7 @@ const zhCN = {
       },
       billing: "公开到期与价格",
       billingNote:
-        "关闭后公开页统一显示『未公开』；对所有节点生效，暂不支持按节点设置。",
+        "关闭后公开页统一显示『未公开』；可在服务器编辑中为每台服务器单独关闭。",
       serverMetrics: "公开 CPU / 内存 / 硬盘趋势",
       serverMetricsNote: "只公开使用率曲线，不包含进程名或连接明细。",
       connProcess: "公开连接 / 进程趋势",
@@ -3178,6 +3189,8 @@ const zhCN = {
           "Bot Token 与 Chat ID 需要同时填写，否则 Telegram 不会发送。",
       },
       webhook: {
+        invalidHint:
+          "已保存的 Webhook 地址不是有效的 https:// 地址（{url}），真实告警已暂停；请修改为 https:// 地址后重新保存。",
         title: "Webhook",
         desc: "事件会以 JSON POST 到该地址；留空表示不用 Webhook。",
         url: "Webhook URL",
@@ -4532,7 +4545,7 @@ const zhCN = {
     },
     alerts: {
       quotaExceededTitle: "账户额度已用尽",
-      quotaExceededDesc: "节点暂时不可用；请联系{contact}调大总额度或重置用量。",
+      quotaExceededDesc: "节点暂时不可用；请联系{contact}调大总额度或重置账户累计用量。",
       exhaustedTitle: "额度已用尽",
       exhaustedDesc: "节点暂时不可用；请联系{contact}续费或调整额度。",
       expiredTitle: "套餐已过期",
@@ -5425,6 +5438,8 @@ const zhCN = {
     "rule_template.rules_empty": "规则不能为空，至少需要一条以 MATCH 开头的兜底规则",
     "rule_template.rule_empty": "第 {index} 条规则不能为空",
     "rule_template.rule_too_long": "第 {index} 条规则超过 {max} 个字符",
+    "rule_template.rule_control":
+      "规则包含控制字符或行分隔符，只允许单行文本",
     "rule_template.rule_multiline":
       "第 {index} 条规则包含换行，规则必须写成单行",
     "rule_template.rule_invalid":

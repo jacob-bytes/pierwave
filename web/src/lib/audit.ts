@@ -92,6 +92,7 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
     "audit.action.settingsResetSubscriptionSecret",
   "password.change": "audit.action.passwordChange",
   "user.reset_subscription": "audit.action.userResetSubscription",
+  "user.reset_account_usage": "audit.action.userResetAccountUsage",
   "auth.login": "audit.action.authLogin",
   "auth.login_failed": "audit.action.authLoginFailed",
   "auth.logout": "audit.action.authLogout",

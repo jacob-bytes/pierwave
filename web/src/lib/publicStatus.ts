@@ -1875,9 +1875,9 @@ export interface AvailabilitySummary {
   sampled: number;
   /** sampled / total；无采样时为 null（避免把“不知道”当成 0）。 */
   coverageRatio: number | null;
-  /** 连续 0% 段数；无采样时为 null（不能显示 0 次中断）。 */
+  /** 连续有失败探测的时段数；无采样时为 null（不能显示 0 次中断）。 */
   outageCount: number | null;
-  /** 0% 桶数 = 按小时计的累计中断时长；无采样时为 null。 */
+  /** 有失败（`online_ratio < 1`）的小时数 = 按小时计的中断时段；无采样时为 null。 */
   outageHours: number | null;
   /** 最低的已采样小时（并列取更早）；无采样时为 null。 */
   lowest: AvailabilityHour | null;
@@ -1885,7 +1885,7 @@ export interface AvailabilitySummary {
   highest: AvailabilityHour | null;
   /** 最长连续正常小时数（正常 = ≥99%）；无采样时为 null。 */
   longestNormalHours: number | null;
-  /** 连续 0% 时段（最多保留全部，UI 取前 2）；无采样时为 null。 */
+  /** 连续有失败探测的时段（最多保留全部，UI 取前 2）；无采样时为 null。 */
   outagePeriods: AvailabilityPeriod[] | null;
 }
 
@@ -1900,10 +1900,12 @@ export interface AvailabilityPeriod {
  * 从 24 个公开小时桶推导详情页的可用性明细。
  *
  * 规则：
- * - `online_ratio === 0` 才是中断小时；null 不是 0，也会打断连续段；
- * - 连续 0 小时算一段，段数 = 中断次数；
- * - 累计中断时长 = 0 桶数 × 1 小时（公开 API 只有小时粒度，实际中断
- *   可能更短，UI 会注明）；
+ * - **任何有失败探测的小时（`online_ratio < 1`）都算中断小时**，不再是「整小时
+ *   成功率为 0」才算：不足一小时的短暂中断也必须显示出来（精确分钟仍以后端
+ *   `outage_minutes_24h` 为准，公开桶只有小时粒度）；
+ * - null 不是 0，也会打断连续段；
+ * - 连续中断小时算一段，段数 = 中断次数；
+ * - 累计中断小时 = 有失败桶数（按小时粒度，实际中断可能更短，UI 会注明）；
  * - 覆盖度 = 非 null 桶数 / total；
  * - 最低/最高只比较有采样的小时，并列取更早的一段；
  * - 没有任何采样时，段数、时长、覆盖度、最低/最高全部为 null，让 UI
@@ -1962,7 +1964,7 @@ export function summarizeAvailability(
     } else {
       normalRun = 0;
     }
-    if (ratio === 0) {
+    if (ratio < 1) {
       zeroHours += 1;
       if (!previousZero) {
         outageCount += 1;

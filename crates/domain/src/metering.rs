@@ -96,6 +96,111 @@ pub fn waterfall(amount: u64, instances: &[BillableInstance]) -> Vec<(String, u6
     allocations
 }
 
+/// 把一条流量的计费字节依次落到各套餐实例：**每张实例用自己的方向与倍率**
+/// 只承担它还放得下的部分（不再整份沿用第一张卡的倍率）。返回
+/// `(用户/日账本用的加权字节, 各实例分配)`；各分配之和通常小于等于总加权
+/// 字节（额度全部用尽后，溢出部分仍按最后一张被扣满卡的倍率计入用户总量，
+/// 与旧口径「没有可用卡时溢出仍累加用户总量」保持连续）。
+pub fn allocate_billing(
+    uplink: u64,
+    downlink: u64,
+    instances: &[BillableInstance],
+) -> (u64, Vec<(String, u64)>) {
+    if instances.is_empty() || instances.iter().all(|item| !item.is_fillable()) {
+        // 没有任何可扣费实例：沿用旧行为的 1 倍双向兜底（只累加用户总量）。
+        return (
+            weighted_bytes(uplink, downlink, DIRECTION_BOTH, 1.0),
+            Vec::new(),
+        );
+    }
+
+    let mut rem_up = uplink;
+    let mut rem_down = downlink;
+    let mut total: u64 = 0;
+    let mut allocations: Vec<(String, u64)> = Vec::new();
+    // 额度用尽后仍剩余的流量，按最后一张被扣满卡的 (方向, 倍率) 计入用户总量。
+    let mut overflow_terms: Option<(String, f64)> = None;
+
+    for instance in instances {
+        if rem_up == 0 && rem_down == 0 {
+            break;
+        }
+        // `None` = 不限量：能吃掉本次剩余的全部计费字节（不能当成 0 跳过）。
+        let capacity = instance.remaining().unwrap_or(u64::MAX);
+        if capacity == 0 {
+            continue;
+        }
+        let direction = instance.direction.trim().to_ascii_lowercase();
+        let ratio = instance.node_ratio;
+        let billable = weighted_bytes(rem_up, rem_down, &direction, ratio);
+        if billable == 0 {
+            // 这张卡的方向不包含剩余字节（例如上行专用卡只剩下行）。留给
+            // 后续能计费的卡，而不是把 0 当成「已经用完」。
+            continue;
+        }
+        if billable <= capacity {
+            allocations.push((instance.id.clone(), billable));
+            total = total.saturating_add(billable);
+            let raw_billable = direction_bytes(rem_up, rem_down, &direction);
+            consume_billable(&mut rem_up, &mut rem_down, &direction, raw_billable);
+            continue;
+        }
+
+        // 这张卡只能吃下剩余额度：按它自己的倍率把「容量」换算回原始计费
+        // 字节并消费，剩余流量交给下一张卡（下一张有自己的倍率/方向）。
+        allocations.push((instance.id.clone(), capacity));
+        total = total.saturating_add(capacity);
+        if ratio.is_finite() && ratio > 0.0 {
+            let raw_billable = direction_bytes(rem_up, rem_down, &direction);
+            let consume = ((capacity as f64 / ratio).ceil() as u64).min(raw_billable);
+            consume_billable(&mut rem_up, &mut rem_down, &direction, consume);
+        }
+        overflow_terms = Some((direction, ratio));
+    }
+
+    if rem_up != 0 || rem_down != 0 {
+        if let Some((direction, ratio)) = overflow_terms {
+            total = total.saturating_add(weighted_bytes(rem_up, rem_down, &direction, ratio));
+        }
+    }
+    (total, allocations)
+}
+
+/// 从上下行剩余字节中扣掉 `billable` 个「计费方向字节」。
+///
+/// `both` 按当前上下行比例扣（先算上行份额，余数归下行），避免每次都把
+/// 上行先吃光造成后续卡方向判断漂移。
+fn consume_billable(rem_up: &mut u64, rem_down: &mut u64, direction: &str, billable: u64) {
+    let direction = direction.trim().to_ascii_lowercase();
+    match direction.as_str() {
+        DIRECTION_UPLOAD => {
+            *rem_up = rem_up.saturating_sub(billable.min(*rem_up));
+        }
+        DIRECTION_DOWNLOAD => {
+            *rem_down = rem_down.saturating_sub(billable.min(*rem_down));
+        }
+        _ => {
+            let total_remaining = rem_up.saturating_add(*rem_down);
+            if billable >= total_remaining {
+                *rem_up = 0;
+                *rem_down = 0;
+                return;
+            }
+            if total_remaining == 0 {
+                return;
+            }
+            let take_up = ((*rem_up as u128 * billable as u128 + (total_remaining as u128) / 2)
+                / total_remaining as u128) as u64;
+            let take_up = take_up.min(*rem_up).min(billable);
+            let take_down = billable.saturating_sub(take_up).min(*rem_down);
+            *rem_up -= take_up;
+            *rem_down -= take_down;
+            let remainder = billable.saturating_sub(take_up + take_down).min(*rem_up);
+            *rem_up -= remainder;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,5 +324,82 @@ mod tests {
         let (direction, ratio) = billing_terms(&[]);
         assert_eq!(direction, "both");
         assert_eq!(ratio, 1.0);
+    }
+    #[test]
+    fn allocate_billing_splits_boundary_by_each_cards_own_ratio() {
+        // 第一张卡只剩 500 加权额度（倍率 2），第二张卡倍率 3：同一份
+        // 300+200 的流量不再整份按第一张的 2 倍算，而是按两张卡各自倍率拆分。
+        let first = BillableInstance {
+            id: "a".into(),
+            used_bytes: 1000,
+            quota_bytes: Some(1000),
+            direction: "both".into(),
+            node_ratio: 2.0,
+        };
+        let second = BillableInstance {
+            id: "b".into(),
+            used_bytes: 0,
+            quota_bytes: Some(10_000),
+            direction: "both".into(),
+            node_ratio: 3.0,
+        };
+        // 用一张只剩 500 的实例：额度 500、已用 0（更直观）。
+        let mut half = first.clone();
+        half.quota_bytes = Some(500);
+        half.used_bytes = 0;
+        half.node_ratio = 2.0;
+        let (weighted, allocations) = allocate_billing(300, 200, &[half.clone(), second.clone()]);
+        // 第一张吃 500（250 原始字节），剩下 250 原始字节按第二张 3 倍 = 750。
+        assert_eq!(
+            allocations,
+            vec![("a".to_string(), 500), ("b".to_string(), 750)]
+        );
+        assert_eq!(weighted, 1250);
+
+        // 单卡 + 额度用尽时，溢出仍按该卡倍率累加用户总量（与旧回归一致）。
+        let (weighted, allocations) = allocate_billing(300, 200, &[half]);
+        assert_eq!(allocations, vec![("a".to_string(), 500)]);
+        assert_eq!(
+            weighted, 1000,
+            "溢出按第一张（唯一一张）的 2 倍计入用户总量"
+        );
+
+        // 没有可扣费实例 → 旧兜底 1 倍双向，不分配。
+        let exhausted = BillableInstance {
+            id: "x".into(),
+            used_bytes: 100,
+            quota_bytes: Some(100),
+            direction: "both".into(),
+            node_ratio: 9.0,
+        };
+        let (weighted, allocations) = allocate_billing(100, 50, &[exhausted]);
+        assert_eq!(allocations, Vec::<(String, u64)>::new());
+        assert_eq!(weighted, 150, "无可用卡时退回 1 倍双向");
+    }
+
+    #[test]
+    fn allocate_billing_respects_each_direction() {
+        // 第一张只计上传（倍率 2），额度 100；第二张双向倍率 1，吃剩余字节。
+        let upload_only = BillableInstance {
+            id: "up".into(),
+            used_bytes: 0,
+            quota_bytes: Some(100),
+            direction: "upload".into(),
+            node_ratio: 2.0,
+        };
+        let both = BillableInstance {
+            id: "both".into(),
+            used_bytes: 0,
+            quota_bytes: Some(10_000),
+            direction: "both".into(),
+            node_ratio: 1.0,
+        };
+        let (weighted, allocations) = allocate_billing(100, 50, &[upload_only, both]);
+        // 上传 50 字节 ×2 =100 填满第一张；剩余 50 上传 + 50 下载给第二张 =100。
+        assert_eq!(
+            allocations,
+            vec![("up".to_string(), 100), ("both".to_string(), 100)]
+        );
+        assert_eq!(weighted, 200);
     }
 }

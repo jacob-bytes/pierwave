@@ -48,6 +48,7 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 - Overview: online servers, today/month traffic, protocol mix and trend, top servers/users, chain health and alerts.
 - Public status page without login: 24h/7d availability, load/memory/disk, current rate and totals; it can be disabled.
 - Rates are heartbeat counter deltas; availability approximates TCP probe success. Alerts go to Telegram/webhook (six events, cooldowns).
+- Upgrade notes: legacy `http://` Webhook values are preserved but flagged invalid (and not delivered) until changed to https; chain availability alerts use a healthy-streak hysteresis; admins can reset a user's cumulative account usage from the Users menu. See [docs/ROUND-16.md](docs/ROUND-16.md).
 
 ### Operations
 - Backups are one SQLite snapshot (`VACUUM INTO` + gzip), optionally uploaded to WebDAV and pruned by retention.

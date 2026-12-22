@@ -633,11 +633,12 @@ pub async fn update(
         && !req.billing_cycle_unit.is_set()
         && !req.billing_cycle.is_set()
         && req.public_visible.is_none()
+        && req.public_billing_visible.is_none()
     {
         return Err(AppError::coded(
             "request.no_update_fields",
             None,
-            "至少需要提供 name / address / xray_mode / allow_agent_upgrade / country_code / group_name / port_start / port_end / port_allow / internal_address / nic_name / paid_until / price_cents / currency / billing_cycle_count / billing_cycle_unit / billing_cycle / public_visible 之一",
+            "至少需要提供 name / address / xray_mode / allow_agent_upgrade / country_code / group_name / port_start / port_end / port_allow / internal_address / nic_name / paid_until / price_cents / currency / billing_cycle_count / billing_cycle_unit / billing_cycle / public_visible / public_billing_visible 之一",
         ));
     }
 
@@ -2869,6 +2870,78 @@ mod tests {
 
     /// 管理端列表必须带出新增的 OS / 虚拟化 / 国家字段：
     /// 旧 Agent 没有 os_* / virt 时为 null，arch 为空串。
+    /// B3：只传 `public_billing_visible` 的 PATCH 必须生效并写审计，
+    /// 不能落入「至少需要一个更新字段」的 400——其它字段部分更新语义不变。
+    #[tokio::test]
+    async fn server_public_billing_visible_can_be_patched_alone_and_is_audited() {
+        let (app, state, cookie) = setup().await;
+        let (status, created) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            "/api/v1/servers",
+            serde_json::json!({"name":"billing-only","address":"1.2.3.4"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let id = created["server"]["id"].as_str().unwrap().to_string();
+        assert_eq!(
+            created["server"]["public_billing_visible"].as_bool(),
+            Some(false)
+        );
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"public_billing_visible": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "只传该字段不能再是 400：{body}");
+        assert_eq!(
+            body["server"]["public_billing_visible"].as_bool(),
+            Some(true)
+        );
+        assert_eq!(
+            body["server"]["public_visible"].as_bool(),
+            Some(false),
+            "其它字段保持不变"
+        );
+        let stored = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(stored.public_billing_visible, Some(true));
+        let entries = repo::audit::list(&state.db.pool, 20).await.unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| {
+                entry.action == "server.update" && entry.target.as_deref() == Some(id.as_str())
+            })
+            .expect("缺少 server.update 审计");
+        let detail = entry.detail.as_ref().unwrap();
+        assert!(
+            detail["changes"]
+                .to_string()
+                .contains("public_billing_visible"),
+            "审计必须包含该字段变更：{detail}"
+        );
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"public_billing_visible": false}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["server"]["public_billing_visible"].as_bool(),
+            Some(false)
+        );
+    }
+
     #[tokio::test]
     async fn server_list_exposes_os_virt_and_country() {
         let (app, state, cookie) = setup().await;

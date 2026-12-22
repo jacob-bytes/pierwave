@@ -274,21 +274,31 @@ replace each other.
 - 事件类型复用 `chain_degraded`，**不新增事件类型**：既是「目标连续不可达」的告警，
   也是「可用率低于阈值」的告警。
 - 可用率告警看**最近 15 分钟**的探测（比 24h 更灵敏；24h 断 10 分钟仍可能高于 99%）。
-- 默认「连续 3 次心跳观测低于 99%」触发一次；同一轮故障只发一次，恢复到阈值以上后
-  重新武装。状态存 `chain_degradation`，主控重启不会清零。
+- 默认「连续 3 次心跳观测低于 99%」触发一次；同一轮故障只发一次，**连续 3 次**
+  恢复到阈值以上才重新武装（迟滞恢复）。窗口内失败探测不足 3 个（单次抖动）时不推进
+  告警倒计时。状态存 `chain_degradation`（含 `consecutive_healthy`，迁移 0103），
+  主控重启不会清零，升级也保留已有 alerted 状态。
 - 可配置（环境变量，非法值回落默认）：
   - `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD`：阈值百分比，0–100，默认 `99`；
-  - `PIERWAVE_CHAIN_DEGRADED_STREAK`：连续次数，1–100，默认 `3`。
+  - `PIERWAVE_CHAIN_DEGRADED_STREAK`：连续确认次数，1–100，默认 `3`；
+  - `PIERWAVE_CHAIN_DEGRADED_RECOVERY_STREAK`：连续恢复次数，1–100，默认 `3`；
+  - `PIERWAVE_CHAIN_DEGRADED_MIN_FAILURES`：一次不健康观测至少需要的失败探测数，
+    1–100，默认 `3`。
 - 样本不足不告警：没有数据不等于故障。
 
 English: The alert reuses the existing `chain_degraded` event (no new event type). It
 evaluates the **last 15 minutes** of probes, not the 24h display window. By default a
-chain alerts once after 3 consecutive heartbeat observations below 99%; the same outage
-alerts only once and re-arms after recovery. State is persisted in `chain_degradation`, so
-a master restart does not reset the streak. Both the threshold and the streak can be
-overridden with `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` (percent, default 99) and
-`PIERWAVE_CHAIN_DEGRADED_STREAK` (default 3); invalid values fall back to the defaults.
-Insufficient samples never raise an alert.
+chain alerts once after 3 consecutive heartbeat observations below 99%; a window with
+fewer than 3 failed probes (a single blip) does not advance the alert countdown, and
+re-arming requires 3 consecutive healthy observations (hysteresis). State is persisted in
+`chain_degradation` (including `consecutive_healthy`, migration 0103), so a master restart
+does not reset the streak and an already-alerted row survives upgrade. The threshold,
+alert streak, recovery streak and minimum failures can be overridden with
+`PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` (percent, default 99),
+`PIERWAVE_CHAIN_DEGRADED_STREAK` (default 3),
+`PIERWAVE_CHAIN_DEGRADED_RECOVERY_STREAK` (default 3) and
+`PIERWAVE_CHAIN_DEGRADED_MIN_FAILURES` (default 3); invalid values fall back to the
+defaults. Insufficient samples never raise an alert.
 
 ## 4. 协议与迁移 / Protocol & migration
 

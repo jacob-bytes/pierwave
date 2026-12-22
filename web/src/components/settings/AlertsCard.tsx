@@ -162,6 +162,9 @@ function channelConfig(items: Settings): AlertChannelConfig {
     telegramChatId: items.telegram_chat_id,
     webhookUrl: items.webhook_url,
     webhookHasUrl: items.webhook_has_url === true,
+    webhookInvalid: items.webhook_invalid === true,
+    webhookNeedsHttps: items.webhook_needs_https === true,
+    webhookUrlMasked: items.webhook_url_masked ?? "",
     userBotTokenSaved: items.user_bot_has_token === true,
   };
 }
@@ -596,7 +599,19 @@ function AlertsForm({ initial }: { initial: Settings }) {
           label={t("settings.alerts.webhook.url")}
           htmlFor="settings-alert-webhook-url"
           hint={
-            savedHasWebhook ? (
+            savedConfig.webhookInvalid ? (
+              <span
+                role="status"
+                className="flex items-start gap-1.5 text-destructive"
+              >
+                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  {t("settings.alerts.webhook.invalidHint", {
+                    url: savedConfig.webhookUrlMasked || "—",
+                  })}
+                </span>
+              </span>
+            ) : savedHasWebhook ? (
               <span className="flex items-start gap-1.5">
                 <CircleCheckIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 <span>{t("settings.alerts.webhook.savedHint")}</span>
@@ -614,9 +629,11 @@ function AlertsForm({ initial }: { initial: Settings }) {
             autoCapitalize="none"
             spellCheck={false}
             placeholder={
-              savedHasWebhook
-                ? t("settings.alerts.webhook.savedPlaceholder")
-                : t("settings.alerts.webhook.placeholder")
+              savedConfig.webhookInvalid
+                ? t("settings.alerts.webhook.placeholder")
+                : savedHasWebhook
+                  ? t("settings.alerts.webhook.savedPlaceholder")
+                  : t("settings.alerts.webhook.placeholder")
             }
             disabled={updateSettings.isPending}
             aria-invalid={Boolean(form.formState.errors.webhook_url)}

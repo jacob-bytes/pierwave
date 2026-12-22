@@ -632,13 +632,16 @@ pub async fn update(
             ensure_port_available(&state, &existing.server_id, port, Some(&existing.id)).await?;
         }
     }
-    // 只有最终生效的监听端口 / 目标真的变化才重新查自连，否则「先把目标
-    // 改成自己」能绕过创建时的检查。只改名字 / 启用状态 / 计费（即使把
-    // 旧目标原样回传）不重新校验历史规则，否则旧自连行连停用都会被拒。
+    // 端口 / 目标真的变化时重新查自连，否则「先把目标改成自己」能绕过创建时
+    // 的检查。只改名字 / 计费（即使把旧目标原样回传）不重新校验历史规则，
+    // 否则旧自连行连停用都会被拒；但显式启用（enabled=true）必须按**最终**
+    // 目标 / 端口复核，历史自连不能靠停用再启用复活。停用（enabled=false）
+    // 永远不校验，保证管理员仍能先拆掉这条坏规则。
     let listen_port_changed = final_listen_port != existing.listen_port;
     let target_changed =
         final_target_host != existing.target_host || final_target_port != existing.target_port;
-    if listen_port_changed || target_changed {
+    let enabling = req.enabled == Some(true);
+    if listen_port_changed || target_changed || enabling {
         ensure_forward_not_self_loop(
             &state,
             &server,
@@ -1162,8 +1165,19 @@ pub async fn me_update(
     // 先认领规则再判计费：别人的规则一律 404，不能用 400 错误码探测归属。
     let existing = load_owned_forward(&state, &user.0.id, &id).await?;
     let server = load_server(&state, &existing.server_id).await?;
-    // 成员只能改启用 / 计费，不能改目标或端口；自连只会在目标 / 端口
-    // 变化时出现，历史自连行必须允许停用，不能在启停时重新拦住。
+    // 成员只能改启用 / 计费，不能改目标或端口。停用历史自连必须放行（否则
+    // 管理员无法自救），但重新启用时要按旧目标 / 端口重新做自连检查——
+    // 旧数据可能是在引入校验前保存的，直接启用会重新制造转发环。
+    if req.enabled == Some(true) {
+        ensure_forward_not_self_loop(
+            &state,
+            &server,
+            existing.listen_port,
+            &existing.target_host,
+            existing.target_port,
+        )
+        .await?;
+    }
     let forward = repo::forwards::update(
         &state.db.pool,
         &id,
@@ -1829,8 +1843,8 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
 
-        // 历史遗留的自连行：只停用 / 启用（目标、端口没变）必须成功；
-        // 真正把目标改回本机时仍按自连 400。
+        // 历史遗留的自连行：停用必须放行，但重新启用要按旧目标/端口复验并
+        // 400；先把目标改到合法地址后才允许重新启用。
         let legacy = repo::forwards::create(
             &state.db.pool,
             &server_id,
@@ -1865,10 +1879,39 @@ mod tests {
             Some(&cookie),
             Method::PATCH,
             &legacy_uri,
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.self_loop", "{body}");
+        assert!(
+            !repo::forwards::find_by_id(&state.db.pool, &legacy.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .enabled,
+            "被拒绝的重新启用不能把 enabled 写回 true"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &legacy_uri,
             Some(json!({"target_host": "203.0.113.9"})),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &legacy_uri,
+            Some(json!({"enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "改目标合法后可以重新启用：{body}");
+        assert_eq!(body["forward"]["enabled"], true);
         let (status, body) = request(
             &app,
             Some(&cookie),
@@ -2820,7 +2863,7 @@ mod tests {
     /// 端口相同 → forward.self_loop；不同端口或其它主机仍是合法目标。
     #[tokio::test]
     async fn member_forward_rejects_self_loop_with_the_allocated_port() {
-        let (app, state, _admin, server_id) = setup().await;
+        let (app, state, admin_cookie, server_id) = setup().await;
         let (alice_id, alice_cookie) = make_user(&state, "alice").await;
         let package =
             create_forward_package(&state, "self-loop", 20, std::slice::from_ref(&server_id)).await;
@@ -2887,8 +2930,8 @@ mod tests {
             );
         }
 
-        // 历史数据里的自连行（旧洞写入）必须允许成员停用 / 重新启用：
-        // 成员 PATCH 不改目标与端口，只在目标 / 端口变化时才需要重新校验自连。
+        // 历史数据里的自连行（旧洞写入）允许成员停用自救，但不能原样重新启用；
+        // 管理员把目标改合法之后，成员再次启用才成功。
         let legacy = repo::forwards::create_owned(
             &state.db.pool,
             &server_id,
@@ -2908,18 +2951,55 @@ mod tests {
         )
         .await
         .unwrap();
-        for enabled in [false, true] {
-            let (status, body) = request(
-                &app,
-                Some(&alice_cookie),
-                Method::PATCH,
-                &format!("/api/v1/me/forwards/{}", legacy.id),
-                Some(json!({ "enabled": enabled })),
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK, "enabled={enabled} body={body}");
-            assert_eq!(body["forward"]["enabled"], enabled);
-        }
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/forwards/{}", legacy.id),
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "停用必须放行：{body}");
+        assert_eq!(body["forward"]["enabled"], false);
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/forwards/{}", legacy.id),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "forward.self_loop", "{body}");
+        assert!(
+            !repo::forwards::find_by_id(&state.db.pool, &legacy.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .enabled
+        );
+
+        // 管理员把目标改成合法地址（仍停用），成员随后可以正常重新启用。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{}", legacy.id),
+            Some(json!({"target_host": "203.0.113.9"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/forwards/{}", legacy.id),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "改目标合法后可启用：{body}");
+        assert_eq!(body["forward"]["enabled"], true);
     }
 
     /// 成员自助转发的目标地址拒绝 loopback / unspecified / link-local /

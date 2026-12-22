@@ -10,7 +10,7 @@
 //! 4. 只有真正从配置里消失/回到配置里的用户才写 `enforcement_events`；
 //!    事件先以 `pending` 写入并记录 `config_version`，只有 Agent 对匹配版本
 //!    回报 `ApplyResult.ok` 才转为 `applied` 并发送告警 / Telegram 通知；
-//!    失败保留 `pending`，由 5 分钟对账重新下发同一期望态；
+//!    失败保留 `pending`，由 5 分钟对账按共享退避闸门重新下发同一期望态；
 //! 5. `PIERWAVE_ENFORCE=0` 时以上全部跳过（默认开启），方便排障。
 //!
 //! 双向对账：`reconcile_once` 每 5 分钟比较「当前 eligible 用户集合」与
@@ -729,6 +729,11 @@ async fn apply_dirty_server(
 /// 的 apply 已经推进了版本并保存了快照，所以必须走这里绕过跳过逻辑，给
 /// Agent 第二次 `ApplyResult` 的机会。离线服务器不空转 bump：重连补发
 /// （`send_current_desired`，同一版本）就会让它重新确认。
+///
+/// 重发共享 [`FailedApplyRetry`] 退避闸门（与失败 apply 自愈同一份进程内
+/// 状态）：首次立即，之后按 [`FAILED_APPLY_RETRY_BACKOFF_SECS`] 递增，最多
+/// [`FAILED_APPLY_RETRY_MAX_ATTEMPTS`] 次；事件保持 `pending`，仍由 7 天
+/// 保留策略清理。Agent 成功确认或配置版本前进时退避归零。
 async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
     let server_ids = repo::enforcement::pending_server_ids(&state.db.pool).await?;
     let mut retried = 0usize;
@@ -753,9 +758,50 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
         if !state.hub.is_connected(&server_id) {
             continue;
         }
+        // 与「确定性失败 apply 自愈」共用同一退避闸门：待确认事件重发同样
+        // 不能每 5 分钟 / 每次对账无脑 bump 配置版本、重启节点。首次立即重试，
+        // 之后 60s → 2m → 5m → 15m → 30m；达到上限后留 pending 等人工 /
+        // 新配置版本 / 7 天清理。成功 ApplyResult 会 clear 退避，新版本会因
+        // config_version 变化在 gate 内自动重置。
+        let attempts_before = match state.failed_apply_retry.gate(
+            &server.id,
+            server.config_version,
+            std::time::Instant::now(),
+        ) {
+            FailedApplyRetryGate::Retry { attempts } => attempts,
+            FailedApplyRetryGate::Wait { retry_after_secs } => {
+                tracing::debug!(
+                    server = %server.name,
+                    retry_after_secs,
+                    "断流事件待确认：退避中，本轮跳过重发"
+                );
+                continue;
+            }
+            FailedApplyRetryGate::Exhausted => {
+                tracing::debug!(
+                    server = %server.name,
+                    "断流事件待确认：自动重发已达上限，等待人工处理或新的配置版本"
+                );
+                continue;
+            }
+        };
         match retry_apply_server(state, &server).await {
-            Ok(_) => retried += 1,
+            Ok(version) => {
+                state.failed_apply_retry.record_attempt(
+                    &server.id,
+                    version,
+                    attempts_before,
+                    std::time::Instant::now(),
+                );
+                retried += 1;
+            }
             Err(error) => {
+                state.failed_apply_retry.record_attempt(
+                    &server.id,
+                    server.config_version,
+                    attempts_before,
+                    std::time::Instant::now(),
+                );
                 tracing::warn!(
                     server = %server.name,
                     error = %error,

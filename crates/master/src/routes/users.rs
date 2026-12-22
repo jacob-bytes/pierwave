@@ -468,6 +468,48 @@ pub async fn update(
     Ok(Json(response))
 }
 
+/// 管理端重置账户累计用量：对齐当前仍可用套餐实例的已用量。
+///
+/// 账户总额度 `users.quota_bytes` 是 `users.used_bytes` 的跨套餐总闸；旧用户
+/// 的历史累计（已过期 / 已用尽套餐的用量）可能把新购的卡永久锁死。本接口
+/// 不删除任何流量记录，只把累计基线重新对齐到当前可用卡，随后按普通资格
+/// 变更触发期望态收敛。写审计、返回权威用户视图。
+pub async fn reset_account_usage(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    let before = load_user(&state, &id).await?;
+    let now = repo::now();
+    let Some(after_used) = repo::users::reset_account_usage(&state.db.pool, &id, now).await? else {
+        return Err(AppError::not_found("user.not_found", None, "资源不存在"));
+    };
+    crate::audit::record(
+        &state,
+        &user.0,
+        "user.reset_account_usage",
+        &id,
+        json!({
+            "username": &before.username,
+            "before_used_bytes": before.used_bytes,
+            "after_used_bytes": after_used,
+        }),
+    )
+    .await;
+
+    let mut response = user_view(&state, &id).await?;
+    if before.used_bytes != after_used {
+        if let Err(error) = crate::enforcement::mark_user_servers_dirty(&state, &id).await {
+            tracing::error!(user_id = %id, error = %error, "重置账户用量后标记期望态失败");
+        }
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        response = super::desired::with_write_fields(response, &confirmation);
+    }
+    Ok(Json(response))
+}
+
 pub async fn delete(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -4141,5 +4183,134 @@ mod tests {
             StatusCode::OK,
             "拒绝超长自助改密后旧密码必须仍能登录"
         );
+    }
+    /// C1：账户累计用量会把历史旧卡（已过期/已用尽）的用量继续算进总闸，
+    /// 即使新买的卡还有余额也永远 0 节点。管理端重置后对齐到 active 卡，
+    /// admin 视图 / `/me/summary` / 授权判定三处口径一致并恢复资格。
+    #[tokio::test]
+    async fn reset_account_usage_aligns_active_cards_and_restores_eligibility() {
+        let (app, state, admin) = setup().await;
+        let package_id = seed_package(&state, "月卡").await;
+        let user_id = seed_user(&state, "reset-usage").await;
+        let now = repo::now();
+        repo::users::update(
+            &state.db.pool,
+            &user_id,
+            repo::users::UpdateUser {
+                quota_bytes: Patch::Value(1_200),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // 旧卡已过期且曾用满 1000；新卡有效、只用了 200。账户累计 1200 恰好
+        // 撞上账户总额度 1200 → 新卡再有余量也被总闸挡住。
+        let old = bind_instance(&state, &user_id, &package_id, Some(now - 3600)).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &old, 1000)
+            .await
+            .unwrap();
+        let new = bind_instance(&state, &user_id, &package_id, Some(now + 86_400)).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &new, 200)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 1200)
+            .await
+            .unwrap();
+
+        let (server, _) = repo::servers::create(&state.db.pool, "hk", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        repo::nodes::create(
+            &state.db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("hk-1".into()),
+                name: "hk-1".into(),
+                protocol: "vless".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 443,
+                public_port: None,
+                config_json: "{}".into(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let view = repo::users::view_by_id(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(view.quota_exceeded);
+        assert_eq!(view.used_bytes, 1_200, "重置前是账户累计口径");
+        assert_eq!(
+            view.package_used_bytes, 200,
+            "列表套餐流量已经是 active 卡口径"
+        );
+        assert_eq!(view.package_quota_bytes, Some(1000));
+        assert!(
+            !repo::authorization::eligible_pairs(&state.db.pool, &server.id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|pair| pair.user_id == user_id),
+            "账户总闸耗尽时授权不含该用户"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/users/{user_id}/reset-account-usage"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["user"]["used_bytes"], 200, "对齐到 active 卡已用");
+        assert_eq!(body["user"]["quota_exceeded"], false, "{body}");
+        assert_eq!(body["user"]["package_used_bytes"], 200, "{body}");
+
+        let entries = repo::audit::list(&state.db.pool, 20).await.unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "user.reset_account_usage"
+                    && entry.target.as_deref() == Some(user_id.as_str())),
+            "重置必须写审计：{entries:?}"
+        );
+        assert!(
+            repo::authorization::eligible_pairs(&state.db.pool, &server.id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|pair| pair.user_id == user_id),
+            "重置后授权恢复"
+        );
+
+        // `/me/summary` 与 admin 视图使用同一 active 口径：已用 200 / 总额度 1000。
+        let (token, _) = repo::sessions::create(&state.db.pool, &user_id, 3600, None)
+            .await
+            .unwrap();
+        let user_cookie = format!("{}={token}", crate::auth::SESSION_COOKIE);
+        let (status, summary) = request(
+            &app,
+            Some(&user_cookie),
+            Method::GET,
+            "/api/v1/me/summary",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{summary}");
+        assert_eq!(summary["usage"]["used_bytes"], 200, "{summary}");
+        assert_eq!(summary["usage"]["quota_bytes"], 1000, "{summary}");
+        assert_eq!(summary["usage"]["remaining_bytes"], 800, "{summary}");
+        assert_eq!(summary["usage"]["status"], "active", "{summary}");
+        assert_eq!(summary["user"]["quota_exceeded"], false, "{summary}");
     }
 }

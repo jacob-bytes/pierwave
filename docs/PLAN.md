@@ -1159,7 +1159,7 @@ CREATE TABLE chain_hops (          -- 按 seq 升序；seq=0 是入口
 |---|---|---|
 | `telegram_bot_token` | 空 | 不回显：`GET /settings` 只返回 `telegram_bot_has_token`；PATCH 留空 = 保持不变 |
 | `telegram_chat_id` | 空 | 群或个人 id |
-| `webhook_url` | 空 | POST JSON；**只接受 `https://`**（明文 `http://` 含回环一律 400）；不回显：`GET /settings` 只返回 `webhook_has_url`，PATCH 留空 = 保持不变、`null` = 清空；投递失败的错误只保留 scheme+host |
+| `webhook_url` | 空 | POST JSON；**只接受 `https://`**（明文 `http://` 含回环一律 400）；不回显：`GET /settings` 只返回 `webhook_has_url`，PATCH 留空 = 保持不变、`null` = 清空；投递失败的错误只保留 scheme+host。升级前遗留的非法旧值保留原值，`webhook_invalid` / `webhook_needs_https` 标记并回传 `webhook_url_masked`，不投递真实告警，管理员改 https 后恢复 |
 | `alert_events` | `server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike` | 逗号分隔；`update_available` = 发现新版本；`upgrade_failed` = Agent 升级失败（迁移 0086 默认开启）；`login_failed` / `login_new_ip` = 登录异常（见 `docs/SESSIONS.md`） |
 | `alert_cooldown_secs` | `600` | 同类告警去抖 |
 

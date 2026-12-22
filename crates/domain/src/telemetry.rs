@@ -37,6 +37,15 @@ pub const DEFAULT_AVAILABILITY_THRESHOLD_PERCENT: f64 = 99.0;
 /// 连续多少次心跳观测都低于阈值才发告警（默认 3 次）。
 pub const DEFAULT_DEGRADED_STREAK: i64 = 3;
 
+/// 已经告警后，要连续多少次观测恢复到阈值以上才重新武装（默认 3 次）。
+pub const DEFAULT_DEGRADED_RECOVERY_STREAK: i64 = 3;
+
+/// 至少有多少个**失败探测**才把一个观测窗口算作「不健康」（默认 3 个）。
+///
+/// 这是额外的一层迟滞：窗口里只有 1 个 TCP 探测失败时，即便可用率在数学上
+/// 跌破了 99% 阈值，也不应立刻进入告警倒计时（单次抖动 ≠ 链路故障）。
+pub const DEFAULT_MIN_DEGRADED_FAILURES: i64 = 3;
+
 /// 连续次数上限：防止环境变量写成天文数字后永远不告警。
 pub const MAX_DEGRADED_STREAK: i64 = 100;
 
@@ -131,6 +140,8 @@ pub struct ProbeHealth {
     pub loss: Option<f64>,
     /// 进入计算的探测次数（即使样本不足也返回，前端可提示样本量）。
     pub attempts: i64,
+    /// 窗口内的失败探测次数；告警迟滞用它挡住单次失败（样本不足时为 0）。
+    pub failures: i64,
 }
 
 /// 由探测计数算可用率与探测失败率。
@@ -149,6 +160,7 @@ pub fn probe_health(counts: ProbeCounts) -> ProbeHealth {
             availability: None,
             loss: None,
             attempts: counts.attempts.max(0),
+            failures: 0,
         };
     }
     let loss = counts.failures as f64 / counts.attempts as f64;
@@ -156,6 +168,7 @@ pub fn probe_health(counts: ProbeCounts) -> ProbeHealth {
         availability: Some(1.0 - loss),
         loss: Some(loss),
         attempts: counts.attempts,
+        failures: counts.failures,
     }
 }
 
@@ -206,6 +219,10 @@ pub struct DegradationPolicy {
     pub threshold_percent: f64,
     /// 连续多少次观测低于阈值才告警。
     pub streak: i64,
+    /// 告警后连续多少次观测达到阈值以上才重新武装。
+    pub recovery_streak: i64,
+    /// 一次「不健康」观测至少需要多少个失败探测（挡住单次抖动）。
+    pub min_failures: i64,
 }
 
 impl Default for DegradationPolicy {
@@ -213,6 +230,8 @@ impl Default for DegradationPolicy {
         Self {
             threshold_percent: DEFAULT_AVAILABILITY_THRESHOLD_PERCENT,
             streak: DEFAULT_DEGRADED_STREAK,
+            recovery_streak: DEFAULT_DEGRADED_RECOVERY_STREAK,
+            min_failures: DEFAULT_MIN_DEGRADED_FAILURES,
         }
     }
 }
@@ -220,11 +239,25 @@ impl Default for DegradationPolicy {
 impl DegradationPolicy {
     /// 从环境变量原文构造：非法值回落默认值，不做部分生效。
     pub fn from_raw(threshold: Option<&str>, streak: Option<&str>) -> Self {
+        Self::from_raw_with_hysteresis(threshold, streak, None, None)
+    }
+
+    /// 构造完整策略：阈值 / 连续告警次数 / 连续恢复次数 / 最少失败探测数。
+    /// 任一项非法只让该项回落默认值（与既有 `from_raw` 一致）。
+    pub fn from_raw_with_hysteresis(
+        threshold: Option<&str>,
+        streak: Option<&str>,
+        recovery_streak: Option<&str>,
+        min_failures: Option<&str>,
+    ) -> Self {
         let defaults = Self::default();
         Self {
             threshold_percent: parse_threshold_percent(threshold)
                 .unwrap_or(defaults.threshold_percent),
             streak: parse_degraded_streak(streak).unwrap_or(defaults.streak),
+            recovery_streak: parse_degraded_streak(recovery_streak)
+                .unwrap_or(defaults.recovery_streak),
+            min_failures: parse_degraded_streak(min_failures).unwrap_or(defaults.min_failures),
         }
     }
 }
@@ -262,15 +295,21 @@ pub struct DegradationState {
     pub consecutive_below: i64,
     /// 本轮故障是否已经告警过（避免每轮心跳都发）。
     pub alerted: bool,
+    /// 告警后连续恢复到阈值以上的观测次数（迟滞恢复用）。
+    pub consecutive_healthy: i64,
 }
 
 /// 观测一次链的近期可用率，返回新状态与「本轮是否要发告警」。
 ///
+/// 迟滞规则：
 /// * 样本不足（`health.availability = None`）→ 状态不变、不告警：
 ///   没有数据不等于故障，不能因为探测样本被清理就误报；
-/// * 恢复到阈值以上 → 清零并允许下一次故障重新告警；
-/// * 连续低于阈值达到 `policy.streak` 次 → 只告警一次，
-///   直到恢复后才重新武装。
+/// * 低于阈值但窗口里失败探测还不到 `min_failures`（默认 3）→ 视为抖动，
+///   状态不变：**单次探测失败不足以启动告警倒计时**；
+/// * 连续 `policy.streak` 次（默认 3）确认不健康 → 告警一次；
+/// * 已经告警后，必须连续 `policy.recovery_streak` 次（默认 3）达到阈值
+///   以上才清零重新武装；中间只要再次不健康，恢复计数归零，继续保持在
+///   已告警状态（不重复刷屏）。
 pub fn observe_degradation(
     state: DegradationState,
     health: ProbeHealth,
@@ -281,7 +320,34 @@ pub fn observe_degradation(
     };
     let healthy = availability * 100.0 >= policy.threshold_percent;
     if healthy {
-        return (DegradationState::default(), false);
+        if !state.alerted {
+            // 未告警时，健康观测立即清零「连续不健康」计数（不需要迟滞）。
+            return (
+                DegradationState {
+                    consecutive_below: 0,
+                    alerted: false,
+                    consecutive_healthy: 0,
+                },
+                false,
+            );
+        }
+        let consecutive_healthy = state.consecutive_healthy.saturating_add(1);
+        if consecutive_healthy >= policy.recovery_streak.max(1) {
+            return (DegradationState::default(), false);
+        }
+        return (
+            DegradationState {
+                consecutive_below: state.consecutive_below,
+                alerted: true,
+                consecutive_healthy,
+            },
+            false,
+        );
+    }
+    // 可用率低于阈值，但失败探测太少：单次抖动，不推进告警计数也不清零
+    // 当前恢复进度（保留已告警状态的迟滞语义）。
+    if health.failures < policy.min_failures.max(1) {
+        return (state, false);
     }
     let consecutive_below = state.consecutive_below.saturating_add(1);
     let should_alert = !state.alerted && consecutive_below >= policy.streak.max(1);
@@ -289,6 +355,7 @@ pub fn observe_degradation(
         DegradationState {
             consecutive_below,
             alerted: state.alerted || should_alert,
+            consecutive_healthy: 0,
         },
         should_alert,
     )
@@ -501,6 +568,7 @@ mod tests {
             DegradationPolicy {
                 threshold_percent: 99.0,
                 streak: 2,
+                ..DegradationPolicy::default()
             }
         );
         assert_eq!(
@@ -513,6 +581,7 @@ mod tests {
             DegradationPolicy {
                 threshold_percent: 99.5,
                 streak: 5,
+                ..DegradationPolicy::default()
             }
         );
     }
@@ -522,6 +591,7 @@ mod tests {
         let policy = DegradationPolicy {
             threshold_percent: 99.0,
             streak: 3,
+            ..DegradationPolicy::default()
         };
         let unhealthy = probe_health(ProbeCounts {
             attempts: 100,
@@ -546,9 +616,22 @@ mod tests {
             attempts: 100,
             failures: 0,
         });
+        // 恢复需要连续 M=3 次健康观测（迟滞）：前两次仍保持 alerted，不会
+        // 一次健康就重新武装并在下一次抖动时重复告警。
         let (state, alert) = observe_degradation(state, healthy, policy);
         assert!(!alert);
-        assert_eq!(state, DegradationState::default(), "恢复后清零并重新武装");
+        assert!(state.alerted, "一次成功不足以恢复");
+        assert_eq!(state.consecutive_healthy, 1);
+        let (state, alert) = observe_degradation(state, healthy, policy);
+        assert!(!alert);
+        assert!(state.alerted);
+        let (state, alert) = observe_degradation(state, healthy, policy);
+        assert!(!alert);
+        assert_eq!(
+            state,
+            DegradationState::default(),
+            "连续 3 次健康后才清零并重新武装"
+        );
 
         // 恢复后再次连续 3 次不健康：可以重新告警。
         let mut state = state;
@@ -561,12 +644,80 @@ mod tests {
     }
 
     #[test]
+    fn single_probe_failure_is_not_enough_to_degrade() {
+        let policy = DegradationPolicy::default();
+        // 20 次里只失败 1 次：数学上 95% 低于 99%，但失败探测数不足
+        // min_failures=3，单次抖动不能启动告警倒计时。
+        let single = probe_health(ProbeCounts {
+            attempts: 20,
+            failures: 1,
+        });
+        assert!(single.availability.unwrap() < 0.99);
+        assert_eq!(single.failures, 1);
+        let mut state = DegradationState::default();
+        for _ in 0..10 {
+            let (next, alert) = observe_degradation(state, single, policy);
+            assert!(!alert, "单次失败不能告警");
+            state = next;
+        }
+        assert_eq!(state, DegradationState::default());
+
+        // 100 次里失败 1 次恰好 99%，也不低于阈值；不会触发告警。
+        let tiny = probe_health(ProbeCounts {
+            attempts: 100,
+            failures: 1,
+        });
+        let (state, alert) = observe_degradation(DegradationState::default(), tiny, policy);
+        assert!(!alert);
+        assert_eq!(state, DegradationState::default());
+    }
+
+    #[test]
+    fn recovery_requires_consecutive_success_and_interruptions_reset_it() {
+        let policy = DegradationPolicy::default();
+        let unhealthy = probe_health(ProbeCounts {
+            attempts: 100,
+            failures: 20,
+        });
+        let healthy = probe_health(ProbeCounts {
+            attempts: 100,
+            failures: 0,
+        });
+        let mut state = DegradationState::default();
+        for _ in 0..3 {
+            let (next, _) = observe_degradation(state, unhealthy, policy);
+            state = next;
+        }
+        assert!(state.alerted);
+        // 连续 2 次健康还不够；插入一次不健康会清掉恢复进度。
+        for _ in 0..2 {
+            let (next, _) = observe_degradation(state, healthy, policy);
+            state = next;
+        }
+        assert_eq!(state.consecutive_healthy, 2);
+        assert!(state.alerted);
+        let (next, _) = observe_degradation(state, unhealthy, policy);
+        state = next;
+        assert_eq!(state.consecutive_healthy, 0);
+        assert!(state.alerted);
+        for _ in 0..2 {
+            let (next, _) = observe_degradation(state, healthy, policy);
+            state = next;
+            assert!(state.alerted);
+        }
+        let (state, alert) = observe_degradation(state, healthy, policy);
+        assert!(!alert);
+        assert_eq!(state, DegradationState::default());
+    }
+
+    #[test]
     fn insufficient_samples_do_not_count_as_degraded() {
         let policy = DegradationPolicy::default();
         let unknown = probe_health(ProbeCounts::default());
         let state = DegradationState {
             consecutive_below: 2,
             alerted: false,
+            consecutive_healthy: 0,
         };
         let (next, alert) = observe_degradation(state, unknown, policy);
         assert!(!alert);

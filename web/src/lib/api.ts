@@ -2249,11 +2249,12 @@ export interface UserView {
   /** 套餐明细；分页时可能只含前若干张。 */
   packages: UserPackageView[];
   /**
-   * 名下套餐实例的额度合计；`null` = 其中至少一张不限量（合计也就无上限）。
+   * 当前生效套餐实例的额度合计；`null` = 其中至少一张不限量（合计也就无上限）。
+   * 有 active 卡时只看 active（与 `/me/summary` 同口径），无 active 卡时回退全部历史。
    * 列表里的「套餐流量」只看这个，不看账户级 `quota_bytes`。
    */
   package_quota_bytes: number | null;
-  /** 名下套餐实例的已用合计。 */
+  /** 与 package_quota_bytes 同一批实例的已用合计（active 优先，否则历史）。 */
   package_used_bytes: number;
   /**
    * 名下实例里最严重的状态：`exhausted > expired > disabled > active`，无实例为 `none`。
@@ -3674,6 +3675,15 @@ export interface Settings {
    * PATCH 留空 / 不传 = 保持不变，显式 `null` = 清空。
    */
   webhook_has_url?: boolean | null;
+  /**
+   * 旧库保存的 Webhook 不符合当前 https:// 校验（典型：升级前遗留的 http://）。
+   * 原值仍保留在库中，`webhook_url_masked` 给出打码后的可用展示值；真实告警暂停。
+   */
+  webhook_invalid?: boolean | null;
+  /** 无效地址是否只是缺 https（http://）；供 UI 给出“改为 https”的提示。 */
+  webhook_needs_https?: boolean | null;
+  /** 无效 Webhook 的打码原值（scheme://host/***）；合法地址仍不回显。 */
+  webhook_url_masked?: string | null;
   /** 逗号分隔的事件白名单；空串 = 不发送任何告警。 */
   alert_events?: string | null;
   /** 同类告警去抖秒数，0–86400，默认 600。 */
@@ -4645,6 +4655,12 @@ export const api = {
     request<{ ok: true }>(`/api/v1/users/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  /** 管理端重置账户累计用量：对齐当前仍可用套餐实例的已用量。 */
+  resetAccountUsage: (id: string) =>
+    request<{ user: UserView }>(
+      `/api/v1/users/${encodeURIComponent(id)}/reset-account-usage`,
+      { method: "POST" },
+    ),
 
   packages: () => request<{ items: Package[] }>("/api/v1/packages"),
   createPackage: (input: CreatePackageInput) =>

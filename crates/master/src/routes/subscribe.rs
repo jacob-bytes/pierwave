@@ -223,7 +223,25 @@ pub(crate) async fn subscription_nodes_report(
     // `authorization::eligible_pairs`，套餐节点范围不会在订阅端再写一遍。
     let allowed = repo::authorization::eligible_node_ids_for_user(pool, user_id).await?;
     let credential_version = repo::users::subscription_credential_version(pool, user_id).await?;
-    render_nodes(pool, &allowed, user_id, secret, credential_version).await
+    render_nodes(pool, &allowed, user_id, secret, credential_version, true).await
+}
+
+/// 管理员预览用的节点清单（按用户）：与真实订阅同一套授权范围，但**不**套用
+/// 真实用户正在运行的 applied credential 快照。预览是「模板 / 范围」的假设性
+/// 检查，不是该用户此刻真实拿到的订阅；绝不能因为某台服务器待确认就凭空变成
+/// 0 节点，也不能把快照里旧世代凭据当作预览结果。
+pub(crate) async fn subscription_nodes_for_preview(
+    pool: &SqlitePool,
+    user_id: &str,
+    secret: &str,
+) -> AppResult<Vec<SubNode>> {
+    let allowed = repo::authorization::eligible_node_ids_for_user(pool, user_id).await?;
+    let credential_version = repo::users::subscription_credential_version(pool, user_id).await?;
+    Ok(
+        render_nodes(pool, &allowed, user_id, secret, credential_version, false)
+            .await?
+            .nodes,
+    )
 }
 
 /// 按「范围 ∩ enabled」选出节点，并记录无法渲染的数量。
@@ -236,6 +254,7 @@ async fn render_nodes(
     credential_user: &str,
     secret: &str,
     credential_version: i64,
+    honor_applied_credentials: bool,
 ) -> AppResult<RenderedSubscriptionNodes> {
     let mut nodes = Vec::new();
     let mut sources = Vec::new();
@@ -270,14 +289,20 @@ async fn render_nodes(
         }
     }
     let mut applied_overrides: HashMap<String, repo::desired::CredentialPlan> = HashMap::new();
-    for server in &servers {
-        let current_confirmed = server.apply_status.as_deref() == Some("ok")
-            && server.apply_version == Some(server.config_version);
-        if current_confirmed {
-            continue;
-        }
-        if let Some(plan) = applied_plans.get(&server.id) {
-            applied_overrides.insert(server.id.clone(), plan.clone());
+    // 预览（管理员按套餐 / 按用户检查模板）没有真实 applied 凭据：不能拿
+    // snapshot 的 grant 表去过滤 `package-preview:{id}` 或用户预览，否则一台
+    // 待确认服务器会把整份预览变成 0 节点。真实订阅 / `/me/summary` 仍走
+    // honor_applied_credentials=true 的旧语义。
+    if honor_applied_credentials {
+        for server in &servers {
+            let current_confirmed = server.apply_status.as_deref() == Some("ok")
+                && server.apply_version == Some(server.config_version);
+            if current_confirmed {
+                continue;
+            }
+            if let Some(plan) = applied_plans.get(&server.id) {
+                applied_overrides.insert(server.id.clone(), plan.clone());
+            }
         }
     }
 
@@ -447,9 +472,11 @@ pub(crate) async fn subscription_nodes_for_package(
 ) -> AppResult<Vec<SubNode>> {
     let allowed = repo::authorization::eligible_node_ids_for_package(pool, package_id).await?;
     let preview_user = format!("package-preview:{package_id}");
-    Ok(render_nodes(pool, &allowed, &preview_user, secret, 0)
-        .await?
-        .nodes)
+    Ok(
+        render_nodes(pool, &allowed, &preview_user, secret, 0, false)
+            .await?
+            .nodes,
+    )
 }
 
 /// 套餐自己的规则模板绑定（按套餐预览用）。

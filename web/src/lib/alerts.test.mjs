@@ -530,6 +530,26 @@ test("webhook_has_url drives the saved state and the configured channel", () => 
   );
 });
 
+test("a legacy invalid webhook is not considered a usable alert channel", () => {
+  assert.equal(
+    hasConfiguredAlertChannel({ webhookHasUrl: true, webhookInvalid: true }),
+    false,
+    "旧 http 地址存在但无效：不能声称已配置可用",
+  );
+  assert.equal(
+    hasConfiguredAlertChannel({
+      webhookHasUrl: true,
+      webhookInvalid: true,
+      telegramBotTokenSaved: true,
+      telegramChatId: "-100123",
+    }),
+    true,
+    "Telegram 渠道仍然可用",
+  );
+  assert.ok(zh.settings.alerts.webhook.invalidHint.includes("{url}"));
+  assert.ok(en.settings.alerts.webhook.invalidHint.includes("https://"));
+});
+
 test("the webhook saved copy exists in both locales", () => {
   for (const dictionary of [zh, en]) {
     for (const key of [

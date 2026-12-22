@@ -71,6 +71,7 @@ fn validate_rules(raw: Vec<String>, group_names: &HashSet<String>) -> AppResult<
 
     let mut rules = Vec::with_capacity(raw.len());
     for (index, rule) in raw.iter().enumerate() {
+        let raw_rule = rule.as_str();
         let rule = rule.trim();
         let chars = rule.chars().count();
         if chars == 0 {
@@ -90,12 +91,29 @@ fn validate_rules(raw: Vec<String>, group_names: &HashSet<String>) -> AppResult<
         // 规则行必须是单行：Surge / Loon / Surfboard / Egern 按行写 INI，
         // 一条规则里夹带换行就能伪造 [Script] 等新段落。前端按换行拆成多条
         // 规则；这里拒绝 API 直接提交的嵌入式换行。
-        if rule.contains(['\n', '\r']) {
+        if raw_rule.contains(['\n', '\r']) {
             return Err(AppError::coded(
                 "rule_template.rule_multiline",
                 Some(json!({ "index": index + 1 })),
                 format!(
                     "第 {} 条规则包含换行，规则必须写成单行 / Rule {} contains a line break; every rule must be a single line",
+                    index + 1,
+                    index + 1
+                ),
+            ));
+        }
+        // 其它控制字符（尤其 `\t`）与 Unicode 行 / 段分隔符（U+2028 / U+2029）
+        // 同样可能被某些导出器（Surge / Loon / INI）当成换行或字段注入：
+        // 规则只允许单行普通文本，必须在落库前统一拒绝。
+        if raw_rule
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+        {
+            return Err(AppError::coded(
+                "rule_template.rule_control",
+                Some(json!({ "index": index + 1 })),
+                format!(
+                    "第 {} 条规则包含控制字符或行分隔符，只允许单行文本 / Rule {} contains a control character or line separator; only single-line plain text is allowed",
                     index + 1,
                     index + 1
                 ),
@@ -697,6 +715,46 @@ mod tests {
                 }),
                 "换行",
                 "rule_template.rule_multiline",
+            ),
+            (
+                json!({
+                    "name": "制表符注入",
+                    "rules": ["DOMAIN-SUFFIX,exa\tmple.com,DIRECT", "MATCH,PROXY"]
+                }),
+                "控制字符",
+                "rule_template.rule_control",
+            ),
+            (
+                json!({
+                    "name": "尾部制表符注入",
+                    "rules": ["MATCH,PROXY\t"]
+                }),
+                "控制字符",
+                "rule_template.rule_control",
+            ),
+            (
+                json!({
+                    "name": "垂直制表符注入",
+                    "rules": ["DOMAIN-SUFFIX,exa\u{000b}mple.com,DIRECT", "MATCH,PROXY"]
+                }),
+                "控制字符",
+                "rule_template.rule_control",
+            ),
+            (
+                json!({
+                    "name": "Unicode 行分隔符注入",
+                    "rules": ["DOMAIN-SUFFIX,exa\u{2028}mple.com,DIRECT", "MATCH,PROXY"]
+                }),
+                "行分隔符",
+                "rule_template.rule_control",
+            ),
+            (
+                json!({
+                    "name": "Unicode 段分隔符注入",
+                    "rules": ["DOMAIN-SUFFIX,exa\u{2029}mple.com,DIRECT", "MATCH,PROXY"]
+                }),
+                "行分隔符",
+                "rule_template.rule_control",
             ),
         ];
         for (body, expected, expected_code) in cases {

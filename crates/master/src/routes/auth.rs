@@ -512,29 +512,33 @@ pub async fn login(
     };
 
     // 不存在的用户名有一个**独立**的 IP 级桶：攻击者轮换用户名时按 IP
-    // 累计并在超限后直接 429，不写审计、不发管理员告警。它复用的是同一
-    // `LoginThrottle` 类型但独立实例，所以绝不会占用真实账号 / 管理员
-    // 共享的 IP 桶（同 IP 管理员仍能正常登录 / 自救）。
+    // 累计，超限后仍返回通用 401（不写审计、不发管理员告警），不能以 429
+    // 泄露用户名是否存在。它复用的是同一 `LoginThrottle` 类型但独立实例，
+    // 所以绝不会占用真实账号 / 管理员共享的 IP 桶（同 IP 管理员仍能正常登录）。
     let unknown_key = Key::new(UNKNOWN_USER_IP_KEY, ip_key);
     let unknown_user = user.is_none();
-    if unknown_user {
-        if let Err(retry_after) = state
+    if unknown_user
+        && state
             .unknown_login_throttle
             .reserve(&unknown_key, LockoutScope::PairOnly)
-        {
-            // 超限分支：直接 429，不写审计、不发告警，避免匿名请求无限
-            // 放大审计表和管理员告警。
-            return Err(AppError::TooManyAttempts(retry_after));
-        }
+            .is_err()
+    {
+        // 未知用户名桶已经耗尽：必须与「存在用户 + 错密码」返回同一个
+        // 401 InvalidCredentials，否则比较 429/401 就能枚举用户名。
+        // 这里提前返回，不跑 dummy 哈希、不写审计 / 告警——未知桶可能被
+        // 匿名请求无限填满，不能放大这些副作用。已知用户仍走它自己的
+        // 限流维度（401 / 429 语义不变）。
+        return Err(AppError::InvalidCredentials);
     }
 
     // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
     // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
     if let Err(retry_after) = state.login_throttle.reserve(&key, lockout_scope) {
         // 未知用户的限流分支同样保持静默：不为攻击者可无限触发的请求写
-        // 审计 / 告警。真实账号的 429 仍是攻击证据，按既有 5 分钟去重审计。
+        // 审计 / 告警；返回值也必须与已知用户错密码一致（Generic
+        // InvalidCredentials），不能以 429 泄露用户名是否存在。
         if unknown_user {
-            return Err(AppError::TooManyAttempts(retry_after));
+            return Err(AppError::InvalidCredentials);
         }
         // 429 是攻击者唯一能无限触发的分支：同一 `(username, ip_key)` 的
         // `rate_limited` 审计 5 分钟内只写第一行，后续只计数。正常失败
@@ -1302,8 +1306,12 @@ mod tests {
             );
         }
         let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
-        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-        assert!(body["error"].as_str().unwrap().contains("尝试过于频繁"));
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "桶满后仍必须与已知用户错密码同为 401（不能以 429 枚举用户名）"
+        );
+        assert_eq!(body["error"], "用户名或密码错误");
 
         // 换一个 IP 用真实账号但密码错：首个失败的响应与未知用户完全一致。
         let (status, _, body) = login(&app, "admin", "wrong-password", "192.0.2.99").await;
@@ -1323,12 +1331,13 @@ mod tests {
             let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
-        let (status, _, _) = login(&app, "nobody-here", "whatever", ip).await;
+        let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
         assert_eq!(
             status,
-            StatusCode::TOO_MANY_REQUESTS,
-            "同一用户名暴力仍必须被限流"
+            StatusCode::UNAUTHORIZED,
+            "未知用户名桶满后仍返回通用 401：{body}"
         );
+        assert_eq!(body["code"], "auth.invalid_credentials", "{body}");
 
         // 共享 IP 上真实管理员用正确密码仍可登录。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
@@ -1385,19 +1394,18 @@ mod tests {
         let app = crate::app::router(state.clone());
         let ip = "203.0.113.246";
 
-        // 阈值 5：5 个不同不存在用户名都返回 401（不可区分），第 6 个直接 429。
+        // 阈值 5：5 个不同不存在用户名都返回 401（不可区分）。
         for index in 0..5 {
             let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
+        // 未知桶耗尽后，不存在用户名仍返回 401 InvalidCredentials，不能变成 429
+        // （否则与「存在用户错密码 401」形成可枚举的差异）。
         let (status, _, body) = login(&app, "ghost-5", "whatever", ip).await;
-        assert_eq!(
-            status,
-            StatusCode::TOO_MANY_REQUESTS,
-            "轮换用户名必须在独立 IP 桶处被限流：{body}"
-        );
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "auth.invalid_credentials", "{body}");
 
-        // 不写审计（包括 429），也不发管理员告警。
+        // 不写审计（包括耗尽后返回的 401），也不发管理员告警。
         let page = repo::audit::page(
             &state.db.pool,
             &repo::audit::Filter {
@@ -1419,7 +1427,7 @@ mod tests {
             .await;
 
         // 同 IP 的真实管理员仍可登录（独立桶，不连坐）；成功登录也清理 IP
-        // 级别未知用户计数，后续再轮换不会立刻 429。
+        // 级别未知用户计数，后续轮换回到正常 401。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
         assert_eq!(
             status,
@@ -1460,6 +1468,44 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(page.items.len(), 5, "真实 bad_password 仍逐条审计");
+    }
+
+    /// 未知用户名桶耗尽后的响应必须与「存在用户 + 错密码」完全一致：同为
+    /// 401 Generic InvalidCredentials（不再是 429），否则状态码仍可枚举用户名。
+    #[tokio::test]
+    async fn exhausted_unknown_bucket_matches_known_bad_password_response() {
+        let (app, state) = setup().await;
+        let ip = "203.0.113.149";
+        for index in 0..5 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        // 未知用户在所有失败后都不写审计（包括桶满后的请求）。
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        assert!(page.items.is_empty(), "{:?}", page.items);
+
+        let (unknown_status, _, unknown_body) = login(&app, "ghost-final", "whatever", ip).await;
+        let (known_status, _, known_body) = login(&app, "admin", "wrong-password", ip).await;
+        assert_eq!(unknown_status, StatusCode::UNAUTHORIZED);
+        assert_eq!(known_status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            unknown_body, known_body,
+            "桶满后的未知用户名响应必须与已知用户错密码一致"
+        );
+
+        // 未知用户的独立桶耗尽不能锁死同 IP 管理员（管理员仍能正常登录）。
+        let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     /// 超长输入必须是 400，且不能进限流表（否则攻击者可以用超长用户名灌表）。

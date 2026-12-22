@@ -3220,7 +3220,7 @@ mod tests {
 
         // 冷却结束（把 last reset 时间拨回 61 秒前）后再次重置成功。
         sqlx::query("UPDATE users SET short_code_updated_at = ? WHERE id = ?")
-            .bind(repo::now() - 61_000)
+            .bind(repo::now() - repo::users::RESET_SHORT_CODE_COOLDOWN_SECS - 1)
             .bind(&alice_id)
             .execute(&state.db.pool)
             .await

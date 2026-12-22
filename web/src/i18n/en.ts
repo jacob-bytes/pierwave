@@ -1757,6 +1757,9 @@ const en = {
       nameRequired: "Server name is required",
       nameTooLong: "Server name must be at most 64 characters",
       addressRequired: "Server address is required",
+      publicBilling: "Show price and expiry on the public page",
+      publicBillingDesc:
+        "Subject to the global Settings → Public status page switch; when off, this server does not show price or expiry.",
     },
     upgradeDialog: {
       title: "Upgrade Agent",
@@ -1950,9 +1953,9 @@ const en = {
     },
     quotaExceeded: "Over total quota",
     quotaExceededTitle:
-      "The account total quota is exhausted; this user is blocked on all nodes",
-    quotaUsedTitle: "Account used {used} / total quota {quota}",
-    quotaUsedFull: "Account total quota is used up",
+      "The account's cumulative usage reached the total quota; this user is blocked on all nodes",
+    quotaUsedTitle: "Account cumulative used {used} / total quota {quota}",
+    quotaUsedFull: "Account cumulative usage is used up",
     packageCount: "{n}",
     noPackagesTitle: "No packages bound yet",
     packageBreakdown: {
@@ -1976,6 +1979,13 @@ const en = {
       success: "User deleted",
       error: "Could not delete the user. Please try again.",
     },
+    resetUsage: {
+      title: "Reset account usage",
+      desc: "Reset the account cumulative usage of “{username}” (currently {used}) to the total used of its currently usable packages; expired/exhausted package history no longer counts toward the total quota. Traffic records are not deleted, and eligible nodes return within about 30 seconds.",
+      action: "Reset account usage",
+      success: "Account usage reset",
+      error: "Could not reset the account usage. Please try again.",
+    },
     toggle: {
       disabledToast: "Disabled “{username}”",
       enabledToast: "Enabled “{username}”",
@@ -1988,6 +1998,7 @@ const en = {
       disable: "Disable",
       enable: "Enable",
       managePackages: "Manage packages",
+      resetAccountUsage: "Reset account usage",
       sessions: "Sign-in devices",
       aria: "Actions for {username}",
       cannotDisableSelf: "You cannot disable the account you are signed in with",
@@ -2008,7 +2019,7 @@ const en = {
       rolePlaceholder: "Select a role",
       quota: "Total quota (GB)",
       quotaHint:
-        "Leave blank for unlimited; 0 is not unlimited, enter a value greater than 0 (converted with 1024³).",
+        "Leave blank for unlimited; 0 is not unlimited, enter a value greater than 0 (converted with 1024³). It applies to the account's cumulative usage; reset that usage from the user menu.",
       quotaPlaceholder: "e.g. 100",
       package: "Package (optional)",
       packageLoading: "Loading packages…",
@@ -2058,7 +2069,7 @@ const en = {
       title: "Manage packages",
       quotaExceededTitle: "Account total quota exceeded",
       quotaExceededDesc:
-        "This user has exceeded the account total quota, so all nodes are disabled. Raising the quota or resetting usage restores access in about 30 seconds.",
+        "This user has exceeded the account total quota, so all nodes are disabled. Raising the quota or using Reset account usage restores access in about 30 seconds.",
       bound: "Bound packages",
       emptyBound: "No packages bound yet",
       emptyBoundDesc: "Pick a package template below to bind one.",
@@ -2588,6 +2599,7 @@ const en = {
       settingsPublicStatusServers: "Update public status servers",
       settingsResetSubscriptionSecret: "Reset subscription secret",
       passwordChange: "Change password",
+      userResetAccountUsage: "Reset account usage",
       userResetSubscription: "Reset subscription link",
       configApply: "Apply config",
       ruleTemplateCreate: "Create rule template",
@@ -3201,7 +3213,7 @@ const en = {
       },
       billing: "Show pricing and expiry",
       billingNote:
-        "When off, the public page shows “Not public” for every node; it applies to all nodes and cannot be set per node.",
+        "When off, the public page shows “Not public” for every node; each server can also hide its own price and expiry in the server editor.",
       serverMetrics: "Public CPU / memory / disk trends",
       serverMetricsNote:
         "Only usage curves are public; process names and connection details are not.",
@@ -3321,6 +3333,8 @@ const en = {
           "Bot Token and Chat ID must both be filled in; otherwise Telegram sends nothing.",
       },
       webhook: {
+        invalidHint:
+          "The saved Webhook is not a valid https:// URL ({url}); alert delivery is paused. Update it to an https:// URL and save again.",
         title: "Webhook",
         desc: "Events are POSTed to this URL as JSON; leave it empty to disable the webhook.",
         url: "Webhook URL",
@@ -4776,7 +4790,7 @@ const en = {
     alerts: {
       quotaExceededTitle: "Account quota exhausted",
       quotaExceededDesc:
-        "Nodes are temporarily unavailable; ask {contact} to raise the total quota or reset usage.",
+        "Nodes are temporarily unavailable; ask {contact} to raise the total quota or reset account usage.",
       exhaustedTitle: "Quota exhausted",
       exhaustedDesc:
         "Nodes are temporarily unavailable; ask {contact} to renew or adjust the quota.",
@@ -5705,6 +5719,8 @@ const en = {
     "rule_template.rules_empty": "Rules cannot be empty; add at least one MATCH fallback rule",
     "rule_template.rule_empty": "Rule {index} cannot be empty",
     "rule_template.rule_too_long": "Rule {index} exceeds {max} characters",
+    "rule_template.rule_control":
+      "Rules cannot contain control characters or line separators; only single-line text is allowed",
     "rule_template.rule_multiline":
       "Rule {index} contains a line break; every rule must be a single line",
     "rule_template.rule_invalid":

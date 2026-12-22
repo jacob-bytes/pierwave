@@ -702,6 +702,19 @@ retention in one-hour chunks; after that the trigger predicate no longer matches
 and the partial index empties. Rollup rows older than the raw retention keep
 `offline_secs = 0`; the public page only reads the last 24 hours.
 
+### 详情页中断小时口径 / Detail-page outage hours
+
+- 详情页的 24h 小时桶**只要 `online_ratio < 1`（有失败探测）就算中断小时**，不再要求
+  整小时成功率为 0；不足一小时的短暂中断也会出现在「中断次数 / 累计中断」中。
+- 精确时长仍优先使用后端的 `outage_minutes_24h`（分钟粒度）；只有旧后端缺少该字段时
+  才用小时桶近似并注明。
+- `null` 桶仍表示未知，不当作 0 或 100%。
+
+English: on the detail page, any 24h hourly bucket with `online_ratio < 1` (at least one
+failed probe) counts as an outage hour — an hour no longer has to be 0% for a short
+partial-hour outage to be visible. Exact duration still prefers `outage_minutes_24h`;
+the hourly fallback is labelled as approximate. `null` buckets remain unknown.
+
 ### `first_seen_at`
 
 - 直接取 `servers.created_at`（建服务器时写入，Unix 秒），不额外查询。

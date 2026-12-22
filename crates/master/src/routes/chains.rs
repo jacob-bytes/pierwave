@@ -1621,14 +1621,23 @@ fn chain_member_count(chain: &ChainWithGroups, member: &ChainGroupMember) -> usi
         .unwrap_or(1)
 }
 
-/// 链降级告警策略：阈值默认 99%、连续 3 次，均可由环境变量覆盖。
+/// 链降级告警策略：阈值默认 99%、连续 3 次确认、连续 3 次恢复、
+/// 至少 3 个失败探测才视为不健康，均可由环境变量覆盖。
 ///
 /// `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD`（百分比 0..=100）/
-/// `PIERWAVE_CHAIN_DEGRADED_STREAK`（1..=100）。非法值回落默认值。
+/// `PIERWAVE_CHAIN_DEGRADED_STREAK` / `PIERWAVE_CHAIN_DEGRADED_RECOVERY_STREAK` /
+/// `PIERWAVE_CHAIN_DEGRADED_MIN_FAILURES`（均 1..=100）。非法值回落默认值。
 fn probe_policy() -> telemetry::DegradationPolicy {
     let threshold = std::env::var("PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD").ok();
     let streak = std::env::var("PIERWAVE_CHAIN_DEGRADED_STREAK").ok();
-    telemetry::DegradationPolicy::from_raw(threshold.as_deref(), streak.as_deref())
+    let recovery = std::env::var("PIERWAVE_CHAIN_DEGRADED_RECOVERY_STREAK").ok();
+    let min_failures = std::env::var("PIERWAVE_CHAIN_DEGRADED_MIN_FAILURES").ok();
+    telemetry::DegradationPolicy::from_raw_with_hysteresis(
+        threshold.as_deref(),
+        streak.as_deref(),
+        recovery.as_deref(),
+        min_failures.as_deref(),
+    )
 }
 
 /// 一次查出若干链在 24h 窗口内的逐 forward 探测计数。

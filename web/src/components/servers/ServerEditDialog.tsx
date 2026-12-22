@@ -108,6 +108,12 @@ export function ServerEditDialog({
   const [billing, setBilling] = useState<ServerBillingForm>(() =>
     billingFormFromServer(server),
   );
+  // 旧后端不返回 public_billing_visible 时不显示 / 不提交该键，避免整单
+  // PATCH 被 unknown_key 拒绝。迁移 0102 的默认值为 1（公开）。
+  const publicBillingSupported = server.public_billing_visible !== undefined;
+  const [publicBillingVisible, setPublicBillingVisible] = useState(
+    () => server.public_billing_visible !== false,
+  );
   const [billingErrors, setBillingErrors] = useState<BillingFieldErrors>({});
   // 改哪一格就清哪一格的旧错误，避免「价格已经填了却还挂着缺价格」。
   const updateBilling = (next: ServerBillingForm) => {
@@ -143,7 +149,9 @@ export function ServerEditDialog({
     JSON.stringify(portAllow) !==
       JSON.stringify(normalizePortPolicy(server).allow) ||
     internalAddress !== (server.internal_address ?? "") ||
-    JSON.stringify(billing) !== JSON.stringify(billingFormFromServer(server));
+    JSON.stringify(billing) !== JSON.stringify(billingFormFromServer(server)) ||
+    (publicBillingSupported &&
+      publicBillingVisible !== (server.public_billing_visible !== false));
   const unsavedGuard = useUnsavedChangesGuard({
     open,
     dirty,
@@ -214,6 +222,10 @@ export function ServerEditDialog({
           // 四个费用字段始终显式提交：留空发 null 才是真的清空（PATCH 三态：
           // 缺省 = 不改，null = 清空），不能省略。
           ...billingPayload(billing),
+          // 每服务器费用公开开关：只传这一个字段也要能单独 PATCH 生效。
+          ...(publicBillingSupported
+            ? { public_billing_visible: publicBillingVisible }
+            : {}),
         },
       });
       toast.success(t("servers.editDialog.saved"));
@@ -414,6 +426,25 @@ export function ServerEditDialog({
             errors={billingErrors}
             disabled={updateServer.isPending}
           />
+
+          {publicBillingSupported ? (
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-muted/30 p-3">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="server-public-billing-visible" className="text-sm">
+                  {t("servers.editDialog.publicBilling")}
+                </Label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("servers.editDialog.publicBillingDesc")}
+                </p>
+              </div>
+              <Switch
+                id="server-public-billing-visible"
+                checked={publicBillingVisible}
+                onCheckedChange={setPublicBillingVisible}
+                disabled={updateServer.isPending}
+              />
+            </div>
+          ) : null}
 
           <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-muted/30 p-3">
             <div className="flex flex-col gap-1">

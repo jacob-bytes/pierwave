@@ -494,6 +494,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::users::count_over_quota_users),
         )
         .route(
+            "/api/v1/users/{id}/reset-account-usage",
+            post(routes::users::reset_account_usage),
+        )
+        .route(
             "/api/v1/users/batch-disable-over-quota",
             post(routes::users::batch_disable_over_quota_users),
         )
