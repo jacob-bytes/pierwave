@@ -54,7 +54,9 @@ test("forwards switches keep only the control (aria-label, no duplicated text)",
   // 状态仍对读屏可见，且触控热区保持 40px。
   assert.match(source, /me\.forwards\.toggleAria/);
   assert.match(source, /me\.forwards\.countTrafficOnAria/);
-  assert.match(source, /me\.forwards\.countTrafficOffAria/);
+  assert.match(source, /me\.forwards\.countTrafficLockedAria/);
+  assert.match(source, /disabled=\{update\.isPending \|\| countTraffic\}/);
+  assert.match(source, /me\.forwards\.countTrafficLockedHint/);
   assert.equal(
     (source.match(/after:-inset-x-3\.5 after:-inset-y-4/g) ?? []).length,
     2,

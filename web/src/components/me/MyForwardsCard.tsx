@@ -175,11 +175,15 @@ function BillingSwitch({ forward }: { forward: MeForward }) {
       size="sm"
       className="after:-inset-x-3.5 after:-inset-y-4"
       checked={countTraffic}
-      disabled={update.isPending}
-      title={t("me.forwards.countTrafficHint")}
+      disabled={update.isPending || countTraffic}
+      title={t(
+        countTraffic
+          ? "me.forwards.countTrafficLockedHint"
+          : "me.forwards.countTrafficHint",
+      )}
       aria-label={t(
         countTraffic
-          ? "me.forwards.countTrafficOffAria"
+          ? "me.forwards.countTrafficLockedAria"
           : "me.forwards.countTrafficOnAria",
         { address },
       )}

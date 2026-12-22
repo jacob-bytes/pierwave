@@ -5117,6 +5117,9 @@ const en = {
       countTrafficError: "Could not change traffic billing. Please try again.",
       countTrafficHint:
         "When enabled, this forward's traffic is sampled from Agent heartbeats and added to your package usage.",
+      countTrafficLockedHint:
+        "Member-created forwards always count toward the package; only admins can turn billing off.",
+      countTrafficLockedAria: "Billing for {address} is fixed on for members",
       toggleAria: "{action} {address}",
       enableAction: "Enable",
       disableAction: "Disable",

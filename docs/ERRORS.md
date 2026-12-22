@@ -1406,7 +1406,7 @@ is ignored. Port-pool exhaustion reuses the chain allocation codes:
 | `me.forward_quota_exceeded` | 转发规则数量已达套餐上限（{used}/{limit}）；limit = 0 表示当前套餐未开通 | Forward quota reached ({used}/{limit}); limit = 0 means the current package does not allow forwarding | limit, used |
 | `me.forward_server_not_allowed` | 当前套餐不允许在服务器「{server_name}」上创建转发 | The current package does not allow forwarding on server "{server_name}" | server_id, server_name |
 | `me.forward_not_found` | 转发规则不存在（不存在或不属于当前用户） | Forward not found (missing or not owned by the current user) | — |
-| `me.forward_count_traffic_required` | （已废弃，不再返回：成员计费开关可开启或关闭） | (Legacy, no longer returned: members may toggle billing) | — |
+| `me.forward_count_traffic_required` | 成员自助转发必须计入套餐流量，不能关闭计费 | Member-created forwards must keep traffic metering enabled | — |
 | `package.forward_limit_invalid` | 自助转发条数不能为负数（0 表示不允许） | Forward limit must not be negative (0 means not allowed) | min |
 | `package.forward_servers_required` | 自助转发条数为 {forward_limit} 时必须至少授权一台服务器 | A positive forward limit ({forward_limit}) requires at least one authorized server | forward_limit, min_servers |
 | `package.forward_server_invalid` | 服务器 id 不能为空 | Server id must not be empty | — |
@@ -1432,9 +1432,11 @@ is ignored. Port-pool exhaustion reuses the chain allocation codes:
 - `POST /api/v1/me/forwards`，body `{ server_id, target_host, target_port, protocol?, count_traffic? }`：
   `protocol` 缺省 `tcp`，允许 `tcp` / `both`；`udp` 仍受 Agent 能力门禁
   （`forward.protocol_requires_agent_upgrade`）。`count_traffic` 可省略（默认
-  `true`）或显式传 `true` / `false`。返回 `{ forward, quota }`。
+  `true`）或显式传 `true`；传 `false` 返回 400 `me.forward_count_traffic_required`。
+  返回 `{ forward, quota }`。
 - `PATCH /api/v1/me/forwards/{id}`，body `{ enabled?, count_traffic? }`；
-  `count_traffic` 可开启或关闭（与管理员 `PATCH /api/v1/forwards/{id}` 同语义）。
+  成员不能关闭计费（`false` 返回 400 `me.forward_count_traffic_required`），
+  只能用 `true` 打开历史遗留的不计费规则。管理员走管理端接口可自由切换。
 - `DELETE /api/v1/me/forwards/{id}` → `{ ok: true }`。
 - 越权修改/删除别人的规则返回 **404 `me.forward_not_found`**，不返回 403：
   避免用错误码枚举他人规则 id。

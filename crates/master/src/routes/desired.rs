@@ -1662,18 +1662,6 @@ pub async fn publish(
         );
     }
 
-    let delivered = state.hub.publish(
-        &server.id,
-        pierwave_proto::MasterMessage::Desired(pierwave_proto::DesiredState {
-            version,
-            xray: desired.xray,
-            files: desired.files,
-            agent_upgrade: desired.agent_upgrade,
-            forwards: desired.forwards,
-            nodes: desired.nodes,
-        }),
-    );
-
     // 快照有三份信息：
     // * fingerprint/config_version 判断「期望态有没有变化」——指纹同时覆盖
     //   xray 与 forwards（含 resolved_ip），DNS 固定地址变化才能被对账发现；
@@ -1694,6 +1682,18 @@ pub async fn publish(
     {
         tracing::error!(server = %server.name, error = %error, "保存期望态快照失败");
     }
+
+    let delivered = state.hub.publish(
+        &server.id,
+        pierwave_proto::MasterMessage::Desired(pierwave_proto::DesiredState {
+            version,
+            xray: desired.xray,
+            files: desired.files,
+            agent_upgrade: desired.agent_upgrade,
+            forwards: desired.forwards,
+            nodes: desired.nodes,
+        }),
+    );
 
     for warning in &desired.warnings {
         tracing::warn!(server = %server.name, "{warning}");
