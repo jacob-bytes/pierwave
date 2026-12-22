@@ -148,10 +148,11 @@ test("i18n：新键在中英两边都齐全，文案固定", () => {
   assert.equal(en.publicStatus.detail.latencyOver24h, "24h latency trend");
   assert.equal(zh.publicStatus.detail.latencyEmpty, "暂无延迟数据");
   assert.equal(en.publicStatus.detail.latencyEmpty, "No latency data");
-  assert.equal(zh.publicStatus.detail.latencyP50, "p50");
-  assert.equal(en.publicStatus.detail.latencyP50, "p50");
-  assert.equal(zh.publicStatus.detail.latencyP95, "p95");
-  assert.equal(en.publicStatus.detail.latencyP95, "p95");
+  // 序列是 24 个小时均值：标签必须写明口径，不能把小时均值分位冒充样本分位。
+  assert.match(zh.publicStatus.detail.latencyP50, /小时均值/);
+  assert.match(en.publicStatus.detail.latencyP50, /hourly avg/i);
+  assert.match(zh.publicStatus.detail.latencyP95, /小时均值/);
+  assert.match(en.publicStatus.detail.latencyP95, /hourly avg/i);
   assert.equal(zh.publicStatus.detail.latencyCurrent, "当前");
   assert.equal(en.publicStatus.detail.latencyCurrent, "Current");
   assert.equal(

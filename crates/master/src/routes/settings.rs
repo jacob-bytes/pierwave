@@ -4503,6 +4503,8 @@ mod tests {
 
         let cases = [
             ("backup_webdav_url", json!("ftp://dav.example.com/dav")),
+            ("backup_webdav_url", json!("http://10.0.0.5:8080/dav")),
+            ("backup_webdav_url", json!("http://127.0.0.1:8080/dav")),
             ("backup_webdav_url", json!("dav.example.com/dav")),
             (
                 "backup_webdav_url",
@@ -4577,7 +4579,7 @@ mod tests {
             "/api/v1/settings",
             Some(json!({
                 "backup_webdav_enabled": true,
-                "backup_webdav_url": "http://10.0.0.5:8080/dav",
+                "backup_webdav_url": "https://dav.example.com/dav",
                 "backup_webdav_password": "pass",
             })),
         )
@@ -4585,8 +4587,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["items"]["backup_webdav_enabled"], true);
         assert_eq!(
-            body["items"]["backup_webdav_url"], "http://10.0.0.5:8080/dav",
-            "内网允许 http"
+            body["items"]["backup_webdav_url"], "https://dav.example.com/dav",
+            "只接受 https"
         );
     }
 

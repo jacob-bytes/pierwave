@@ -44,6 +44,8 @@
 | `audit_log` | 180 天 | 安全审计的常见追溯窗口 |
 | `traffic_daily` | 730 天 | 计费 / 历史报表事实来源 |
 | `traffic_node_daily` | 730 天 | 节点维度历史事实来源 |
+| `forward_traffic_daily` | 730 天 | 转发流量日账本（与 Xray 日表同截止日） |
+| `chain_traffic_daily` | 730 天 | 转发链入口流量日账本（与 Xray 日表同截止日） |
 | `traffic_daily_rollup` | 730 天 | 派生读模型，与原始日表同截止日 |
 
 - 截止语义：时间戳列删 `received_at/created_at < now - N 天`，日账本删
@@ -253,9 +255,10 @@ commit.
 
 ### 2. Retention
 
-`traffic_reports` 24 hours, `audit_log` 180 days, `traffic_daily` and
-`traffic_node_daily` 730 days. The derived `traffic_daily_rollup` uses the same
-730-day cutoff. A row exactly at the cutoff is kept. A daily scheduler task
+`traffic_reports` 24 hours, `audit_log` 180 days, `traffic_daily`,
+`traffic_node_daily`, `forward_traffic_daily` and `chain_traffic_daily` 730
+days. The derived `traffic_daily_rollup` uses the same 730-day cutoff. A row
+exactly at the cutoff is kept. A daily scheduler task
 runs the cleanup (the first tick is immediate on startup, after migration 0088's
 indexes are ready on a large upgrade). Deletes are chunked at 5,000 rows per
 autocommit statement, with a default 30 ms `sleep` between chunks

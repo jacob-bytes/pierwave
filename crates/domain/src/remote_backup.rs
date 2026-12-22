@@ -90,7 +90,8 @@ pub fn is_managed_backup_name(name: &str, prefix: &str) -> bool {
 /// 校验并规范化 WebDAV 地址。
 ///
 /// - 空串合法（= 未配置）；
-/// - 只接受 `http://` 或 `https://`（内网允许 http）；
+/// - 只接受 `https://`（与 Webhook 同一条安全线：明文 http 一律拒绝，
+///   包括内网 / 回环，没有例外）；
 /// - 不允许带用户名/密码（凭据通过独立设置项传递，避免出现在 URL 里）；
 /// - 不允许 query / fragment（WebDAV 目录地址没有它们的语义）；
 /// - 末尾 `/` 会被去掉，scheme 统一小写。
@@ -110,18 +111,15 @@ pub fn normalize_webdav_url(raw: &str) -> Result<String, String> {
     }
 
     let lower = url.to_ascii_lowercase();
-    let (scheme, rest) = if let Some(rest) = lower
+    let rest = if let Some(rest) = lower
         .strip_prefix("https://")
         .map(|_| &url["https://".len()..])
     {
-        ("https", rest)
-    } else if let Some(rest) = lower
-        .strip_prefix("http://")
-        .map(|_| &url["http://".len()..])
-    {
-        ("http", rest)
+        rest
     } else {
-        return Err("WebDAV 地址必须以 http:// 或 https:// 开头".to_string());
+        return Err(
+            "WebDAV 地址必须以 https:// 开头 / WebDAV URL must start with https://".to_string(),
+        );
     };
 
     if rest.is_empty() {
@@ -144,7 +142,7 @@ pub fn normalize_webdav_url(raw: &str) -> Result<String, String> {
 
     validate_authority(authority)?;
     let path = path.trim_end_matches('/');
-    Ok(format!("{scheme}://{authority}{path}"))
+    Ok(format!("https://{authority}{path}"))
 }
 
 /// 主机名 + 可选端口；IPv6 允许 `[::1]:8080` 形式。
@@ -386,7 +384,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_https_and_http_and_trims_trailing_slash() {
+    fn accepts_https_and_trims_trailing_slash() {
         assert_eq!(
             normalize_webdav_url("https://dav.example.com/remote.php/dav/files/user/pierwave")
                 .unwrap(),
@@ -397,15 +395,6 @@ mod tests {
             "https://dav.example.com/dav",
             "scheme 统一小写、末尾斜杠去掉"
         );
-        assert_eq!(
-            normalize_webdav_url("http://10.0.0.5:8080/dav").unwrap(),
-            "http://10.0.0.5:8080/dav",
-            "内网允许 http"
-        );
-        assert_eq!(
-            normalize_webdav_url("http://[::1]:8080/dav").unwrap(),
-            "http://[::1]:8080/dav"
-        );
         assert_eq!(normalize_webdav_url("   ").unwrap(), "", "空串 = 未配置");
     }
 
@@ -413,6 +402,9 @@ mod tests {
     fn rejects_invalid_webdav_urls() {
         for raw in [
             "dav.example.com/dav",
+            "http://dav.example.com/dav",
+            "http://10.0.0.5:8080/dav",
+            "http://[::1]:8080/dav",
             "ftp://dav.example.com/dav",
             "https://",
             "https:///dav",

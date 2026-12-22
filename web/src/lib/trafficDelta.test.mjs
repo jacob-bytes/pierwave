@@ -50,14 +50,14 @@ test("trafficDayOverDay computes increase and decrease from the last two days", 
   );
 });
 
-/** 用本地时间构造函数造 generated_at，避免测试依赖运行机器的时区。 */
-function localNoon(year, month, day) {
-  return new Date(year, month - 1, day, 12, 0, 0, 0).getTime() / 1000;
+/** 造一个 UTC+8 正午的 Unix 秒（04:00Z），避免测试依赖运行机器的时区。 */
+function utc8Noon(year, month, day) {
+  return Date.UTC(year, month - 1, day, 4, 0, 0, 0) / 1000;
 }
 
 test("本月日均：含今天的当月已过天数作为分母", () => {
   // 11 月 10 日 → 10 天；月累计 1500，日均 150；今日 180 → +20%。
-  const delta = trafficMonthDailyDelta(180, 1500, localNoon(2026, 11, 10));
+  const delta = trafficMonthDailyDelta(180, 1500, utc8Noon(2026, 11, 10));
   assert.ok(delta);
   assert.equal(delta.days, 10);
   assert.equal(delta.average, 150);
@@ -66,7 +66,7 @@ test("本月日均：含今天的当月已过天数作为分母", () => {
   assert.equal(delta.tone, "up");
 
   // 1 号只过了 1 天（含今天），分母是 1，不是 0。
-  const first = trafficMonthDailyDelta(90, 90, localNoon(2026, 11, 1));
+  const first = trafficMonthDailyDelta(90, 90, utc8Noon(2026, 11, 1));
   assert.ok(first);
   assert.equal(first.days, 1);
   assert.equal(first.average, 90);
@@ -75,7 +75,7 @@ test("本月日均：含今天的当月已过天数作为分母", () => {
 });
 
 test("本月日均：正 / 负 / 持平三档与整数四舍五入", () => {
-  const at = localNoon(2026, 11, 10); // 10 天，日均 100
+  const at = utc8Noon(2026, 11, 10); // 10 天，日均 100
   const up = trafficMonthDailyDelta(112, 1000, at);
   assert.ok(up);
   assert.equal(up.percent, 12);
@@ -105,7 +105,7 @@ test("本月日均：正 / 负 / 持平三档与整数四舍五入", () => {
 });
 
 test("本月日均：字段缺失 / 日均 0 / 非法时间时整句隐藏", () => {
-  const at = localNoon(2026, 11, 10);
+  const at = utc8Noon(2026, 11, 10);
   assert.equal(trafficMonthDailyDelta(undefined, 1000, at), null);
   assert.equal(trafficMonthDailyDelta(100, undefined, at), null);
   assert.equal(trafficMonthDailyDelta(100, 0, at), null);
@@ -120,4 +120,36 @@ test("本月日均：字段缺失 / 日均 0 / 非法时间时整句隐藏", () 
   assert.ok(zero);
   assert.equal(zero.percent, -100);
   assert.equal(zero.tone, "down");
+});
+
+test("本月日均：天数按 UTC+8 业务日，跨时区结果一致", () => {
+  const original = process.env.TZ;
+  try {
+    // 2026-11-30 20:00 UTC = 2026-12-01 04:00 UTC+8：业务日是 12 月 1 日（1 天），
+    // 但洛杉矶本地日历仍是 11 月 30 日（30 天）。必须按 UTC+8 算。
+    const ts = Date.UTC(2026, 10, 30, 20, 0, 0) / 1000;
+    for (const tz of [
+      "America/Los_Angeles",
+      "America/New_York",
+      "UTC",
+      "Asia/Shanghai",
+      "Pacific/Kiritimati",
+    ]) {
+      process.env.TZ = tz;
+      const delta = trafficMonthDailyDelta(100, 100, ts);
+      assert.ok(delta, tz);
+      assert.equal(delta.days, 1, `tz=${tz}: 天数必须按 UTC+8 业务日`);
+      assert.equal(delta.average, 100, tz);
+    }
+
+    // 同一 UTC+8 月内：UTC 15:59 仍是当天，16:00 进入次日。
+    process.env.TZ = "America/Los_Angeles";
+    const before = Date.UTC(2026, 10, 10, 15, 59, 59) / 1000;
+    const after = Date.UTC(2026, 10, 10, 16, 0, 0) / 1000;
+    assert.equal(trafficMonthDailyDelta(100, 1000, before)?.days, 10);
+    assert.equal(trafficMonthDailyDelta(100, 1000, after)?.days, 11);
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
 });

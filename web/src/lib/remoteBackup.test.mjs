@@ -21,7 +21,7 @@ import {
   validateWebdavUrl,
 } from "./remoteBackup.ts";
 
-test("webdav URL accepts http(s) and rejects embedded credentials", () => {
+test("webdav URL accepts https only and rejects embedded credentials", () => {
   assert.equal(validateWebdavUrl(""), null, "空串 = 未配置，允许保存");
   assert.equal(
     validateWebdavUrl("https://dav.example.com/remote.php/dav/files/user/pierwave"),
@@ -29,9 +29,10 @@ test("webdav URL accepts http(s) and rejects embedded credentials", () => {
   );
   assert.equal(
     validateWebdavUrl("http://10.0.0.5:8080/dav"),
-    null,
-    "内网允许 http",
+    "scheme",
+    "明文 http（含内网 / 回环）也必须拒绝",
   );
+  assert.equal(validateWebdavUrl("http://127.0.0.1:8080/dav"), "scheme");
   assert.equal(validateWebdavUrl("ftp://dav.example.com/dav"), "scheme");
   assert.equal(validateWebdavUrl("dav.example.com/dav"), "scheme");
   assert.equal(

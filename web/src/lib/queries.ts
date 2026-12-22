@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   trackApplyRequest,
   useApplyPendingWatcher,
@@ -378,6 +378,16 @@ export function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
+/**
+ * 概览 KPI / 告警计数依赖流量、用户、套餐、服务器等几乎所有写操作。
+ * 成功变更后统一失效，避免概览继续展示旧数字。
+ */
+export function invalidateStatsOverview(
+  queryClient: ReturnType<typeof useQueryClient>,
+): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
+}
+
 export function useMe() {
   return useQuery<SessionUser>({
     queryKey: queryKeys.me,
@@ -500,13 +510,21 @@ export function usePublicSite() {
  * 404 表示接口还没上线或公开页被关闭，停止轮询；页面本身仍由列表查询驱动。
  */
 export function usePublicStatusDetail(id: string) {
+  const queryClient = useQueryClient();
+  // 明确的 404（关闭 / 隐藏）是终态：停止查询并清掉旧详情，避免已打开的
+  // 详情页继续用缓存展示已隐藏的服务器。
+  const [stopped, setStopped] = useState(false);
+  useEffect(() => {
+    setStopped(false);
+  }, [id]);
   const query = useQuery<PublicStatusDetail>({
     queryKey: queryKeys.publicStatusDetail(id),
     queryFn: async () => api.publicStatusDetail(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !stopped,
     retry: false,
     staleTime: 15_000,
     refetchInterval: (query) => {
+      // 任何 404 都停止轮询（旧后端没有详情接口 / 公开页关闭 / 服务器隐藏）。
       if (
         query.state.error instanceof ApiError &&
         query.state.error.status === 404
@@ -517,8 +535,28 @@ export function usePublicStatusDetail(id: string) {
     },
     refetchIntervalInBackground: false,
   });
-  useRefetchWhenVisible(query.refetch);
+  // 404 也可能是旧后端「没有详情接口」：那种情况由列表兜底，只有新后端
+  // 明确的 public_status.disabled / not_found 才是停止查询的终态。
+  useEffect(() => {
+    if (!isTerminalPublicDetailError(query.error)) return;
+    setStopped(true);
+    queryClient.setQueryData(queryKeys.publicStatusDetail(id), undefined);
+  }, [query.error, id, queryClient]);
+  useRefetchWhenVisible(
+    query.refetch,
+    Boolean(id) && !stopped && !isTerminalPublicDetailError(query.error),
+  );
   return query;
+}
+
+/** 新后端明确的公开详情终态（总开关关闭 / 服务器被隐藏）。 */
+function isTerminalPublicDetailError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 404 &&
+    (error.code === "public_status.disabled" ||
+      error.code === "public_status.not_found")
+  );
 }
 
 /**
@@ -1992,6 +2030,7 @@ function invalidateRuleTemplates(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.ruleTemplates });
+  invalidateStatsOverview(queryClient);
 }
 
 export function useCreateRuleTemplate() {
@@ -2042,6 +2081,7 @@ function invalidateSubscriptionTemplates(
   void queryClient.invalidateQueries({
     queryKey: queryKeys.subscriptionTemplates,
   });
+  invalidateStatsOverview(queryClient);
 }
 
 export function useCreateSubscriptionTemplate() {
@@ -2323,6 +2363,7 @@ export function useApplyServer(serverId: string) {
             : server,
         ),
       );
+      invalidateStatsOverview(queryClient);
     },
   });
 }
@@ -2353,6 +2394,7 @@ function invalidateOutboundViews(
   void queryClient.invalidateQueries({
     queryKey: queryKeys.routingRules(serverId),
   });
+  invalidateStatsOverview(queryClient);
 }
 
 function applyOutboundInput(
@@ -2469,6 +2511,7 @@ function invalidateForwardViews(
   });
   // 每次写操作都会推高 config_version，服务器列表也要跟着刷新。
   void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+  invalidateStatsOverview(queryClient);
 }
 
 function applyForwardInput(forward: Forward, input: UpdateForwardInput): Forward {
@@ -2589,6 +2632,7 @@ function invalidateChainViews(
   void queryClient.invalidateQueries({ queryKey: queryKeys.chains });
   // 每次写操作都会推高所有涉及服务器的 config_version，服务器列表也要刷新。
   void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+  invalidateStatsOverview(queryClient);
 }
 
 /**
@@ -2701,6 +2745,7 @@ function invalidateChainTemplateViews(
     queryKey: queryKeys.chainTemplateInsights,
   });
   void queryClient.invalidateQueries({ queryKey: queryKeys.packages });
+  invalidateStatsOverview(queryClient);
 }
 
 export function useCreateChainTemplate() {
@@ -2880,6 +2925,7 @@ export function useUpdateRoutingRule(serverId: string) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
+      invalidateStatsOverview(queryClient);
     },
   });
 }
@@ -2944,6 +2990,7 @@ export function useReorderRoutingRules(serverId: string) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
+      invalidateStatsOverview(queryClient);
     },
   });
 }
@@ -3053,6 +3100,7 @@ function invalidateSubscriptionViews(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   void queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+  invalidateStatsOverview(queryClient);
 }
 
 export function useCreateUser() {
@@ -3210,6 +3258,7 @@ function invalidateOrderViews(
   void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
   void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
   void queryClient.invalidateQueries({ queryKey: queryKeys.meSummary });
+  invalidateStatsOverview(queryClient);
 }
 
 /** 标记已支付：只记录收款，不开通套餐。 */
@@ -3407,6 +3456,7 @@ function invalidateUserPackages(
   void queryClient.invalidateQueries({ queryKey: ["users"] });
   // 「当前套餐」参与生效规则模板的解析，绑定/解绑后订阅列表要刷新。
   invalidateSubscriptionViews(queryClient);
+  invalidateStatsOverview(queryClient);
 }
 
 export function useBindUserPackage(userId: string) {

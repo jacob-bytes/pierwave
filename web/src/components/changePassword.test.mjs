@@ -124,7 +124,7 @@ test("the dialog keeps all three password fields", () => {
 test("validation rules: 8-char minimum, confirmation match, old != new", () => {
   assert.match(
     schemas,
-    /new_password: z\.string\(\)\.min\(8, t\("validation\.newPasswordMin"\)\)/,
+    /new_password: z\s*\.string\(\)\s*\.min\(8, t\("validation\.newPasswordMin"\)\)/,
   );
   assert.match(
     schemas,

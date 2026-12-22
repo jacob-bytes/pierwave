@@ -380,8 +380,8 @@ const en = {
       viewAvailabilityDetails: "View availability details",
       latencyOver24h: "24h latency trend",
       latencyEmpty: "No latency data",
-      latencyP50: "p50",
-      latencyP95: "p95",
+      latencyP50: "Hourly avg p50",
+      latencyP95: "Hourly avg p95",
       latencyCurrent: "Current",
       latencyAria: "{name} 24h latency trend",
       resourceTrend: "Resource trend",
@@ -1225,7 +1225,7 @@ const en = {
       heatmapScroll: "Swipe sideways for the last 24 hours",
       heatmapNoSamples: "No samples in the last 7 days",
       offlineGroup: "Fully offline: {n}",
-      offlineGroupTooltip: "Fully offline for the whole window: {names}",
+      offlineGroupTooltip: "Fully offline for the whole window ({n} total): {names}",
       offlineGroupExpand: "Expand the heatmap rows for these {n} servers",
       offlineGroupCollapse: "Collapse these {n} servers",
       metricUptime: "Uptime",
@@ -3624,7 +3624,7 @@ const en = {
           "Only files written by this product are listed; other files are never listed or deleted.",
         unknownTime: "—",
         validation: {
-          scheme: "The URL must start with http:// or https://",
+          scheme: "The URL must start with https://",
           host: "The URL needs a valid host name",
           credentials: "The URL cannot contain a username or password",
           query: "The URL cannot contain a query string or fragment",
@@ -3633,7 +3633,7 @@ const en = {
           interval: "The interval must be a whole number between 1 and 168 hours",
           keep: "Copies to keep must be a whole number between 1 and 30",
           urlInvalid:
-            "Invalid WebDAV URL: it must start with http(s), include a host, and contain no credentials or query string",
+            "Invalid WebDAV URL: it must start with https://, include a host, and contain no credentials or query string",
           usernameInvalid:
             "The WebDAV username is at most 256 characters and cannot contain a colon or control characters",
           passwordInvalid:
@@ -5951,8 +5951,12 @@ const en = {
     passwordMin: "Password must be at least 8 characters",
     passwordMinOptional:
       "Password must be at least 8 characters; leave blank to keep it",
+    passwordMax: "Password must be at most 256 bytes",
+    passwordMaxOptional:
+      "Password must be at most 256 bytes; leave blank to keep it",
     oldPasswordRequired: "Enter your current password",
     newPasswordMin: "New password must be at least 8 characters",
+    newPasswordMax: "New password must be at most 256 bytes",
     confirmRequired: "Enter the new password again",
     confirmMismatch: "The two new passwords do not match",
     sameAsOld: "The new password must differ from the current password",

@@ -66,6 +66,32 @@ test("successful detail and pending detail do not open the list query", () => {
   }
 });
 
+test("hidden / disabled failures win over cached detail data", () => {
+  for (const [code, kind] of [
+    ["public_status.disabled", "disabled"],
+    ["public_status.not_found", "not_found"],
+  ]) {
+    assert.equal(
+      publicStatusFailureKind({ isError: true, hasData: true, code }),
+      kind,
+      `缓存里还有详情时也必须判为 ${kind}`,
+    );
+    assert.equal(
+      shouldLoadLegacyStatusList({ isError: true, hasData: true, code }),
+      false,
+    );
+  }
+  // 临时网络错误不能把手里还能用的旧详情打掉。
+  assert.equal(
+    publicStatusFailureKind({
+      isError: true,
+      hasData: true,
+      code: "http_500",
+    }),
+    null,
+  );
+});
+
 test("the detail page reads the single-server endpoint and gates the list", () => {
   const page = readFileSync(
     new URL("../pages/StatusDetail.tsx", import.meta.url),
@@ -86,4 +112,16 @@ test("the detail page reads the single-server endpoint and gates the list", () =
   // 查询层必须真正尊重 enabled；否则 hook 仍会发请求。
   assert.match(queries, /export function usePublicStatus\(options: \{ enabled\?: boolean \} = \{\}\)/);
   assert.match(queries, /enabled,/);
+  // 可见性变 false：停止查询、清掉详情缓存，页面不再展示旧数据。
+  assert.match(queries, /const \[stopped, setStopped\] = useState\(false\)/);
+  assert.match(queries, /enabled: Boolean\(id\) && !stopped/);
+  assert.match(
+    queries,
+    /queryClient\.setQueryData\(queryKeys\.publicStatusDetail\(id\), undefined\)/,
+  );
+  assert.match(queries, /function isTerminalPublicDetailError/);
+  assert.match(
+    page,
+    /detailFailure === null && detail\.data\?\.server\?\.id === id/,
+  );
 });

@@ -319,6 +319,8 @@ pub mod retention {
         pub audit_log: u64,
         pub traffic_daily: u64,
         pub traffic_node_daily: u64,
+        pub forward_traffic_daily: u64,
+        pub chain_traffic_daily: u64,
         pub traffic_daily_rollup: u64,
         pub chunks: u64,
         /// 本轮先撞到时间 / 块数预算，后面的阶段还没轮到。下一轮会从头重新
@@ -333,6 +335,8 @@ pub mod retention {
                 + self.audit_log
                 + self.traffic_daily
                 + self.traffic_node_daily
+                + self.forward_traffic_daily
+                + self.chain_traffic_daily
                 + self.traffic_daily_rollup
         }
 
@@ -342,6 +346,8 @@ pub mod retention {
                 Stage::AuditLog => self.audit_log += deleted,
                 Stage::TrafficDaily => self.traffic_daily += deleted,
                 Stage::TrafficNodeDaily => self.traffic_node_daily += deleted,
+                Stage::ForwardTrafficDaily => self.forward_traffic_daily += deleted,
+                Stage::ChainTrafficDaily => self.chain_traffic_daily += deleted,
                 Stage::Rollup(_) => self.traffic_daily_rollup += deleted,
             }
         }
@@ -355,14 +361,18 @@ pub mod retention {
         AuditLog,
         TrafficDaily,
         TrafficNodeDaily,
+        ForwardTrafficDaily,
+        ChainTrafficDaily,
         Rollup(&'static str),
     }
 
-    const STAGES: [Stage; 8] = [
+    const STAGES: [Stage; 10] = [
         Stage::TrafficReports,
         Stage::AuditLog,
         Stage::TrafficDaily,
         Stage::TrafficNodeDaily,
+        Stage::ForwardTrafficDaily,
+        Stage::ChainTrafficDaily,
         Stage::Rollup("subject"),
         Stage::Rollup("server"),
         Stage::Rollup("legacy"),
@@ -478,6 +488,29 @@ pub mod retention {
                 "DELETE FROM traffic_node_daily
                   WHERE rowid IN (
                       SELECT rowid FROM traffic_node_daily WHERE day < ? LIMIT ?
+                  )",
+            )
+            .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 转发 / 转发链日账本与 Xray 日表同截止日、同分块口径。
+            Stage::ForwardTrafficDaily => sqlx::query(
+                "DELETE FROM forward_traffic_daily
+                  WHERE rowid IN (
+                      SELECT rowid FROM forward_traffic_daily WHERE day < ? LIMIT ?
+                  )",
+            )
+            .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            Stage::ChainTrafficDaily => sqlx::query(
+                "DELETE FROM chain_traffic_daily
+                  WHERE rowid IN (
+                      SELECT rowid FROM chain_traffic_daily WHERE day < ? LIMIT ?
                   )",
             )
             .bind(&cutoffs.daily_before)
@@ -601,6 +634,27 @@ pub mod retention {
                 .execute(&pool)
                 .await
                 .unwrap();
+                // 转发 / 转发链日账本同样纳入保留期，三档边界与 Xray 日表一致。
+                sqlx::query(
+                    "INSERT INTO forward_traffic_daily
+                        (day, forward_id, user_id, bytes, weighted)
+                     VALUES (?, 'fwd', ?, 1, 2)",
+                )
+                .bind(day)
+                .bind(subject)
+                .execute(&pool)
+                .await
+                .unwrap();
+                sqlx::query(
+                    "INSERT INTO chain_traffic_daily
+                        (day, chain_id, user_id, bytes, weighted)
+                     VALUES (?, 'chain', ?, 1, 2)",
+                )
+                .bind(day)
+                .bind(subject)
+                .execute(&pool)
+                .await
+                .unwrap();
             }
 
             // 只存在于汇总里的旧行（原始行早被删过）：也必须一起清掉，
@@ -620,6 +674,8 @@ pub mod retention {
             // 两张日表各一行旧数据；汇总删除包括触发器产生的旧行与 orphan。
             assert_eq!(report.traffic_daily, 1);
             assert_eq!(report.traffic_node_daily, 1);
+            assert_eq!(report.forward_traffic_daily, 1);
+            assert_eq!(report.chain_traffic_daily, 1);
             assert!(report.traffic_daily_rollup >= 1);
             assert!(report.chunks >= 3, "必须按 2 行一块分块删除：{report:?}");
             assert!(!report.incomplete, "不限预算时一轮必须跑完：{report:?}");
@@ -633,7 +689,12 @@ pub mod retention {
             let audits = audit_count(&pool).await;
             assert_eq!(audits, 2);
 
-            for table in ["traffic_daily", "traffic_node_daily"] {
+            for table in [
+                "traffic_daily",
+                "traffic_node_daily",
+                "forward_traffic_daily",
+                "chain_traffic_daily",
+            ] {
                 let old: i64 =
                     sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE day = ?"))
                         .bind(&old_day)
@@ -8593,6 +8654,11 @@ pub mod forward_traffic {
         pub chain_weighted: i64,
         /// 链入口采样中读取/写入失败、被跳过的人数（个成员）。
         pub chain_failed: usize,
+        /// 本轮因转发流量**跨过额度边界**而从可用变为不可用的用户（升序去重）。
+        ///
+        /// 调度器据此立即标记服务器期望态为脏，经既有 30s 去抖 worker
+        /// 走同一套 apply / 断流路径，不必等 5 分钟双向对账。
+        pub exhausted_users: Vec<String>,
     }
 
     /// 首次采样（`last_sampled_at = 0`，或时间戳不可用）时假设的窗口长度，
@@ -8715,12 +8781,22 @@ pub mod forward_traffic {
     /// （测试可注入历史时间）。
     pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<SampleReport> {
         let mut report = SampleReport::default();
-        for candidate in candidates(pool).await? {
+        let candidates = candidates(pool).await?;
+        let owners: Vec<String> = candidates
+            .iter()
+            .map(|candidate| candidate.user_id.clone())
+            .collect();
+        let eligible_before = super::authorization::eligible_owner_ids(pool, &owners).await?;
+        let mut touched: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for candidate in candidates {
             match sample_one(pool, &candidate, now).await {
                 Ok((bytes, weighted)) => {
                     report.rules += 1;
                     report.bytes = report.bytes.saturating_add(bytes);
                     report.weighted = report.weighted.saturating_add(weighted);
+                    if weighted > 0 {
+                        touched.insert(candidate.user_id.clone());
+                    }
                 }
                 Err(error) => {
                     report.failed += 1;
@@ -8733,6 +8809,8 @@ pub mod forward_traffic {
                 }
             }
         }
+        report.exhausted_users =
+            owners_losing_eligibility(pool, &eligible_before, &touched).await?;
 
         match super::chain_traffic::run_round(pool, now).await {
             Ok(chains) => {
@@ -8740,6 +8818,9 @@ pub mod forward_traffic {
                 report.chain_bytes = chains.bytes;
                 report.chain_weighted = chains.weighted;
                 report.chain_failed = chains.failed;
+                report.exhausted_users.extend(chains.exhausted_users);
+                report.exhausted_users.sort();
+                report.exhausted_users.dedup();
             }
             Err(error) => {
                 report.chain_failed += 1;
@@ -8750,6 +8831,31 @@ pub mod forward_traffic {
             }
         }
         Ok(report)
+    }
+
+    /// 比较采样前后的 owner 资格：只返回「本轮确实有计费用量」且从有资格
+    /// 变为无资格的用户。正常未超额、已无资格或管理员都不会被返回。
+    pub(super) async fn owners_losing_eligibility(
+        pool: &SqlitePool,
+        eligible_before: &std::collections::HashSet<String>,
+        touched: &std::collections::HashSet<String>,
+    ) -> anyhow::Result<Vec<String>> {
+        let candidates: Vec<String> = touched
+            .iter()
+            .filter(|user_id| eligible_before.contains(*user_id))
+            .cloned()
+            .collect();
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+        let eligible_after = super::authorization::eligible_owner_ids(pool, &candidates).await?;
+        let mut exhausted: Vec<String> = candidates
+            .into_iter()
+            .filter(|user_id| !eligible_after.contains(user_id))
+            .collect();
+        exhausted.sort();
+        exhausted.dedup();
+        Ok(exhausted)
     }
 
     /// 读用户当前生效的套餐实例（按 `created_at` 瀑布顺序）。
@@ -10784,6 +10890,8 @@ pub mod chain_traffic {
         pub weighted: i64,
         /// 读取/写入失败、被跳过的入口成员数；单个失败不影响其它成员。
         pub failed: usize,
+        /// 本轮链入口流量跨过额度边界的用户（升序去重）。
+        pub exhausted_users: Vec<String>,
     }
 
     /// 一个待采样的链入口成员：基线（按成员存）与心跳当前计数。
@@ -10917,12 +11025,22 @@ pub mod chain_traffic {
     /// 跑一轮链入口采样；单个成员的失败只记日志并计入 `failed`。
     pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<SampleReport> {
         let mut report = SampleReport::default();
-        for candidate in candidates(pool).await? {
+        let candidates = candidates(pool).await?;
+        let owners: Vec<String> = candidates
+            .iter()
+            .map(|candidate| candidate.user_id.clone())
+            .collect();
+        let eligible_before = super::authorization::eligible_owner_ids(pool, &owners).await?;
+        let mut touched: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for candidate in candidates {
             match sample_one(pool, &candidate, now).await {
                 Ok((bytes, weighted)) => {
                     report.entries += 1;
                     report.bytes = report.bytes.saturating_add(bytes);
                     report.weighted = report.weighted.saturating_add(weighted);
+                    if weighted > 0 {
+                        touched.insert(candidate.user_id.clone());
+                    }
                 }
                 Err(error) => {
                     report.failed += 1;
@@ -10936,6 +11054,9 @@ pub mod chain_traffic {
                 }
             }
         }
+        report.exhausted_users =
+            super::forward_traffic::owners_losing_eligibility(pool, &eligible_before, &touched)
+                .await?;
         Ok(report)
     }
 

@@ -31,6 +31,21 @@ pub const LAST_FAILURE_KEY: &str = "backup_webdav_last_failure_at";
 pub const LAST_ERROR_KEY: &str = "backup_webdav_last_error";
 /// 最近一次尝试的 Unix 秒；调度器用它判断是否到间隔。
 pub const LAST_ATTEMPT_KEY: &str = "backup_webdav_last_attempt_at";
+/// 连续失败次数（成功归零）；调度器据此缩短失败后的重试等待。
+pub const CONSECUTIVE_FAILURES_KEY: &str = "backup_webdav_consecutive_failures";
+
+/// 异地备份失败后的重试退避（秒）：1m → 5m → 15m → 1h → 6h，之后保持 6h。
+/// 成功（或新的成功备份）归零；实际等待不超过用户配置的备份间隔。
+pub const REMOTE_BACKUP_RETRY_BACKOFF_SECS: [i64; 5] = [60, 300, 900, 3600, 21_600];
+
+/// 连续失败 `failures` 次后、下一次调度重试前的等待秒数。
+pub fn failure_retry_backoff_secs(failures: u32) -> i64 {
+    if failures == 0 {
+        return 0;
+    }
+    REMOTE_BACKUP_RETRY_BACKOFF_SECS
+        [(failures as usize - 1).min(REMOTE_BACKUP_RETRY_BACKOFF_SECS.len() - 1)]
+}
 
 /// 一次上传的触发来源。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +61,8 @@ pub struct RemoteBackupMeta {
     pub last_failure_at: Option<i64>,
     pub last_error: String,
     pub last_attempt_at: Option<i64>,
+    /// 连续失败次数；0 表示最近一次尝试成功（或还没试过）。
+    pub consecutive_failures: u32,
 }
 
 /// 一次成功上传的结果。
@@ -148,11 +165,30 @@ fn archive_error(error: AppError) -> RunError {
 
 /// 读取持久化状态；任何单键读取失败都按缺省处理，不影响设置页其它内容。
 pub async fn load_meta(pool: &SqlitePool) -> RemoteBackupMeta {
+    let last_success_at = read_timestamp(pool, LAST_SUCCESS_KEY).await;
+    let last_failure_at = read_timestamp(pool, LAST_FAILURE_KEY).await;
+    let stored = read_text(pool, CONSECUTIVE_FAILURES_KEY)
+        .await
+        .trim()
+        .parse::<u32>()
+        .unwrap_or(0);
+    // 旧版本只有 last_failure_at / last_success_at：最近一次是失败时按 1 次
+    // 失败处理，升级后立即按 1m 退避重试，而不是继续等满整周期。
+    let consecutive_failures = if stored > 0 {
+        stored
+    } else if last_failure_at
+        .is_some_and(|failure| last_success_at.is_none_or(|success| failure > success))
+    {
+        1
+    } else {
+        0
+    };
     RemoteBackupMeta {
-        last_success_at: read_timestamp(pool, LAST_SUCCESS_KEY).await,
-        last_failure_at: read_timestamp(pool, LAST_FAILURE_KEY).await,
+        last_success_at,
+        last_failure_at,
         last_error: read_text(pool, LAST_ERROR_KEY).await,
         last_attempt_at: read_timestamp(pool, LAST_ATTEMPT_KEY).await,
+        consecutive_failures,
     }
 }
 
@@ -187,8 +223,13 @@ pub fn client_for(settings: &Settings) -> Option<WebDavClient> {
     if settings.backup_webdav_url.is_empty() || settings.backup_webdav_password.is_empty() {
         return None;
     }
+    // 防御性复核：即使设置绕过校验写进库，明文 http（含回环）也绝不上传。
+    let url = remote_backup::normalize_webdav_url(&settings.backup_webdav_url).ok()?;
+    if !url.starts_with("https://") {
+        return None;
+    }
     Some(WebDavClient::new(
-        settings.backup_webdav_url.clone(),
+        url,
         settings.backup_webdav_username.clone(),
         settings.backup_webdav_password.clone(),
     ))
@@ -242,12 +283,28 @@ pub async fn test_connection(settings: &Settings) -> Result<(), RunError> {
 /// 看不到任何失败迹象。消息不得含秘密值。
 pub(crate) async fn record_failure(pool: &SqlitePool, message: &str) {
     let now = time::now();
+    let failures = load_meta(pool).await.consecutive_failures.saturating_add(1);
     persist(
         pool,
         &[
             (LAST_FAILURE_KEY, now.to_string()),
             (LAST_ATTEMPT_KEY, now.to_string()),
             (LAST_ERROR_KEY, truncate(message)),
+            (CONSECUTIVE_FAILURES_KEY, failures.to_string()),
+        ],
+    )
+    .await;
+}
+
+/// 记录一次成功：清空连续失败计数，让下一次调度回到正常间隔。
+pub(crate) async fn record_success(pool: &SqlitePool, now: i64) {
+    persist(
+        pool,
+        &[
+            (LAST_SUCCESS_KEY, now.to_string()),
+            (LAST_ATTEMPT_KEY, now.to_string()),
+            (LAST_ERROR_KEY, String::new()),
+            (CONSECUTIVE_FAILURES_KEY, "0".to_string()),
         ],
     )
     .await;
@@ -325,16 +382,7 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
 
     if !uploaded {
         let message = remote_backup::redact_secret(&last_error, &settings.backup_webdav_password);
-        let now = time::now();
-        persist(
-            &state.db.pool,
-            &[
-                (LAST_FAILURE_KEY, now.to_string()),
-                (LAST_ATTEMPT_KEY, now.to_string()),
-                (LAST_ERROR_KEY, truncate(&message)),
-            ],
-        )
-        .await;
+        record_failure(&state.db.pool, &message).await;
         if trigger == Trigger::Schedule {
             crate::alerts::notify(
                 state,
@@ -381,15 +429,7 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
         }
     }
 
-    persist(
-        &state.db.pool,
-        &[
-            (LAST_SUCCESS_KEY, now.to_string()),
-            (LAST_ATTEMPT_KEY, now.to_string()),
-            (LAST_ERROR_KEY, String::new()),
-        ],
-    )
-    .await;
+    record_success(&state.db.pool, now).await;
 
     tracing::info!(
         file = archive.filename(),
@@ -414,12 +454,31 @@ fn truncate(message: &str) -> String {
 
 /// 是否到了下一次上传时间。
 ///
-/// `last_attempt_at` 缺失（刚开启）视为立即到期；失败也按「尝试时间」计时，
-/// 不会在间隔内反复重试（重试只发生在上传过程内部的 3 次退避）。
+/// `last_attempt_at` 缺失（刚开启）视为立即到期；成功按完整间隔计时，失败
+/// 按 [`REMOTE_BACKUP_RETRY_BACKOFF_SECS`] 退避（1m → 5m → …，成功重置），
+/// 且不会超过用户设置的完整间隔。
 pub fn is_due(meta: &RemoteBackupMeta, interval_hours: i64, now: i64) -> bool {
     let interval = interval_hours.max(remote_backup::MIN_INTERVAL_HOURS) * 3600;
     match meta.last_attempt_at {
-        Some(last) => now.saturating_sub(last) >= interval,
+        Some(last) => {
+            // 兼容只写了 last_failure_at 的旧数据 / 手工构造的 Meta。
+            let failures = if meta.consecutive_failures > 0 {
+                meta.consecutive_failures
+            } else if meta
+                .last_failure_at
+                .is_some_and(|failure| meta.last_success_at.is_none_or(|success| failure > success))
+            {
+                1
+            } else {
+                0
+            };
+            let wait = if failures > 0 {
+                failure_retry_backoff_secs(failures).min(interval)
+            } else {
+                interval
+            };
+            now.saturating_sub(last) >= wait
+        }
         None => true,
     }
 }
@@ -452,6 +511,71 @@ mod tests {
         assert!(!is_due(&meta, 1, 0));
         // 间隔被手工写成 0 时按最小值 1 小时处理，避免轮询风暴。
         assert!(!is_due(&meta, 0, 1_000 + 60));
+    }
+
+    #[test]
+    fn failed_backups_retry_with_escalating_backoff_and_success_resets() {
+        // 第 1 次失败后 1m 就重试，不再等满 24h 间隔。
+        let mut meta = RemoteBackupMeta {
+            last_attempt_at: Some(1_000),
+            consecutive_failures: 1,
+            ..Default::default()
+        };
+        assert!(!is_due(&meta, 24, 1_000 + 59));
+        assert!(is_due(&meta, 24, 1_000 + 60));
+
+        // 连续失败：5m → 15m → 1h → 6h，之后封顶 6h。
+        for (failures, wait) in [
+            (2, 300_i64),
+            (3, 900),
+            (4, 3_600),
+            (5, 21_600),
+            (10, 21_600),
+        ] {
+            meta.consecutive_failures = failures;
+            assert!(!is_due(&meta, 24, 1_000 + wait - 1), "failures={failures}");
+            assert!(is_due(&meta, 24, 1_000 + wait), "failures={failures}");
+        }
+
+        // 退避不会超过用户配置的完整间隔（例如间隔 1h 时 6h 退避封顶 1h）。
+        meta.consecutive_failures = 5;
+        assert!(!is_due(&meta, 1, 1_000 + 3_599));
+        assert!(is_due(&meta, 1, 1_000 + 3_600));
+
+        // 成功会清空失败计数，下一次仍按完整间隔。
+        meta.consecutive_failures = 0;
+        assert!(!is_due(&meta, 24, 1_000 + 21_600));
+        assert!(is_due(&meta, 24, 1_000 + 24 * 3600));
+
+        // 旧数据只有 last_failure_at（没有计数）：按第 1 次失败退避 1m。
+        let legacy = RemoteBackupMeta {
+            last_attempt_at: Some(1_000),
+            last_failure_at: Some(1_000),
+            ..Default::default()
+        };
+        assert!(!is_due(&legacy, 24, 1_000 + 59));
+        assert!(is_due(&legacy, 24, 1_000 + 60));
+    }
+
+    #[tokio::test]
+    async fn failure_count_is_persisted_and_success_resets_it() {
+        let db = pierwave_domain::Db::connect("sqlite::memory:")
+            .await
+            .unwrap();
+        db.migrate().await.unwrap();
+        record_failure(&db.pool, "first").await;
+        let meta = load_meta(&db.pool).await;
+        assert_eq!(meta.consecutive_failures, 1);
+        assert_eq!(meta.last_error, "first");
+        record_failure(&db.pool, "second").await;
+        let meta = load_meta(&db.pool).await;
+        assert_eq!(meta.consecutive_failures, 2);
+        assert_eq!(meta.last_error, "second");
+        record_success(&db.pool, 1_800_000_000).await;
+        let meta = load_meta(&db.pool).await;
+        assert_eq!(meta.consecutive_failures, 0, "成功必须重置失败退避");
+        assert_eq!(meta.last_error, "");
+        assert_eq!(meta.last_success_at, Some(1_800_000_000));
     }
 
     #[test]

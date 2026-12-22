@@ -21,9 +21,12 @@ export function publicStatusFailureKind(input: {
   hasData: boolean;
   code?: string | null;
 }): PublicStatusFailureKind {
-  if (!input.isError || input.hasData) return null;
+  if (!input.isError) return null;
+  // 明确的「隐藏 / 关闭」优先于缓存：旧数据还留在 React Query 里也不能
+  // 继续展示一台已从公开状态页移除的服务器（可见性变 false 立即不可用）。
   if (input.code === "public_status.disabled") return "disabled";
   if (input.code === "public_status.not_found") return "not_found";
+  if (input.hasData) return null;
   // 没有 code（旧后端 / 网关 404 / HTML 响应解析失败）或其它错误：列表兜底。
   return "unsupported";
 }

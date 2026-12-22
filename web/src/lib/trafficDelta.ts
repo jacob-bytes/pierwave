@@ -34,7 +34,7 @@ export type TrafficMonthTone = "up" | "down" | "flat";
 export interface TrafficMonthDelta {
   /** 本月日均（与 today 同单位）：`month / 当月已过天数`。 */
   average: number;
-  /** 当月已过天数（含今天，来自 `generated_at` 的本地日期）。 */
+  /** 当月已过天数（含今天，按 UTC+8 业务日的日期）。 */
   days: number;
   /** 差值百分比，四舍五入到整数；`-0` 统一成 `0`。 */
   percent: number;
@@ -54,7 +54,8 @@ function nonNegativeFinite(value: number | null | undefined): number | null {
  * 今日流量相对「本月日均」的变化。
  *
  * - 本月日均 = `traffic_month / 当月已过天数`，天数含今天，按 `generated_at`
- *   的**本地日期**取 `getDate()`（1..31），所以 1 号的分母是 1，不会除零；
+ *   的 **UTC+8 业务日**取日期（1..31），与日流量按 UTC+8 切日一致；不随
+ *   访问者本地时区变化，所以 1 号的分母是 1，不会除零；
  * - `traffic_today` / `traffic_month` / `generated_at` 任一缺失或非法、
  *   `traffic_month` 为 0（日均也为 0）时返回 null，整句不显示；
  * - 差值 = `(today - avg) / avg * 100`，四舍五入到整数百分比；
@@ -81,7 +82,8 @@ export function trafficMonthDailyDelta(
 
   const generatedAt = new Date(generatedAtSeconds * 1000);
   if (Number.isNaN(generatedAt.getTime())) return null;
-  const days = generatedAt.getDate();
+  const businessDay = new Date((generatedAtSeconds + 8 * 60 * 60) * 1000);
+  const days = businessDay.getUTCDate();
   if (!Number.isInteger(days) || days < 1 || days > 31) return null;
 
   const average = monthBytes / days;

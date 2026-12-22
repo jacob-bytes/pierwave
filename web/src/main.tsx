@@ -10,7 +10,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api";
-import { isUnauthorized } from "@/lib/queries";
+import { invalidateStatsOverview, isUnauthorized } from "@/lib/queries";
 import { loginUrlFor } from "@/lib/auth";
 import { initTheme } from "@/lib/theme";
 import { getLocale, isDictionaryLoaded, loadDictionary } from "@/i18n";
@@ -38,7 +38,14 @@ function handleAuthError(error: unknown) {
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: handleAuthError }),
-  mutationCache: new MutationCache({ onError: handleAuthError }),
+  mutationCache: new MutationCache({
+    onError: handleAuthError,
+    // 任何写操作成功都可能改变概览 KPI / 告警计数；统一失效 statsOverview，
+    // 不依赖每个 mutation 自己记得。查询 key 来自 queries.ts 的同一份定义。
+    onSuccess: () => {
+      invalidateStatsOverview(queryClient);
+    },
+  }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) =>

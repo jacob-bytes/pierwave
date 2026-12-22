@@ -4,6 +4,7 @@
 //! 只监听 `127.0.0.1:0`，测试之间互不影响，绝不联网。
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,6 +13,11 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use rcgen::{
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
+    Issuer, KeyPair, KeyUsagePurpose,
+};
+use tokio_rustls::TlsAcceptor;
 
 #[derive(Default)]
 pub(crate) struct FakeState {
@@ -40,11 +46,12 @@ impl FakeDav {
             .await
             .expect("绑定本地假服务器失败");
         let addr = listener.local_addr().expect("读取本地端口失败");
+        let acceptor = TlsAcceptor::from(Arc::new(test_server_config()));
         let task = tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
+            let _ = axum::serve(TlsListener { listener, acceptor }, app).await;
         });
         Self {
-            base_url: format!("http://{addr}/dav"),
+            base_url: format!("https://{addr}/dav"),
             state,
             task,
         }
@@ -54,6 +61,98 @@ impl FakeDav {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// 测试用 TLS：一次生成共享 CA 与 127.0.0.1 服务器证书，并把 CA 写进临时
+/// 文件供 curl 通过 `CURL_CA_BUNDLE` 信任（不会关闭证书校验）。
+struct TestTls {
+    cert_der: Vec<u8>,
+    key_der: Vec<u8>,
+}
+
+fn test_tls() -> &'static TestTls {
+    static TLS: OnceLock<TestTls> = OnceLock::new();
+    TLS.get_or_init(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        let mut ca_dn = DistinguishedName::new();
+        ca_dn.push(DnType::CommonName, "pierwave webdav test CA");
+        ca_params.distinguished_name = ca_dn;
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        ca_params.key_usages = vec![
+            KeyUsagePurpose::KeyCertSign,
+            KeyUsagePurpose::DigitalSignature,
+        ];
+        let ca_key = KeyPair::generate().unwrap();
+        let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+        let issuer = Issuer::from_params(&ca_params, &ca_key);
+
+        let mut server_params = CertificateParams::new(vec!["127.0.0.1".to_string()]).unwrap();
+        let mut server_dn = DistinguishedName::new();
+        server_dn.push(DnType::CommonName, "pierwave webdav test server");
+        server_params.distinguished_name = server_dn;
+        server_params.is_ca = IsCa::NoCa;
+        server_params.key_usages = vec![
+            KeyUsagePurpose::DigitalSignature,
+            KeyUsagePurpose::KeyEncipherment,
+        ];
+        server_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        let server_key = KeyPair::generate().unwrap();
+        let server_cert = server_params.signed_by(&server_key, &issuer).unwrap();
+
+        // 保留到进程结束（测试结束也不影响其它用例复用同一份 CA）。
+        let ca_path = std::env::temp_dir().join(format!(
+            "pierwave-webdav-test-ca-{}.pem",
+            std::process::id()
+        ));
+        std::fs::write(&ca_path, ca_cert.pem()).expect("写测试 CA 失败");
+        std::env::set_var("CURL_CA_BUNDLE", &ca_path);
+        TestTls {
+            cert_der: server_cert.der().to_vec(),
+            key_der: server_key.serialize_der(),
+        }
+    })
+}
+
+fn test_server_config() -> rustls::ServerConfig {
+    let tls = test_tls();
+    let cert = rustls::pki_types::CertificateDer::from(tls.cert_der.clone());
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
+        tls.key_der.clone(),
+    ));
+    rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .expect("构造测试 TLS 配置失败")
+}
+
+struct TlsListener {
+    listener: tokio::net::TcpListener,
+    acceptor: TlsAcceptor,
+}
+
+impl axum::serve::Listener for TlsListener {
+    type Io = tokio_rustls::server::TlsStream<tokio::net::TcpStream>;
+    type Addr = std::net::SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            match self.listener.accept().await {
+                Ok((stream, addr)) => match self.acceptor.accept(stream).await {
+                    Ok(tls) => return (tls, addr),
+                    Err(_) => continue,
+                },
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    continue;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.listener.local_addr()
     }
 }
 

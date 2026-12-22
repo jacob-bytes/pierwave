@@ -2,7 +2,7 @@
  * 异地备份（WebDAV）的前端纯逻辑。
  *
  * 这里只放与 React / 网络无关的规则：
- * - WebDAV 地址只接受 http(s)、不允许内嵌用户名密码或查询串（与后端一致）；
+ * - WebDAV 地址只接受 https（明文 http 一律拒绝，含回环）、不允许内嵌用户名密码或查询串（与后端一致）；
  * - 间隔 1–168 小时、保留份数 1–30 份（与后端 `remote_backup` 常量一致）；
  * - 密码留空 = 保持不变，因此提交时**不能**带空密码字段；
  * - 远端文件列表只展示本产品命名（`pierwave-backup-YYYYMMDD-HHMMSS.db.gz`）
@@ -86,7 +86,7 @@ export function validateWebdavUrl(raw: string): WebdavUrlProblem | null {
   const value = raw.trim();
   if (!value) return null;
   if (/\s/.test(value)) return "whitespace";
-  if (!/^https?:\/\//i.test(value)) return "scheme";
+  if (!/^https:\/\//i.test(value)) return "scheme";
 
   let url: URL;
   try {

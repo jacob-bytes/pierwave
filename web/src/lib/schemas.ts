@@ -64,6 +64,7 @@ import {
   validateSsKey,
 } from "@/lib/shadowsocks";
 import { isValidSpeedLimitMbpsInput } from "@/lib/speed";
+import { passwordWithinMaxBytes } from "@/lib/passwordRules";
 import { dateInputToUnixEndOfDay } from "@/lib/time";
 import { TUNNEL_SECURITY_MODES } from "@/lib/tunnelSecurity";
 import { parseUpdateInterval } from "@/lib/updates";
@@ -153,23 +154,35 @@ export function userFormSchema(t: TFunction, mode: "create" | "edit") {
       subscription_template_id: z.string(),
     })
     .superRefine((values, ctx) => {
-      if (mode === "create" && values.password.length < 8) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["password"],
-          message: t("validation.passwordMin"),
-        });
+      if (mode === "create") {
+        if (values.password.length < 8) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: t("validation.passwordMin"),
+          });
+        } else if (!passwordWithinMaxBytes(values.password)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: t("validation.passwordMax"),
+          });
+        }
       }
-      if (
-        mode === "edit" &&
-        values.password.length > 0 &&
-        values.password.length < 8
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["password"],
-          message: t("validation.passwordMinOptional"),
-        });
+      if (mode === "edit" && values.password.length > 0) {
+        if (values.password.length < 8) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: t("validation.passwordMinOptional"),
+          });
+        } else if (!passwordWithinMaxBytes(values.password)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["password"],
+            message: t("validation.passwordMaxOptional"),
+          });
+        }
       }
     });
 }
@@ -179,7 +192,13 @@ export type UserFormMode = "create" | "edit";
 
 export function resetPasswordSchema(t: TFunction) {
   return z.object({
-    password: z.string().min(8, t("validation.passwordMin")),
+    password: z
+      .string()
+      .min(8, t("validation.passwordMin"))
+      .refine(
+        (value) => passwordWithinMaxBytes(value),
+        t("validation.passwordMax"),
+      ),
   });
 }
 
@@ -192,7 +211,13 @@ export function changePasswordSchema(t: TFunction) {
   return z
     .object({
       old_password: z.string().min(1, t("validation.oldPasswordRequired")),
-      new_password: z.string().min(8, t("validation.newPasswordMin")),
+      new_password: z
+        .string()
+        .min(8, t("validation.newPasswordMin"))
+        .refine(
+          (value) => passwordWithinMaxBytes(value),
+          t("validation.newPasswordMax"),
+        ),
       confirm_password: z.string().min(1, t("validation.confirmRequired")),
     })
     .superRefine((values, ctx) => {

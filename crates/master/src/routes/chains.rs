@@ -2974,7 +2974,7 @@ pub async fn update(
     };
     let mut rebuilt = false;
     // 管理员启用一条「组被用户停用删空」的链：请求里没带 groups 时按停用快照
-    // 重建拓扑。没有快照就明确 400，绝不把一条 enabled 空链写回去。
+    // 按快照恢复拓扑与端口。没有快照就明确 400，绝不把一条 enabled 空链写回去。
     if final_enabled && existing.groups.is_empty() && !replace_groups {
         let topology =
             match repo::chains::disabled_groups_json(&state.db.pool, &existing.chain.id).await? {
@@ -3583,7 +3583,8 @@ pub async fn me_create(
 // * 改目标：组与入口端口原样保留，只换出口；
 // * 停用：把组形态存进 `chains.disabled_groups_json`，然后删掉组与成员，
 //   让 (server_id, listen_port) 唯一索引真正释放端口；链记录与配额计数保留；
-// * 启用：按快照（或管理员停用时留下的组）重建拓扑，重新分配端口。
+// * 启用：按快照（或管理员停用时留下的组）恢复原拓扑与原端口，只激活。
+//   旧快照没有端口字段时才回退到重新分配（仅首次创建口径的旧数据）。
 //
 // 任何写失败都发生在 COMMIT 之前，事务回滚后旧配置原样可用；COMMIT 之后
 // 只做审计与立即下发（下发失败由脏标记对账兜底，与转发/建链同一口径）。
@@ -3609,9 +3610,13 @@ struct ChainTopologyMember {
     server_id: String,
     priority: i64,
     weight: i64,
+    /// 停用前该成员实际监听的端口。旧快照没有这个字段，反序列化为 None，
+    /// 由回退分配逻辑补上；新快照必须原样恢复，启用不得重排端口。
+    #[serde(default)]
+    listen_port: Option<i64>,
 }
 
-/// 停用前把拓扑压成快照：**不含端口**，启用时重新分配。
+/// 停用前把拓扑压成快照：含每个成员已分配的端口，启用时原样恢复。
 fn topology_from_groups(groups: &[ChainGroupWithMembers]) -> ChainTopology {
     ChainTopology {
         groups: groups
@@ -3628,6 +3633,7 @@ fn topology_from_groups(groups: &[ChainGroupWithMembers]) -> ChainTopology {
                         server_id: member.server_id.clone(),
                         priority: member.priority,
                         weight: member.weight,
+                        listen_port: Some(member.listen_port),
                     })
                     .collect(),
             })
@@ -3653,7 +3659,7 @@ fn topology_to_inputs(topology: &ChainTopology) -> Vec<CreateChainGroup> {
                 .iter()
                 .map(|member| CreateChainMember {
                     server_id: member.server_id.clone(),
-                    listen_port: None,
+                    listen_port: member.listen_port,
                     priority: member.priority,
                     weight: member.weight,
                 })
@@ -3669,7 +3675,9 @@ fn parse_topology(raw: &str) -> Option<ChainTopology> {
         .filter(|topology| !topology.groups.is_empty())
 }
 
-/// 快照 → 可落库的组：入口每个成员重新分配端口，中间组交给 `resolve_groups`。
+/// 快照 → 可落库的组：优先原样恢复快照里的成员端口；只有旧快照缺端口，
+/// 或停用期间该端口已被别的规则占走 / 已不在服务器端口策略内时，才为
+/// 这一个成员重新分配（入口组在这里分配，中间组仍交给 `resolve_groups`）。
 ///
 /// 用户自助「启用」与管理端「启用一条被用户停用的链」共用这一段逻辑，保证
 /// 两边都不会把空组写回一条 enabled 链。端口分配与建链同一口径：
@@ -3682,8 +3690,34 @@ async fn rebuild_groups_from_topology(
     target_port: i64,
 ) -> AppResult<Vec<ValidatedGroup>> {
     let mut inputs = topology_to_inputs(topology);
+    // 快照里的旧端口在停用期间可能被别的链/转发/节点复用，也可能因端口
+    // 策略收紧而不再允许。能恢复的原样保留；只有这些不可用的成员才回退
+    // 到分配，不能因为一个端口冲突就把整条链的端口全部重排。
+    for group in &mut inputs {
+        for member in &mut group.members {
+            let Some(port) = member.listen_port else {
+                continue;
+            };
+            let server = load_server_for_hop(state, &member.server_id).await?;
+            let policy = PortPolicy::from_server(&server);
+            let usable = forwards::validate_listen_port(port).is_ok()
+                && forwards::ensure_port_not_reserved(port).is_ok()
+                && policy
+                    .ensure_allowed("chain.port_not_allowed", port, &server.name)
+                    .is_ok()
+                && ensure_port_available(state, &server, port, Some(chain_id))
+                    .await
+                    .is_ok();
+            if !usable {
+                member.listen_port = None;
+            }
+        }
+    }
     if let Some(entry) = inputs.first_mut() {
         for member in &mut entry.members {
+            if member.listen_port.is_some() {
+                continue;
+            }
             let server = load_server_for_hop(state, &member.server_id).await?;
             member.listen_port = Some(
                 super::forwards::allocate_user_port_excluding(
@@ -3782,7 +3816,7 @@ pub async fn me_update(
     )
     .await?;
 
-    // 先拿写锁再读旧值 / 重新分配端口，和建链同口径，避免并发抢同一个端口。
+    // 先拿写锁再读旧值 / 恢复或分配端口，和建链同口径，避免并发抢同一个端口。
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
 
@@ -3807,7 +3841,8 @@ pub async fn me_update(
         }
     } else if !was_enabled || existing.groups.is_empty() {
         // 启用，或链处于「已启用但组被删空」的异常态（例如管理员误启用）：
-        // 按拓扑重建并重新分配端口，可能拿到不同端口。
+        // 按拓扑恢复：原端口仍可用就原样保留，只激活；端口仅在被占用或
+        // 旧快照缺字段时回退分配，不会重排整个拓扑的端口。
         rebuilt = true;
         // 管理员改过组时以库里的组为准；只有用户停用删空的链才回落到快照。
         let topology = if !existing.groups.is_empty() {

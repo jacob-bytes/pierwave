@@ -298,6 +298,32 @@ pub async fn mark_user_servers_dirty(state: &AppState, user_id: &str) -> anyhow:
     Ok(server_ids.len())
 }
 
+/// 转发 / 转发链流量刚跨过额度边界：立即标记服务器期望态为脏。
+///
+/// 判定在采样层完成（只包含「本轮从可用变为不可用」的用户，正常未超额与
+/// 已无资格的用户不会被传来），这里只负责走既有去抖 worker 的 apply 路径，
+/// 把「等 5 分钟双向对账」缩短为一次采样周期（60s）+ 30s 去抖。
+pub async fn mark_forward_quota_exhausted(
+    state: &AppState,
+    user_ids: &[String],
+) -> anyhow::Result<usize> {
+    if !state.enforcement.enabled() || user_ids.is_empty() {
+        return Ok(0);
+    }
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
+    for server_id in &server_ids {
+        state.enforcement.mark_server_dirty(server_id);
+    }
+    if !server_ids.is_empty() {
+        tracing::info!(
+            users = user_ids.len(),
+            servers = server_ids.len(),
+            "转发流量达到额度，标记服务器期望态为脏（不等 5 分钟对账）"
+        );
+    }
+    Ok(server_ids.len())
+}
+
 /// 5 分钟双向对账：移除「该走但还在」的，恢复「该回但不在」的。
 ///
 /// 基准是 `desired_snapshots.granted_users`（上一次真正下发的内容），不是当前库状态；

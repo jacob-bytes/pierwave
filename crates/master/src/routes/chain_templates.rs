@@ -1908,6 +1908,15 @@ mod tests {
         let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
         assert_eq!(body["chain"]["entry_address"], "10.0.0.1:20000");
         assert_eq!(body["chain"]["groups"].as_array().unwrap().len(), 2);
+        let ports_before: Vec<i64> = repo::chains::find_by_id(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .groups
+            .iter()
+            .flat_map(|group| group.members.iter().map(|member| member.listen_port))
+            .collect();
+        assert_eq!(ports_before, vec![20000, 20000]);
         let chain_uri = format!("/api/v1/chains/{chain_id}");
 
         async fn snapshot(state: &AppState, chain_id: &str) -> Option<String> {
@@ -1948,6 +1957,19 @@ mod tests {
             body["chain"]["groups"][0]["members"][0]["listen_port"],
             20000
         );
+        let ports_after_admin_enable: Vec<i64> =
+            repo::chains::find_by_id(&state.db.pool, &chain_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .groups
+                .iter()
+                .flat_map(|group| group.members.iter().map(|member| member.listen_port))
+                .collect();
+        assert_eq!(
+            ports_after_admin_enable, ports_before,
+            "管理员启用必须保留停用前的端口"
+        );
         assert!(
             snapshot(&state, &chain_id).await.is_none(),
             "启用后快照必须清空"
@@ -1975,6 +1997,18 @@ mod tests {
         assert_eq!(body["chain"]["enabled"], true);
         assert_eq!(body["chain"]["entry_address"], "10.0.0.1:20000");
         assert_eq!(body["chain"]["groups"].as_array().unwrap().len(), 2);
+        let ports_after_enable: Vec<i64> = repo::chains::find_by_id(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .groups
+            .iter()
+            .flat_map(|group| group.members.iter().map(|member| member.listen_port))
+            .collect();
+        assert_eq!(
+            ports_after_enable, ports_before,
+            "用户重新启用必须保留停用前的端口，不能重排"
+        );
         assert!(snapshot(&state, &chain_id).await.is_none());
         let entry = desired_forwards(&state, &a).await;
         assert_eq!(entry.len(), 1);

@@ -1383,7 +1383,12 @@ export default function StatusDetailPage({ id }: { id: string }) {
     (legacyFallback && status.isError && isNotFound(status.error));
   const listServer =
     legacyData?.servers.find((item) => item.id === id) ?? null;
-  const detailData = detail.data?.server?.id === id ? detail.data : undefined;
+  // 明确的隐藏 / 关闭（not_found / disabled）优先于缓存：即使 React Query
+  // 还留着上一份成功响应，也不能继续展示已不可见的详情。
+  const detailData =
+    detailFailure === null && detail.data?.server?.id === id
+      ? detail.data
+      : undefined;
   const server = detailData
     ? {
         ...detailData.server,
@@ -1412,14 +1417,14 @@ export default function StatusDetailPage({ id }: { id: string }) {
   // `/health`（极小响应）与本机最近一次成功响应时间兜底。
   const health = useHealth();
   const panelName =
-    detail.data?.panel_name?.trim() ||
+    detailData?.panel_name?.trim() ||
     legacyData?.panel_name?.trim() ||
     health.data?.panel_name?.trim() ||
     t("publicStatus.headingFallback");
   const generatedAt =
-    detail.data?.generated_at ??
+    detailData?.generated_at ??
     legacyData?.generated_at ??
-    (detail.dataUpdatedAt > 0
+    (detailFailure === null && detail.dataUpdatedAt > 0
       ? Math.floor(detail.dataUpdatedAt / 1_000)
       : undefined);
   const headerData =

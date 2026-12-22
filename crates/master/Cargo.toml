@@ -43,6 +43,10 @@ if-addrs = "0.13"
 [dev-dependencies]
 # 用暂停时钟验证「9–11s 才回 ACK」不再被旧 8s 等待误报（无需真实等待）。
 tokio = { workspace = true, features = ["test-util"] }
+# 测试用假 WebDAV 服务器现在只接受 https（与生产同一安全线）：用本地
+# rustls + rcgen 自签 CA 起 TLS，curl 通过 CURL_CA_BUNDLE 只信任该测试 CA。
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
 # 安装分发测试：构造 SHA256SUMS 与篡改样本，不引入运行时依赖。
 hex = { workspace = true }
 sha2 = { workspace = true }

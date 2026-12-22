@@ -1018,10 +1018,24 @@ pub async fn run_forward_traffic_round(
     state: &AppState,
 ) -> anyhow::Result<repo::forward_traffic::SampleReport> {
     let report = repo::forward_traffic::run_round(&state.db.pool, time::now()).await?;
+    if !report.exhausted_users.is_empty() {
+        // 采样层已精确找出「本轮从可用变为不可用」的 owner；立即标脏走既有
+        // 去抖 worker，不再等 5 分钟双向对账才断流。
+        if let Err(error) =
+            enforcement::mark_forward_quota_exhausted(state, &report.exhausted_users).await
+        {
+            tracing::error!(
+                error = %error,
+                users = report.exhausted_users.len(),
+                "转发流量用尽后标记服务器期望态失败（下一轮采样 / 5 分钟对账仍会兜底）"
+            );
+        }
+    }
     if report.bytes > 0
         || report.weighted > 0
         || report.chain_bytes > 0
         || report.chain_weighted > 0
+        || !report.exhausted_users.is_empty()
     {
         tracing::info!(
             rules = report.rules,
@@ -1032,6 +1046,7 @@ pub async fn run_forward_traffic_round(
             chain_bytes = report.chain_bytes,
             chain_weighted = report.chain_weighted,
             chain_failed = report.chain_failed,
+            exhausted_users = report.exhausted_users.len(),
             "转发流量采样完成（含链入口）"
         );
     } else {
@@ -1390,6 +1405,8 @@ pub async fn run_retention_cleanup_with_budget(
             audit_log = report.audit_log,
             traffic_daily = report.traffic_daily,
             traffic_node_daily = report.traffic_node_daily,
+            forward_traffic_daily = report.forward_traffic_daily,
+            chain_traffic_daily = report.chain_traffic_daily,
             traffic_daily_rollup = report.traffic_daily_rollup,
             chunks = report.chunks,
             deleted,
@@ -3235,6 +3252,159 @@ mod tests {
                 .used_bytes,
             20_480
         );
+    }
+
+    /// 转发流量跨过额度边界后，同一次采样轮立即标脏并经去抖 worker 断流，
+    /// 不等 5 分钟双向对账；未超额不触发，重复采样保持幂等。
+    #[tokio::test]
+    async fn exhausted_forward_quota_converges_on_the_next_sample_round() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist").with_enforcement(true, Duration::from_millis(20));
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "小额计费卡".into(),
+                quota_bytes: Some(1_000),
+                period_days: None,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                rule_template_id: None,
+                subscription_template_id: None,
+                speed_limit_kbps: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: None,
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        let (server, _token) = repo::servers::create(&state.db.pool, "hk", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        let forward = repo::forwards::create_owned(
+            &state.db.pool,
+            &server.id,
+            repo::forwards::NewForward {
+                name: "web".into(),
+                listen_port: 20000,
+                target_host: "10.0.0.8".into(),
+                target_port: 443,
+                enabled: true,
+                count_traffic: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+            &user.id,
+            10,
+        )
+        .await
+        .unwrap();
+
+        // 基线 desired：用户可用时规则在期望态里。
+        let server_row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        crate::routes::desired::apply(&state, &server_row, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let mut subscription = state.hub.subscribe(&server.id);
+
+        let save = |traffic_in: u64| {
+            let pool = state.db.pool.clone();
+            let server_id = server.id.clone();
+            let forward_id = pierwave_domain::forwards::desired_id(&forward.id);
+            async move {
+                repo::forwards::save_status(
+                    &pool,
+                    &server_id,
+                    &[repo::forwards::NewForwardStatus {
+                        forward_id,
+                        listening: true,
+                        error: String::new(),
+                        target_ok: Some(true),
+                        target_error: None,
+                        targets: Vec::new(),
+                        traffic_in: Some(traffic_in),
+                        traffic_out: Some(0),
+                        probe_attempts: None,
+                        probe_failures: None,
+                    }],
+                )
+                .await
+                .unwrap();
+            }
+        };
+
+        // 未超额：100 < 1000，不触发标脏。
+        save(100).await;
+        let report = run_forward_traffic_round(&state).await.unwrap();
+        assert!(report.exhausted_users.is_empty(), "{report:?}");
+        assert!(
+            !state.enforcement.has_pending(&server.id),
+            "正常未超额不能触发收敛标记"
+        );
+
+        // 跨过额度：累计 1100 ≥ 1000；同一轮采样后立即标脏并下发断流。
+        save(1_100).await;
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+        let report = run_forward_traffic_round(&state).await.unwrap();
+        assert_eq!(report.exhausted_users, vec![user.id.clone()]);
+        let message = tokio::time::timeout(Duration::from_secs(3), subscription.receiver.recv())
+            .await
+            .expect("流量用尽后应尽快下发新的期望态，而不是等 5 分钟对账")
+            .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert!(
+            !desired
+                .forwards
+                .iter()
+                .any(|rule| rule.id == pierwave_domain::forwards::desired_id(&forward.id)),
+            "额度用尽的成员转发必须被从期望态剔除：{:?}",
+            desired.forwards
+        );
+        let snapshot = repo::desired::get(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .expect("断流 apply 必须写入期望态快照");
+        assert!(
+            snapshot.suppressed_rule_ids().unwrap_or_default().contains(
+                &repo::authorization::member_rule_key("forward", &forward.id)
+            ),
+            "断流原因记录在 suppressed_rules：{:?}",
+            snapshot.suppressed_rules
+        );
+
+        // 幂等：同一份心跳（计数器未再变化）再采样不重复触发。
+        let report = run_forward_traffic_round(&state).await.unwrap();
+        assert!(report.exhausted_users.is_empty(), "{report:?}");
     }
 
     // ---- 服务器异常检测：持续高 CPU / 连接暴涨 ----

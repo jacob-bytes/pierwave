@@ -244,6 +244,15 @@ test("热力图：全程无在线样本折叠成一行，可展开 / 收起且�
     assert.ok(zh.includes(`      ${key}:`), `zh-CN missing ${key}`);
     assert.ok(en.includes(`      ${key}:`), `en missing ${key}`);
   }
+  for (const [locale, source] of [
+    ["zh-CN", zh],
+    ["en", en],
+  ]) {
+    const tooltip = source.match(/offlineGroupTooltip:\s*"([^"]*)"/);
+    assert.ok(tooltip, `${locale} missing offlineGroupTooltip`);
+    assert.ok(tooltip[1].includes("{n}"), `${locale} tooltip dropped {n}`);
+    assert.ok(tooltip[1].includes("{names}"), `${locale} tooltip dropped {names}`);
+  }
 });
 
 test("流量榜单：桌面端也标注「负载」，390 现有标注保留", () => {
