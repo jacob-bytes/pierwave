@@ -229,6 +229,10 @@ makes startup fail before the admin is created.
 | `routing_rule.outbound_not_found` | 出站 tag「{tag}」不存在 | tag |
 | `routing_rule.inbound_not_found` | 入站节点 tag「{tag}」不存在 | tag |
 | `routing_rule.match_required` | 路由规则至少要填写入站、域名、IP 中的一项 | — |
+| `routing_rule.reorder_empty` | items 不能为空 | — |
+| `routing_rule.reorder_duplicate_id` | 重复的路由规则 id：{id} | id |
+| `routing_rule.reorder_invalid_id` | 路由规则 id 不能为空 | — |
+| `routing_rule.reorder_invalid_sort_order` | sort_order 必须是非负整数 | id |
 | `backup.restore_no_pending` | 没有待恢复的备份 | — |
 | `backup.in_memory_unsupported` | 当前数据库是内存库，不支持备份与恢复 | — |
 | `backup.key_mismatch` | 备份来自另一把主密钥，请提供原 secret.key 或设置相同的 PIERWAVE_SECRET_KEY（或 `?force=true` 显式覆盖） | keys |

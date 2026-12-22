@@ -474,6 +474,10 @@ pub fn router(state: AppState) -> Router {
             get(routes::routing_rules::list).post(routes::routing_rules::create),
         )
         .route(
+            "/api/v1/servers/{id}/routing-rules/reorder",
+            patch(routes::routing_rules::reorder),
+        )
+        .route(
             "/api/v1/routing-rules/{id}",
             patch(routes::routing_rules::update).delete(routes::routing_rules::delete),
         )

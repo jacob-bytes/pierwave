@@ -72,8 +72,10 @@ pub struct LoginRecord {
 /// 不根据历史行反推：保留期只有 200 条，反推会在裁剪后误判。
 ///
 /// `is_new_device` 自迁移 0074 起是表里的列：写入时由
-/// [`crate::repo::login_events::record`] 按「该用户此前是否出现过归一化后相同
-/// 的 UA」判定（大小写 / 空白归一，空 UA 不算新设备），列表直接读取。
+/// [`crate::repo::login_events::record`] 按「该用户此前是否出现过相同的登录
+/// 环境」判定。登录环境用 [`crate::user_agent::device_key`]：browser + os 类型
+/// 都识别出来时只看类型（版本升级不算新设备），否则回退归一化后的完整 UA；
+/// 空 UA 不算新设备。历史行也用同一个键函数参与比较，列表直接读取列值。
 #[derive(Debug, Clone, FromRow)]
 pub struct LoginEvent {
     pub id: String,

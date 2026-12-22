@@ -109,9 +109,10 @@ export function isNewIp(value: unknown): value is true {
 /**
  * 「新设备」标记只认布尔 `true`。
  *
- * 后端在 `/me/login-history` 返回 `is_new_device`（该 User-Agent 首次登录为
- * `true`）；`false`、旧后端缺失（`undefined`）以及错误序列化（`1` / `"true"`）
- * 都不得点亮徽章，前端也不做本地推断。
+ * 后端在 `/me/login-history` 返回 `is_new_device`（该用户的浏览器 + 系统类型
+ * 登录环境首次出现为 `true`，不是物理设备指纹）；`false`、旧后端缺失
+ * （`undefined`）以及错误序列化（`1` / `"true"`）都不得点亮徽章，前端也不做
+ * 本地推断。
  */
 export function isNewDevice(value: unknown): value is true {
   return value === true;

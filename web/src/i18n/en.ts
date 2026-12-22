@@ -2618,6 +2618,7 @@ const en = {
       outboundDelete: "Deleted outbound",
       routingRuleCreate: "Created routing rule",
       routingRuleUpdate: "Updated routing rule",
+      routingRuleReorder: "Reordered routing rules",
       routingRuleDelete: "Deleted routing rule",
       apiTokenCreate: "Created API token",
       apiTokenRevoke: "Revoked API token",
@@ -4911,7 +4912,8 @@ const en = {
       newIp: "New IP",
       newIpTitle: "First sign-in from this IP",
       newDevice: "New device",
-      newDeviceTitle: "First sign-in from this device",
+      newDeviceTitle:
+        "First sign-in with this browser and OS type (sign-in environment, not a physical-device fingerprint)",
     },
     securityAlert: {
       title: "Your subscription may be used by someone else",
@@ -5729,6 +5731,10 @@ const en = {
     "routing_rule.outbound_not_found": "Outbound tag “{tag}” does not exist",
     "routing_rule.inbound_not_found": "Inbound node tag “{tag}” does not exist",
     "routing_rule.match_required": "A routing rule needs at least one of inbound, domain or IP",
+    "routing_rule.reorder_empty": "items cannot be empty",
+    "routing_rule.reorder_duplicate_id": "Duplicate routing rule id: {id}",
+    "routing_rule.reorder_invalid_id": "Routing rule id cannot be empty",
+    "routing_rule.reorder_invalid_sort_order": "sort_order must be a non-negative integer",
     "backup.remote_busy": "An upload is already running; please try again later",
     "backup.remote_not_configured": "WebDAV URL or password is not configured",
     "backup.remote_upload_failed": "Off-site backup upload failed: {detail}",

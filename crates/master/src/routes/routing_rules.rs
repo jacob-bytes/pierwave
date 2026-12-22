@@ -9,6 +9,8 @@
 //!   200 + `applied=false`，保留重试，不报成写失败；
 //! * 删除节点时同一事务清理 `inbound_tag` 指向该节点的规则，不留悬空引用。
 
+use std::collections::HashSet;
+
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::Json;
@@ -301,6 +303,119 @@ pub async fn update(
     )))
 }
 
+#[derive(Deserialize)]
+pub struct ReorderRoutingRuleItem {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub sort_order: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct ReorderRoutingRules {
+    /// `patches` 是同一个列表的别名，兼容按「补丁列表」命名的调用方。
+    #[serde(default, alias = "patches")]
+    pub items: Vec<ReorderRoutingRuleItem>,
+}
+
+/// 原子批量重排：一次请求、一个事务、一次下发（只 bump 一次 config_version）。
+///
+/// 只允许修改本服务器的规则。重复 id、空 id、负数 sort_order 一律 400；
+/// 任一 id 不存在或属于别的服务器返回 404，且整批不生效。
+pub async fn reorder(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    user: CurrentUser,
+    Path(server_id): Path<String>,
+    Json(req): Json<ReorderRoutingRules>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    let server = load_server(&state, &server_id).await?;
+    if req.items.is_empty() {
+        return Err(AppError::coded(
+            "routing_rule.reorder_empty",
+            None,
+            "items 不能为空",
+        ));
+    }
+
+    let mut items: Vec<(String, i64)> = Vec::with_capacity(req.items.len());
+    let mut seen = HashSet::with_capacity(req.items.len());
+    for item in req.items {
+        let id = item.id.as_deref().map(str::trim).unwrap_or_default();
+        if id.is_empty() {
+            return Err(AppError::coded(
+                "routing_rule.reorder_invalid_id",
+                None,
+                "路由规则 id 不能为空",
+            ));
+        }
+        let Some(sort_order) = item.sort_order else {
+            return Err(AppError::coded(
+                "routing_rule.reorder_invalid_sort_order",
+                Some(json!({ "id": id })),
+                "sort_order 必须是非负整数",
+            ));
+        };
+        if sort_order < 0 {
+            return Err(AppError::coded(
+                "routing_rule.reorder_invalid_sort_order",
+                Some(json!({ "id": id })),
+                "sort_order 必须是非负整数",
+            ));
+        }
+        if !seen.insert(id.to_string()) {
+            return Err(AppError::coded(
+                "routing_rule.reorder_duplicate_id",
+                Some(json!({ "id": id })),
+                format!("重复的路由规则 id：{id}"),
+            ));
+        }
+        items.push((id.to_string(), sort_order));
+    }
+
+    let existing = repo::routing_rules::list_by_server(&state.db.pool, &server_id).await?;
+    let known: HashSet<&str> = existing.iter().map(|rule| rule.id.as_str()).collect();
+    if let Some((missing, _)) = items.iter().find(|(id, _)| !known.contains(id.as_str())) {
+        return Err(AppError::not_found(
+            "routing_rule.not_found",
+            Some(json!({ "id": missing })),
+            format!("路由规则「{missing}」不存在或不属于该服务器"),
+        ));
+    }
+
+    let rules = repo::routing_rules::reorder(&state.db.pool, &server_id, &items)
+        .await?
+        .ok_or_else(|| {
+            AppError::not_found(
+                "routing_rule.not_found",
+                None,
+                "路由规则不存在或不属于该服务器",
+            )
+        })?;
+
+    crate::audit::record(
+        &state,
+        &user.0,
+        "routing_rule.reorder",
+        &server_id,
+        json!({
+            "server_id": &server_id,
+            "items": items
+                .iter()
+                .map(|(id, sort_order)| json!({ "id": id, "sort_order": sort_order }))
+                .collect::<Vec<_>>(),
+        }),
+    )
+    .await;
+    let confirmation = super::desired::write_apply_lenient(&state, &headers, &server.id).await?;
+
+    Ok(Json(super::desired::with_write_fields(
+        json!({ "items": rules }),
+        &confirmation,
+    )))
+}
+
 pub async fn delete(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -451,6 +566,42 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
         body["outbound"]["id"].as_str().unwrap().to_string()
+    }
+
+    async fn create_rule(
+        app: &Router,
+        cookie: &str,
+        server_id: &str,
+        domain: &str,
+        sort_order: i64,
+    ) -> String {
+        let (status, body) = request(
+            app,
+            Some(cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/routing-rules"),
+            Some(json!({
+                "domain": domain,
+                "outbound_tag": "direct",
+                "sort_order": sort_order
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        body["rule"]["id"].as_str().unwrap().to_string()
+    }
+
+    async fn server_rules(app: &Router, cookie: &str, server_id: &str) -> Vec<Value> {
+        let (status, body) = request(
+            app,
+            Some(cookie),
+            Method::GET,
+            &format!("/api/v1/servers/{server_id}/routing-rules"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        body["items"].as_array().unwrap().clone()
     }
 
     #[tokio::test]
@@ -826,5 +977,275 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, _) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}/routing-rules/reorder"),
+            Some(json!({"items": [{"id": "x", "sort_order": 0}]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    /// 批量重排：一次请求改完所有 sort_order，只触发一次下发 / 版本 bump。
+    #[tokio::test]
+    async fn reorder_updates_all_sort_orders_atomically_and_bumps_version_once() {
+        let (app, state, cookie, server_id) = setup().await;
+        let first = create_rule(&app, &cookie, &server_id, "geosite:cn", 10).await;
+        let second = create_rule(&app, &cookie, &server_id, "geosite:google", 20).await;
+        let third = create_rule(&app, &cookie, &server_id, "domain:example.com", 30).await;
+
+        let before = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+        let uri = format!("/api/v1/servers/{server_id}/routing-rules/reorder");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "items": [
+                    {"id": third, "sort_order": 0},
+                    {"id": first, "sort_order": 2},
+                    {"id": second, "sort_order": 1}
+                ]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["config_version"], before + 1, "一次重排只 bump 一次");
+        let response_ids: Vec<&str> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| rule["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            response_ids,
+            vec![third.as_str(), second.as_str(), first.as_str()],
+            "响应列表按新的 sort_order 稳定排序"
+        );
+
+        let after = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(after, before + 1, "批量接口只有一次写队列/apply");
+        let rules = repo::routing_rules::list_by_server(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(
+            rules
+                .iter()
+                .map(|rule| rule.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![third.as_str(), second.as_str(), first.as_str()]
+        );
+        assert_eq!(
+            rules.iter().map(|rule| rule.sort_order).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
+        let page = repo::audit::page(&state.db.pool, &repo::audit::Filter::default(), None, 50)
+            .await
+            .unwrap();
+        assert!(
+            page.items
+                .iter()
+                .any(|entry| entry.action == "routing_rule.reorder"),
+            "必须留下一条 reorder 审计"
+        );
+    }
+
+    /// 非法字段 / 重复 id / 缺失 id / 跨服务器 id 都整批拒绝，不改库也不 bump。
+    #[tokio::test]
+    async fn reorder_rejects_invalid_and_cross_server_ids_without_changes() {
+        let (app, state, cookie, server_id) = setup().await;
+        let first = create_rule(&app, &cookie, &server_id, "geosite:cn", 0).await;
+        let second = create_rule(&app, &cookie, &server_id, "geosite:google", 1).await;
+
+        let (other_server, _) =
+            repo::servers::create(&state.db.pool, "hk-2", "1.2.3.5", "external")
+                .await
+                .unwrap();
+        let other_rule = repo::routing_rules::create(
+            &state.db.pool,
+            &other_server.id,
+            repo::routing_rules::NewRoutingRule {
+                sort_order: 0,
+                inbound_tag: None,
+                domain: Some("domain:other.example".into()),
+                ip: None,
+                outbound_tag: "direct".into(),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        let before_rules = server_rules(&app, &cookie, &server_id).await;
+        let before_version = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+        let uri = format!("/api/v1/servers/{server_id}/routing-rules/reorder");
+        let cases = [
+            (
+                json!({"items": []}),
+                StatusCode::BAD_REQUEST,
+                "routing_rule.reorder_empty",
+            ),
+            (
+                json!({"items": [
+                    {"id": first, "sort_order": 1},
+                    {"id": first, "sort_order": 2}
+                ]}),
+                StatusCode::BAD_REQUEST,
+                "routing_rule.reorder_duplicate_id",
+            ),
+            (
+                json!({"items": [{"id": first, "sort_order": -1}]}),
+                StatusCode::BAD_REQUEST,
+                "routing_rule.reorder_invalid_sort_order",
+            ),
+            (
+                json!({"items": [{"id": first, "sort_order": 5}, {"id": "", "sort_order": 0}]}),
+                StatusCode::BAD_REQUEST,
+                "routing_rule.reorder_invalid_id",
+            ),
+            (
+                json!({"items": [{"id": first, "sort_order": 5}, {"id": "does-not-exist", "sort_order": 0}]}),
+                StatusCode::NOT_FOUND,
+                "routing_rule.not_found",
+            ),
+            (
+                json!({"items": [
+                    {"id": first, "sort_order": 5},
+                    {"id": other_rule.id, "sort_order": 0}
+                ]}),
+                StatusCode::NOT_FOUND,
+                "routing_rule.not_found",
+            ),
+            (
+                json!({"items": [{"id": second, "sort_order": 9}, {"id": first}]}),
+                StatusCode::BAD_REQUEST,
+                "routing_rule.reorder_invalid_sort_order",
+            ),
+        ];
+        for (payload, expected, code) in cases {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &uri,
+                Some(payload.clone()),
+            )
+            .await;
+            assert_eq!(status, expected, "payload={payload} body={body}");
+            assert_eq!(body["code"], code, "payload={payload} body={body}");
+
+            let rules = server_rules(&app, &cookie, &server_id).await;
+            assert_eq!(rules, before_rules, "失败请求不能改动任何规则：{payload}");
+            let version = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .config_version;
+            assert_eq!(
+                version, before_version,
+                "失败请求不能触发下发/版本 bump：{payload}"
+            );
+        }
+
+        // 合法的 patches 别名同样可用：跨服务器 id 仍必须整批拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"patches": [{"id": first, "sort_order": 7}]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+    }
+
+    /// 同一重排重复提交保持幂等；并发提交不会产生半数生效的混合顺序。
+    #[tokio::test]
+    async fn reorder_is_idempotent_and_atomic_under_concurrency() {
+        let (app, _state, cookie, server_id) = setup().await;
+        let first = create_rule(&app, &cookie, &server_id, "geosite:cn", 0).await;
+        let second = create_rule(&app, &cookie, &server_id, "geosite:google", 1).await;
+        let third = create_rule(&app, &cookie, &server_id, "domain:example.com", 2).await;
+        let uri = format!("/api/v1/servers/{server_id}/routing-rules/reorder");
+        let ordered = json!({"items": [
+            {"id": third, "sort_order": 0},
+            {"id": second, "sort_order": 1},
+            {"id": first, "sort_order": 2}
+        ]});
+
+        for _ in 0..2 {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &uri,
+                Some(ordered.clone()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        }
+        let rules = server_rules(&app, &cookie, &server_id).await;
+        let ids: Vec<&str> = rules
+            .iter()
+            .map(|rule| rule["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            vec![third.as_str(), second.as_str(), first.as_str()],
+            "重复提交同一顺序结果不变"
+        );
+
+        let ascending = json!({"items": [
+            {"id": first, "sort_order": 0},
+            {"id": second, "sort_order": 1},
+            {"id": third, "sort_order": 2}
+        ]});
+        let (left, right) = tokio::join!(
+            request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &uri,
+                Some(ordered.clone())
+            ),
+            request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &uri,
+                Some(ascending.clone())
+            ),
+        );
+        assert_eq!(left.0, StatusCode::OK, "concurrent reorder: {}", left.1);
+        assert_eq!(right.0, StatusCode::OK, "concurrent reorder: {}", right.1);
+
+        let rules = server_rules(&app, &cookie, &server_id).await;
+        let ids: Vec<&str> = rules
+            .iter()
+            .map(|rule| rule["id"].as_str().unwrap())
+            .collect();
+        let reversed = vec![third.as_str(), second.as_str(), first.as_str()];
+        let forward = vec![first.as_str(), second.as_str(), third.as_str()];
+        assert!(
+            ids == reversed || ids == forward,
+            "并发提交后必须是某一次完整重排的结果，不能混合：{ids:?}"
+        );
+        let orders: Vec<i64> = rules
+            .iter()
+            .map(|rule| rule["sort_order"].as_i64().unwrap())
+            .collect();
+        assert_eq!(orders, vec![0, 1, 2], "并发后 sort_order 仍然稳定编号");
     }
 }

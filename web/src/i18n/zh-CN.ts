@@ -2505,6 +2505,7 @@ const zhCN = {
       outboundDelete: "删除出站",
       routingRuleCreate: "创建路由规则",
       routingRuleUpdate: "修改路由规则",
+      routingRuleReorder: "重排路由规则",
       routingRuleDelete: "删除路由规则",
       apiTokenCreate: "创建 API Token",
       apiTokenRevoke: "吊销 API Token",
@@ -4661,7 +4662,8 @@ const zhCN = {
       newIp: "新 IP",
       newIpTitle: "第一次从这个 IP 登录",
       newDevice: "新设备",
-      newDeviceTitle: "第一次在这台设备上登录",
+      newDeviceTitle:
+        "该浏览器和系统类型首次出现（登录环境，不是物理设备指纹）",
     },
     securityAlert: {
       title: "你的订阅可能在被别人使用",
@@ -5448,6 +5450,10 @@ const zhCN = {
     "routing_rule.outbound_not_found": "出站 tag「{tag}」不存在",
     "routing_rule.inbound_not_found": "入站节点 tag「{tag}」不存在",
     "routing_rule.match_required": "路由规则至少要填写入站、域名、IP 中的一项",
+    "routing_rule.reorder_empty": "items 不能为空",
+    "routing_rule.reorder_duplicate_id": "重复的路由规则 id：{id}",
+    "routing_rule.reorder_invalid_id": "路由规则 id 不能为空",
+    "routing_rule.reorder_invalid_sort_order": "sort_order 必须是非负整数",
     "backup.remote_busy": "已有备份正在上传，请稍后重试",
     "backup.remote_not_configured": "尚未配置 WebDAV 地址或密码",
     "backup.remote_upload_failed": "异地备份上传失败：{detail}",

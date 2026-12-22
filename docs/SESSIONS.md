@@ -77,26 +77,65 @@ warning and never blocks sign-in.
 ALTER TABLE login_events ADD COLUMN is_new_device INTEGER NOT NULL DEFAULT 0;
 ```
 
-- 登录成功写历史时判定：该用户此前是否出现过**归一化后**相同的 `user_agent`。
-  归一化折叠 ASCII 大小写与空白（首尾、连续空白）；
-- 首次出现 → `1`，之后 → `0`；空 UA / 仅空白 / `NULL` 永远为 `0`，避免所有
-  没有 UA 的登录都被标成新设备；
-- 判定只看该用户仍然保留的历史（最近 200 条）。更早的记录被裁掉后，同一 UA
-  可能再次被判为首见；这与 `is_new_ip` 由 `login_ips` 永久去重的口径不同；
-- 历史回填按 `(user_id, 归一化 user_agent)` 分组，组内 `(created_at, rowid)`
-  第一行置 `1`，空 UA 不置；
-- `GET /api/v1/me/login-history` 每项返回 `is_new_device: boolean`。
+- 登录成功写历史时判定：该用户此前是否出现过相同的**登录环境**。登录环境键
+  由 `user_agent::device_key(ua)` 生成：`user_agent::parse(ua)` 的 browser +
+  os 类型都识别得出（均不是 `other`）时只按类型比较，例如
+  `browser-os:Chrome|macOS`；因此 Chrome 122 → Chrome 123 的版本升级不再算
+  新设备，Safari/macOS 与 Chrome/macOS 仍是两种环境，Chrome/macOS 与
+  Chrome/Windows 也是；
+- browser 或 os 任一为 `other` 时回退到**归一化后的完整 UA**（折叠 ASCII
+  大小写与空白：首尾、连续空白）；首次出现 → `1`，之后 → `0`。空 UA / 仅
+  空白 / `NULL` 永远为 `0`，避免所有没有 UA 的登录都被标成新设备；
+- 历史行也走**同一个键函数**：判定新登录时会对该用户保留中的历史
+  `user_agent` 重新算键。旧版本写入的历史行直接参与比较（不会因为旧 UA 串
+  不同而漏判，也不会因为旧 `is_new_device` 值而误判）；旧记录自身的
+  `is_new_device` 列保持写入时的值，不回填、不改写历史展示。迁移 0074 的
+  历史回填仍按当时的 `(user_id, 归一化 user_agent)` 口径生成（组内
+  `(created_at, rowid)` 第一行置 `1`，空 UA 不置）；
+- 判定只看该用户仍然保留的历史（最近 200 条）。更早的记录被裁掉后，同一种
+  登录环境可能再次被判为首见；这与 `is_new_ip` 由 `login_ips` 永久去重的口径
+  不同；
+- `GET /api/v1/me/login-history` 每项仍返回 `is_new_device: boolean`（字段名
+  保持不变以兼容 API 与旧前端）。
+
+**局限 / Limitations**：这只是基于 User-Agent 的「浏览器 + 系统类型」猜测，
+**不能真正识别物理设备**，也不是物理设备指纹。同一浏览器 + 系统类型上的多台
+机器共享同一个键（第二台不会显示新设备）；同一台机器换浏览器 / 换系统类型、
+UA 被隐私模式或扩展改写时会被算作新的登录环境。脚本可以伪造 UA。该标记只用于
+登录历史展示与提醒，不参与鉴权、计费或风控；需要强设备识别时应改用密码 /
+Passkey / 会话管理等手段。界面标题会说明这是登录环境（浏览器 + 系统类型）的
+首次出现，而不是物理设备指纹。
 
 English: migration 0074 only appends `is_new_device` to `login_events`. A
 successful sign-in is flagged 1 when the user had not previously used the same
-user agent after normalization (ASCII case folded; leading/trailing and repeated
-whitespace collapsed); empty/blank/NULL UAs are always 0 so UA-less sign-ins are
-never labeled as new devices. The check only sees the retained 200-row history,
-so a UA whose earlier rows were pruned can be flagged again; unlike `is_new_ip`,
-which is deduplicated forever by `login_ips`. The backfill marks the first row
-per `(user_id, normalized user agent)` ordered by `(created_at, rowid)` and
-leaves blank UAs at 0. `GET /api/v1/me/login-history` now returns
-`is_new_device: boolean` on every item.
+**sign-in environment**, keyed by `user_agent::device_key(ua)`: when
+`user_agent::parse(ua)` recognizes both browser and OS type (neither is
+`other`), only the type pair is compared (for example
+`browser-os:Chrome|macOS`). A Chrome 122 → 123 upgrade is therefore no longer
+a new device, while Safari/macOS and Chrome/macOS (and Chrome/macOS and
+Chrome/Windows) remain different environments. If either browser or OS is
+`other`, the key falls back to the normalized full UA (ASCII case folded;
+leading/trailing and repeated whitespace collapsed). Empty/blank/NULL UAs are
+always 0 so UA-less sign-ins are never labeled as new devices. Historical rows
+are evaluated with the same key function: every retained `user_agent` is
+re-keyed when judging a new sign-in, so rows written by older versions
+participate directly. Their stored `is_new_device` column values are not
+rewritten; the migration-0074 backfill keeps its original
+`(user_id, normalized user agent)` semantics (first row per group ordered by
+`(created_at, rowid)`, blank UAs 0). The check only sees the retained 200-row
+history, so the same environment can be flagged again after its earlier rows
+are pruned; unlike `is_new_ip`, which is deduplicated forever by `login_ips`.
+`GET /api/v1/me/login-history` still returns `is_new_device: boolean` (the
+field name is unchanged for API compatibility).
+
+Limitation: this is a User-Agent heuristic for “browser + OS type”, **not a
+physical-device fingerprint**. Multiple machines with the same browser and OS
+type share one key (a second machine will not show as new); a new browser or
+OS type on the same machine, or a UA rewritten by private mode/an extension,
+will be treated as a new sign-in environment. Scripts can spoof the UA. The
+flag is for sign-in history display and awareness only — never authentication,
+billing or risk control. The UI title explains that this is the first
+appearance of a sign-in environment (browser + OS type), not a physical device.
 
 **迁移兼容 / Migration compatibility**：已有非空 `alert_events` 会追加两个新事件
 （默认开启）；显式保存过空列表的实例保持为空（管理员明确关闭了全部告警）；
@@ -503,4 +542,3 @@ The stored `expires_at` is fixed at sign-in, but authentication additionally
 enforces `created_at + current session_ttl_secs`. After an administrator shortens
 `session_ttl_hours`, existing sessions fail on their next protected request;
 extending the TTL does not extend old sessions beyond their stored expiry.
-

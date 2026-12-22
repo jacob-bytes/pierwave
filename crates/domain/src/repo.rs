@@ -2559,15 +2559,18 @@ pub mod login_events {
     /// `is_new_ip` 由调用方从 [`super::login_ips::record`] 的返回值传入，
     /// 这里不做二次推断——裁剪后历史里可能已经找不到首次出现的那条。
     ///
-    /// `is_new_device` 在写入事务里判定：把该用户已有历史中的 UA 与本次 UA 都
-    /// 归一化（大小写 / 空白）后比较，此前没出现过才算新设备。空 UA / 仅空白
-    /// 永远不算——否则所有无 UA 的登录都会被标成新设备。判定只看保留中的历史
-    /// （每用户最近 [`MAX_PER_USER`] 条），更早的记录被裁掉后同一 UA 可能再次
-    /// 被判为首见，这与 `is_new_ip` 由 `login_ips` 永久去重的口径不同。
+    /// `is_new_device` 在写入事务里按**登录环境**判定：已有历史 UA 与本次 UA
+    /// 都用 [`crate::user_agent::device_key`] 转键后比较。browser + os 类型都
+    /// 识别得出时只看类型（版本升级不算新设备）；任一为 `other` 时回退整串
+    /// 归一化 UA；空 UA / 仅空白永远不算新设备。历史行也走同一个键函数，旧
+    /// 记录里的 UA 直接参与比较（旧写法当时写入的 `is_new_device` 值不回改）。
+    /// 判定只看保留中的历史（每用户最近 [`MAX_PER_USER`] 条），更早的记录被
+    /// 裁掉后同一环境可能再次被判为首见，这与 `is_new_ip` 由 `login_ips`
+    /// 永久去重的口径不同。
     pub async fn record(pool: &SqlitePool, input: NewLoginEvent<'_>) -> anyhow::Result<String> {
         let id = Uuid::now_v7().to_string();
         let mut tx = WriteTx::begin(pool).await?;
-        let is_new_device = match crate::user_agent::comparison_key(input.user_agent) {
+        let is_new_device = match crate::user_agent::device_key(input.user_agent) {
             None => false,
             Some(key) => {
                 let seen: Vec<Option<String>> =
@@ -2576,7 +2579,7 @@ pub mod login_events {
                         .fetch_all(tx.conn())
                         .await?;
                 !seen.iter().any(|stored| {
-                    crate::user_agent::comparison_key(stored.as_deref()).as_deref()
+                    crate::user_agent::device_key(stored.as_deref()).as_deref()
                         == Some(key.as_str())
                 })
             }
@@ -2785,6 +2788,145 @@ pub mod login_events {
                     (100, true),
                 ],
                 "只有首次出现的非空 UA 是新设备"
+            );
+        }
+
+        #[tokio::test]
+        async fn new_device_key_survives_browser_version_upgrades() {
+            let (pool, alice, _bob) = setup().await;
+            let chrome_mac_122 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+            let chrome_mac_123 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
+            let safari_mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+            let chrome_windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+            for (user_agent, at) in [
+                (Some(chrome_mac_122), 100_i64),
+                (Some(chrome_mac_123), 101),
+                (Some(safari_mac), 102),
+                (Some(chrome_windows), 103),
+            ] {
+                let info = crate::user_agent::parse(user_agent);
+                record(
+                    &pool,
+                    NewLoginEvent {
+                        user_id: &alice,
+                        ip: None,
+                        user_agent,
+                        browser: info.browser,
+                        os: info.os,
+                        is_new_ip: false,
+                        created_at: at,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            let flags: Vec<(i64, bool)> = items
+                .iter()
+                .map(|item| (item.created_at, item.is_new_device))
+                .collect();
+            assert_eq!(
+                flags,
+                vec![
+                    (103, true),  // Chrome/Windows 与历史里的 Chrome/macOS 不同
+                    (102, true),  // Safari/macOS 与 Chrome/macOS 不同
+                    (101, false), // Chrome 122 → 123 仍是同一登录环境
+                    (100, true),
+                ],
+                "同一浏览器/系统类型升级不再算新设备；不同类型仍是新设备"
+            );
+        }
+
+        #[tokio::test]
+        async fn legacy_history_rows_are_compared_with_the_new_device_key() {
+            let (pool, alice, _bob) = setup().await;
+            let chrome_122 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+            let chrome_123 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
+            let chrome_124 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+            let safari_mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+
+            // 模拟旧版本写入的两条历史：当时按完整 UA 比较，Chrome 两个版本都
+            // 被标了 is_new_device=1。新逻辑必须直接用这些 UA 的 browser+os 键。
+            for (id, user_agent, at) in [
+                ("legacy-chrome-122", chrome_122, 100_i64),
+                ("legacy-chrome-123", chrome_123, 101),
+            ] {
+                sqlx::query(
+                    "INSERT INTO login_events
+                        (id, user_id, ip, user_agent, browser, os, is_new_ip, is_new_device, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(&alice)
+                .bind(Option::<&str>::None)
+                .bind(user_agent)
+                .bind("Chrome")
+                .bind("macOS")
+                .bind(0_i64)
+                .bind(1_i64)
+                .bind(at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let info = crate::user_agent::parse(Some(chrome_124));
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &alice,
+                    ip: None,
+                    user_agent: Some(chrome_124),
+                    browser: info.browser,
+                    os: info.os,
+                    is_new_ip: false,
+                    created_at: 102,
+                },
+            )
+            .await
+            .unwrap();
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert!(
+                !items[0].is_new_device,
+                "Chrome/124 命中旧历史里的 Chrome/macOS"
+            );
+            // 旧历史行的标记保持写入时的值，不因新逻辑悄悄改写历史展示。
+            assert!(items
+                .iter()
+                .any(|item| item.created_at == 100 && item.is_new_device));
+            assert!(items
+                .iter()
+                .any(|item| item.created_at == 101 && item.is_new_device));
+
+            let info = crate::user_agent::parse(Some(safari_mac));
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &alice,
+                    ip: None,
+                    user_agent: Some(safari_mac),
+                    browser: info.browser,
+                    os: info.os,
+                    is_new_ip: false,
+                    created_at: 103,
+                },
+            )
+            .await
+            .unwrap();
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert!(
+                items[0].is_new_device,
+                "Safari/macOS 不在旧历史 Chrome/macOS 的类型里"
             );
         }
 
@@ -13977,6 +14119,35 @@ pub mod routing_rules {
             .execute(pool)
             .await?;
         Ok(res.rows_affected() > 0)
+    }
+
+    /// 原子批量重排：所有 `(id, sort_order)` 只在同一个事务里生效。
+    ///
+    /// 任一 id 不存在或不属于该服务器时整笔回滚并返回 `Ok(None)`（调用方映射
+    /// 成 404）。调用方负责重复 id / 负数 sort_order 等参数校验；这里仍用
+    /// `WHERE id = ? AND server_id = ?` 再确认一次归属，避免校验后被并发删掉。
+    pub async fn reorder(
+        pool: &SqlitePool,
+        server_id: &str,
+        items: &[(String, i64)],
+    ) -> anyhow::Result<Option<Vec<RoutingRule>>> {
+        let mut tx = WriteTx::begin(pool).await?;
+        for (id, sort_order) in items {
+            let res = sqlx::query(
+                "UPDATE server_routing_rules SET sort_order = ?
+                 WHERE id = ? AND server_id = ?",
+            )
+            .bind(sort_order)
+            .bind(id)
+            .bind(server_id)
+            .execute(tx.conn())
+            .await?;
+            if res.rows_affected() != 1 {
+                return Ok(None);
+            }
+        }
+        tx.commit().await?;
+        Ok(Some(list_by_server(pool, server_id).await?))
     }
 
     /// 该服务器下有多少条规则（含已停用的）指向这个出站 tag。

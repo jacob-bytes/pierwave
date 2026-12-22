@@ -597,9 +597,24 @@ PATCH  /api/v1/outbounds/{id}                { tag?, protocol?, config?, enabled
 DELETE /api/v1/outbounds/{id}                -> { ok:true }
 GET    /api/v1/servers/{id}/routing-rules    -> { items: [...] }
 POST   /api/v1/servers/{id}/routing-rules    { inbound_tag?, domain?, ip?, outbound_tag, sort_order? } -> { rule }
+PATCH  /api/v1/servers/{id}/routing-rules/reorder  { items: [{ id, sort_order }] } -> { items: [...] }
 PATCH  /api/v1/routing-rules/{id}            { ...同上 } -> { rule }
 DELETE /api/v1/routing-rules/{id}            -> { ok:true }
 ```
+
+批量重排在一个事务里更新全部 `sort_order`，校验所有 id 都属于该服务器且不重复
+（跨服务器 / 不存在的 id 404、非法字段 400，失败整批不生效），随后只入队一次
+写 apply、只 bump 一次 `config_version`；列表按 `sort_order, created_at, rowid`
+稳定排序。前端上移 / 下移一次请求提交全部变化，乐观更新与失败回滚语义不变。
+出站（outbounds）没有排序入口，也不存在对应的批量重排接口。
+
+English: bulk reorder updates every `sort_order` in one transaction, rejects
+duplicate IDs, IDs from another server or missing IDs (404 for missing/foreign
+IDs, 400 for invalid fields; nothing is applied on failure), then enqueues a
+single write apply that bumps `config_version` once. The list is stably ordered
+by `sort_order, created_at, rowid`. The frontend moves a rule with one request
+(optimistic update and rollback unchanged). Outbounds have no ordering UI or
+reorder endpoint.
 
 删除仍被路由规则引用的出站 → 400 并说明被几条规则引用。
 所有写操作都要 `mark_all_servers_dirty` 之外的精确处理：**标脏对应服务器**即可（复用 30s 去抖）。

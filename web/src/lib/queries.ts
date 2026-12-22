@@ -2909,7 +2909,8 @@ export interface RoutingRuleOrderPatch {
  *
  * 后端只有 `sort_order` 一个维度，且新建规则可能都拿到默认 0，
  * 所以这里不做「两两交换」，而是按当前表格顺序重新编号成 0..n-1：
- * 只 PATCH 编号真正变化的规则，重复的 sort_order 也能被纠正。
+ * 只提交编号真正变化的规则，重复的 sort_order 也能被纠正。
+ * 后端原子批量接口一次请求改完并只下发 / bump 一次。
  */
 export function useReorderRoutingRules(serverId: string) {
   const queryClient = useQueryClient();
@@ -2923,17 +2924,12 @@ export function useReorderRoutingRules(serverId: string) {
     { previous?: RoutingRule[] }
   >({
     mutationFn: async ({ patches }) => {
-      // 串行 PATCH：SQLite 并发写容易撞锁，而重编号本身对请求顺序不敏感。
-      for (const patch of patches) {
-        await trackApplyRequest(
-          applyWatch,
-          () =>
-            api.routingRules.update(patch.id, {
-              sort_order: patch.sort_order,
-            }),
-          serverId,
-        );
-      }
+      if (patches.length === 0) return;
+      await trackApplyRequest(
+        applyWatch,
+        () => api.routingRules.reorder(serverId, patches),
+        serverId,
+      );
     },
     onMutate: async ({ ordered }) => {
       await queryClient.cancelQueries({ queryKey });

@@ -4572,6 +4572,18 @@ export const api = {
           body: JSON.stringify(input),
         },
       ),
+    /** 原子批量重排：一次请求 / 一个事务 / 一次下发。 */
+    reorder: (
+      serverId: string,
+      items: Array<{ id: string; sort_order: number }>,
+    ) =>
+      request<{ items: RoutingRule[] }>(
+        `/api/v1/servers/${encodeURIComponent(serverId)}/routing-rules/reorder`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ items }),
+        },
+      ),
     remove: (id: string) =>
       request<{ ok: true }>(
         `/api/v1/routing-rules/${encodeURIComponent(id)}`,

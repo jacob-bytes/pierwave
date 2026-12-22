@@ -538,6 +538,18 @@ mod http_tests {
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         assert_eq!(body["code"], "api_token.read_only");
 
+        // 路由规则原子重排同样属于写接口：read scope 必须在进入 handler 前拒绝。
+        let (status, body, _) = request(
+            &app,
+            Auth::Bearer(&read_token),
+            Method::PATCH,
+            "/api/v1/servers/any/routing-rules/reorder",
+            Some(json!({"items": [{"id": "any", "sort_order": 0}]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["code"], "api_token.read_only");
+
         // 「仅管理员」的 token 管理：read scope 连列表都不行。
         let (status, body, _) = request(
             &app,
@@ -748,6 +760,9 @@ mod http_tests {
             "/api/v1/chain-templates"
         ));
         assert!(crate::auth::is_sensitive_read_path("/api/v1/routing-rules"));
+        assert!(crate::auth::is_sensitive_read_path(
+            "/api/v1/servers/abc/routing-rules/reorder"
+        ));
         assert!(crate::auth::is_sensitive_read_path(
             "/api/v1/agent-upgrades/batches/abc"
         ));

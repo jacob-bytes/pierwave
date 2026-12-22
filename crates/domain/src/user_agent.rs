@@ -177,6 +177,23 @@ pub fn comparison_key(user_agent: Option<&str>) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
+/// 稳定的「登录环境」设备键：可识别的 browser + os **类型**，而非完整 UA。
+///
+/// 两者都已知（不是 `other`）时只保留类型：同一浏览器 / 系统类型升级版本不会
+/// 换键，换浏览器或换系统类型则会。任一字段为 `other` 时回退
+/// [`comparison_key`] 做整串 UA 归一比较；空 UA 仍返回 `None`（永不算新设备）。
+///
+/// 这是 UA 解析结果的近似，不是物理设备指纹：同一浏览器 / 系统类型上的两台
+/// 机器会共享同一个键，隐私模式或 UA 隐瞒也仍按解析类型归类。
+pub fn device_key(user_agent: Option<&str>) -> Option<String> {
+    let info = parse(user_agent);
+    if info.browser != "other" && info.os != "other" {
+        Some(format!("browser-os:{}|{}", info.browser, info.os))
+    } else {
+        comparison_key(user_agent).map(|key| format!("ua:{key}"))
+    }
+}
+
 /// 自动化 UA 的类别；`crawler_ua` 对两类采用不同阈值。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutomationKind {
@@ -509,6 +526,54 @@ mod tests {
         assert_ne!(
             comparison_key(Some("clash/1.0")),
             comparison_key(Some("clash/2.0"))
+        );
+    }
+
+    #[test]
+    fn device_key_uses_browser_and_os_type_across_versions() {
+        let chrome_mac_122 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+            AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+        let chrome_mac_123 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+            AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
+        let safari_mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+            AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+        let chrome_windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
+            AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+        assert_eq!(
+            device_key(Some(chrome_mac_122)),
+            device_key(Some(chrome_mac_123)),
+            "Chrome 版本升级不能算新设备"
+        );
+        assert_ne!(
+            device_key(Some(chrome_mac_122)),
+            device_key(Some(safari_mac)),
+            "同系统的不同浏览器是新设备"
+        );
+        assert_ne!(
+            device_key(Some(chrome_mac_122)),
+            device_key(Some(chrome_windows)),
+            "同浏览器的不同系统是新设备"
+        );
+        assert_eq!(
+            device_key(Some(chrome_mac_122)).as_deref(),
+            Some("browser-os:Chrome|macOS")
+        );
+
+        // 空 UA 永远没有设备键。
+        assert_eq!(device_key(None), None);
+        assert_eq!(device_key(Some("")), None);
+        assert_eq!(device_key(Some("  \t ")), None);
+
+        // browser / os 任一识别不出来 → 回退归一化后的完整 UA。
+        assert_eq!(
+            device_key(Some("clash/1.0")),
+            device_key(Some(" Clash/1.0 "))
+        );
+        assert_ne!(device_key(Some("clash/1.0")), device_key(Some("clash/2.0")));
+        assert_eq!(
+            device_key(Some("Mozilla/5.0 test")).as_deref(),
+            Some("ua:mozilla/5.0 test")
         );
     }
 

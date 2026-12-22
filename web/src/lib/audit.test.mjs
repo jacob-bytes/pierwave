@@ -72,6 +72,7 @@ const BACKEND_ACTIONS = [
   "redeem_code.create",
   "routing_rule.create",
   "routing_rule.delete",
+  "routing_rule.reorder",
   "routing_rule.update",
   "rule_template.create",
   "rule_template.delete",
