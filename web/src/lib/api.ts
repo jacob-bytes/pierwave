@@ -3577,6 +3577,8 @@ export interface Settings {
   login_max_attempts: number;
   /** 触发限流后的锁定时长（秒），60–86400。 */
   login_lock_secs: number;
+  /** 同一 IP 跨账号失败是否锁定整个 IP；关闭后仍保留单账号/(用户,IP) 限制。 */
+  login_ip_lock_enabled: boolean;
   /** 登录会话有效期（小时），1–720。 */
   session_ttl_hours: number;
   /**

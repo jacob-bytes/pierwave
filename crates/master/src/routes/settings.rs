@@ -105,6 +105,8 @@ pub const MAX_ALERT_EVENTS_CHARS: usize = 256;
 const PANEL_NAME_KEY: &str = "panel_name";
 const LOGIN_MAX_ATTEMPTS_KEY: &str = "login_max_attempts";
 const LOGIN_LOCK_SECS_KEY: &str = "login_lock_secs";
+const LOGIN_IP_LOCK_ENABLED_KEY: &str = "login_ip_lock_enabled";
+pub const DEFAULT_LOGIN_IP_LOCK_ENABLED: bool = true;
 const SESSION_TTL_HOURS_KEY: &str = "session_ttl_hours";
 const AGENT_UPGRADE_CONCURRENCY_KEY: &str = "agent_upgrade_concurrency";
 const PUBLIC_STATUS_ENABLED_KEY: &str = "public_status_enabled";
@@ -183,6 +185,9 @@ pub struct Settings {
     pub panel_name: String,
     pub login_max_attempts: i64,
     pub login_lock_secs: i64,
+    /// 同一 IP 跨账号失败是否锁定整个 IP（包含管理员）。默认开启（现有策略）；
+    /// 关闭后仍保留账号级与 (用户名, IP) 限制。
+    pub login_ip_lock_enabled: bool,
     pub session_ttl_hours: i64,
     pub agent_upgrade_concurrency: i64,
     /// 0 = 关闭公开状态页；1 = 开启。
@@ -335,6 +340,7 @@ impl Default for Settings {
             panel_name: DEFAULT_PANEL_NAME.to_string(),
             login_max_attempts: DEFAULT_LOGIN_MAX_ATTEMPTS,
             login_lock_secs: DEFAULT_LOGIN_LOCK_SECS,
+            login_ip_lock_enabled: DEFAULT_LOGIN_IP_LOCK_ENABLED,
             session_ttl_hours: DEFAULT_SESSION_TTL_HOURS,
             agent_upgrade_concurrency: DEFAULT_AGENT_UPGRADE_CONCURRENCY,
             public_status_enabled: DEFAULT_PUBLIC_STATUS_ENABLED,
@@ -394,6 +400,7 @@ impl fmt::Debug for Settings {
             .field("panel_name", &self.panel_name)
             .field("login_max_attempts", &self.login_max_attempts)
             .field("login_lock_secs", &self.login_lock_secs)
+            .field("login_ip_lock_enabled", &self.login_ip_lock_enabled)
             .field("session_ttl_hours", &self.session_ttl_hours)
             .field("agent_upgrade_concurrency", &self.agent_upgrade_concurrency)
             .field("public_status_enabled", &self.public_status_enabled)
@@ -482,6 +489,7 @@ impl Settings {
             "panel_name": self.panel_name,
             "login_max_attempts": self.login_max_attempts,
             "login_lock_secs": self.login_lock_secs,
+            "login_ip_lock_enabled": self.login_ip_lock_enabled,
             "session_ttl_hours": self.session_ttl_hours,
             "agent_upgrade_concurrency": self.agent_upgrade_concurrency,
             "public_status_enabled": self.public_status_enabled,
@@ -663,6 +671,7 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("panel_name", panel_name);
     value_change!("login_max_attempts", login_max_attempts);
     value_change!("login_lock_secs", login_lock_secs);
+    value_change!("login_ip_lock_enabled", login_ip_lock_enabled);
     value_change!("session_ttl_hours", session_ttl_hours);
     value_change!("agent_upgrade_concurrency", agent_upgrade_concurrency);
     value_change!("public_status_enabled", public_status_enabled);
@@ -889,6 +898,12 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
             60,
             86400,
             defaults.login_lock_secs,
+        )
+        .await,
+        login_ip_lock_enabled: read_bool(
+            &rows,
+            LOGIN_IP_LOCK_ENABLED_KEY,
+            defaults.login_ip_lock_enabled,
         )
         .await,
         session_ttl_hours: read_int(
@@ -1349,6 +1364,7 @@ fn setting_snapshot_value(settings: &Settings, key: &str) -> Option<String> {
         PANEL_NAME_KEY => settings.panel_name.clone(),
         LOGIN_MAX_ATTEMPTS_KEY => settings.login_max_attempts.to_string(),
         LOGIN_LOCK_SECS_KEY => settings.login_lock_secs.to_string(),
+        LOGIN_IP_LOCK_ENABLED_KEY => bool_text(settings.login_ip_lock_enabled),
         SESSION_TTL_HOURS_KEY => settings.session_ttl_hours.to_string(),
         AGENT_UPGRADE_CONCURRENCY_KEY => settings.agent_upgrade_concurrency.to_string(),
         PUBLIC_STATUS_ENABLED_KEY => settings.public_status_enabled.to_string(),
@@ -1456,6 +1472,14 @@ pub async fn update(
             LOGIN_LOCK_SECS_KEY => updates.push((
                 LOGIN_LOCK_SECS_KEY,
                 validate_int("锁定时长（秒）", value, 60, 86400)?.to_string(),
+            )),
+            LOGIN_IP_LOCK_ENABLED_KEY => updates.push((
+                LOGIN_IP_LOCK_ENABLED_KEY,
+                if validate_bool("IP 级登录失败锁定开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
             )),
             SESSION_TTL_HOURS_KEY => updates.push((
                 SESSION_TTL_HOURS_KEY,
@@ -2817,6 +2841,10 @@ mod tests {
         assert_eq!(body["items"]["panel_name"], "PierWave");
         assert_eq!(body["items"]["login_max_attempts"], 5);
         assert_eq!(body["items"]["login_lock_secs"], 900);
+        assert_eq!(
+            body["items"]["login_ip_lock_enabled"], true,
+            "IP 级登录失败锁定默认开启（保持原策略）"
+        );
         assert_eq!(body["items"]["session_ttl_hours"], 720);
         assert_eq!(
             body["items"]["agent_upgrade_concurrency"], 1,
@@ -2832,6 +2860,7 @@ mod tests {
                 "panel_name": "  我的面板  ",
                 "login_max_attempts": 3,
                 "login_lock_secs": 120,
+                "login_ip_lock_enabled": false,
                 "session_ttl_hours": 2,
                 "agent_upgrade_concurrency": 3
             })),
@@ -2841,6 +2870,7 @@ mod tests {
         assert_eq!(body["items"]["panel_name"], "我的面板", "应该 trim");
         assert_eq!(body["items"]["login_max_attempts"], 3);
         assert_eq!(body["items"]["login_lock_secs"], 120);
+        assert_eq!(body["items"]["login_ip_lock_enabled"], false);
         assert_eq!(body["items"]["session_ttl_hours"], 2);
         assert_eq!(body["items"]["agent_upgrade_concurrency"], 3);
 
@@ -2850,6 +2880,7 @@ mod tests {
         assert_eq!(body["items"]["panel_name"], "我的面板");
         assert_eq!(body["items"]["login_max_attempts"], 3);
         assert_eq!(body["items"]["login_lock_secs"], 120);
+        assert_eq!(body["items"]["login_ip_lock_enabled"], false);
         assert_eq!(body["items"]["session_ttl_hours"], 2);
         assert_eq!(body["items"]["agent_upgrade_concurrency"], 3);
 
@@ -2865,6 +2896,10 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["items"]["panel_name"], "又改了一次");
         assert_eq!(body["items"]["login_max_attempts"], 3, "没传的键保持原值");
+        assert_eq!(
+            body["items"]["login_ip_lock_enabled"], false,
+            "没传的 IP 锁定开关保持关闭"
+        );
     }
 
     /// 设置读取统一走 SettingsCache：TTL 内 health / public site / settings 共用

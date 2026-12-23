@@ -44,6 +44,7 @@ import { UpdatesSection } from "@/components/settings/UpdatesSection";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   Tabs,
   TabsContent,
@@ -214,6 +215,7 @@ function toSecurityFormValues(items: Settings): SettingsSecurityValues {
       items.login_max_attempts == null ? "" : String(items.login_max_attempts),
     login_lock_secs:
       items.login_lock_secs == null ? "" : String(items.login_lock_secs),
+    login_ip_lock_enabled: items.login_ip_lock_enabled !== false,
     session_ttl_hours:
       items.session_ttl_hours == null ? "" : String(items.session_ttl_hours),
   };
@@ -735,6 +737,7 @@ function SecurityForm({
       const items = await updateSettings.mutateAsync({
         login_max_attempts: Number(values.login_max_attempts),
         login_lock_secs: Number(values.login_lock_secs),
+        login_ip_lock_enabled: values.login_ip_lock_enabled,
         session_ttl_hours: Number(values.session_ttl_hours),
       });
       // PATCH 返回的 items 是权威值：回填表单（同时清掉脏标记），缓存已由 hook 更新。
@@ -816,6 +819,23 @@ function SecurityForm({
               disabled={updateSettings.isPending}
               aria-invalid={Boolean(form.formState.errors.login_lock_secs)}
               {...form.register("login_lock_secs")}
+            />
+          </FormField>
+
+          <FormField
+            label={t("settings.security.ipLock")}
+            htmlFor="settings-login-ip-lock-enabled"
+            hint={t("settings.security.ipLockHint")}
+          >
+            <Switch
+              id="settings-login-ip-lock-enabled"
+              checked={form.watch("login_ip_lock_enabled")}
+              disabled={updateSettings.isPending}
+              onCheckedChange={(checked) =>
+                form.setValue("login_ip_lock_enabled", checked, {
+                  shouldDirty: true,
+                })
+              }
             />
           </FormField>
 

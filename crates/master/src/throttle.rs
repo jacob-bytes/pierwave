@@ -208,6 +208,9 @@ struct Inner {
     last_capacity_warn: Option<Instant>,
     /// 上一次「锁定条目达到上限」的 warn 时间（限频）。
     last_lock_cap_warn: Option<Instant>,
+    /// 是否启用跨账号 IP 维度的失败锁定。默认开启；设置页可关闭，关闭后
+    /// 只保留 (用户名, IP) 与账号级桶（管理员为 (用户名, IP)）。
+    ip_lock_enabled: bool,
 }
 
 impl Inner {
@@ -302,6 +305,7 @@ impl LoginThrottle {
                 last_purge: Instant::now(),
                 last_capacity_warn: None,
                 last_lock_cap_warn: None,
+                ip_lock_enabled: true,
             }),
         }
     }
@@ -315,6 +319,14 @@ impl LoginThrottle {
         inner.max_attempts = max_attempts.max(1);
         inner.window = lock;
         inner.lock = lock;
+    }
+
+    /// 设置页开关：是否让同一 IP 的失败跨账号累计并锁定整个 IP。
+    ///
+    /// 关闭后仍保留 (用户名, IP) 桶；管理员/普通用户的账号级桶也不受影响。
+    /// 已存在的 IP 桶计数保留但不继续生效（重新开启后仍可看到尚未过期的计数）。
+    pub fn configure_ip_lock(&self, enabled: bool) {
+        self.lock().ip_lock_enabled = enabled;
     }
 
     /// 原子占用一次登录尝试。
@@ -355,12 +367,19 @@ impl LoginThrottle {
         inner.maybe_purge(now);
 
         let (scope_keys, scope_len) = scopes_for(key, scope);
-        let entry_keys = &scope_keys[..scope_len];
+        let ip_lock_enabled = inner.ip_lock_enabled;
+        // 关闭 IP 级锁定时跳过 Address 桶；用 Vec 避免在热路径里引入新类型，
+        // 每次登录最多 3 个键，可忽略分配。Account/Source 的其它桶保持原语义。
+        let entry_keys: Vec<EntryKey> = scope_keys[..scope_len]
+            .iter()
+            .filter(|entry| ip_lock_enabled || entry.scope != Scope::Address)
+            .cloned()
+            .collect();
 
         // 过期锁与过期窗口先归一：过期锁清零后允许重新计数；跨窗口的旧失败
         // 不再累计。必须在「是否已锁定」判断之前做，否则刚过期的锁会被当成
         // 仍然生效。
-        for entry_key in entry_keys {
+        for entry_key in &entry_keys {
             if let Some(entry) = inner.entries.get_mut(entry_key) {
                 if entry.locked_until.is_some_and(|until| now >= until) {
                     entry.failures = 0;
@@ -379,7 +398,7 @@ impl LoginThrottle {
         // 已锁定：本次不占额度，也不延长锁定（旧实现靠 check 提前返回，
         // 锁定期内本来就不会记录新的失败）。
         let mut retry_after = 0u64;
-        for entry_key in entry_keys {
+        for entry_key in &entry_keys {
             if let Some(entry) = inner.entries.get(entry_key) {
                 if let Some(until) = entry.locked_until {
                     if now < until {
@@ -405,7 +424,7 @@ impl LoginThrottle {
                 entry.locked_until.is_some_and(|until| now < until)
             });
             let mut lock_cap_hit = false;
-            for entry_key in entry_keys {
+            for entry_key in &entry_keys {
                 let Some(entry) = inner.entries.get_mut(entry_key) else {
                     continue;
                 };

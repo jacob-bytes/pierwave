@@ -3088,6 +3088,9 @@ const en = {
       lockHintWith:
         "Lock for {detail}; during this time the account and source IP cannot sign in.",
       lockDetail: "{human} ({seconds})",
+      ipLock: "IP-wide login lockout",
+      ipLockHint:
+        "When enabled, failures from one IP across accounts add up and lock that IP (including admins). When disabled, account and (username, IP) limits still apply, without locking other accounts sharing the same egress.",
       session: "Session lifetime (hours)",
       sessionHintDefault: "Sign-in session lifetime, range 1–720 hours.",
       sessionHintWith:

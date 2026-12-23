@@ -339,7 +339,13 @@ Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再
 这次尝试就只占用 `(用户名, IP)` 与 IP 两个桶，不做跨 IP 的账号级聚合。原因是
 账号级桶允许任意来源把管理员锁在门外，而管理员是主控的自救入口；存在第二个
 管理员并不能消除这个风险（攻击者可以专门针对其中一个管理员跨 IP 累积失败），
-所以所有管理员一律只用来源桶。密码错误仍要付 Argon2 成本、仍被审计/告警，
+所以所有管理员一律只用来源桶。
+
+`login_ip_lock_enabled`（设置页「IP 级登录失败锁定」，默认开启）控制是否启用
+跨账号 IP 桶：开启时同一 IP 对多个账号的失败累计达到阈值会锁定整个 IP（包括
+管理员，属既有状态）；关闭后仍保留 `(用户名, IP)`、账号级（普通用户）与未知
+用户桶，但不同账号不再连坐同一个出口 IP。'
+密码错误仍要付 Argon2 成本、仍被审计/告警，
 同一来源 IP 仍然在阈值后 429，另一个未锁定的来源可以正常登录；普通用户保持
 完整的三维锁定（`(用户名, IP)` + 跨 IP 账号级 + IP），防止多 IP 撞库。
 
@@ -375,6 +381,13 @@ worker；未知用户仍校验固定 dummy 哈希，响应耗时与密码错误�
 > are audited / alerted, the same source IP is still locked at the threshold, and
 > another unlocked source can still sign in. Regular users keep the full
 > three-bucket lockout (`(username, IP)` + cross-IP account + IP).
+>
+> `login_ip_lock_enabled` (Settings → "IP-wide login lockout", default on) controls
+> the cross-account IP bucket: when on, failures across usernames from one IP
+> accumulate and lock that whole IP (including admins, the existing behavior).
+> When off, the `(username, IP)`, account-level (regular users) and unknown-user
+> buckets remain, but different accounts sharing one egress IP no longer lock
+> each other out.
 >
 > **Unknown usernames** have two independent counters: the `(username, IP)` pair
 > bucket (brute force against one name from one source still gets 429) and a

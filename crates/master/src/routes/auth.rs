@@ -478,6 +478,9 @@ pub async fn login(
         max_attempts,
         settings.login_lock_secs.clamp(60, 86400) as u64,
     );
+    state
+        .login_throttle
+        .configure_ip_lock(settings.login_ip_lock_enabled);
     state.unknown_login_throttle.configure(
         max_attempts,
         settings.login_lock_secs.clamp(60, 86400) as u64,
@@ -1208,6 +1211,64 @@ mod tests {
 
         // 换一个未被锁定的来源，正确密码仍可登录（管理员保留自救入口）。
         let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.211").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 设置页关闭 IP 级锁定后：不同用户名在同一 IP 的失败不再锁整个 IP；
+    /// 同一用户的账号级锁定仍保留。管理员从同一 IP 也能登录。
+    #[tokio::test]
+    async fn disabling_ip_lock_stops_cross_account_ip_lockout_but_keeps_account_lock() {
+        let (app, state) = setup().await;
+        let names = ["user-a", "user-b", "user-c", "user-d", "user-e"];
+        for name in names {
+            repo::users::create(
+                &state.db.pool,
+                repo::users::NewUser {
+                    username: name.into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        repo::settings::set(&state.db.pool, "login_ip_lock_enabled", "0")
+            .await
+            .unwrap();
+        state.settings.invalidate();
+
+        let shared_ip = "203.0.113.230";
+        for name in names {
+            let (status, _, body) = login(&app, name, "wrong-password", shared_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (status, _, body) = login(&app, "admin", "devpass", shared_ip).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "关闭 IP 级锁定后，同 IP 其它账号失败不能锁住管理员：{body}"
+        );
+
+        // 同一个用户名在另一个 IP 上继续错：账号级桶仍应锁定它。user-a 之前
+        // 已经失败过 1 次，再错 4 次到阈值，下一次开始 429。
+        let locked_ip = "203.0.113.231";
+        for _ in 0..4 {
+            let (status, _, body) = login(&app, "user-a", "wrong-password", locked_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (status, _, body) = login(&app, "user-a", "wrong-password", locked_ip).await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "账号级锁定仍保留：{body}"
+        );
+        let (status, _, _) = login(&app, "user-a", "password123", locked_ip).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        // 但同一 IP 的管理员不受连坐。
+        let (status, _, body) = login(&app, "admin", "devpass", locked_ip).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 

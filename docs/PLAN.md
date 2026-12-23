@@ -398,13 +398,14 @@ GET   /api/v1/packages        items[] 含 node_ids / node_count
 ### 3. 设置页
 
 ```
-GET   /api/v1/settings   -> { items: { panel_name, login_max_attempts, login_lock_secs, session_ttl_hours, agent_base_url, subscription_base_url } }
+GET   /api/v1/settings   -> { items: { panel_name, login_max_attempts, login_lock_secs, login_ip_lock_enabled, session_ttl_hours, agent_base_url, subscription_base_url } }
 PATCH /api/v1/settings   { ...部分字段 } -> { items }
 POST  /api/v1/me/password { old_password, new_password } -> { ok: true }
 ```
 
 - 全部走已有的 `settings` 表（key/value TEXT），缺失时回落到默认值。
 - `PATCH` 只接受白名单键，未知键 400；数值做范围校验（如 `login_max_attempts` 1–20）。
+- `login_ip_lock_enabled`（默认 `true`）控制是否让同一 IP 的失败跨账号累计并锁定整个 IP；关闭后仍保留账号与 `(用户名, IP)` 限制。
 - `agent_base_url` / `subscription_base_url`：空 = 按请求头（`X-Forwarded-Proto` + `Host`）推导；
   订阅为空时回退到 `agent_base_url`；非空只接受 `http(s)://host[:port]`，不能带路径、查询或片段。
   所有对外链接（安装/升级/订阅/二维码）统一走 `routes::public_url`，保存后立即生效。

@@ -2959,6 +2959,9 @@ const zhCN = {
       lockHintDefault: "触发限流后的锁定时长，范围 60–86400 秒。",
       lockHintWith: "锁定 {detail}；期间该账号与来源 IP 都无法登录。",
       lockDetail: "{human}（{seconds}）",
+      ipLock: "IP 级登录失败锁定",
+      ipLockHint:
+        "开启后，同一 IP 对多个账号的失败尝试会累计并锁定该 IP（管理员也会被锁定）。关闭后仍保留账号与（用户名, IP）级保护，不会连坐同一出口的其它账号。",
       session: "会话有效期（小时）",
       sessionHintDefault: "登录会话的有效期，范围 1–720 小时。",
       sessionHintWith: "会话有效期 {duration}，过期后需要重新登录。",

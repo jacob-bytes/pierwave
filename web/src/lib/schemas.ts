@@ -327,6 +327,7 @@ export function settingsSecuritySchema(t: TFunction) {
       t("validation.attemptsRange"),
     ),
     login_lock_secs: requiredIntField(60, 86400, t("validation.lockRange")),
+    login_ip_lock_enabled: z.boolean(),
     session_ttl_hours: requiredIntField(
       1,
       720,
