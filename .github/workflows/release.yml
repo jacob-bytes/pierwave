@@ -132,11 +132,14 @@ jobs:
       # 与 Verify Xray 使用同一个脚本：真实 Xray 接受配置、端到端握手、计数器非零。
       # 只有这一步通过，下面的 linux matrix 才会开始构建可发布产物。
       - name: Verify against real Xray
-        run: ./scripts/verify-xray.sh
+        run: |
+          set -o pipefail
+          ./scripts/verify-xray.sh 2>&1 | tee /tmp/verify-xray.log
 
       - name: Annotate verify failure
         if: failure()
         run: |
+          python3 -c "from pathlib import Path; p=Path('/tmp/verify-xray.log'); lines=p.read_text(errors='replace').splitlines() if p.exists() else []; excerpt='\\n'.join(lines[-120:]); print('::error::' + excerpt.replace('%','%25').replace('\\r','').replace('\\n','%0A')[:15000])"
           echo "::error::发布前验证失败，未构建、未发布任何产物。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
 
   # 前端包与主控二进制分开构建一次，再交给两个 target 写进各自的签名清单。
