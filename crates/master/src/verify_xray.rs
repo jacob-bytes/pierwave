@@ -1231,48 +1231,37 @@ fn build_client_config(
     outbound.insert("protocol".into(), json!(outbound_protocol));
     let settings = match link.protocol.as_str() {
         "vless" => {
-            let mut user = Map::new();
-            user.insert(
+            // Xray 26.12.22 移除了 vnext 嵌套格式，地址/端口/用户字段直接
+            // 放在 outbound.settings 上。
+            let mut flat = Map::new();
+            flat.insert("address".into(), json!(link.server.clone()));
+            flat.insert("port".into(), json!(link.port));
+            flat.insert(
                 "id".into(),
                 json!(link.uuid.clone().ok_or("vless 链接缺少 uuid")?),
             );
-            user.insert("encryption".into(), json!("none"));
+            flat.insert("encryption".into(), json!("none"));
             if let Some(flow) = link.flow.clone().filter(|flow| !flow.is_empty()) {
-                user.insert("flow".into(), json!(flow));
+                flat.insert("flow".into(), json!(flow));
             }
-            json!({
-                "vnext": [{
-                    "address": link.server.clone(),
-                    "port": link.port,
-                    "users": [Value::Object(user)],
-                }]
-            })
+            Value::Object(flat)
         }
         "vmess" => json!({
-            "vnext": [{
-                "address": link.server.clone(),
-                "port": link.port,
-                "users": [{
-                    "id": link.uuid.clone().ok_or("vmess 链接缺少 id")?,
-                    "alterId": link.alter_id,
-                    "security": "auto",
-                }],
-            }]
+            "address": link.server.clone(),
+            "port": link.port,
+            "id": link.uuid.clone().ok_or("vmess 链接缺少 id")?,
+            "security": "auto",
         }),
         "trojan" => json!({
-            "servers": [{
-                "address": link.server.clone(),
-                "port": link.port,
-                "password": link.password.clone().ok_or("trojan 链接缺少 password")?,
-            }]
+            "address": link.server.clone(),
+            "port": link.port,
+            "password": link.password.clone().ok_or("trojan 链接缺少 password")?,
         }),
         "ss" => json!({
-            "servers": [{
-                "address": link.server.clone(),
-                "port": link.port,
-                "method": link.method.clone().ok_or("ss 链接缺少 method")?,
-                "password": link.password.clone().ok_or("ss 链接缺少 password")?,
-            }]
+            "address": link.server.clone(),
+            "port": link.port,
+            "method": link.method.clone().ok_or("ss 链接缺少 method")?,
+            "password": link.password.clone().ok_or("ss 链接缺少 password")?,
         }),
         other => return Err(format!("客户端不支持的协议: {other}")),
     };
@@ -1380,13 +1369,10 @@ mod tests {
             );
             assert_eq!(case.client_uri, case.client_v2ray);
             let outbound = &case.client_uri["outbounds"][0];
-            let servers = if matches!(protocol, "vless" | "vmess") {
-                &outbound["settings"]["vnext"]
-            } else {
-                &outbound["settings"]["servers"]
-            };
-            assert_eq!(servers[0]["address"], "127.0.0.1");
-            assert_eq!(servers[0]["port"], 41000);
+            let settings = &outbound["settings"];
+            assert_eq!(settings["address"], "127.0.0.1");
+            assert_eq!(settings["port"], 41000);
+            assert!(settings.get("vnext").is_none() && settings.get("servers").is_none());
             if security == "tls" {
                 let tls = &outbound["streamSettings"]["tlsSettings"];
                 assert_eq!(
