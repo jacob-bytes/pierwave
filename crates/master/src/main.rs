@@ -330,6 +330,7 @@ async fn main() -> anyhow::Result<()> {
     // 元数据的启用规则，启动时扫描并停用（只动非管理员属主；DNS 解析在后台
     // 进行，不阻塞监听；幂等，失败只 warn）。
     let _legacy_member_targets = startup::spawn_legacy_member_target_cleanup(state.clone());
+    let _legacy_member_billing = startup::spawn_legacy_member_billing_restore(state.clone());
     // 每日重置：每小时检查一次，启动后立即跑第一轮。
     let _reset_task = scheduler::spawn_daily_reset(state.clone());
     // 过期会话清理：每小时一轮，启动时先跑一次。

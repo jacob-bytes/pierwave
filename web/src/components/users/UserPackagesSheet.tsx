@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { ResetAccountUsageDialog } from "@/components/users/ResetAccountUsageDialog";
 import {
   CalendarIcon,
   Loader2Icon,
@@ -10,6 +11,7 @@ import {
   PencilIcon,
   PlusIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   TriangleAlertIcon,
   UnlinkIcon,
 } from "lucide-react";
@@ -510,6 +512,7 @@ export function UserPackagesSheet({
   const unbind = useUnbindUserPackage(user.id);
   const [editTarget, setEditTarget] = useState<UserPackageView | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<UserPackageView | null>(null);
+  const [resetUsageOpen, setResetUsageOpen] = useState(false);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -531,6 +534,16 @@ export function UserPackagesSheet({
               <AlertTitle>{t("users.packagesSheet.quotaExceededTitle")}</AlertTitle>
               <AlertDescription className="text-destructive/90">
                 {t("users.packagesSheet.quotaExceededDesc")}
+                <div className="mt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setResetUsageOpen(true)}
+                  >
+                    <RotateCcwIcon className="size-3.5" />
+                    {t("users.resetUsage.action")}
+                  </Button>
+                </div>
               </AlertDescription>
             </Alert>
           ) : null}
@@ -692,6 +705,17 @@ export function UserPackagesSheet({
           </section>
         </div>
       </SheetContent>
+
+      {resetUsageOpen ? (
+        <ResetAccountUsageDialog
+          key={`reset-${user.id}`}
+          open
+          user={user}
+          onOpenChange={(open) => {
+            if (!open) setResetUsageOpen(false);
+          }}
+        />
+      ) : null}
 
       {editTarget ? (
         <EditUserPackageDialog

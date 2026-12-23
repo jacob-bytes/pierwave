@@ -686,14 +686,20 @@ pub async fn test_delivery(state: &AppState) -> TestReport {
         };
     let channels = configured_channels(&settings);
     if channels.is_empty() {
+        let message = if settings.webhook_url_invalid {
+            "已保存的 Webhook 地址不符合 https:// 要求，未用作告警渠道；请改成 https:// 后重新保存 / \
+             The saved Webhook URL does not meet the https:// requirement and is not used as an \
+             alert channel; change it to an https:// URL and save again"
+                .to_string()
+        } else {
+            "未配置任何告警渠道：请填写 telegram_bot_token + telegram_chat_id 或 webhook_url / \
+             No alert channel configured"
+                .to_string()
+        };
         return TestReport {
             configured: 0,
             results: Vec::new(),
-            message: Some(
-                "未配置任何告警渠道：请填写 telegram_bot_token + telegram_chat_id 或 webhook_url / \
-                 No alert channel configured"
-                    .to_string(),
-            ),
+            message: Some(message),
         };
     }
 
@@ -1030,6 +1036,11 @@ mod tests {
             .await;
         let report = test_delivery(&state).await;
         assert_eq!(report.configured, 0, "{report:?}");
+        let message = report.message.as_deref().unwrap_or_default();
+        assert!(
+            message.contains("Webhook") && message.contains("https://"),
+            "提示要说清是旧 Webhook 地址无效，而不是「未配置任何告警渠道」：{message}"
+        );
     }
 
     #[tokio::test]

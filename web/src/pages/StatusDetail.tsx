@@ -1477,6 +1477,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
         data={headerData}
         isError={activeError}
         disabled={disabled}
+        notFound={notFound}
       />
 
       <main className={cn(PAGE_CONTAINER, "flex flex-1 flex-col py-4")}>

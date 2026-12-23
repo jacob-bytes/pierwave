@@ -752,6 +752,40 @@ async fn apply_dirty_server(
     }
 }
 
+/// 自动重试达到上限时，给管理员一条可见通知（告警渠道 + 系统审计），
+/// 每个退避周期只发一次。
+///
+/// 复用既有 `user_exhausted` 告警事件（断流待确认也属于用户断流链路），
+/// 不新增事件类型 / 设置项，避免需要用户重新勾选才会收到。
+async fn notify_apply_retry_exhausted(state: &AppState, server: &Server, attempts: u32) {
+    let title = "用户断流自动重试已达上限 / Enforcement apply retries exhausted";
+    let body = format!(
+        "服务器「{}」的期望态自动重试已达 {} 次上限，已停止自动重发；请检查 Agent / Xray 状态并人工处理 / Automatic apply retries for server \"{}\" reached the limit of {}; automatic retries stopped, check the Agent / Xray and handle it manually",
+        server.name, attempts, server.name, attempts
+    );
+    crate::audit::record_system(
+        &state.db.pool,
+        "agent.apply_retry_exhausted",
+        &server.id,
+        serde_json::json!({
+            "server_id": server.id,
+            "server_name": server.name,
+            "attempts": attempts,
+            "apply_status": server.apply_status,
+            "apply_error": server.apply_error,
+        }),
+    )
+    .await;
+    crate::alerts::notify(
+        state,
+        crate::alerts::AlertKind::UserExhausted,
+        &server.id,
+        title,
+        &body,
+    )
+    .await;
+}
+
 /// 断流对账的重试：找出仍有 `pending` 事件的服务器并强制重发一次期望态。
 ///
 /// `apply_server` 会按快照指纹/版本跳过「期望态没变」的服务器；而一次失败
@@ -807,6 +841,10 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
                 continue;
             }
             FailedApplyRetryGate::Exhausted => {
+                if state.failed_apply_retry.take_exhausted_notice(&server.id) {
+                    notify_apply_retry_exhausted(state, &server, FAILED_APPLY_RETRY_MAX_ATTEMPTS)
+                        .await;
+                }
                 tracing::debug!(
                     server = %server.name,
                     "断流事件待确认：自动重发已达上限，等待人工处理或新的配置版本"
@@ -816,21 +854,31 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
         };
         match retry_apply_server(state, &server).await {
             Ok(version) => {
-                state.failed_apply_retry.record_attempt(
+                let attempts = state.failed_apply_retry.record_attempt(
                     &server.id,
                     version,
                     attempts_before,
                     std::time::Instant::now(),
                 );
+                if attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS
+                    && state.failed_apply_retry.take_exhausted_notice(&server.id)
+                {
+                    notify_apply_retry_exhausted(state, &server, attempts).await;
+                }
                 retried += 1;
             }
             Err(error) => {
-                state.failed_apply_retry.record_attempt(
+                let attempts = state.failed_apply_retry.record_attempt(
                     &server.id,
                     server.config_version,
                     attempts_before,
                     std::time::Instant::now(),
                 );
+                if attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS
+                    && state.failed_apply_retry.take_exhausted_notice(&server.id)
+                {
+                    notify_apply_retry_exhausted(state, &server, attempts).await;
+                }
                 tracing::warn!(
                     server = %server.name,
                     error = %error,
@@ -900,6 +948,8 @@ struct FailedApplyRetryEntry {
     config_version: i64,
     attempts: u32,
     next_attempt_at: std::time::Instant,
+    /// 达到次数上限的告警/审计只写一次（每次退避状态重建后重置）。
+    exhausted_notified: bool,
 }
 
 /// 失败 apply 自愈的进程内退避状态。
@@ -986,9 +1036,25 @@ impl FailedApplyRetry {
                 config_version,
                 attempts,
                 next_attempt_at,
+                exhausted_notified: false,
             },
         );
         attempts
+    }
+
+    /// 达到次数上限后只返回一次 `true`：调用方据此写一条管理员可见的告警 +
+    /// 审计，后续每轮对账不再刷屏（直到新的配置版本 / 成功清退避后重新计数）。
+    fn take_exhausted_notice(&self, server_id: &str) -> bool {
+        let mut entries = self.lock();
+        let Some(entry) = entries.get_mut(server_id) else {
+            return false;
+        };
+        if entry.attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS && !entry.exhausted_notified {
+            entry.exhausted_notified = true;
+            true
+        } else {
+            false
+        }
     }
 
     /// 测试：把下一条到期的重试提前到现在（测试不真的等 60 秒）。
@@ -1056,6 +1122,14 @@ pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize
                     continue;
                 }
                 FailedApplyRetryGate::Exhausted => {
+                    if state.failed_apply_retry.take_exhausted_notice(&server.id) {
+                        notify_apply_retry_exhausted(
+                            state,
+                            &server,
+                            FAILED_APPLY_RETRY_MAX_ATTEMPTS,
+                        )
+                        .await;
+                    }
                     tracing::debug!(
                         server = %server.name,
                         "失败 apply 自动重试已达上限，等待人工处理或新的配置版本"
@@ -1084,6 +1158,9 @@ pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize
                         attempts,
                         "失败 apply 自动重试达到上限，停止自动重发"
                     );
+                    if state.failed_apply_retry.take_exhausted_notice(&server.id) {
+                        notify_apply_retry_exhausted(state, &server, attempts).await;
+                    }
                 }
             }
             Err(error) => {
@@ -1093,6 +1170,11 @@ pub async fn retry_failed_applies_once(state: &AppState) -> anyhow::Result<usize
                     attempts_before,
                     std::time::Instant::now(),
                 );
+                if attempts >= FAILED_APPLY_RETRY_MAX_ATTEMPTS
+                    && state.failed_apply_retry.take_exhausted_notice(&server.id)
+                {
+                    notify_apply_retry_exhausted(state, &server, attempts).await;
+                }
                 tracing::warn!(
                     server = %server.name,
                     attempts,
@@ -1200,6 +1282,10 @@ pub(crate) async fn record_user_transition(
         .map(|ids| ids.into_iter().collect());
     let mut removed = 0usize;
     let mut restored = 0usize;
+    // 同一用户可能既有节点又有成员转发；按用户去重，避免一次资格变化
+    // 为同一台服务器写两条相同的断流/恢复事件。
+    let mut removed_users: HashSet<String> = HashSet::new();
+    let mut restored_users: HashSet<String> = HashSet::new();
     match previous {
         Some(previous) => {
             // 快照有、本次没有 → 移除。
@@ -1229,6 +1315,7 @@ pub(crate) async fn record_user_transition(
                 {
                     tracing::error!(error = %error, user = %username, "写断流事件失败");
                 }
+                removed_users.insert(user_id.clone());
                 removed += 1;
             }
             // 快照没有、本次有 → 恢复。
@@ -1255,6 +1342,7 @@ pub(crate) async fn record_user_transition(
                 {
                     tracing::error!(error = %error, user = %username, "写恢复事件失败");
                 }
+                restored_users.insert(user_id.clone());
                 restored += 1;
             }
         }
@@ -1286,10 +1374,84 @@ pub(crate) async fn record_user_transition(
                 {
                     tracing::error!(error = %error, user = %candidate.username, "写断流事件失败");
                 }
+                removed_users.insert(candidate.user_id.clone());
                 removed += 1;
             }
         }
     }
+
+    // 成员自助转发 / 链的 owner 资格变化：只有转发、没有节点的会员不在
+    // granted_users 里，此前不会产生任何事件 / 告警 / Telegram 通知。这里用
+    // 快照的 suppressed_rules 差集补齐：新增剔除 → removed，解除剔除 →
+    // restored；规则键通过 owner_by_rule 还原成 owner 用户。
+    if let Some(previous_rules) = snapshot.and_then(repo::desired::Snapshot::suppressed_rule_ids) {
+        let suppression = repo::authorization::member_rule_suppression(&state.db.pool).await?;
+        let current_rules: HashSet<String> = suppression
+            .suppressed_by_server
+            .get(&server.id)
+            .map(|rules| rules.iter().cloned().collect())
+            .unwrap_or_default();
+        let previous_rules: HashSet<String> = previous_rules.into_iter().collect();
+        for rule_key in current_rules.difference(&previous_rules) {
+            let Some(owner) = suppression.owner_by_rule.get(rule_key) else {
+                continue;
+            };
+            if removed_users.contains(owner) {
+                continue;
+            }
+            let (username, reason) = resolve_removal(state, owner).await?;
+            let message = rules::removal_message(&username, &reason, &server.name);
+            if let Err(error) = write_pending_event(
+                &state.db.pool,
+                repo::enforcement::NewEvent {
+                    kind: "removed",
+                    user_id: owner,
+                    username: &username,
+                    server_id: &server.id,
+                    server_name: &server.name,
+                    reason: &reason,
+                    message: &message,
+                },
+                config_version,
+            )
+            .await
+            {
+                tracing::error!(error = %error, user = %username, "写成员规则断流事件失败");
+            }
+            removed_users.insert(owner.clone());
+            removed += 1;
+        }
+        for rule_key in previous_rules.difference(&current_rules) {
+            let Some(owner) = suppression.owner_by_rule.get(rule_key) else {
+                continue;
+            };
+            if restored_users.contains(owner) {
+                continue;
+            }
+            let username = display_name(state, owner).await?;
+            let message = rules::restore_message(&username, &server.name);
+            if let Err(error) = write_pending_event(
+                &state.db.pool,
+                repo::enforcement::NewEvent {
+                    kind: "restored",
+                    user_id: owner,
+                    username: &username,
+                    server_id: &server.id,
+                    server_name: &server.name,
+                    reason: rules::REASON_RECOVERED,
+                    message: &message,
+                },
+                config_version,
+            )
+            .await
+            {
+                tracing::error!(error = %error, user = %username, "写成员规则恢复事件失败");
+            }
+            restored_users.insert(owner.clone());
+            restored += 1;
+        }
+    }
+
     settle_confirmed_events(state, &server.id).await;
     Ok((removed, restored))
 }

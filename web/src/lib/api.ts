@@ -3701,6 +3701,10 @@ export interface Settings {
    */
   backup_webdav_enabled?: boolean | null;
   backup_webdav_url?: string | null;
+  /** 旧库保存的 WebDAV 地址不符合 https:// 校验（典型：升级前遗留的 http://）。 */
+  backup_webdav_url_invalid?: boolean | null;
+  /** 无效地址是否只是缺 https（http://）；供 UI 给出「改为 https」的提示。 */
+  backup_webdav_url_needs_https?: boolean | null;
   backup_webdav_username?: string | null;
   backup_webdav_password?: string | null;
   backup_webdav_has_password?: boolean | null;

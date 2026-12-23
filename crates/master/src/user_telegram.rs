@@ -1707,6 +1707,124 @@ mod tests {
         );
     }
 
+    /// 同一天「断流 → 恢复 → 再断流」必须产生第二次断流通知（旧 key 只有
+    /// user+kind+business day，会把第二次吞掉），但同一段断流仍只通知一次。
+    #[tokio::test]
+    async fn enforcement_notifications_repeat_after_restore_and_still_aggregate() {
+        let (state, _transport, alice) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &alice, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let make_event = |id: &str, server: &str, kind: &str, created_at: i64| EnforcementEvent {
+            id: id.into(),
+            kind: kind.into(),
+            user_id: alice.clone(),
+            username: "alice".into(),
+            server_id: format!("server-{server}"),
+            server_name: server.into(),
+            reason: if kind == "removed" {
+                "expired"
+            } else {
+                "recovered"
+            }
+            .into(),
+            message: "message".into(),
+            created_at,
+        };
+        let count = || async {
+            repo::user_telegram::list_outbox(&state.db.pool, &alice, 20)
+                .await
+                .unwrap()
+                .len()
+        };
+
+        // 第一段断流：两台服务器聚合为一条。
+        enqueue_enforcement(&state, &make_event("e1", "hk-1", "removed", 100)).await;
+        enqueue_enforcement(&state, &make_event("e2", "jp-1", "removed", 101)).await;
+        assert_eq!(count().await, 1);
+
+        // 恢复：也是一条。
+        enqueue_enforcement(&state, &make_event("e3", "hk-1", "restored", 102)).await;
+        enqueue_enforcement(&state, &make_event("e4", "jp-1", "restored", 103)).await;
+        assert_eq!(count().await, 2);
+
+        // 同一天第二次断流：必须是新的一条，不能被白天的旧 key 吃掉。
+        enqueue_enforcement(&state, &make_event("e5", "hk-1", "removed", 104)).await;
+        assert_eq!(count().await, 3, "恢复后再次断流必须产生第二次断流通知");
+        // 同一段第二次断流的其它服务器仍聚合进同一条。
+        enqueue_enforcement(&state, &make_event("e6", "jp-1", "removed", 105)).await;
+        assert_eq!(count().await, 3);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice, 20)
+            .await
+            .unwrap();
+        let second_removed = rows.iter().find(|row| {
+            let payload: Value = serde_json::from_str(&row.payload_json).unwrap();
+            payload["event_kind"] == "removed"
+                && payload["server_names"]
+                    .as_array()
+                    .is_some_and(|names| names.len() == 2)
+        });
+        assert!(
+            second_removed.is_some(),
+            "第二段断流应聚合两台服务器：{rows:?}"
+        );
+
+        // 同一事件重复入队不会新增行。
+        enqueue_enforcement(&state, &make_event("e5", "hk-1", "removed", 104)).await;
+        assert_eq!(count().await, 3, "同一次断流不能重复通知");
+
+        // 恢复通知也按代次对应：第二段断流后的恢复仍是新的一条。
+        enqueue_enforcement(&state, &make_event("e7", "hk-1", "restored", 106)).await;
+        assert_eq!(count().await, 4, "第二次恢复必须也是新的一条");
+    }
+
+    /// 旧队列 key（无代次后缀）仍兼容：同一天同一方向的旧行会照旧去重。
+    #[tokio::test]
+    async fn legacy_enforcement_dedupe_key_still_dedupes() {
+        let (state, _transport, alice) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &alice, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let legacy_key =
+            rules::enforcement_user_dedupe_key(&alice, "removed", &time::business_date(100));
+        let inserted = repo::user_telegram::enqueue_for_bound_user(
+            &state.db.pool,
+            &alice,
+            "enforcement",
+            &legacy_key,
+            &json!({
+                "event_kind": "removed",
+                "server_name": "old-server",
+                "reason": "expired",
+            })
+            .to_string(),
+            100,
+        )
+        .await
+        .unwrap();
+        assert!(inserted);
+        enqueue_enforcement(
+            &state,
+            &EnforcementEvent {
+                id: "legacy-1".into(),
+                kind: "removed".into(),
+                user_id: alice.clone(),
+                username: "alice".into(),
+                server_id: "server-1".into(),
+                server_name: "hk-1".into(),
+                reason: "expired".into(),
+                message: "message".into(),
+                created_at: 100,
+            },
+        )
+        .await;
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice, 20)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "旧 key 行仍然参与去重");
+        assert_eq!(rows[0].dedupe_key, legacy_key);
+    }
+
     /// 续费提醒的端到端入队：绑定用户 + 3 天后到期的实例 → 一条 renewal。
     #[tokio::test]
     async fn renewal_event_payload_has_package_days_and_no_url() {

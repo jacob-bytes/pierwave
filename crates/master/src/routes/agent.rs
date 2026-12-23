@@ -873,9 +873,15 @@ async fn handle_agent_message(
                 });
             }
             if report.status == ApplyStatus::Ok {
-                // 失败 apply 的自动重试退避在成功时归零：下一次新失败从首次
-                // 立即重试 + 60s 退避重新开始。
-                state.failed_apply_retry.clear(server_id);
+                // 失败 apply 的自动重试退避在**当前版本**成功时归零：下一次
+                // 新失败从首次立即重试 + 60s 退避重新开始。过期版本的迟到
+                // ok（Agent 落后一次发布）不能清掉更新版本的退避，否则反复
+                // 重放旧 ACK 就能无限绕过次数上限 / 退避窗口。
+                if let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await {
+                    if report.version == server.config_version {
+                        state.failed_apply_retry.clear(server_id);
+                    }
+                }
                 // 断流/恢复事件只有 Agent 真正应用成功（版本匹配）后才生效并
                 // 发送告警/Telegram。重复的成功结果由 repo 的幂等更新吸收。
                 if let Err(error) =
@@ -4000,6 +4006,18 @@ mod enforcement_tests {
             1
         );
 
+        // 过期版本的 ok（Agent 还在回报上一次发布）不能清掉当前版本的退避：
+        // 否则反复重放旧 ACK 就能绕过次数上限 / 退避窗口。
+        ack_applied(&fixture.state, &fixture.server.id, 1).await;
+        assert_eq!(
+            fixture
+                .state
+                .failed_apply_retry
+                .attempts(&fixture.server.id),
+            1,
+            "过期版本 ApplyResult.ok 不能清当前版本的退避"
+        );
+
         // 紧接着再次 5 分钟对账：仍在 60s 退避窗口内，不得立刻再 bump 版本。
         let after_first = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
             .await
@@ -4053,6 +4071,121 @@ mod enforcement_tests {
             0,
             "成功 ApplyResult 必须清除共享退避"
         );
+    }
+
+    /// B1：待确认断流事件自动重发达到 6 次上限后，要给管理员可见的告警 + 审计
+    /// 各一次（不能只有 debug 日志）；后续对账不再重复刷屏。
+    #[tokio::test]
+    async fn pending_event_retry_exhaustion_alerts_and_audits_once() {
+        let mut fixture = fixture(Duration::from_millis(500)).await;
+        let transport = Arc::new(RecordingTransport::default());
+        fixture.state.alerts = Alerts::new(transport.clone());
+        repo::settings::set(
+            &fixture.state.db.pool,
+            "webhook_url",
+            "https://example.test/hook",
+        )
+        .await
+        .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_events", "user_exhausted")
+            .await
+            .unwrap();
+        repo::settings::set(&fixture.state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let user_id = add_user(&fixture.state, "alice").await;
+        add_package(&fixture.state, &user_id, Some(1000), None).await;
+        init_desired(&fixture).await;
+
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server.id);
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+
+        record_traffic(
+            &fixture.state,
+            &fixture.server.id,
+            &traffic(1, &format!("{user_id}@{}", fixture.node_tag), 2000),
+        )
+        .await
+        .unwrap();
+        let desired = next_desired(&mut subscription.receiver).await;
+        let MasterMessage::Desired(desired) = desired else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2);
+        wait_pending_count(&fixture.state, 1).await;
+
+        let failed = serde_json::json!({
+            "type": "apply_result",
+            "version": 2,
+            "ok": false,
+            "error": "xray apply failed",
+        })
+        .to_string();
+        handle_agent_message(&fixture.state, &fixture.server.id, "0.9.5", &failed).await;
+
+        for expected in 1..=6u32 {
+            fixture
+                .state
+                .failed_apply_retry
+                .make_due(&fixture.server.id);
+            crate::enforcement::reconcile_once(&fixture.state)
+                .await
+                .unwrap();
+            let message = next_desired(&mut subscription.receiver).await;
+            let MasterMessage::Desired(desired) = message else {
+                panic!("expected retry desired state");
+            };
+            assert_eq!(desired.version, 2 + i64::from(expected));
+            assert_eq!(
+                fixture
+                    .state
+                    .failed_apply_retry
+                    .attempts(&fixture.server.id),
+                expected
+            );
+        }
+
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent.len(), 1, "达到上限只发一条告警：{sent:?}");
+        assert_eq!(sent[0].kind, "user_exhausted");
+        assert!(sent[0].title.contains("重试已达上限"), "{}", sent[0].title);
+        let page = repo::audit::page(
+            &fixture.state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["agent.apply_retry_exhausted".into()],
+                ..Default::default()
+            },
+            None,
+            20,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            page.items.len(),
+            1,
+            "达到上限要写一条审计：{:?}",
+            page.items
+        );
+
+        // 后续对账仍处于 Exhausted，不再下发 / 告警 / 审计。
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        assert_no_more_desired(&mut subscription.receiver, Duration::from_millis(120)).await;
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert_eq!(transport.sent().len(), 1, "后续对账不能重复告警");
+        let page = repo::audit::page(
+            &fixture.state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["agent.apply_retry_exhausted".into()],
+                ..Default::default()
+            },
+            None,
+            20,
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.items.len(), 1, "后续对账不能重复审计");
     }
 
     #[tokio::test]

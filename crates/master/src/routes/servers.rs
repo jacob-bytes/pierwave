@@ -1427,6 +1427,22 @@ pub(crate) async fn trigger_single_upgrade_with_base(
         }
     }
 
+    // Agent 的升级下载器只接受 https://（包括回环地址也不用明文 http）。
+    // 这里在**创建升级计划之前**就拒绝：写一条带清晰原因的 failed 记录，
+    // 不设置目标版本、不下发期望态。否则 Agent 会一直停在 pending，管理员要
+    // 等 900 秒超时巡检才能看到失败原因。
+    if !base_url.trim().to_ascii_lowercase().starts_with("https://") {
+        let message = "升级下载地址必须是 https://；Agent 不接受明文 http（包括回环地址）。请在设置中把 agent_base_url 配成 https://，或通过 HTTPS 访问主控后重试 / The upgrade download URL must use https://; the Agent rejects plaintext http (including loopback). Set agent_base_url to an https:// URL in Settings, or access the controller over HTTPS and retry".to_string();
+        let failed =
+            repo::agent_upgrades::create(&state.db.pool, server_id, current, version).await?;
+        repo::agent_upgrades::mark(&state.db.pool, &failed.id, "failed", &message).await?;
+        return Err(AppError::coded(
+            "agent.upgrade.https_required",
+            None,
+            message,
+        ));
+    }
+
     let upgrade = repo::agent_upgrades::create(&state.db.pool, server_id, current, version).await?;
     repo::servers::set_agent_target_version(&state.db.pool, server_id, Some(version)).await?;
 
@@ -2517,6 +2533,13 @@ mod tests {
     #[tokio::test]
     async fn agent_upgrade_creates_pending_and_rejects_duplicate() {
         let (app, state, cookie) = setup().await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
         let id = seed_server(&state, true, "0.5.0").await;
 
         let (status, body) = send(
@@ -2562,10 +2585,74 @@ mod tests {
         assert_eq!(body["items"][0]["to_version"], "0.6.0");
     }
 
+    /// 默认回环 http 场景：未配置 agent_base_url 时不能创建 pending 等 900 秒，
+    /// 而是立即拒绝并写下清晰的失败记录（UI 的升级历史能看到原因）。
+    #[tokio::test]
+    async fn agent_upgrade_rejects_plaintext_base_url_immediately() {
+        let (app, state, cookie) = setup().await;
+        let id = seed_server(&state, true, "0.5.0").await;
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            serde_json::json!({"version":"0.6.0"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "agent.upgrade.https_required", "{body}");
+        let message = body["error"].as_str().unwrap();
+        assert!(
+            message.contains("https://") && message.contains("agent_base_url"),
+            "错误要说清原因与修法：{message}"
+        );
+
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(
+            server.agent_target_version, None,
+            "被拒绝的升级不能设置目标版本"
+        );
+        let items = repo::agent_upgrades::list_by_server(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(items.len(), 1, "要写入一条 failed 记录给 UI 看原因");
+        assert_eq!(items[0].status, "failed");
+        assert!(items[0].error.contains("https://"), "{}", items[0].error);
+
+        // 配好 https 后立即可以正常创建（没有 900 秒的卡死窗口）。
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            serde_json::json!({"version":"0.6.0"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["upgrade"]["status"], "pending");
+    }
+
     #[tokio::test]
     async fn empty_version_resolves_latest_and_caches_it() {
         let (latest_path, latest_url) = latest_file("v0.6.0");
         let (app, state, cookie) = setup_with_latest(latest_url).await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
 
         let first = seed_server(&state, true, "0.5.0").await;
         let (status, body) = send(

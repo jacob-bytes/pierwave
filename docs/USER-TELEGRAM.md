@@ -89,11 +89,14 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 |---|---|---|
 | 续费提醒 | `scheduler::run_user_renewal_scan`，每日扫描 7 天内到期的启用实例 | `renewal:<user>:<instance>:<7\|3\|1>` |
 | 新 IP 登录 | `routes/auth.rs` 登录成功且 `login_ips::record` 返回 true | `login:<login_event_id>` |
-| 断流 / 恢复 | `enforcement::confirm_applied` 在 Agent 回报匹配版本 `ApplyResult.ok`、事件由 `pending` 转 `applied` 后 | `enforcement:<enforcement_event_id>` |
+| 断流 / 恢复 | `enforcement::confirm_applied` 在 Agent 回报匹配版本 `ApplyResult.ok`、事件由 `pending` 转 `applied` 后 | `enforcement:<user>:<removed\|restored>:<YYYY-MM-DD>`；已有反方向通知时追加 `:after:<最近一条反方向通知 id>`（恢复后再断流重新通知，同段多服务器仍聚合） |
 | 泄露预警 | `routes/subscribe.rs::get` 成功写入拉取记录后按该用户评估达到 `warning`；`routes/me.rs::subscription_alert` 的 GET 仍会同样评估入队；`scheduler::run_leak_alert_scan` 每 15 分钟扫描「已绑定且开启 leak 偏好」的候选用户（每批 100、单轮 ≤1000 用户、每用户最近 24h ≤200 行） | `leak:<user>:<YYYY-MM-DD>` |
 
 * 续费阈值：剩余天数向上取整，1 → 1 天桶，2–3 → 3 天桶，4–7 → 7 天桶；
   同一实例同一桶只发一次（dedupe），因此每日扫描错过一天也不会跨桶漏发。
+* 断流 / 恢复去重按「用户 + 方向 + business day + 代次」：同一段断流里多台服务器
+  聚合为一条；恢复之后再次断流、以及再次恢复都会得到新的 `:after:<id>` key 并
+  重新通知。没有任何反方向通知时保持旧 key 形状，升级前旧队列行照旧去重与渲染。
 * 入队只要求「已绑定 chat」；偏好不参与入队判断。`leak` 默认关闭时事件仍会
   入队（按天去重），outbox worker 在读偏好后跳过并置 `sent`。未绑定用户没有
   投递目标，`enqueue` 是 no-op。
@@ -176,7 +179,11 @@ back or veto committed billing. Messages are rendered in the binding's locale
 ids. Enqueue points are the daily renewal scan (7/3/1-day buckets), successful
 new-IP logins, enforcement events (only after the Agent confirms the matching
 desired version with `ApplyResult.ok`; failed applies stay pending and are
-retried by the enforcement reconcile) and subscription-leak warnings. Leak
+retried by the enforcement reconcile) and subscription-leak warnings. Enforcement
+dedupe is per user + direction + business day and also carries a generation
+suffix derived from the latest opposite-direction outbox row, so a second
+outage after a restore notifies again while servers in the same outage still
+aggregate; legacy keys without the suffix remain valid. Leak
 warnings are evaluated immediately after the subscriber fetch route writes a
 fetch record (for bound users only; unbound users are a no-op) as well as on the
 existing `GET /me/security/subscription-alert`; both share one implementation

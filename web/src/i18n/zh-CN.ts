@@ -229,6 +229,7 @@ const zhCN = {
     header: {
       connecting: "连接中…",
       disconnected: "连接中断",
+      notFound: "未找到",
       disabled: "未开放",
       themeToggle: "切换主题",
       admin: "进入后台",
@@ -3421,6 +3422,8 @@ const zhCN = {
         url: "WebDAV 地址",
         urlPlaceholder:
           "https://dav.example.com/remote.php/dav/files/user/pierwave",
+        invalidHint:
+          "已保存的 WebDAV 地址不符合 https:// 要求，真实备份已暂停；请改成 https:// 地址后重新保存。",
         username: "用户名",
         usernamePlaceholder: "可选",
         password: "密码",
@@ -5364,6 +5367,8 @@ const zhCN = {
       "服务器「{server}」还没有填写内网地址，无法使用内网地址转发",
     "agent.upgrade.version_unavailable": "无法获取最新版本，请显式指定 version",
     "agent.upgrade.version_invalid": "版本号格式不合法：{version}",
+    "agent.upgrade.https_required":
+      "升级地址必须是 https://（Agent 不接受明文 http，包括回环地址）；请配置 https:// 的 agent_base_url 或通过 HTTPS 访问主控",
     "agent.upgrade.disabled": "该服务器未开启 Agent 自升级，请先开启",
     "agent.upgrade.arch_unsupported": "不支持的 CPU 架构：{arch}",
     "agent.upgrade.current_unknown": "服务器尚未上报 Agent 版本，无法判断升级方向",

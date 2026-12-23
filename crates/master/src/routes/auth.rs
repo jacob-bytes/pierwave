@@ -58,6 +58,19 @@ fn verify_credentials_with(
     }
 }
 
+/// 把一次密码校验放到 blocking 线程池（Argon2 是 CPU + 内存敏感操作）。
+async fn verify_password_hash(password: &str, hash: &str) -> bool {
+    let password = password.to_string();
+    let hash = hash.to_string();
+    match tokio::task::spawn_blocking(move || password::verify(&password, &hash)).await {
+        Ok(verified) => verified,
+        Err(error) => {
+            tracing::error!(error = %error, "登录密码校验的 blocking 任务失败");
+            false
+        }
+    }
+}
+
 /// 规范化后的客户端地址。
 ///
 /// - IPv4-mapped IPv6（`::ffff:1.2.3.4`）统一成 IPv4，避免同一地址被当成
@@ -517,28 +530,34 @@ pub async fn login(
     // 所以绝不会占用真实账号 / 管理员共享的 IP 桶（同 IP 管理员仍能正常登录）。
     let unknown_key = Key::new(UNKNOWN_USER_IP_KEY, ip_key);
     let unknown_user = user.is_none();
-    if unknown_user
-        && state
+    // 不存在的用户名有一个**独立**的 IP 级桶：攻击者轮换用户名时按 IP
+    // 累计，不占用真实账号 / 管理员共享的 IP 桶（同 IP 管理员仍能正常登录）。
+    // 超限后与存在用户一样返回 429（不能用 401/429 枚举用户名）；但先跑一次
+    // dummy 哈希保持耗时一致，并且不写审计 / 告警——未知桶可能被匿名请求
+    // 无限填满，不能放大这些副作用。
+    let unknown_retry_after = if unknown_user {
+        state
             .unknown_login_throttle
             .reserve(&unknown_key, LockoutScope::PairOnly)
-            .is_err()
-    {
-        // 未知用户名桶已经耗尽：必须与「存在用户 + 错密码」返回同一个
-        // 401 InvalidCredentials，否则比较 429/401 就能枚举用户名。
-        // 这里提前返回，不跑 dummy 哈希、不写审计 / 告警——未知桶可能被
-        // 匿名请求无限填满，不能放大这些副作用。已知用户仍走它自己的
-        // 限流维度（401 / 429 语义不变）。
-        return Err(AppError::InvalidCredentials);
-    }
+            .err()
+    } else {
+        None
+    };
 
-    // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
+    // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429。
     // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
-    if let Err(retry_after) = state.login_throttle.reserve(&key, lockout_scope) {
-        // 未知用户的限流分支同样保持静默：不为攻击者可无限触发的请求写
-        // 审计 / 告警；返回值也必须与已知用户错密码一致（Generic
-        // InvalidCredentials），不能以 429 泄露用户名是否存在。
+    let login_retry_after = if unknown_retry_after.is_some() {
+        None
+    } else {
+        state.login_throttle.reserve(&key, lockout_scope).err()
+    };
+    if let Some(retry_after) = unknown_retry_after.or(login_retry_after) {
         if unknown_user {
-            return Err(AppError::InvalidCredentials);
+            // 未知用户名（含桶耗尽）也要做一次 dummy 哈希：否则超限分支的
+            // 2ms 与正常失败 / 已知用户错密码的 ~300ms 形成时间差，仍可
+            // 枚举用户名。返回 429 与存在用户超限一致，但不写审计 / 告警。
+            verify_password_hash(&req.password, DUMMY_PASSWORD_HASH).await;
+            return Err(AppError::TooManyAttempts(retry_after));
         }
         // 429 是攻击者唯一能无限触发的分支：同一 `(username, ip_key)` 的
         // `rate_limited` 审计 5 分钟内只写第一行，后续只计数。正常失败
@@ -562,22 +581,11 @@ pub async fn login(
     // Argon2 是 CPU + 内存敏感操作：放到 blocking 线程池，避免占着 tokio
     // worker 导致其它请求 / 心跳在暴力尝试期间卡顿。未知用户仍校验固定
     // dummy 哈希，保持响应耗时接近，不能靠时间枚举用户名。
-    let password_for_verify = req.password.clone();
     let password_hash = user
         .as_ref()
-        .map(|user| user.password_hash.clone())
-        .unwrap_or_else(|| DUMMY_PASSWORD_HASH.to_string());
-    let verified = match tokio::task::spawn_blocking(move || {
-        password::verify(&password_for_verify, &password_hash)
-    })
-    .await
-    {
-        Ok(verified) => verified,
-        Err(error) => {
-            tracing::error!(error = %error, "登录密码校验的 blocking 任务失败");
-            false
-        }
-    };
+        .map(|user| user.password_hash.as_str())
+        .unwrap_or(DUMMY_PASSWORD_HASH);
+    let verified = verify_password_hash(&req.password, password_hash).await;
     if !verified {
         // 未知用户失败不再写审计 / 告警：否则换用户名就能无限刷管理员
         // 告警和审计（P1）。普通密码错误与禁用账号的语义不变。
@@ -1308,10 +1316,10 @@ mod tests {
         let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
         assert_eq!(
             status,
-            StatusCode::UNAUTHORIZED,
-            "桶满后仍必须与已知用户错密码同为 401（不能以 429 枚举用户名）"
+            StatusCode::TOO_MANY_REQUESTS,
+            "桶满后与存在用户超限一致，同为 429（不再用 401 暴露用户名不存在）"
         );
-        assert_eq!(body["error"], "用户名或密码错误");
+        assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
 
         // 换一个 IP 用真实账号但密码错：首个失败的响应与未知用户完全一致。
         let (status, _, body) = login(&app, "admin", "wrong-password", "192.0.2.99").await;
@@ -1334,10 +1342,10 @@ mod tests {
         let (status, _, body) = login(&app, "nobody-here", "whatever", ip).await;
         assert_eq!(
             status,
-            StatusCode::UNAUTHORIZED,
-            "未知用户名桶满后仍返回通用 401：{body}"
+            StatusCode::TOO_MANY_REQUESTS,
+            "未知用户名桶满后与存在用户超限一致返回 429：{body}"
         );
-        assert_eq!(body["code"], "auth.invalid_credentials", "{body}");
+        assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
 
         // 共享 IP 上真实管理员用正确密码仍可登录。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
@@ -1399,11 +1407,11 @@ mod tests {
             let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
-        // 未知桶耗尽后，不存在用户名仍返回 401 InvalidCredentials，不能变成 429
-        // （否则与「存在用户错密码 401」形成可枚举的差异）。
+        // 未知桶耗尽后，不存在用户名与存在用户超限一样返回 429（不再是
+        // 401 与 429 的差异）；仍然不写审计 / 告警，且仍做一次 dummy 哈希。
         let (status, _, body) = login(&app, "ghost-5", "whatever", ip).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-        assert_eq!(body["code"], "auth.invalid_credentials", "{body}");
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
 
         // 不写审计（包括耗尽后返回的 401），也不发管理员告警。
         let page = repo::audit::page(
@@ -1470,10 +1478,10 @@ mod tests {
         assert_eq!(page.items.len(), 5, "真实 bad_password 仍逐条审计");
     }
 
-    /// 未知用户名桶耗尽后的响应必须与「存在用户 + 错密码」完全一致：同为
-    /// 401 Generic InvalidCredentials（不再是 429），否则状态码仍可枚举用户名。
+    /// 未知用户名桶耗尽后的响应必须与「存在用户 + 超限」一致：同为 429，
+    /// 否则仍可用 401/429 枚举用户名。
     #[tokio::test]
-    async fn exhausted_unknown_bucket_matches_known_bad_password_response() {
+    async fn exhausted_unknown_bucket_matches_known_locked_response() {
         let (app, state) = setup().await;
         let ip = "203.0.113.149";
         for index in 0..5 {
@@ -1495,17 +1503,52 @@ mod tests {
         assert!(page.items.is_empty(), "{:?}", page.items);
 
         let (unknown_status, _, unknown_body) = login(&app, "ghost-final", "whatever", ip).await;
-        let (known_status, _, known_body) = login(&app, "admin", "wrong-password", ip).await;
-        assert_eq!(unknown_status, StatusCode::UNAUTHORIZED);
-        assert_eq!(known_status, StatusCode::UNAUTHORIZED);
+        assert_eq!(unknown_status, StatusCode::TOO_MANY_REQUESTS);
+
+        // 另一来源上把真实管理员打到同样的锁定期：两者状态码与 body 一致。
+        let known_ip = "203.0.113.150";
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", known_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (known_status, _, known_body) = login(&app, "admin", "wrong-password", known_ip).await;
+        assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
         assert_eq!(
             unknown_body, known_body,
-            "桶满后的未知用户名响应必须与已知用户错密码一致"
+            "桶满后的未知用户名响应必须与已知用户超限一致"
         );
 
         // 未知用户的独立桶耗尽不能锁死同 IP 管理员（管理员仍能正常登录）。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 未知用户名桶耗尽后不能跳过 dummy 哈希（否则 2ms vs ~300ms 仍可枚举）。
+    /// 用与正常错误密码路径的耗时对比做粗粒度约束，避免精确时间断言 flake。
+    #[tokio::test]
+    async fn exhausted_unknown_bucket_still_spends_dummy_hash_time() {
+        let (app, _state) = setup().await;
+        let ip = "203.0.113.151";
+        for index in 0..5 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+
+        let started = std::time::Instant::now();
+        let (status, _, body) = login(&app, "ghost-locked", "whatever", ip).await;
+        let unknown_locked = started.elapsed();
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+
+        let started = std::time::Instant::now();
+        let (status, _, _) = login(&app, "admin", "wrong-password", "203.0.113.152").await;
+        let known_bad = started.elapsed();
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        assert!(
+            unknown_locked >= known_bad / 4,
+            "未知用户超限分支仍在做 dummy 哈希，耗时不应远快于正常错误密码：\
+             unknown_locked={unknown_locked:?}, known_bad={known_bad:?}"
+        );
     }
 
     /// 超长输入必须是 400，且不能进限流表（否则攻击者可以用超长用户名灌表）。

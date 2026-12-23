@@ -92,10 +92,10 @@ import type { UserView } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { packageStatusLabel, packageStatusTone } from "@/lib/labels";
+import { ResetAccountUsageDialog } from "@/components/users/ResetAccountUsageDialog";
 import {
   useDeleteUser,
   useMe,
-  useResetAccountUsage,
   useUpdateUser,
   useUsersPage,
 } from "@/lib/queries";
@@ -388,71 +388,6 @@ function DeleteUserDialog({
             }}
           >
             {t("common.delete")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function ResetAccountUsageDialog({
-  user,
-  open,
-  onOpenChange,
-}: {
-  user: UserView;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const resetUsage = useResetAccountUsage();
-
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && resetUsage.isPending) return;
-        onOpenChange(next);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogMedia className="bg-warning/10 text-warning">
-            <RotateCcwIcon className="icon-lg" />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("users.resetUsage.title")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("users.resetUsage.desc", {
-              username: user.username,
-              used: formatBytes(user.used_bytes),
-            })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={resetUsage.isPending}>
-            {t("common.cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={resetUsage.isPending}
-            onClick={(event) => {
-              event.preventDefault();
-              resetUsage.mutate(user.id, {
-                onSuccess: () => {
-                  toast.success(t("users.resetUsage.success"));
-                  onOpenChange(false);
-                },
-                onError: (error) => {
-                  if (isApplySavedFailureError(error)) {
-                    onOpenChange(false);
-                    return;
-                  }
-                  toast.error(
-                    errorText(error, t("users.resetUsage.error")),
-                  );
-                },
-              });
-            }}
-          >
-            {t("users.resetUsage.action")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

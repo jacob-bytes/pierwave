@@ -273,10 +273,12 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
     backup_webdav_has_password: savedHasPassword,
   };
   const configured = isRemoteBackupConfigured(savedSettings);
+  const savedUrlInvalid = initial.backup_webdav_url_invalid === true;
   const exportBlocked = isBackupExportBlocked(backupInfo.data);
   const exportLimitBytes = backupExportLimitBytes(backupInfo.data);
   // 测试连接与「立即备份」共用已保存配置；超限只挡真正的上传。
-  const canTest = configured && !saving && !dirty;
+  // 旧库遗留的非法地址不会用于真实备份：先改成 https:// 并保存。
+  const canTest = configured && !saving && !dirty && !savedUrlInvalid;
   const canRun = canTest && !exportBlocked;
 
   const update = <Key extends keyof RemoteBackupFormValues>(
@@ -436,6 +438,17 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
           label={t("settings.backup.remote.url")}
           htmlFor="settings-backup-remote-url"
           className={SETTINGS_FULL_ROW}
+          hint={
+            savedUrlInvalid ? (
+              <span
+                role="status"
+                className="flex items-start gap-1.5 text-destructive"
+              >
+                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                <span>{t("settings.backup.remote.invalidHint")}</span>
+              </span>
+            ) : undefined
+          }
           error={
             fieldErrors.url
               ? t(URL_PROBLEM_KEYS[fieldErrors.url])

@@ -311,6 +311,14 @@ mod tests {
             .await
             .unwrap();
         let state = AppState::new(db, "web/dist");
+        // 升级触发要求 https 对外地址（Agent 拒绝明文 http）。
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
         let app = crate::app::router(state.clone());
         (
             app,

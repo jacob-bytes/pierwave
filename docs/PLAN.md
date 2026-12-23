@@ -376,7 +376,10 @@ GET   /api/v1/packages        items[] 含 node_ids / node_count
 - 命中时返回 `429` + `Retry-After: <秒>`，body `{"error":"尝试过于频繁，请 N 分钟后再试"}`。
 - **不泄露账号是否存在**：未知用户名与密码错误都返回同样的 401 / 429；未知用户名
   走独立的 IP 级计数桶（不写审计、不发管理员告警，成功登录清零），也校验一个
-  固定的 dummy Argon2 哈希（blocking 线程池），避免用响应耗时枚举账号。
+  固定的 dummy Argon2 哈希（blocking 线程池），避免用响应耗时枚举账号。桶耗尽
+  后的未知用户名同样先跑一次 dummy 哈希，然后与已知用户超限一样返回 429
+  `auth.too_many_attempts`（仍不写审计/不发告警），不再用 401 与 429 的差异
+  暴露用户名存在性；同 IP 的真实用户仍走各自独立的桶。
 - 输入上限：`username` ≤ 128 字节、`password` ≤ 256 字节（UTF-8）；超限直接 400
   （`auth.username_too_long` / `auth.password_too_long`），**不进限流表、也不跑 Argon2**。
 - 同一 256 字节密码上限也适用于用户创建 / 管理员改密 / 自助改密等所有设置密码入口
@@ -680,6 +683,23 @@ GET /api/agent/release/{version}/SHA256SUMS-{target}.sig
 6. **看门狗**：升级前 `systemd-run --on-active=120s` 注册一个回滚任务，
    新版本启动后写 `upgrade-ok` 标记；120 秒内没有标记 → 回滚 `.bak` 并重启；
 7. 成功/失败都写回主控（下一个心跳带 `upgrade_result`）。
+
+### 升级地址必须是 https://
+
+Agent 的下载器只接受 `https://`（回环地址的明文 `http://` 同样拒绝）。
+主控在**创建升级计划前**校验下发的 base URL：不满足时立即返回 400
+`agent.upgrade.https_required`，同时写入一条 `failed` 的 `agent_upgrades`
+记录（`error` 说明修复方式），不设置 `agent_target_version`、不下发期望态，
+因此不会出现「pending 空等 900 秒」。未配置 `agent_base_url` 时，默认回环
+`http://127.0.0.1:8787` 就会触发该提示；请在设置中配置 `https://` 的
+`agent_base_url`，或通过 HTTPS 访问主控。渲染期望态时也会再次拒绝为明文
+http base 生成 `agent_upgrade` plan（纵深防御）。
+
+English: The upgrade URL must be `https://`; the Agent rejects plaintext http,
+including loopback. Triggering without an https `agent_base_url` (for example
+when the default loopback http is used) returns 400 `agent.upgrade.https_required`
+immediately and records a failed upgrade with the reason — it never waits for
+the 900 s timeout — and no upgrade plan is rendered for a plaintext base.
 
 ### 接口
 
@@ -2666,7 +2686,7 @@ S3/OSS/B2 等对象存储不在本期范围。
 | 键 | 类型 | 默认 | 范围 / 约束 |
 |---|---|---|---|
 | `backup_webdav_enabled` | bool | `false` | 开启时必须有地址与密码 |
-| `backup_webdav_url` | string | `""` | http(s)，不带用户名密码/query/fragment；末尾 `/` 去掉 |
+| `backup_webdav_url` | string | `""` | 只接受 `https://`，不带用户名密码/query/fragment；末尾 `/` 去掉。升级前遗留的 `http://` 等非法值保留原值并标 `backup_webdav_url_invalid`，真实备份暂停，改成 https 后恢复 |
 | `backup_webdav_username` | string | `""` | 可选；不能含冒号（Basic 认证分隔符） |
 | `backup_webdav_password` | string | `""` | 不回显；`GET /settings` 只返回 `backup_webdav_has_password`，保存留空 = 保持不变 |
 | `backup_webdav_interval_hours` | int | `24` | 1–168；调度器每 60 秒判断是否到点 |

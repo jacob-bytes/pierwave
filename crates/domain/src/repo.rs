@@ -1637,7 +1637,10 @@ pub mod users {
         id: &str,
         now: i64,
     ) -> anyhow::Result<Option<i64>> {
-        let packages = super::user_packages::list_views_by_user(pool, id).await?;
+        // 读套餐用量与写 users.used_bytes 必须在同一个写事务里：否则并发流量
+        // 上报 / 套餐扣费可能在这两步之间落库，然后被这里的旧快照覆盖。
+        let mut tx = WriteTx::begin(pool).await?;
+        let packages = super::user_packages::list_views_by_user_in(tx.conn(), id).await?;
         let active_used = packages
             .iter()
             .filter(|item| item.status_at(now) == "active")
@@ -1647,11 +1650,13 @@ pub mod users {
             .bind(active_used)
             .bind(now)
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx.conn())
             .await?;
         if result.rows_affected() == 0 {
+            tx.commit().await?;
             return Ok(None);
         }
+        tx.commit().await?;
         Ok(Some(active_used))
     }
 
@@ -8076,6 +8081,24 @@ pub mod forwards {
         } else {
             Ok((PENDING_TRAFFIC_BASELINE, PENDING_TRAFFIC_BASELINE))
         }
+    }
+
+    /// 历史遗留：0.20.3 期间允许成员把自有转发的计费关掉，写路径后来只拦
+    /// 新写入，这些 `count_traffic = 0` 的启用转发需要启动时修复。
+    ///
+    /// 只列「启用 + 属主仍是非管理员」的成员转发：管理员拥有的、无属主的、
+    /// 已停用的都不动。按 id 排序保证修复与审计顺序稳定。
+    pub async fn list_enabled_member_forwards_without_billing(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<Vec<Forward>> {
+        Ok(sqlx::query_as::<_, Forward>(
+            "SELECT f.* FROM forwards f
+             JOIN users u ON u.id = f.owner_user_id
+             WHERE f.enabled = 1 AND f.count_traffic = 0 AND u.role <> 'admin'
+             ORDER BY f.id ASC",
+        )
+        .fetch_all(pool)
+        .await?)
     }
 
     /// 某用户创建的转发条数（配额判定与列表页 quota 展示共用）。
@@ -16889,6 +16912,11 @@ pub mod authorization {
         /// 恢复方向没有「被剔除 owner」可用，对账用它把「谁被关注到」算全；
         /// 也让日志里的用户数在过期与续费两个方向都非零。
         pub all_owners_by_server: HashMap<String, Vec<String>>,
+        /// 规则键（`forward:<id>` / `chain:<id>`）-> owner 用户 id。
+        ///
+        /// 断流/恢复事件按快照里的 suppressed_rules 差集找人：只有转发没有节点
+        /// 的会员不在 granted_users 里，必须靠这张表把规则键还原成 owner。
+        pub owner_by_rule: HashMap<String, String>,
     }
 
     /// 一次算出「哪些成员规则当前应被剔除、分别在哪台服务器上」。
@@ -16915,6 +16943,10 @@ pub mod authorization {
                 .entry(placement.server_id.clone())
                 .or_default()
                 .push(placement.owner_user_id.clone());
+            result.owner_by_rule.insert(
+                member_rule_key(&placement.kind, &placement.rule_id),
+                placement.owner_user_id.clone(),
+            );
             if eligible.contains(&placement.owner_user_id) {
                 continue;
             }
@@ -28989,12 +29021,15 @@ pub mod user_telegram {
         Ok(result.rows_affected() == 1)
     }
 
-    /// 合并 / 入队用户级断流通知（同用户 + 同方向 + 同 business day 一条）。
+    /// 合并 / 入队用户级断流通知（同用户 + 同方向 + 同 business day + 同一
+    /// 断流代次一条）。
     ///
-    /// 已存在 `dedupe_key` 的 pending 行时把新的服务器名与原因并进原
+    /// 已存在同一代次 key 的 pending 行时把新的服务器名与原因并进原
     /// payload（一次消息列出所有服务器），不新增 outbox 行；已 sent / failed
-    /// 的行保持不动（当天不再重复发）。没有绑定的用户不写行。返回是否插入了
-    /// 新行（合并返回 false）。
+    /// 的行保持不动（同一段断流不再重复发）。代次由「最近一条反方向通知的
+    /// id」派生：恢复之后再次断流是新的 key、会重新通知；没有反方向通知时
+    /// key 与旧版完全一致（升级前旧行照旧去重）。没有绑定的用户不写行。返回
+    /// 是否插入了新行（合并返回 false）。
     pub async fn enqueue_or_merge_enforcement(
         pool: &SqlitePool,
         user_id: &str,
@@ -29004,10 +29039,51 @@ pub mod user_telegram {
         at: i64,
     ) -> anyhow::Result<bool> {
         let mut tx = WriteTx::begin(pool).await?;
+        // 去重代次：同用户同方向同 business day 的 key 会把「断流→恢复→再断流」
+        // 的第二段断流吃掉（旧 key 只含 user+kind+date）。这里把「最近一条反方向
+        // 通知的 id」拼进 key：恢复之后再次断流会得到新 key，而同一次断流里的
+        // 多台服务器仍共享同一个 key、继续聚合。没有任何反方向通知时保留旧
+        // key 形状，升级前已入队的旧行照旧去重、照旧渲染。
+        let event_kind = serde_json::from_str::<serde_json::Value>(payload_json)
+            .ok()
+            .and_then(|payload| {
+                payload
+                    .get("event_kind")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        let opposite = match event_kind.as_str() {
+            "removed" => "restored",
+            "restored" => "removed",
+            _ => "",
+        };
+        let effective_key = if opposite.is_empty() {
+            dedupe_key.to_string()
+        } else {
+            let rows: Vec<(String, String)> = sqlx::query_as(
+                "SELECT id, payload_json FROM notification_outbox
+                 WHERE user_id = ? AND kind = ?
+                 ORDER BY rowid DESC",
+            )
+            .bind(user_id)
+            .bind(kind)
+            .fetch_all(&mut *tx.conn())
+            .await?;
+            let latest_opposite = rows.iter().find_map(|(id, payload)| {
+                let parsed: serde_json::Value = serde_json::from_str(payload).ok()?;
+                (parsed.get("event_kind").and_then(serde_json::Value::as_str) == Some(opposite))
+                    .then(|| id.clone())
+            });
+            match latest_opposite {
+                Some(id) => format!("{dedupe_key}:after:{id}"),
+                None => dedupe_key.to_string(),
+            }
+        };
         let existing: Option<(String, String, String)> = sqlx::query_as(
             "SELECT id, status, payload_json FROM notification_outbox WHERE dedupe_key = ?",
         )
-        .bind(dedupe_key)
+        .bind(&effective_key)
         .fetch_optional(&mut *tx.conn())
         .await?;
         if let Some((id, status, current)) = existing {
@@ -29036,7 +29112,7 @@ pub mod user_telegram {
         .bind(user_id)
         .bind(kind)
         .bind(payload_json)
-        .bind(dedupe_key)
+        .bind(&effective_key)
         .bind(at)
         .bind(at)
         .bind(user_id)

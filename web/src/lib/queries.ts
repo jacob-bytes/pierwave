@@ -509,10 +509,14 @@ export function usePublicSite() {
  * 旧后端的 404 立刻返回，调用方用列表数据兜底，而不是把详情页打成错误态。
  * 404 表示接口还没上线或公开页被关闭，停止轮询；页面本身仍由列表查询驱动。
  */
+/** 明确 404（隐藏 / 关闭）后的慢速复查间隔：公开恢复后无需刷新页面也能重新轮询。 */
+const TERMINAL_DETAIL_RECHECK_MS = 60_000;
+
 export function usePublicStatusDetail(id: string) {
   const queryClient = useQueryClient();
-  // 明确的 404（关闭 / 隐藏）是终态：停止查询并清掉旧详情，避免已打开的
-  // 详情页继续用缓存展示已隐藏的服务器。
+  // 明确的 404（关闭 / 隐藏）是终态：停止查询并真正删除旧详情缓存。
+  // setQueryData(key, undefined) 在 TanStack Query v5 里是 no-op（返回 undefined
+  // 表示跳过写入），缓存仍在；这里改用 removeQueries 才真的清掉旧数据。
   const [stopped, setStopped] = useState(false);
   useEffect(() => {
     setStopped(false);
@@ -535,17 +539,29 @@ export function usePublicStatusDetail(id: string) {
     },
     refetchIntervalInBackground: false,
   });
+  const terminalError = isTerminalPublicDetailError(query.error);
   // 404 也可能是旧后端「没有详情接口」：那种情况由列表兜底，只有新后端
   // 明确的 public_status.disabled / not_found 才是停止查询的终态。
   useEffect(() => {
-    if (!isTerminalPublicDetailError(query.error)) return;
+    if (!terminalError) return;
     setStopped(true);
-    queryClient.setQueryData(queryKeys.publicStatusDetail(id), undefined);
-  }, [query.error, id, queryClient]);
-  useRefetchWhenVisible(
-    query.refetch,
-    Boolean(id) && !stopped && !isTerminalPublicDetailError(query.error),
-  );
+    // 真正删缓存（旧详情 / 旧错误一起清掉），避免隐藏→公开后继续展示旧数据。
+    queryClient.removeQueries({
+      queryKey: queryKeys.publicStatusDetail(id),
+      exact: true,
+    });
+  }, [terminalError, id, queryClient]);
+  // 隐藏 / 关闭不是永久终态：隔一会儿重新放行查询，公开恢复后自动补拉。
+  // 轮询停止时仍有这一次慢速复查，不会让已打开的详情页永远停在 404。
+  useEffect(() => {
+    if (!stopped) return;
+    const timer = window.setTimeout(
+      () => setStopped(false),
+      TERMINAL_DETAIL_RECHECK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [stopped, id]);
+  useRefetchWhenVisible(query.refetch, Boolean(id) && !stopped && !terminalError);
   return query;
 }
 

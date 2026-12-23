@@ -1280,6 +1280,15 @@ not a dispatch gate.
   没有 pending 时直接暂存并**立即** `ws.send` + flush，然后才执行 apply/restart；
   已有 pending 等 ack 时不覆盖它，而是把快照排进 frozen 队列，等 pending
   ack 后按顺序生成后续 `seq`——即使 xray 重启、计数归零，这段增量也不会丢；
+  看门狗自愈重启也在执行 `restart_command` 之前调用 `freeze`。外部重启由
+  **进程 generation** 识别：每次采样读取 xray 主进程的 systemd `MainPID` +
+  `ExecMainStartTimestampMonotonic`（读不到启动时间时退回 `/proc/<pid>/stat`
+  的 starttime；跨主机重启用 boot id 区分），并随 pending / frozen 快照写入
+  `traffic-state.json`。generation 变化表示 xray 已重启、计数器从 0 开始：
+  即使新计数已超过旧基线也对该快照按**整份新值**上报并置 `reset`，不做差分；
+  pending 未确认期间重启先保留旧 pending，再按 frozen 队列顺序加上重启前后
+  各段，不丢也不重复。generation 读不到（非 systemd 环境）时退回旧的
+  「计数器回退 = 重启」判断；旧状态文件没有 generation 字段按未知兼容；
 - 已有 `awaiting_ack` 时不覆盖 pending、不重新采样同一个 `seq`；未超过
   `traffic_ack_timeout_ms`（默认 10000ms，0 按默认）前不重复发送，超时后
   仍用同一个 `seq` 重发同一份 pending（主控按 `(server_id, boot_id, seq)`
@@ -1332,6 +1341,20 @@ after the transaction commits, and only a matching ack advances the baseline.
   pending, and after the pending ack the frozen snapshots become later `seq`
   reports in order, so even an xray restart that resets counters does not lose
   that delta.
+- The self-healing watchdog also calls `freeze` before running `restart_command`.
+  External restarts are detected through the **process generation**: every sample
+  reads the xray main process's systemd `MainPID` +
+  `ExecMainStartTimestampMonotonic` (falling back to `/proc/<pid>/stat`'s
+  starttime when the timestamp is missing; the boot id distinguishes host
+  reboots) and stores it with pending / frozen snapshots in
+  `traffic-state.json`. A changed generation means xray restarted and counters
+  start from 0: that snapshot is reported as the **full new value** with
+  `reset` even if it already exceeds the old baseline, never differenced against
+  the old process. While pending is unacknowledged the old pending report is
+  kept and the frozen queue then adds the pre- and post-restart segments in
+  order, with no loss or double counting. When generation is unknown (non-systemd
+  environments) the old “counter decreased = restart” rule remains; older state
+  files without generation fields load as unknown.
 - While `awaiting_ack` is set, pending is neither overwritten nor resampled, and
   the same `seq` is not sent again before `traffic_ack_timeout_ms` (default
   10000ms; 0 uses the default) expires. After the timeout the same `seq` and the
@@ -1650,6 +1673,11 @@ whenever the master installer template changes.
 - `traffic` 持久化：重启后恢复同一个 `boot_id` / `seq` 重发、ack 清理 pending
   并推进基线且不重复计费、损坏 / 语义不一致 / 换 token 降级为首轮只建基线、
   Ack 绑定换服务器丢弃旧 pending、冻结队列跨进程按序续报。
+- `traffic` generation：generation 变化且新计数超过旧基线时按整份新值上报、
+  pending 未确认期间重启保留旧 pending 并把重启前后段按顺序入 frozen 队列、
+  frozen 快照的 generation 跨进程持久化，配置下发 / 看门狗重启前都先 `freeze`。
+- 转发流量：UDP / `both` 按成功转发的数据报 payload 双向累计且不重复、无流量
+  为 0、重放期望态不翻倍；TCP 5 次 RST 半途中断覆盖已发送字节、失败建连不误计。
 - `nftables` / `realm` 超时：`run_nft_capture` 超时按时返回并杀掉 nft 子进程；
   realm 计数同步超时保留上次 `traffic_in/out`，60s 退避窗口内不再 spawn nft。
 - `nftables` conntrack 清理（fake nft + fake conntrack，不依赖 Linux 内核）：
@@ -1674,6 +1702,14 @@ whenever the master installer template changes.
   overwriting pending, later `seq` reports are produced in order after the ack,
   duplicate snapshots are skipped, a failed sample keeps the frozen queue, and
   freezing with no pending stages a report for immediate send.
+- `traffic` generation: a changed generation reports the full new counters even
+  above the old baseline, a pending report survives a restart with pre/post
+  segments queued in order, frozen-snapshot generations survive a process
+  reload, and both desired-state applies and watchdog restarts freeze first.
+- Forward traffic: UDP / `both` count successfully forwarded datagram payload
+  bytes in both directions exactly once (0 with no traffic, stable across
+  desired-state replay); 5 RST-interrupted TCP downloads keep all bytes already
+  sent and failed connects count nothing.
 - `tunnel::tests`: two same-second v2 connections with distinct nonces both
   succeed, the same nonce is rejected as replay, v1 clients still handshake, a v2
   client falls back once to a v1 server, and the v1 cross-second retry and retry

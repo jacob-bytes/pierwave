@@ -218,9 +218,15 @@ async fn persist(pool: &SqlitePool, pairs: &[(&str, String)]) {
     }
 }
 
+/// 库里保存的 WebDAV 地址不符合当前 `https://` 校验时的可读原因。
+pub const INVALID_URL_MESSAGE: &str = "已保存的 WebDAV 地址不符合 https:// 要求，请到设置中改为 https:// 地址 / The saved WebDAV URL does not meet the https:// requirement; change it to an https:// URL in settings";
+
 /// 当前设置对应的客户端；地址或密码缺失时返回 `None`。
 pub fn client_for(settings: &Settings) -> Option<WebDavClient> {
-    if settings.backup_webdav_url.is_empty() || settings.backup_webdav_password.is_empty() {
+    if settings.backup_webdav_url.is_empty()
+        || settings.backup_webdav_password.is_empty()
+        || settings.backup_webdav_url_invalid
+    {
         return None;
     }
     // 防御性复核：即使设置绕过校验写进库，明文 http（含回环）也绝不上传。
@@ -266,6 +272,9 @@ pub fn managed_files(files: Vec<RemoteFile>) -> Vec<RemoteFile> {
 
 /// 测试连接：只做一次 Depth: 0 的 PROPFIND。
 pub async fn test_connection(settings: &Settings) -> Result<(), RunError> {
+    if settings.backup_webdav_url_invalid {
+        return Err(RunError::NotConfigured(INVALID_URL_MESSAGE));
+    }
     let Some(client) = client_for(settings) else {
         return Err(RunError::NotConfigured(
             "请先保存 WebDAV 地址与密码 / WebDAV URL and password are required",
@@ -342,6 +351,9 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
         }
     };
     // 解不开时不要误报成「未配置」：那是两件不同的事。
+    if settings.backup_webdav_url_invalid {
+        return Err(RunError::NotConfigured(INVALID_URL_MESSAGE));
+    }
     let Some(client) = client_for(&settings) else {
         return Err(RunError::NotConfigured(
             "请先保存 WebDAV 地址与密码 / WebDAV URL and password are required",

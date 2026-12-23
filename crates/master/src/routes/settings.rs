@@ -275,7 +275,14 @@ pub struct Settings {
     /// 异地备份（WebDAV）总开关；开启后调度器按间隔上传。
     pub backup_webdav_enabled: bool,
     /// WebDAV 目录地址；空 = 未配置。
+    ///
+    /// 升级前允许 `http://`，升级后仍**保留原值**供管理员查看与修改，但
+    /// `backup_webdav_url_invalid = true` 时不会用于真实备份（也不会被当作
+    /// 「未配置」静默吞掉）。
     pub backup_webdav_url: String,
+    /// 库里保存的 WebDAV 地址不符合当前 `https://` 校验（典型：升级前遗留的
+    /// `http://`）。与 Webhook 同一条安全线：保留原值用于展示与修改。
+    pub backup_webdav_url_invalid: bool,
     /// WebDAV 用户名；空 = 匿名（多数服务器会拒绝）。
     pub backup_webdav_username: String,
     /// WebDAV 密码。**只在本进程内使用，绝不出现在 `as_json()` / 日志里。**
@@ -357,6 +364,7 @@ impl Default for Settings {
             update_check_notify: DEFAULT_UPDATE_CHECK_NOTIFY,
             backup_webdav_enabled: DEFAULT_BACKUP_WEBDAV_ENABLED,
             backup_webdav_url: String::new(),
+            backup_webdav_url_invalid: false,
             backup_webdav_username: String::new(),
             backup_webdav_password: String::new(),
             backup_webdav_interval_hours: DEFAULT_BACKUP_WEBDAV_INTERVAL_HOURS,
@@ -423,6 +431,7 @@ impl fmt::Debug for Settings {
             .field("update_check_notify", &self.update_check_notify)
             .field("backup_webdav_enabled", &self.backup_webdav_enabled)
             .field("backup_webdav_url", &self.backup_webdav_url)
+            .field("backup_webdav_url_invalid", &self.backup_webdav_url_invalid)
             .field("backup_webdav_username", &self.backup_webdav_username)
             .field("backup_webdav_password", &REDACTED)
             .field(
@@ -522,6 +531,13 @@ impl Settings {
             "update_check_notify": self.update_check_notify,
             "backup_webdav_enabled": self.backup_webdav_enabled,
             "backup_webdav_url": self.backup_webdav_url,
+            "backup_webdav_url_invalid": self.backup_webdav_url_invalid,
+            "backup_webdav_url_needs_https": self.backup_webdav_url_invalid
+                && self
+                    .backup_webdav_url
+                    .trim()
+                    .to_ascii_lowercase()
+                    .starts_with("http://"),
             "backup_webdav_username": self.backup_webdav_username,
             // 密码永远不回显：只告诉前端「已保存」，留空保存表示保持不变。
             "backup_webdav_password": "",
@@ -816,6 +832,9 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     let (webhook_url, webhook_url_invalid, error, webhook_broken) =
         read_webhook_setting(&rows, master).await;
     secret_error = secret_error.or(error);
+    // 与 Webhook 同一条安全线：旧版遗留的 `http://`（或其它非法值）必须保留
+    // 原值并标记 invalid，不能回落到空串让管理员以为从未配置过。
+    let backup_webdav_url = read_webdav_url_setting(&rows).await;
     let (backup_webdav_password, error, password_broken) =
         read_secret_text(&rows, master, BACKUP_WEBDAV_PASSWORD_KEY, "", |raw| {
             Ok(raw.to_string())
@@ -1009,13 +1028,8 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
             defaults.backup_webdav_enabled,
         )
         .await,
-        backup_webdav_url: read_text(
-            &rows,
-            BACKUP_WEBDAV_URL_KEY,
-            "",
-            remote_backup::normalize_webdav_url,
-        )
-        .await,
+        backup_webdav_url: backup_webdav_url.0,
+        backup_webdav_url_invalid: backup_webdav_url.1,
         backup_webdav_username: read_text(
             &rows,
             BACKUP_WEBDAV_USERNAME_KEY,
@@ -1165,6 +1179,25 @@ async fn read_webhook_setting(
             }
         },
         None => (String::new(), false, None, false),
+    }
+}
+
+/// 读取 WebDAV 地址：合法值原样返回；旧版遗留的 `http://` 等非法值**保留**
+/// 原值并标记 invalid，不能像其它设置那样回落默认空串。空值保持空（不标记）。
+async fn read_webdav_url_setting(rows: &SettingRows) -> (String, bool) {
+    match rows.get(BACKUP_WEBDAV_URL_KEY) {
+        Some(raw) => match remote_backup::normalize_webdav_url(raw) {
+            Ok(url) => (url, false),
+            Err(error) => {
+                tracing::warn!(
+                    key = BACKUP_WEBDAV_URL_KEY,
+                    %error,
+                    "已保存的 WebDAV 地址不符合 https:// 要求；保留原值但暂停真实备份"
+                );
+                (raw.trim().to_string(), true)
+            }
+        },
+        None => (String::new(), false),
     }
 }
 
@@ -1765,7 +1798,11 @@ pub async fn update(
         for (key, value) in &updates {
             match *key {
                 BACKUP_WEBDAV_ENABLED_KEY => effective.backup_webdav_enabled = value == "1",
-                BACKUP_WEBDAV_URL_KEY => effective.backup_webdav_url = value.clone(),
+                BACKUP_WEBDAV_URL_KEY => {
+                    effective.backup_webdav_url = value.clone();
+                    // PATCH 只接受通过校验的值；写入新地址即修复旧值的 invalid 状态。
+                    effective.backup_webdav_url_invalid = false;
+                }
                 BACKUP_WEBDAV_PASSWORD_KEY => effective.backup_webdav_password = value.clone(),
                 _ => {}
             }
@@ -1776,6 +1813,15 @@ pub async fn update(
                     "settings.backup_webdav_url_required",
                     None,
                     "开启异地备份前必须填写 WebDAV 地址 / A WebDAV URL is required",
+                ));
+            }
+            if effective.backup_webdav_url_invalid {
+                return Err(AppError::coded(
+                    "settings.backup_webdav_url_invalid",
+                    None,
+                    "已保存的 WebDAV 地址不符合 https:// 要求，请先改成 https:// 再开启异地备份 / \
+                     The saved WebDAV URL does not meet the https:// requirement; change it to \
+                     https:// before enabling off-site backup",
                 ));
             }
             if effective.backup_webdav_password.is_empty() {
@@ -3596,6 +3642,127 @@ mod tests {
         assert!(!loaded.webhook_url_invalid);
     }
 
+    /// 升级前遗留的 http:// WebDAV 地址不能被静默清空：原值保留、标记 invalid、
+    /// API/UI 原样可见，真实备份暂停；改成 https 后修复，空值仍保持空。
+    #[tokio::test]
+    async fn legacy_http_webdav_url_is_preserved_flagged_and_repaired_with_https() {
+        let (app, state, admin, _bob) = setup().await;
+        let legacy = "http://dav.legacy.example.test:8080/dav/backup";
+
+        // 空值保持空：没有配置时不要伪造 invalid。
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["backup_webdav_url"], "");
+        assert_eq!(body["items"]["backup_webdav_url_invalid"], false);
+        assert_eq!(body["items"]["backup_webdav_url_needs_https"], false);
+
+        repo::settings::set(&state.db.pool, BACKUP_WEBDAV_URL_KEY, legacy)
+            .await
+            .unwrap();
+        // 地址是可见设置（不是秘密），无效值仍原样回显 + 内联警告标记。
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["backup_webdav_url"], legacy);
+        assert_eq!(body["items"]["backup_webdav_url_invalid"], true);
+        assert_eq!(body["items"]["backup_webdav_url_needs_https"], true);
+
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.backup_webdav_url, legacy, "loader 必须保留库中原值");
+        assert!(loaded.backup_webdav_url_invalid);
+
+        // 无效地址不能被用于真实备份。
+        assert!(
+            crate::remote_backup::client_for(&loaded).is_none(),
+            "旧 http 地址不能用于真实备份"
+        );
+
+        // 无效地址 + 开启异地备份：拒绝并给出明确原因（不是清空后说未填写）。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "backup_webdav_enabled": true,
+                "backup_webdav_password": "pass",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "settings.backup_webdav_url_invalid");
+        assert!(!load(&state.db).await.backup_webdav_enabled);
+
+        // 改成合法 https：invalid 清掉，原值被替换。
+        let fixed = "https://dav.example.test/dav";
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "backup_webdav_url": fixed })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["backup_webdav_url"], fixed);
+        assert_eq!(body["items"]["backup_webdav_url_invalid"], false);
+        assert_eq!(body["items"]["backup_webdav_url_needs_https"], false);
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.backup_webdav_url, fixed);
+        assert!(!loaded.backup_webdav_url_invalid);
+
+        // 空串清空后回到真正的空状态（不是 invalid）。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "backup_webdav_url": "" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["backup_webdav_url"], "");
+        assert_eq!(body["items"]["backup_webdav_url_invalid"], false);
+    }
+
+    /// 解密失败仍走既有 secret_errors 路径：坏的 WebDAV 密码不能被当成
+    /// 「地址非法」，旧 http 地址仍按自己的 invalid 标记保留。
+    #[tokio::test]
+    async fn undecryptable_webdav_password_keeps_secret_error_and_url_flag() {
+        let (app, state, admin, _bob) = setup().await;
+        let legacy = "http://dav.legacy.example.test/dav";
+        repo::settings::set(&state.db.pool, BACKUP_WEBDAV_URL_KEY, legacy)
+            .await
+            .unwrap();
+        let other = SecretKey::generate().unwrap();
+        repo::settings::set(
+            &state.db.pool,
+            BACKUP_WEBDAV_PASSWORD_KEY,
+            &secret_box::encrypt_setting(&other, "webdav-pass-canary"),
+        )
+        .await
+        .unwrap();
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.backup_webdav_url, legacy);
+        assert!(loaded.backup_webdav_url_invalid);
+        assert_eq!(loaded.backup_webdav_password, "");
+        assert!(loaded.secret_error.is_some());
+        assert!(loaded
+            .secret_broken_keys
+            .contains(&BACKUP_WEBDAV_PASSWORD_KEY));
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["secret_errors"]["keys"],
+            json!([BACKUP_WEBDAV_PASSWORD_KEY]),
+            "{body}"
+        );
+        assert_eq!(body["items"]["backup_webdav_url"], legacy);
+        assert_eq!(body["items"]["backup_webdav_url_invalid"], true);
+    }
+
     /// 解密失败仍按既有 secret_errors 路径处理，不能被误当成旧 http 值保留。
     #[tokio::test]
     async fn undecryptable_webhook_keeps_secret_error_path_not_legacy_value() {
@@ -4609,7 +4776,11 @@ mod tests {
         }
         let settings = load(&state.db).await;
         assert!(!settings.backup_webdav_enabled);
-        assert_eq!(settings.backup_webdav_url, "");
+        assert_eq!(
+            settings.backup_webdav_url, "ftp://dav.example.com",
+            "非法地址保留原值用于展示与修改，不能静默清空"
+        );
+        assert!(settings.backup_webdav_url_invalid);
         assert_eq!(settings.backup_webdav_username, "");
         assert_eq!(settings.backup_webdav_interval_hours, 24);
         assert_eq!(settings.backup_webdav_keep, 7);

@@ -115,10 +115,9 @@ test("the detail page reads the single-server endpoint and gates the list", () =
   // 可见性变 false：停止查询、清掉详情缓存，页面不再展示旧数据。
   assert.match(queries, /const \[stopped, setStopped\] = useState\(false\)/);
   assert.match(queries, /enabled: Boolean\(id\) && !stopped/);
-  assert.match(
-    queries,
-    /queryClient\.setQueryData\(queryKeys\.publicStatusDetail\(id\), undefined\)/,
-  );
+  assert.match(queries, /queryClient\.removeQueries\(/);
+  assert.doesNotMatch(queries, /setQueryData\(queryKeys\.publicStatusDetail\(id\), undefined\)/);
+  assert.match(queries, /TERMINAL_DETAIL_RECHECK_MS/);
   assert.match(queries, /function isTerminalPublicDetailError/);
   assert.match(
     page,

@@ -1101,6 +1101,11 @@ fn upgrade_plan(state: &AppState, server: &Server, base_url: &str) -> Option<Age
     } else {
         base.to_string()
     };
+    // 纵深防御：Agent 只接受 https 的下载地址。即使库里还留着旧的 pending
+    // 目标版本 / 或调用方传进了默认回环 http，也不要下发一个必然被拒的计划。
+    if !base.to_ascii_lowercase().starts_with("https://") {
+        return None;
+    }
     Some(AgentUpgradePlan {
         version: target.to_string(),
         asset_url: format!("{base}/api/agent/release/{target}/pierwave-agent-{triple}"),
@@ -2509,6 +2514,20 @@ mod tests {
         assert_eq!(
             plan.sig_url,
             "https://panel.example.com/api/agent/release/0.6.0/SHA256SUMS-x86_64-unknown-linux-musl.sig"
+        );
+    }
+
+    /// Agent 只接受 https 下载地址：默认回环 http（agent_base_url 未配置）
+    /// 不能生成升级计划（否则 Agent 会记 pending 直到 900 秒超时）。
+    #[tokio::test]
+    async fn no_upgrade_plan_for_plaintext_http_base() {
+        let (state, server) = fixture(true, "0.5.0", Some("0.6.0")).await;
+        let desired = render(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert!(
+            desired.agent_upgrade.is_none(),
+            "明文 http 不能生成 Agent 升级计划"
         );
     }
 
@@ -4134,6 +4153,34 @@ mod tests {
         );
         assert!(ids.contains(&forward_id(&admin)), "管理员转发不受影响");
 
+        // 只有转发、没有节点的会员：断流也必须写事件（告警 / Telegram 的上游）。
+        let mut saw_removed = false;
+        for _ in 0..100 {
+            let events = repo::enforcement::list_events_by_status(&state.db.pool, "pending", 20)
+                .await
+                .unwrap();
+            if events.iter().any(|event| {
+                event.user_id == alice && event.kind == "removed" && event.server_id == server.id
+            }) {
+                saw_removed = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(
+            saw_removed,
+            "只有转发无节点的会员断流也要产生断流事件/告警/通知"
+        );
+        // 模拟 Agent 确认 v2：把这条 pending 事件落成 applied，否则续费前
+        // 的对账会把它当作「待确认事件」重发，抢先把恢复也 apply 掉。
+        assert_eq!(
+            repo::enforcement::mark_applied_events(&state.db.pool, &server.id, 2)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
         // 续费：下一轮对账恢复转发。
         repo::user_packages::update(
             &state.db.pool,
@@ -4163,6 +4210,22 @@ mod tests {
             .forwards
             .iter()
             .any(|forward| forward.id == forward_id(&owned)));
+
+        // 恢复方向同样要有事件：与断流事件对应。
+        let mut saw_restored = false;
+        for _ in 0..100 {
+            let events = repo::enforcement::list_events_by_status(&state.db.pool, "pending", 20)
+                .await
+                .unwrap();
+            if events.iter().any(|event| {
+                event.user_id == alice && event.kind == "restored" && event.server_id == server.id
+            }) {
+                saw_restored = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(saw_restored, "只有转发无节点的会员恢复也要产生恢复事件");
     }
 
     /// 期望态在最终定型前把 DNS 解析结果写进 resolved_ip：优先 IPv4，只有

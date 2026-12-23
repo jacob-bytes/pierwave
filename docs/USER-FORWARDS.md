@@ -35,6 +35,9 @@
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - **计费开关**：成员自助创建转发时 `count_traffic` 只能省略或显式开启，传
   `false` 返回 400 `me.forward_count_traffic_required`；更新时也不能把计费关闭，
+  0.20.3 期间遗留的成员启用转发若 `count_traffic = 0`，启动时由
+  `startup::restore_legacy_member_billing` 走正常开计费路径（重置基线）重新开启，
+  并逐条写 `forward.restore_legacy_billing` 系统审计；管理员/无属主/停用规则不动。
   只可以打开历史遗留的不计费规则。管理员通过管理端接口可以自由切换。迁移
   `0091` 会把非管理员拥有的历史成员转发补开计费并写待对齐基线（管理员创建/
   拥有的规则保持原值，见下）。
@@ -611,6 +614,11 @@ when set to 1.
 
 - 数据源是心跳缓存的 `forward_status.traffic_in/out`（Agent 侧的**累计字节**）；
   `traffic_in` = 客户端 → 目标（上行），`traffic_out` = 目标 → 客户端（下行）。
+- Agent 的 native 转发（`tcp` / `udp` / `both`）都产生这份累计字节：UDP 按每个
+  成功转发的数据报 payload 分别计入入 / 出方向（发送失败或丢弃的包不计），
+  TCP 在数据真正写出时逐块累计，连接被客户端 RST / 超时半途打断也计入已转发
+  字节；`both` 的 TCP 与 UDP 共用一组计数器，上报两协议之和，不重复计。
+  无流量时为 0。
 - `delta = current - last`；`current < last` 视为 Agent 重启 / 规则重建后的
   计数器归零，本轮 `delta = current`，不回退、不记负数，并更新基线。
 - 计费口径与 Xray **完全一致且共用同一实现**：`metering::billing_terms` 取
@@ -638,6 +646,13 @@ Every **60 seconds** the master samples rules that satisfy all of:
 - Source: `forward_status.traffic_in/out` from Agent heartbeats (**cumulative
   bytes**); `traffic_in` is client → target (uplink), `traffic_out` is
   target → client (downlink).
+- Every native forward (`tcp` / `udp` / `both`) feeds these counters: UDP adds
+  each successfully forwarded datagram's payload to the direction it was sent
+  (failed or dropped packets are not counted), TCP adds bytes as they are
+  actually written so a connection interrupted mid-stream by a client RST or a
+  timeout still keeps the bytes already forwarded, and `both` shares one pair of
+  counters across TCP and UDP and reports their sum without double counting.
+  With no traffic the value is 0.
 - `delta = current - last`. `current < last` means the counter reset (Agent
   restart or rule rebuild); the delta becomes `current` (never negative) and the
   baseline is updated.

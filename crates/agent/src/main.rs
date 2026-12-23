@@ -1294,12 +1294,17 @@ async fn main() -> Result<()> {
     } else {
         cfg.stats_query_timeout_ms
     };
+    // 每次采样都读 xray 主进程的 generation（systemd MainPID + 启动时间）。
+    // 进程被看门狗/外部重启后计数器从 0 开始，即使新计数已经超过旧基线也
+    // 必须按整份新值上报；读不到（非 systemd 环境）就退回旧的计数器判断。
+    let xray_unit_for_traffic = cfg.xray_unit_name().to_string();
     let sampler = Arc::new(tokio::sync::Mutex::new(
         TrafficSampler::load(
             Path::new(&cfg.state_dir),
             &state::token_fingerprint(&cfg.token),
         )
-        .with_query_timeout(Duration::from_millis(stats_query_timeout_ms)),
+        .with_query_timeout(Duration::from_millis(stats_query_timeout_ms))
+        .with_generation_probe(move || traffic::probe_systemd_generation(&xray_unit_for_traffic)),
     ));
     // 流量幂等身份（持久化在 traffic-state.json，跨进程重启沿用）。
     // 注意：它与 Hello.boot_id（协议 38 的进程级身份）语义不同，不能混用。
@@ -1355,8 +1360,9 @@ async fn main() -> Result<()> {
     {
         let watchdog_cfg = cfg.clone();
         let control = context.xray.clone();
+        let watchdog_sampler = sampler.clone();
         tokio::spawn(async move {
-            run_xray_watchdog(watchdog_cfg, control).await;
+            run_xray_watchdog(watchdog_cfg, control, watchdog_sampler).await;
         });
     }
     let mut backoff = 1u64;
@@ -4470,29 +4476,37 @@ impl WatchdogCheck {
 ///
 /// 与配置应用不同，这里不写配置、不校验、不回滚：配置已经在磁盘上，进程被
 /// 外部杀掉只需要按现有配置重新拉起来。
+#[cfg(test)]
 fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
+    match xray_watchdog_health(cfg, true) {
+        Ok(()) => WatchdogCheck::Healthy,
+        Err(error) => xray_watchdog_restart(cfg, error),
+    }
+}
+
+/// 看门狗的一次健康探测。`recovery = true` 时端口不可达 / connection refused
+/// 立即失败（马上重启）；`false` 用于重启后的启动宽限检查。
+fn xray_watchdog_health(cfg: &Config, recovery: bool) -> Result<()> {
     let health = health_command(&cfg.stats_query_command);
     let policy = HealthPolicy::from_config(cfg);
     let xray_unit = cfg.xray_unit_name();
-    let probe = |recovery: bool| -> Result<()> {
-        if health.trim().is_empty() {
-            if unit_active(xray_unit) {
-                Ok(())
-            } else {
-                anyhow::bail!(
-                    "systemctl is-active {xray_unit} 显示进程未运行 / systemctl is-active {xray_unit} reports the process is not running"
-                )
-            }
-        } else if recovery {
-            check_xray_health_recovery(&health, policy)
+    if health.trim().is_empty() {
+        if unit_active(xray_unit) {
+            Ok(())
         } else {
-            check_xray_health(&health, policy)
+            anyhow::bail!(
+                "systemctl is-active {xray_unit} 显示进程未运行 / systemctl is-active {xray_unit} reports the process is not running"
+            )
         }
-    };
+    } else if recovery {
+        check_xray_health_recovery(&health, policy)
+    } else {
+        check_xray_health(&health, policy)
+    }
+}
 
-    let Err(error) = probe(true) else {
-        return WatchdogCheck::Healthy;
-    };
+/// 看门狗判定不健康后的重启动作（重启 + 启动宽限健康检查）。
+fn xray_watchdog_restart(cfg: &Config, error: anyhow::Error) -> WatchdogCheck {
     if cfg.restart_command.trim().is_empty() {
         tracing::warn!(
             %error,
@@ -4511,7 +4525,7 @@ fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
         "xray 看门狗检测到进程不可用，正在重启 / xray watchdog found an unhealthy process; restarting"
     );
     match restart_xray(&cfg.restart_command, timeout) {
-        Ok(true) => match probe(false) {
+        Ok(true) => match xray_watchdog_health(cfg, false) {
             Ok(()) => {
                 tracing::info!(
                     "xray 看门狗重启后健康检查通过 / xray is healthy after the watchdog restart"
@@ -4529,6 +4543,34 @@ fn xray_watchdog_check(cfg: &Config) -> WatchdogCheck {
         Ok(false) => WatchdogCheck::RestartSkipped,
         Err(error) => {
             tracing::warn!(%error, "xray 看门狗重启失败 / xray watchdog restart failed");
+            WatchdogCheck::RestartFailed
+        }
+    }
+}
+
+/// 看门狗重启前先冻结当前流量计数，再执行重启命令。
+///
+/// 冻结会把旧 xray 进程尚未上报的累计计数暂存成 pending（已有 pending 等
+/// ack 时排进 frozen 队列，绝不覆盖）；重启后新进程计数从 0 开始，靠采样器
+/// 的 generation 判断按整份新值上报，两段相加不漏不重。冻结失败只 warn，
+/// 不能阻止看门狗自愈。
+async fn xray_watchdog_restart_with_freeze(
+    cfg: &Config,
+    sampler: &SharedTrafficSampler,
+    error: anyhow::Error,
+) -> WatchdogCheck {
+    match sampler.lock().await.freeze(&cfg.stats_query_command) {
+        Ok(()) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "看门狗重启前冻结流量失败（重启前这段计数可能丢失）"
+        ),
+    }
+    let restart_cfg = cfg.clone();
+    match tokio::task::spawn_blocking(move || xray_watchdog_restart(&restart_cfg, error)).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            tracing::warn!(%error, "xray 看门狗重启任务失败 / xray watchdog restart task failed");
             WatchdogCheck::RestartFailed
         }
     }
@@ -4614,7 +4656,7 @@ fn xray_watchdog_should_restore_on_startup(cfg: &Config, local: &LocalState) -> 
 /// 避免「节点还没建就把系统里的别的 xray 拉起来」。`xray_watchdog_enabled =
 /// false` 或 `interval_ms = 0` 关闭。连续不健康时按 5s/30s/5min 退避，健康后
 /// 恢复默认周期。
-async fn run_xray_watchdog(cfg: Config, control: Arc<XrayControl>) {
+async fn run_xray_watchdog(cfg: Config, control: Arc<XrayControl>, sampler: SharedTrafficSampler) {
     if !cfg.xray_watchdog_enabled || cfg.xray_watchdog_interval_ms == 0 {
         return;
     }
@@ -4645,7 +4687,14 @@ async fn run_xray_watchdog(cfg: Config, control: Arc<XrayControl>) {
         }
         let check_cfg = cfg.clone();
         // 健康检查 / restart 都是阻塞命令，放到 blocking 线程里，别卡住异步调度器。
-        let result = tokio::task::spawn_blocking(move || xray_watchdog_check(&check_cfg)).await;
+        // 先探活：不健康时先冻结已有流量计数，再执行 restart_command。
+        let probe =
+            tokio::task::spawn_blocking(move || xray_watchdog_health(&check_cfg, true)).await;
+        let result = match probe {
+            Ok(Ok(())) => Ok(WatchdogCheck::Healthy),
+            Ok(Err(error)) => Ok(xray_watchdog_restart_with_freeze(&cfg, &sampler, error).await),
+            Err(error) => Err(error),
+        };
         drop(_guard);
         next_wait = match result {
             Ok(WatchdogCheck::Healthy) => {
@@ -12554,6 +12603,121 @@ mod tests {
         assert_eq!(restarts(), 2);
     }
 
+    /// 看门狗重启前必须冻结旧进程的累计计数；重启后 generation 变化，
+    /// 旧 pending + 重启前冻结段 + 重启后新段按序上报，总和 = 重启前 + 重启后。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn watchdog_restart_freezes_traffic_and_counts_new_generation_afterwards() {
+        let dir = TempDir::new();
+        let values = dir.path().join("values");
+        let restarts = dir.path().join("restarts");
+        let stats = dir.path().join("stats.sh");
+        write_exec_script(
+            &stats,
+            &format!(
+                "#!/bin/sh\nread up down < \"{}\"\nprintf '{{\"stat\":[{{\"name\":\"user>>>a@n>>>traffic>>>uplink\",\"value\":\"%s\"}},{{\"name\":\"user>>>a@n>>>traffic>>>downlink\",\"value\":\"%s\"}}]}}\\n' \"$up\" \"$down\"\n",
+                values.display()
+            ),
+        );
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!(
+                "#!/bin/sh\nprintf '0 0\\n' > \"{}\"\necho x >> \"{}\"\n",
+                values.display(),
+                restarts.display()
+            ),
+        );
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             restart_command = \"{}\"\n\
+             stats_query_command = \"sh {}\"\n\
+             restart_timeout_secs = 30\n\
+             health_check_attempts = 1\n\
+             health_check_interval_ms = 1\n\
+             health_check_timeout_ms = 10000\n\
+             xray_watchdog_interval_ms = 10000\n\
+             state_dir = \"{}\"\n",
+            dir.path().join("config.json").display(),
+            restart.display(),
+            stats.display(),
+            dir.path().display(),
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let command = format!("sh {}", stats.display());
+        let generation = Arc::new(std::sync::Mutex::new("g1".to_string()));
+        let probe_generation = Arc::clone(&generation);
+        let sampler = Arc::new(tokio::sync::Mutex::new(
+            TrafficSampler::new().with_generation_probe(move || {
+                Some(
+                    probe_generation
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .clone(),
+                )
+            }),
+        ));
+
+        // 基线 1000/500；随后旧进程又多了 400/150（尚未采样）。
+        std::fs::write(&values, "1000 500\n").unwrap();
+        assert!(sampler
+            .lock()
+            .await
+            .next_report(&command)
+            .unwrap()
+            .is_none());
+        std::fs::write(&values, "1400 650\n").unwrap();
+
+        let outcome = xray_watchdog_restart_with_freeze(
+            &cfg,
+            &sampler,
+            anyhow::anyhow!("simulated unhealthy"),
+        )
+        .await;
+        assert!(
+            matches!(outcome, WatchdogCheck::RestartAttempted { recovered: true }),
+            "看门狗重启后必须健康: {outcome:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&restarts)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            1
+        );
+        let delta_of = |report: &crate::traffic::PendingReport| -> (u64, u64) {
+            report
+                .deltas
+                .iter()
+                .find(|delta| delta.email == "a@n")
+                .map(|delta| (delta.uplink, delta.downlink))
+                .unwrap_or((0, 0))
+        };
+        // 重启完成：generation 变了，新进程计数器从 0 涨到 3000/2000（超过旧基线）。
+        // first 必须仍然是重启前冻结的 400/150（而不是重启后的 3000/2000），
+        // 证明 freeze 发生在 restart_command 之前。
+        *generation.lock().unwrap() = "g2".to_string();
+        std::fs::write(&values, "3000 2000\n").unwrap();
+        sampler.lock().await.sample_periodic(&command).unwrap();
+        let first = sampler.lock().await.next_report(&command).unwrap().unwrap();
+        assert_eq!(delta_of(&first), (400, 150));
+        assert!(sampler.lock().await.confirm(first.seq));
+        let second = sampler.lock().await.next_report(&command).unwrap().unwrap();
+        assert!(second.reset);
+        assert_eq!(delta_of(&second), (3000, 2000));
+        assert!(sampler.lock().await.confirm(second.seq));
+        // 总上报 =（1400-1000）+ 3000 = 3400 /（650-500）+ 2000 = 2150。
+        assert_eq!(
+            (
+                delta_of(&first).0 + delta_of(&second).0,
+                delta_of(&first).1 + delta_of(&second).1,
+            ),
+            (3400, 2150)
+        );
+    }
+
     /// 看门狗任务按配置的短周期运行；停用后不再把 xray 拉起来。
     #[cfg(unix)]
     #[tokio::test]
@@ -12597,7 +12761,8 @@ mod tests {
         );
         let cfg: Config = toml::from_str(&toml).unwrap();
         let control = Arc::new(XrayControl::new());
-        let watchdog = tokio::spawn(run_xray_watchdog(cfg, control.clone()));
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let watchdog = tokio::spawn(run_xray_watchdog(cfg, control.clone(), sampler));
 
         let wait_for = |predicate: Box<dyn Fn() -> bool + Send + 'static>| async move {
             for _ in 0..1000 {
@@ -12801,7 +12966,8 @@ mod tests {
         );
         let control = Arc::new(XrayControl::new());
         control.enable();
-        let watchdog = tokio::spawn(run_xray_watchdog(cfg.clone(), control.clone()));
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let watchdog = tokio::spawn(run_xray_watchdog(cfg.clone(), control.clone(), sampler));
 
         // 并行跑全量测试时进程负载较高，给子进程探活/重启留更宽的窗口；
         // 首次恢复失败的 5 秒退避也必须覆盖。
@@ -12897,7 +13063,8 @@ mod tests {
         let local = test_local(dir.path());
         assert!(!xray_watchdog_should_restore_on_startup(&cfg, &local));
         let control = Arc::new(XrayControl::new());
-        let watchdog = tokio::spawn(run_xray_watchdog(cfg.clone(), control.clone()));
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let watchdog = tokio::spawn(run_xray_watchdog(cfg.clone(), control.clone(), sampler));
 
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert!(!healthy.exists(), "无配置的全新 Agent 不得拉起 xray");

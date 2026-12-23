@@ -1502,7 +1502,13 @@ impl From<(User, Vec<UserPackageView>)> for UserView {
             quota_exceeded: user
                 .quota_bytes
                 .is_some_and(|quota| user.used_bytes >= quota),
-            package_quota_bytes: aggregate_quota(&basis),
+            // 与 /me/summary 同一条口径：套餐合计还要再受账户总额度总闸约束
+            // （`clamped_total`），列表里的「套餐额度」不能显示成比账户可用额度更大。
+            package_quota_bytes: crate::subscribe::clamped_total(
+                aggregate_quota(&basis),
+                user.quota_bytes,
+            )
+            .and_then(|limit| i64::try_from(limit).ok()),
             package_used_bytes: basis.iter().map(|p| p.used_bytes).sum(),
             package_worst_status: worst_status(&packages).to_string(),
             packages,
@@ -2076,6 +2082,10 @@ mod view_tests {
     }
 
     fn user(packages: Vec<UserPackageView>) -> UserView {
+        user_with_quota(packages, None)
+    }
+
+    fn user_with_quota(packages: Vec<UserPackageView>, quota_bytes: Option<i64>) -> UserView {
         UserView::from((
             User {
                 id: "u1".into(),
@@ -2086,7 +2096,7 @@ mod view_tests {
                 short_code: "abc".into(),
                 short_code_updated_at: 0,
                 subscription_credential_version: 0,
-                quota_bytes: None,
+                quota_bytes,
                 used_bytes: 0,
                 rule_template_id: None,
                 subscription_template_id: None,
@@ -2106,6 +2116,30 @@ mod view_tests {
         assert_eq!(view.package_quota_bytes, Some(300));
         assert_eq!(view.package_used_bytes, 50);
         assert_eq!(view.package_worst_status, "active");
+    }
+
+    #[test]
+    fn package_quota_is_clamped_by_account_quota_like_me_summary() {
+        let clamped = user_with_quota(
+            vec![
+                package("a", Some(100), 40, "active"),
+                package("b", Some(200), 10, "active"),
+            ],
+            Some(150),
+        );
+        assert_eq!(clamped.package_quota_bytes, Some(150));
+
+        // 账户闸更大时仍用套餐合计；账户未设置时沿用套餐合计。
+        let larger = user_with_quota(vec![package("a", Some(100), 40, "active")], Some(500));
+        assert_eq!(larger.package_quota_bytes, Some(100));
+        assert_eq!(
+            user(vec![package("a", Some(100), 40, "active")]).package_quota_bytes,
+            Some(100)
+        );
+
+        // 套餐不限量时账户闸仍然生效。
+        let unlimited = user_with_quota(vec![package("a", Some(0), 0, "active")], Some(80));
+        assert_eq!(unlimited.package_quota_bytes, Some(80));
     }
 
     #[test]

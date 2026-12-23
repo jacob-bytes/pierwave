@@ -387,7 +387,11 @@ worker；未知用户仍校验固定 dummy 哈希，响应耗时与密码错误�
 > alert**. A successful login clears the IP's unknown-user count. Argon2 runs on
 > the blocking pool (login and the old-password change check), so it does not
 > occupy tokio workers; unknown users still verify the fixed dummy hash, keeping
-> the anti-enumeration timing behavior. Wrong old passwords on
+> the anti-enumeration timing behavior. Once the unknown-user bucket is exhausted,
+locked unknown requests still run that dummy hash and now return the same 429
+`auth.too_many_attempts` as locked known users (still with no audit and no admin
+alert), so status codes no longer reveal whether a username exists. Real users
+behind the same IP keep their own independent buckets. Wrong old passwords on
 > `POST /api/v1/me/password` use a separate `(username, IP)` throttle (also 5
 > failures / 15 minutes by default): repeated wrong old passwords return
 > `429 auth.too_many_attempts`, a successful change clears it, it never consumes

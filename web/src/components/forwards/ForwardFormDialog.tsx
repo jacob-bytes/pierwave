@@ -144,7 +144,14 @@ export function ForwardFormDialog({
       listen_port: Number(values.listen_port),
       target_host: values.target_host.trim(),
       target_port: Number(values.target_port),
-      enabled: values.enabled,
+      // 编辑时只在开关真的变了才带 enabled：已启用的历史自连转发
+      // （target 指向本机）改名时如果总带 enabled:true，会被后端重新校验
+      // 自连并 400，导致改名也存不下去。PATCH 缺省语义是「不改」。
+      ...(isEdit && forward
+        ? values.enabled !== Boolean(forward.enabled)
+          ? { enabled: values.enabled }
+          : {}
+        : { enabled: values.enabled }),
       // native 也显式发送：edit 时把 realm 改回 native 必须带字段，
       // 否则 PATCH 的缺省语义是「不改」。
       ...engineInput(values.engine),

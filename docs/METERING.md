@@ -701,3 +701,18 @@ Since migration 0073 the same round also samples chain entries into a separate
   upgrade, so only time attribution was approximate; chains had no baseline at
   all before 0073, and the first alignment drops the Agent's whole accumulated
   counter, which can be far more than one sampling period.
+
+
+## 历史成员转发计费修复 / Legacy member-forward billing repair
+
+0.20.3 allowed members to turn `count_traffic` off; later write paths reject the
+change but existing enabled member-owned rows stayed at 0. On startup the
+controller lists enabled forwards owned by a non-admin user with
+`count_traffic = 0`, re-enables billing through the normal
+`forwards::update` path (which resets the traffic baseline atomically) and
+writes one system audit row (`forward.restore_legacy_billing`) per repaired
+forward. Admin-owned, unowned and disabled rows are untouched; the task is
+idempotent and failures only log. / 0.20.3 期间成员可关闭自有转发计费，后续
+写入口只拦新请求；启动任务把「启用 + 非管理员属主」且 `count_traffic = 0`
+的历史转发走正常开计费路径重新开启（同一事务重置基线），逐条写系统审计；
+管理员 / 无属主 / 停用规则不动，任务幂等、失败只记日志。

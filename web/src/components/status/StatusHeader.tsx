@@ -27,11 +27,14 @@ function LiveStatus({
   data,
   isError,
   disabled,
+  notFound,
 }: {
   data: Pick<PublicStatus, "panel_name" | "generated_at"> | undefined;
   isError: boolean;
   /** 404：公开页被关闭。这是管理员的设置，不是故障，不能画成告警。 */
   disabled: boolean;
+  /** 404：详情页的服务器不存在 / 被隐藏，不是网络中断。 */
+  notFound?: boolean;
 }) {
   const { t } = useI18n();
   // 每 15 秒刷新一次“现在”，让「数据是否已经过期」自己会变；
@@ -48,15 +51,17 @@ function LiveStatus({
   // 2 分钟没有新数据就不再算“实时”，点与文字一起转 muted；轮询失败则是另一回事，
   // 仍然用警告色把「连接断了」和「数据旧了」分开。关闭态保持中性。
   const stale = data !== undefined && isStatusStale(now, data.generated_at);
-  const warn = isError && !disabled;
+  const warn = isError && !disabled && !notFound;
   const calm = data !== undefined && !warn && !disabled && !stale;
-  const label = disabled
-    ? t("publicStatus.header.disabled")
-    : isError
-      ? t("publicStatus.header.disconnected")
-      : time
-        ? t("publicStatus.updatedAt", { time })
-        : t("publicStatus.header.connecting");
+  const label = notFound
+    ? t("publicStatus.header.notFound")
+    : disabled
+      ? t("publicStatus.header.disabled")
+      : isError
+        ? t("publicStatus.header.disconnected")
+        : time
+          ? t("publicStatus.updatedAt", { time })
+          : t("publicStatus.header.connecting");
 
   return (
     <span
@@ -94,10 +99,12 @@ export function StatusHeader({
   data,
   isError,
   disabled,
+  notFound = false,
 }: {
   data: Pick<PublicStatus, "panel_name" | "generated_at"> | undefined;
   isError: boolean;
   disabled: boolean;
+  notFound?: boolean;
 }) {
   const { t } = useI18n();
   const { resolvedTheme, setTheme } = useTheme();
@@ -183,7 +190,12 @@ export function StatusHeader({
 
         {/* 顺序按参考实现：更新时间在最左，然后「进入后台」，主题切换最右。
             页面每 20 秒自己刷新（页签隐藏时暂停，切回立即补拉），页头不放刷新按钮。 */}
-        <LiveStatus data={data} isError={isError} disabled={disabled} />
+        <LiveStatus
+          data={data}
+          isError={isError}
+          disabled={disabled}
+          notFound={notFound}
+        />
 
         <Button variant="ghost" asChild>
           <Link to="/login">

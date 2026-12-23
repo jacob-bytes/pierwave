@@ -237,6 +237,7 @@ const en = {
     header: {
       connecting: "Connecting…",
       disconnected: "Disconnected",
+      notFound: "Not found",
       disabled: "Not public",
       themeToggle: "Toggle theme",
       admin: "Admin",
@@ -3588,6 +3589,8 @@ const en = {
         url: "WebDAV URL",
         urlPlaceholder:
           "https://dav.example.com/remote.php/dav/files/user/pierwave",
+        invalidHint:
+          "The saved WebDAV URL does not meet the https:// requirement, so real backups are paused. Change it to an https:// URL and save again.",
         username: "Username",
         usernamePlaceholder: "Optional",
         password: "Password",
@@ -5643,6 +5646,8 @@ const en = {
       "Server “{server}” has no internal address, so internal-address forwarding cannot be used",
     "agent.upgrade.version_unavailable": "Could not determine the latest version; specify a version explicitly",
     "agent.upgrade.version_invalid": "Invalid version format: {version}",
+    "agent.upgrade.https_required":
+      "The upgrade URL must use https:// (the Agent rejects plaintext http, including loopback); set an https:// agent_base_url or access the controller over HTTPS",
     "agent.upgrade.disabled": "Agent self-upgrade is disabled for this server; enable it first",
     "agent.upgrade.arch_unsupported": "Unsupported CPU architecture: {arch}",
     "agent.upgrade.current_unknown": "This server has not reported its agent version, so the upgrade direction is unknown",

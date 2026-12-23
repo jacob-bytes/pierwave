@@ -1148,6 +1148,23 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
     if !settings.backup_webdav_enabled {
         return Ok(RemoteBackupRound::Disabled);
     }
+    // 开关开着但地址不符合 https:// 校验（升级前遗留的 http:// 等）：
+    // 不能静默当 Disabled，也不能用明文地址真实上传。任务判失败并告警，
+    // 让管理员在设置页看到原因并改成 https://。
+    if settings.backup_webdav_url_invalid {
+        let message = "异地备份已开启，但已保存的 WebDAV 地址不符合 https:// 要求，真实备份已暂停；请到设置中改为 https:// 地址 / Off-site backup is enabled but the saved WebDAV URL does not meet the https:// requirement; real uploads are paused, change it to an https:// URL in settings".to_string();
+        crate::remote_backup::record_failure(&state.db.pool, &message).await;
+        tracing::error!("异地备份地址为旧版 http:// 或其它非法值，任务标记失败");
+        crate::alerts::notify(
+            state,
+            crate::alerts::AlertKind::BackupFailed,
+            "backup",
+            "异地备份无法启动 / Off-site backup cannot start",
+            &message,
+        )
+        .await;
+        return Ok(RemoteBackupRound::Failed(message));
+    }
     // 开关开着但凭据为空 = 任务存在却跑不了，必须判 Failed 并告警。
     // 当成 Disabled 会让管理员以为备份被正常关闭，实际上一次都没上传。
     if settings.backup_webdav_url.is_empty() || settings.backup_webdav_password.is_empty() {
@@ -1188,13 +1205,25 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
             max_bytes,
             message,
         }) => {
-            // 超限不是传输故障：任务判失败，但状态里要能读到具体原因。
+            // 超限不是传输故障：任务判失败，状态里要能读到具体原因。
             crate::remote_backup::record_failure(&state.db.pool, &message).await;
             tracing::error!(
                 db_bytes,
                 max_bytes,
                 "异地备份因数据库超过上限失败 / off-site backup skipped: database too large"
             );
+            // 定时任务里超限同样是一次失败：以前这里直接返回、走不到 run_now
+            // 的 alerts::notify(BackupFailed)，管理员收不到任何告警。
+            crate::alerts::notify(
+                state,
+                crate::alerts::AlertKind::BackupFailed,
+                "backup",
+                "异地备份失败 / Off-site backup failed",
+                &format!(
+                    "数据库超过异地备份上限，备份未生成：{message} / The database exceeds the off-site backup limit and no backup was created: {message}"
+                ),
+            )
+            .await;
             Ok(RemoteBackupRound::Failed(message))
         }
         Err(crate::remote_backup::RunError::Failed(message)) => {
@@ -1876,13 +1905,18 @@ mod tests {
         .await
         .unwrap();
         db.migrate().await.unwrap();
+        let transport = Arc::new(RecordingTransport::default());
         let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
         state.max_backup_bytes = 1;
         for (key, value) in [
             ("backup_webdav_enabled", "1"),
             ("backup_webdav_url", "https://dav.example.test/dav"),
             ("backup_webdav_password", "pass"),
             ("backup_webdav_interval_hours", "24"),
+            ("webhook_url", "https://hooks.example.test/alert"),
+            ("alert_events", "backup_failed"),
+            ("alert_cooldown_secs", "0"),
         ] {
             repo::settings::set(&state.db.pool, key, value)
                 .await
@@ -1903,8 +1937,54 @@ mod tests {
             "last_error 要说明超限：{}",
             meta.last_error
         );
+        // 超大不是静默跳过：定时任务同样要发 backup_failed 告警。
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "backup_failed", "{sent:?}");
+        assert!(
+            sent[0].body.contains("超过") && sent[0].body.contains("上限"),
+            "{}",
+            sent[0].body
+        );
         state.db.pool.close().await;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn scheduled_backup_with_legacy_http_url_is_failed_and_alerts_without_upload() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let transport = Arc::new(RecordingTransport::default());
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
+        for (key, value) in [
+            ("backup_webdav_enabled", "1"),
+            ("backup_webdav_url", "http://legacy.example.test/dav"),
+            ("backup_webdav_password", "pass"),
+            ("backup_webdav_interval_hours", "24"),
+            ("webhook_url", "https://hooks.example.test/alert"),
+            ("alert_events", "backup_failed"),
+            ("alert_cooldown_secs", "0"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+
+        let round = run_remote_backup_round(&state).await.unwrap();
+        match round {
+            RemoteBackupRound::Failed(message) => {
+                assert!(message.contains("https://"), "{message}");
+            }
+            other => panic!("旧 http 地址必须判 Failed 而不是 Disabled：{other:?}"),
+        }
+        let settings = state.settings.get_or_load(&state.db).await;
+        assert_eq!(settings.backup_webdav_url, "http://legacy.example.test/dav");
+        assert!(settings.backup_webdav_url_invalid);
+        assert!(crate::remote_backup::client_for(&settings).is_none());
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert!(meta.last_error.contains("https://"), "{}", meta.last_error);
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "backup_failed");
     }
 
     #[tokio::test]
@@ -2137,7 +2217,16 @@ mod tests {
     async fn setup_batch_state() -> AppState {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
-        AppState::new(db, "web/dist")
+        let state = AppState::new(db, "web/dist");
+        // 升级触发要求 https 对外地址（Agent 拒绝明文 http）。
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        state
     }
 
     async fn seed_upgrade_server(state: &AppState, name: &str, version: &str) -> String {
