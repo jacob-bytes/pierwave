@@ -1912,3 +1912,55 @@ whenever the master installer template changes.
   the duplicate instance.
 - The tc safety valve still removes limits 30s after contact is lost (pre-existing
   design); offline restore only guarantees forwards / tunnels / DNAT stay up.
+
+## 第 17 轮 Agent 读代码项收口 / Round-17 agent code-reading follow-ups
+
+- **WebSocket 保活与读空闲超时**：连接循环按 `ws_ping_interval_ms`（默认
+  `30000`，0 按默认）发送空 payload 的标准 WebSocket Ping；`ws_idle_timeout_ms`
+  （默认 `90000`，0 按默认；实际值不小于 Ping 间隔的 2 倍）内没有收到任何
+  入站帧（Text / Binary / Ping / Pong）就返回错误、由外层按现有退避重连。
+  任何入站帧都会刷新读空闲；处理一条消息耗时较长时，处理结束后重新计时，
+  不会把「正在应用配置」误判为断线。
+  English: the connection loop now sends an empty-payload standard WebSocket Ping
+  every `ws_ping_interval_ms` (default `30000`; `0` means default) and treats the
+  connection as dead when no inbound frame (Text / Binary / Ping / Pong) arrives
+  for `ws_idle_timeout_ms` (default `90000`; `0` means default; effective value is
+  at least twice the ping interval). Any inbound frame refreshes the idle timer,
+  and the timer is restarted after long message handling so applying config is
+  not mistaken for a dead link.
+- **升级前核对二进制自报版本**：暂存 `<exe>.new` 后、备份 / rename 之前执行
+  新二进制 `--version`，必须退出 0 且输出版本与 `plan.version` 一致（允许
+  可选 `v` 前缀）。执行失败、超时、空输出或不匹配都会清理暂存 / pending /
+  helper 后拒绝；线上文件不动，也不写持久失败冷却（只走内存退避）。
+  English: after staging `<exe>.new` and before backup / rename, the agent runs
+  the staged binary with `--version` and requires exit 0 plus output equal to
+  `plan.version` (optional leading `v` is accepted). Failure, timeout, empty
+  output or mismatch cleans staging / pending / helper and rejects the upgrade;
+  the live binary is untouched and no persistent failed-target cooldown is
+  written (in-memory retry backoff only).
+- **流量采样子进程移出采样锁**：`statsquery` 与 xray generation 探测使用
+  `spawn_blocking` 在采样状态锁之外执行；每个采样器有一把 capture gate 串行化
+  采样，保持快照顺序和 pending / frozen / seq 的去重语义，状态锁只在读取探针
+  与合并结果时短暂持有。
+  English: `statsquery` and the xray generation probe now run in `spawn_blocking`
+  outside the sampler state mutex. A per-sampler capture gate serializes captures
+  so snapshot ordering and the pending / frozen / seq no-duplicate semantics are
+  preserved; the state lock is held only briefly to read the probe and merge the
+  captured result.
+- **tc 安全阀失败可重试**：删除自己的 handle 失败时保留 `applied` 与原始 root
+  快照（不提前清掉、不恢复 root），下一次安全阀检查 / cleanup / apply 继续
+  重试；只有删除成功后才清 `applied` 并恢复原始根队列。
+  English: when deleting the agent's own qdisc handle fails, `applied` and the
+  original-root snapshot are retained (not cleared, root not restored) so the
+  next safety-valve check / cleanup / apply retries; only a successful delete
+  clears `applied` and restores the original root qdisc.
+- **配置下发重启核对 xray generation**：apply 路径在 `restart_command` 前后读取
+  xray 进程 generation（systemd `MainPID` + 启动时间，读不到时退回 `/proc`
+  starttime）；两侧都可观测且完全相同则按重启失败回滚旧配置，不再报
+  `applied=true`。平台读不到 generation（例如 macOS 无 systemd）保持旧行为。
+  English: the config apply path records the xray process generation (systemd
+  `MainPID` + start time, falling back to `/proc` starttime) before and after
+  `restart_command`; if both sides are observable and identical the apply is
+  treated as a failed restart and rolls back instead of reporting
+  `applied=true`. Environments where generation is unavailable (for example
+  macOS without systemd) keep the old behavior.

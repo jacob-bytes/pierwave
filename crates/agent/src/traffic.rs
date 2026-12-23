@@ -104,9 +104,12 @@ pub struct PendingReport {
 /// 也必须按整份新值上报，不能拿旧基线做差分。`None` = 当前平台读不到进程
 /// 身份（例如 macOS 测试机），退回旧的「计数器回退 = 重启」判断。
 #[derive(Debug, Clone)]
-struct Captured {
+pub struct Captured {
     snapshot: Snapshot,
     generation: Option<String>,
+    /// 采样开始时的状态代次；若期间发生 reset（换服务器 / token），结果必须
+    /// 丢弃，绝不把旧服务器的计数写进新服务器刚刚清空的基线。
+    epoch: u64,
 }
 
 #[derive(Debug)]
@@ -127,6 +130,30 @@ struct GenerationProbe(Arc<dyn Fn() -> Option<String> + Send + Sync>);
 impl std::fmt::Debug for GenerationProbe {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("GenerationProbe")
+    }
+}
+
+/// 可以在锁外（`spawn_blocking`）执行的一次采样入口：只克隆了只读探针与
+/// 超时配置，不持有任何可变采样状态，因此子进程不会在采样锁内同步阻塞。
+#[derive(Clone)]
+pub struct TrafficProbe {
+    generation_probe: Option<GenerationProbe>,
+    query_timeout: Duration,
+    epoch: u64,
+}
+
+impl TrafficProbe {
+    /// 执行 statsquery 与 generation 探测并返回一份快照。
+    ///
+    /// 不修改采样器状态；调用方在锁外拿到结果后再用它推进 pending / 基线。
+    pub fn capture(&self, command: &str) -> Result<Captured> {
+        let snapshot = query_stats(command, self.query_timeout)?;
+        let generation = self.generation_probe.as_ref().and_then(|probe| (probe.0)());
+        Ok(Captured {
+            snapshot,
+            generation,
+            epoch: self.epoch,
+        })
     }
 }
 
@@ -226,6 +253,12 @@ pub struct TrafficSampler {
     server_id: String,
     /// 单次统计命令的执行超时；在 TCP 探测之后生效。
     query_timeout: Duration,
+    /// 串行化「锁外采样」：保证快照的先后顺序，且绝不把统计子进程放在
+    /// 采样状态锁内执行。状态锁只用于短暂读取 / 应用结果。
+    capture_gate: Arc<tokio::sync::Mutex<()>>,
+    /// 状态代次：reset（换服务器 / token）时递增，用于丢弃 reset 之前开始、
+    /// reset 之后才返回的锁外采样结果。
+    state_epoch: u64,
 }
 
 impl Default for TrafficSampler {
@@ -250,6 +283,8 @@ impl TrafficSampler {
             token_fingerprint: String::new(),
             server_id: String::new(),
             query_timeout: Duration::from_millis(DEFAULT_STATS_QUERY_TIMEOUT_MS),
+            capture_gate: Arc::new(tokio::sync::Mutex::new(())),
+            state_epoch: 0,
         }
     }
 
@@ -267,6 +302,21 @@ impl TrafficSampler {
     {
         self.generation_probe = Some(GenerationProbe(Arc::new(probe)));
         self
+    }
+
+    /// 本轮采样使用的只读探针（generation 闭包 + 查询超时）；在锁内短暂
+    /// 取一份 clone，随后在 `spawn_blocking` 里执行。
+    pub fn capture_probe(&self) -> TrafficProbe {
+        TrafficProbe {
+            generation_probe: self.generation_probe.clone(),
+            query_timeout: self.query_timeout,
+            epoch: self.state_epoch,
+        }
+    }
+
+    /// 串行化锁外采样的异步锁；调用方必须在状态锁之外持有它。
+    pub fn capture_gate(&self) -> Arc<tokio::sync::Mutex<()>> {
+        self.capture_gate.clone()
     }
 
     /// 从 `state_dir/traffic-state.json` 恢复待确认报告、冻结队列、基线与
@@ -328,6 +378,7 @@ impl TrafficSampler {
             captured: Captured {
                 snapshot: staged.snapshot,
                 generation: staged.generation,
+                epoch: 0,
             },
             report: PendingReport {
                 seq: staged.seq,
@@ -342,6 +393,7 @@ impl TrafficSampler {
             .map(|(index, snapshot)| Captured {
                 snapshot,
                 generation: persisted.frozen_generations.get(index).cloned().flatten(),
+                epoch: 0,
             })
             .collect();
         if sampler.has_pending() || sampler.has_frozen() || sampler.baseline_established {
@@ -385,6 +437,7 @@ impl TrafficSampler {
 
     /// 清空内存状态与磁盘文件（换服务器 / 撤销）。`boot_id` 保持当前值不变。
     pub fn reset(&mut self) {
+        self.state_epoch = self.state_epoch.wrapping_add(1);
         self.last.clear();
         self.baseline_established = false;
         self.last_generation = None;
@@ -462,16 +515,38 @@ impl TrafficSampler {
     ///
     /// 命令失败或输出不是合法 JSON 时返回 `Err`，**不修改基线 / 未确认报告**，
     /// 下一轮重新采样；调用方只记 warn，不能把失败当成「没有流量」。
+    #[cfg(test)]
     pub fn next_report(&mut self, command: &str) -> Result<Option<PendingReport>> {
-        if let Some(staged) = &self.staged {
-            return Ok(Some(staged.report.clone()));
-        }
-        if let Some(report) = self.stage_next_frozen() {
+        if let Some(report) = self.take_ready_report() {
             return Ok(Some(report));
         }
         let captured = self.capture(command)?;
+        Ok(self.next_report_from_captured(captured))
+    }
+
+    /// 不启动任何子进程，只返回已有的 pending 或把最老的冻结快照转成报告。
+    /// 锁外采样路径用它先走无采样快路径，也用来在拿到快照后重新确认竞争结果。
+    pub fn take_ready_report(&mut self) -> Option<PendingReport> {
+        if let Some(staged) = &self.staged {
+            return Some(staged.report.clone());
+        }
+        self.stage_next_frozen()
+    }
+
+    /// 用锁外采到的快照完成 `next_report` 的暂存语义。
+    ///
+    /// 如果等待采样期间别的路径已经产生了 pending 或冻结队列（它们也必须
+    /// 先拿到采样 gate，所以只可能来自 ack 后解冻等状态推进），优先返回
+    /// 已有报告、丢弃这次的快照，绝不把两份快照混进同一个 `seq`。
+    pub fn next_report_from_captured(&mut self, captured: Captured) -> Option<PendingReport> {
+        if captured.epoch != self.state_epoch {
+            return self.take_ready_report();
+        }
+        if let Some(report) = self.take_ready_report() {
+            return Some(report);
+        }
         self.stage_captured(captured);
-        Ok(self.staged.as_ref().map(|staged| staged.report.clone()))
+        self.staged.as_ref().map(|staged| staged.report.clone())
     }
 
     /// 在 apply（可能重启 xray）或升级退出前冻结当前累计计数。
@@ -483,14 +558,24 @@ impl TrafficSampler {
     /// * 采样失败不改任何状态，错误交给调用方 warn。
     ///
     /// 没有新字节（与最近一次快照相同）时不入队，避免重复空快照。
+    #[cfg(test)]
     pub fn freeze(&mut self, command: &str) -> Result<()> {
         let captured = self.capture(command)?;
+        self.freeze_from_captured(captured);
+        Ok(())
+    }
+
+    /// 用锁外采到的快照完成 `freeze` 的队列语义（不启动子进程）。
+    pub fn freeze_from_captured(&mut self, captured: Captured) {
+        if captured.epoch != self.state_epoch {
+            return;
+        }
         let latest = self
             .frozen
             .back()
             .or_else(|| self.staged.as_ref().map(|staged| &staged.captured));
         if latest.is_some_and(|latest| latest.snapshot == captured.snapshot) {
-            return Ok(());
+            return;
         }
         if self.staged.is_none() && self.frozen.is_empty() {
             self.stage_captured(captured);
@@ -498,7 +583,6 @@ impl TrafficSampler {
             self.frozen.push_back(captured);
             self.persist();
         }
-        Ok(())
     }
 
     /// 独立采样循环（连接无关的周期采样）使用的入口。
@@ -509,18 +593,28 @@ impl TrafficSampler {
     /// 重启 / 计数归零），就用最新快照替换队尾——两次快照之间的增量总和
     /// 不变，但长期断线时缓存不会随采样周期无限增长。检测到计数器回退 /
     /// email 消失时保留旧队尾并追加，确保重启前的增量不会丢。
+    #[cfg(test)]
     pub fn sample_periodic(&mut self, command: &str) -> Result<()> {
         let captured = self.capture(command)?;
+        self.sample_periodic_from_captured(captured);
+        Ok(())
+    }
+
+    /// 用锁外采到的快照完成 `sample_periodic` 的合并 / 入队语义。
+    pub fn sample_periodic_from_captured(&mut self, captured: Captured) {
+        if captured.epoch != self.state_epoch {
+            return;
+        }
         let latest = self
             .frozen
             .back()
             .or_else(|| self.staged.as_ref().map(|staged| &staged.captured));
         if latest.is_some_and(|latest| latest.snapshot == captured.snapshot) {
-            return Ok(());
+            return;
         }
         if self.staged.is_none() && self.frozen.is_empty() {
             self.stage_captured(captured);
-            return Ok(());
+            return;
         }
         if let Some(previous) = self.frozen.back() {
             // 只有同一个 xray 进程的单调增长才能合并；generation 变化
@@ -531,12 +625,11 @@ impl TrafficSampler {
                 self.frozen.pop_back();
                 self.frozen.push_back(captured);
                 self.persist();
-                return Ok(());
+                return;
             }
         }
         self.frozen.push_back(captured);
         self.persist();
-        Ok(())
     }
 
     /// 是否还有已冻结、等 pending ack 后待转成报告的计数快照。
@@ -599,13 +692,9 @@ impl TrafficSampler {
     ///
     /// 命令失败 / 输出非法时直接返回错误，**不调用** generation 探针，也
     /// 不修改任何状态。
+    #[cfg(test)]
     fn capture(&self, command: &str) -> Result<Captured> {
-        let snapshot = query_stats(command, self.query_timeout)?;
-        let generation = self.generation_probe.as_ref().and_then(|probe| (probe.0)());
-        Ok(Captured {
-            snapshot,
-            generation,
-        })
+        self.capture_probe().capture(command)
     }
 
     /// 用一份新快照推进/暂存，拆出来便于纯逻辑单测。
@@ -743,6 +832,7 @@ impl TrafficSampler {
         self.stage_captured(Captured {
             snapshot: now,
             generation: None,
+            epoch: self.state_epoch,
         })
     }
 
@@ -1748,6 +1838,40 @@ mod tests {
         assert_eq!(foreign.pending_seq(), None);
         let first = foreign.stage(snap(&[("a@n", (1000, 500))]));
         assert!(first.deltas.is_empty(), "换 token 后首轮只能建立基线");
+    }
+
+    /// reset（换服务器 / token）之前开始、reset 之后才返回的锁外采样必须
+    /// 丢弃，不能把旧服务器的计数写进刚刚清空的基线。
+    #[cfg(unix)]
+    #[test]
+    fn capture_started_before_reset_is_discarded_after_reset() {
+        let dir = TempDir::new();
+        let script = dir.script();
+        let command = format!("sh {}", script.display());
+        write_script(
+            &script,
+            &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(1000, 500)),
+        );
+        let mut sampler = TrafficSampler::new();
+        let probe = sampler.capture_probe();
+        let captured = probe.capture(&command).unwrap();
+        sampler.reset();
+        sampler.sample_periodic_from_captured(captured.clone());
+        assert!(!sampler.has_pending());
+        assert!(
+            !sampler.baseline_established && sampler.baseline().is_empty(),
+            "reset 前的旧采样不能重新建立基线"
+        );
+        assert!(
+            sampler.next_report_from_captured(captured).is_none(),
+            "reset 前的旧采样不能再变成新服务器的报告"
+        );
+
+        // reset 后新开始的采样（新代次）必须正常建立基线。
+        let fresh = sampler.capture_probe().capture(&command).unwrap();
+        sampler.sample_periodic_from_captured(fresh);
+        assert!(sampler.baseline_established);
+        assert_eq!(sampler.baseline().get(EMAIL), Some(&(1000, 500)));
     }
 
     /// 另一台服务器留下的 pending 在注册 Ack 绑定时必须丢弃，不能错账。

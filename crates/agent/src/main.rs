@@ -1934,6 +1934,84 @@ fn traffic_ack_timeout(cfg: &Config) -> Duration {
     Duration::from_millis(ms)
 }
 
+/// WebSocket 应用层保活参数：(Ping 间隔, 读空闲超时)。
+///
+/// 默认 30s 发一次空 payload 的标准 Ping，90s 收不到任何入站帧（含 Pong）
+/// 判死重连；读超时至少是 Ping 间隔的 2 倍，避免刚发完 Ping 就误判。
+fn ws_keepalive_intervals(cfg: &Config) -> (Duration, Duration) {
+    let ping_ms = if cfg.ws_ping_interval_ms == 0 {
+        config::DEFAULT_WS_PING_INTERVAL_MS
+    } else {
+        cfg.ws_ping_interval_ms
+    };
+    let idle_ms = if cfg.ws_idle_timeout_ms == 0 {
+        config::DEFAULT_WS_IDLE_TIMEOUT_MS
+    } else {
+        cfg.ws_idle_timeout_ms
+    };
+    let ping = Duration::from_millis(ping_ms.max(1));
+    let idle = Duration::from_millis(idle_ms.max(1)).max(ping.saturating_mul(2));
+    (ping, idle)
+}
+
+/// 在采样状态锁之外执行一次流量统计 / generation 子进程采样。
+async fn capture_traffic_blocking(
+    probe: traffic::TrafficProbe,
+    command: String,
+) -> Result<traffic::Captured> {
+    tokio::task::spawn_blocking(move || probe.capture(&command))
+        .await
+        .map_err(|error| {
+            anyhow::anyhow!("流量采样阻塞任务失败 / blocking traffic capture task failed: {error}")
+        })?
+}
+
+/// 采样 + 应用必须在同一个 capture gate 临界区里完成：这样快照顺序不会
+/// 因为并发采样乱序，而 capture gate 之外的采样状态锁在子进程执行期间保持空闲。
+async fn freeze_traffic_sampler(sampler: &SharedTrafficSampler, command: &str) -> Result<()> {
+    let (gate, probe) = {
+        let guard = sampler.lock().await;
+        (guard.capture_gate(), guard.capture_probe())
+    };
+    let _gate = gate.lock().await;
+    let captured = capture_traffic_blocking(probe, command.to_string()).await?;
+    sampler.lock().await.freeze_from_captured(captured);
+    Ok(())
+}
+
+async fn sample_periodic_traffic(sampler: &SharedTrafficSampler, command: &str) -> Result<()> {
+    let (gate, probe) = {
+        let guard = sampler.lock().await;
+        (guard.capture_gate(), guard.capture_probe())
+    };
+    let _gate = gate.lock().await;
+    let captured = capture_traffic_blocking(probe, command.to_string()).await?;
+    sampler.lock().await.sample_periodic_from_captured(captured);
+    Ok(())
+}
+
+async fn next_traffic_report(
+    sampler: &SharedTrafficSampler,
+    command: &str,
+) -> Result<Option<traffic::PendingReport>> {
+    // 快路径：已有 pending / 冻结快照时直接用，不启动子进程（与原来的
+    // next_report 语义一致，也避免 ack 后解冻时多跑一次 statsquery）。
+    if let Some(report) = sampler.lock().await.take_ready_report() {
+        return Ok(Some(report));
+    }
+    let (gate, probe) = {
+        let guard = sampler.lock().await;
+        (guard.capture_gate(), guard.capture_probe())
+    };
+    let _gate = gate.lock().await;
+    // 等 gate 期间可能有别的采样完成了：再看一眼，有报告就丢掉本次采集。
+    if let Some(report) = sampler.lock().await.take_ready_report() {
+        return Ok(Some(report));
+    }
+    let captured = capture_traffic_blocking(probe, command.to_string()).await?;
+    Ok(sampler.lock().await.next_report_from_captured(captured))
+}
+
 /// 独立于 WebSocket 连接循环的流量采样循环。
 ///
 /// `sample_periodic` 在没有 pending 时暂存下一份报告；已有 pending 等 ack
@@ -1953,10 +2031,7 @@ async fn run_traffic_sampler_loop(
     tick.tick().await;
     loop {
         tick.tick().await;
-        let freeze = {
-            let mut guard = sampler.lock().await;
-            guard.sample_periodic(&command)
-        };
+        let freeze = sample_periodic_traffic(&sampler, &command).await;
         if let Err(error) = freeze {
             tracing::warn!(
                 %error,
@@ -2004,15 +2079,12 @@ where
         );
         *awaiting_ack = None;
     }
-    let report = {
-        let mut guard = sampler.lock().await;
-        match guard.next_report(command) {
-            Ok(Some(report)) => report,
-            Ok(None) => return Ok(()),
-            Err(error) => {
-                tracing::warn!(%error, "采集 Xray 流量失败，跳过本轮（基线保持不变）");
-                return Ok(());
-            }
+    let report = match next_traffic_report(sampler, command).await {
+        Ok(Some(report)) => report,
+        Ok(None) => return Ok(()),
+        Err(error) => {
+            tracing::warn!(%error, "采集 Xray 流量失败，跳过本轮（基线保持不变）");
+            return Ok(());
         }
     };
     if report.reset {
@@ -2247,6 +2319,16 @@ async fn run_once(
     let mut awaiting_ack: Option<AwaitingTrafficAck> = None;
     let traffic_ack_timeout = traffic_ack_timeout(cfg);
 
+    // 应用层 WebSocket 保活：标准 Ping/Pong 控制帧 + 读空闲超时。主控
+    // （axum/tungstenite）会自动回 Pong；任何入站帧都证明链路仍活着。
+    let (ws_ping_interval, ws_idle_timeout) = ws_keepalive_intervals(cfg);
+    let mut ws_ping = tokio::time::interval_at(
+        tokio::time::Instant::now() + ws_ping_interval,
+        ws_ping_interval,
+    );
+    ws_ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let idle_sleep = tokio::time::sleep(ws_idle_timeout);
+    tokio::pin!(idle_sleep);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
     // per_rule worker 的独立退避第一档是 5 秒，不能只靠 15 秒心跳触发。
     // legacy 模式下 `retry_due` 是空操作，不影响原有行为。
@@ -2272,10 +2354,18 @@ async fn run_once(
     let mut upgrade_done = context.upgrade.subscribe_upgraded();
 
     loop {
+        let mut frame_received = false;
         tokio::select! {
             incoming = ws.next() => {
                 let Some(frame) = incoming else { return Ok(()) };
                 let frame = frame?;
+                // 任何合法入站帧（Text/Binary/Ping/Pong）都说明链路活着；
+                // 先刷新超时，再处理具体消息。处理耗时较长时在 select 之后还会
+                // 再刷新一次，避免「处理配置应用期间没空读帧」被误判为断线。
+                frame_received = true;
+                idle_sleep
+                    .as_mut()
+                    .reset(tokio::time::Instant::now() + ws_idle_timeout);
                 // 主控主动 Close：删除服务器 / 重置 token 使用可区分的私有
                 // code，必须停止本机托管服务；顶替 / 补发失败等其它关闭走
                 // 带下限的重连退避，不能像 Ping/Pong 一样 continue。
@@ -2427,7 +2517,7 @@ async fn run_once(
                         // `freeze` 在已有 pending 等 ack 时不会覆盖它，而是把快照
                         // 排到 frozen 队列，等 ack 后按顺序分配下一个 seq；没有
                         // pending 时则直接暂存成待发送报告。
-                        let freeze = sampler.lock().await.freeze(&cfg.stats_query_command);
+                        let freeze = freeze_traffic_sampler(sampler, &cfg.stats_query_command).await;
                         if let Err(error) = freeze {
                             tracing::warn!(
                                 %error,
@@ -2578,6 +2668,30 @@ async fn run_once(
                     Err(e) => tracing::warn!(error = %e, "unknown master message"),
                 }
             }
+            _ = ws_ping.tick() => {
+                // 标准 WebSocket Ping（空 payload）；对端必须回 Pong，Pong 会
+                // 在 incoming 分支被计为链路活动。写 Ping 本身也可能卡住，
+                // 与读空闲用同一预算包围，超时同样走重连。
+                tokio::time::timeout(
+                    ws_idle_timeout,
+                    ws.send(Message::Ping(Vec::new())),
+                )
+                .await
+                .map_err(|_| {
+                    anyhow::anyhow!(
+                        "发送 WebSocket Ping 超时（{}ms），判定连接已断开 / timed out sending a WebSocket ping after {}ms",
+                        ws_idle_timeout.as_millis(),
+                        ws_idle_timeout.as_millis()
+                    )
+                })??;
+            }
+            _ = &mut idle_sleep => {
+                return Err(anyhow::anyhow!(
+                    "WebSocket 超过 {}ms 没有收到任何帧（包括 Ping/Pong），判定连接已断开并重连 / no WebSocket frame (including ping/pong) for {}ms; treating the connection as dead and reconnecting",
+                    ws_idle_timeout.as_millis(),
+                    ws_idle_timeout.as_millis()
+                ));
+            }
             _ = wait_for_upgrade_done(&mut upgrade_done) => {
                 // 后台任务已经替换好二进制并触发重启命令：当前进程必须退场，
                 // 让 systemd 拉起新版本（也避免旧进程和新进程同时在线）。
@@ -2586,7 +2700,7 @@ async fn run_once(
                     // 否则上一次采样之后的增量会随进程退出丢失。已有 pending
                     // 等 ack 时 freeze 只入队，不覆盖 pending。
                     if traffic_registered {
-                        let freeze = sampler.lock().await.freeze(&cfg.stats_query_command);
+                        let freeze = freeze_traffic_sampler(sampler, &cfg.stats_query_command).await;
                         if let Err(error) = freeze {
                             tracing::warn!(
                                 %error,
@@ -2681,6 +2795,13 @@ async fn run_once(
                     .await?;
                 }
             }
+        }
+        if frame_received {
+            // 一条主控消息可能触发很长的同步处理（配置应用 / 回滚）。从处理
+            // 结束的时刻重新计时，而不是拿消息到达时刻去判读空闲。
+            idle_sleep
+                .as_mut()
+                .reset(tokio::time::Instant::now() + ws_idle_timeout);
         }
     }
 }
@@ -3877,6 +3998,10 @@ fn probe_xray_health_once(command: &str, timeout: Duration) -> Result<(), Health
     }
 }
 
+/// 读取 xray 当前进程 generation 的探针（systemd MainPID + 启动时间）。
+/// `None` = 老环境 / 平台读不到（例如 macOS 无 systemd），退回旧行为。
+type XrayGenerationProbe = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// 一次 xray 配置应用的命令与超时参数。
 struct XrayApplyPolicy<'a> {
     test_command: &'a str,
@@ -3889,6 +4014,8 @@ struct XrayApplyPolicy<'a> {
     log_command: &'a str,
     restart_timeout: Duration,
     health: HealthPolicy,
+    /// 重启前后核对 xray 进程有没有真的换掉；None = 平台观测不到，保持旧行为。
+    generation_probe: Option<XrayGenerationProbe>,
 }
 
 impl<'a> XrayApplyPolicy<'a> {
@@ -3898,6 +4025,7 @@ impl<'a> XrayApplyPolicy<'a> {
         } else {
             cfg.restart_timeout_secs
         };
+        let unit = cfg.xray_unit_name().to_string();
         Self {
             test_command: &cfg.xray_test_command,
             backup_suffix,
@@ -3907,6 +4035,7 @@ impl<'a> XrayApplyPolicy<'a> {
             log_command: &cfg.xray_log_command,
             restart_timeout: Duration::from_secs(restart_timeout_secs),
             health: HealthPolicy::from_config(cfg),
+            generation_probe: Some(Arc::new(move || traffic::probe_systemd_generation(&unit))),
         }
     }
 }
@@ -3940,6 +4069,7 @@ fn apply_xray_atomic(
         log_command: "",
         restart_timeout: DEFAULT_RESTART_TIMEOUT,
         health: HealthPolicy::default(),
+        generation_probe: None,
     };
     apply_xray_atomic_with_policy(path, content, &policy).map(|_| ())
 }
@@ -4036,6 +4166,7 @@ impl PendingXrayRollback {
             log_command: &self.log_command,
             restart_timeout: self.restart_timeout,
             health: self.health,
+            generation_probe: None,
         };
         rollback_xray(
             &self.path,
@@ -4179,6 +4310,9 @@ fn apply_xray_attempt(
     }
 
     // e. 重启失败：恢复旧配置并再次尝试，确保节点回到可用状态（审计 A5）。
+    // 重启前先记录 xray 进程 generation（systemd MainPID + 启动时间，或 /proc
+    // starttime）；重启命令退出 0 但进程根本没换时不能当成配置已生效。
+    let generation_before = policy.generation_probe.as_ref().and_then(|probe| probe());
     let restarted = match restart_xray(policy.restart_command, policy.restart_timeout) {
         Ok(restarted) => restarted,
         Err(restart_err) => {
@@ -4194,6 +4328,26 @@ fn apply_xray_attempt(
     };
 
     if restarted {
+        // e2. 重启命令退出成功不代表进程真的换过：如果重启前后都能观测到
+        // generation 且完全没变（例如 restart_command 是 `true`、服务管理器
+        // 没实际动作），按重启失败处理并回滚。任一侧读不到 generation 的
+        // 旧环境（macOS 无 systemd 等）保持旧行为，不额外拒绝。
+        if let (Some(probe), Some(before)) = (&policy.generation_probe, &generation_before) {
+            if let Some(after) = probe() {
+                if &after == before {
+                    return XrayApplyAttempt::Rollback(Box::new(PendingXrayRollback::new(
+                        path,
+                        backup_path,
+                        has_backup,
+                        policy,
+                        XrayApplyStage::Restart,
+                        format!(
+                            "xray 重启命令退出成功但进程 generation 未变化（{before}），疑似未真正重启 / restart command exited successfully but the xray process generation did not change; the process was not actually replaced"
+                        ),
+                    )));
+                }
+            }
+        }
         // f. 重启成功 ≠ xray 可用：健康检查失败同样回滚并重启旧配置。
         if let Err(health_err) =
             check_xray_health(&health_command(policy.health_command), policy.health)
@@ -4559,7 +4713,7 @@ async fn xray_watchdog_restart_with_freeze(
     sampler: &SharedTrafficSampler,
     error: anyhow::Error,
 ) -> WatchdogCheck {
-    match sampler.lock().await.freeze(&cfg.stats_query_command) {
+    match freeze_traffic_sampler(sampler, &cfg.stats_query_command).await {
         Ok(()) => {}
         Err(error) => tracing::warn!(
             %error,
@@ -7285,6 +7439,233 @@ mod tests {
             reconnect_decision(&error, 1),
             ReconnectDecision::Stop
         ));
+        server.await.unwrap();
+    }
+
+    /// 静默连接（不响应任何 Ping、Pong）读空闲超时必须让 run_once 返回错误，
+    /// 让外层走重连退避；间隔可由配置缩短以便测试。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn websocket_silent_connection_hits_read_idle_timeout() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            // 读掉 Hello 后彻底静默：不轮询 socket，也就不会自动回 Pong。
+            let hello = ws.next().await.unwrap().unwrap();
+            assert!(matches!(hello, Message::Text(_)), "首帧必须是 Hello");
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let _ = ws.close(None).await;
+        });
+
+        let dir = TempDir::new();
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             state_dir = \"{}\"\n\
+             ws_ping_interval_ms = 20\n\
+             ws_idle_timeout_ms = 80\n",
+            dir.path().join("config.json").display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let context = test_context(dir.path(), "test-instance", "test-boot", "test-traffic");
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut engines = test_engines(dir.path());
+
+        let started = Instant::now();
+        let error = tokio::time::timeout(
+            Duration::from_secs(2),
+            run_once(
+                &cfg,
+                &context,
+                &sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await
+        .expect("静默连接必须在读空闲超时后返回，不能永远等下去")
+        .expect_err("静默连接必须判死并返回错误供外层重连");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "配置的 80ms 读超时不能拖太久，实际 {elapsed:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(50),
+            "读超时不能连接后立刻误判，实际 {elapsed:?}"
+        );
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("没有收到任何帧") || message.contains("no WebSocket frame"),
+            "错误必须说明是读空闲超时：{message}"
+        );
+        assert!(
+            !message.contains("发送 WebSocket Ping 超时"),
+            "静默连接应先在读空闲超时判定，而不是等写 Ping 卡住：{message}"
+        );
+        server.abort();
+    }
+
+    /// 正常 Pong 必须算链路活跃：服务端只回 Pong、不发任何业务消息，连接
+    /// 也要活过多个读空闲周期（不能误重连）。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn websocket_pong_frames_keep_the_connection_alive() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let _ = ws.next().await;
+            let deadline = tokio::time::Instant::now() + Duration::from_millis(450);
+            let mut pings = 0u32;
+            loop {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                match tokio::time::timeout(remaining, ws.next()).await {
+                    Ok(Some(Ok(Message::Ping(payload)))) => {
+                        pings += 1;
+                        ws.send(Message::Pong(payload)).await.unwrap();
+                    }
+                    Ok(Some(Ok(Message::Close(_)))) | Ok(None) => break,
+                    Ok(Some(Ok(_))) => {}
+                    Ok(Some(Err(_))) => break,
+                    Err(_) => break,
+                }
+            }
+            let _ = ws.close(None).await;
+            pings
+        });
+
+        let dir = TempDir::new();
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             state_dir = \"{}\"\n\
+             ws_ping_interval_ms = 20\n\
+             ws_idle_timeout_ms = 80\n",
+            dir.path().join("config.json").display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let context = test_context(dir.path(), "test-instance", "test-boot", "test-traffic");
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut engines = test_engines(dir.path());
+
+        let started = Instant::now();
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            run_once(
+                &cfg,
+                &context,
+                &sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await
+        .expect("收到 Pong 的连接应在服务端 Close 后正常返回");
+        let elapsed = started.elapsed();
+        let pings = server.await.unwrap();
+        assert!(
+            pings >= 3,
+            "Ping 间隔 20ms、450ms 内应发出多次 Ping：{pings}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(350),
+            "Pong 应保持连接活着，不能 80ms 就判读超时：{elapsed:?}"
+        );
+        if let Err(error) = result {
+            assert!(
+                !format!("{error:#}").contains("没有收到任何帧"),
+                "Pong 正常时应是服务端 Close，不是读空闲超时：{error:#}"
+            );
+        }
+    }
+
+    /// 没有 Pong、但主控正常发来一条无 id 的文本消息（MasterMessage::Ping，
+    /// 序列化后没有标识字段）也证明链路活着，不能误判读空闲。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn websocket_master_text_message_without_id_keeps_the_connection_alive() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let _ = ws.next().await;
+            // 一直不轮询 socket（因此绝不自动回 Pong），只周期发无 id 的
+            // MasterMessage::Ping 文本消息。
+            let message = serde_json::to_string(&MasterMessage::Ping).unwrap();
+            for _ in 0..10 {
+                tokio::time::sleep(Duration::from_millis(35)).await;
+                ws.send(Message::Text(message.clone())).await.unwrap();
+            }
+            let _ = ws.close(None).await;
+        });
+
+        let dir = TempDir::new();
+        let toml = format!(
+            "master_url = \"http://{addr}\"\n\
+             token = \"t\"\n\
+             xray_config_path = \"{}\"\n\
+             state_dir = \"{}\"\n\
+             ws_ping_interval_ms = 20\n\
+             ws_idle_timeout_ms = 80\n",
+            dir.path().join("config.json").display(),
+            dir.path().display()
+        );
+        let cfg: Config = toml::from_str(&toml).unwrap();
+        let context = test_context(dir.path(), "test-instance", "test-boot", "test-traffic");
+        let sampler = Arc::new(tokio::sync::Mutex::new(TrafficSampler::new()));
+        let probe_cache = probe::ProbeCache::default();
+        let tc_manager = Arc::new(Mutex::new(tc::TcManager::new(
+            None,
+            dir.path().join("tc-originals.json"),
+        )));
+        let mut engines = test_engines(dir.path());
+
+        let started = Instant::now();
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            run_once(
+                &cfg,
+                &context,
+                &sampler,
+                &probe_cache,
+                &tc_manager,
+                &mut engines,
+            ),
+        )
+        .await
+        .expect("正常文本消息应让连接活到服务端 Close");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(300),
+            "35ms 一次的文本消息应持续刷新读空闲，不能早退：{elapsed:?}"
+        );
+        if let Err(error) = result {
+            assert!(
+                !format!("{error:#}").contains("没有收到任何帧"),
+                "文本消息保活期间不能报读空闲超时：{error:#}"
+            );
+        }
         server.await.unwrap();
     }
 
@@ -12603,6 +12984,52 @@ mod tests {
         assert_eq!(restarts(), 2);
     }
 
+    /// 慢 generation 探测 / statsquery 在采样状态锁之外（spawn_blocking）
+    /// 执行：探测睡 400ms 时，其它 async 任务仍能立刻拿到采样锁，不会被
+    /// 整个采样周期卡住。
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn slow_generation_probe_does_not_block_the_sampler_lock() {
+        let dir = TempDir::new();
+        let stats = dir.path().join("stats.sh");
+        write_exec_script(&stats, "#!/bin/sh\nprintf '{\"stat\":[]}\n'\n");
+        let command = format!("sh {}", stats.display());
+        let probe_started = Arc::new(AtomicBool::new(false));
+        let flag = probe_started.clone();
+        let sampler = Arc::new(tokio::sync::Mutex::new(
+            TrafficSampler::new().with_generation_probe(move || {
+                flag.store(true, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(400));
+                Some("g1".to_string())
+            }),
+        ));
+
+        let task = tokio::spawn({
+            let sampler = sampler.clone();
+            let command = command.clone();
+            async move { sample_periodic_traffic(&sampler, &command).await }
+        });
+        while !probe_started.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let started = Instant::now();
+        let guard = tokio::time::timeout(Duration::from_millis(150), sampler.lock())
+            .await
+            .expect("慢 generation 探测不能持锁阻塞其它 async 任务获取采样锁");
+        drop(guard);
+        assert!(
+            started.elapsed() < Duration::from_millis(150),
+            "采样锁必须立即可用：{:?}",
+            started.elapsed()
+        );
+
+        task.await.unwrap().expect("采样本身应正常完成");
+        let guard = sampler.lock().await;
+        assert!(!guard.has_pending(), "空快照首轮只建立基线");
+        assert!(!guard.has_frozen());
+    }
+
     /// 看门狗重启前必须冻结旧进程的累计计数；重启后 generation 变化，
     /// 旧 pending + 重启前冻结段 + 重启后新段按序上报，总和 = 重启前 + 重启后。
     #[cfg(unix)]
@@ -13101,6 +13528,7 @@ mod tests {
                 command_timeout: Duration::from_millis(100),
                 startup_grace: Duration::ZERO,
             },
+            generation_probe: None,
         };
 
         let started = Instant::now();
@@ -13136,6 +13564,7 @@ mod tests {
                 command_timeout: Duration::from_millis(100),
                 startup_grace: Duration::ZERO,
             },
+            generation_probe: None,
         };
 
         let started = Instant::now();
@@ -13148,6 +13577,108 @@ mod tests {
         assert!(message.contains("超时"), "{message}");
         assert!(message.contains("健康检查"), "{message}");
         assert_eq!(read(&live), "old-config", "健康检查失败必须回滚旧配置");
+    }
+
+    /// 重启命令退出 0 但 xray 进程 generation 没变：不能报 applied=true，
+    /// 要按重启失败回滚旧配置并返回错误。
+    #[cfg(unix)]
+    #[test]
+    fn restart_command_that_leaves_process_generation_unchanged_fails() {
+        let dir = TempDir::new();
+        let live = dir.path().join("config.json");
+        std::fs::write(&live, "old-config").unwrap();
+        let policy = XrayApplyPolicy {
+            test_command: "true",
+            backup_suffix: ".bak",
+            restart_command: "true",
+            health_command: "true",
+            xray_unit: "xray",
+            log_command: "",
+            restart_timeout: Duration::from_millis(1000),
+            health: HealthPolicy {
+                attempts: 1,
+                interval: Duration::ZERO,
+                command_timeout: Duration::from_millis(500),
+                startup_grace: Duration::ZERO,
+            },
+            generation_probe: Some(Arc::new(|| Some("pid-1:start-1".to_string()))),
+        };
+
+        let err = apply_xray_atomic_with_policy(&live, b"new-config", &policy).unwrap_err();
+        let message = format!("{err:#}");
+        assert!(
+            message.contains("generation") || message.contains("未真正重启"),
+            "错误必须指出进程没有换过：{message}"
+        );
+        assert_eq!(read(&live), "old-config", "generation 未变必须回滚旧配置");
+    }
+
+    /// 真实换进程（generation 变化）时正常通过；generation 始终读不到时
+    /// 保持旧行为（macOS 无 systemd 不留回归）。
+    #[cfg(unix)]
+    #[test]
+    fn restart_that_changes_generation_succeeds_and_unknown_generation_keeps_old_behavior() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new();
+        let live = dir.path().join("config.json");
+        std::fs::write(&live, "old-config").unwrap();
+        let generation_file = dir.path().join("generation");
+        std::fs::write(&generation_file, "g1").unwrap();
+        let restart = dir.path().join("restart.sh");
+        write_exec_script(
+            &restart,
+            &format!("#!/bin/sh\nprintf 'g2' > '{}'\n", generation_file.display()),
+        );
+        let probe_path = generation_file.clone();
+        let health = HealthPolicy {
+            attempts: 1,
+            interval: Duration::ZERO,
+            command_timeout: Duration::from_millis(500),
+            startup_grace: Duration::ZERO,
+        };
+        let policy = XrayApplyPolicy {
+            test_command: "true",
+            backup_suffix: ".bak",
+            restart_command: restart.to_str().unwrap(),
+            health_command: "true",
+            xray_unit: "xray",
+            log_command: "",
+            restart_timeout: Duration::from_secs(15),
+            health,
+            generation_probe: Some(Arc::new(move || {
+                std::fs::read_to_string(&probe_path)
+                    .ok()
+                    .map(|value| value.trim().to_string())
+            })),
+        };
+        let outcome = apply_xray_atomic_with_policy(&live, b"new-config", &policy).unwrap();
+        assert!(outcome.restarted);
+        assert_eq!(read(&live), "new-config");
+        assert_eq!(
+            std::fs::read_to_string(&generation_file).unwrap().trim(),
+            "g2"
+        );
+
+        let _ = std::fs::set_permissions(&restart, std::fs::Permissions::from_mode(0o755));
+        let unknown_policy = XrayApplyPolicy {
+            test_command: "true",
+            backup_suffix: ".bak",
+            restart_command: "true",
+            health_command: "true",
+            xray_unit: "xray",
+            log_command: "",
+            restart_timeout: Duration::from_millis(1000),
+            health,
+            generation_probe: Some(Arc::new(|| None)),
+        };
+        std::fs::write(&live, "old-config").unwrap();
+        let outcome = apply_xray_atomic_with_policy(&live, b"new-config", &unknown_policy).unwrap();
+        assert!(
+            outcome.restarted,
+            "读不到 generation 时保持旧行为，不误判失败"
+        );
+        assert_eq!(read(&live), "new-config");
     }
 
     /// 健康检查预算必须覆盖慢启动：旧实现只有 4×300ms = 1.2s。
@@ -14003,6 +14534,7 @@ mod tests {
                 command_timeout: Duration::from_millis(100),
                 startup_grace: Duration::ZERO,
             },
+            generation_probe: None,
         };
 
         let err = apply_xray_atomic_with_policy(&live, b"new-config", &policy).unwrap_err();
