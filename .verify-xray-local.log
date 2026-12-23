@@ -1,7 +1,0 @@
-[36m==>[0m verify-xray 2026-12-17.2
-[36m==>[0m 工作目录：/var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T//pierwave-verify.TXdjmT（退出时删除）
-[36m==>[0m 系统没有 Xray，临时下载 Xray-macos-arm64-v8a.zip（退出时删除）
-[36m==>[0m 下载：https://github.com/XTLS/Xray-core/releases/latest/download/Xray-macos-arm64-v8a.zip
-curl: (28) Operation timed out after 986128 milliseconds with 0 bytes received
-Terminated: 15
-[36m==>[0m 清理完成：未修改系统文件、未留下进程、未改动端口配置
