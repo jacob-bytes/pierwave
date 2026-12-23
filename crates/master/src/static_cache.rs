@@ -30,7 +30,7 @@ pub const HTML_CACHE_CONTROL: &str = "no-cache";
 
 /// Vite 默认的哈希段长度是 8（base64url），这里要求至少 8 个
 /// `[A-Za-z0-9_-]`，避免把 `/assets/app.js` 这类手写文件误判成 immutable。
-fn is_hashed_asset(path: &str) -> bool {
+pub(crate) fn is_hashed_asset(path: &str) -> bool {
     let Some(rest) = path.strip_prefix("/assets/") else {
         return false;
     };
@@ -67,7 +67,7 @@ fn requested_file(web_dir: &Path, path: &str) -> Option<PathBuf> {
 /// 只解出路径里的百分号编码，用于和 `ServeDir` 的查找规则保持一致。
 ///
 /// 非法编码 / 非 UTF-8 返回 `None`；调用方对 `/assets/` 直接按 404 处理。
-fn percent_decode_path(path: &str) -> Option<String> {
+pub(crate) fn percent_decode_path(path: &str) -> Option<String> {
     let bytes = path.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -131,7 +131,7 @@ fn file_etag(path: &Path, encoded: bool) -> Option<String> {
 ///
 /// 这里用于判断「是否存在值得声明 `Vary` 的预压缩变体」以及现压响应的 ETag
 /// 表示；真正的压缩由 `ServeDir` 与 `CompressionLayer` 完成。
-fn accepts_gzip(headers: &HeaderMap) -> bool {
+pub(crate) fn accepts_gzip(headers: &HeaderMap) -> bool {
     headers
         .get_all(header::ACCEPT_ENCODING)
         .iter()
@@ -154,7 +154,7 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 }
 
 /// 追加 `Vary: Accept-Encoding`；已经有该值时不再重复。
-fn ensure_vary_accept_encoding(headers: &mut HeaderMap) {
+pub(crate) fn ensure_vary_accept_encoding(headers: &mut HeaderMap) {
     let already = headers.get_all(header::VARY).iter().any(|value| {
         value
             .to_str()
@@ -168,7 +168,7 @@ fn ensure_vary_accept_encoding(headers: &mut HeaderMap) {
 
 /// 把 200 响应变成 304：保留 ETag / Cache-Control / Vary / Content-Encoding，
 /// 去掉长度与类型，body 置空。
-fn to_not_modified(mut response: Response) -> Response {
+pub(crate) fn to_not_modified(mut response: Response) -> Response {
     *response.status_mut() = StatusCode::NOT_MODIFIED;
     *response.body_mut() = Body::empty();
     response.headers_mut().remove(header::CONTENT_LENGTH);
@@ -182,6 +182,13 @@ pub async fn static_cache_headers(
     request: Request,
     next: Next,
 ) -> Response {
+    // Embedded mode sets the complete static headers itself in
+    // `embedded_web::serve`; do not read `web_dir` or add a second ETag.
+    // `/api/` requests are unaffected (this middleware never changed them).
+    if state.web_embedded {
+        return next.run(request).await;
+    }
+
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let request_headers = request.headers().clone();

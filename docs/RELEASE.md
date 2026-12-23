@@ -245,17 +245,56 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 > the old version.
 > realm per_rule is the Agent-local default with an explicit `legacy` fallback and does not change the master protocol.
 
+## 前端内嵌构建（embed-web）/ Embedded web build
+
+主控可在编译期把 `web/dist` 嵌入二进制（Cargo feature `embed-web`）。发布构建必须先
+`make web-build` 生成 `web/dist/index.html` 与 `.gz` 预压缩变体，再用
+`cargo build --release -p pierwave-master --features embed-web` 构建；未传该 feature
+的二进制行为保持原样（依赖 `PIERWAVE_WEB_DIR` / 默认 `web/dist` 文件系统目录），
+未启用 feature 的本地构建不要求 `web/dist` 存在。发布流水线必须显式传入这个 feature
+才能得到内嵌产物；未传的构建仍是文件系统模式。
+
+内嵌构建仍产出 `pierwave-web-<tag>.tar.gz`（安装器仍下载并安装到
+`/opt/pierwave/web/dist`，供旧二进制回滚与显式 `PIERWAVE_WEB_DIR` 覆盖；systemd unit
+不再写 `PIERWAVE_WEB_DIR`，embed-web 二进制默认使用内嵌 SPA；旧的受管 unit 模板在升级
+时刷新，自定义 unit 保留不覆盖）；要使用二进制内嵌的 SPA 时不要设置
+`PIERWAVE_WEB_DIR`。运行期 gzip-only：存在 `.gz`
+的资产只嵌 gzip 字节，客户端不接受 gzip 时按需解压一次并缓存（identity fallback），
+静态缓存头 / ETag / 304 语义与文件系统模式一致；详见
+[EMBEDDED-WEB.md](EMBEDDED-WEB.md)。
+
+> **English.** The master can embed `web/dist` at compile time (`embed-web` Cargo feature).
+> Release builds must run `make web-build` to produce `web/dist/index.html` and the `.gz`
+> precompressed variants, then build with
+> `cargo build --release -p pierwave-master --features embed-web`. Builds without the feature
+> keep the previous behavior (filesystem `PIERWAVE_WEB_DIR` / default `web/dist`), and
+> feature-off builds do not require `web/dist`. The release pipeline must pass the feature
+> explicitly to produce an embedded artifact; builds without it remain in filesystem mode.
+> Embedded builds still ship `pierwave-web-<tag>.tar.gz` (the installer still installs it to
+> `/opt/pierwave/web/dist` for rolling back to older binaries and for explicit
+> `PIERWAVE_WEB_DIR` overrides; the systemd unit no longer sets `PIERWAVE_WEB_DIR`, so an
+> `embed-web` binary serves the embedded SPA by default, managed old-template units are
+> refreshed on upgrade, and custom units are kept); unset `PIERWAVE_WEB_DIR` to serve the
+> compiled-in SPA. Embedded assets with a `.gz` sibling are
+> gzip-only; identity requests inflate once on demand and cache the result. Cache headers,
+> ETags and 304 semantics match filesystem mode. See [EMBEDDED-WEB.md](EMBEDDED-WEB.md).
+
 ## 发布前必须做的真机验证（现在是发布闸门）
 
-打 `v*` tag 只触发 `.github/workflows/release.yml`。它的第一个 job 是
-`verify before publish`：
+打 `v*` tag 只触发 `.github/workflows/release.yml`。`web` job 先构建前端 artifact，
+发布闸门 `verify before publish` 依赖它：
 
 1. 校验 ref 必须是 `v*` tag（手动 `workflow_dispatch` 时也要把 ref 选成 tag）；
-2. 构建 `pierwave-master`，跑最小发布冒烟（`--version` + 建库 + `/api/v1/health` + SPA）；
+2. `verify` 依赖 `web`：下载 web artifact 并解压到 `web/dist`，用 `--features embed-web`
+   和 `PIERWAVE_EMBED_WEB_DIR` 构建 `pierwave-master`；最小发布冒烟在临时工作目录、
+   不设 `PIERWAVE_WEB_DIR` 启动绝对路径二进制，验证 `--version` + 建库 +
+   `/api/v1/health` + 默认内嵌 SPA（含 hashed `/assets/*.js` 与 SPA fallback），并另跑
+   一次确认显式 `PIERWAVE_WEB_DIR` 仍可覆盖；
 3. 跑 `./scripts/verify-xray.sh`——与 `Verify Xray` workflow 完全相同的真实 Xray 全链路。
 
-`linux` matrix 显式 `needs: verify`。**验证失败时不会构建、签名或上传任何产物**，
-不存在「verify 红了但 release 已经发出去」的并行窗口。`Verify Xray` 自己保留
+`linux` matrix 显式 `needs: [verify, web]`。**验证失败时不会构建、签名或发布 linux
+release 产物**（内部 web artifact 只在 workflow 内使用），不存在「verify 红了但 release
+已经发出去」的并行窗口。`Verify Xray` 自己保留
 每周一与手动触发（不再在 tag 上重复并行触发），用于发现「代码没动但上游 Xray 变了」。
 realm / nftables 的验证 workflow 仍各自独立，它们验证 Agent 侧的引擎，不参与主控产物的闸门。
 
@@ -267,11 +306,17 @@ make verify-xray
 
 下面这段是本地手跑的说明，保留作为排查参考。
 
-> **English.** A `v*` tag now triggers only `release.yml`. Its first job (`verify before
-> publish`) requires a tag ref, builds the master, runs a minimal release smoke
-> (`--version`, database creation, `/api/v1/health`, SPA), then runs the same real-Xray
-> round-trip as `scripts/verify-xray.sh`. The `linux` matrix has `needs: verify`, so nothing
-> is built, signed or uploaded unless verification passes. The standalone `Verify Xray`
+> **English.** A `v*` tag now triggers only `release.yml`. The `web` job builds the frontend
+> artifact first; the `verify before publish` gate depends on it, requires a tag ref,
+> extracts its artifact to
+> `web/dist`, builds the master with `--features embed-web` and
+> `PIERWAVE_EMBED_WEB_DIR`, runs a minimal release smoke in a temporary cwd with
+> `PIERWAVE_WEB_DIR` unset (`--version`, database creation, `/api/v1/health`, the embedded
+> SPA with a hashed `/assets/*.js` and SPA fallback), and a second smoke proving an explicit
+> `PIERWAVE_WEB_DIR` still overrides it. Then it runs the same real-Xray round-trip as
+> `scripts/verify-xray.sh`. The `linux` matrix has `needs: [verify, web]`, so no linux
+> release artifact is built, signed or published unless verification passes (the internal
+> web artifact is only used within the workflow). The standalone `Verify Xray`
 > workflow remains for the weekly schedule and manual runs; the realm/nftables workflows stay
 > independent because they verify agent-side engines rather than the master artifact.
 
@@ -347,14 +392,17 @@ git push origin v0.19.0
 
 推送 tag 会触发主仓的 `.github/workflows/release.yml`：
 
-1. `verify` job 先跑发布闸门（tag ref 校验 → 构建 → 生成并上传 `schema-compat` 资产 → 最小
-   发布冒烟 → 真实 Xray 全链路）；
-2. `web` job 构建并预压缩前端，打成 `pierwave-web-<tag>.tar.gz`（内容为 `dist/`），断言
-   `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；
-3. 验证通过后，用 `cross` 构建 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 的 `pierwave-master`，
-   并把 web 包与 `schema-compat` 写进两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时
-   覆盖二进制、前端与 schema 元数据）；
-4. **实际执行产物**：x86_64 跑 `--version` + 最小启动 + 健康检查；aarch64 在 qemu 下只跑
+1. `web` job 先构建并预压缩前端，打成 `pierwave-web-<tag>.tar.gz`（内容为 `dist/`），
+   断言 `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；verify 与 linux 都依赖它；
+2. `verify` job 先跑发布闸门（tag ref 校验 → 下载 web artifact 解压到 `web/dist` → 用
+   `--features embed-web` 构建 → 生成并上传 `schema-compat` 资产 → 最小发布冒烟默认
+   内嵌 SPA 与显式覆盖各一次 → 真实 Xray 全链路）；
+3. 验证通过后，`linux` matrix 在 `cross build` 前下载/解压同一个 web artifact，用
+   `--features embed-web` 和 `PIERWAVE_EMBED_WEB_DIR` 构建 `x86_64-unknown-linux-musl` 与
+   `aarch64-unknown-linux-musl` 的 `pierwave-master`，并把 web 包与 `schema-compat` 写进
+   两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时覆盖二进制、前端与 schema 元数据）；
+4. **实际执行产物**：x86_64 在临时工作目录、不设 `PIERWAVE_WEB_DIR` 跑 `--version` +
+   最小启动 + 健康检查 + 内嵌首页、`/assets/*.js` 与 SPA fallback；aarch64 在 qemu 下只跑
    `--version`，这一步仍是 advisory（`continue-on-error`），aarch64 的完整启动 + health +
    SPA 由 CI 的 `aarch64` job 阻塞覆盖（见 [QUALITY.md](QUALITY.md)）；覆盖范围仅主控
    二进制，不含真机 Agent/Xray；
@@ -378,13 +426,17 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`�
 `rustup toolchain install` 读这个文件，不再依赖会漂移的 `@stable`。升级工具链时先确认
 `make check` 全绿，再改文件里的 `channel`。
 
-> **English.** A tag push triggers `release.yml`: the `verify` job gates the run
-> (tag check → build → generate and upload `schema-compat` → release smoke → real-Xray
-> round-trip); a `web` job then builds and
+> **English.** A tag push triggers `release.yml`: the `web` job builds and
 > precompresses the SPA into `pierwave-web-<tag>.tar.gz` (containing `dist/`), asserts
-> `dist/index.html` has `id="root"` and the archive size is sane, and the Linux matrix adds
-> that archive's hash and `schema-compat` to each target's `SHA256SUMS-<target>`. The matrix builds and executes
-> the musl master artifacts (native x86_64 version + minimal startup; aarch64 `--version`
+> `dist/index.html` has `id="root"` and the archive size is sane; the `verify` job depends
+> on it, extracts it to `web/dist`, builds with `--features embed-web`, and gates the run
+> (tag check → generate and upload `schema-compat` → release smoke → real-Xray
+> round-trip). The Linux matrix
+> downloads/extracts the same artifact before its `cross build` (also with the feature and
+> `PIERWAVE_EMBED_WEB_DIR`), adds that archive's hash and `schema-compat` to each target's
+> `SHA256SUMS-<target>`, and executes the musl master artifacts (native x86_64 version,
+> startup, health, embedded index, `/assets/*.js` and SPA fallback with `PIERWAVE_WEB_DIR`
+> unset; aarch64 `--version`
 > under qemu as an advisory probe — full aarch64 startup/health/SPA is covered by the blocking
 > CI `aarch64` job, not here), checks their size, signs the checksum manifest (covering binary +
 > web bundle + `schema-compat`)

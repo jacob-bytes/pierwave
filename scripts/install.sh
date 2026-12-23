@@ -1197,8 +1197,12 @@ function write_env_file() {
   log_ok "Wrote ${ENV_FILE} (mode 0600)"
 }
 
-function write_unit() {
-  cat > "${UNIT_PATH}" <<UNIT
+# Render the managed systemd unit. It deliberately does NOT set PIERWAVE_WEB_DIR:
+# the new release binary embeds the SPA, and `WorkingDirectory` + the legacy
+# default relative `web/dist` still let an old (feature-off) binary find the
+# on-disk bundle at /opt/pierwave/web/dist after a rollback.
+function render_unit() {
+  cat <<UNIT
 [Unit]
 Description=PierWave master
 After=network-online.target
@@ -1207,7 +1211,6 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=${ENV_FILE}
-Environment=PIERWAVE_WEB_DIR=${WEB_DIR}
 Environment=PIERWAVE_AGENT_DIST=${AGENT_DIST_DIR}
 WorkingDirectory=${OPT_DIR}
 ExecStart=${BIN_PATH}
@@ -1223,8 +1226,42 @@ ReadWritePaths=${DATA_DIR}
 [Install]
 WantedBy=multi-user.target
 UNIT
+}
+
+# The previous installer template (with PIERWAVE_WEB_DIR). Used only to
+# recognize an old managed unit so it can be refreshed; never written again.
+function render_legacy_unit() {
+  render_unit | awk -v web="Environment=PIERWAVE_WEB_DIR=${WEB_DIR}" '
+    { print }
+    /^EnvironmentFile=/ { print web }
+  '
+}
+
+function write_unit() {
+  local existing current legacy refreshed=0
+  if [ -f "${UNIT_PATH}" ]; then
+    existing="$(cat "${UNIT_PATH}" 2>/dev/null || true)"
+    current="$(render_unit)"
+    legacy="$(render_legacy_unit)"
+    if [ "${existing}" = "${current}" ]; then
+      log_ok "systemd unit ${UNIT_PATH} already uses the current template / systemd unit 已是当前模板"
+      return 0
+    fi
+    if [ "${existing}" != "${legacy}" ]; then
+      # Locally modified unit: never overwrite it. The new template does not set
+      # PIERWAVE_WEB_DIR; tell the operator how to opt into the embedded SPA.
+      log_warn "systemd unit ${UNIT_PATH} has local changes; keeping it and not overwriting (compare it with the current installer template). The new template omits PIERWAVE_WEB_DIR so an embed-web binary serves the embedded SPA by default; ${WEB_DIR} is still installed for rollback and explicit overrides. / systemd unit 含自定义改动，保留不覆盖（请对比当前安装脚本模板）。新模板不写 PIERWAVE_WEB_DIR，embed-web 二进制默认使用内嵌 SPA；${WEB_DIR} 仍保留用于回滚与显式覆盖。"
+      return 0
+    fi
+    refreshed=1
+  fi
+  render_unit > "${UNIT_PATH}"
   "${SYSTEMCTL}" daemon-reload
-  log_ok "Installed systemd unit ${UNIT_PATH}"
+  if [ "${refreshed}" = "1" ]; then
+    log_ok "Refreshed the legacy systemd unit ${UNIT_PATH} to the current template (removed PIERWAVE_WEB_DIR; ${WEB_DIR} stays for rollback) / 已将旧 systemd unit 刷新为当前模板（移除 PIERWAVE_WEB_DIR；仍保留 ${WEB_DIR} 供回滚）"
+  else
+    log_ok "Installed systemd unit ${UNIT_PATH}"
+  fi
 }
 
 function api_healthy() {

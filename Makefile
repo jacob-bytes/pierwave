@@ -5,7 +5,7 @@ export NPM_CONFIG_CACHE := $(CURDIR)/.npm-cache
 # 浏览器验收用：优先 CHROME_PATH，其次 macOS 默认 Chrome，再探测 Linux 命令。
 CHROME_MACOS ?= /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 
-.PHONY: check fmt fmt-check clippy test build run web-install web-build web-test web-acceptance web-dev dev e2e verify-xray verify-runtime test-install clean size
+.PHONY: check fmt fmt-check clippy test build run web-install web-build web-embed-check web-test web-acceptance web-dev dev e2e verify-xray verify-runtime test-install clean size
 
 check: fmt-check clippy test web-build web-test web-acceptance  ## 提交前跑这个（只校验格式，不改文件）
 
@@ -34,6 +34,9 @@ web-install:
 web-build:
 	cd web && npm run build
 	node scripts/precompress-web.mjs web/dist
+
+web-embed-check: web-build  ## 构建前端并验证 embed-web 编译/测试（含真实 web/dist 集成）
+	cargo test -p pierwave-master --features embed-web
 
 web-test:  ## 前端纯逻辑单测（node:test）
 	cd web && npm test

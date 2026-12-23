@@ -139,6 +139,56 @@ jobs:
       - name: Web build
         run: make web-build
 
+  # 内嵌前端：单独 job，避免把 `make check` 的主链路拖慢。构建真实 web/dist 后
+  # 用 `embed-web` feature 编译并测试主控（真实 dist 的 index / hashed JS / gzip /
+  # 304 / SPA fallback 等集成断言在 crates/master 的 feature 测试里）。
+  embed-web:
+    name: embed-web build + test
+    runs-on: ubuntu-latest
+    env:
+      PIERWAVE_EMBED_WEB_DIR: ${{ github.workspace }}/web/dist
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        run: |
+          channel="1.98.1"
+          rustup toolchain install "${channel}" --profile minimal --no-self-update
+          rustc --version
+          cargo --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cargo-home
+            target
+          key: embed-web-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: embed-web-${{ runner.os }}-
+
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: .npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Frontend deps
+        run: make web-install
+
+      - name: Build frontend
+        run: make web-build
+
+      - name: Test embed-web
+        run: CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master --features embed-web --quiet
+
+      - name: make web-embed-check
+        run: make web-embed-check
+
   # 依赖漏洞扫描：**默认阻塞**，发现达到阈值的漏洞或扫描器失败就让 job 红。
   # 需要临时只观察时，手动触发 CI 并取消勾选 audit_blocking（AUDIT_BLOCKING=0）。
   # 单独一个 job 的原因：cargo-audit 首次编译约 3 分钟，留在 check 里每天都是

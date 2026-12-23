@@ -182,15 +182,18 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 |---|---|
 | `/opt/pierwave/releases/<version>/pierwave-master` | 版本化主控二进制（每个版本一个目录，0755；不覆盖；安装/升级成功后按 `PIERWAVE_RELEASE_KEEP` 清理旧目录） |
 | `/opt/pierwave/current` | 指向当前版本目录的符号链接（临时链接 + rename 原子切换） |
-| `/opt/pierwave/web/dist` | 面板前端（`PIERWAVE_WEB_DIR`） |
+| `/opt/pierwave/web/dist` | 面板前端（仍随包安装：旧二进制回滚默认读取相对 `web/dist`，也用于显式 `PIERWAVE_WEB_DIR` 覆盖；新的 embed-web 二进制默认使用内嵌 SPA） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
 | `/opt/pierwave/backups` | 升级前 / 已有安装重装前的数据库一致性快照与配置（`upgrade-<时间戳>/`、`install-<时间戳>/`，见下） |
 | `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
 | `/var/lib/pierwave` | 数据目录（保留，除非 `uninstall --purge`） |
 
-systemd unit 显式设置 `WorkingDirectory=/opt/pierwave`、
-`Environment=PIERWAVE_WEB_DIR=/opt/pierwave/web/dist` 与
-`Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`。
+systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
+`Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`，**不再写
+`PIERWAVE_WEB_DIR`**：内嵌 `embed-web` 的新二进制默认使用编译期 SPA，而保留的
+`/opt/pierwave/web/dist` 让旧二进制回滚时仍能按 `WorkingDirectory` 下的相对路径
+`web/dist` 找到前端。升级时旧的受管 unit 模板（带 `PIERWAVE_WEB_DIR`）会自动刷新为
+不带该变量的新模板；与已知默认模板不同的手写/自定义 unit 不覆盖，只打印 warning。
 
 **版本目录布局：** 主控二进制不再直接写进 `/usr/local/bin/pierwave-master`。安装/升级先写入
 `/opt/pierwave/releases/<version>/pierwave-master`（0755），再用同目录临时链接 rename 原子更新
@@ -344,8 +347,13 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > `/opt/pierwave/web/dist` and `/opt/pierwave/agent-dist`. A failed master binary download
 > prints the HTTP status, response body (including error codes such as
 > `install.dist_unavailable`) and curl error instead of only a curl exit code, and exits
-> non-zero. The systemd unit sets
-> `WorkingDirectory=/opt/pierwave`, `PIERWAVE_WEB_DIR` and `PIERWAVE_AGENT_DIST`. The health check
+> non-zero. The systemd unit sets `WorkingDirectory=/opt/pierwave` and
+> `PIERWAVE_AGENT_DIST` and no longer sets `PIERWAVE_WEB_DIR`: an `embed-web` build serves
+> the compiled-in SPA by default. `/opt/pierwave/web/dist` stays installed for rollback to
+> older binaries (relative `web/dist` under `WorkingDirectory`) and for explicit
+> `PIERWAVE_WEB_DIR` overrides. Upgrading a managed old-template unit (with
+> `PIERWAVE_WEB_DIR`) refreshes it to the current template without that variable; locally
+> modified/custom units are kept with a warning instead of being overwritten. The health check
 > requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`; a missing or
 > blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
 > when the web bundle is missing; if the API itself is down the error says so instead of
@@ -486,11 +494,67 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > the database is first created, and reinstalling never resets an existing administrator
 > password — use the existing administrator account.
 
+## 前端内嵌（embed-web）/ Embedded web
+
+`pierwave-master` 支持用 Cargo feature `embed-web` 在编译期把 `web/dist` 嵌入二进制；
+未启用时行为完全不变（仍从 `PIERWAVE_WEB_DIR` 或默认 `web/dist` 读取）。
+
+```bash
+make web-build
+cargo build --release -p pierwave-master --features embed-web
+```
+
+- 构建前必须有 `web/dist/index.html`（`make web-build` 会同时生成 `.gz` 变体）；
+  缺少目录/入口或 `.gz` 比源文件旧时构建失败并给出提示，不会静默用旧压缩产物。
+- 嵌入时存在 `.gz` 的文本资产只嵌入 gzip 字节，不再嵌 raw；运行期接受 gzip 时直接发送
+  `Bytes::from_static`，不接受时按需解压一次并缓存在定长 `OnceLock` 中（不随请求增长，
+  不每请求重压、不读文件系统）。没有 `.gz` 的小文本/字体/图片嵌入原始字节。
+- 静态缓存语义不变：index/SPA fallback `no-cache` + 强 ETag + 304，hashed `/assets/*`
+  `immutable`；gzip 与 identity 的 ETag 用 `-gz` 后缀区分，有 `.gz` 时带
+  `Vary: Accept-Encoding`。直接请求 `.gz`、缺失的 `/assets/*` 仍是 404，SPA 路由回落
+  `index.html`，`/api` 不受影响。
+- **显式设置 `PIERWAVE_WEB_DIR` 时始终走文件系统覆盖**，即使在 `embed-web` 构建中也是如此
+  （开发 / 自定义前端 / 排障）。未设置时才使用内嵌资源；启动日志会标明 `web = embedded`
+  或 `web dir = ...`。systemd 安装器不再写入 `PIERWAVE_WEB_DIR`，新装/升级后的
+  embed-web 二进制默认使用内嵌 SPA；`/opt/pierwave/web/dist` 仍安装，供旧版本回滚
+  （旧二进制默认读取 `WorkingDirectory` 下的相对 `web/dist`）与显式覆盖。
+- 构建期可用 `PIERWAVE_EMBED_WEB_DIR` 指定另一个 dist 目录（默认取
+  `<CARGO_MANIFEST_DIR>/../../web/dist`）；这是构建环境变量，与运行期的
+  `PIERWAVE_WEB_DIR` 无关。
+
+例如本地验证内嵌构建：
+
+```bash
+make web-embed-check   # make web-build + cargo test -p pierwave-master --features embed-web
+```
+
+> **English.** The `embed-web` Cargo feature embeds `web/dist` into `pierwave-master` at
+> compile time; without it, behavior is unchanged (filesystem `PIERWAVE_WEB_DIR` or default
+> `web/dist`). Run `make web-build` first: the build requires `web/dist/index.html` (Vite
+> also produces `.gz` variants) and fails on a missing entry or a `.gz` older than its source.
+> Text assets with a `.gz` sibling embed gzip bytes only (`raw` is not also embedded); gzip
+> requests are served directly from static bytes, identity requests inflate once into a
+> bounded per-asset `OnceLock` cache (no per-request recompression or filesystem reads).
+> Assets without `.gz` embed raw bytes. Cache semantics are unchanged: index/SPA fallback
+> `no-cache` + strong ETag + 304, hashed `/assets/*` immutable, gzip/identity ETags differ
+> by a `-gz` suffix and `Vary: Accept-Encoding` is set when a `.gz` exists. Direct `.gz` and
+> missing `/assets/*` requests 404, SPA routes fall back to `index.html`, and `/api` is
+> untouched. **An explicit `PIERWAVE_WEB_DIR` always wins and uses the filesystem**, even in
+> an `embed-web` build; only when it is unset are assets served from the embedded table.
+> The startup log says `web = embedded` or `web dir = ...`. The systemd installer no longer
+> sets `PIERWAVE_WEB_DIR`, so newly installed/upgraded `embed-web` binaries serve the
+> compiled-in SPA by default; `/opt/pierwave/web/dist` stays installed for rollback to older
+> binaries (relative `web/dist` under `WorkingDirectory`) and for explicit overrides. At build time `PIERWAVE_EMBED_WEB_DIR` can point at another dist
+> directory (default `<CARGO_MANIFEST_DIR>/../../web/dist`); it is unrelated to the runtime
+> `PIERWAVE_WEB_DIR`. `make web-embed-check` builds the web assets and runs the feature tests.
+> See [EMBEDDED-WEB.md](EMBEDDED-WEB.md) for details.
+
 ## 从源码构建
 
 ```bash
 make web-build
 cargo build --release -p pierwave-master -p pierwave-agent
+# 发布用自包含前端的主控：cargo build --release -p pierwave-master --features embed-web
 ```
 
 Linux 发布产物用 musl 静态链接；`aarch64` 需要 `cross`（见 `.github/workflows/release.yml`）。
@@ -552,7 +616,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_DB` | `sqlite://data/pierwave.db?mode=rwc` | 数据库 |
 | `PIERWAVE_SQLITE_CACHE_MIB` | `64` | 每条 SQLite 连接的 page cache（MiB，1–512；越界夹到边界，非数字 / 负数回落 64）。默认 8 连接 × 64 MiB；只影响新建连接，需重启 / Per-connection SQLite page cache in MiB (1–512; out-of-range clamps, non-numeric/negative falls back to 64). Defaults to 8 connections × 64 MiB; affects new connections only, restart required |
 | `PIERWAVE_SQLITE_MMAP_MIB` | `256` | SQLite mmap 上限（MiB，0–4096；0 = 关闭 mmap；越界夹到边界，非法值回落 256）。平台 / 编译选项不支持时 SQLite 自动忽略；需重启 / SQLite mmap limit in MiB (0–4096; 0 disables mmap; out-of-range clamps, invalid falls back to 256). SQLite ignores it on unsupported platforms; restart required |
-| `PIERWAVE_WEB_DIR` | `web/dist` | 前端产物（`make web-build` 生成）；systemd 安装器写入 `/opt/pierwave/web/dist` / frontend directory; the systemd installer sets `/opt/pierwave/web/dist` |
+| `PIERWAVE_WEB_DIR` | `web/dist`（`embed-web` 构建未设置时用内嵌表） | 前端产物目录（`make web-build` 生成）；**显式设置始终走文件系统覆盖**，`embed-web` 构建也优先它 / frontend directory; an explicit value always overrides (even an `embed-web` build). When unset, an `embed-web` build serves the compiled-in table and other builds use `web/dist`. The systemd installer no longer sets it (embedded SPA by default); `/opt/pierwave/web/dist` stays for rollback and explicit overrides |
 | `PIERWAVE_SECRET_KEY` | 未设置 | 备份/设置加密的主密钥，base64 的 32 字节；未设置时自动生成 `data/secret.key`（0600）。**必须备份**，丢失后已加密的备份与设置无法解密 / master key for backup and secret encryption; auto-generated as `data/secret.key` when unset. Back it up: losing it makes encrypted data unrecoverable |
 | `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，至少 8 个字符；太短会启动失败且不创建数据库，密码会打印在日志里 / used only when the database is first created; minimum 8 characters, a shorter value aborts startup before the database is created; a generated password is printed to the log |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |

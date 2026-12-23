@@ -580,10 +580,14 @@ grep -q 'PIERWAVE_ADMIN_PASSWORD=test-password-123' "${PREFIX}/etc/pierwave/pier
 grep -q 'EnvironmentFile=' "${PREFIX}/etc/systemd/system/pierwave-master.service" || fail "unit 没引用 env 文件"
 grep -q "WorkingDirectory=${PREFIX}/opt/pierwave" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
   || fail "unit 没设置 WorkingDirectory"
-grep -q "Environment=PIERWAVE_WEB_DIR=${PREFIX}/opt/pierwave/web/dist" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
-  || fail "unit 没设置 PIERWAVE_WEB_DIR"
+if grep -q 'PIERWAVE_WEB_DIR' "${PREFIX}/etc/systemd/system/pierwave-master.service"; then
+  fail "unit 不应再写 PIERWAVE_WEB_DIR（会覆盖内嵌前端）"
+fi
 grep -q "Environment=PIERWAVE_AGENT_DIST=${PREFIX}/opt/pierwave/agent-dist" "${PREFIX}/etc/systemd/system/pierwave-master.service" \
   || fail "unit 没设置 PIERWAVE_AGENT_DIST"
+WEB_UNIT_WORKDIR="$(sed -n 's/^WorkingDirectory=//p' "${PREFIX}/etc/systemd/system/pierwave-master.service" | head -1)"
+[ -f "${WEB_UNIT_WORKDIR}/web/dist/index.html" ] \
+  || fail "旧二进制回滚时按 WorkingDirectory 的相对 web/dist 找不到前端"
 grep -q 'restart' "${SYSTEMCTL_LOG}" || fail "没有调用 systemctl restart"
 EXEC_START="$(sed -n 's/^ExecStart=//p' "${PREFIX}/etc/systemd/system/pierwave-master.service" | head -1)"
 [ "${EXEC_START}" = "${PREFIX}/usr/local/bin/pierwave-master" ] \
@@ -1006,9 +1010,73 @@ run_installer_at "${UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
 UPG_EXEC="$(sed -n 's/^ExecStart=//p' "${UPG}/etc/systemd/system/pierwave-master.service" | head -1)"
 [ "$("${UPG_EXEC}")" = "newest-binary" ] || fail "upgrade 后 unit ExecStart 执行的不是新版本"
 grep -q 'v0.3.0' "${UPG}/opt/pierwave/web/dist/index.html" || fail "upgrade 没替换前端"
-grep -q 'PIERWAVE_WEB_DIR=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 WEB_DIR"
+if grep -q 'PIERWAVE_WEB_DIR' "${UPG}/etc/systemd/system/pierwave-master.service"; then
+  fail "upgrade 后 unit 仍写 PIERWAVE_WEB_DIR（新模板应移除，默认使用内嵌前端）"
+fi
 grep -q 'PIERWAVE_AGENT_DIST=' "${UPG}/etc/systemd/system/pierwave-master.service" || fail "upgrade 后 unit 缺 AGENT_DIST"
 pass "upgrade 成功：新增版本目录并把 current 原子切到新版本（旧版本目录保留）"
+
+echo "--- upgrade：旧模板带 PIERWAVE_WEB_DIR 时重写 unit 并保留磁盘前端（回滚用） ---"
+LEGACY_UNIT="$(fresh_prefix upgrade-legacy-unit-env)"
+run_installer_at "${LEGACY_UNIT}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-legacy-unit" \
+  >/dev/null 2>&1 || fail "旧模板 unit 用例的初始安装失败"
+LEGACY_UNIT_FILE="${LEGACY_UNIT}/etc/systemd/system/pierwave-master.service"
+# 还原旧安装脚本写出的模板：在 EnvironmentFile 后插入 PIERWAVE_WEB_DIR。
+awk -v web="Environment=PIERWAVE_WEB_DIR=${LEGACY_UNIT}/opt/pierwave/web/dist" '
+  { print }
+  /^EnvironmentFile=/ { print web }
+' "${LEGACY_UNIT_FILE}" > "${LEGACY_UNIT_FILE}.legacy"
+mv "${LEGACY_UNIT_FILE}.legacy" "${LEGACY_UNIT_FILE}"
+grep -q 'PIERWAVE_WEB_DIR=' "${LEGACY_UNIT_FILE}" || fail "旧模板 fixture 缺 PIERWAVE_WEB_DIR"
+run_installer_at "${LEGACY_UNIT}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/upgrade-legacy-unit.log" 2>&1 \
+  || { cat "${SANDBOX}/upgrade-legacy-unit.log"; fail "旧模板 unit 升级失败"; }
+if grep -q 'PIERWAVE_WEB_DIR' "${LEGACY_UNIT_FILE}"; then
+  cat "${LEGACY_UNIT_FILE}"
+  fail "升级旧模板 unit 后仍写 PIERWAVE_WEB_DIR"
+fi
+grep -q "WorkingDirectory=${LEGACY_UNIT}/opt/pierwave" "${LEGACY_UNIT_FILE}" \
+  || fail "刷新后的 unit 丢了 WorkingDirectory"
+grep -q 'Environment=PIERWAVE_AGENT_DIST=' "${LEGACY_UNIT_FILE}" \
+  || fail "刷新后的 unit 丢了 PIERWAVE_AGENT_DIST"
+grep -q 'Refreshed the legacy systemd unit' "${SANDBOX}/upgrade-legacy-unit.log" \
+  || fail "刷新旧模板 unit 没有可识别的日志"
+[ -f "${LEGACY_UNIT}/opt/pierwave/web/dist/index.html" ] \
+  || fail "刷新 unit 后删掉了磁盘前端（旧二进制回滚会空白）"
+grep -q 'v0.3.0' "${LEGACY_UNIT}/opt/pierwave/web/dist/index.html" \
+  || fail "刷新 unit 后前端没有升级"
+[ "$("${LEGACY_UNIT}/opt/pierwave/releases/v0.1.0/pierwave-master")" = "old-binary" ] \
+  || fail "旧版本目录里的二进制被改写"
+WEB_LEGACY_WORKDIR="$(sed -n 's/^WorkingDirectory=//p' "${LEGACY_UNIT_FILE}" | head -1)"
+[ -f "${WEB_LEGACY_WORKDIR}/web/dist/index.html" ] \
+  || fail "回滚旧二进制后按 WorkingDirectory 找不到 web/dist"
+pass "旧模板 unit 升级时移除 PIERWAVE_WEB_DIR；磁盘前端与旧二进制仍在，回滚可用"
+
+echo "--- upgrade：自定义 systemd unit 不覆盖，但二进制与前端照常升级 ---"
+CUSTOM_UNIT="$(fresh_prefix upgrade-custom-unit)"
+run_installer_at "${CUSTOM_UNIT}" "${OPENSSL_BIN}" install --version v0.1.0 --admin-password "pw-custom-unit" \
+  >/dev/null 2>&1 || fail "自定义 unit 用例的初始安装失败"
+CUSTOM_UNIT_FILE="${CUSTOM_UNIT}/etc/systemd/system/pierwave-master.service"
+awk '
+  { print }
+  /^Environment=PIERWAVE_AGENT_DIST=/ { print "Environment=MY_CUSTOM_SETTING=keep-me" }
+' "${CUSTOM_UNIT_FILE}" > "${CUSTOM_UNIT_FILE}.custom"
+mv "${CUSTOM_UNIT_FILE}.custom" "${CUSTOM_UNIT_FILE}"
+CUSTOM_UNIT_HASH="$(sha256_file "${CUSTOM_UNIT_FILE}")"
+run_installer_at "${CUSTOM_UNIT}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+  > "${SANDBOX}/upgrade-custom-unit.log" 2>&1 \
+  || { cat "${SANDBOX}/upgrade-custom-unit.log"; fail "自定义 unit 升级失败"; }
+[ "$(sha256_file "${CUSTOM_UNIT_FILE}")" = "${CUSTOM_UNIT_HASH}" ] \
+  || fail "升级覆盖了自定义 systemd unit"
+grep -q 'MY_CUSTOM_SETTING=keep-me' "${CUSTOM_UNIT_FILE}" \
+  || fail "自定义 unit 内容丢失"
+grep -q 'has local changes; keeping it' "${SANDBOX}/upgrade-custom-unit.log" \
+  || fail "保留自定义 unit 时没有告警"
+[ "$("${CUSTOM_UNIT}/usr/local/bin/pierwave-master")" = "newest-binary" ] \
+  || fail "保留自定义 unit 时没有升级二进制"
+grep -q 'v0.3.0' "${CUSTOM_UNIT}/opt/pierwave/web/dist/index.html" \
+  || fail "保留自定义 unit 时没有升级前端"
+pass "自定义 systemd unit 保留原样并告警；新二进制与新前端仍已安装"
 
 echo "--- upgrade：缺签名时拒绝替换现有二进制 ---"
 if run_installer upgrade --version v0.4.0 > "${SANDBOX}/upgrade-unsigned.log" 2>&1; then

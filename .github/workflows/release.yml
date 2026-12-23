@@ -14,12 +14,15 @@ env:
   CARGO_HOME: ${{ github.workspace }}/.cargo-home
 
 jobs:
-  # 发布闸门：任何产物构建/上传之前，先把 tag 指向的代码真的跑起来验证一遍。
+  # 发布闸门：任何发布产物构建/上传之前，先把 tag 指向的代码真的跑起来验证一遍。
   # 以前 verify.yml 与 release.yml 由同一个 tag 并行触发，验证失败也照样发布；
-  # 现在 release 的 `linux` job 显式 `needs: verify`，验证不通过就没有产物。
+  # 现在 release 的 `linux` job 显式 `needs: verify`，验证不通过就没有发布产物
+  # （web job 的内部 artifact 只用于嵌入，不会作为 release 资产发布）。
   # 这里跑的是与 Verify Xray 完全相同的脚本，不引入第二套判定标准。
+  # verify 依赖 web：要验证的是真正内嵌了 web/dist 的发布二进制，而不是旧的文件系统模式。
   verify:
     name: verify before publish
+    needs: web
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,8 +53,24 @@ jobs:
           key: release-verify-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: release-verify-
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: pierwave-web
+          path: web-artifact
+
+      - name: Extract web bundle for embedding
+        run: |
+          set -euo pipefail
+          rm -rf web/dist
+          mkdir -p web
+          tar -xzf web-artifact/pierwave-web-*.tar.gz -C web
+          test -f web/dist/index.html
+          grep -q 'id="root"' web/dist/index.html
+
       - name: Build master for verification
-        run: cargo build --release --locked -p pierwave-master
+        env:
+          PIERWAVE_EMBED_WEB_DIR: ${{ github.workspace }}/web/dist
+        run: cargo build --release --locked -p pierwave-master --features embed-web
 
       # 安装器优先读取 schema-compat 并和 SHA256SUMS 一起验签；它由同一 tag 的
       # 已构建主控生成，linux matrix 会把它算进每个 target 的签名清单。旧发布
@@ -77,11 +96,13 @@ jobs:
           path: dist/schema-compat
           if-no-files-found: error
 
-      # 最小发布冒烟：版本号必须与 workspace 一致，主控真的能建库、监听、返回 SPA。
-      - name: Release smoke (version + health)
+      # 最小发布冒烟：版本号必须与 workspace 一致，主控真的能建库、监听、默认返回内嵌 SPA。
+      # 关键：在临时工作目录启动绝对路径二进制并显式 unset PIERWAVE_WEB_DIR，
+      # 这样既没有相对 web/dist 可读，也没有文件系统覆盖，验证的是编译期嵌入的资源。
+      - name: Release smoke (version + health + embedded SPA)
         run: |
           set -euo pipefail
-          bin="target/release/pierwave-master"
+          bin="$PWD/target/release/pierwave-master"
           expected="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           got="$("$bin" --version)"
           [ "$got" = "$expected" ] || {
@@ -90,20 +111,23 @@ jobs:
           }
 
           work="$(mktemp -d)"
-          mkdir -p "$work/web"
-          printf '<div id="root"></div>\n' > "$work/web/index.html"
-          PIERWAVE_ADDR=127.0.0.1:18990 \
-          PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
-          PIERWAVE_WEB_DIR="$work/web" \
-          PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
-            "$bin" >"$work/master.log" 2>&1 &
-          pid=$!
           cleanup() {
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
+            kill "${pid:-}" 2>/dev/null || true
+            wait "${pid:-}" 2>/dev/null || true
+            cd /
             rm -rf "$work"
           }
           trap cleanup EXIT
+          cd "$work"
+          unset PIERWAVE_WEB_DIR
+          [ ! -e "$work/web/dist/index.html" ]
+          [ -z "${PIERWAVE_WEB_DIR:-}" ]
+
+          PIERWAVE_ADDR=127.0.0.1:18990 \
+          PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+          PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
+            "$bin" >"$work/master.log" 2>&1 &
+          pid=$!
 
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:18990/api/v1/health >"$work/health.json" 2>/dev/null; then
@@ -126,8 +150,73 @@ jobs:
           assert "version" not in data, "anonymous health must not expose the version"
           print("release health ok")
           PY
-          curl -fsS http://127.0.0.1:18990/ | grep -q 'id="root"'
-          echo "release smoke ok: ${got}"
+
+          # 不是旧 fixture：真实前端 index 必须引用 hashed /assets/*.js，且那个文件真的可取到。
+          curl -fsS http://127.0.0.1:18990/ -o "$work/index.html"
+          grep -q 'id="root"' "$work/index.html"
+          grep -q '/assets/' "$work/index.html" || {
+            echo "::error::发布冒烟失败：默认返回的首页不像真实前端（没有 /assets/ 引用）"
+            head -c 2000 "$work/index.html"
+            exit 1
+          }
+          asset="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$work/index.html" | head -1 || true)"
+          [ -n "$asset" ] || {
+            echo "::error::发布冒烟失败：无法从内嵌 index 解析出 /assets/*.js"
+            exit 1
+          }
+          curl -fsS "http://127.0.0.1:18990${asset}" -o "$work/app.js"
+          [ -s "$work/app.js" ]
+          curl -fsS http://127.0.0.1:18990/release-smoke/spa-fallback -o "$work/fallback.html"
+          grep -q 'id="root"' "$work/fallback.html"
+          cmp -s "$work/index.html" "$work/fallback.html" || {
+            echo "::error::发布冒烟失败：SPA fallback 与 index.html 不一致"
+            exit 1
+          }
+          echo "release smoke ok (embedded SPA): ${got}"
+
+      # 外部目录覆盖仍然可用（开发 / 自定义前端 / 排障），与内嵌默认路径分开验证。
+      - name: Release smoke (external PIERWAVE_WEB_DIR override)
+        run: |
+          set -euo pipefail
+          bin="$PWD/target/release/pierwave-master"
+          work="$(mktemp -d)"
+          mkdir -p "$work/web"
+          printf '%s\n' \
+            '<!doctype html>' \
+            '<html><body><div id="root" data-web-source="external-override"></div></body></html>' \
+            > "$work/web/index.html"
+          cleanup() {
+            kill "${pid:-}" 2>/dev/null || true
+            wait "${pid:-}" 2>/dev/null || true
+            cd /
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          cd "$work"
+          PIERWAVE_ADDR=127.0.0.1:18992 \
+          PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+          PIERWAVE_WEB_DIR="$work/web" \
+          PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
+            "$bin" >"$work/master.log" 2>&1 &
+          pid=$!
+
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18992/api/v1/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          if ! curl -fsS http://127.0.0.1:18992/ -o "$work/index.html"; then
+            echo "::error::外部 PIERWAVE_WEB_DIR 覆盖冒烟失败：首页不可访问"
+            tail -50 "$work/master.log"
+            exit 1
+          fi
+          grep -q 'data-web-source="external-override"' "$work/index.html" || {
+            echo "::error::外部 PIERWAVE_WEB_DIR 没有覆盖内嵌前端"
+            cat "$work/index.html"
+            exit 1
+          }
+          echo "release smoke ok (external PIERWAVE_WEB_DIR override)"
 
       # 与 Verify Xray 使用同一个脚本：真实 Xray 接受配置、端到端握手、计数器非零。
       # 只有这一步通过，下面的 linux matrix 才会开始构建可发布产物。
@@ -140,13 +229,14 @@ jobs:
         if: failure()
         run: |
           python3 -c "from pathlib import Path; p=Path('/tmp/verify-xray.log'); lines=p.read_text(errors='replace').splitlines() if p.exists() else []; excerpt='\\n'.join(lines[-120:]); print('::error::' + excerpt.replace('%','%25').replace('\\r','').replace('\\n','%0A')[:15000])"
-          echo "::error::发布前验证失败，未构建、未发布任何产物。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
+          echo "::error::发布前验证失败，未构建、未签署、未发布任何发布资产。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
 
   # 前端包与主控二进制分开构建一次，再交给两个 target 写进各自的签名清单。
   # 主控安装器在没有这个包时不能安装出可用面板（缺前端会失败并提示如何补包）。
+  # verify 需要这里的真实 web/dist 来构建内嵌二进制；因此 web 不能反过来依赖 verify。
+  # 本版仍保留并发布 pierwave-web-<tag>.tar.gz，供旧二进制回滚与自定义前端覆盖。
   web:
     name: web bundle
-    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -230,16 +320,29 @@ jobs:
             target
           key: release-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Build
-        run: |
-          # Agent 自 0.19.0 起在 pierwave-agent 仓库单独发布；这里只出主控。
-          cross build --release --locked --target ${{ matrix.target }} \
-            -p pierwave-master
-
       - uses: actions/download-artifact@v4
         with:
           name: pierwave-web
           path: dist
+
+      - name: Extract web bundle for embedding
+        run: |
+          set -euo pipefail
+          rm -rf web/dist
+          mkdir -p web
+          tar -xzf dist/pierwave-web-*.tar.gz -C web
+          test -f web/dist/index.html
+          grep -q 'id="root"' web/dist/index.html
+
+      - name: Build
+        env:
+          # 提取出的 web/dist 在仓根；cross 默认不会转发宿主 env，但 build.rs 的
+          # 默认路径正是 <manifest>/../../web/dist（容器内的同一份挂载），同样命中。
+          PIERWAVE_EMBED_WEB_DIR: ${{ github.workspace }}/web/dist
+        run: |
+          # Agent 自 0.19.0 起在 pierwave-agent 仓库单独发布；这里只出主控。
+          cross build --release --locked --target ${{ matrix.target }} \
+            -p pierwave-master --features embed-web
 
       - uses: actions/download-artifact@v4
         with:
@@ -317,20 +420,23 @@ jobs:
           # （只覆盖主控二进制，不含真机 Agent/Xray）。
           if [ "${#runner[@]}" -eq 0 ]; then
             work="$(mktemp -d)"
-            mkdir -p "$work/web"
-            printf '<div id="root"></div>\n' > "$work/web/index.html"
-            PIERWAVE_ADDR=127.0.0.1:18991 \
-            PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
-            PIERWAVE_WEB_DIR="$work/web" \
-            PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
-              "$bin" >"$work/master.log" 2>&1 &
-            pid=$!
+            bin_abs="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
             cleanup() {
-              kill "$pid" 2>/dev/null || true
-              wait "$pid" 2>/dev/null || true
+              kill "${pid:-}" 2>/dev/null || true
+              wait "${pid:-}" 2>/dev/null || true
+              cd /
               rm -rf "$work"
             }
             trap cleanup EXIT
+            cd "$work"
+            unset PIERWAVE_WEB_DIR
+            [ ! -e "$work/web/dist/index.html" ]
+
+            PIERWAVE_ADDR=127.0.0.1:18991 \
+            PIERWAVE_DB="sqlite://$work/pierwave.db?mode=rwc" \
+            PIERWAVE_ADMIN_PASSWORD=release-smoke-pass \
+              "$bin_abs" >"$work/master.log" 2>&1 &
+            pid=$!
             for _ in $(seq 1 60); do
               if curl -fsS http://127.0.0.1:18991/api/v1/health >"$work/health.json" 2>/dev/null; then
                 break
@@ -343,8 +449,27 @@ jobs:
               exit 1
             fi
             python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert d.get("status") == "ok", d; assert "version" not in d, d; print("musl artifact health ok")' "$work/health.json"
-            curl -fsS http://127.0.0.1:18991/ | grep -q 'id="root"'
-            echo "musl artifact actually started and served the SPA"
+            curl -fsS http://127.0.0.1:18991/ -o "$work/index.html"
+            grep -q 'id="root"' "$work/index.html"
+            grep -q '/assets/' "$work/index.html" || {
+              echo "::error::musl 产物默认返回的首页不是内嵌前端（没有 /assets/ 引用）"
+              head -c 2000 "$work/index.html"
+              exit 1
+            }
+            asset="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$work/index.html" | head -1 || true)"
+            [ -n "$asset" ] || {
+              echo "::error::无法从 musl 产物的内嵌 index 解析出 /assets/*.js"
+              exit 1
+            }
+            curl -fsS "http://127.0.0.1:18991${asset}" -o "$work/app.js"
+            [ -s "$work/app.js" ]
+            curl -fsS http://127.0.0.1:18991/musl-artifact/spa-fallback -o "$work/fallback.html"
+            grep -q 'id="root"' "$work/fallback.html"
+            cmp -s "$work/index.html" "$work/fallback.html" || {
+              echo "::error::musl 产物 SPA fallback 与 index.html 不一致"
+              exit 1
+            }
+            echo "musl artifact actually started and served the embedded SPA (${asset})"
           fi
 
       # 对 SHA256SUMS 做 Ed25519 签名：只校验 sha256 挡不住「清单和二进制一起被改」。

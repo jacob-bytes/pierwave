@@ -8,6 +8,7 @@ mod app;
 mod audit;
 mod auth;
 mod csrf;
+mod embedded_web;
 mod enforcement;
 mod error;
 mod etag;
@@ -188,6 +189,10 @@ async fn main() -> anyhow::Result<()> {
         .parse()
         .context("PIERWAVE_ADDR 不是合法地址")?;
     let web_dir = std::env::var("PIERWAVE_WEB_DIR").unwrap_or_else(|_| "web/dist".into());
+    // `embed-web` 默认用编译期内嵌的 SPA；显式设置 PIERWAVE_WEB_DIR 时始终
+    // 走文件系统覆盖（开发 / 自定义部署）。
+    #[cfg(feature = "embed-web")]
+    let use_embedded = embedded_web::should_embed(std::env::var_os("PIERWAVE_WEB_DIR").is_some());
     // 只读取一次：启动时的提前校验与 ensure_admin 使用同一个值。
     let admin_password = std::env::var("PIERWAVE_ADMIN_PASSWORD").ok();
 
@@ -313,6 +318,13 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("已创建初始管理员 admin，密码：{generated}（请立刻修改）");
     }
 
+    #[cfg(feature = "embed-web")]
+    let state = if use_embedded {
+        AppState::new_embedded(db)
+    } else {
+        AppState::new(db, &web_dir)
+    };
+    #[cfg(not(feature = "embed-web"))]
     let state = AppState::new(db, &web_dir);
     // 升级兼容：迁移 0101 之前成功应用的服务器没有「实际运行」凭据快照，后台
     // 用当前确认成功的状态补一份，避免首次重置失败时订阅拿不到旧 UUID。
@@ -380,6 +392,15 @@ async fn main() -> anyhow::Result<()> {
     // 与拉取后检查共用按日去重，不影响订阅拉取。
     let _leak_scan = scheduler::spawn_leak_alert_scan(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    #[cfg(feature = "embed-web")]
+    if use_embedded {
+        tracing::info!(
+            "listening on http://{addr}, web = embedded (web/dist compiled in; set PIERWAVE_WEB_DIR to override)"
+        );
+    } else {
+        tracing::info!("listening on http://{addr}, web dir = {web_dir}");
+    }
+    #[cfg(not(feature = "embed-web"))]
     tracing::info!("listening on http://{addr}, web dir = {web_dir}");
     // 监听之后才启动索引后台构建：推迟的 0088 在这里补齐，启动到监听之间
     // 不再有 7s 的同步 DDL。保留期清理等它放行，避免缺索引时从头扫描。

@@ -1736,6 +1736,10 @@ pub type RestoreFsync = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Se
 pub struct AppState {
     pub db: Arc<Db>,
     pub web_dir: Arc<std::path::PathBuf>,
+    /// 前端是否由编译期内嵌表提供服务（`--features embed-web`）。
+    /// 为 true 时 `web_dir` 不参与静态资源查找；显式 PIERWAVE_WEB_DIR 会
+    /// 让启动走普通 `AppState::new`（false）。
+    pub web_embedded: bool,
     /// 并发写事务准入；见 [`MAX_CONCURRENT_WRITE_TX`]。
     pub write_tx_gate: Arc<tokio::sync::Semaphore>,
     pub hub: AgentHub,
@@ -1832,6 +1836,7 @@ impl AppState {
         Self {
             db: Arc::new(db),
             web_dir: Arc::new(web_dir.into()),
+            web_embedded: false,
             write_tx_gate: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_WRITE_TX)),
             hub: AgentHub::default(),
             enforcement: Enforcer::from_env(),
@@ -1872,6 +1877,15 @@ impl AppState {
             api_token_usage: Arc::new(ApiTokenUsage::default()),
             restore_fsync: Arc::new(pierwave_domain::fs_security::sync_dir),
         }
+    }
+
+    /// 使用编译期内嵌前端构造状态（仅在启用 `embed-web` 的构建中提供）。
+    /// `web_dir` 留空；所有静态资源走 [`crate::embedded_web::serve`]。
+    #[cfg(feature = "embed-web")]
+    pub fn new_embedded(db: Db) -> Self {
+        let mut state = Self::new(db, "");
+        state.web_embedded = true;
+        state
     }
 
     /// 进入一次写事务前先拿准入名额；名额随 permit 在函数返回时释放。

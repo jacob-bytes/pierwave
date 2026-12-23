@@ -253,6 +253,11 @@ async fn spa_or_api_not_found(state: AppState, request: Request<Body>) -> Respon
         return AppError::not_found("api.not_found", None, "接口不存在 / API endpoint not found")
             .into_response();
     }
+    // `embed-web` 构建（且没有被 PIERWAVE_WEB_DIR 覆盖）时由编译期表提供
+    // 完整响应头（含 ETag / 304 / gzip 协商），不读文件系统。
+    if state.web_embedded {
+        return crate::embedded_web::serve(request);
+    }
     // 构建脚本会为文本资源生成 `<file>.gz`；客户端接受 gzip 时直接发送
     // 预压缩字节，没有 `.gz` 的文件仍由最外层 CompressionLayer 现压。
     let static_files = ServeDir::new(state.web_dir.as_path())
