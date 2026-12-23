@@ -933,23 +933,42 @@ mod tests {
                 .unwrap()
                 .to_owned();
 
-            let (status, headers, body) = read_response(&app, get_request(&uri, Some(&etag))).await;
-            assert_eq!(status, StatusCode::NOT_MODIFIED, "{uri} 应支持 304");
-            assert_eq!(
-                headers
-                    .get(header::CACHE_CONTROL)
-                    .and_then(|value| value.to_str().ok()),
-                Some("no-cache"),
-                "{uri} 的 304 仍要保留 no-cache"
-            );
-            assert_eq!(
-                headers
-                    .get(header::ETAG)
-                    .and_then(|value| value.to_str().ok()),
-                Some(etag.as_str()),
-                "{uri} 的 304 仍要保留同一个 ETag"
-            );
-            assert!(body.is_empty(), "{uri} 的 304 不能带 body");
+            // metrics 的 ETag 按时间桶变化：CI 慢时两次请求可能正好跨桶。
+            // 边界滚动就用新 ETag 再验证一次，不能把它误判成 304 回归。
+            let mut revalidated = false;
+            let mut candidate = etag;
+            for _ in 0..4 {
+                let (status, headers, body) =
+                    read_response(&app, get_request(&uri, Some(&candidate))).await;
+                if status == StatusCode::OK {
+                    candidate = headers
+                        .get(header::ETAG)
+                        .expect("200 应带 ETag")
+                        .to_str()
+                        .unwrap()
+                        .to_owned();
+                    continue;
+                }
+                assert_eq!(status, StatusCode::NOT_MODIFIED, "{uri} 应支持 304");
+                assert_eq!(
+                    headers
+                        .get(header::CACHE_CONTROL)
+                        .and_then(|value| value.to_str().ok()),
+                    Some("no-cache"),
+                    "{uri} 的 304 仍要保留 no-cache"
+                );
+                assert_eq!(
+                    headers
+                        .get(header::ETAG)
+                        .and_then(|value| value.to_str().ok()),
+                    Some(candidate.as_str()),
+                    "{uri} 的 304 仍要保留同一个 ETag"
+                );
+                assert!(body.is_empty(), "{uri} 的 304 不能带 body");
+                revalidated = true;
+                break;
+            }
+            assert!(revalidated, "{uri} 跨时间桶重试后仍应支持 304");
         }
 
         // 受保护接口（即使未登录）仍不能被浏览器缓存。
