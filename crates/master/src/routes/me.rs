@@ -4395,8 +4395,10 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["package"]["name"], "限速卡");
         assert_eq!(body["package"]["speed_limit_kbps"], 2_048);
+        // 用套餐名（以及上面的 package speed）判断隔离；不能拿裸 "9999"
+        // 做字符串检查，随机 UUID 本身就含 "9999" 时会误报。
         assert!(
-            !body.to_string().contains("Bob 卡") && !body.to_string().contains("9999"),
+            !body.to_string().contains("Bob 卡"),
             "别人的套餐不能出现在我的 summary：{body}"
         );
     }
