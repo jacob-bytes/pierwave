@@ -135,3 +135,27 @@ feature 关闭时：`cargo check -p pierwave-master` 不要求 `web/dist`，现�
 > gzip/identity negotiation, 304, SPA fallback, missing asset 404, direct `.gz` 404 and HEAD.
 > A test also confirms `AppState::new(db, web_dir)` still uses the filesystem with the
 > feature on, so an explicit `PIERWAVE_WEB_DIR` takes precedence.
+
+## Release 体积 / Release profile
+
+`[profile.release]` 使用 `lto = "fat"` + `codegen-units = 1`（`strip = true` 不变）。
+本机 macOS 实测，开启 `embed-web` 后：
+
+```
+thin LTO（旧 profile）：21,475,440 字节（约 20.48 MiB）
+fat LTO + codegen-units=1：15,558,112 字节（约 14.84 MiB）
+约 -27.5%；release 构建约慢 3 倍（55s → 2m53s）
+```
+
+嵌入的 gzip-only 资源表相对不嵌 web 的二进制只多约 1.1 MiB（raw+gz 同时嵌
+会多约 4.7 MiB，所以不采用）。`pierwave-web-<tag>.tar.gz` 仍保留在 release 中，
+用于旧二进制回滚和显式文件系统覆盖；新安装器不再写 `PIERWAVE_WEB_DIR`。
+
+> **English.** `[profile.release]` now uses `lto = "fat"` and `codegen-units = 1`
+> (with the existing `strip = true`). Measured on macOS with `embed-web`: thin LTO
+> produced 21,475,440 bytes (~20.48 MiB), fat LTO + one codegen unit produced
+> 15,558,112 bytes (~14.84 MiB), about -27.5%, with release build time growing from
+> roughly 55s to 2m53s. The gzip-only embedded table adds only ~1.1 MiB over a binary
+> without web assets (embedding raw+gz would add ~4.7 MiB). The
+> `pierwave-web-<tag>.tar.gz` asset stays for rollback to older binaries and explicit
+> filesystem override; the new installer no longer sets `PIERWAVE_WEB_DIR`.

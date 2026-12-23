@@ -53,5 +53,8 @@ ring = "0.17"
 debug = 1
 
 [profile.release]
-lto = "thin"
+# 全量 LTO + 单 codegen unit：本机含内嵌 Web 的 master 实测 21.5 MB → 15.6 MB，
+# 运行代码不变；代价是 release 构建约慢 3 倍（CI/release 仍远低于超时）。
+lto = "fat"
+codegen-units = 1
 strip = true
