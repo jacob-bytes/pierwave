@@ -231,10 +231,11 @@ jobs:
           python3 -c "from pathlib import Path; p=Path('/tmp/verify-xray.log'); lines=p.read_text(errors='replace').splitlines() if p.exists() else []; excerpt='\\n'.join(lines[-120:]); print('::error::' + excerpt.replace('%','%25').replace('\\r','').replace('\\n','%0A')[:15000])"
           echo "::error::发布前验证失败，未构建、未签署、未发布任何发布资产。先修复 verify job 的错误再重新打 tag / 重跑 Release。"
 
-  # 前端包与主控二进制分开构建一次，再交给两个 target 写进各自的签名清单。
-  # 主控安装器在没有这个包时不能安装出可用面板（缺前端会失败并提示如何补包）。
+  # 前端与主控二进制分开构建一次：这里产出的 web tar 只是 workflow 内部 artifact，
+  # 供 verify 与 linux 解压出 web/dist 后构建 `--features embed-web` 的二进制。
+  # 它不是 GitHub Release 资产，不进入 dist/，也不写进任何 SHA256SUMS。
+  # 旧 release (<0.20.5) 仍可能带 pierwave-web-<tag>.tar.gz，安装器保留旧版本兼容。
   # verify 需要这里的真实 web/dist 来构建内嵌二进制；因此 web 不能反过来依赖 verify。
-  # 本版仍保留并发布 pierwave-web-<tag>.tar.gz，供旧二进制回滚与自定义前端覆盖。
   web:
     name: web bundle
     runs-on: ubuntu-latest
@@ -323,14 +324,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: pierwave-web
-          path: dist
+          path: web-artifact
 
       - name: Extract web bundle for embedding
         run: |
           set -euo pipefail
           rm -rf web/dist
           mkdir -p web
-          tar -xzf dist/pierwave-web-*.tar.gz -C web
+          tar -xzf web-artifact/pierwave-web-*.tar.gz -C web
           test -f web/dist/index.html
           grep -q 'id="root"' web/dist/index.html
 
@@ -351,8 +352,10 @@ jobs:
 
       - name: Package
         run: |
-          # web 包从 web job 下载，写进每个 target 的签名清单；
-          # 安装器按同一份 SHA256SUMS-<target> 校验二进制、前端与 Agent 分发。
+          # 签名清单只覆盖 master 二进制与 schema-compat；web tar 是构建期内部
+          # artifact，不进入 dist/（否则 sha256sum ./* 会把它写进签名清单）。
+          # 安装器按同一份 SHA256SUMS-<target> 校验主控二进制；旧 release 仍可能
+          # 带 web 包并沿用旧清单，新版 release 不再发布该资产。
           mkdir -p dist
           case "$(cat dist/schema-compat)" in
             compatible|breaking) ;;
@@ -364,6 +367,11 @@ jobs:
           for bin in pierwave-master; do
             cp "target/${{ matrix.target }}/release/$bin" "dist/$bin-${{ matrix.target }}"
           done
+          if compgen -G "dist/pierwave-web-*" > /dev/null; then
+            echo "::error::dist/ 不应包含 web tar（它只是 workflow 内部 artifact，不是发布资产）"
+            ls -l dist
+            exit 1
+          fi
           (cd dist && sha256sum ./* > "SHA256SUMS-${{ matrix.target }}")
           ls -l dist
 
@@ -505,9 +513,8 @@ jobs:
           ## Release assets / 发布资产
 
           - \`pierwave-master-x86_64-unknown-linux-musl\`, \`pierwave-master-aarch64-unknown-linux-musl\`
-          - \`pierwave-web-${GITHUB_REF_NAME}.tar.gz\` (panel frontend, \`dist/\` / 面板前端)
           - \`schema-compat\` (signed schema compatibility metadata / 已签名的 schema 兼容性元数据)
-          - \`SHA256SUMS-<target>\` + \`SHA256SUMS-<target>.sig\` (covers the binary, web bundle and schema-compat / 覆盖二进制、前端包与 schema-compat)
+          - \`SHA256SUMS-<target>\` + \`SHA256SUMS-<target>.sig\` (covers the master binary and schema-compat / 覆盖主控二进制与 schema-compat)
           NOTES
 
       - uses: softprops/action-gh-release@v2
@@ -516,6 +523,5 @@ jobs:
             dist/pierwave-master-${{ matrix.target }}
             dist/SHA256SUMS-${{ matrix.target }}
             dist/SHA256SUMS-${{ matrix.target }}.sig
-            ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'dist/pierwave-web-*.tar.gz' || '' }}
             ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'dist/schema-compat' || '' }}
           body_path: release-notes.md

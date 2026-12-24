@@ -63,10 +63,15 @@ systemd 安装器**不再写** `PIERWAVE_WEB_DIR`，所以新装/升级后的 `e
 下载、也不要求 `pierwave-web-<tag>.tar.gz`：`fetch_web` 不请求该资产，全新安装不会创建
 `/opt/pierwave/web/dist`。从旧版升级时，已有 `/opt/pierwave/web/dist` 的原内容保持不动，
 供回滚到未启用 feature 的旧二进制按 `WorkingDirectory=/opt/pierwave` 下的相对路径
-`web/dist` 继续使用。显式传入 `--web-archive` / `PIERWAVE_WEB_ARCHIVE` 时，即使目标
-`>=0.20.5` 仍按原逻辑验签、解压并安装该前端包（`<0.20.5` 的逻辑完全不变：缺包且没有
-可保留的前端时仍然失败）。要运行期改用文件系统前端，仍需显式设置 `PIERWAVE_WEB_DIR`。
-前端包仍保留在 release 中，供旧版本、旧安装器兼容与显式覆盖；后续版本才会考虑移除。
+`web/dist` 继续使用。新 release 不再发布这个 web tar：release workflow 只把它当作内部
+artifact 给 embed 构建（以及 verify）解压 `web/dist`，它不会上传为 GitHub Release 资产，
+也不会出现在 `SHA256SUMS-<target>` 里。`<0.20.5` 的旧 release 仍可能有该包，安装器为旧
+版本保留原来的验签安装逻辑（缺包且没有可保留的前端时仍然失败），`--web-archive` /
+`PIERWAVE_WEB_ARCHIVE` 也只适用于这些仍发布 web 包的旧版本。对 `>=0.20.5` 显式传入
+`--web-archive` / `PIERWAVE_WEB_ARCHIVE` 会得到明确的双语错误（新版本内嵌前端、不再发布
+web-archive，签名清单里也没有它可供验签），不会静默跳过，也不会安装未验证的内容；要运行期
+改用文件系统前端，请显式设置 `PIERWAVE_WEB_DIR`。使用旧版 install.sh（`<=0.20.5`）安装
+新 release 时可能仍会去找 web tar 而失败，请使用新 release 自带的 `scripts/install.sh`。
 首页健康检查不会跳过：仍要求 `/` 返回包含 `<div id="root">` 的 HTML（内嵌二进制由
 编译期 SPA 提供）；失败文案会区分内嵌与旧版文件系统模式。`status` 在无 `web/dist`
 且已安装 `>=0.20.5` 时显示 `embedded`，不会把不存在的 `web/dist` 报成错误。
@@ -84,12 +89,18 @@ systemd 安装器**不再写** `PIERWAVE_WEB_DIR`，所以新装/升级后的 `e
 > request for the asset and a fresh install does not create `/opt/pierwave/web/dist`. On an
 > upgrade from an older installation the existing `/opt/pierwave/web/dist` keeps its contents
 > so a rollback to a feature-off binary can still serve it via the relative `web/dist`
-> under `WorkingDirectory=/opt/pierwave`. An explicit `--web-archive` /
-> `PIERWAVE_WEB_ARCHIVE` still verifies, extracts and installs the bundle exactly as before
-> even for targets `>=0.20.5` (`<0.20.5` behavior is unchanged: a missing bundle still fails
-> when there is no existing frontend to keep). Serving that filesystem tree at runtime still
-> requires an explicit `PIERWAVE_WEB_DIR`. The tarball stays in releases for older versions,
-> older installers and explicit overrides; it can only be removed in a later release. The
+> under `WorkingDirectory=/opt/pierwave`. New releases no longer publish that web tar: the
+> release workflow only uses it as an internal artifact for the embed build (and verify),
+> never uploads it as a GitHub Release asset and never lists it in `SHA256SUMS-<target>`.
+> Releases `<0.20.5` may still ship the bundle, and the installer keeps the original verified
+> install path for those old versions (a missing bundle still fails when there is no existing
+> frontend to keep); `--web-archive` / `PIERWAVE_WEB_ARCHIVE` only apply to those old releases.
+> On `>=0.20.5` an explicit `--web-archive` / `PIERWAVE_WEB_ARCHIVE` is rejected with a clear
+> bilingual error (the release embeds the frontend and no longer publishes a web-archive, and
+> its signed manifest no longer lists one): it is never silently skipped and unverified
+> content is never installed. Use `PIERWAVE_WEB_DIR` for a runtime filesystem frontend
+> override. Installing a new release with an old `install.sh` (`<=0.20.5`) may still look for
+> the web tar and fail; use the `scripts/install.sh` from the new release. The
 > `/` health check is never skipped (HTML containing `<div id="root">` is still required) and
 > its failure text distinguishes embedded from legacy filesystem mode; `status` shows
 > `embedded` when there is no `web/dist` on an installed `>=0.20.5` and does not report the
@@ -173,17 +184,19 @@ fat LTO + codegen-units=1：15,558,112 字节（约 14.84 MiB）
 ```
 
 嵌入的 gzip-only 资源表相对不嵌 web 的二进制只多约 1.1 MiB（raw+gz 同时嵌
-会多约 4.7 MiB，所以不采用）。`pierwave-web-<tag>.tar.gz` 仍保留在 release 中，
-用于旧版本 / 旧安装器兼容和显式覆盖；`>=0.20.5` 的新安装 / 升级默认不再下载它，
-后续版本才会移除该资产。新安装器不再写 `PIERWAVE_WEB_DIR`。
+会多约 4.7 MiB，所以不采用）。新 release 不再发布 `pierwave-web-<tag>.tar.gz`：它只是
+workflow 内部 artifact，用于 embed 构建（不会进入 release assets 或签名清单）。旧 release
+（`<0.20.5`）仍可能带该包，安装器保留旧版本兼容；`>=0.20.5` 的新安装 / 升级默认不再
+下载它，外部前端覆盖请用 `PIERWAVE_WEB_DIR`。新安装器不再写 `PIERWAVE_WEB_DIR`。
 
 > **English.** `[profile.release]` now uses `lto = "fat"` and `codegen-units = 1`
 > (with the existing `strip = true`). Measured on macOS with `embed-web`: thin LTO
 > produced 21,475,440 bytes (~20.48 MiB), fat LTO + one codegen unit produced
 > 15,558,112 bytes (~14.84 MiB), about -27.5%, with release build time growing from
 > roughly 55s to 2m53s. The gzip-only embedded table adds only ~1.1 MiB over a binary
-> without web assets (embedding raw+gz would add ~4.7 MiB). The
-> `pierwave-web-<tag>.tar.gz` asset stays for compatibility with older versions/installers
-> and explicit overrides; `>=0.20.5` install/upgrade no longer downloads it by default, and
-> the asset can only be removed in a later release. The new installer no longer sets
-> `PIERWAVE_WEB_DIR`.
+> without web assets (embedding raw+gz would add ~4.7 MiB). New releases no longer publish
+> `pierwave-web-<tag>.tar.gz`: it is only a workflow-internal artifact for the embed build and
+> never enters the release assets or the signed manifest. Old releases (`<0.20.5`) may still
+> ship it and the installer keeps that compatibility; `>=0.20.5` install/upgrade no longer
+> downloads it by default, and an external frontend override uses `PIERWAVE_WEB_DIR`. The new
+> installer no longer sets `PIERWAVE_WEB_DIR`.

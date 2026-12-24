@@ -274,12 +274,12 @@ make_release "v0.17.0" "asset-invalid-binary" 1 dot-slash compatible invalid
 # release 目录清理用例（升级序列需要更多可用版本）
 make_release "v0.18.0" "newer-18-binary"
 make_release "v0.19.0" "newer-19-binary"
-# embed-web 版本门槛夹具：0.20.4 仍要求 web 包，0.20.5 起默认内嵌（无 web 资产），
-# 0.20.6 同时提供 web 包用于验证显式 --web-archive 覆盖。
+# embed-web 版本门槛夹具：0.20.4 仍要求 web 包，0.20.5 起内嵌且不再发布 web 资产。
+# 0.20.6 同样没有 web 资产，用于验证 >=0.20.5 显式 --web-archive 会被明确拒绝。
 make_release "v0.20.3" "no-web-203-binary" 0
 make_release "v0.20.4" "old-204-binary"
 make_release "v0.20.5" "embedded-205-binary" 0
-make_release "v0.20.6" "embedded-206-binary"
+make_release "v0.20.6" "embedded-206-binary" 0
 # v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
 make_release "v0.7.0" "no-web-binary" 0
 # 清单文件名兼容性：无前缀与 `*` 二进制标记（默认已由前面版本覆盖 `./` 风格）
@@ -362,6 +362,7 @@ run_installer_at() {
   PIERWAVE_RELEASE_KEEP="${RUN_RELEASE_KEEP:-5}" \
   PIERWAVE_INSTALL_LOCK_MODE="${RUN_INSTALL_LOCK_MODE:-}" \
   PIERWAVE_SCHEMA_COMPAT_MIN_VERSION="${RUN_SCHEMA_COMPAT_MIN_VERSION:-0.0.0}" \
+  PIERWAVE_WEB_ARCHIVE="${RUN_WEB_ARCHIVE:-}" \
   PIERWAVE_TEST_SYSTEMCTL_HOOK="${RUN_SYSTEMCTL_HOOK:-}" \
   SYSTEMCTL_ENABLED_STATE="${prefix}/.systemctl-enabled" \
   bash "${INSTALL_SH}" "$@"
@@ -1086,44 +1087,67 @@ else
   echo "  SKIP embed-web 回滚用例（缺少 python3）"
 fi
 
-echo "--- embed-web：>=0.20.5 显式 --web-archive 仍验签安装，坏包拒绝 ---"
+echo "--- embed-web：>=0.20.5 显式 --web-archive 被明确拒绝，不安装未验证内容 ---"
+EMB_EXPLICIT_ARCHIVE="${RELEASE}/v0.20.4/pierwave-web-v0.20.4.tar.gz"
+[ -s "${EMB_EXPLICIT_ARCHIVE}" ] || fail "夹具错误：v0.20.4 应提供 web 资产"
 EMB_EXPLICIT="$(fresh_prefix embedded-explicit-archive)"
-EMB_EXPLICIT_ARCHIVE="${RELEASE}/v0.20.6/pierwave-web-v0.20.6.tar.gz"
-[ -s "${EMB_EXPLICIT_ARCHIVE}" ] || fail "夹具错误：v0.20.6 应提供 web 资产"
-if ! run_installer_at "${EMB_EXPLICIT}" "${OPENSSL_BIN}" install --version v0.20.6 \
+if run_installer_at "${EMB_EXPLICIT}" "${OPENSSL_BIN}" install --version v0.20.6 \
      --web-archive "${EMB_EXPLICIT_ARCHIVE}" --admin-password "pw-embedded-explicit" \
      > "${SANDBOX}/embedded-explicit.log" 2>&1; then
   cat "${SANDBOX}/embedded-explicit.log"
-  fail ">=0.20.5 显式 --web-archive 安装失败"
+  fail ">=0.20.5 显式 --web-archive 居然安装成功"
 fi
-[ "$("${EMB_EXPLICIT}/usr/local/bin/pierwave-master" --version)" = "0.20.6" ] \
-  || fail "显式 --web-archive 安装的版本不对"
-[ -f "${EMB_EXPLICIT}/opt/pierwave/web/dist/index.html" ] \
-  || fail ">=0.20.5 显式 --web-archive 没有安装覆盖前端"
-grep -q 'v0.20.6' "${EMB_EXPLICIT}/opt/pierwave/web/dist/index.html" \
-  || fail ">=0.20.5 显式 --web-archive 安装的 web 内容不对"
-grep -q 'Web package verified' "${SANDBOX}/embedded-explicit.log" \
-  || fail "显式 --web-archive 没有报告验签"
-if grep -q 'skipping pierwave-web' "${SANDBOX}/embedded-explicit.log"; then
-  fail "显式 --web-archive 仍被内嵌默认路径跳过"
+[ ! -e "${EMB_EXPLICIT}/usr/local/bin/pierwave-master" ] \
+  || fail ">=0.20.5 显式 --web-archive 被拒后仍写入了二进制"
+[ ! -e "${EMB_EXPLICIT}/opt/pierwave/web" ] \
+  || fail ">=0.20.5 显式 --web-archive 被拒后仍安装了 web 目录"
+grep -q 'no longer publishes a web-archive' "${SANDBOX}/embedded-explicit.log" \
+  || fail ">=0.20.5 显式 --web-archive 没有明确英文拒绝说明"
+grep -q '不再发布 web-archive' "${SANDBOX}/embedded-explicit.log" \
+  || fail ">=0.20.5 显式 --web-archive 没有明确中文拒绝说明"
+grep -q 'PIERWAVE_WEB_DIR' "${SANDBOX}/embedded-explicit.log" \
+  || fail ">=0.20.5 显式 --web-archive 拒绝说明没有给出 PIERWAVE_WEB_DIR"
+if grep -qE 'Checksum mismatch|Web package verified' "${SANDBOX}/embedded-explicit.log"; then
+  fail ">=0.20.5 显式 --web-archive 仍进入验签安装路径"
 fi
-if grep -q 'PIERWAVE_WEB_DIR' "${EMB_EXPLICIT}/etc/systemd/system/pierwave-master.service"; then
-  fail "显式 --web-archive 安装的 unit 仍不应写 PIERWAVE_WEB_DIR"
+
+# 已安装的 0.20.5 升级到 0.20.6 时，环境变量 PIERWAVE_WEB_ARCHIVE 同样明确拒绝，
+# 不能改成静默跳过，也不能把未验证内容装进去。
+EMB_EXPLICIT_UPG="$(fresh_prefix embedded-explicit-archive-upgrade)"
+run_installer_at "${EMB_EXPLICIT_UPG}" "${OPENSSL_BIN}" install --version v0.20.5 \
+  --admin-password "pw-embedded-explicit-upgrade" \
+  > "${SANDBOX}/embedded-explicit-upgrade-install.log" 2>&1 \
+  || { cat "${SANDBOX}/embedded-explicit-upgrade-install.log"; fail "0.20.5 初始安装失败"; }
+if ( RUN_WEB_ARCHIVE="${EMB_EXPLICIT_ARCHIVE}" \
+     run_installer_at "${EMB_EXPLICIT_UPG}" "${OPENSSL_BIN}" upgrade --version v0.20.6 ) \
+     > "${SANDBOX}/embedded-explicit-upgrade.log" 2>&1; then
+  cat "${SANDBOX}/embedded-explicit-upgrade.log"
+  fail ">=0.20.5 升级时 PIERWAVE_WEB_ARCHIVE 居然成功"
 fi
-EMB_BAD_ARCHIVE="${SANDBOX}/tampered-web-206.tar.gz"
-cp "${EMB_EXPLICIT_ARCHIVE}" "${EMB_BAD_ARCHIVE}"
-printf 'tampered\n' >> "${EMB_BAD_ARCHIVE}"
-EMB_BAD_PREFIX="$(fresh_prefix embedded-explicit-bad)"
-if run_installer_at "${EMB_BAD_PREFIX}" "${OPENSSL_BIN}" install --version v0.20.6 \
-     --web-archive "${EMB_BAD_ARCHIVE}" --admin-password "pw-embedded-explicit-bad" \
-     > "${SANDBOX}/embedded-explicit-bad.log" 2>&1; then
-  fail ">=0.20.5 坏 web 包居然安装成功"
+[ "$("${EMB_EXPLICIT_UPG}/usr/local/bin/pierwave-master" --version)" = "0.20.5" ] \
+  || fail ">=0.20.5 显式 web-archive 被拒后升级改动了已安装版本"
+[ ! -e "${EMB_EXPLICIT_UPG}/opt/pierwave/web" ] \
+  || fail ">=0.20.5 显式 web-archive 被拒后升级仍安装了 web 目录"
+grep -q 'PIERWAVE_WEB_DIR' "${SANDBOX}/embedded-explicit-upgrade.log" \
+  || fail ">=0.20.5 升级拒绝说明没有给出 PIERWAVE_WEB_DIR"
+pass ">=0.20.5 显式 --web-archive / PIERWAVE_WEB_ARCHIVE 被明确拒绝且未安装任何内容"
+
+echo "--- 旧版本 (<0.20.5) 显式 --web-archive 仍按签名清单验签安装 ---"
+EMB_OLD_EXPLICIT="$(fresh_prefix legacy-explicit-archive)"
+if ! run_installer_at "${EMB_OLD_EXPLICIT}" "${OPENSSL_BIN}" install --version v0.20.4 \
+     --web-archive "${RELEASE}/v0.20.4/pierwave-web-v0.20.4.tar.gz" \
+     --admin-password "pw-legacy-explicit" \
+     > "${SANDBOX}/legacy-explicit.log" 2>&1; then
+  cat "${SANDBOX}/legacy-explicit.log"
+  fail "<0.20.5 显式 --web-archive 安装失败"
 fi
-[ ! -e "${EMB_BAD_PREFIX}/usr/local/bin/pierwave-master" ] \
-  || fail ">=0.20.5 坏 web 包仍写入了二进制"
-grep -qi 'Checksum mismatch' "${SANDBOX}/embedded-explicit-bad.log" \
-  || fail ">=0.20.5 坏 web 包报错不明确"
-pass ">=0.20.5 显式 --web-archive 仍按签名清单验签安装；坏包被拒且未安装"
+[ "$("${EMB_OLD_EXPLICIT}/usr/local/bin/pierwave-master" --version)" = "0.20.4" ] \
+  || fail "<0.20.5 显式 --web-archive 安装的版本不对"
+grep -q 'v0.20.4' "${EMB_OLD_EXPLICIT}/opt/pierwave/web/dist/index.html" \
+  || fail "<0.20.5 显式 --web-archive 没有安装指定前端"
+grep -q 'Web package verified' "${SANDBOX}/legacy-explicit.log" \
+  || fail "<0.20.5 显式 --web-archive 没有报告验签"
+pass "<0.20.5 显式 --web-archive 仍验签安装（旧版本兼容保留）"
 
 echo "--- embed-web：低于 0.20.5 的 0.20.3 缺 web 资产仍失败 ---"
 EMB_BELOW="$(fresh_prefix embedded-below-threshold)"

@@ -48,9 +48,10 @@ readonly RELEASE_PUBKEY="7jv3o9IbYpCPIrQyVEyxDph66U8A0Q0NspkoK1cY/RE="
 # the timeout fallback with synthetic old version numbers.
 readonly SCHEMA_COMPAT_MIN_VERSION="${PIERWAVE_SCHEMA_COMPAT_MIN_VERSION:-0.20.0}"
 # Releases from this version on default to the SPA embedded in pierwave-master
-# (the `embed-web` feature). The web tarball is then only installed for an
-# explicit --web-archive / PIERWAVE_WEB_ARCHIVE override; it stays in releases
-# for older installers and rollback to binaries without the embedded SPA.
+# (the `embed-web` feature). New releases no longer publish a web tarball at
+# all: the workflow only builds it as an internal artifact for embedding. Older
+# releases (<0.20.5) may still ship pierwave-web-<tag>.tar.gz, and the legacy
+# install path / explicit --web-archive stays supported for them.
 readonly EMBEDDED_WEB_FROM_VERSION="0.20.5"
 # Number of version directories kept after a successful install/upgrade. The
 # active current target and the previous target needed for rollback always win.
@@ -1064,10 +1065,13 @@ function read_schema_compat_asset() {
 #
 # 自 EMBEDDED_WEB_FROM_VERSION（0.20.5）起，发布的主控二进制内嵌 SPA：新安装 /
 # 升级默认不再下载或要求 `pierwave-web-<tag>.tar.gz`，已有 /opt/pierwave/web/dist
-# 会保留给旧二进制回滚。发布仍上传该前端包，供 <0.20.5 旧版与旧安装器使用，以及
-# 显式 `--web-archive` / PIERWAVE_WEB_ARCHIVE 覆盖（任何版本都按原逻辑验签/解压/安装）。
-# 前端包与 Agent 分发包都沿用主二进制同一份签名清单（SHA256SUMS-<target>）验签；
-# 安装器只接受清单里列出的文件，哈希不符 / 验签失败都不会被静默忽略。
+# 会保留给旧二进制回滚。新 release 不再发布这个 web tar（它只是 workflow 内部
+# artifact 供 embed 构建使用），也不在 SHA256SUMS / release assets 里。旧 release
+# (<0.20.5) 仍可能带该包，旧安装与 `--web-archive` 仍按签名清单验签/解压/安装；
+# 对 >=0.20.5 显式指定 `--web-archive` / PIERWAVE_WEB_ARCHIVE 会得到明确的双语
+# 错误：新版本内嵌前端，外部前端请用 PIERWAVE_WEB_DIR 覆盖。Agent 分发包仍沿用
+# 主二进制同一份签名清单（SHA256SUMS-<target>）验签；安装器只接受清单里列出的
+# 文件，哈希不符 / 验签失败都不会被静默忽略。
 
 function web_asset_name() {
   printf 'pierwave-web-%s.tar.gz' "$1"
@@ -1078,6 +1082,14 @@ function web_uses_embedded() {
   local version="$1"
   [ -z "${WEB_ARCHIVE}" ] || return 1
   version_ge "${version}" "${EMBEDDED_WEB_FROM_VERSION}"
+}
+
+# >=0.20.5 的 release 不再发布 web tar，签名清单里也没有它，无法验签安装。
+# 明确拒绝（不静默跳过、也不安装未验证内容）；运行期外部前端覆盖用 PIERWAVE_WEB_DIR。
+function reject_web_archive_for_embedded() {
+  local version="$1" asset="$2"
+  die "Release ${version} embeds the panel frontend and no longer publishes a web-archive (${asset}); --web-archive / PIERWAVE_WEB_ARCHIVE only applies to older releases (<${EMBEDDED_WEB_FROM_VERSION}). For an external frontend override use PIERWAVE_WEB_DIR. Nothing was changed.
+/ 发布 ${version} 已内嵌前端，不再发布 web-archive（${asset}）；--web-archive / PIERWAVE_WEB_ARCHIVE 仅适用于 ${EMBEDDED_WEB_FROM_VERSION} 之前的旧版本。外部前端请用 PIERWAVE_WEB_DIR 覆盖。本次未改动任何文件。"
 }
 
 function install_web_tree() {
@@ -1102,11 +1114,15 @@ function fetch_web() {
   archive="${work}/${asset}"
   WEB_STAGE=""
 
+  if [ -n "${WEB_ARCHIVE}" ] && version_ge "${version}" "${EMBEDDED_WEB_FROM_VERSION}"; then
+    reject_web_archive_for_embedded "${version}" "${asset}"
+  fi
+
   if web_uses_embedded "${version}"; then
-    # The SPA is compiled into the release binary. Do not contact the release
-    # mirror for the (still published) tarball, and do not create web/dist on
-    # a fresh install. An existing tree is deliberately left untouched so a
-    # rollback to an older, feature-off binary can still serve it.
+    # The SPA is compiled into the release binary and new releases no longer
+    # publish the tarball at all. Do not contact the release mirror, and do not
+    # create web/dist on a fresh install. An existing tree is deliberately left
+    # untouched so a rollback to an older, feature-off binary can still serve it.
     log_info "Release ${version} embeds the panel frontend in pierwave-master (default from ${EMBEDDED_WEB_FROM_VERSION}); skipping ${asset}. / 发布 ${version} 的前端内嵌在 pierwave-master 中（自 ${EMBEDDED_WEB_FROM_VERSION} 起默认），跳过 ${asset}。"
     if [ -d "${WEB_DIR}" ]; then
       log_info "Keeping the existing frontend tree at ${WEB_DIR} for rollback and explicit PIERWAVE_WEB_DIR overrides. / 保留现有前端目录 ${WEB_DIR}，供回滚与显式 PIERWAVE_WEB_DIR 覆盖使用。"
@@ -3056,9 +3072,11 @@ Options / 选项:
   --version <vX.Y.Z>     Target release (default: latest) / 目标版本（默认 latest）
   --agent-version <tag>  Agent release to bundle for panel enrollment (default: latest; env PIERWAVE_AGENT_VERSION)
                          Agent 发布标签（用于面板纳管；默认 latest；环境变量 PIERWAVE_AGENT_VERSION）
-  --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE)
-                         Releases >= 0.20.5 embed the SPA by default; this explicitly installs the archive
-                         使用本地官方前端包（仍需验签；环境变量 PIERWAVE_WEB_ARCHIVE）；>=0.20.5 默认内嵌，此选项显式安装
+  --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE).
+                         Only for older releases (< 0.20.5) that still publish it; releases >= 0.20.5 embed
+                         the SPA and reject --web-archive. For an external frontend override use PIERWAVE_WEB_DIR
+                         使用本地官方前端包（仍需验签；环境变量 PIERWAVE_WEB_ARCHIVE）；仅适用于仍发布前端包的
+                         旧版本（< 0.20.5）；>=0.20.5 已内嵌前端并会拒绝此选项；外部前端请用 PIERWAVE_WEB_DIR 覆盖
   --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
                          缺少 xray 时下载官方 Xray-core（校验 sha256；环境变量 PIERWAVE_WITH_XRAY=1）
   --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
@@ -3092,8 +3110,10 @@ Environment / 环境变量:
   PIERWAVE_AGENT_VERSION       Agent release tag to bundle (default: GitHub latest)
                                要打包的 Agent 发布标签（默认 GitHub latest）
   PIERWAVE_AGENT_RELEASE_BASE  Agent release download base / Agent 发布下载根
-  PIERWAVE_WEB_ARCHIVE         Local web package (verified against the signed manifest; optional from 0.20.5)
-                               本地前端包（按签名清单校验；0.20.5 起默认内嵌，此变量显式覆盖）
+  PIERWAVE_WEB_ARCHIVE         Local web package for older releases (< 0.20.5) that still publish it
+                               (verified against the signed manifest; rejected for >= 0.20.5)
+                               旧版本（< 0.20.5）仍发布的前端包（按签名清单校验；>= 0.20.5 会明确拒绝；
+                               外部前端请用 PIERWAVE_WEB_DIR 覆盖）
   PIERWAVE_XRAY_VERSION        Xray-core tag for --with-xray (default: latest)
                                --with-xray 的 Xray-core 标签（默认 latest）
   PIERWAVE_UPGRADE_BACKUP_KEEP Upgrade snapshots to keep in ${BACKUP_ROOT} (default: 5)

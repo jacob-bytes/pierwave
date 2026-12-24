@@ -140,7 +140,7 @@ sudo bash scripts/install.sh install
 sudo scripts/install.sh status
 ```
 
-The script verifies the release (Ed25519 + SHA256), installs the panel frontend to `/opt/pierwave/web/dist` and the signed Agent distribution to `/opt/pierwave/agent-dist`, writes the systemd unit, generates an admin password, prints it once and checks both `/api/v1/health` and the panel HTML at `/`. Later:
+The script verifies the release (Ed25519 + SHA256), installs the signed Agent distribution to `/opt/pierwave/agent-dist`, writes the systemd unit, generates an admin password, prints it once and checks both `/api/v1/health` and the panel HTML at `/`. Releases `>=0.20.5` embed the panel frontend in the master binary (old releases may still install it to `/opt/pierwave/web/dist`; use `PIERWAVE_WEB_DIR` to override the embedded frontend with a directory). Later:
 
 ```bash
 sudo scripts/install.sh upgrade

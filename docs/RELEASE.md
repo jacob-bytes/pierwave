@@ -254,11 +254,15 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 未启用 feature 的本地构建不要求 `web/dist` 存在。发布流水线必须显式传入这个 feature
 才能得到内嵌产物；未传的构建仍是文件系统模式。
 
-内嵌构建仍产出 `pierwave-web-<tag>.tar.gz`，但 `>=0.20.5` 的新安装 / 升级默认不再下载、
-也不再要求这个包（全新安装不创建 `/opt/pierwave/web/dist`，升级时保留已有目录原内容）。
-保留该包用于 `<0.20.5` 旧版本、旧安装器兼容、回滚与显式 `--web-archive` /
-`PIERWAVE_WEB_ARCHIVE` 覆盖（显式指定时即使 `>=0.20.5` 也仍按签名清单验签、解压并安装），
-后续版本才会移除资产。systemd unit 不再写 `PIERWAVE_WEB_DIR`，embed-web 二进制默认
+新 release 不再发布 `pierwave-web-<tag>.tar.gz`：release workflow 只把它作为内部 artifact
+供 embed 构建（verify / linux 解压到 `web/dist`），不上传为 Release 资产，也不写进
+`SHA256SUMS-<target>`。`>=0.20.5` 的新安装 / 升级默认不再下载、也不再要求这个包（全新
+安装不创建 `/opt/pierwave/web/dist`，升级时保留已有目录原内容）。`<0.20.5` 旧版本仍可能
+有该包，旧安装与旧 `--web-archive` / `PIERWAVE_WEB_ARCHIVE` 仍按那份签名清单验签安装；
+对 `>=0.20.5` 显式指定会被明确拒绝（新版本内嵌前端、不再发布 web-archive，签名清单里也
+没有它），不会静默跳过或安装未验证内容。外部前端覆盖请用 `PIERWAVE_WEB_DIR`。使用旧版
+install.sh（`<=0.20.5`）安装新 release 时可能仍会找 web tar 而失败，请用新 release 自带
+的 `scripts/install.sh`。systemd unit 不再写 `PIERWAVE_WEB_DIR`，embed-web 二进制默认
 使用内嵌 SPA；旧的受管 unit 模板在升级时刷新，自定义 unit 保留不覆盖。要使用二进制内嵌
 的 SPA 时不要设置 `PIERWAVE_WEB_DIR`。运行期 gzip-only：存在 `.gz`
 的资产只嵌 gzip 字节，客户端不接受 gzip 时按需解压一次并缓存（identity fallback），
@@ -272,13 +276,18 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 > keep the previous behavior (filesystem `PIERWAVE_WEB_DIR` / default `web/dist`), and
 > feature-off builds do not require `web/dist`. The release pipeline must pass the feature
 > explicitly to produce an embedded artifact; builds without it remain in filesystem mode.
-> Embedded builds still ship `pierwave-web-<tag>.tar.gz`, but `>=0.20.5` install/upgrade no
-> longer downloads or requires it by default (fresh installs do not create
-> `/opt/pierwave/web/dist`; upgrades preserve an existing tree's contents). The bundle stays
-> for `<0.20.5` compatibility, older installers, rollback and explicit
-> `--web-archive` / `PIERWAVE_WEB_ARCHIVE` overrides (an explicit bundle is still verified
-> against the signed manifest, extracted and installed even on `>=0.20.5`); the asset can
-> only be removed in a later release. The systemd unit no longer sets `PIERWAVE_WEB_DIR`,
+> New releases no longer publish `pierwave-web-<tag>.tar.gz`: the release workflow only uses it
+> as an internal artifact for the embed build (verify / linux extract it to `web/dist`), never
+> uploads it as a Release asset and never lists it in `SHA256SUMS-<target>`. `>=0.20.5`
+> install/upgrade no longer downloads or requires it by default (fresh installs do not create
+> `/opt/pierwave/web/dist`; upgrades preserve an existing tree's contents). Old `<0.20.5`
+> releases may still ship it, and old installs / old `--web-archive` / `PIERWAVE_WEB_ARCHIVE`
+> are still verified against that manifest. On `>=0.20.5` an explicit value is rejected with a
+> clear bilingual error (the frontend is embedded, no web-archive is published and the signed
+> manifest no longer lists one) — never silently skipped and never installing unverified
+> content. Use `PIERWAVE_WEB_DIR` for an external frontend override. Installing a new release
+> with an old `install.sh` (`<=0.20.5`) may still look for the web tar and fail; use the
+> `scripts/install.sh` from the new release. The systemd unit no longer sets `PIERWAVE_WEB_DIR`,
 > so an `embed-web` binary serves the embedded SPA by default, managed old-template units
 > are refreshed on upgrade, and custom units are kept; unset `PIERWAVE_WEB_DIR` to serve the
 > compiled-in SPA. Embedded assets with a `.gz` sibling are
@@ -399,14 +408,17 @@ git push origin v0.19.0
 推送 tag 会触发主仓的 `.github/workflows/release.yml`：
 
 1. `web` job 先构建并预压缩前端，打成 `pierwave-web-<tag>.tar.gz`（内容为 `dist/`），
-   断言 `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；verify 与 linux 都依赖它；
+   断言 `dist/index.html` 存在且含 `id="root"`、包体尺寸合理；它只是 workflow 内部
+   artifact，供 verify 与 linux 解压后做 embed 构建，**不是** release 资产；
 2. `verify` job 先跑发布闸门（tag ref 校验 → 下载 web artifact 解压到 `web/dist` → 用
    `--features embed-web` 构建 → 生成并上传 `schema-compat` 资产 → 最小发布冒烟默认
    内嵌 SPA 与显式覆盖各一次 → 真实 Xray 全链路）；
-3. 验证通过后，`linux` matrix 在 `cross build` 前下载/解压同一个 web artifact，用
-   `--features embed-web` 和 `PIERWAVE_EMBED_WEB_DIR` 构建 `x86_64-unknown-linux-musl` 与
-   `aarch64-unknown-linux-musl` 的 `pierwave-master`，并把 web 包与 `schema-compat` 写进
-   两个 target 的 `SHA256SUMS-<target>`（同一份 `.sig` 同时覆盖二进制、前端与 schema 元数据）；
+3. 验证通过后，`linux` matrix 在 `cross build` 前把同一个 web artifact 下载到与发布 dist
+   分离的目录（`web-artifact/`）并解压，用 `--features embed-web` 和
+   `PIERWAVE_EMBED_WEB_DIR` 构建 `x86_64-unknown-linux-musl` 与
+   `aarch64-unknown-linux-musl` 的 `pierwave-master`；`dist/` 只放主控二进制与
+   `schema-compat`（打包时会断言不存在 `dist/pierwave-web-*`），签名清单只覆盖这两者
+   （同一份 `.sig` 覆盖 `SHA256SUMS-<target>`）；
 4. **实际执行产物**：x86_64 在临时工作目录、不设 `PIERWAVE_WEB_DIR` 跑 `--version` +
    最小启动 + 健康检查 + 内嵌首页、`/assets/*.js` 与 SPA fallback；aarch64 在 qemu 下只跑
    `--version`，这一步仍是 advisory（`continue-on-error`），aarch64 的完整启动 + health +
@@ -414,23 +426,24 @@ git push origin v0.19.0
    二进制，不含真机 Agent/Xray；
 5. 校验主控产物尺寸（小于 500KB 视为构建失败，直接让 workflow 红掉）；
 6. 生成校验清单 `SHA256SUMS-<target>` 并用私钥签名出 `SHA256SUMS-<target>.sig`；
-7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名、
-   web 包与（x86_64 job 上传一次的）`schema-compat`。
+7. 以 tag 消息作为 release 正文，并在后面附上发布资产清单，上传主控二进制、清单、签名与
+   （x86_64 job 上传一次的）`schema-compat`；不发布 web tar。
 
 主仓 release 的资产清单：
 
 - `pierwave-master-x86_64-unknown-linux-musl`、`pierwave-master-aarch64-unknown-linux-musl`
-- `pierwave-web-<tag>.tar.gz`（面板前端，`dist/`；两个 target 的清单都列出它。release 仍
-  发布它，供 `<0.20.5`、旧安装器兼容、回滚与显式覆盖；`>=0.20.5` 新安装/升级默认不下载，
-  后续版本再移除）
 - `schema-compat`（`compatible` 或 `breaking`；两个 target 的签名清单都覆盖它）
 - `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`
+  （签名清单只覆盖 `pierwave-master-<target>` 与 `schema-compat`；不含 web tar）
 
-`scripts/install.sh` 依赖这些资产，但 web 包只在 `<0.20.5` 或显式 `--web-archive` /
-`PIERWAVE_WEB_ARCHIVE` 时下载/验签：`<0.20.5` 缺 web 包的全新安装仍会失败；`>=0.20.5`
-默认使用内嵌 SPA，不请求该资产。没有 `schema-compat` 的旧发布仍可安装，回退用二进制
-`--schema-compat` 探测；Agent 分发目录从 `jacob-bytes/pierwave-agent` 的 release 单独
-下载（见 [DEPLOY.md](DEPLOY.md)）。
+`pierwave-web-<tag>.tar.gz` 不在 release 资产里；它只是 workflow 内部 artifact。旧 release
+（`<0.20.5`）仍可能有该包：`scripts/install.sh` 对旧版本保留验签安装（旧 `--web-archive` /
+`PIERWAVE_WEB_ARCHIVE` 也只为这些旧版本保留）；`>=0.20.5` 默认使用内嵌 SPA，不请求该资产，
+显式指定 `--web-archive` 会明确报错（新版本不再发布 web-archive；外部覆盖用
+`PIERWAVE_WEB_DIR`）。使用旧版 install.sh（`<=0.20.5`）安装新 release 时可能仍会找 web tar
+而失败，请用新 release 自带的 `scripts/install.sh`。没有 `schema-compat` 的旧发布仍可安装，
+回退用二进制 `--schema-compat` 探测；Agent 分发目录从 `jacob-bytes/pierwave-agent` 的
+release 单独下载（见 [DEPLOY.md](DEPLOY.md)）。
 
 Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`）；CI 用
 `rustup toolchain install` 读这个文件，不再依赖会漂移的 `@stable`。升级工具链时先确认
@@ -438,27 +451,33 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`�
 
 > **English.** A tag push triggers `release.yml`: the `web` job builds and
 > precompresses the SPA into `pierwave-web-<tag>.tar.gz` (containing `dist/`), asserts
-> `dist/index.html` has `id="root"` and the archive size is sane; the `verify` job depends
+> `dist/index.html` has `id="root"` and the archive size is sane; it is only a workflow-internal
+> artifact, not a release asset. The `verify` job depends
 > on it, extracts it to `web/dist`, builds with `--features embed-web`, and gates the run
 > (tag check → generate and upload `schema-compat` → release smoke → real-Xray
 > round-trip). The Linux matrix
-> downloads/extracts the same artifact before its `cross build` (also with the feature and
-> `PIERWAVE_EMBED_WEB_DIR`), adds that archive's hash and `schema-compat` to each target's
-> `SHA256SUMS-<target>`, and executes the musl master artifacts (native x86_64 version,
+> downloads/extracts the same artifact into a directory separate from the release dist
+> (`web-artifact/`) before its `cross build` (also with the feature and
+> `PIERWAVE_EMBED_WEB_DIR`); `dist/` holds only the master binary and `schema-compat` (the
+> packaging step asserts no `dist/pierwave-web-*` exists), and each target's
+> `SHA256SUMS-<target>` covers only those two. The matrix then executes the musl master artifacts (native x86_64 version,
 > startup, health, embedded index, `/assets/*.js` and SPA fallback with `PIERWAVE_WEB_DIR`
 > unset; aarch64 `--version`
 > under qemu as an advisory probe — full aarch64 startup/health/SPA is covered by the blocking
 > CI `aarch64` job, not here), checks their size, signs the checksum manifest (covering binary +
-> web bundle + `schema-compat`)
-> and publishes master binaries, manifests, signatures and the web bundle with a generated
+> `schema-compat`)
+> and publishes master binaries, manifests, signatures and `schema-compat` with a generated
 > asset list (including `schema-compat`) appended to the tag body. The Rust toolchain is pinned in `rust-toolchain.toml`
 > (currently `1.98.1`) and CI
 > installs that exact channel instead of floating `@stable`; bump the file only after
 > `make check` passes on the new version.
-> The installer only needs the web bundle for targets `<0.20.5` or an explicit
-> `--web-archive` / `PIERWAVE_WEB_ARCHIVE`; `>=0.20.5` defaults to the embedded SPA and does
-> not request it. The still-published bundle remains for old versions/installers, rollback and
-> explicit overrides until a later release removes it.
+> The web tar is not among the release assets. Installers keep the verified web-bundle path
+> for old `<0.20.5` releases only (including old `--web-archive` / `PIERWAVE_WEB_ARCHIVE`);
+> `>=0.20.5` defaults to the embedded SPA, never requests the bundle, and rejects an explicit
+> `--web-archive` with a clear bilingual error (no web-archive is published; use
+> `PIERWAVE_WEB_DIR` for an external frontend override). Installing a new release with an old
+> `install.sh` (`<=0.20.5`) may still look for the web tar and fail; use the new release's
+> `scripts/install.sh`.
 
 ### Agent（`pierwave-agent` 仓库）
 
@@ -494,7 +513,7 @@ git push origin v0.19.0
 
 ## 校验 / Verify
 
-发布后确认 assets 尺寸合理（Agent ≈ 7.5–8.8 MB、主控 ≈ 15–17.7 MB、web 包约 1–3 MB；
+发布后确认 assets 尺寸合理（Agent ≈ 7.5–8.8 MB、主控 ≈ 15–17.7 MB；
 主控低于 500KB 会被 workflow 判为构建失败），并核对：
 
 ```bash

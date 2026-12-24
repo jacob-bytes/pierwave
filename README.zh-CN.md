@@ -132,9 +132,10 @@ sudo bash scripts/install.sh install
 sudo scripts/install.sh status
 ```
 
-脚本会校验发布产物（Ed25519 签名 + SHA256），把面板前端装到 `/opt/pierwave/web/dist`、
-已签名的 Agent 分发目录装到 `/opt/pierwave/agent-dist`，写 systemd unit、生成管理员密码并打印一次，
-启动后同时检查 `/api/v1/health` 与 `/` 的面板 HTML。后续：
+脚本会校验发布产物（Ed25519 签名 + SHA256），把已签名的 Agent 分发目录装到
+`/opt/pierwave/agent-dist`，写 systemd unit、生成管理员密码并打印一次，启动后同时检查
+`/api/v1/health` 与 `/` 的面板 HTML。`>=0.20.5` 的发布把面板前端内嵌在主控二进制中
+（旧版本发布会装到 `/opt/pierwave/web/dist`；外部前端覆盖请用 `PIERWAVE_WEB_DIR`）。后续：
 
 ```bash
 sudo scripts/install.sh upgrade
