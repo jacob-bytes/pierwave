@@ -38,6 +38,12 @@ cleanup() {
     kill "${HEALTH_SERVER_PID}" 2>/dev/null || true
     wait "${HEALTH_SERVER_PID}" 2>/dev/null || true
   fi
+  local pidfile pid
+  for pidfile in "${SANDBOX}"/fake-master-*.pid; do
+    [ -f "${pidfile}" ] || continue
+    pid="$(cat "${pidfile}" 2>/dev/null || true)"
+    if [ -n "${pid}" ]; then kill "${pid}" 2>/dev/null || true; fi
+  done
   rm -rf "${SANDBOX}"
 }
 trap cleanup EXIT
@@ -199,6 +205,9 @@ make_release() {
   cat > "${dir}/pierwave-master-${target}" <<FAKE
 #!/bin/sh
 [ "\$1" = "--version" ] && echo "${version#v}" && exit 0
+if [ "\$1" = "--test-serve" ]; then
+  exec python3 "${SANDBOX}/fake-master-server.py" "\$2" "${version}" "\${3:-}"
+fi
 if [ "\$1" = "--schema-compat" ]; then
   ${schema_script}
 fi
@@ -265,6 +274,12 @@ make_release "v0.17.0" "asset-invalid-binary" 1 dot-slash compatible invalid
 # release 目录清理用例（升级序列需要更多可用版本）
 make_release "v0.18.0" "newer-18-binary"
 make_release "v0.19.0" "newer-19-binary"
+# embed-web 版本门槛夹具：0.20.4 仍要求 web 包，0.20.5 起默认内嵌（无 web 资产），
+# 0.20.6 同时提供 web 包用于验证显式 --web-archive 覆盖。
+make_release "v0.20.3" "no-web-203-binary" 0
+make_release "v0.20.4" "old-204-binary"
+make_release "v0.20.5" "embedded-205-binary" 0
+make_release "v0.20.6" "embedded-206-binary"
 # v0.7.0：模拟旧发布（没有 web 包）；用于兼容性测试
 make_release "v0.7.0" "no-web-binary" 0
 # 清单文件名兼容性：无前缀与 `*` 二进制标记（默认已由前面版本覆盖 `./` 风格）
@@ -459,6 +474,164 @@ stop_health_server() {
     wait "${HEALTH_SERVER_PID}" 2>/dev/null || true
     HEALTH_SERVER_PID=""
   fi
+}
+
+# ---- embed-web 夹具：假 master 真正监听 HTTP，按二进制版本模拟前端来源 ----
+# >=0.20.5 的假二进制由“内嵌”表返回首页（绝不读 web/dist）；更旧的版本像真实
+# feature-off 构建一样按 WorkingDirectory 的相对 web/dist 读取。测试关掉
+# PIERWAVE_SKIP_HEALTH，让它真正经过 wait_healthy 的 /api/v1/health + / 检查。
+cat > "${SANDBOX}/fake-master-server.py" <<'PY'
+import http.server
+import os
+import socketserver
+import sys
+
+port = int(sys.argv[1])
+version = sys.argv[2].lstrip("v")
+failfile = sys.argv[3] if len(sys.argv) > 3 else ""
+
+
+def version_key(value):
+    parts = []
+    for part in value.split("."):
+        digits = ""
+        for ch in part:
+            if not ch.isdigit():
+                break
+            digits += ch
+        parts.append(int(digits or "0"))
+    return tuple(parts)
+
+
+def root_body():
+    fail_version = ""
+    if failfile:
+        try:
+            with open(failfile) as fh:
+                fail_version = fh.read().strip()
+        except OSError:
+            pass
+    if fail_version == version:
+        return ('<!doctype html><html><body><div id="app"></div>'
+                '<!-- simulated missing root for ' + version + ' -->'
+                '</body></html>').encode()
+    if version_key(version) >= (0, 20, 5):
+        return ('<!doctype html><html><body><div id="root"></div>'
+                '<!-- embedded-frontend ' + version + ' -->'
+                '</body></html>').encode()
+    try:
+        with open(os.path.join(os.getcwd(), "web", "dist", "index.html"), "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/v1/health":
+            self._send(200, "application/json", b'{"status":"ok"}')
+        elif path in ("/", "/login"):
+            body = root_body()
+            if body is None:
+                self.send_response(404)
+                self.end_headers()
+            else:
+                self._send(200, "text/html; charset=utf-8", body)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def _send(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+with Server(("127.0.0.1", port), Handler) as server:
+    server.serve_forever()
+PY
+
+pick_free_port() {
+  python3 - <<'PY'
+import socket
+
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+print(sock.getsockname()[1])
+sock.close()
+PY
+}
+
+# systemctl stub 的 hook：restart/start 用当前安装的假二进制版本启动上面的
+# HTTP 服务（restart/stop 时先停旧进程），让安装器自己的健康检查真正验收它。
+make_fake_master_hook() {
+  local hook="$1" prefix="$2" port="$3" pidfile="$4" failfile="${5:-}"
+  cat > "${hook}" <<HOOK
+#!/bin/sh
+stop_server() {
+  if [ -f "${pidfile}" ]; then
+    pid="\$(cat "${pidfile}" 2>/dev/null || true)"
+    if [ -n "\${pid}" ]; then
+      kill "\${pid}" 2>/dev/null || true
+      i=0
+      while kill -0 "\${pid}" 2>/dev/null && [ "\${i}" -lt 100 ]; do
+        sleep 0.05
+        i=\$((i + 1))
+      done
+      kill -9 "\${pid}" 2>/dev/null || true
+    fi
+    rm -f "${pidfile}"
+  fi
+}
+case "\${1:-}" in
+  start|restart)
+    stop_server
+    version="\$("${prefix}/usr/local/bin/pierwave-master" --version 2>/dev/null | head -1)"
+    (
+      cd "${prefix}/opt/pierwave" || exit 1
+      exec python3 "${SANDBOX}/fake-master-server.py" "${port}" "\${version}" "${failfile}"
+    ) >/dev/null 2>&1 &
+    echo \$! > "${pidfile}"
+    i=0
+    while [ "\${i}" -lt 100 ]; do
+      if curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; then break; fi
+      sleep 0.05
+      i=\$((i + 1))
+    done
+    ;;
+  stop|disable)
+    stop_server
+    ;;
+esac
+exit 0
+HOOK
+  chmod +x "${hook}"
+}
+
+stop_fake_master() {
+  local pidfile="$1" pid i
+  [ -f "${pidfile}" ] || return 0
+  pid="$(cat "${pidfile}" 2>/dev/null || true)"
+  if [ -n "${pid}" ]; then
+    kill "${pid}" 2>/dev/null || true
+    i=0
+    while kill -0 "${pid}" 2>/dev/null && [ "${i}" -lt 100 ]; do
+      sleep 0.05
+      i=$((i + 1))
+    done
+    kill -9 "${pid}" 2>/dev/null || true
+  fi
+  rm -f "${pidfile}"
 }
 
 fail() { echo "  FAIL $*" >&2; exit 1; }
@@ -746,6 +919,220 @@ fi
 [ ! -e "${NEG}/usr/local/bin/pierwave-master" ] || fail "本地 web 包校验失败仍写入了二进制"
 grep -qi 'Checksum mismatch' "${SANDBOX}/tampered-web.log" || fail "本地 web 包校验失败报错不明确"
 pass "本地 web 包篡改被拒绝"
+
+echo "--- embed-web：>=0.20.5 无 web 资产时全新 install 使用内嵌 SPA ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  EMB_FRESH="$(fresh_prefix embedded-fresh)"
+  EMB_FRESH_PORT="$(pick_free_port)"
+  EMB_FRESH_HOOK="${SANDBOX}/embedded-fresh-hook.sh"
+  EMB_FRESH_PID="${SANDBOX}/fake-master-embedded-fresh.pid"
+  make_fake_master_hook "${EMB_FRESH_HOOK}" "${EMB_FRESH}" "${EMB_FRESH_PORT}" "${EMB_FRESH_PID}"
+  [ ! -e "${RELEASE}/v0.20.5/pierwave-web-v0.20.5.tar.gz" ] \
+    || fail "夹具错误：v0.20.5 不应提供 web 资产"
+  if grep -q 'pierwave-web' "${RELEASE}/v0.20.5/SHA256SUMS-${TARGET}"; then
+    fail "夹具错误：v0.20.5 的签名清单不应列出 web 资产"
+  fi
+  if ! RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=8 RUN_SYSTEMCTL_HOOK="${EMB_FRESH_HOOK}" \
+       run_installer_at "${EMB_FRESH}" "${OPENSSL_BIN}" install --version v0.20.5 \
+         --port "${EMB_FRESH_PORT}" --admin-password "pw-embedded-fresh" \
+         > "${SANDBOX}/embedded-fresh.log" 2>&1; then
+    cat "${SANDBOX}/embedded-fresh.log"
+    fail ">=0.20.5 缺 web 资产的全新 install 失败"
+  fi
+  [ "$("${EMB_FRESH}/usr/local/bin/pierwave-master" --version)" = "0.20.5" ] \
+    || fail "内嵌版本安装错了二进制"
+  [ ! -e "${EMB_FRESH}/opt/pierwave/web" ] \
+    || fail ">=0.20.5 全新安装不应用创建 web 目录"
+  grep -q 'embeds the panel frontend' "${SANDBOX}/embedded-fresh.log" \
+    || fail "没有记录该版本前端内嵌（英文）"
+  grep -q '前端内嵌' "${SANDBOX}/embedded-fresh.log" \
+    || fail "没有记录该版本前端内嵌（中文）"
+  if grep -q 'Downloading .*pierwave-web' "${SANDBOX}/embedded-fresh.log"; then
+    fail ">=0.20.5 仍尝试下载 web 资产"
+  fi
+  grep -q 'panel HTML at / respond' "${SANDBOX}/embedded-fresh.log" \
+    || fail "内嵌安装没有真正经过 / 首页健康检查"
+  grep -q 'Web       : embedded' "${SANDBOX}/embedded-fresh.log" \
+    || fail "安装成功摘要没有说明 Web 为内嵌"
+  if grep -q 'PIERWAVE_WEB_DIR' "${EMB_FRESH}/etc/systemd/system/pierwave-master.service"; then
+    fail "内嵌安装的 unit 不应写 PIERWAVE_WEB_DIR"
+  fi
+  EMB_FRESH_ROOT="$(curl -fsS "http://127.0.0.1:${EMB_FRESH_PORT}/" 2>/dev/null || true)"
+  printf '%s' "${EMB_FRESH_ROOT}" | grep -q 'embedded-frontend 0.20.5' \
+    || fail "假 master 没有按内嵌 SPA 返回 / 首页"
+  EMB_FRESH_STATUS="$(run_installer_at "${EMB_FRESH}" "${OPENSSL_BIN}" status 2>&1 || true)"
+  printf '%s' "${EMB_FRESH_STATUS}" | grep -q 'Web     : embedded' \
+    || fail "status 没有在无 WEB_DIR 时显示 embedded：${EMB_FRESH_STATUS}"
+  if printf '%s' "${EMB_FRESH_STATUS}" | grep -q "${EMB_FRESH}/opt/pierwave/web/dist"; then
+    fail "status 在无 WEB_DIR 时仍显示不存在的 web/dist 路径"
+  fi
+  stop_fake_master "${EMB_FRESH_PID}"
+  if ! run_installer_at "${EMB_FRESH}" "${OPENSSL_BIN}" uninstall \
+       > "${SANDBOX}/embedded-fresh-uninstall.log" 2>&1; then
+    cat "${SANDBOX}/embedded-fresh-uninstall.log"
+    fail "无 WEB_DIR 的 embedded 安装 uninstall 失败"
+  fi
+  [ ! -e "${EMB_FRESH}/opt/pierwave" ] || fail "uninstall 后仍残留 opt 目录"
+  pass ">=0.20.5 无 web 资产新装成功、不建 WEB_DIR、内嵌首页通过健康检查，status/卸载正常"
+else
+  echo "  SKIP embed-web 新装用例（缺少 python3）"
+fi
+
+echo "--- embed-web：0.3.0 旧安装升级到 0.20.5 保留旧 web 目录，unit 不写 WEB_DIR ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  EMB_UPG="$(fresh_prefix embedded-upgrade)"
+  EMB_UPG_PORT="$(pick_free_port)"
+  EMB_UPG_HOOK="${SANDBOX}/embedded-upgrade-hook.sh"
+  EMB_UPG_PID="${SANDBOX}/fake-master-embedded-upgrade.pid"
+  make_fake_master_hook "${EMB_UPG_HOOK}" "${EMB_UPG}" "${EMB_UPG_PORT}" "${EMB_UPG_PID}"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=8 RUN_SYSTEMCTL_HOOK="${EMB_UPG_HOOK}" \
+    run_installer_at "${EMB_UPG}" "${OPENSSL_BIN}" install --version v0.3.0 \
+      --port "${EMB_UPG_PORT}" --admin-password "pw-embedded-upgrade" \
+      > "${SANDBOX}/embedded-upgrade-install.log" 2>&1 \
+    || { cat "${SANDBOX}/embedded-upgrade-install.log"; fail "旧版 0.3.0 初始安装失败"; }
+  EMB_UPG_WEB="${EMB_UPG}/opt/pierwave/web/dist"
+  [ -f "${EMB_UPG_WEB}/index.html" ] || fail "旧版安装没有 web 目录"
+  grep -q 'v0.3.0' "${EMB_UPG_WEB}/index.html" || fail "旧版 web 内容不是 v0.3.0"
+  EMB_UPG_WEB_HASH="$(sha256_file "${EMB_UPG_WEB}/index.html")"
+  printf 'legacy rollback marker\n' > "${EMB_UPG_WEB}/legacy-marker"
+  EMB_UPG_MARKER_HASH="$(sha256_file "${EMB_UPG_WEB}/legacy-marker")"
+  if ! RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=8 RUN_SYSTEMCTL_HOOK="${EMB_UPG_HOOK}" \
+       run_installer_at "${EMB_UPG}" "${OPENSSL_BIN}" upgrade --version v0.20.5 \
+         > "${SANDBOX}/embedded-upgrade.log" 2>&1; then
+    cat "${SANDBOX}/embedded-upgrade.log"
+    fail "0.3.0 -> 0.20.5 无 web 资产升级失败"
+  fi
+  [ "$("${EMB_UPG}/usr/local/bin/pierwave-master" --version)" = "0.20.5" ] \
+    || fail "升级后不是 0.20.5"
+  [ -f "${EMB_UPG_WEB}/index.html" ] || fail "升级到 0.20.5 删掉了旧 web 目录"
+  [ "$(sha256_file "${EMB_UPG_WEB}/index.html")" = "${EMB_UPG_WEB_HASH}" ] \
+    || fail "升级到 0.20.5 改写了旧 web 内容"
+  [ "$(sha256_file "${EMB_UPG_WEB}/legacy-marker")" = "${EMB_UPG_MARKER_HASH}" ] \
+    || fail "升级到 0.20.5 丢失了旧 web 目录里的文件"
+  grep -q 'v0.3.0' "${EMB_UPG_WEB}/index.html" || fail "旧 web 目录内容不再是 v0.3.0"
+  grep -q 'Keeping the existing frontend tree' "${SANDBOX}/embedded-upgrade.log" \
+    || fail "升级日志没有说明保留现有前端目录"
+  if grep -q 'Downloading .*pierwave-web-v0.20.5' "${SANDBOX}/embedded-upgrade.log"; then
+    fail "升级到 >=0.20.5 仍尝试下载 web 资产"
+  fi
+  if grep -q 'PIERWAVE_WEB_DIR' "${EMB_UPG}/etc/systemd/system/pierwave-master.service"; then
+    fail "升级到 0.20.5 后 unit 仍写 PIERWAVE_WEB_DIR"
+  fi
+  EMB_UPG_ROOT="$(curl -fsS "http://127.0.0.1:${EMB_UPG_PORT}/" 2>/dev/null || true)"
+  printf '%s' "${EMB_UPG_ROOT}" | grep -q 'embedded-frontend 0.20.5' \
+    || fail "升级后的 0.20.5 没有按内嵌 SPA 返回首页"
+  EMB_UPG_STATUS="$(run_installer_at "${EMB_UPG}" "${OPENSSL_BIN}" status 2>&1 || true)"
+  printf '%s' "${EMB_UPG_STATUS}" | grep -q "${EMB_UPG_WEB}" \
+    || fail "有 WEB_DIR 的 0.20.5 status 没有显示保留的目录"
+  stop_fake_master "${EMB_UPG_PID}"
+  pass "0.3.0 -> 0.20.5 升级成功，旧 web 目录原样保留供回滚，unit 不含 PIERWAVE_WEB_DIR"
+else
+  echo "  SKIP embed-web 升级用例（缺少 python3）"
+fi
+
+echo "--- embed-web：0.20.4 -> 0.20.5 健康失败回滚后旧二进制仍用旧 web ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  EMB_RBK="$(fresh_prefix embedded-rollback)"
+  EMB_RBK_PORT="$(pick_free_port)"
+  EMB_RBK_HOOK="${SANDBOX}/embedded-rollback-hook.sh"
+  EMB_RBK_PID="${SANDBOX}/fake-master-embedded-rollback.pid"
+  EMB_RBK_FAIL="${SANDBOX}/embedded-rollback-fail-version"
+  printf '0.20.5\n' > "${EMB_RBK_FAIL}"
+  make_fake_master_hook "${EMB_RBK_HOOK}" "${EMB_RBK}" "${EMB_RBK_PORT}" "${EMB_RBK_PID}" "${EMB_RBK_FAIL}"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=8 RUN_SYSTEMCTL_HOOK="${EMB_RBK_HOOK}" \
+    run_installer_at "${EMB_RBK}" "${OPENSSL_BIN}" install --version v0.20.4 \
+      --port "${EMB_RBK_PORT}" --admin-password "pw-embedded-rollback" \
+      > "${SANDBOX}/embedded-rollback-install.log" 2>&1 \
+    || { cat "${SANDBOX}/embedded-rollback-install.log"; fail "0.20.4 初始安装失败"; }
+  EMB_RBK_WEB="${EMB_RBK}/opt/pierwave/web/dist"
+  [ -f "${EMB_RBK_WEB}/index.html" ] || fail "0.20.4 初始安装缺 web 目录"
+  grep -q 'v0.20.4' "${EMB_RBK_WEB}/index.html" || fail "0.20.4 初始安装 web 版本不对"
+  EMB_RBK_WEB_HASH="$(sha256_file "${EMB_RBK_WEB}/index.html")"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 RUN_SYSTEMCTL_HOOK="${EMB_RBK_HOOK}" \
+       run_installer_at "${EMB_RBK}" "${OPENSSL_BIN}" upgrade --version v0.20.5 \
+         > "${SANDBOX}/embedded-rollback.log" 2>&1; then
+    cat "${SANDBOX}/embedded-rollback.log"
+    fail "0.20.5 首页缺 root 时 upgrade 居然成功"
+  fi
+  grep -q 'rolling back' "${SANDBOX}/embedded-rollback.log" \
+    || { cat "${SANDBOX}/embedded-rollback.log"; fail "0.20.5 健康检查失败没有触发回滚"; }
+  grep -q 'serves the SPA embedded' "${SANDBOX}/embedded-rollback.log" \
+    || { cat "${SANDBOX}/embedded-rollback.log"; fail "0.20.5 内嵌模式的首页失败文案没有说明内嵌"; }
+  if grep -q 'Use a release that ships pierwave-web' "${SANDBOX}/embedded-rollback.log"; then
+    fail "0.20.5 内嵌模式仍误导用户安装 web 包"
+  fi
+  grep -q 'Rolled back to 0.20.4' "${SANDBOX}/embedded-rollback.log" \
+    || { cat "${SANDBOX}/embedded-rollback.log"; fail "回滚后旧版本 0.20.4 没有重新通过健康检查"; }
+  [ "$("${EMB_RBK}/usr/local/bin/pierwave-master" --version)" = "0.20.4" ] \
+    || fail "回滚后不是 0.20.4"
+  [ "$(readlink "${EMB_RBK}/opt/pierwave/current")" = "${EMB_RBK}/opt/pierwave/releases/v0.20.4" ] \
+    || fail "回滚后 current 没有切回 0.20.4"
+  [ -f "${EMB_RBK_WEB}/index.html" ] || fail "回滚后旧 web 目录丢失"
+  [ "$(sha256_file "${EMB_RBK_WEB}/index.html")" = "${EMB_RBK_WEB_HASH}" ] \
+    || fail "回滚后旧 web 内容被改写"
+  grep -q 'v0.20.4' "${EMB_RBK_WEB}/index.html" || fail "回滚后 web 内容不是 0.20.4"
+  EMB_RBK_ROOT="$(curl -fsS "http://127.0.0.1:${EMB_RBK_PORT}/" 2>/dev/null || true)"
+  printf '%s' "${EMB_RBK_ROOT}" | grep -q 'v0.20.4' \
+    || fail "回滚后的旧二进制没有按相对 web/dist 提供旧首页"
+  if grep -q 'PIERWAVE_WEB_DIR' "${EMB_RBK}/etc/systemd/system/pierwave-master.service"; then
+    fail "回滚后 unit 不应写 PIERWAVE_WEB_DIR"
+  fi
+  stop_fake_master "${EMB_RBK_PID}"
+  pass "0.20.4 -> 0.20.5 失败回滚后旧二进制仍可用保留的旧 web；内嵌错误文案不误导"
+else
+  echo "  SKIP embed-web 回滚用例（缺少 python3）"
+fi
+
+echo "--- embed-web：>=0.20.5 显式 --web-archive 仍验签安装，坏包拒绝 ---"
+EMB_EXPLICIT="$(fresh_prefix embedded-explicit-archive)"
+EMB_EXPLICIT_ARCHIVE="${RELEASE}/v0.20.6/pierwave-web-v0.20.6.tar.gz"
+[ -s "${EMB_EXPLICIT_ARCHIVE}" ] || fail "夹具错误：v0.20.6 应提供 web 资产"
+if ! run_installer_at "${EMB_EXPLICIT}" "${OPENSSL_BIN}" install --version v0.20.6 \
+     --web-archive "${EMB_EXPLICIT_ARCHIVE}" --admin-password "pw-embedded-explicit" \
+     > "${SANDBOX}/embedded-explicit.log" 2>&1; then
+  cat "${SANDBOX}/embedded-explicit.log"
+  fail ">=0.20.5 显式 --web-archive 安装失败"
+fi
+[ "$("${EMB_EXPLICIT}/usr/local/bin/pierwave-master" --version)" = "0.20.6" ] \
+  || fail "显式 --web-archive 安装的版本不对"
+[ -f "${EMB_EXPLICIT}/opt/pierwave/web/dist/index.html" ] \
+  || fail ">=0.20.5 显式 --web-archive 没有安装覆盖前端"
+grep -q 'v0.20.6' "${EMB_EXPLICIT}/opt/pierwave/web/dist/index.html" \
+  || fail ">=0.20.5 显式 --web-archive 安装的 web 内容不对"
+grep -q 'Web package verified' "${SANDBOX}/embedded-explicit.log" \
+  || fail "显式 --web-archive 没有报告验签"
+if grep -q 'skipping pierwave-web' "${SANDBOX}/embedded-explicit.log"; then
+  fail "显式 --web-archive 仍被内嵌默认路径跳过"
+fi
+if grep -q 'PIERWAVE_WEB_DIR' "${EMB_EXPLICIT}/etc/systemd/system/pierwave-master.service"; then
+  fail "显式 --web-archive 安装的 unit 仍不应写 PIERWAVE_WEB_DIR"
+fi
+EMB_BAD_ARCHIVE="${SANDBOX}/tampered-web-206.tar.gz"
+cp "${EMB_EXPLICIT_ARCHIVE}" "${EMB_BAD_ARCHIVE}"
+printf 'tampered\n' >> "${EMB_BAD_ARCHIVE}"
+EMB_BAD_PREFIX="$(fresh_prefix embedded-explicit-bad)"
+if run_installer_at "${EMB_BAD_PREFIX}" "${OPENSSL_BIN}" install --version v0.20.6 \
+     --web-archive "${EMB_BAD_ARCHIVE}" --admin-password "pw-embedded-explicit-bad" \
+     > "${SANDBOX}/embedded-explicit-bad.log" 2>&1; then
+  fail ">=0.20.5 坏 web 包居然安装成功"
+fi
+[ ! -e "${EMB_BAD_PREFIX}/usr/local/bin/pierwave-master" ] \
+  || fail ">=0.20.5 坏 web 包仍写入了二进制"
+grep -qi 'Checksum mismatch' "${SANDBOX}/embedded-explicit-bad.log" \
+  || fail ">=0.20.5 坏 web 包报错不明确"
+pass ">=0.20.5 显式 --web-archive 仍按签名清单验签安装；坏包被拒且未安装"
+
+echo "--- embed-web：低于 0.20.5 的 0.20.3 缺 web 资产仍失败 ---"
+EMB_BELOW="$(fresh_prefix embedded-below-threshold)"
+if run_installer_at "${EMB_BELOW}" "${OPENSSL_BIN}" install --version v0.20.3 \
+     --admin-password "pw-embedded-below" > "${SANDBOX}/embedded-below.log" 2>&1; then
+  fail "0.20.3 缺 web 资产居然安装成功"
+fi
+[ ! -e "${EMB_BELOW}/usr/local/bin/pierwave-master" ] \
+  || fail "0.20.3 缺 web 资产仍写入了二进制"
+grep -q 'Missing web package' "${SANDBOX}/embedded-below.log" \
+  || fail "0.20.3 缺 web 资产报错不明确"
+pass "<0.20.5（0.20.3）缺 web 资产仍失败（边界未提前）"
 
 echo "--- Agent 分发下载失败：明确警告 502，不静默成功 ---"
 NEG="$(fresh_prefix missing-agent)"

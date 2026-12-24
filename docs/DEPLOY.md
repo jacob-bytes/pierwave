@@ -174,7 +174,9 @@ sudo scripts/install.sh upgrade
 sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
 
-`install` 下载并验签主控二进制、前端包 `pierwave-web-<tag>.tar.gz` 与 Agent 分发目录后安装：
+`install` 下载并验签主控二进制与 Agent 分发目录；目标版本 `<0.20.5` 或显式
+`--web-archive` / `PIERWAVE_WEB_ARCHIVE` 时还会验签并安装前端包
+`pierwave-web-<tag>.tar.gz`（`>=0.20.5` 默认使用二进制内嵌 SPA，不下载/不要求该包）。
 主控二进制下载失败时不再用 `curl -f` 吞掉响应体，而是打印 HTTP 状态、主控返回的响应体
 （含 `install.dist_unavailable` 等错误码）与 curl 错误，并以非 0 退出。
 
@@ -182,7 +184,7 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 |---|---|
 | `/opt/pierwave/releases/<version>/pierwave-master` | 版本化主控二进制（每个版本一个目录，0755；不覆盖；安装/升级成功后按 `PIERWAVE_RELEASE_KEEP` 清理旧目录） |
 | `/opt/pierwave/current` | 指向当前版本目录的符号链接（临时链接 + rename 原子切换） |
-| `/opt/pierwave/web/dist` | 面板前端（仍随包安装：旧二进制回滚默认读取相对 `web/dist`，也用于显式 `PIERWAVE_WEB_DIR` 覆盖；新的 embed-web 二进制默认使用内嵌 SPA） |
+| `/opt/pierwave/web/dist` | 面板前端（`<0.20.5` 或显式 web 包时安装；`>=0.20.5` 默认使用内嵌 SPA 且全新安装不创建此目录，升级时保留已有目录供旧二进制回滚与显式 `PIERWAVE_WEB_DIR` 覆盖） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
 | `/opt/pierwave/backups` | 升级前 / 已有安装重装前的数据库一致性快照与配置（`upgrade-<时间戳>/`、`install-<时间戳>/`，见下） |
 | `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
@@ -190,10 +192,11 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 
 systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
 `Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`，**不再写
-`PIERWAVE_WEB_DIR`**：内嵌 `embed-web` 的新二进制默认使用编译期 SPA，而保留的
-`/opt/pierwave/web/dist` 让旧二进制回滚时仍能按 `WorkingDirectory` 下的相对路径
-`web/dist` 找到前端。升级时旧的受管 unit 模板（带 `PIERWAVE_WEB_DIR`）会自动刷新为
-不带该变量的新模板；与已知默认模板不同的手写/自定义 unit 不覆盖，只打印 warning。
+`PIERWAVE_WEB_DIR`**：`>=0.20.5` 的发布二进制内嵌 SPA，默认使用编译期前端；旧安装或
+显式前端包留下的 `/opt/pierwave/web/dist` 让未启用 feature 的旧二进制回滚时仍能按
+`WorkingDirectory` 下的相对路径 `web/dist` 找到前端，也用于显式 `PIERWAVE_WEB_DIR`
+覆盖。升级时旧的受管 unit 模板（带 `PIERWAVE_WEB_DIR`）会自动刷新为不带该变量的新模板；
+与已知默认模板不同的手写/自定义 unit 不覆盖，只打印 warning。
 
 **版本目录布局：** 主控二进制不再直接写进 `/usr/local/bin/pierwave-master`。安装/升级先写入
 `/opt/pierwave/releases/<version>/pierwave-master`（0755），再用同目录临时链接 rename 原子更新
@@ -226,8 +229,10 @@ systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
 
 **健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
 `<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
-非 0 退出并提示如何补装前端。失败时的回滚语义见下；`--restore-db` 只有显式确认才会恢复
-数据库快照。如果连 API 都不通，报错会说明 API 无响应，不会误导去重装前端。
+非 0 退出。`>=0.20.5` 经二进制内嵌 SPA 提供时不会跳过该检查，失败文案会说明内嵌前端
+未正确提供（不会要求安装 `web/dist`）；旧版文件系统模式仍提示如何补装前端。失败时的
+回滚语义见下；`--restore-db` 只有显式确认才会恢复数据库快照。如果连 API 都不通，报错会
+说明 API 无响应，不会误导去重装前端。
 
 **schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器优先读取同发布的 `schema-compat`
 资产（release workflow 在打包前用同 tag 构建的主控执行 `--schema-compat` 生成）。
@@ -305,13 +310,19 @@ schema 探测与回滚规则：目标二进制报告 breaking 时必须 `--maint
 **前端包与离线 / 旧安装兼容：**
 
 - 官方发布包含前端包，并把它写进每个 `SHA256SUMS-<target>`（与二进制共用同一份 `.sig`）；
-- 全新安装找不到前端包会直接失败，不会装出空白面板；
-- 离线镜像：把主控二进制、前端包、清单与 `.sig` 放在同一目录，设置
-  `PIERWAVE_RELEASE_BASE=file:///path/to/mirror`；也可以把官方前端包下载到本机后用
-  `--web-archive /path/to/pierwave-web-<tag>.tar.gz` 或 `PIERWAVE_WEB_ARCHIVE=...` 指定，
-  它仍会按签名清单校验；
-- 旧发布没有前端包或下载不可用时保留已有 `/opt/pierwave/web/dist/index.html` 并警告；
-  全新安装没有可保留的前端仍会失败。
+- 目标 `>=0.20.5` 默认不请求、也不要求该前端包（`fetch_web` 跳过下载）；
+  全新安装不创建 `/opt/pierwave/web/dist`，由内嵌 SPA 通过首页健康检查；
+- 从旧版升级到 `>=0.20.5` 时保留已有 `/opt/pierwave/web/dist` 原内容不动，不删除也不替换，
+  这样回滚到旧二进制仍能按 `WorkingDirectory` 下的相对 `web/dist` 找到旧 web；
+- 显式 `--web-archive /path/to/pierwave-web-<tag>.tar.gz` 或
+  `PIERWAVE_WEB_ARCHIVE=...` 即使在 `>=0.20.5` 仍按原逻辑用签名清单验签、解压并安装到
+  `/opt/pierwave/web/dist`；坏包/哈希不符/验签失败会被拒绝。unit 仍不写
+  `PIERWAVE_WEB_DIR`，运行期要使用文件系统前端需显式设置该变量；
+- `<0.20.5` 保持原逻辑：全新安装找不到前端包会直接失败（不会装出空白面板）；旧发布
+  没有前端包或下载不可用时保留已有 `/opt/pierwave/web/dist/index.html` 并警告；
+- 离线镜像：把主控二进制、清单与 `.sig` 放在同一目录并设置
+  `PIERWAVE_RELEASE_BASE=file:///path/to/mirror`；`<0.20.5` 或显式覆盖时还要放前端包，
+  也可以用 `--web-archive` / `PIERWAVE_WEB_ARCHIVE` 指定本机官方包（仍按签名清单校验）。
 
 **Agent 分发目录（面板纳管的前提）：** `install` 默认从
 [pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) 的 latest 下载
@@ -333,34 +344,40 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
 
 **升级 / 卸载：** `upgrade` 新增版本目录 `releases/<version>` 并原子切换 `current`，同时更新
-`/opt/pierwave/web`、`/opt/pierwave/agent-dist` 与 unit，
+`/opt/pierwave/agent-dist` 与 unit；`/opt/pierwave/web` 只在 `<0.20.5` 或显式前端包时更新，
+`>=0.20.5` 默认跳过下载并保留已有目录供回滚，
 升级前用新二进制探测 `--schema-compat` 并做数据库快照；兼容升级失败时回滚二进制 / 前端 /
 Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--restore-db` 才恢复并丢弃之后的
 写入）；breaking 升级必须 `--maintenance`，失败默认停服、禁用 unit（防止重启自动用旧二进制
 启动在迁移后的新库上）、不恢复数据库并提示 `--restore-db`，恢复时重新启用 unit 并重启旧版本。
-`uninstall` 移除二进制、`current` 链接、`releases/`、配置、unit、前端与 Agent 分发目录，保留数据目录与
+`uninstall` 移除二进制、`current` 链接、`releases/`、配置、unit、前端（存在时；无 `web/dist`
+也安全）与 Agent 分发目录，保留数据目录与
 `/opt/pierwave/backups` 除非加 `--purge`（此时数据目录与升级/安装快照一起删除）；
 `--with-xray` 安装的 xray 不会被卸载。
 
-> **English.** `install` downloads and verifies the master binary, the
-> `pierwave-web-<tag>.tar.gz` frontend bundle and the Agent distribution, installing them under
-> `/opt/pierwave/web/dist` and `/opt/pierwave/agent-dist`. A failed master binary download
-> prints the HTTP status, response body (including error codes such as
-> `install.dist_unavailable`) and curl error instead of only a curl exit code, and exits
-> non-zero. The systemd unit sets `WorkingDirectory=/opt/pierwave` and
-> `PIERWAVE_AGENT_DIST` and no longer sets `PIERWAVE_WEB_DIR`: an `embed-web` build serves
-> the compiled-in SPA by default. `/opt/pierwave/web/dist` stays installed for rollback to
-> older binaries (relative `web/dist` under `WorkingDirectory`) and for explicit
-> `PIERWAVE_WEB_DIR` overrides. Upgrading a managed old-template unit (with
-> `PIERWAVE_WEB_DIR`) refreshes it to the current template without that variable; locally
-> modified/custom units are kept with a warning instead of being overwritten. The health check
-> requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`; a missing or
-> blank frontend makes `install`/`upgrade` exit non-zero with instructions. A fresh install fails
-> when the web bundle is missing; if the API itself is down the error says so instead of
-> suggesting a frontend reinstall; an existing frontend is kept when an older release has no web
-> bundle. An install over an existing installation snapshots first and rolls back on failure
-> (see below). Offline mirrors can use `PIERWAVE_RELEASE_BASE=file:///...` or
-> `--web-archive`/`PIERWAVE_WEB_ARCHIVE` (still verified against the signed manifest). The Agent
+> **English.** `install` downloads and verifies the master binary and Agent distribution;
+> for targets `<0.20.5` or an explicit `--web-archive` / `PIERWAVE_WEB_ARCHIVE` it also
+> verifies and installs `pierwave-web-<tag>.tar.gz` under `/opt/pierwave/web/dist`
+> (`>=0.20.5` defaults to the SPA embedded in the binary and neither downloads nor requires
+> that bundle). A failed master binary download prints the HTTP status, response body
+> (including error codes such as `install.dist_unavailable`) and curl error instead of only
+> a curl exit code, and exits non-zero. The systemd unit sets `WorkingDirectory=/opt/pierwave`
+> and `PIERWAVE_AGENT_DIST` and no longer sets `PIERWAVE_WEB_DIR`: a `>=0.20.5` release binary
+> serves its embedded SPA by default. An existing `/opt/pierwave/web/dist` (installed by an
+> older version or an explicit bundle) is preserved on upgrade for rollback to feature-off
+> binaries (relative `web/dist` under `WorkingDirectory`) and for explicit `PIERWAVE_WEB_DIR`
+> overrides; a fresh `>=0.20.5` install does not create it. Upgrading a managed old-template
+> unit (with `PIERWAVE_WEB_DIR`) refreshes it to the current template without that variable;
+> locally modified/custom units are kept with a warning instead of being overwritten. The
+> health check requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`,
+> including for the embedded SPA; its failure text distinguishes embedded mode (no
+> `web/dist` required) from the legacy filesystem message. The old `<0.20.5` behavior is
+> unchanged: a fresh install fails when the web bundle is missing and an existing frontend is
+> kept when an older release has no bundle; if the API itself is down the error says so instead
+> of suggesting a frontend reinstall. An install over an existing installation snapshots first
+> and rolls back on failure (see below). Offline mirrors can use
+> `PIERWAVE_RELEASE_BASE=file:///...`; an explicit `--web-archive`/`PIERWAVE_WEB_ARCHIVE` is
+> still verified against the signed manifest. The Agent
 > distribution defaults to the latest `pierwave-agent` release for both architectures and is
 > signature-verified; `PIERWAVE_AGENT_VERSION` / `--agent-version` pin the tag. Download failures
 > only warn (the panel stays usable) but state explicitly that panel enrollment will return
@@ -515,9 +532,9 @@ cargo build --release -p pierwave-master --features embed-web
   `index.html`，`/api` 不受影响。
 - **显式设置 `PIERWAVE_WEB_DIR` 时始终走文件系统覆盖**，即使在 `embed-web` 构建中也是如此
   （开发 / 自定义前端 / 排障）。未设置时才使用内嵌资源；启动日志会标明 `web = embedded`
-  或 `web dir = ...`。systemd 安装器不再写入 `PIERWAVE_WEB_DIR`，新装/升级后的
-  embed-web 二进制默认使用内嵌 SPA；`/opt/pierwave/web/dist` 仍安装，供旧版本回滚
-  （旧二进制默认读取 `WorkingDirectory` 下的相对 `web/dist`）与显式覆盖。
+  或 `web dir = ...`。systemd 安装器不再写入 `PIERWAVE_WEB_DIR`；`>=0.20.5` 全新安装
+  默认不下载/不创建 `/opt/pierwave/web/dist`，由内嵌 SPA 提供前端；升级时保留已有目录，
+  供旧版本回滚（旧二进制默认读取 `WorkingDirectory` 下的相对 `web/dist`）与显式覆盖。
 - 构建期可用 `PIERWAVE_EMBED_WEB_DIR` 指定另一个 dist 目录（默认取
   `<CARGO_MANIFEST_DIR>/../../web/dist`）；这是构建环境变量，与运行期的
   `PIERWAVE_WEB_DIR` 无关。
@@ -543,8 +560,9 @@ make web-embed-check   # make web-build + cargo test -p pierwave-master --featur
 > an `embed-web` build; only when it is unset are assets served from the embedded table.
 > The startup log says `web = embedded` or `web dir = ...`. The systemd installer no longer
 > sets `PIERWAVE_WEB_DIR`, so newly installed/upgraded `embed-web` binaries serve the
-> compiled-in SPA by default; `/opt/pierwave/web/dist` stays installed for rollback to older
-> binaries (relative `web/dist` under `WorkingDirectory`) and for explicit overrides. At build time `PIERWAVE_EMBED_WEB_DIR` can point at another dist
+> compiled-in SPA by default. A fresh `>=0.20.5` install does not download or create
+> `/opt/pierwave/web/dist`; upgrades preserve an existing tree for rollback to older binaries
+> (relative `web/dist` under `WorkingDirectory`) and explicit overrides. At build time `PIERWAVE_EMBED_WEB_DIR` can point at another dist
 > directory (default `<CARGO_MANIFEST_DIR>/../../web/dist`); it is unrelated to the runtime
 > `PIERWAVE_WEB_DIR`. `make web-embed-check` builds the web assets and runs the feature tests.
 > See [EMBEDDED-WEB.md](EMBEDDED-WEB.md) for details.
@@ -562,8 +580,9 @@ Linux 发布产物用 musl 静态链接；`aarch64` 需要 `cross`（见 `.githu
 ## 发布签名
 
 产物附带 `SHA256SUMS-<target>` 与 `.sig`；公钥编译期内置，安装脚本与 Agent 都会验签。
-签名清单同时覆盖主控二进制与 `pierwave-web-<tag>.tar.gz` 前端包；安装器还会用同一公钥校验
-下载下来的 Agent 分发目录（`SHA256SUMS-<target>` + `.sig`）。
+签名清单同时覆盖主控二进制与 `pierwave-web-<tag>.tar.gz` 前端包（`>=0.20.5` 默认不下载它，
+但 `<0.20.5` 或显式前端包时仍按清单验签）；安装器还会用同一公钥校验下载下来的 Agent
+分发目录（`SHA256SUMS-<target>` + `.sig`）。
 Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强制验签 + 校验 sha256，
 缺少签名资产或校验失败时直接拒绝，不会回退到明文下载。
 私钥只存在于仓库 Secret `PIERWAVE_RELEASE_SIGNING_KEY`，轮换步骤见 [RELEASE.md](RELEASE.md)。
@@ -581,8 +600,9 @@ Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强�
 
 > **English.** Release artifacts ship with `SHA256SUMS-<target>` and `.sig`; the public key is
 > compiled into the binaries. The signed manifest covers both the master binary and the
-> `pierwave-web-<tag>.tar.gz` frontend bundle, and the installer verifies the downloaded Agent
-> distribution with the same key. The agent install-only endpoint
+> `pierwave-web-<tag>.tar.gz` frontend bundle (`>=0.20.5` does not download the bundle by
+> default, but `<0.20.5` and explicit bundles are still verified against the manifest), and
+> the installer verifies the downloaded Agent distribution with the same key. The agent install-only endpoint
 > `/api/agent/install/{target}` verifies the signed manifest and the binary checksum before
 > returning any bytes, and fails closed when signed assets are missing or invalid.
 > The master self-installer (`scripts/install.sh install` / `upgrade`) now fails closed too:

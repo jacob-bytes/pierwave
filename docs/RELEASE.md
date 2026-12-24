@@ -254,11 +254,13 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 未启用 feature 的本地构建不要求 `web/dist` 存在。发布流水线必须显式传入这个 feature
 才能得到内嵌产物；未传的构建仍是文件系统模式。
 
-内嵌构建仍产出 `pierwave-web-<tag>.tar.gz`（安装器仍下载并安装到
-`/opt/pierwave/web/dist`，供旧二进制回滚与显式 `PIERWAVE_WEB_DIR` 覆盖；systemd unit
-不再写 `PIERWAVE_WEB_DIR`，embed-web 二进制默认使用内嵌 SPA；旧的受管 unit 模板在升级
-时刷新，自定义 unit 保留不覆盖）；要使用二进制内嵌的 SPA 时不要设置
-`PIERWAVE_WEB_DIR`。运行期 gzip-only：存在 `.gz`
+内嵌构建仍产出 `pierwave-web-<tag>.tar.gz`，但 `>=0.20.5` 的新安装 / 升级默认不再下载、
+也不再要求这个包（全新安装不创建 `/opt/pierwave/web/dist`，升级时保留已有目录原内容）。
+保留该包用于 `<0.20.5` 旧版本、旧安装器兼容、回滚与显式 `--web-archive` /
+`PIERWAVE_WEB_ARCHIVE` 覆盖（显式指定时即使 `>=0.20.5` 也仍按签名清单验签、解压并安装），
+后续版本才会移除资产。systemd unit 不再写 `PIERWAVE_WEB_DIR`，embed-web 二进制默认
+使用内嵌 SPA；旧的受管 unit 模板在升级时刷新，自定义 unit 保留不覆盖。要使用二进制内嵌
+的 SPA 时不要设置 `PIERWAVE_WEB_DIR`。运行期 gzip-only：存在 `.gz`
 的资产只嵌 gzip 字节，客户端不接受 gzip 时按需解压一次并缓存（identity fallback），
 静态缓存头 / ETag / 304 语义与文件系统模式一致；详见
 [EMBEDDED-WEB.md](EMBEDDED-WEB.md)。
@@ -270,11 +272,15 @@ schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NO
 > keep the previous behavior (filesystem `PIERWAVE_WEB_DIR` / default `web/dist`), and
 > feature-off builds do not require `web/dist`. The release pipeline must pass the feature
 > explicitly to produce an embedded artifact; builds without it remain in filesystem mode.
-> Embedded builds still ship `pierwave-web-<tag>.tar.gz` (the installer still installs it to
-> `/opt/pierwave/web/dist` for rolling back to older binaries and for explicit
-> `PIERWAVE_WEB_DIR` overrides; the systemd unit no longer sets `PIERWAVE_WEB_DIR`, so an
-> `embed-web` binary serves the embedded SPA by default, managed old-template units are
-> refreshed on upgrade, and custom units are kept); unset `PIERWAVE_WEB_DIR` to serve the
+> Embedded builds still ship `pierwave-web-<tag>.tar.gz`, but `>=0.20.5` install/upgrade no
+> longer downloads or requires it by default (fresh installs do not create
+> `/opt/pierwave/web/dist`; upgrades preserve an existing tree's contents). The bundle stays
+> for `<0.20.5` compatibility, older installers, rollback and explicit
+> `--web-archive` / `PIERWAVE_WEB_ARCHIVE` overrides (an explicit bundle is still verified
+> against the signed manifest, extracted and installed even on `>=0.20.5`); the asset can
+> only be removed in a later release. The systemd unit no longer sets `PIERWAVE_WEB_DIR`,
+> so an `embed-web` binary serves the embedded SPA by default, managed old-template units
+> are refreshed on upgrade, and custom units are kept; unset `PIERWAVE_WEB_DIR` to serve the
 > compiled-in SPA. Embedded assets with a `.gz` sibling are
 > gzip-only; identity requests inflate once on demand and cache the result. Cache headers,
 > ETags and 304 semantics match filesystem mode. See [EMBEDDED-WEB.md](EMBEDDED-WEB.md).
@@ -414,13 +420,17 @@ git push origin v0.19.0
 主仓 release 的资产清单：
 
 - `pierwave-master-x86_64-unknown-linux-musl`、`pierwave-master-aarch64-unknown-linux-musl`
-- `pierwave-web-<tag>.tar.gz`（面板前端，`dist/`；两个 target 的清单都列出它）
+- `pierwave-web-<tag>.tar.gz`（面板前端，`dist/`；两个 target 的清单都列出它。release 仍
+  发布它，供 `<0.20.5`、旧安装器兼容、回滚与显式覆盖；`>=0.20.5` 新安装/升级默认不下载，
+  后续版本再移除）
 - `schema-compat`（`compatible` 或 `breaking`；两个 target 的签名清单都覆盖它）
 - `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`
 
-`scripts/install.sh` 依赖这些资产：缺少 web 包的全新安装会失败；没有 `schema-compat` 的旧
-发布仍可安装，回退用二进制 `--schema-compat` 探测；Agent 分发目录从
-`jacob-bytes/pierwave-agent` 的 release 单独下载（见 [DEPLOY.md](DEPLOY.md)）。
+`scripts/install.sh` 依赖这些资产，但 web 包只在 `<0.20.5` 或显式 `--web-archive` /
+`PIERWAVE_WEB_ARCHIVE` 时下载/验签：`<0.20.5` 缺 web 包的全新安装仍会失败；`>=0.20.5`
+默认使用内嵌 SPA，不请求该资产。没有 `schema-compat` 的旧发布仍可安装，回退用二进制
+`--schema-compat` 探测；Agent 分发目录从 `jacob-bytes/pierwave-agent` 的 release 单独
+下载（见 [DEPLOY.md](DEPLOY.md)）。
 
 Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`）；CI 用
 `rustup toolchain install` 读这个文件，不再依赖会漂移的 `@stable`。升级工具链时先确认
@@ -445,6 +455,10 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定（当前 `1.98.1`�
 > (currently `1.98.1`) and CI
 > installs that exact channel instead of floating `@stable`; bump the file only after
 > `make check` passes on the new version.
+> The installer only needs the web bundle for targets `<0.20.5` or an explicit
+> `--web-archive` / `PIERWAVE_WEB_ARCHIVE`; `>=0.20.5` defaults to the embedded SPA and does
+> not request it. The still-published bundle remains for old versions/installers, rollback and
+> explicit overrides until a later release removes it.
 
 ### Agent（`pierwave-agent` 仓库）
 

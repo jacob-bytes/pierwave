@@ -47,6 +47,11 @@ readonly RELEASE_PUBKEY="7jv3o9IbYpCPIrQyVEyxDph66U8A0Q0NspkoK1cY/RE="
 # instead of waiting for the timeout. Tests can override this only to exercise
 # the timeout fallback with synthetic old version numbers.
 readonly SCHEMA_COMPAT_MIN_VERSION="${PIERWAVE_SCHEMA_COMPAT_MIN_VERSION:-0.20.0}"
+# Releases from this version on default to the SPA embedded in pierwave-master
+# (the `embed-web` feature). The web tarball is then only installed for an
+# explicit --web-archive / PIERWAVE_WEB_ARCHIVE override; it stays in releases
+# for older installers and rollback to binaries without the embedded SPA.
+readonly EMBEDDED_WEB_FROM_VERSION="0.20.5"
 # Number of version directories kept after a successful install/upgrade. The
 # active current target and the previous target needed for rollback always win.
 readonly RELEASE_KEEP_DEFAULT="5"
@@ -611,6 +616,11 @@ function version_gt() {
   return 1
 }
 
+# Returns 0 when $1 >= $2, comparing dot-separated numeric segments.
+function version_ge() {
+  ! version_gt "$2" "$1"
+}
+
 function installed_version() {
   if [ -x "${BIN_PATH}" ]; then
     "${BIN_PATH}" --version 2>/dev/null | head -1 || true
@@ -1052,12 +1062,22 @@ function read_schema_compat_asset() {
 
 # ---------------------------------------------------------------- web / agent payloads
 #
-# 主控发布现在包含前端包 `pierwave-web-<tag>.tar.gz` 与 Agent 分发包。
-# 两者都沿用主二进制同一份签名清单（SHA256SUMS-<target>）验签；安装器只接受
-# 清单里列出的文件，缺包/哈希不符/验签失败都不会被静默忽略。
+# 自 EMBEDDED_WEB_FROM_VERSION（0.20.5）起，发布的主控二进制内嵌 SPA：新安装 /
+# 升级默认不再下载或要求 `pierwave-web-<tag>.tar.gz`，已有 /opt/pierwave/web/dist
+# 会保留给旧二进制回滚。发布仍上传该前端包，供 <0.20.5 旧版与旧安装器使用，以及
+# 显式 `--web-archive` / PIERWAVE_WEB_ARCHIVE 覆盖（任何版本都按原逻辑验签/解压/安装）。
+# 前端包与 Agent 分发包都沿用主二进制同一份签名清单（SHA256SUMS-<target>）验签；
+# 安装器只接受清单里列出的文件，哈希不符 / 验签失败都不会被静默忽略。
 
 function web_asset_name() {
   printf 'pierwave-web-%s.tar.gz' "$1"
+}
+
+# >=0.20.5 且没有显式指定前端包时，主控二进制默认提供内嵌 SPA。
+function web_uses_embedded() {
+  local version="$1"
+  [ -z "${WEB_ARCHIVE}" ] || return 1
+  version_ge "${version}" "${EMBEDDED_WEB_FROM_VERSION}"
 }
 
 function install_web_tree() {
@@ -1081,6 +1101,18 @@ function fetch_web() {
   asset="$(web_asset_name "${version}")"
   archive="${work}/${asset}"
   WEB_STAGE=""
+
+  if web_uses_embedded "${version}"; then
+    # The SPA is compiled into the release binary. Do not contact the release
+    # mirror for the (still published) tarball, and do not create web/dist on
+    # a fresh install. An existing tree is deliberately left untouched so a
+    # rollback to an older, feature-off binary can still serve it.
+    log_info "Release ${version} embeds the panel frontend in pierwave-master (default from ${EMBEDDED_WEB_FROM_VERSION}); skipping ${asset}. / 发布 ${version} 的前端内嵌在 pierwave-master 中（自 ${EMBEDDED_WEB_FROM_VERSION} 起默认），跳过 ${asset}。"
+    if [ -d "${WEB_DIR}" ]; then
+      log_info "Keeping the existing frontend tree at ${WEB_DIR} for rollback and explicit PIERWAVE_WEB_DIR overrides. / 保留现有前端目录 ${WEB_DIR}，供回滚与显式 PIERWAVE_WEB_DIR 覆盖使用。"
+    fi
+    return 0
+  fi
 
   if [ -n "${WEB_ARCHIVE}" ]; then
     [ -s "${WEB_ARCHIVE}" ] || die "Specified web archive is missing or empty: ${WEB_ARCHIVE}. / 指定的前端包不存在或为空：${WEB_ARCHIVE}。"
@@ -1293,6 +1325,25 @@ function web_healthy() {
   return 1
 }
 
+# Human-readable Web source for status / the post-install summary. The installed
+# version (not a target version) decides whether a missing web/dist is normal:
+# >=0.20.5 ships the SPA in the binary, so print embedded instead of a missing
+# path; an existing tree is still shown because rollback / overrides rely on it.
+function web_status_text() {
+  local version="${1:-}"
+  if [ -d "${WEB_DIR}" ]; then
+    if [ -n "${version}" ] && version_ge "${version}" "${EMBEDDED_WEB_FROM_VERSION}"; then
+      printf '%s (embedded SPA is the default; tree kept for rollback / explicit PIERWAVE_WEB_DIR overrides) / 默认使用内嵌 SPA；此目录供回滚与显式 PIERWAVE_WEB_DIR 覆盖保留' "${WEB_DIR}"
+    else
+      printf '%s' "${WEB_DIR}"
+    fi
+  elif [ -n "${version}" ] && version_ge "${version}" "${EMBEDDED_WEB_FROM_VERSION}"; then
+    printf 'embedded (compiled into pierwave-master %s; no web/dist directory required) / 内嵌（已编译进 pierwave-master %s，无需 web/dist 目录）' "${version}" "${version}"
+  else
+    printf '%s' "${WEB_DIR}"
+  fi
+}
+
 function wait_healthy() {
   local tries="${1:-30}" i
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
@@ -1308,9 +1359,11 @@ function wait_healthy() {
 }
 
 function report_runtime() {
-  local state api_ok=0 web_ok=0
+  local state api_ok=0 web_ok=0 installed_ver web_text
   resolve_port
   state="$(service_state)"
+  installed_ver="$(installed_version || true)"
+  web_text="$(web_status_text "${installed_ver}")"
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
     log_warn "Health check skipped (PIERWAVE_SKIP_HEALTH=1)"
   elif [ "${state}" = "active" ] && wait_healthy "${PIERWAVE_HEALTH_TRIES:-30}"; then
@@ -1333,8 +1386,13 @@ function report_runtime() {
           log_error "  The panel HTML could not be verified because the API is not responding; this is not a missing-web-package error. / API 无响应，无法验证首页 HTML；这不是前端包缺失问题。"
         fi
       elif [ "${web_ok}" = "0" ]; then
-        log_error "  / did not return panel HTML containing <div id=\"root\"> (expected ${WEB_DIR}/index.html). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（应为 ${WEB_DIR}/index.html）。"
-        log_error "  The web package is missing or not being served. Use a release that ships pierwave-web-<tag>.tar.gz, or pass a verified --web-archive. Re-running install/upgrade on an existing installation snapshots it first and rolls back on failure. / 前端包缺失或未正确提供：请使用包含 pierwave-web-<tag>.tar.gz 的发布，或用 --web-archive 指定官方前端包（仍需验签）；对已有安装重新执行 install/upgrade 会先做快照，失败时自动回滚。"
+        if [ -n "${installed_ver}" ] && version_ge "${installed_ver}" "${EMBEDDED_WEB_FROM_VERSION}"; then
+          log_error "  / did not return panel HTML containing <div id=\"root\"> (pierwave-master ${installed_ver} serves the SPA embedded in the binary; no web/dist directory is required). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（pierwave-master ${installed_ver} 默认由二进制内嵌 SPA 提供，不需要 web/dist 目录）。"
+          log_error "  The embedded frontend is not being served. If PIERWAVE_WEB_DIR is explicitly set, also verify that filesystem frontend; otherwise check the master logs and the release binary. Re-running install/upgrade snapshots the existing installation and rolls back on failure. / 内嵌前端未正确提供；如果显式设置了 PIERWAVE_WEB_DIR，也请检查该文件系统前端；否则请检查主控日志与发布二进制。对已有安装重新执行 install/upgrade 会先做快照，失败时自动回滚。"
+        else
+          log_error "  / did not return panel HTML containing <div id=\"root\"> (expected ${WEB_DIR}/index.html). / 首页没有返回包含 <div id=\"root\"> 的面板 HTML（应为 ${WEB_DIR}/index.html）。"
+          log_error "  The web package is missing or not being served. Use a release that ships pierwave-web-<tag>.tar.gz, or pass a verified --web-archive. Re-running install/upgrade on an existing installation snapshots it first and rolls back on failure. / 前端包缺失或未正确提供：请使用包含 pierwave-web-<tag>.tar.gz 的发布，或用 --web-archive 指定官方前端包（仍需验签）；对已有安装重新执行 install/upgrade 会先做快照，失败时自动回滚。"
+        fi
       fi
     fi
     log_error "Inspect logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager"
@@ -1343,7 +1401,7 @@ function report_runtime() {
   cat <<INFO
 
   Panel URL : http://<server-ip>:${PORT}
-  Web       : ${WEB_DIR}
+  Web       : ${web_text}
   Agent dist: ${AGENT_DIST_DIR}
   Config    : ${ENV_FILE}
   Data      : ${DATA_DIR}
@@ -2898,9 +2956,11 @@ function do_start()    { require_root; "${SYSTEMCTL}" start "${SERVICE_NAME}"; r
 function do_stop()     { require_root; "${SYSTEMCTL}" stop "${SERVICE_NAME}"; log_ok "Stopped ${SERVICE_NAME}"; }
 function do_restart()  { require_root; "${SYSTEMCTL}" restart "${SERVICE_NAME}"; report_runtime; }
 function do_status() {
+  local installed_ver
   resolve_port
+  installed_ver="$(installed_version || true)"
   printf 'Service : %s\n' "$(service_state)"
-  printf 'Version : %s\n' "$(installed_version || true)"
+  printf 'Version : %s\n' "${installed_ver}"
   printf 'Binary  : %s\n' "${BIN_PATH}"
   printf 'Releases: %s\n' "${RELEASES_DIR}"
   if [ -L "${CURRENT_LINK}" ]; then
@@ -2908,7 +2968,7 @@ function do_status() {
   else
     printf 'Current : %s (missing)\n' "${CURRENT_LINK}"
   fi
-  printf 'Web     : %s\n' "${WEB_DIR}"
+  printf 'Web     : %s\n' "$(web_status_text "${installed_ver}")"
   printf 'Agent   : %s\n' "${AGENT_DIST_DIR}"
   printf 'Config  : %s\n' "${ENV_FILE}"
   printf 'Data    : %s\n' "${DATA_DIR}"
@@ -2997,7 +3057,8 @@ Options / 选项:
   --agent-version <tag>  Agent release to bundle for panel enrollment (default: latest; env PIERWAVE_AGENT_VERSION)
                          Agent 发布标签（用于面板纳管；默认 latest；环境变量 PIERWAVE_AGENT_VERSION）
   --web-archive <path>   Use a local official pierwave-web-<tag>.tar.gz (still verified; env PIERWAVE_WEB_ARCHIVE)
-                         使用本地官方前端包（仍需验签；环境变量 PIERWAVE_WEB_ARCHIVE）
+                         Releases >= 0.20.5 embed the SPA by default; this explicitly installs the archive
+                         使用本地官方前端包（仍需验签；环境变量 PIERWAVE_WEB_ARCHIVE）；>=0.20.5 默认内嵌，此选项显式安装
   --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
                          缺少 xray 时下载官方 Xray-core（校验 sha256；环境变量 PIERWAVE_WITH_XRAY=1）
   --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
@@ -3031,8 +3092,8 @@ Environment / 环境变量:
   PIERWAVE_AGENT_VERSION       Agent release tag to bundle (default: GitHub latest)
                                要打包的 Agent 发布标签（默认 GitHub latest）
   PIERWAVE_AGENT_RELEASE_BASE  Agent release download base / Agent 发布下载根
-  PIERWAVE_WEB_ARCHIVE         Local web package (verified against the signed manifest)
-                               本地前端包（按签名清单校验）
+  PIERWAVE_WEB_ARCHIVE         Local web package (verified against the signed manifest; optional from 0.20.5)
+                               本地前端包（按签名清单校验；0.20.5 起默认内嵌，此变量显式覆盖）
   PIERWAVE_XRAY_VERSION        Xray-core tag for --with-xray (default: latest)
                                --with-xray 的 Xray-core 标签（默认 latest）
   PIERWAVE_UPGRADE_BACKUP_KEEP Upgrade snapshots to keep in ${BACKUP_ROOT} (default: 5)
