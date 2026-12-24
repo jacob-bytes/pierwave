@@ -109,7 +109,25 @@ jobs:
 
       # 安装脚本做的是卸载/升级/删数据这类破坏性操作，必须有自动化覆盖
       - name: Installer self-test
-        run: make test-install
+        run: |
+          set -o pipefail
+          make test-install 2>&1 | tee /tmp/install-test.log
+
+      - name: Installer failure details
+        if: failure()
+        run: |
+          if [ -f /tmp/install-test.log ]; then
+            {
+              echo "### 安装器自测失败（最后 160 行）"
+              echo '```'
+              tail -n 160 /tmp/install-test.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -n 160 /tmp/install-test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::${line}"
+            done
+          fi
+          exit 0
 
   # 前端检查：与 Rust 测试完全并行。缓存 key 只看 lock 文件，命中时
   # npm install + test + build 合计只有十几秒。

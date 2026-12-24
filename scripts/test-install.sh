@@ -599,6 +599,9 @@ case "\${1:-}" in
     version="\$("${prefix}/usr/local/bin/pierwave-master" --version 2>/dev/null | head -1)"
     (
       cd "${prefix}/opt/pierwave" || exit 1
+      # Linux 安装锁用 flock 持有 fd 9；后台假 master 若继承该 fd，会在安装器
+      # 退出后继续占着锁，让同一 sandbox 的后续命令误报“另一个安装正在运行”。
+      exec 9>&-
       exec python3 "${SANDBOX}/fake-master-server.py" "${port}" "\${version}" "${failfile}"
     ) >/dev/null 2>&1 &
     echo \$! > "${pidfile}"
