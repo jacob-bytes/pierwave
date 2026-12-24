@@ -107,7 +107,15 @@ jobs:
           path: /tmp/test.log
           if-no-files-found: warn
 
-      # 安装脚本做的是卸载/升级/删数据这类破坏性操作，必须有自动化覆盖
+
+  # 安装脚本做的是卸载/升级/删数据这类破坏性操作，必须有自动化覆盖。
+  # 独立 job：不因前面 Rust 测试的时序失败而跳过，也不拖慢主检查链路。
+  installer:
+    name: installer self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Installer self-test
         run: |
           set -o pipefail
