@@ -71,6 +71,10 @@ jobs:
           exit 0
 
       - name: Tests
+        env:
+          # CI 上并行跑的 realm worker/nft 夹具对调度更敏感（RUST_TEST_THREADS=4
+          # 时偶发启动超时）；串行只增加该 job 的耗时，不改产品行为。
+          RUST_TEST_THREADS: "1"
         run: |
           set -o pipefail
           make test 2>&1 | tee /tmp/test.log
