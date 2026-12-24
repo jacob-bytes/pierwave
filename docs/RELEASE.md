@@ -225,12 +225,12 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**本次已确认版本组合**：master `0.20.4` + `proto-v0.8.0`（协议 38）+ Agent
-`0.20.4`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
+**本次已确认版本组合**：master `0.20.5` + `proto-v0.8.0`（协议 38）+ Agent
+`0.20.5`。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
 schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NOT NULL`，
 0096 的事件确认列只追加带默认值的列，上一版二进制可读。
 
-> **English.** Confirmed for this release: master 0.20.4, proto-v0.8.0 and Agent 0.20.4. New master + old agent
+> **English.** Confirmed for this release: master 0.20.5, proto-v0.8.0 and Agent 0.20.5. New master + old agent
 > can connect when no connection exists or the old one is stale, but by default cannot replace an active
 > connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
