@@ -739,14 +739,33 @@ Since migration 0073 the same round also samples chain entries into a separate
 
 ## 历史成员转发计费修复 / Legacy member-forward billing repair
 
-0.20.3 allowed members to turn `count_traffic` off; later write paths reject the
-change but existing enabled member-owned rows stayed at 0. On startup the
-controller lists enabled forwards owned by a non-admin user with
-`count_traffic = 0`, re-enables billing through the normal
-`forwards::update` path (which resets the traffic baseline atomically) and
-writes one system audit row (`forward.restore_legacy_billing`) per repaired
-forward. Admin-owned, unowned and disabled rows are untouched; the task is
-idempotent and failures only log. / 0.20.3 期间成员可关闭自有转发计费，后续
-写入口只拦新请求；启动任务把「启用 + 非管理员属主」且 `count_traffic = 0`
-的历史转发走正常开计费路径重新开启（同一事务重置基线），逐条写系统审计；
-管理员 / 无属主 / 停用规则不动，任务幂等、失败只记日志。
+0.20.3 allowed members to turn `count_traffic` off; later write paths reject
+new changes but pre-existing enabled member-owned `count_traffic = 0` rows may
+remain. The startup repair is **one-time per database** (marker in
+`maintenance_flags`) and only repairs rows whose latest `forward.update` audit
+that changed `count_traffic` to false was performed by a non-admin. Rows with
+no usable audit evidence, or where the latest such change was made by an admin,
+are left untouched. Repaired rows go through the normal `forwards::update`
+path (baseline reset atomically) and get one system audit row
+(`forward.restore_legacy_billing`). After the marker is written, later admin
+choices (including turning billing off again) are never overwritten on restart.
+Failures before the marker leave the task retryable. / 0.20.3 期间成员可关闭
+自有转发计费，后续写入口只拦新请求。启动修复**每个数据库只执行一次**
+（`maintenance_flags` 标记），且只修「最近一次把 `count_traffic` 改为 false
+的 `forward.update` 审计来自非管理员」的行；没有可用审计或最新变更是管理员
+的一律不动。修复行走正常开计费路径（同事务重置基线）并逐条写系统审计
+（`forward.restore_legacy_billing`）；标记写入后管理员再次关闭计费，重启也
+不会改回。失败不写标记，下次可重试。
+
+## xray 崩溃时的流量损失边界 / Traffic loss boundary on xray crash
+
+xray 崩溃时 stats API 不再可达，最后一次成功采样之后的流量无法读回；因此
+最多会丢失一个 `stats_interval_secs`（默认 60 秒，可配置）的计费窗口。这是
+已知边界，不通过缩短默认值来换更高采样开销；对流量敏感的部署可自行调小
+`stats_interval_secs`（例如 15/30 秒）。正常重启（可读 stats、generation
+变化）按新进程整份计数只计一次，不受此边界影响。 / When xray crashes its
+stats API is unreachable, so traffic after the last successful sample cannot be
+recovered; at most one `stats_interval_secs` window (default 60s, configurable)
+is lost. This is a documented boundary; sensitive deployments may lower
+`stats_interval_secs` (e.g. 15/30s). Normal restarts (stats still readable,
+generation changes) count the new process once and are not affected.
