@@ -894,22 +894,9 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
 ///
 /// 返回本次发布的新配置版本（调用方据此推进失败重试退避状态）。
 async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result<i64> {
-    let snapshot = repo::desired::get(&state.db.pool, &server.id).await?;
     let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
     let desired = desired::render(state, server, &base_url).await?;
-    let current: HashSet<String> = desired.granted_user_ids.iter().cloned().collect();
     let outcome = desired::publish(state, server, desired).await?;
-    if let Some(previous) = snapshot {
-        record_user_transition(
-            state,
-            server,
-            Some(&previous),
-            &current,
-            &HashMap::new(),
-            outcome.version,
-        )
-        .await?;
-    }
     tracing::info!(
         server = %server.name,
         version = outcome.version,
@@ -1229,32 +1216,15 @@ async fn apply_server(
         }
     }
 
-    // 本次配置里有资格的用户。
-    let current: HashSet<String> = desired.granted_user_ids.iter().cloned().collect();
-
-    let outcome = desired::publish(state, server, desired).await?;
-
-    let (removed, restored) = if version_before > 0 {
-        record_user_transition(
-            state,
-            server,
-            snapshot.as_ref(),
-            &current,
-            &candidates,
-            outcome.version,
-        )
-        .await?
-    } else {
-        (0, 0)
-    };
+    // 断流/恢复事件由 publish 统一按旧快照与本次 granted/suppressed 差集写入；
+    // 这里不再自己补写，避免与手动 apply / 写队列的发布路径重复。
+    let outcome = desired::publish_with_candidates(state, server, desired, &candidates).await?;
 
     tracing::info!(
         server = %server.name,
         version = outcome.version,
         version_before,
         delivered = outcome.delivered,
-        removed,
-        restored,
         "断流 apply 完成"
     );
     Ok(())

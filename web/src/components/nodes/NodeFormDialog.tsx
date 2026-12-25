@@ -270,7 +270,7 @@ export function NodeFormDialog({
     field: "ss_method" | "ss_password" | "ss_network",
     value: string,
   ) {
-    form.setValue(field, value, { shouldValidate: true });
+    form.setValue(field, value, { shouldDirty: true, shouldValidate: true });
     const key =
       field === "ss_method"
         ? "method"
@@ -282,7 +282,7 @@ export function NodeFormDialog({
 
   /** SNI 字段改动后立即写回 JSON：TLS → serverName，REALITY → serverNames[0]。 */
   function updateSniField(value: string) {
-    form.setValue("sni", value, { shouldValidate: true });
+    form.setValue("sni", value, { shouldDirty: true, shouldValidate: true });
     const config = parseJsonConfig(configText, translate);
     if (!config.ok) return;
     setConfigText(
@@ -327,7 +327,7 @@ export function NodeFormDialog({
       setSecurityChangeNotice(false);
       return;
     }
-    form.setValue("cert_id", "", { shouldValidate: true });
+    form.setValue("cert_id", "", { shouldDirty: true, shouldValidate: true });
     if (previous === "tls") setSecurityChangeNotice(true);
   }
 
@@ -386,9 +386,15 @@ export function NodeFormDialog({
     const next = nextValue;
     const nextTransport = defaultTransport(next);
     const nextSecurity = defaultSecurity(next, nextTransport);
-    form.setValue("protocol", next, { shouldValidate: true });
-    form.setValue("transport", nextTransport, { shouldValidate: true });
-    form.setValue("security", nextSecurity, { shouldValidate: true });
+    form.setValue("protocol", next, { shouldDirty: true, shouldValidate: true });
+    form.setValue("transport", nextTransport, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    form.setValue("security", nextSecurity, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
     // 凭据永远不跨协议沿用：切到 SS 时从空密码开始，切走时清空三个字段。
     clearSsFields();
     if (!isEdit && next !== "shadowsocks") stripSsFromConfigText();
@@ -407,8 +413,11 @@ export function NodeFormDialog({
       !transports.includes(transport as NodeTransport)
         ? transports[0]
         : transport;
-    form.setValue("security", next, { shouldValidate: true });
-    form.setValue("transport", nextTransport, { shouldValidate: true });
+    form.setValue("security", next, { shouldDirty: true, shouldValidate: true });
+    form.setValue("transport", nextTransport, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
     noteSecurityChange(security, next);
     updateConfigForCombo(protocol, nextTransport, next);
   }
@@ -424,8 +433,11 @@ export function NodeFormDialog({
       !securities.includes(security as NodeSecurity)
         ? securities[0]
         : security;
-    form.setValue("transport", next, { shouldValidate: true });
-    form.setValue("security", nextSecurity, { shouldValidate: true });
+    form.setValue("transport", next, { shouldDirty: true, shouldValidate: true });
+    form.setValue("security", nextSecurity, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
     noteSecurityChange(security, nextSecurity);
     updateConfigForCombo(protocol, next, nextSecurity);
   }
@@ -456,12 +468,14 @@ export function NodeFormDialog({
     setConfigDirty(true);
     const config = parseJsonConfig(text, translate);
     if (!config.ok) return;
-    form.setValue("sni", nodeSni(config.value, security));
+    form.setValue("sni", nodeSni(config.value, security), {
+      shouldDirty: true,
+    });
     if (!isSs) return;
     const settings = ssSettings({ config: config.value });
-    form.setValue("ss_method", settings.method);
-    form.setValue("ss_password", settings.password);
-    form.setValue("ss_network", settings.network);
+    form.setValue("ss_method", settings.method, { shouldDirty: true });
+    form.setValue("ss_password", settings.password, { shouldDirty: true });
+    form.setValue("ss_network", settings.network, { shouldDirty: true });
   }
 
   const onSubmit = form.handleSubmit(async (values) => {

@@ -1362,19 +1362,24 @@ export default function StatusDetailPage({ id }: { id: string }) {
   const { t } = useI18n();
   // 单机详情是主查询：服务器行、24h 序列与资源趋势都从这里取，不再为了
   // 页头 / 顶部数字去拉整份 `/public/status` 列表快照。
-  const detail = usePublicStatusDetail(id);
+  // 终态独立于 query.error 保存：详情 404 后缓存已被删掉，仍要靠它继续渲染
+  // 「未找到 / 未公开」面板，不能退回 loading 骨架。
+  const { query: detail, terminal: detailTerminal } =
+    usePublicStatusDetail(id);
   const detailErrorCode =
     detail.error instanceof ApiError ? detail.error.code : undefined;
   const detailFailure = publicStatusFailureKind({
     isError: detail.isError,
     hasData: detail.data !== undefined,
     code: detailErrorCode,
+    terminal: detailTerminal,
   });
   // 旧后端没有详情接口（404 没有新业务 code）时，才打开列表兜底。
   const legacyFallback = shouldLoadLegacyStatusList({
     isError: detail.isError,
     hasData: detail.data !== undefined,
     code: detailErrorCode,
+    terminal: detailTerminal,
   });
   const status = usePublicStatus({ enabled: legacyFallback });
   const legacyData = legacyFallback ? status.data : undefined;

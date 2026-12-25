@@ -4876,6 +4876,8 @@ const zhCN = {
         "开启后，这条转发的流量会从 Agent 心跳采样并累加到你的套餐用量。",
       countTrafficLockedHint:
         "成员自助转发固定计入套餐，只有管理员可以关闭计费。",
+      countTrafficLockedShort: "仅管理员可关闭",
+      countTrafficAdminOff: "管理员已关闭",
       countTrafficLockedAria: "{address} 固定计入套餐，成员不能关闭计费",
       toggleAria: "{action} {address}",
       enableAction: "启用",

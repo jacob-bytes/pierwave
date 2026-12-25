@@ -936,16 +936,24 @@ pub async fn reset_subscription(
     // 不再为了一个用户的链接重置把全站所有服务器 xray 都重启一遍。失败不能
     // 让已提交的凭据轮换回滚（响应仍 200），留日志并依赖既有队列重试 /
     // 失败 apply 自愈。
+    //
+    // 生产路径把重新下发并入 30 秒窗口：多个会员在窗口内各自重置时，同一
+    // 服务器只按最新凭据版本 apply 一次，避免 N 个会员各自触发一次 xray 重启。
+    // 测试（窗口 0）仍走原来的即时等待路径，保持既有断言。
     match eligible_servers {
         Ok(server_ids) => {
-            if let Err(error) =
-                super::desired::write_apply_servers_lenient(&state, &headers, &server_ids).await
-            {
-                tracing::warn!(
-                    user_id = %user.0.id,
-                    error = %error,
-                    "重置订阅凭据后重新下发失败；新凭据已落库，后台重试会继续收敛"
-                );
+            if state.reset_apply_window.is_zero() {
+                if let Err(error) =
+                    super::desired::write_apply_servers_lenient(&state, &headers, &server_ids).await
+                {
+                    tracing::warn!(
+                        user_id = %user.0.id,
+                        error = %error,
+                        "重置订阅凭据后重新下发失败；新凭据已落库，后台重试会继续收敛"
+                    );
+                }
+            } else {
+                republish_servers_coalesced(&state, &headers, &server_ids).await;
             }
         }
         Err(error) => {
@@ -962,6 +970,32 @@ pub async fn reset_subscription(
         "url": public_url::subscription_url(&base, &short_code),
         "updated_at": updated_at,
     })))
+}
+
+/// 重置订阅后的延迟合并下发：首次重置把同一服务器的批次推后 `reset_apply_window`，
+/// 窗口内多次重置并入同一批；不等待 Agent 确认（响应不阻塞），失败仍由写队列重试。
+async fn republish_servers_coalesced(state: &AppState, headers: &HeaderMap, server_ids: &[String]) {
+    if server_ids.is_empty() {
+        return;
+    }
+    let base = match public_url::resolve_checked(state, headers, PublicBaseKind::Agent).await {
+        Ok(base) => base,
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "重置订阅凭据后解析 Agent 下发地址失败；新凭据已落库，稍后由对账收敛"
+            );
+            return;
+        }
+    };
+    for server_id in server_ids {
+        // 结果接收端故意丢弃：重置响应不等 30 秒窗口，也不等 Agent ACK。
+        // 批次仍由 WriteApplyQueue 独立任务执行；失败时队列会按既有规则重试。
+        let _receiver =
+            state
+                .write_apply
+                .enqueue_after(state, server_id, &base, state.reset_apply_window);
+    }
 }
 
 /// 该会员当前真正有节点资格（`eligible_pairs_for_user` 非空）的、且有期望态
@@ -3248,6 +3282,95 @@ mod tests {
             .unwrap()
             .config_version;
         assert_eq!(ineligible_final, ineligible_before);
+    }
+
+    /// 多个会员在重置合并窗口内各自重置：同一服务器只按最新凭据版本下发一次，
+    /// 不能 N 次重置触发 N 次 xray 重启。窗口内后者并入前者批次。
+    #[tokio::test]
+    async fn reset_republishes_are_coalesced_per_server_window() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist")
+            .with_reset_apply_window(std::time::Duration::from_millis(800));
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        let (server_id, node_id) = make_server_node(&state, "hk", "n1").await;
+        give_package(
+            &state,
+            &alice_id,
+            "卡A",
+            Some(1_000),
+            None,
+            Some(vec![node_id.clone()]),
+        )
+        .await;
+        give_package(
+            &state,
+            &bob_id,
+            "卡B",
+            Some(1_000),
+            None,
+            Some(vec![node_id.clone()]),
+        )
+        .await;
+        let app = crate::app::router(state.clone());
+        let before = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+
+        let (status, body) = post(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = post(
+            &app,
+            Some(&bob_cookie),
+            "/api/v1/me/subscription/reset",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let current = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .config_version;
+            if current > before {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "重置后的合并下发没有在 5 秒内发生"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let after_one = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(after_one, before + 1, "两次窗口内重置只能触发一次下发");
+        // 再等过一个完整窗口确认没有第二次下发。
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let final_version = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .config_version;
+        assert_eq!(final_version, after_one, "窗口内重置不得各触发一次重启");
+        let alice = repo::users::find_by_id(&state.db.pool, &alice_id)
+            .await
+            .unwrap();
+        let bob = repo::users::find_by_id(&state.db.pool, &bob_id)
+            .await
+            .unwrap();
+        assert_eq!(alice.subscription_credential_version, 1);
+        assert_eq!(bob.subscription_credential_version, 1);
     }
 
     /// 升级兼容：迁移 0101 之前已成功应用（无凭据快照）的服务器，在第一次重置

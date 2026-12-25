@@ -53,6 +53,28 @@ test("the one paired row stretches and only those two cards are half width", () 
   assert.doesNotMatch(source, /className="h-full md:row-start-1"/);
 });
 
+test("the security session TTL field spans the full row at 1440", () => {
+  const source = read("pages/Settings.tsx");
+  const sessionAt = source.indexOf('htmlFor="settings-session-ttl-hours"');
+  assert.notEqual(sessionAt, -1);
+  const sessionStart = source.lastIndexOf("<FormField", sessionAt);
+  const sessionEnd = source.indexOf("</FormField>", sessionAt);
+  const sessionField = source.slice(sessionStart, sessionEnd);
+  // 使用 SettingsGroup 的整行契约，避免被 ip lock 开关挤到右列半行。
+  assert.match(sessionField, /className=\{SETTINGS_FULL_ROW\}/);
+  // 登录 IP 锁定开关仍与失败上限 / 锁定时长同组，不需要整行。
+  const ipAt = source.indexOf('htmlFor="settings-login-ip-lock-enabled"');
+  assert.notEqual(ipAt, -1);
+  const ipStart = source.lastIndexOf("<FormField", ipAt);
+  const ipEnd = source.indexOf("</FormField>", ipAt);
+  assert.doesNotMatch(source.slice(ipStart, ipEnd), /SETTINGS_FULL_ROW/);
+  // 该常量与分组网格契约来自同一定义（lg:col-span-2）。
+  assert.match(
+    read("components/settings/SettingsGroup.tsx"),
+    /export const SETTINGS_FULL_ROW = "lg:col-span-2"/,
+  );
+});
+
 test("backup encryption is in the size card and save bars are page-level", () => {
   const settings = read("pages/Settings.tsx");
   // 独立加密卡已删除，开关移进「当前数据库大小」卡。

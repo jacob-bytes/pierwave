@@ -81,8 +81,15 @@ test("selecting a node fills the target and manual edits then show 手动填写"
   assert.match(forward, /form\.setValue\("target_port", values\.port/);
   // 手填的 onChange 只写字段本身；选择器由 nodeTargetValue 反推，
   // 所以改过值后自然显示「手动填写」，无需手动重置选择器状态。
-  assert.match(forward, /form\.setValue\("target_host", event\.target\.value\)/);
-  assert.match(forward, /form\.setValue\("target_port", event\.target\.value\)/);
+  // 手写 setValue 必须标脏，否则 Esc / 关闭确认会把编辑当成没改过。
+  assert.match(
+    forward,
+    /form\.setValue\("target_host", event\.target\.value, \{[\s\S]{0,40}shouldDirty: true/,
+  );
+  assert.match(
+    forward,
+    /form\.setValue\("target_port", event\.target\.value, \{[\s\S]{0,40}shouldDirty: true/,
+  );
 
   const chain = read(CHAIN);
   assert.match(chain, /function pickTargetNode\(node: MeNode \| null\)/);

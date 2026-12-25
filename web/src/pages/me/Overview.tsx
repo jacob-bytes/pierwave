@@ -159,6 +159,8 @@ export default function MeOverviewPage() {
         关闭 24 小时后重新出现；没有命中条件时组件不渲染、不占空间。
       */}
       <MeRenewalNotice
+        key={summary.user.id}
+        userId={summary.user.id}
         daysLeft={usage.days_left}
         remainingBytes={usage.remaining_bytes}
         usedBytes={usage.used_bytes}

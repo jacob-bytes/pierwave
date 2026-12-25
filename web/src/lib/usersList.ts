@@ -99,6 +99,27 @@ export function hasServerUserTotal<T>(
 }
 
 /**
+ * 用 mutation 返回的权威用户行替换列表缓存里的同一行。
+ *
+ * 重置账户用量 / 绑定套餐后，后端已经返回新的 `used_bytes` /
+ * `quota_exceeded`。如果只 invalidate 用户列表，已打开的用户套餐抽屉拿到
+ * 的 `user` 仍是点击时捕获的旧对象，红条和「重置用量」按钮要等下一次列表
+ * 回包才会消失；先把缓存补丁上，页面派生出的最新用户行就能立刻更新。
+ * 列表里找不到该 id（例如已翻页 / 搜索改变）时原样返回，交给 invalidate。
+ */
+export function replaceUserInList<T extends { id: string }>(
+  data: UsersListResponse<T> | undefined,
+  updated: T,
+): UsersListResponse<T> | undefined {
+  if (!data || !Array.isArray(data.items)) return data;
+  const index = data.items.findIndex((item) => item.id === updated.id);
+  if (index < 0) return data;
+  const items = data.items.slice();
+  items[index] = updated;
+  return { ...data, items };
+}
+
+/**
  * 把一次用户列表响应解析成当前页状态。
  *
  * - 有 `total`：`items` 就是请求页的内容，`pages = ceil(total / pageSize)`；

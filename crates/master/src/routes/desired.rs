@@ -21,6 +21,7 @@ use pierwave_proto::{
     AgentUpgradePlan, DesiredForward, DesiredNode, ForwardEngine, ForwardProtocol, ManagedFile,
 };
 
+use crate::enforcement::RemovalCandidate;
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, ApplyEvent};
 use crate::tunnel_cert;
@@ -1613,53 +1614,9 @@ pub async fn write_apply_all_servers(
     headers: &HeaderMap,
 ) -> AppResult<ApplyConfirmation> {
     let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
-    // 立即 apply 绕过断流 worker 的差集逻辑；先记下旧快照，发布后仍按同一
-    // 口径补写 enforcement_events（否则绑卡恢复 / 解绑移除不再有事件）。
-    let mut before: HashMap<String, repo::desired::Snapshot> = HashMap::new();
-    for server_id in &server_ids {
-        if let Some(snapshot) = repo::desired::get(&state.db.pool, server_id).await? {
-            before.insert(server_id.clone(), snapshot);
-        }
-    }
-    let result = write_apply_servers_lenient(state, headers, &server_ids).await;
-    for server_id in &server_ids {
-        let Some(previous) = before.get(server_id) else {
-            continue;
-        };
-        if previous.config_version <= 0 {
-            continue;
-        }
-        let Ok(Some(current)) = repo::desired::get(&state.db.pool, server_id).await else {
-            continue;
-        };
-        if current.config_version <= previous.config_version {
-            continue;
-        }
-        let Some(granted) = current.granted_user_ids() else {
-            continue;
-        };
-        let current_users: HashSet<String> = granted.into_iter().collect();
-        let Ok(server) = repo::servers::find_by_id(&state.db.pool, server_id).await else {
-            continue;
-        };
-        if let Err(error) = crate::enforcement::record_user_transition(
-            state,
-            &server,
-            Some(previous),
-            &current_users,
-            &HashMap::new(),
-            current.config_version,
-        )
-        .await
-        {
-            tracing::error!(
-                server = %server.name,
-                error = %error,
-                "会员资格立即下发后写断流事件失败"
-            );
-        }
-    }
-    result
+    // 会员资格写路径同样经过 desired::publish；断流/恢复事件由 publish 统一
+    // 按旧快照与本次渲染结果记录，这里不再维护第二套 before/after 逻辑。
+    write_apply_servers_lenient(state, headers, &server_ids).await
 }
 
 fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmation {
@@ -1744,13 +1701,38 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
 
 /// 把已装配的配置推给 Agent，并在 push 成功后 bump `config_version`。
 ///
-/// 这是**唯一**的推送实现：手动 apply、断流 worker 都走它，保证两条路径的
-/// 版本号、日志与快照行为一致。
+/// 这是**唯一**的推送实现：手动 apply、写队列、断流 worker、超时重试都走它，
+/// 保证版本号、日志、快照与断流/恢复事件全部按同一条「旧快照 → 新状态」路径
+/// 记录，不再有某条发布路径漏写事件。
 pub async fn publish(
     state: &AppState,
     server: &Server,
     desired: DesiredConfig,
 ) -> AppResult<ApplyOutcome> {
+    publish_with_candidates(state, server, desired, &HashMap::new()).await
+}
+
+/// [`publish`] 的断流 worker 版本：额外带上候选用户名/原因，用于给已被移除且
+/// 没有快照差集的旧路径生成准确的事件文案。其它发布路径传空 map 即可。
+pub(crate) async fn publish_with_candidates(
+    state: &AppState,
+    server: &Server,
+    desired: DesiredConfig,
+    candidates: &HashMap<String, RemovalCandidate>,
+) -> AppResult<ApplyOutcome> {
+    let had_prior_version = server.config_version > 0;
+    let previous = match repo::desired::get(&state.db.pool, &server.id).await {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            tracing::warn!(
+                server = %server.name,
+                error = %error,
+                "读取发布前期望态快照失败；本次不补写断流事件"
+            );
+            None
+        }
+    };
+    let current_users: HashSet<String> = desired.granted_user_ids.iter().cloned().collect();
     let fingerprint = desired.fingerprint();
     let version = repo::servers::bump_config_version(&state.db.pool, &server.id).await?;
 
@@ -1810,6 +1792,29 @@ pub async fn publish(
             nodes: desired.nodes,
         }),
     );
+
+    // 所有发布路径在这里统一记录「旧快照 → 本次配置」的差集事件。首次发布
+    // （旧 config_version=0）不产生事件；其余路径即使调用方已经不在事后
+    // 补写，也不会在断流 worker 的去抖窗口内丢掉普通发布造成的断流/恢复。
+    if had_prior_version && state.enforcement.enabled() {
+        if let Err(error) = crate::enforcement::record_user_transition(
+            state,
+            server,
+            previous.as_ref(),
+            &current_users,
+            candidates,
+            version,
+        )
+        .await
+        {
+            tracing::error!(
+                server = %server.name,
+                version,
+                error = %error,
+                "发布后写断流/恢复事件失败"
+            );
+        }
+    }
 
     for warning in &desired.warnings {
         tracing::warn!(server = %server.name, "{warning}");

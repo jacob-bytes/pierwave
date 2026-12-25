@@ -39,7 +39,7 @@ failed assertion.
 
 | 截图 / Shot | 内容 / What it proves |
 |---|---|
-| `forwards-1440-dark.png` / `forwards-1440-light.png` | 转发表格：`入口 / 目标 / 协议 / 计费 / 启用`（+ 操作列），表头与单元格同列同对齐，开关无重复文字 |
+| `forwards-1440-dark.png` / `forwards-1440-light.png` | 转发表格：`入口 / 目标 / 协议 / 计费 / 启用`（+ 操作列），表头与单元格同列同对齐，计费开关旁可见状态 + 原因 |
 | `forwards-390-dark.png` / `forwards-390-light.png` | 390 卡片视图：入口 + 复制、服务器副标题、`目标 / 协议 / 计费 / 启用` 字段标签 |
 | `packages-1440-dark.png` / `packages-1440-light.png` | 两栏：左栏套餐卡（进度条 / 额度 / 到期）+ 历史套餐，右栏事件时间线 |
 | `packages-390-dark.png` / `packages-390-light.png` | 390 单列堆叠，不横向溢出 |
@@ -52,7 +52,8 @@ failed assertion.
 
 - 1440 表头：`入口 / 目标 / 协议 / 计费 / 启用 / 操作`；表头对齐
   `left / left / left / center / center / right`；首行每个单元格与表头列的
-  `x` 差值 ≤ 1px；每行 2 个开关，开关容器 `innerText === ""`（无重复文案）。
+  `x` 差值 ≤ 1px；每行 2 个开关；计费开关旁显示 `计费中 · 仅管理员可关闭` /
+  `不计费 · 管理员已关闭`，启用开关容器 `innerText === ""`（不重复文案）。
 - 套餐页：1440 `grid-template-columns` = 2 列，390 = 1 列；4 条事件渲染 4 行
   时间线；正文不出现「已恢复」，恢复事件只出现一次「恢复」。
 - 无横向溢出：所有 1440 / 390 / 暗 / 亮组合均 `scrollWidth === innerWidth`。

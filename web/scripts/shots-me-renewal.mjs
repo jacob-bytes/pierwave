@@ -32,7 +32,8 @@ const CHROME =
 const HEADLESS = process.env.HEADED !== "1";
 mkdirSync(OUT, { recursive: true });
 
-const STORAGE_KEY = "pierwave.me.renewalNotice.dismissed";
+// 关闭状态按登录用户隔离（mock 的 summary.user.id = u-kenji），不再共用旧 key。
+const STORAGE_KEY = "pierwave.me.renewalNotice.dismissed:u-kenji";
 const TTL_MS = 24 * 60 * 60 * 1000;
 
 async function loadPlaywright() {
@@ -491,7 +492,9 @@ async function measure(page) {
       },
       stored: (() => {
         try {
-          return localStorage.getItem("pierwave.me.renewalNotice.dismissed");
+          return localStorage.getItem(
+            "pierwave.me.renewalNotice.dismissed:u-kenji",
+          );
         } catch {
           return null;
         }

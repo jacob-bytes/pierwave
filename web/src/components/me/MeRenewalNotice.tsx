@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  RENEWAL_NOTICE_STORAGE_KEY,
   RENEWAL_NOTICE_TTL_MS,
   dismissalActive,
-  parseRenewalDismissal,
+  readRenewalDismissal,
   renewalNotice,
+  writeRenewalDismissal,
   type RenewalDismissal,
   type RenewalNotice,
 } from "@/lib/meRenewalNotice";
@@ -15,24 +15,22 @@ import { cn } from "@/lib/utils";
 import { useI18n, type TFunction } from "@/i18n";
 
 /** 读取关闭记录；隐私模式 / 存储被禁用时当作没关闭过。 */
-function readDismissal(): RenewalDismissal | null {
+function readDismissal(userId: string): RenewalDismissal | null {
   if (typeof window === "undefined") return null;
   try {
-    return parseRenewalDismissal(
-      window.localStorage.getItem(RENEWAL_NOTICE_STORAGE_KEY),
-    );
+    return readRenewalDismissal(window.localStorage, userId);
   } catch {
     return null;
   }
 }
 
 /** 写入关闭记录；写不进去也不能让按钮看起来没反应，内存状态仍会隐藏。 */
-function persistDismissal(record: RenewalDismissal): void {
+function persistDismissal(
+  userId: string,
+  record: RenewalDismissal,
+): void {
   try {
-    window.localStorage.setItem(
-      RENEWAL_NOTICE_STORAGE_KEY,
-      JSON.stringify(record),
-    );
+    writeRenewalDismissal(window.localStorage, userId, record);
   } catch {
     // ignore storage access errors
   }
@@ -67,17 +65,27 @@ function messageFor(t: TFunction, notice: RenewalNotice): string {
  * - 关闭记录带 `kind`，24 小时内隐藏同一种提醒，条件升级会重新出现。
  */
 export function MeRenewalNotice(props: {
+  /** 当前登录用户：关闭状态按账号隔离，避免同浏览器换号后串用。 */
+  userId: string;
   daysLeft: number | null | undefined;
   remainingBytes: number | null | undefined;
   usedBytes: number | null | undefined;
   limitBytes: number | null | undefined;
 }) {
   const { t } = useI18n();
+  const { userId } = props;
   const notice = renewalNotice(props);
   const [dismissal, setDismissal] = useState<RenewalDismissal | null>(
-    readDismissal,
+    () => readDismissal(userId),
   );
   const [now, setNow] = useState(() => Date.now());
+
+  // 账号切换时重新读取该账号的关闭记录（调用方同时用 key 强制重挂载，
+  // 这里作为兜底，避免旧账号的关闭状态被新账号继承）。
+  useEffect(() => {
+    setDismissal(readDismissal(userId));
+    setNow(Date.now());
+  }, [userId]);
 
   const dismissed = notice
     ? dismissalActive(dismissal, notice.kind, now)
@@ -102,7 +110,7 @@ export function MeRenewalNotice(props: {
 
   const close = () => {
     const record = { kind: notice.kind, at: closeNow() };
-    persistDismissal(record);
+    persistDismissal(userId, record);
     setDismissal(record);
     // `now` 可能停在挂载时刻；不推进的话 age 会是负数，判断仍算「未关闭」。
     setNow(record.at);

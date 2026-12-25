@@ -92,10 +92,13 @@ uuid      = 前 16 字节，按 RFC 4122 写成 UUIDv4 形式
   重复递增）。订阅渲染（`SubNode::from_node_with_version`）与期望态 / Xray
   client（`Grant::limited_with_credential_version` + `EligiblePair.credential_version`）
   使用同一个世代，因此重置后旧 UUID 既不在新订阅里、也不再被 desired 下发。
-  重置只对**该用户实际有资格的服务器**调用 `write_apply_servers_lenient`
-  （`eligible_pairs_for_user` 非空），只 bump 这些服务器的配置版本，不再把
-  全站所有服务器的 xray 一起重启；失败留在日志里由队列重试 / 失败 apply
-  自愈兜底，响应与审计形状不变。
+  重置只对**该用户实际有资格的服务器**重新下发（`eligible_pairs_for_user`
+  非空），只 bump 这些服务器的配置版本，不再把全站所有服务器的 xray 一起
+  重启。生产默认进入 **30 秒重置合并窗口**（`PIERWAVE_RESET_APPLY_DEBOUNCE_MS`
+  可调）：窗口内多个会员重置同一服务器时，只按最新凭据版本向写队列提交一个
+  批次，避免 N 个会员各自触发一次 xray 重启；测试（窗口 0）仍同步走
+  `write_apply_servers_lenient`。失败留在日志里由队列重试 / 失败 apply 自愈
+  兜底，响应与审计形状不变。
 - **冷却**：复用 `users.short_code_updated_at`，同一用户两次成功重置至少间隔
   **60 秒**（`subscription_credential_version = 0` 的首个历史用户总是允许）。
   最近一次成功重置在 60 秒内时返回 `429` +
@@ -130,11 +133,15 @@ Migration `0098_subscription_credential_version.sql` adds
   desired-state / Xray clients (`Grant::limited_with_credential_version` plus
   `EligiblePair.credential_version`) use the same generation, so the old UUID
   disappears from both the new subscription and the next desired state. The
-  reset only calls `write_apply_servers_lenient` for servers where the user
-  actually has eligible pairs (non-empty `eligible_pairs_for_user`), bumping
-  only those servers instead of restarting every server's xray; failures are
-  logged and left to the queue retry / failed apply self-heal, while the
-  response and audit shape stay unchanged.
+  reset only republishes servers where the user actually has eligible pairs
+  (non-empty `eligible_pairs_for_user`), bumping only those servers instead of
+  restarting every server's xray. By default it enters a **30-second reset
+  coalescing window** (override with `PIERWAVE_RESET_APPLY_DEBOUNCE_MS`):
+  multiple members resetting the same server in that window submit one batch
+  using the latest credential generation, avoiding one xray restart per reset.
+  Tests (window 0) still call `write_apply_servers_lenient` synchronously.
+  Failures are logged and left to the queue retry / failed apply self-heal,
+  while the response and audit shape stay unchanged.
 - **Cooldown**: reuses `users.short_code_updated_at`; two successful resets for
   the same user must be at least **60 seconds** apart (the first historical
   reset with `subscription_credential_version = 0` is always allowed). Inside

@@ -47,6 +47,25 @@ pub const MAX_CONCURRENT_WRITE_TX: usize = 2;
 /// 可用 `PIERWAVE_WRITE_APPLY_DEBOUNCE_MS` 覆盖。手动「应用配置」不受影响。
 pub const DEFAULT_WRITE_APPLY_WINDOW: Duration = Duration::from_millis(2500);
 
+/// 订阅凭据重置后的「重新下发」合并窗口：30 秒。
+///
+/// 多个会员在窗口内各自重置订阅时，同一台服务器只按最新凭据版本下发一次，
+/// 避免每次重置都触发一次 xray 重启。单会员的 60 秒重置冷却不受影响。
+/// 可用 `PIERWAVE_RESET_APPLY_DEBOUNCE_MS` 覆盖；测试默认关闭以便沿用同步断言。
+pub const DEFAULT_RESET_APPLY_WINDOW: Duration = Duration::from_secs(30);
+
+fn reset_apply_window_from_env() -> Duration {
+    std::env::var("PIERWAVE_RESET_APPLY_DEBOUNCE_MS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|ms| Duration::from_millis(ms.min(120_000)))
+        .unwrap_or(if cfg!(test) {
+            Duration::ZERO
+        } else {
+            DEFAULT_RESET_APPLY_WINDOW
+        })
+}
+
 /// 等待 Agent 回 `ApplyResult` 的默认上限。超时只代表「尚未确认」，
 /// 写接口返回 `applied=false, apply_pending=true`，不会伪装成功。
 pub const DEFAULT_APPLY_ACK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1747,6 +1766,8 @@ pub struct AppState {
     pub enforcement: Enforcer,
     /// 写路径「保存即下发」的合并队列。
     pub write_apply: WriteApplyQueue,
+    /// 订阅凭据重置后的延迟合并窗口；0 = 沿用旧的立即等待路径（测试）。
+    pub reset_apply_window: Duration,
     /// 失败 apply 自动重试的退避状态（只对确定性失败；见
     /// [`crate::enforcement::FailedApplyRetry`]）。
     pub failed_apply_retry: crate::enforcement::FailedApplyRetry,
@@ -1762,7 +1783,6 @@ pub struct AppState {
     /// `(用户名, IP)` 的配对桶），绝不占用真实账号 / 管理员共享的 IP 桶，
     /// 因此匿名攻击者轮换用户名不能把同 IP 的管理员连坐锁死。阈值沿用
     /// `login_max_attempts`，窗口 / 锁定沿用 `login_lock_secs`。
-    pub unknown_login_throttle: Arc<LoginThrottle>,
     /// 自助改密码时旧密码校验失败的独立限流（按用户名 + IP，不占用登录桶）。
     pub password_change_throttle: Arc<LoginThrottle>,
     /// 认证失败的 IP 维度限流（Bearer / Agent Hello）；进程内计数。
@@ -1841,11 +1861,11 @@ impl AppState {
             hub: AgentHub::default(),
             enforcement: Enforcer::from_env(),
             write_apply: WriteApplyQueue::new(write_apply_window_from_env()),
+            reset_apply_window: reset_apply_window_from_env(),
             failed_apply_retry: crate::enforcement::FailedApplyRetry::default(),
             apply_events: broadcast::channel(128).0,
             apply_ack_timeout: apply_ack_timeout_from_env(),
             login_throttle: Arc::new(LoginThrottle::default()),
-            unknown_login_throttle: Arc::new(LoginThrottle::default()),
             password_change_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),
@@ -1914,6 +1934,13 @@ impl AppState {
     #[cfg(test)]
     pub fn with_write_apply_window(mut self, window: Duration) -> Self {
         self.write_apply = WriteApplyQueue::new(window);
+        self
+    }
+
+    /// 测试：显式设置订阅重置后的合并窗口（0 = 立即等待路径）。
+    #[cfg(test)]
+    pub fn with_reset_apply_window(mut self, window: Duration) -> Self {
+        self.reset_apply_window = window;
         self
     }
 

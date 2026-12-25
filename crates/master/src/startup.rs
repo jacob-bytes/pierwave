@@ -105,13 +105,20 @@ pub(crate) struct LegacyMemberBillingRestore {
     pub restored: usize,
 }
 
+/// 一次性计费修复标记。已有库启动时只执行一次；此后的管理员关闭决定不会
+/// 在每次重启时被再次覆盖。
+const LEGACY_BILLING_REPAIR_FLAG: &str = "forward.restore_legacy_billing.v1";
+
 /// 启动时修复 0.20.3 遗留的「成员转发 count_traffic = 0」。
 ///
 /// 0.20.3 期间成员可以通过 PATCH 关闭自己转发的计费；后续版本只在写入口拦住了
-/// 新的关闭请求，已经落库的 `count_traffic = 0` 不会被自动改回来。启动时把
-/// 「启用 + 属主存在且不是管理员」的这类转发重新打开计费（走与写路径相同的
-/// `forwards::update`，会清零基线、不把关闭期间的流量补记），并逐条写系统审计。
-/// 幂等：修复后 count_traffic=1 的规则不会再被列出；失败只记日志，不阻止启动。
+/// 新的关闭请求，已经落库的 `count_traffic = 0` 不会被自动改回来。启动时只
+/// 修「启用 + 属主存在且不是管理员 + 最近一次计费关闭审计来自非管理员」的
+/// 这类转发（走与写路径相同的 `forwards::update`，会清零基线、不把关闭期间的
+/// 流量补记），并逐条写系统审计。
+///
+/// 一次性：全部完成后写入 maintenance_flags；之后即使管理员再次关闭计费，
+/// 重启也不会改回。失败只记日志、不写标记，不阻止启动。
 pub fn spawn_legacy_member_billing_restore(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
         match restore_legacy_member_billing(&state).await {
@@ -133,6 +140,14 @@ pub(crate) async fn restore_legacy_member_billing(
     state: &AppState,
 ) -> anyhow::Result<LegacyMemberBillingRestore> {
     let mut report = LegacyMemberBillingRestore::default();
+    if pierwave_domain::repo::maintenance::flag_completed(
+        &state.db.pool,
+        LEGACY_BILLING_REPAIR_FLAG,
+    )
+    .await?
+    {
+        return Ok(report);
+    }
     let forwards = pierwave_domain::repo::forwards::list_enabled_member_forwards_without_billing(
         &state.db.pool,
     )
@@ -172,6 +187,14 @@ pub(crate) async fn restore_legacy_member_billing(
         )
         .await;
     }
+    // 全部成功后才写标记；中途失败下次重试，已修复的行因 count_traffic=1
+    // 不会再被候选查询列出。
+    pierwave_domain::repo::maintenance::mark_flag_completed(
+        &state.db.pool,
+        LEGACY_BILLING_REPAIR_FLAG,
+        pierwave_domain::repo::now(),
+    )
+    .await?;
     Ok(report)
 }
 
@@ -669,6 +692,18 @@ mod tests {
         )
         .await
         .unwrap();
+        // 0.20.3 的成员写路径会留下 forward.update 审计，修复只认这条证据。
+        repo::audit::record(
+            &state.db.pool,
+            Some(&member),
+            "forward.update",
+            Some(&legacy.id),
+            &serde_json::json!({
+                "changes": {"count_traffic": {"from": true, "to": false}}
+            }),
+        )
+        .await
+        .unwrap();
         let admin_owned = repo::forwards::create_owned(
             &state.db.pool,
             &server,
@@ -685,6 +720,17 @@ mod tests {
                 count_traffic: Some(false),
                 ..Default::default()
             },
+        )
+        .await
+        .unwrap();
+        repo::audit::record(
+            &state.db.pool,
+            Some(&admin),
+            "forward.update",
+            Some(&admin_owned.id),
+            &serde_json::json!({
+                "changes": {"count_traffic": {"from": true, "to": false}}
+            }),
         )
         .await
         .unwrap();
@@ -773,5 +819,155 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(page.items.len(), 1);
+
+        // 一次性标记之后，管理员明确关闭计费必须保持关闭，重启修复不能再改回。
+        repo::forwards::update(
+            &state.db.pool,
+            &legacy.id,
+            repo::forwards::UpdateForward {
+                count_traffic: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::audit::record(
+            &state.db.pool,
+            Some(&admin),
+            "forward.update",
+            Some(&legacy.id),
+            &serde_json::json!({
+                "changes": {"count_traffic": {"from": true, "to": false}}
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            restore_legacy_member_billing(&state)
+                .await
+                .unwrap()
+                .restored,
+            0,
+            "一次性修复完成后不能再覆盖管理员决定"
+        );
+        assert!(
+            !load(legacy.id.clone()).await.count_traffic,
+            "管理员明确关闭的计费必须保持关闭"
+        );
+    }
+
+    /// 无审计证据或最新计费关闭来自管理员的行，不得被启动修复改动。
+    #[tokio::test]
+    async fn legacy_billing_repair_requires_member_audit_evidence() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let admin = repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "admin".into(),
+                password: "devpass123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let member = repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "member".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let server = repo::servers::create(&db.pool, "hk-1", "203.0.113.8", "external")
+            .await
+            .unwrap()
+            .0
+            .id;
+        let state = AppState::new(db, "web/dist");
+        let make = |name: &str, port: i64| {
+            let pool = state.db.pool.clone();
+            let server = server.clone();
+            let member = member.clone();
+            let name = name.to_string();
+            async move {
+                let fwd = repo::forwards::create_owned(
+                    &pool,
+                    &server,
+                    forward_input(&name, port, "1.1.1.1"),
+                    &member,
+                    10,
+                )
+                .await
+                .unwrap();
+                repo::forwards::update(
+                    &pool,
+                    &fwd.id,
+                    repo::forwards::UpdateForward {
+                        count_traffic: Some(false),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+                fwd
+            }
+        };
+        let no_audit = make("no-audit", 22201).await;
+        let admin_closed = make("admin-closed", 22202).await;
+        let member_closed = make("member-closed", 22203).await;
+        repo::audit::record(
+            &state.db.pool,
+            Some(&admin),
+            "forward.update",
+            Some(&admin_closed.id),
+            &serde_json::json!({
+                "changes": {"count_traffic": {"from": true, "to": false}}
+            }),
+        )
+        .await
+        .unwrap();
+        repo::audit::record(
+            &state.db.pool,
+            Some(&member),
+            "forward.update",
+            Some(&member_closed.id),
+            &serde_json::json!({
+                "changes": {"count_traffic": {"from": true, "to": false}}
+            }),
+        )
+        .await
+        .unwrap();
+
+        let report = restore_legacy_member_billing(&state).await.unwrap();
+        assert_eq!(report.restored, 1, "{report:?}");
+        let load = |id: String| {
+            let pool = state.db.pool.clone();
+            async move {
+                repo::forwards::find_by_id(&pool, &id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        assert!(!load(no_audit.id).await.count_traffic, "没有审计不能修");
+        assert!(
+            !load(admin_closed.id).await.count_traffic,
+            "管理员关闭不能修"
+        );
+        assert!(
+            load(member_closed.id).await.count_traffic,
+            "非管理员关闭的旧行才修"
+        );
     }
 }

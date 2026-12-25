@@ -39,10 +39,21 @@ export const EXPIRING_SOON_DAYS = 7;
 /** 用量警示线：90%（含边界）。 */
 export const HIGH_USAGE_RATIO = 0.9;
 
-/** localStorage 键与关闭有效期。 */
+/**
+ * 旧版共享 localStorage 键与关闭有效期。
+ *
+ * 旧 key 不带用户 id，同一个浏览器切换账号时会共享「已关闭」状态：A 关闭
+ * 提醒后 B 登录也看不到提醒。新记录一律写到按 user id 隔离的
+ * `renewalNoticeStorageKey(userId)`；旧 key 仅作为一次性迁移来源。
+ */
 export const RENEWAL_NOTICE_STORAGE_KEY =
   "pierwave.me.renewalNotice.dismissed";
 export const RENEWAL_NOTICE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** 按用户隔离的存储键：同一浏览器的不同账号互不影响。 */
+export function renewalNoticeStorageKey(userId: string): string {
+  return `${RENEWAL_NOTICE_STORAGE_KEY}:${encodeURIComponent(userId)}`;
+}
 
 const NOTICE_KINDS: readonly RenewalNoticeKind[] = [
   "expired",
@@ -156,4 +167,55 @@ export function dismissalActive(
 
   const age = now - record.at;
   return age >= 0 && age < ttlMs;
+}
+
+/** 只依赖 getItem / setItem / removeItem 的最小存储接口，便于 node:test 模拟。 */
+export interface RenewalNoticeStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/**
+ * 读取某个用户的关闭记录。
+ *
+ * 1. 先读按 user id 隔离的新 key；
+ * 2. 没有新记录时，允许把旧版共享 key 里的记录一次性迁移给当前账号，
+ *    迁移后立刻删除旧 key —— 下一个账号不会继承别人的关闭状态；
+ * 3. 旧 key 是脏数据时清掉，避免反复解析失败。
+ */
+export function readRenewalDismissal(
+  storage: RenewalNoticeStorage,
+  userId: string,
+): RenewalDismissal | null {
+  if (!userId) return null;
+  const scoped = parseRenewalDismissal(
+    storage.getItem(renewalNoticeStorageKey(userId)),
+  );
+  if (scoped) return scoped;
+
+  const legacyRaw = storage.getItem(RENEWAL_NOTICE_STORAGE_KEY);
+  if (legacyRaw === null) return null;
+  const legacy = parseRenewalDismissal(legacyRaw);
+  if (legacy) {
+    storage.setItem(
+      renewalNoticeStorageKey(userId),
+      JSON.stringify(legacy),
+    );
+  }
+  storage.removeItem(RENEWAL_NOTICE_STORAGE_KEY);
+  return legacy;
+}
+
+/** 写入某个用户的关闭记录；绝不写共享 key。 */
+export function writeRenewalDismissal(
+  storage: RenewalNoticeStorage,
+  userId: string,
+  record: RenewalDismissal,
+): void {
+  if (!userId) return;
+  storage.setItem(
+    renewalNoticeStorageKey(userId),
+    JSON.stringify(record),
+  );
 }

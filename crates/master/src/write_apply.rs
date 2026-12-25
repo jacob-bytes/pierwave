@@ -198,24 +198,53 @@ impl WriteApplyQueue {
         server_id: &str,
         base_url: &str,
     ) -> oneshot::Receiver<Result<ApplyConfirmation, ApplyFailure>> {
+        self.enqueue_after(state, server_id, base_url, Duration::ZERO)
+    }
+
+    /// 带额外合并延迟的入队。
+    ///
+    /// 用于订阅凭据重置：首次重置把同一台服务器的批次推迟到 `delay` 后，
+    /// 窗口内其余重置并入同一批，只按最新库状态下发一次。普通写入（delay=0）
+    /// 加入已有批次时仍遵循自己的短窗口，不会因为排队中的重置而被拖慢 30 秒。
+    /// 返回值即使被丢弃，批次也会照常执行；需要等待的调用方仍可 await。
+    pub fn enqueue_after(
+        &self,
+        state: &AppState,
+        server_id: &str,
+        base_url: &str,
+        delay: Duration,
+    ) -> oneshot::Receiver<Result<ApplyConfirmation, ApplyFailure>> {
         let (tx, rx) = oneshot::channel();
+        let now = Instant::now();
         {
             let mut queue_state = self
                 .inner
                 .state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let batch = queue_state
-                .pending
-                .entry(server_id.to_string())
-                .or_insert_with(|| PendingBatch {
-                    deadline: Instant::now() + self.inner.window,
-                    base_url: base_url.to_string(),
-                    waiters: Vec::new(),
-                    attempts: 0,
-                });
-            batch.base_url = base_url.to_string();
-            batch.waiters.push(tx);
+            let deadline = now + self.inner.window.max(delay);
+            match queue_state.pending.get_mut(server_id) {
+                Some(batch) => {
+                    // 普通写路径加入排队中的重置批次时，允许把自己的短窗口
+                    // 作为截止时间；重置加入已有批次则只合并不顺延。
+                    if delay.is_zero() {
+                        batch.deadline = batch.deadline.min(deadline);
+                    }
+                    batch.base_url = base_url.to_string();
+                    batch.waiters.push(tx);
+                }
+                None => {
+                    queue_state.pending.insert(
+                        server_id.to_string(),
+                        PendingBatch {
+                            deadline,
+                            base_url: base_url.to_string(),
+                            waiters: vec![tx],
+                            attempts: 0,
+                        },
+                    );
+                }
+            }
         }
         self.inner.notify.notify_one();
         self.ensure_worker(state.clone());

@@ -748,6 +748,14 @@ export default function UsersPage() {
     );
   }
 
+  // 套餐抽屉的 user 是点击时捕获的行快照。重置用量后用户列表缓存会被
+  // 补丁 / 重取，这里按 id 取当前页的最新行，抽屉里的红条
+  // （quota_exceeded）和用量才能立刻更新，而不是停在旧对象上。
+  const livePackagesUser =
+    packagesUser === null
+      ? null
+      : (pageItems.find((item) => item.id === packagesUser.id) ??
+        packagesUser);
 
   return (
     <div className="animate-enter space-y-6">
@@ -1014,11 +1022,11 @@ export default function UsersPage() {
         />
       ) : null}
 
-      {packagesUser ? (
+      {livePackagesUser ? (
         <UserPackagesSheet
-          key={packagesUser.id}
+          key={livePackagesUser.id}
           open
-          user={packagesUser}
+          user={livePackagesUser}
           onOpenChange={(open) => {
             if (!open) setPackagesUser(null);
           }}

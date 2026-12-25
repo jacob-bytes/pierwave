@@ -309,7 +309,9 @@ export function RoutingRuleFormDialog({
                 id="routing-rule-domain"
                 value={form.watch("domain")}
                 onChange={(event) =>
-                  form.setValue("domain", event.target.value)
+                  form.setValue("domain", event.target.value, {
+                    shouldDirty: true,
+                  })
                 }
                 placeholder={t("outbounds.rules.form.domainPlaceholder")}
                 autoComplete="off"
@@ -327,7 +329,11 @@ export function RoutingRuleFormDialog({
               <Input
                 id="routing-rule-ip"
                 value={form.watch("ip")}
-                onChange={(event) => form.setValue("ip", event.target.value)}
+                onChange={(event) =>
+                  form.setValue("ip", event.target.value, {
+                    shouldDirty: true,
+                  })
+                }
                 placeholder={t("outbounds.rules.form.ipPlaceholder")}
                 autoComplete="off"
                 disabled={pending}

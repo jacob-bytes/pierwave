@@ -43,8 +43,9 @@ Four conditions × 1440/390 × light/dark, full page and notice crop:
 - 数值 / Values：`3 天后到期`、`本月流量已用 90%`；90% 边界命中，89.99% 不渲染。
 - 占位高度 / Reserved height：1440 下四种提醒均为 48px；390 下均为 58px（最小高度 56px + 上下边框）。
 - CLS：稳定后采样为 0.0000；首屏累计约 0.0004（来自流量卡 chip，与提醒无关）。
-- 关闭 / Dismiss：写 `pierwave.me.renewalNotice.dismissed`，值为 `{"kind":"expiring","at":<ms>}`；
-  同一种提醒隐藏 24 小时，条件升级（expiring → expired）会立即重新出现。
+- 关闭 / Dismiss：写按用户隔离的 `pierwave.me.renewalNotice.dismissed:<userId>`（mock 为
+  `...:u-kenji`），值为 `{"kind":"expiring","at":<ms>}`；同一种提醒隐藏 24 小时，条件升级
+  （expiring → expired）会立即重新出现。旧共享 key 仅作一次性迁移来源。
 - 可访问性 / A11y：`role="status"`、`aria-live="polite"`、`aria-atomic="true"`；
   关闭按钮 `aria-label="关闭提醒"`；CTA 是真实链接 `/me/packages`。
 - 去重 / Dedupe：概览不再重复壳层（标签栏上方）的 expired/exhausted 告警；

@@ -49,9 +49,36 @@ impl WriteTx {
     }
 }
 
-/// 数据库维护：WAL checkpoint。
+/// 数据库维护：WAL checkpoint 与一次性数据修复标记。
 pub mod maintenance {
     use super::*;
+
+    /// 一次性数据维护标记是否已经完成。
+    pub async fn flag_completed(pool: &SqlitePool, key: &str) -> anyhow::Result<bool> {
+        let found: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM maintenance_flags WHERE key = ?")
+                .bind(key)
+                .fetch_optional(pool)
+                .await?;
+        Ok(found.is_some())
+    }
+
+    /// 标记一次性维护已经完成。只应在全部修复成功返回之前调用。
+    pub async fn mark_flag_completed(
+        pool: &SqlitePool,
+        key: &str,
+        completed_at: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO maintenance_flags (key, completed_at) VALUES (?, ?)
+             ON CONFLICT(key) DO NOTHING",
+        )
+        .bind(key)
+        .bind(completed_at)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
 
     /// 一次 `PRAGMA wal_checkpoint(PASSIVE)` 的返回值。
     ///
@@ -8084,21 +8111,68 @@ pub mod forwards {
     }
 
     /// 历史遗留：0.20.3 期间允许成员把自有转发的计费关掉，写路径后来只拦
-    /// 新写入，这些 `count_traffic = 0` 的启用转发需要启动时修复。
+    /// 新写入，这些 `count_traffic = 0` 的启用转发需要一次性启动修复。
     ///
-    /// 只列「启用 + 属主仍是非管理员」的成员转发：管理员拥有的、无属主的、
-    /// 已停用的都不动。按 id 排序保证修复与审计顺序稳定。
+    /// 只列「启用 + 属主仍是非管理员」的候选，并进一步要求：最近一次改变
+    /// `count_traffic` 的 `forward.update` 审计是**非管理员**把 true 改成
+    /// false。没有审计、审计无法解析或最近一次是管理员关闭的行都不修，
+    /// 避免覆盖管理员的明确决定。按 id 排序保证修复与审计顺序稳定。
     pub async fn list_enabled_member_forwards_without_billing(
         pool: &SqlitePool,
     ) -> anyhow::Result<Vec<Forward>> {
-        Ok(sqlx::query_as::<_, Forward>(
+        let candidates = sqlx::query_as::<_, Forward>(
             "SELECT f.* FROM forwards f
              JOIN users u ON u.id = f.owner_user_id
              WHERE f.enabled = 1 AND f.count_traffic = 0 AND u.role <> 'admin'
              ORDER BY f.id ASC",
         )
         .fetch_all(pool)
-        .await?)
+        .await?;
+        let mut legacy = Vec::new();
+        for forward in candidates {
+            if legacy_billing_disable_was_member(pool, &forward.id).await? {
+                legacy.push(forward);
+            }
+        }
+        Ok(legacy)
+    }
+
+    /// 最近一次 `count_traffic` 变化审计是否由非管理员关闭计费。
+    ///
+    /// 只认 `forward.update` 审计里 `changes.count_traffic.to == false` 的记录；
+    /// 最新一条这种变化由管理员做出（或没有审计/解析失败）就不属于 0.20.3
+    /// 遗留，启动修复不得改动。
+    async fn legacy_billing_disable_was_member(
+        pool: &SqlitePool,
+        forward_id: &str,
+    ) -> anyhow::Result<bool> {
+        let rows: Vec<(Option<String>, Option<String>, String)> = sqlx::query_as(
+            "SELECT a.actor_id, u.role, a.detail
+               FROM audit_log a
+               LEFT JOIN users u ON u.id = a.actor_id
+              WHERE a.action = 'forward.update' AND a.target = ?
+              ORDER BY a.created_at DESC, a.id DESC",
+        )
+        .bind(forward_id)
+        .fetch_all(pool)
+        .await?;
+        for (actor_id, role, detail) in rows {
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&detail) else {
+                continue;
+            };
+            let Some(to) = value.pointer("/changes/count_traffic/to") else {
+                continue;
+            };
+            // 最新一条改变计费开关的记录：to=false 才可能是 0.20.3 遗留；
+            // 管理员关闭、无 actor 的系统写入、或之后又被打开，都不是。
+            let disabled = to == &serde_json::Value::Bool(false);
+            let member_actor = actor_id.is_some()
+                && role
+                    .as_deref()
+                    .is_some_and(|role| role != "admin" && !role.is_empty());
+            return Ok(disabled && member_actor);
+        }
+        Ok(false)
     }
 
     /// 某用户创建的转发条数（配额判定与列表页 quota 展示共用）。

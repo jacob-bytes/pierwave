@@ -106,7 +106,7 @@ const PANEL_NAME_KEY: &str = "panel_name";
 const LOGIN_MAX_ATTEMPTS_KEY: &str = "login_max_attempts";
 const LOGIN_LOCK_SECS_KEY: &str = "login_lock_secs";
 const LOGIN_IP_LOCK_ENABLED_KEY: &str = "login_ip_lock_enabled";
-pub const DEFAULT_LOGIN_IP_LOCK_ENABLED: bool = true;
+pub const DEFAULT_LOGIN_IP_LOCK_ENABLED: bool = false;
 const SESSION_TTL_HOURS_KEY: &str = "session_ttl_hours";
 const AGENT_UPGRADE_CONCURRENCY_KEY: &str = "agent_upgrade_concurrency";
 const PUBLIC_STATUS_ENABLED_KEY: &str = "public_status_enabled";
@@ -2842,8 +2842,8 @@ mod tests {
         assert_eq!(body["items"]["login_max_attempts"], 5);
         assert_eq!(body["items"]["login_lock_secs"], 900);
         assert_eq!(
-            body["items"]["login_ip_lock_enabled"], true,
-            "IP 级登录失败锁定默认开启（保持原策略）"
+            body["items"]["login_ip_lock_enabled"], false,
+            "IP 级登录失败锁定默认关闭（避免匿名请求锁住共享 IP/管理员）"
         );
         assert_eq!(body["items"]["session_ttl_hours"], 720);
         assert_eq!(

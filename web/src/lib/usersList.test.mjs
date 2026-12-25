@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   hasServerUserTotal,
+  replaceUserInList,
   resolveUsersPage,
   USERS_LEGACY_FETCH_LIMIT,
   USERS_PAGE_SIZE,
@@ -77,6 +78,33 @@ test("a new server response uses total for pages and the current range", () => {
   assert.equal(last.from, 251);
   assert.equal(last.to, 260);
   assert.equal(last.items.length, 10);
+});
+
+test("replaceUserInList patches the matching row and keeps pagination metadata", () => {
+  const data = {
+    items: [
+      { id: "u-1", used_bytes: 100, quota_exceeded: true },
+      { id: "u-2", used_bytes: 50, quota_exceeded: false },
+    ],
+    total: 2,
+    limit: 50,
+    offset: 0,
+  };
+  const updated = { id: "u-1", used_bytes: 0, quota_exceeded: false };
+  const patched = replaceUserInList(data, updated);
+
+  assert.notEqual(patched, data);
+  assert.notEqual(patched.items, data.items);
+  assert.deepEqual(patched.items[0], updated);
+  // 其它行 / 分页字段原样保留，且不会修改原缓存对象。
+  assert.deepEqual(patched.items[1], data.items[1]);
+  assert.equal(patched.total, 2);
+  assert.equal(patched.limit, 50);
+  assert.equal(data.items[0].used_bytes, 100);
+
+  // 不在当前页（id 对不上）时原样返回，交给 invalidate 重新取。
+  assert.equal(replaceUserInList(data, { id: "u-9", used_bytes: 0 }), data);
+  assert.equal(replaceUserInList(undefined, updated), undefined);
 });
 
 test("an out-of-range page falls back to the last page after a delete", () => {

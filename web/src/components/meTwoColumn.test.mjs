@@ -44,13 +44,17 @@ test("forwards render a desktop table with the five required headers", () => {
   }
 });
 
-test("forwards switches keep only the control (aria-label, no duplicated text)", () => {
+test("forwards billing switch shows a visible state + reason beside the control", () => {
   const source = read("components/me/MyForwardsCard.tsx");
-  // 开关旁不再重复「启用 / 停用 / 计费中 / 不计费」。
+  // 启用开关仍只保留控件本身（表头 / 字段标签已说明）。
   assert.equal(source.includes('t("common.enabled")'), false);
   assert.equal(source.includes('t("common.disabled")'), false);
-  assert.equal(source.includes('t("me.forwards.countTrafficOn")'), false);
-  assert.equal(source.includes('t("me.forwards.countTrafficOff")'), false);
+  // 计费开关的原因不能只藏在 title / aria-label：必须渲染可见的状态 + 原因。
+  assert.match(source, /forwardBillingNotice\(/);
+  assert.match(source, /data-slot="billing-state"/);
+  assert.match(source, /t\(billing\.stateKey\)/);
+  assert.match(source, /t\(billing\.reasonKey\)/);
+  assert.match(source, /billing\.billing \? "text-foreground" : "text-muted-foreground"/);
   // 状态仍对读屏可见，且触控热区保持 40px。
   assert.match(source, /me\.forwards\.toggleAria/);
   assert.match(source, /me\.forwards\.countTrafficOnAria/);
@@ -60,6 +64,40 @@ test("forwards switches keep only the control (aria-label, no duplicated text)",
   assert.equal(
     (source.match(/after:-inset-x-3\.5 after:-inset-y-4/g) ?? []).length,
     2,
+  );
+});
+
+test("billing copy distinguishes locked-on from admin-disabled and exists in both locales", () => {
+  for (const [locale, expected] of [
+    [
+      zh,
+      {
+        on: "计费中",
+        off: "不计费",
+        locked: "仅管理员可关闭",
+        adminOff: "管理员已关闭",
+      },
+    ],
+    [
+      en,
+      {
+        on: "Billed",
+        off: "Not billed",
+        locked: "Admins only",
+        adminOff: "Set by admin",
+      },
+    ],
+  ]) {
+    assert.equal(locale.me.forwards.countTrafficOn, expected.on);
+    assert.equal(locale.me.forwards.countTrafficOff, expected.off);
+    assert.equal(locale.me.forwards.countTrafficLockedShort, expected.locked);
+    assert.equal(locale.me.forwards.countTrafficAdminOff, expected.adminOff);
+    assert.ok(locale.me.forwards.countTrafficLockedHint.length > 0);
+  }
+  // 中英新增键集合一致。
+  assert.deepEqual(
+    Object.keys(zh.me.forwards).sort(),
+    Object.keys(en.me.forwards).sort(),
   );
 });
 

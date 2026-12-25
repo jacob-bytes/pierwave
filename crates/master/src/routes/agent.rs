@@ -3233,6 +3233,80 @@ mod enforcement_tests {
         );
     }
 
+    /// 断流去抖窗口内发生普通发布（管理员创建转发）也会推进快照；断流
+    /// worker 随后看到指纹相等会跳过 apply。事件必须已经在普通发布的那次
+    /// publish 中按旧快照 → 新状态写出，否则会永久丢失。
+    #[tokio::test]
+    async fn ordinary_publish_inside_debounce_still_records_removed_event() {
+        let fixture = fixture(Duration::from_millis(300)).await;
+        let user_id = add_user(&fixture.state, "alice").await;
+        add_package(&fixture.state, &user_id, Some(1000), None).await;
+        init_desired(&fixture).await;
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+
+        record_traffic(
+            &fixture.state,
+            &fixture.server.id,
+            &traffic(1, &format!("{user_id}@{}", fixture.node_tag), 2000),
+        )
+        .await
+        .unwrap();
+        // 让候选进入 worker 去抖窗口，然后在窗口内做一次普通发布。
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let _forward = repo::forwards::create(
+            &fixture.state.db.pool,
+            &fixture.server.id,
+            repo::forwards::NewForward {
+                name: "window-forward".into(),
+                listen_port: 8444,
+                target_host: "10.0.0.8".into(),
+                target_port: 443,
+                enabled: true,
+                count_traffic: false,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap();
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
+            .await
+            .unwrap();
+        let outcome =
+            crate::routes::desired::apply(&fixture.state, &server, "http://127.0.0.1:8787")
+                .await
+                .unwrap();
+        assert_eq!(outcome.version, 2, "普通发布应先 push 版本 2");
+        wait_pending_count(&fixture.state, 1).await;
+
+        // 窗口到期后 worker 比对指纹相等，应跳过 apply（版本不再增加），但
+        // 事件也不能因此丢失。
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server.id)
+            .await
+            .unwrap();
+        assert_eq!(
+            server.config_version, 2,
+            "普通发布后 worker 应跳过重复 apply"
+        );
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            1,
+            "普通发布的差集事件必须保留"
+        );
+        ack_applied(&fixture.state, &fixture.server.id, 2).await;
+        wait_event_count(&fixture.state, 1).await;
+        let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
+            .await
+            .unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, "removed");
+        assert_eq!(events[0].user_id, user_id);
+    }
+
     #[tokio::test]
     async fn three_crossings_on_one_server_coalesce_into_one_apply() {
         let fixture = fixture(Duration::from_millis(300)).await;

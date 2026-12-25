@@ -61,6 +61,7 @@ import {
   forwardCellClass,
   forwardHeadClass,
 } from "@/lib/meForwardsTable";
+import { forwardBillingNotice } from "@/lib/meForwardBilling";
 import { resolveForwardServers } from "@/lib/meResources";
 import {
   createGate,
@@ -161,53 +162,76 @@ function QuotaBadge({
 }
 
 /**
- * 「计费」开关：只保留控件本身，状态由 `aria-checked` 与位置表达；
- * 表头 / 卡片字段标签已经说明这一列是什么，旁边不再重复文字。
+ * 「计费」开关 + 可见状态 / 原因。
+ *
+ * 成员自助转发固定计费，只有管理员能关闭；原因不能只藏在
+ * `title` / `aria-label`（触屏和键盘用户看不到 hover）。开关旁始终显示
+ * 当前状态（计费中 / 不计费）和原因；关闭计费时显示「管理员已关闭」，
+ * 不能误写成「仅管理员可关闭」。`aria-label` 保留完整操作 / 原因。
  */
 function BillingSwitch({ forward }: { forward: MeForward }) {
   const { t } = useI18n();
   const update = useUpdateMyForward();
   const address = entryLabel(forward);
   const countTraffic = Boolean(forward.count_traffic);
+  const billing = forwardBillingNotice(countTraffic);
 
   return (
-    <Switch
-      size="sm"
-      className="after:-inset-x-3.5 after:-inset-y-4"
-      checked={countTraffic}
-      disabled={update.isPending || countTraffic}
-      title={t(
-        countTraffic
-          ? "me.forwards.countTrafficLockedHint"
-          : "me.forwards.countTrafficHint",
-      )}
-      aria-label={t(
-        countTraffic
-          ? "me.forwards.countTrafficLockedAria"
-          : "me.forwards.countTrafficOnAria",
-        { address },
-      )}
-      onCheckedChange={(checked) => {
-        update.mutate(
-          { id: forward.id, count_traffic: checked },
-          {
-            onSuccess: () => {
-              toast.success(
-                checked
-                  ? t("me.forwards.countTrafficOnToast", { address })
-                  : t("me.forwards.countTrafficOffToast", { address }),
-              );
+    <div className="flex items-center justify-center gap-2">
+      <Switch
+        size="sm"
+        className="after:-inset-x-3.5 after:-inset-y-4"
+        checked={countTraffic}
+        disabled={update.isPending || countTraffic}
+        title={t(
+          countTraffic
+            ? "me.forwards.countTrafficLockedHint"
+            : "me.forwards.countTrafficHint",
+        )}
+        aria-label={t(
+          countTraffic
+            ? "me.forwards.countTrafficLockedAria"
+            : "me.forwards.countTrafficOnAria",
+          { address },
+        )}
+        onCheckedChange={(checked) => {
+          update.mutate(
+            { id: forward.id, count_traffic: checked },
+            {
+              onSuccess: () => {
+                toast.success(
+                  checked
+                    ? t("me.forwards.countTrafficOnToast", { address })
+                    : t("me.forwards.countTrafficOffToast", { address }),
+                );
+              },
+              onError: (error) => {
+                if (isApplySavedFailureError(error)) return;
+                toast.error(
+                  errorText(error, t("me.forwards.countTrafficError")),
+                );
+              },
             },
-            onError: (error) => {
-              if (isApplySavedFailureError(error)) return;
-              toast.error(
-                errorText(error, t("me.forwards.countTrafficError")),
-              );
-            },
-          },
-        );
-      }}
-    />
+          );
+        }}
+      />
+      <span
+        data-slot="billing-state"
+        data-billing={billing.billing ? "on" : "off"}
+        className={cn(
+          "whitespace-nowrap text-xs leading-4",
+          billing.billing ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {t(billing.stateKey)}
+        <span aria-hidden="true" className="mx-1 text-muted-foreground">
+          ·
+        </span>
+        <span className="type-micro text-muted-foreground">
+          {t(billing.reasonKey)}
+        </span>
+      </span>
+    </div>
   );
 }
 

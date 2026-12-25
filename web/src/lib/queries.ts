@@ -155,6 +155,7 @@ import {
   USERS_PAGE_SIZE,
   type UsersListResponse,
   hasServerUserTotal,
+  replaceUserInList,
   usersPageQuery,
 } from "@/lib/usersList";
 import { hasPendingAgentUpgrade } from "@/lib/agentUpgrade";
@@ -165,6 +166,14 @@ import {
   publicStatusRetryDelay,
   type PublicStatusFailureStreak,
 } from "@/lib/publicStatus";
+import {
+  activePublicStatusTerminal,
+  nextPublicStatusTerminal,
+  publicStatusTerminalKind,
+  TERMINAL_DETAIL_RECHECK_MS,
+  type PublicStatusTerminalKind,
+  type PublicStatusTerminalState,
+} from "@/lib/statusDetailRequest";
 import { withBillingVisibility } from "@/lib/publicStatusSettings";
 import {
   CHAIN_HEALTH_POLL_MS,
@@ -507,20 +516,38 @@ export function usePublicSite() {
  *
  * 与列表查询同节奏：正常态 20 秒轮询、切回页签立即补拉；`retry: false` 让
  * 旧后端的 404 立刻返回，调用方用列表数据兜底，而不是把详情页打成错误态。
- * 404 表示接口还没上线或公开页被关闭，停止轮询；页面本身仍由列表查询驱动。
+ * 新后端明确的业务 404（隐藏 / 关闭）是终态：停止轮询并清掉旧详情缓存。
+ *
+ * 终态保存在独立 state 里，不依赖 `query.error` 单独存活：判定终态后
+ * `removeQueries` 会把错误一起清掉，query 回到 pending；页面必须继续按
+ * 终态渲染「未找到 / 未公开」面板，而不是 loading 骨架。
+ *
+ * 终态期间每 `TERMINAL_DETAIL_RECHECK_MS`（≤25s）自动复查一次，切回页签
+ * 也会立即复查；复查成功清终态并按 20 秒恢复轮询，失败则保持终态。
  */
-/** 明确 404（隐藏 / 关闭）后的慢速复查间隔：公开恢复后无需刷新页面也能重新轮询。 */
-const TERMINAL_DETAIL_RECHECK_MS = 60_000;
+export interface PublicStatusDetailResult {
+  query: ReturnType<typeof useQuery<PublicStatusDetail>>;
+  /** 已确认的业务终态（隐藏 / 关闭）；缓存清掉后仍保留，换 id 自动失效。 */
+  terminal: PublicStatusTerminalKind | null;
+}
 
-export function usePublicStatusDetail(id: string) {
+export function usePublicStatusDetail(
+  id: string,
+): PublicStatusDetailResult {
   const queryClient = useQueryClient();
   // 明确的 404（关闭 / 隐藏）是终态：停止查询并真正删除旧详情缓存。
   // setQueryData(key, undefined) 在 TanStack Query v5 里是 no-op（返回 undefined
   // 表示跳过写入），缓存仍在；这里改用 removeQueries 才真的清掉旧数据。
   const [stopped, setStopped] = useState(false);
+  // 终态独立于 query.error 保存：removeQueries 清掉错误对象后仍能渲染终态。
+  // 记录所属 id，换 id 时旧终态自动失效（不把上一台的「未找到」套到新页面）。
+  const [terminalState, setTerminalState] =
+    useState<PublicStatusTerminalState | null>(null);
   useEffect(() => {
     setStopped(false);
+    setTerminalState(null);
   }, [id]);
+  const terminal = activePublicStatusTerminal(terminalState, id);
   const query = useQuery<PublicStatusDetail>({
     queryKey: queryKeys.publicStatusDetail(id),
     queryFn: async () => api.publicStatusDetail(id),
@@ -533,26 +560,47 @@ export function usePublicStatusDetail(id: string) {
         query.state.error instanceof ApiError &&
         query.state.error.status === 404
       ) {
+        // 已有业务终态时，复查若拿到无 code 的 404（旧后端 / 网关）仍按上限
+        // 自动复查；没有终态（旧后端本就没有详情接口）才停止并走列表兜底。
+        if (terminal) return TERMINAL_DETAIL_RECHECK_MS;
         return false;
       }
       return PUBLIC_STATUS_POLL_MS;
     },
     refetchIntervalInBackground: false,
   });
-  const terminalError = isTerminalPublicDetailError(query.error);
+  const errorCode = query.error instanceof ApiError ? query.error.code : null;
+  const terminalKind = publicStatusTerminalKind(errorCode);
   // 404 也可能是旧后端「没有详情接口」：那种情况由列表兜底，只有新后端
   // 明确的 public_status.disabled / not_found 才是停止查询的终态。
   useEffect(() => {
-    if (!terminalError) return;
-    setStopped(true);
-    // 真正删缓存（旧详情 / 旧错误一起清掉），避免隐藏→公开后继续展示旧数据。
-    queryClient.removeQueries({
-      queryKey: queryKeys.publicStatusDetail(id),
-      exact: true,
-    });
-  }, [terminalError, id, queryClient]);
-  // 隐藏 / 关闭不是永久终态：隔一会儿重新放行查询，公开恢复后自动补拉。
-  // 轮询停止时仍有这一次慢速复查，不会让已打开的详情页永远停在 404。
+    if (terminalKind) {
+      setTerminalState((current) =>
+        nextPublicStatusTerminal(current, {
+          type: "terminal",
+          id,
+          code: errorCode,
+        }),
+      );
+      setStopped(true);
+      // 真正删缓存（旧详情 / 旧错误一起清掉），避免隐藏→公开后继续展示旧数据。
+      queryClient.removeQueries({
+        queryKey: queryKeys.publicStatusDetail(id),
+        exact: true,
+      });
+      return;
+    }
+    if (query.isSuccess) {
+      // 复查 / 轮询成功：清掉本 id 的终态，恢复正常的 20 秒轮询。
+      setTerminalState((current) =>
+        nextPublicStatusTerminal(current, { type: "success", id }),
+      );
+      setStopped(false);
+    }
+  }, [errorCode, terminalKind, id, query.isSuccess, queryClient]);
+  // 终态不是永久状态：terminal 期间定时重新放行查询，公开恢复后自动补拉。
+  // 间隔必须 ≤25s（再公开后恢复轮询的上限）；复查期间页面仍按 terminal
+  // 渲染终态面板，不会闪回 loading。
   useEffect(() => {
     if (!stopped) return;
     const timer = window.setTimeout(
@@ -561,18 +609,13 @@ export function usePublicStatusDetail(id: string) {
     );
     return () => window.clearTimeout(timer);
   }, [stopped, id]);
-  useRefetchWhenVisible(query.refetch, Boolean(id) && !stopped && !terminalError);
-  return query;
-}
-
-/** 新后端明确的公开详情终态（总开关关闭 / 服务器被隐藏）。 */
-function isTerminalPublicDetailError(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    error.status === 404 &&
-    (error.code === "public_status.disabled" ||
-      error.code === "public_status.not_found")
-  );
+  // terminal 期间也监听可见性：切回页签立即复查（比定时器更快恢复），
+  // 复查成功会清终态并恢复轮询；未成功则继续显示终态。正常态同样适用。
+  useRefetchWhenVisible(query.refetch, Boolean(id));
+  return {
+    query,
+    terminal,
+  };
 }
 
 /**
@@ -3153,8 +3196,30 @@ export function useResetAccountUsage() {
   return useMutation<UserView, Error, string>({
     mutationFn: async (id) =>
       (await trackApplyRequest(applyWatch, () => api.resetAccountUsage(id))).user,
-    onSuccess: () => {
+    onSuccess: (updated, id) => {
+      // 套餐抽屉用 `userPackages(id)` 的缓存；只失效 ["users"] 会让已打开的
+      // 套餐卡继续显示旧的已用流量，红条 / 重置按钮也停在旧状态。
+      // 先用 mutation 返回的权威用户行补丁用户列表缓存，让抽屉里派生的
+      // user（红条依赖 quota_exceeded）立即更新，再失效确认。
+      queryClient.setQueriesData<UsersListResponse<UserView>>(
+        {
+          queryKey: ["users"],
+          predicate: (query) => {
+            const data = query.state.data as
+              | { items?: unknown }
+              | undefined;
+            return Array.isArray(data?.items);
+          },
+        },
+        (current) =>
+          replaceUserInList(current, updated) as
+            | UsersListResponse<UserView>
+            | undefined,
+      );
       void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.userPackages(id),
+      });
       invalidateSubscriptionViews(queryClient);
     },
   });

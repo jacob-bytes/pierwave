@@ -140,10 +140,14 @@ pub enum LockoutScope {
     Source,
     /// 只占用 `(用户名, IP)` 一个桶。
     ///
-    /// 用于不存在用户的登录尝试与改密码的旧密码校验：未知用户名不能污染
-    /// 共享 IP 桶把同 IP 的真实管理员一起锁死，也不能建跨 IP 的账号桶。
-    /// 同一来源对同一用户名的暴力尝试仍按阈值锁定。
+    /// 用于改密码的旧密码校验：不能污染登录共享桶。
     PairOnly,
+    /// 只占用用户名级账号桶（跨 IP 聚合）。
+    ///
+    /// 管理员登录时单独检查这一桶：错误密码和其他用户名一样被锁定，但
+    /// 正确密码可以绕过账号级桶（仍受 `(用户名, IP)` 与 IP 桶约束），
+    /// 避免匿名攻击者用跨 IP 的账号桶把管理员锁死。
+    AccountOnly,
 }
 
 /// 三个聚合维度；`Pair` 是调用方传入的原始键，另外两个用于跨 IP / 跨账号聚合。
@@ -366,14 +370,11 @@ impl LoginThrottle {
         let window = inner.window;
         inner.maybe_purge(now);
 
-        let (scope_keys, scope_len) = scopes_for(key, scope);
         let ip_lock_enabled = inner.ip_lock_enabled;
-        // 关闭 IP 级锁定时跳过 Address 桶；用 Vec 避免在热路径里引入新类型，
-        // 每次登录最多 3 个键，可忽略分配。Account/Source 的其它桶保持原语义。
-        let entry_keys: Vec<EntryKey> = scope_keys[..scope_len]
-            .iter()
+        // 关闭 IP 级锁定时跳过 Address 桶。
+        let entry_keys: Vec<EntryKey> = scopes_for(key, scope)
+            .into_iter()
             .filter(|entry| ip_lock_enabled || entry.scope != Scope::Address)
-            .cloned()
             .collect();
 
         // 过期锁与过期窗口先归一：过期锁清零后允许重新计数；跨窗口的旧失败
@@ -530,8 +531,7 @@ impl LoginThrottle {
 
     fn clear_at(&self, key: &Key, now: Instant) {
         let mut inner = self.lock();
-        let (entry_keys, _) = scopes_for(key, LockoutScope::Account);
-        for entry_key in entry_keys {
+        for entry_key in scopes_for(key, LockoutScope::Account) {
             inner.entries.remove(&entry_key);
         }
         inner.maybe_purge(now);
@@ -977,30 +977,28 @@ impl PublicReadThrottle {
 ///
 /// 数组中第 2 个固定是 IP 桶、第 3 个是账号桶；[`LockoutScope::Source`]
 /// 只取前两个。这样既不用为每次登录分配 `Vec`，也不会漏掉 IP 维度。
-fn scopes_for(key: &Key, scope: LockoutScope) -> ([EntryKey; 3], usize) {
-    let entries = [
-        EntryKey {
-            scope: Scope::Pair,
-            username: key.username.clone(),
-            ip: key.ip,
-        },
-        EntryKey {
-            scope: Scope::Address,
-            username: AGGREGATE.to_string(),
-            ip: key.ip,
-        },
-        EntryKey {
-            scope: Scope::Account,
-            username: key.username.clone(),
-            ip: ThrottleKey::Aggregate,
-        },
-    ];
-    let len = match scope {
-        LockoutScope::Account => 3,
-        LockoutScope::Source => 2,
-        LockoutScope::PairOnly => 1,
+fn scopes_for(key: &Key, scope: LockoutScope) -> Vec<EntryKey> {
+    let pair = EntryKey {
+        scope: Scope::Pair,
+        username: key.username.clone(),
+        ip: key.ip,
     };
-    (entries, len)
+    let address = EntryKey {
+        scope: Scope::Address,
+        username: AGGREGATE.to_string(),
+        ip: key.ip,
+    };
+    let account = EntryKey {
+        scope: Scope::Account,
+        username: key.username.clone(),
+        ip: ThrottleKey::Aggregate,
+    };
+    match scope {
+        LockoutScope::Account => vec![pair, address, account],
+        LockoutScope::Source => vec![pair, address],
+        LockoutScope::PairOnly => vec![pair],
+        LockoutScope::AccountOnly => vec![account],
+    }
 }
 
 /// 数当前处于锁定状态的条目；只在即将新增锁定时调用。

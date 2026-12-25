@@ -356,10 +356,31 @@ async function forwards(theme, width) {
     assert(readout.switches.length === FORWARDS.length * 2, "two switches per row");
     for (const control of readout.switches) {
       assert(control.label && control.label.length > 0, "switch keeps aria-label");
-      assert(control.wrapper_text === "", "switch has no duplicated text");
     }
-    for (const text of readout.row_texts) {
-      assert(!/计费中|不计费|已启用|已停用/.test(text), "no duplicated switch copy");
+    // 计费原因必须可见（不只在 title / aria-label）：每行开关旁显示状态 + 原因；
+    // 启用开关仍只保留控件（列头 / 字段标签已说明）。
+    const billingSwitches = readout.switches.filter((control) =>
+      /计费中|不计费/.test(control.wrapper_text),
+    );
+    const enabledSwitches = readout.switches.filter(
+      (control) => !/计费中|不计费/.test(control.wrapper_text),
+    );
+    assert(billingSwitches.length === FORWARDS.length, "billing state is visible");
+    assert(enabledSwitches.length === FORWARDS.length, "enabled switches stay");
+    for (const control of enabledSwitches) {
+      assert(control.wrapper_text === "", "enabled switch has no duplicated text");
+    }
+    for (const [index, text] of readout.row_texts.entries()) {
+      const billing = FORWARDS[index].count_traffic;
+      assert(
+        text.includes(billing ? "计费中" : "不计费") &&
+          text.includes(billing ? "仅管理员可关闭" : "管理员已关闭"),
+        `row ${index} shows state + reason`,
+      );
+      if (!billing) {
+        assert(!text.includes("仅管理员可关闭"), `row ${index} not locked`);
+      }
+      assert(!/已启用|已停用/.test(text), "no duplicated enabled copy");
     }
     await context.close();
     return { ...common, table: readout };
@@ -380,16 +401,33 @@ async function forwards(theme, width) {
   });
   assert((await page.locator("table").count()) === 0, "no table on 390");
   assert(cards.count === FORWARDS.length, "one card per forward");
-  for (const text of cards.fields) {
+  for (const [index, text] of cards.fields.entries()) {
     for (const label of ["目标", "协议", "计费", "启用"]) {
       assert(text.includes(label), `390 card labels ${label}`);
     }
-    assert(!/计费中|不计费|已启用|已停用/.test(text), "card has no duplicated copy");
+    const billing = FORWARDS[index].count_traffic;
+    assert(
+      text.includes(billing ? "计费中" : "不计费") &&
+        text.includes(billing ? "仅管理员可关闭" : "管理员已关闭"),
+      `390 card ${index} shows billing state + reason`,
+    );
+    if (!billing) {
+      assert(!text.includes("仅管理员可关闭"), `390 card ${index} not locked`);
+    }
+    assert(!/已启用|已停用/.test(text), "no duplicated enabled copy");
   }
   assert(cards.switches.length === FORWARDS.length * 2, "two switches per card");
   for (const control of cards.switches) {
     assert(control.label && control.label.length > 0, "card switch aria-label");
-    assert(control.wrapper_text === "", "card switch has no duplicated text");
+  }
+  const billingCards = cards.switches.filter((control) =>
+    /计费中|不计费/.test(control.wrapper_text),
+  );
+  assert(billingCards.length === FORWARDS.length, "390 billing state visible");
+  for (const control of cards.switches.filter(
+    (item) => !/计费中|不计费/.test(item.wrapper_text),
+  )) {
+    assert(control.wrapper_text === "", "390 enabled switch has no duplicated text");
   }
   await context.close();
   return { ...common, cards };

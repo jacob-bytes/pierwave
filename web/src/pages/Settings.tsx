@@ -839,11 +839,12 @@ function SecurityForm({
             />
           </FormField>
 
-          {/* 会话有效期与登录限流是两件事：不并排，自己占一行（右列留空）。 */}
+          {/* 会话有效期与登录限流是两件事：不并排，跨两列独占一整行。 */}
           <FormField
             label={t("settings.security.session")}
             htmlFor="settings-session-ttl-hours"
             required
+            className={SETTINGS_FULL_ROW}
             hint={sessionHint}
             error={form.formState.errors.session_ttl_hours?.message}
           >

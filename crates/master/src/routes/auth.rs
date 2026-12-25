@@ -458,12 +458,6 @@ async fn maybe_alert_login_failure(state: &AppState, threshold: u32, username: &
     .await;
 }
 
-/// 不存在用户名的 IP 级桶在 [`LoginThrottle`] 里使用的保留用户名。
-///
-/// 该桶是独立实例，永远不会与真实账号的 key 相交；这里只是让
-/// `LoginThrottle` 复用同一套窗口 / 锁定 / 容量淘汰逻辑。
-const UNKNOWN_USER_IP_KEY: &str = "\0unknown-user";
-
 pub async fn login(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -481,10 +475,6 @@ pub async fn login(
     state
         .login_throttle
         .configure_ip_lock(settings.login_ip_lock_enabled);
-    state.unknown_login_throttle.configure(
-        max_attempts,
-        settings.login_lock_secs.clamp(60, 86400) as u64,
-    );
 
     // 先按 UTF-8 字节数卡上限：超长输入既不进限流表，也不跑 Argon2。
     if req.username.len() > MAX_USERNAME_BYTES {
@@ -509,75 +499,62 @@ pub async fn login(
             .unwrap_or_else(|| "unknown".to_string());
     let key = Key::new(username, ip_key);
 
-    // 用户查询放在占用额度之前：限流范围需要 role；查询本身不跑 Argon2，
-    // 提前不会绕开限流。
+    // 用户查询放在占用额度之前：查询本身不跑 Argon2，提前不会绕开限流。
     let user = repo::users::find_by_username(&state.db.pool, username).await?;
+    let is_admin = user.as_ref().is_some_and(|user| user.role == "admin");
 
-    // 管理员账号始终只用来源桶（(用户名, IP) + IP），不做跨 IP 的账号级锁定：
-    // 账号级桶会被任意来源利用来锁死管理员，而管理员是主控的自救入口；多管理员
-    // 场景同样不能开这个口子（攻击者可以针对其中一个管理员跨 IP 累积失败）。
-    // 单个来源仍然只有 max_attempts 次机会。普通用户保持完整三维锁定。
-    let lockout_scope = match user.as_ref() {
-        Some(user) if user.role == "admin" => LockoutScope::Source,
-        Some(_) => LockoutScope::Account,
-        // 不存在的用户名只按 (用户名, IP) 计数：不能让匿名攻击者用 5 次
-        // 「用户不存在」失败填满共享 IP 桶（Docker 反代后所有客户端同一 IP），
-        // 从而把同 IP 的真实管理员锁在门外。同一用户名在同一来源的暴力
-        // 尝试仍然会被锁定。
-        None => LockoutScope::PairOnly,
-    };
-
-    // 不存在的用户名有一个**独立**的 IP 级桶：攻击者轮换用户名时按 IP
-    // 累计，超限后仍返回通用 401（不写审计、不发管理员告警），不能以 429
-    // 泄露用户名是否存在。它复用的是同一 `LoginThrottle` 类型但独立实例，
-    // 所以绝不会占用真实账号 / 管理员共享的 IP 桶（同 IP 管理员仍能正常登录）。
-    let unknown_key = Key::new(UNKNOWN_USER_IP_KEY, ip_key);
-    let unknown_user = user.is_none();
-    // 不存在的用户名有一个**独立**的 IP 级桶：攻击者轮换用户名时按 IP
-    // 累计，不占用真实账号 / 管理员共享的 IP 桶（同 IP 管理员仍能正常登录）。
-    // 超限后与存在用户一样返回 429（不能用 401/429 枚举用户名）；但先跑一次
-    // dummy 哈希保持耗时一致，并且不写审计 / 告警——未知桶可能被匿名请求
-    // 无限填满，不能放大这些副作用。
-    let unknown_retry_after = if unknown_user {
-        state
-            .unknown_login_throttle
-            .reserve(&unknown_key, LockoutScope::PairOnly)
-            .err()
+    // 所有用户名（存在、不存在、管理员）共享同一套失败桶，不再按身份另开
+    // 独立 unknown 桶。否则「未知桶满 → 429，存在的错密码 → 401」本身就能
+    // 枚举用户名；IP 桶是否生效只由设置开关决定，不因用户名存在性分支。
+    //
+    // 管理员仍然要防跨 IP 账号桶锁死：账号桶单独计数并检查，但只有管理员
+    // 的正确密码可以绕过这一桶（错误密码与未知用户一样 429，仍受 pair/IP
+    // 约束）。普通用户和未知用户名都按完整 Account 三维桶处理。
+    let (login_retry_after, admin_account_only_retry_after) = if is_admin {
+        let source = state
+            .login_throttle
+            .reserve(&key, LockoutScope::Source)
+            .err();
+        let account = if source.is_none() {
+            state
+                .login_throttle
+                .reserve(&key, LockoutScope::AccountOnly)
+                .err()
+        } else {
+            None
+        };
+        (source, account)
     } else {
-        None
+        (
+            state
+                .login_throttle
+                .reserve(&key, LockoutScope::Account)
+                .err(),
+            None,
+        )
     };
 
-    // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429。
-    // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
-    let login_retry_after = if unknown_retry_after.is_some() {
-        None
-    } else {
-        state.login_throttle.reserve(&key, lockout_scope).err()
-    };
-    if let Some(retry_after) = unknown_retry_after.or(login_retry_after) {
-        if unknown_user {
-            // 未知用户名（含桶耗尽）也要做一次 dummy 哈希：否则超限分支的
-            // 2ms 与正常失败 / 已知用户错密码的 ~300ms 形成时间差，仍可
-            // 枚举用户名。返回 429 与存在用户超限一致，但不写审计 / 告警。
-            verify_password_hash(&req.password, DUMMY_PASSWORD_HASH).await;
-            return Err(AppError::TooManyAttempts(retry_after));
-        }
-        // 429 是攻击者唯一能无限触发的分支：同一 `(username, ip_key)` 的
-        // `rate_limited` 审计 5 分钟内只写第一行，后续只计数。正常失败
-        // （bad_password / unknown_user / disabled）不受影响，仍逐条记录。
-        match state.login_audit.record_rate_limited(username, ip_key) {
-            RateLimitedAudit::Record => {
-                audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
+    // 任何已被锁定的路径都在返回 429 前统一跑一次 dummy 哈希：未知、存在、
+    // 管理员三类用户耗时处于同一量级，不能靠 1ms vs 200ms 判断用户名是否存在。
+    if let Some(retry_after) = login_retry_after {
+        verify_password_hash(&req.password, DUMMY_PASSWORD_HASH).await;
+        // 429 是攻击者能无限触发的分支：同一 `(username, ip_key)` 的
+        // `rate_limited` 审计 5 分钟只写第一行。未知用户名不写审计 / 告警。
+        if user.is_some() {
+            match state.login_audit.record_rate_limited(username, ip_key) {
+                RateLimitedAudit::Record => {
+                    audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
+                }
+                RateLimitedAudit::Suppressed { attempts } => {
+                    tracing::debug!(
+                        username,
+                        attempts,
+                        "限流登录审计已去重（5 分钟窗口内只写第一行）"
+                    );
+                }
             }
-            RateLimitedAudit::Suppressed { attempts } => {
-                tracing::debug!(
-                    username,
-                    attempts,
-                    "限流登录审计已去重（5 分钟窗口内只写第一行）"
-                );
-            }
+            maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
         }
-        maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
         return Err(AppError::TooManyAttempts(retry_after));
     }
 
@@ -590,6 +567,24 @@ pub async fn login(
         .unwrap_or(DUMMY_PASSWORD_HASH);
     let verified = verify_password_hash(&req.password, password_hash).await;
     if !verified {
+        // 管理员账号级桶已满时仍允许到密码校验这一步，但错误密码必须和
+        // 其他用户名一样返回 429；正确密码（上面 verified=true）才放行。
+        if let Some(retry_after) = admin_account_only_retry_after {
+            match state.login_audit.record_rate_limited(username, ip_key) {
+                RateLimitedAudit::Record => {
+                    audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
+                }
+                RateLimitedAudit::Suppressed { attempts } => {
+                    tracing::debug!(
+                        username,
+                        attempts,
+                        "限流登录审计已去重（5 分钟窗口内只写第一行）"
+                    );
+                }
+            }
+            maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
+            return Err(AppError::TooManyAttempts(retry_after));
+        }
         // 未知用户失败不再写审计 / 告警：否则换用户名就能无限刷管理员
         // 告警和审计（P1）。普通密码错误与禁用账号的语义不变。
         if let Some(user) = user.as_ref() {
@@ -613,7 +608,6 @@ pub async fn login(
     }
 
     state.login_throttle.clear(&key);
-    state.unknown_login_throttle.clear(&unknown_key);
     state.login_watch.clear(username);
     // 登录成功也是一次成功的认证：清掉该 IP 的 Bearer / Agent Hello 失败计数。
     if ip.0.is_some() {
@@ -1123,16 +1117,31 @@ mod tests {
     #[tokio::test]
     async fn rate_limited_dedupe_is_per_key_and_keeps_every_bad_password() {
         let (app, state) = setup().await;
-        let locked_ips = ["203.0.113.171", "203.0.113.172"];
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "bob".into(),
+                password: "bobpass123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        // 账号级桶按用户名跨 IP 聚合；用两个不同用户名才能看到两个 key 各自
+        // 首次 429 的审计，而不是第二个 IP 立刻被前一个用户名的账号桶拒绝。
+        let locked = [("admin", "203.0.113.171"), ("bob", "203.0.113.172")];
 
-        for ip in locked_ips {
+        for (username, ip) in locked {
             for _ in 0..5 {
-                let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+                let (status, _, _) = login(&app, username, "wrong-password", ip).await;
                 assert_eq!(status, StatusCode::UNAUTHORIZED);
             }
             // 第一个 IP 的 429 写一行；同 IP 后续 429 全部去重。
             for _ in 0..3 {
-                let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+                let (status, _, _) = login(&app, username, "wrong-password", ip).await;
                 assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
             }
         }
@@ -1461,15 +1470,18 @@ mod tests {
             .await
             .unwrap();
         let app = crate::app::router(state.clone());
+        repo::settings::set(&state.db.pool, "login_ip_lock_enabled", "1")
+            .await
+            .unwrap();
+        state.settings.invalidate();
         let ip = "203.0.113.246";
 
-        // 阈值 5：5 个不同不存在用户名都返回 401（不可区分）。
+        // 开启 IP 级锁定后，5 个不同用户名失败会耗尽共享 IP 桶；
+        // 未知与存在用户随后都返回 429，仍然不写审计 / 告警。
         for index in 0..5 {
             let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
-        // 未知桶耗尽后，不存在用户名与存在用户超限一样返回 429（不再是
-        // 401 与 429 的差异）；仍然不写审计 / 告警，且仍做一次 dummy 哈希。
         let (status, _, body) = login(&app, "ghost-5", "whatever", ip).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
         assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
@@ -1495,15 +1507,20 @@ mod tests {
             .assert_no_more(0, std::time::Duration::from_millis(100))
             .await;
 
-        // 同 IP 的真实管理员仍可登录（独立桶，不连坐）；成功登录也清理 IP
-        // 级别未知用户计数，后续轮换回到正常 401。
+        // 已锁定 IP 的真实管理员同样返回 429（IP 级锁定的设置语义）；
+        // 换一个未锁定的来源仍可用正确密码登录，证明管理员自救入口存在。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
         assert_eq!(
             status,
-            StatusCode::OK,
-            "未知用户不能锁死同 IP 管理员：{body}"
+            StatusCode::TOO_MANY_REQUESTS,
+            "开启 IP 级锁定后同 IP 管理员也受共享 IP 桶约束：{body}"
         );
-        let (status, _, body) = login(&app, "ghost-after-clear", "whatever", ip).await;
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.248").await;
+        assert_eq!(status, StatusCode::OK, "另一个未锁定 IP 应可登录：{body}");
+        // 原 IP 的共享桶仍在锁定期；新 IP 上的未知用户名仍是正常 401。
+        let (status, _, _) = login(&app, "ghost-after-clear", "whatever", ip).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        let (status, _, body) = login(&app, "ghost-other-ip", "whatever", "203.0.113.248").await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
 
         // 普通 bad_password 仍逐条审计并触发 login_failed 告警。
@@ -1536,20 +1553,66 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(page.items.len(), 5, "真实 bad_password 仍逐条审计");
+        let reasons: Vec<String> = page
+            .items
+            .iter()
+            .map(|item| {
+                item.detail
+                    .as_ref()
+                    .and_then(|detail| detail["reason"].as_str())
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| reason.as_str() == "bad_password")
+                .count(),
+            5,
+            "真实 bad_password 仍逐条审计：{reasons:?}"
+        );
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| reason.as_str() == "rate_limited")
+                .count(),
+            1,
+            "同 IP 正确密码被 IP 锁拒绝时写一条限流审计：{reasons:?}"
+        );
     }
 
-    /// 未知用户名桶耗尽后的响应必须与「存在用户 + 超限」一致：同为 429，
-    /// 否则仍可用 401/429 枚举用户名。
+    /// 同一用户名 5 次失败后：未知与存在的用户名都返回 429、响应体一致。
+    /// 不同用户名在 IP 锁关闭时不会互相连坐（默认关闭），不会误锁管理员。
     #[tokio::test]
     async fn exhausted_unknown_bucket_matches_known_locked_response() {
         let (app, state) = setup().await;
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "bob".into(),
+                password: "bobpass123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
         let ip = "203.0.113.149";
+        // 不同用户名各错一次：默认 IP 锁关闭，不应把整个 IP 锁住；
+        // 未知与存在的首个失败都是 401 + 同样的响应体。
         for index in 0..5 {
             let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
-        // 未知用户在所有失败后都不写审计（包括桶满后的请求）。
+        let (status, _, body) = login(&app, "ghost-final", "whatever", ip).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        let (status, _, body) = login(&app, "admin", "wrong-password", ip).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        // 未知用户所有失败都不写审计。
         let page = repo::audit::page(
             &state.db.pool,
             &repo::audit::Filter {
@@ -1561,26 +1624,71 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(page.items.is_empty(), "{:?}", page.items);
-
-        let (unknown_status, _, unknown_body) = login(&app, "ghost-final", "whatever", ip).await;
-        assert_eq!(unknown_status, StatusCode::TOO_MANY_REQUESTS);
-
-        // 另一来源上把真实管理员打到同样的锁定期：两者状态码与 body 一致。
-        let known_ip = "203.0.113.150";
-        for _ in 0..5 {
-            let (status, _, _) = login(&app, "admin", "wrong-password", known_ip).await;
-            assert_eq!(status, StatusCode::UNAUTHORIZED);
-        }
-        let (known_status, _, known_body) = login(&app, "admin", "wrong-password", known_ip).await;
-        assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
-        assert_eq!(
-            unknown_body, known_body,
-            "桶满后的未知用户名响应必须与已知用户超限一致"
+        assert!(
+            page.items.iter().all(|item| {
+                item.detail
+                    .as_ref()
+                    .and_then(|detail| detail["username"].as_str())
+                    != Some("ghost-final")
+            }),
+            "{:?}",
+            page.items
         );
 
-        // 未知用户的独立桶耗尽不能锁死同 IP 管理员（管理员仍能正常登录）。
+        // 同一用户名连错 6 次：未知和存在用户的 429 响应体完全一致。
+        let ghost_ip = "203.0.113.153";
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "ghost-same", "whatever", ghost_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (unknown_status, _, unknown_body) =
+            login(&app, "ghost-same", "whatever", ghost_ip).await;
+        assert_eq!(
+            unknown_status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "{unknown_body}"
+        );
+
+        let bob_ip = "203.0.113.154";
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "bob", "wrong-password", bob_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (known_status, _, known_body) = login(&app, "bob", "wrong-password", bob_ip).await;
+        assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
+        assert_eq!(unknown_body, known_body, "未知与存在的 429 响应必须一致");
+
+        // 默认关 IP 锁后，管理员仍能从上面的共享 IP 登录。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 开启 IP 级锁定时：未知用户名与存在用户（含管理员）共用同一 IP 桶，
+    /// 状态码一致；换 IP 仍可自救。
+    #[tokio::test]
+    async fn ip_lock_unifies_unknown_and_known_accounts() {
+        let (app, state) = setup().await;
+        repo::settings::set(&state.db.pool, "login_ip_lock_enabled", "1")
+            .await
+            .unwrap();
+        state.settings.invalidate();
+        let ip = "203.0.113.155";
+        for index in 0..5 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (unknown_status, _, unknown_body) = login(&app, "ghost-final", "whatever", ip).await;
+        let (known_status, _, known_body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            unknown_status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "{unknown_body}"
+        );
+        assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
+        assert_eq!(unknown_status, known_status);
+        assert_eq!(unknown_body, known_body);
+        // 管理员从另一个未锁定 IP 的正确密码仍能登录。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.156").await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
@@ -1590,8 +1698,8 @@ mod tests {
     async fn exhausted_unknown_bucket_still_spends_dummy_hash_time() {
         let (app, _state) = setup().await;
         let ip = "203.0.113.151";
-        for index in 0..5 {
-            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+        for _ in 0..5 {
+            let (status, _, body) = login(&app, "ghost-locked", "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
 

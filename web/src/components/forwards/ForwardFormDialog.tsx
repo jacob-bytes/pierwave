@@ -224,7 +224,11 @@ export function ForwardFormDialog({
             <Input
               id="forward-name"
               value={form.watch("name")}
-              onChange={(event) => form.setValue("name", event.target.value)}
+              onChange={(event) =>
+                form.setValue("name", event.target.value, {
+                  shouldDirty: true,
+                })
+              }
               onBlur={() => void form.trigger("name")}
               placeholder={t("forwards.form.namePlaceholder")}
               autoComplete="off"
@@ -244,7 +248,9 @@ export function ForwardFormDialog({
               id="forward-listen-port"
               value={form.watch("listen_port")}
               onChange={(event) =>
-                form.setValue("listen_port", event.target.value)
+                form.setValue("listen_port", event.target.value, {
+                  shouldDirty: true,
+                })
               }
               onBlur={() => void form.trigger("listen_port")}
               inputMode="numeric"
@@ -266,7 +272,9 @@ export function ForwardFormDialog({
               id="forward-target-host"
               value={form.watch("target_host")}
               onChange={(event) =>
-                form.setValue("target_host", event.target.value)
+                form.setValue("target_host", event.target.value, {
+                  shouldDirty: true,
+                })
               }
               onBlur={() => void form.trigger("target_host")}
               placeholder={t("forwards.form.targetHostPlaceholder")}
@@ -288,7 +296,9 @@ export function ForwardFormDialog({
               id="forward-target-port"
               value={form.watch("target_port")}
               onChange={(event) =>
-                form.setValue("target_port", event.target.value)
+                form.setValue("target_port", event.target.value, {
+                  shouldDirty: true,
+                })
               }
               onBlur={() => void form.trigger("target_port")}
               inputMode="numeric"

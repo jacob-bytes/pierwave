@@ -176,7 +176,11 @@ export function OutboundFormDialog({
               <Input
                 id="outbound-tag"
                 value={form.watch("tag")}
-                onChange={(event) => form.setValue("tag", event.target.value)}
+                onChange={(event) =>
+                  form.setValue("tag", event.target.value, {
+                    shouldDirty: true,
+                  })
+                }
                 onBlur={() => void form.trigger("tag")}
                 placeholder={t("outbounds.form.tagPlaceholder")}
                 autoComplete="off"

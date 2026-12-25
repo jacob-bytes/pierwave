@@ -317,7 +317,9 @@ export function MyForwardFormDialog({
                   id="my-forward-target-host"
                   value={targetHost}
                   onChange={(event) =>
-                    form.setValue("target_host", event.target.value)
+                    form.setValue("target_host", event.target.value, {
+                      shouldDirty: true,
+                    })
                   }
                   onBlur={() => void form.trigger("target_host")}
                   placeholder={t("me.forwards.targetHostPlaceholder")}
@@ -338,7 +340,9 @@ export function MyForwardFormDialog({
                   id="my-forward-target-port"
                   value={targetPort}
                   onChange={(event) =>
-                    form.setValue("target_port", event.target.value)
+                    form.setValue("target_port", event.target.value, {
+                      shouldDirty: true,
+                    })
                   }
                   onBlur={() => void form.trigger("target_port")}
                   inputMode="numeric"

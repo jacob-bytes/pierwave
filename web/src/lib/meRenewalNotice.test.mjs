@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import en from "../i18n/en.ts";
 import zh from "../i18n/zh-CN.ts";
@@ -8,7 +9,10 @@ import {
   RENEWAL_NOTICE_TTL_MS,
   dismissalActive,
   parseRenewalDismissal,
+  readRenewalDismissal,
   renewalNotice,
+  renewalNoticeStorageKey,
+  writeRenewalDismissal,
 } from "./meRenewalNotice.ts";
 
 const GB = 1024 ** 3;
@@ -159,6 +163,89 @@ test("a dismissal hides only its own kind for 24 hours", () => {
   assert.equal(dismissalActive(null, "expiring", at), false);
   assert.equal(dismissalActive(record, "expiring", Number.NaN), false);
   assert.equal(RENEWAL_NOTICE_TTL_MS, 24 * 60 * 60 * 1000);
+});
+
+function memoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+    has: (key) => map.has(key),
+  };
+}
+
+test("renewal dismissal storage keys are scoped per user, not shared", () => {
+  const alice = renewalNoticeStorageKey("alice");
+  const bob = renewalNoticeStorageKey("bob");
+  assert.notEqual(alice, bob);
+  assert.notEqual(alice, RENEWAL_NOTICE_STORAGE_KEY);
+  assert.ok(alice.startsWith(`${RENEWAL_NOTICE_STORAGE_KEY}:`));
+  // 用户 id 里的特殊字符编码进 key，不能拼出两个账号相同的 key。
+  assert.equal(
+    renewalNoticeStorageKey("a/b"),
+    `${RENEWAL_NOTICE_STORAGE_KEY}:a%2Fb`,
+  );
+});
+
+test("dismissing for one account never hides the reminder for another", () => {
+  const storage = memoryStorage();
+  const record = { kind: "expiring", at: 1_700_000_000_000 };
+
+  writeRenewalDismissal(storage, "alice", record);
+  assert.deepEqual(readRenewalDismissal(storage, "alice"), record);
+  // B 登录同一浏览器：没有自己的关闭记录，提醒照常出现。
+  assert.equal(readRenewalDismissal(storage, "bob"), null);
+  // 新写入绝不落到旧共享 key。
+  assert.equal(storage.getItem(RENEWAL_NOTICE_STORAGE_KEY), null);
+  assert.equal(storage.has(renewalNoticeStorageKey("bob")), false);
+});
+
+test("the legacy shared key migrates once to the first account and is cleaned up", () => {
+  const record = { kind: "usage", at: 1_700_000_000_000 };
+  const storage = memoryStorage({
+    [RENEWAL_NOTICE_STORAGE_KEY]: JSON.stringify(record),
+  });
+
+  // 第一个读它的账号继承旧关闭状态（保留旧 key 兼容）。
+  assert.deepEqual(readRenewalDismissal(storage, "alice"), record);
+  // 旧 key 随即删除，第二个账号不会继承 alice 的关闭状态。
+  assert.equal(storage.getItem(RENEWAL_NOTICE_STORAGE_KEY), null);
+  assert.deepEqual(
+    JSON.parse(storage.getItem(renewalNoticeStorageKey("alice"))),
+    record,
+  );
+  assert.equal(readRenewalDismissal(storage, "bob"), null);
+
+  // 旧 key 里的脏数据也清掉，不反复解析。
+  const junk = memoryStorage({ [RENEWAL_NOTICE_STORAGE_KEY]: "not json" });
+  assert.equal(readRenewalDismissal(junk, "alice"), null);
+  assert.equal(junk.getItem(RENEWAL_NOTICE_STORAGE_KEY), null);
+});
+
+test("the notice component and overview wire the user id into storage", () => {
+  const component = readFileSync(
+    new URL("../components/me/MeRenewalNotice.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(component, /userId: string/);
+  assert.match(component, /readRenewalDismissal\(window\.localStorage, userId\)/);
+  assert.match(
+    component,
+    /writeRenewalDismissal\(window\.localStorage, userId, record\)/,
+  );
+  assert.match(component, /persistDismissal\(userId, record\)/);
+
+  const overview = readFileSync(
+    new URL("../pages/me/Overview.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    overview,
+    /<MeRenewalNotice[\s\S]{0,160}userId=\{summary\.user\.id\}/,
+  );
+  // 换账号时强制重挂载，关闭状态不会带着上一个账号的内存状态。
+  assert.match(overview, /key=\{summary\.user\.id\}/);
 });
 
 test("bilingual copy matches the required wording and has every key", () => {
