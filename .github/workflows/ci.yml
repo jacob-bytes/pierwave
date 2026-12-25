@@ -214,7 +214,25 @@ jobs:
         run: make web-build
 
       - name: Test embed-web
-        run: CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master --features embed-web --quiet
+        run: |
+          set -o pipefail
+          CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master --features embed-web --quiet 2>&1 | tee /tmp/embed-test.log
+
+      - name: Embed-web failure details
+        if: failure()
+        run: |
+          if [ -f /tmp/embed-test.log ]; then
+            {
+              echo "### embed-web test failure（最后 200 行）"
+              echo '```'
+              tail -n 200 /tmp/embed-test.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -n 200 /tmp/embed-test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::${line}"
+            done
+          fi
+          exit 0
 
       - name: make web-embed-check
         run: make web-embed-check

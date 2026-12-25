@@ -3319,21 +3319,25 @@ mod tests {
             .unwrap()
             .config_version;
 
-        let (status, body) = post(
-            &app,
-            Some(&alice_cookie),
-            "/api/v1/me/subscription/reset",
-            json!({}),
-        )
-        .await;
+        // 两个会员并发重置：确保两次请求在同一个合并窗口内到达，不依赖 CI 的
+        // 调度速度（顺序发请求在重载 runner 上可能刚好跨过窗口边缘）。
+        let (alice_result, bob_result) = tokio::join!(
+            post(
+                &app,
+                Some(&alice_cookie),
+                "/api/v1/me/subscription/reset",
+                json!({}),
+            ),
+            post(
+                &app,
+                Some(&bob_cookie),
+                "/api/v1/me/subscription/reset",
+                json!({}),
+            ),
+        );
+        let (status, body) = alice_result;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let (status, body) = post(
-            &app,
-            Some(&bob_cookie),
-            "/api/v1/me/subscription/reset",
-            json!({}),
-        )
-        .await;
+        let (status, body) = bob_result;
         assert_eq!(status, StatusCode::OK, "{body}");
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

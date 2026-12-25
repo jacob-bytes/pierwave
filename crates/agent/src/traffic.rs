@@ -195,6 +195,10 @@ pub struct TrafficProbe {
     generation_probe: Option<GenerationProbe>,
     query_timeout: Duration,
     epoch: u64,
+    /// 是否已经建立过已知 generation。探针在「从未成功读到 generation」的
+    /// 环境（如 CI/非 systemd 管理 xray 的 Linux）不能把每次 None 都当成
+    /// 采样失败而永久停采；退回旧的计数器回退判断。
+    generation_required: bool,
 }
 
 impl TrafficProbe {
@@ -208,32 +212,44 @@ impl TrafficProbe {
     ///
     /// 不修改采样器状态；调用方在锁外拿到结果后再用它推进 pending / 基线。
     pub fn capture(&self, command: &str) -> Result<Captured> {
-        let generation_before = self.read_generation("before stats")?;
-        let snapshot = query_stats(command, self.query_timeout)?;
-        let generation_after = self.read_generation("after stats")?;
-        if generation_before != generation_after {
+        let generation_before = self.read_generation();
+        // 已知 generation 后，读 stats 前探针失败：这一轮的计数可能来自新进程，
+        // 不能继续；也不能把 None 当同 generation 继续。
+        if self.generation_required && generation_before.is_none() {
             anyhow::bail!(
-                "Xray generation 在读取统计期间发生变化（可能已重启），丢弃本轮快照 / xray generation changed while reading stats (restart in progress); discarding this sample"
+                "Xray generation 探针读取失败（before stats），跳过本轮 / failed to read the xray generation (before stats); skipping this sample"
             );
         }
-        Ok(Captured {
-            snapshot,
-            generation: generation_before,
-            epoch: self.epoch,
-        })
+        let snapshot = query_stats(command, self.query_timeout)?;
+        let generation_after = self.read_generation();
+        match (generation_before, generation_after) {
+            (Some(before), Some(after)) if before == after => Ok(Captured {
+                snapshot,
+                generation: Some(before),
+                epoch: self.epoch,
+            }),
+            (Some(_), Some(_)) => anyhow::bail!(
+                "Xray generation 在读取统计期间发生变化（可能已重启），丢弃本轮快照 / xray generation changed while reading stats (restart in progress); discarding this sample"
+            ),
+            (None, None) if !self.generation_required => {
+                // 探针从未成功过（平台不支持或 xray 不由 systemd 管理）：保持
+                // 旧行为，由计数器回退（现在 < last → 当重启全量）判断。
+                Ok(Captured {
+                    snapshot,
+                    generation: None,
+                    epoch: self.epoch,
+                })
+            }
+            _ => anyhow::bail!(
+                "Xray generation 探针读取失败（after stats），跳过本轮 / failed to read the xray generation (after stats); skipping this sample"
+            ),
+        }
     }
 
-    /// 读一次 generation。配置了探针却返回 `None` 时返回可重试错误，绝不把
-    /// 「读不到」当成「没变」；没有探针（平台不支持）时返回 `Ok(None)`。
-    fn read_generation(&self, phase: &str) -> Result<Option<String>> {
-        match &self.generation_probe {
-            None => Ok(None),
-            Some(probe) => (probe.0)().map(Some).ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Xray generation 探针读取失败（{phase}），跳过本轮 / failed to read the xray generation ({phase}); skipping this sample"
-                )
-            }),
-        }
+    /// 读一次 generation；配置了探针但读不到时返回 `None`，由 `capture` 结合
+    /// 是否已有已知 generation 决定是回退旧行为还是跳过本轮。
+    fn read_generation(&self) -> Option<String> {
+        self.generation_probe.as_ref().and_then(|probe| (probe.0)())
     }
 }
 
@@ -433,6 +449,7 @@ impl TrafficSampler {
             generation_probe: self.generation_probe.clone(),
             query_timeout: self.query_timeout,
             epoch: self.state_epoch,
+            generation_required: self.last_generation.is_some(),
         }
     }
 
@@ -2861,6 +2878,43 @@ mod tests {
         let report = sampler.next_report(&command).unwrap().unwrap();
         assert_eq!(pending_delta_of(&report, EMAIL), (500, 200));
         assert!(marker.exists());
+        assert!(reads
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_empty());
+    }
+
+    /// 探针从未成功过（Linux 上 xray 不由 systemd 管理 / CI e2e）：两次读
+    /// 都为 None 时退回旧的计数器差分逻辑，不能永久停采、让流量一直为 0。
+    #[cfg(unix)]
+    #[test]
+    fn generation_probe_that_never_works_falls_back_to_counter_logic() {
+        let dir = TempDir::new();
+        let script = dir.script();
+        let command = format!("sh {}", script.display());
+        let reads = scripted_generation(&[
+            None, None, // 从未读到 generation：建立基线（旧行为）
+            None, None, // 后续仍读不到：用计数器差分
+        ]);
+        let mut sampler = TrafficSampler::new().with_generation_probe(generation_probe(&reads));
+
+        write_script(
+            &script,
+            &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(1000, 500)),
+        );
+        assert!(sampler.next_report(&command).unwrap().is_none());
+        assert_eq!(sampler.baseline().get(EMAIL), Some(&(1000, 500)));
+        assert!(sampler.last_generation.is_none());
+
+        write_script(
+            &script,
+            &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(1500, 700)),
+        );
+        let report = sampler.next_report(&command).unwrap().unwrap();
+        assert_eq!(pending_delta_of(&report, EMAIL), (500, 200));
+        assert!(!report.reset, "从未读过 generation 时走计数器差分");
+        assert!(sampler.confirm(report.seq));
+        assert_eq!(sampler.baseline().get(EMAIL), Some(&(1500, 700)));
         assert!(reads
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
