@@ -127,13 +127,21 @@ export interface RemoteBackupFormErrors {
   keep?: true;
 }
 
-/** 提交前校验；返回空对象表示可以保存。 */
+/**
+ * 提交前校验；返回空对象表示可以保存。
+ *
+ * WebDAV 地址只在**开启**异地备份时强制合法：关闭备份时不能让存量的
+ * `http://` 地址挡住保存其它设置；后端会保留 invalid 标记且不会用于真实
+ * 备份，等用户改成合法 https（或清空）才清除。
+ */
 export function validateRemoteBackupForm(
   values: RemoteBackupFormValues,
 ): RemoteBackupFormErrors {
   const errors: RemoteBackupFormErrors = {};
-  const urlProblem = validateWebdavUrl(values.url);
-  if (urlProblem) errors.url = urlProblem;
+  if (values.enabled) {
+    const urlProblem = validateWebdavUrl(values.url);
+    if (urlProblem) errors.url = urlProblem;
+  }
   if (
     parseIntegerInRange(
       values.intervalHours,

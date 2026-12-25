@@ -101,6 +101,40 @@ the baseline is unchanged, no pending report is created, existing pending /
 frozen snapshots are preserved, and the next round retries. While a report is
 pending, `next_report` does not sample at all and replays the same `seq`.
 
+### generation 原子性与大报告分块 / Atomic generation and chunked reports
+
+- **generation 前后双读**：一次采样先读 xray 进程 generation（`before`），执行
+  statsquery，再读一次（`after`）；只有两次都成功且相同才接受快照。xray 恰在
+  两次之间重启会丢弃本轮、下一轮重试；配置了探针但任一次失败也**不改基线、
+  不生成报告**，避免一次 None 后下一轮把新进程整份计数再计一次。未配置探针
+  的平台（非 systemd）继续用计数器回退判断。
+- **大报告分块**：单个 `TrafficReport` 序列化后超过约 512 KiB（主控 WS 上限
+  1 MiB 的一半余量）时，按完整 `AgentMessage::Traffic` JSON 贪心拆成多个
+  独立报告；每块分配新的连续 `seq`、保持同一 `boot_id`，不拆单条 delta。
+  分块状态逐块持久化到 `traffic-state.json`（version 2，仍兼容读取 v1 单块
+  文件）：每块独立等待 `TrafficAck`，**全部确认后才推进该快照基线**；乱序 /
+  重复确认安全，崩溃后只补发未确认块。单条 delta 自身就超预算时安全报错，
+  不落基线、不发超限帧。
+- 主控不需要新字段：仍按 `(server_id, boot_id, seq)` 去重；一份快照的多个
+  分块只是多个幂等报告之和。
+
+> **English.** A capture reads the xray process generation **before and after**
+> `statsquery` and accepts the snapshot only when both reads succeed and match;
+> a restart between reads discards the round for retry. If a configured probe
+> returns `None`, the baseline/report are left untouched (no double full-count on
+> the next generation). Platforms without a generation probe keep the legacy
+> counter-decrease fallback. A serialized `TrafficReport` larger than about
+> 512 KiB (half the master's 1 MiB WS limit) is split into independent reports
+> with fresh consecutive `seq` values and the same `boot_id`; a single delta is
+> never split. Chunk state is persisted per chunk (`traffic-state.json` v2,
+> still reading v1 single-chunk files): each chunk is acknowledged independently,
+> and the snapshot baseline advances only after **all** chunks are acknowledged.
+> Out-of-order / duplicate acks are safe and only unacknowledged chunks are
+> replayed after a crash. A single oversized delta fails safely without moving
+> the baseline or producing an over-limit frame. The master needs no new field:
+> it deduplicates `(server_id, boot_id, seq)` as before, and the chunks sum to
+> the same snapshot deltas.
+
 ### 协议 35：上报确认 / Protocol 35: report acknowledgement
 
 协议 35 起新增 `MasterMessage::TrafficAck { boot_id, seq }`（JSON

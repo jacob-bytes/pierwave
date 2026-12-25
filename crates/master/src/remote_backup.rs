@@ -324,6 +324,24 @@ pub(crate) async fn record_secret_failure(pool: &SqlitePool, message: &str) {
     record_failure(pool, message).await;
 }
 
+/// 失败统一收尾：写任务状态；只在定时触发时按现有冷却/渠道发一条 `BackupFailed`。
+///
+/// 手动触发只把错误返回给管理员，不告警。归档失败与上传失败都必须走这里，
+/// 不能在 `?` 处提前返回而漏掉 `last_failure_at` / `last_error` 或告警；
+/// 各失败路径只调用一次，避免同一次失败写两条状态 / 发两条告警。
+async fn finish_failure(
+    state: &AppState,
+    trigger: Trigger,
+    message: &str,
+    title: &str,
+    body: &str,
+) {
+    record_failure(&state.db.pool, message).await;
+    if trigger == Trigger::Schedule {
+        crate::alerts::notify(state, AlertKind::BackupFailed, "backup", title, body).await;
+    }
+}
+
 /// 立即执行一次上传（定时与手动共用）。
 ///
 /// 失败时：
@@ -359,10 +377,50 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
             "请先保存 WebDAV 地址与密码 / WebDAV URL and password are required",
         ));
     };
+    // 配置可用：清掉调度器「非法地址已提示」标记，之后若再变非法会重新提示。
+    state.remote_backup.clear_invalid_url_report();
 
-    let archive = backup::create_backup_archive(state)
-        .await
-        .map_err(archive_error)?;
+    // 本地归档失败（数据库超过上限，或快照/压缩/加密失败）同样是一次异地
+    // 备份失败：必须走统一收尾写状态，并在定时触发时告警，不能在这里 `?`
+    // 提前返回。返回给调用方的 RunError 类型与错误码保持不变。
+    let archive = match backup::create_backup_archive(state).await {
+        Ok(archive) => archive,
+        Err(error) => {
+            let run_error = archive_error(error);
+            let (record_message, alert_body) = match &run_error {
+                RunError::TooLarge { message, .. } => (
+                    remote_backup::redact_secret(message, &settings.backup_webdav_password),
+                    format!(
+                        "数据库超过异地备份上限，备份未生成：{message} / The database exceeds \
+                         the off-site backup limit and no backup was created: {message}"
+                    ),
+                ),
+                RunError::Failed(message) => {
+                    let message =
+                        remote_backup::redact_secret(message, &settings.backup_webdav_password);
+                    let body = format!(
+                        "生成本地备份失败，未执行上传：{message} / Local backup archive failed; \
+                         upload skipped: {message}"
+                    );
+                    (message, body)
+                }
+                _ => unreachable!("archive_error 只返回 TooLarge 或 Failed"),
+            };
+            tracing::error!(
+                error = %record_message,
+                "生成本地备份归档失败，已记录失败状态"
+            );
+            finish_failure(
+                state,
+                trigger,
+                &record_message,
+                "异地备份失败 / Off-site backup failed",
+                &alert_body,
+            )
+            .await;
+            return Err(run_error);
+        }
+    };
 
     let mut last_error = String::new();
     let mut uploaded = false;
@@ -394,21 +452,19 @@ pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome
 
     if !uploaded {
         let message = remote_backup::redact_secret(&last_error, &settings.backup_webdav_password);
-        record_failure(&state.db.pool, &message).await;
-        if trigger == Trigger::Schedule {
-            crate::alerts::notify(
-                state,
-                AlertKind::BackupFailed,
-                "backup",
-                "异地备份失败 / Off-site backup failed",
-                &format!(
-                    "WebDAV 备份连续 {} 次上传失败：{message} / \
-                     WebDAV backup failed after {} attempts: {message}",
-                    state.remote_backup.max_attempts, state.remote_backup.max_attempts
-                ),
-            )
-            .await;
-        }
+        let body = format!(
+            "WebDAV 备份连续 {} 次上传失败：{message} / \
+             WebDAV backup failed after {} attempts: {message}",
+            state.remote_backup.max_attempts, state.remote_backup.max_attempts
+        );
+        finish_failure(
+            state,
+            trigger,
+            &message,
+            "异地备份失败 / Off-site backup failed",
+            &body,
+        )
+        .await;
         return Err(RunError::Failed(message));
     }
 
@@ -499,6 +555,14 @@ pub fn is_due(meta: &RemoteBackupMeta, interval_hours: i64, now: i64) -> bool {
 mod tests {
     use super::*;
 
+    use std::sync::Arc;
+
+    use pierwave_domain::Db;
+
+    use crate::alerts::{Alerts, RecordingTransport};
+    use crate::scheduler::{run_remote_backup_round, RemoteBackupRound};
+    use crate::state::AppState;
+
     use pierwave_domain::remote_backup::RemoteFile;
 
     fn file(name: &str) -> RemoteFile {
@@ -507,6 +571,167 @@ mod tests {
             size: 1,
             modified: None,
         }
+    }
+
+    /// 已开启 WebDAV 且告警渠道可用的状态；归档在联网前就会失败。
+    async fn archive_failure_state() -> (AppState, Arc<RecordingTransport>) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        archive_failure_state_with(db).await
+    }
+
+    async fn archive_failure_state_with(db: Db) -> (AppState, Arc<RecordingTransport>) {
+        let transport = Arc::new(RecordingTransport::default());
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
+        for (key, value) in [
+            ("backup_webdav_enabled", "1"),
+            ("backup_webdav_url", "https://dav.example.test/dav"),
+            ("backup_webdav_password", "very-secret-pass"),
+            ("backup_webdav_interval_hours", "24"),
+            ("webhook_url", "https://hooks.example.test/alert"),
+            ("alert_events", "backup_failed"),
+            ("alert_cooldown_secs", "0"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+        (state, transport)
+    }
+
+    /// 手动归档失败：返回原有错误类型、写失败状态，但不发告警。
+    ///
+    /// 内存库在 `create_backup_archive` 内就会以 `backup.in_memory_unsupported`
+    /// 失败——这是真实归档失败路径，不需要测试后门。
+    #[tokio::test]
+    async fn manual_archive_failure_records_status_without_alert() {
+        let (state, transport) = archive_failure_state().await;
+        let error = run_now(&state, Trigger::Manual)
+            .await
+            .expect_err("内存库不能生成备份归档");
+        match &error {
+            RunError::Failed(message) => {
+                assert!(message.contains("生成本地备份失败"), "{message}");
+                assert!(
+                    message.contains("内存库"),
+                    "错误要说明真实归档原因：{message}"
+                );
+                assert!(!message.contains("very-secret-pass"), "{message}");
+            }
+            other => panic!("归档失败应仍是 RunError::Failed，实际 {other:?}"),
+        }
+
+        let meta = load_meta(&state.db.pool).await;
+        assert!(
+            meta.last_failure_at.unwrap() > 0,
+            "归档失败必须写 last_failure_at"
+        );
+        assert!(
+            meta.last_attempt_at.unwrap() > 0,
+            "归档失败必须写 last_attempt_at"
+        );
+        assert_eq!(meta.consecutive_failures, 1, "一次失败只计一次");
+        assert!(
+            meta.last_error.contains("生成本地备份失败"),
+            "last_error 要记录归档失败原因：{}",
+            meta.last_error
+        );
+        assert!(!meta.last_error.contains("very-secret-pass"));
+        transport
+            .assert_no_more(0, std::time::Duration::from_millis(120))
+            .await;
+    }
+
+    /// 定时归档失败：写失败状态并只发一条 BackupFailed（不重复记录/告警）。
+    #[tokio::test]
+    async fn scheduled_archive_failure_records_status_and_alerts_once() {
+        let (state, transport) = archive_failure_state().await;
+        let round = run_remote_backup_round(&state).await.unwrap();
+        match round {
+            RemoteBackupRound::Failed(message) => {
+                assert!(message.contains("生成本地备份失败"), "{message}");
+                assert!(message.contains("内存库"), "{message}");
+            }
+            other => panic!("归档失败必须判 Failed，实际 {other:?}"),
+        }
+
+        let meta = load_meta(&state.db.pool).await;
+        assert!(meta.last_failure_at.unwrap() > 0, "失败时间要落库");
+        assert!(meta.last_attempt_at.unwrap() > 0);
+        assert_eq!(meta.consecutive_failures, 1, "同一次失败不能写两次");
+        assert!(
+            meta.last_error.contains("生成本地备份失败"),
+            "{}",
+            meta.last_error
+        );
+
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent.len(), 1, "定时归档失败只发一条告警：{sent:?}");
+        assert_eq!(sent[0].kind, "backup_failed");
+        assert_eq!(sent[0].target, "backup");
+        assert!(
+            sent[0].body.contains("生成本地备份失败") && sent[0].body.contains("未执行上传"),
+            "{}",
+            sent[0].body
+        );
+        assert!(!sent[0].body.contains("very-secret-pass"));
+        transport
+            .assert_no_more(1, std::time::Duration::from_millis(120))
+            .await;
+        assert_eq!(
+            load_meta(&state.db.pool).await.consecutive_failures,
+            1,
+            "告警后不能再次写失败状态"
+        );
+    }
+
+    /// 手动触发超限归档：仍返回 `RunError::TooLarge`（API 映射为 400
+    /// backup.export_too_large），写状态但不发告警。
+    #[tokio::test]
+    async fn manual_oversized_archive_failure_records_status_without_alert() {
+        let dir = std::env::temp_dir().join(format!(
+            "pierwave-remote-too-large-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::connect(&format!(
+            "sqlite://{}?mode=rwc",
+            dir.join("pierwave.db").display()
+        ))
+        .await
+        .unwrap();
+        db.migrate().await.unwrap();
+        let (mut state, transport) = archive_failure_state_with(db).await;
+        state.max_backup_bytes = 1;
+
+        let error = run_now(&state, Trigger::Manual)
+            .await
+            .expect_err("超过 1 字节上限必须失败");
+        match &error {
+            RunError::TooLarge {
+                db_bytes,
+                max_bytes,
+                message,
+            } => {
+                assert_eq!(*max_bytes, 1);
+                assert!(*db_bytes > 1, "应报告真实库大小：{db_bytes}");
+                assert!(message.contains("超过"), "{message}");
+            }
+            other => panic!("超限仍应是 RunError::TooLarge，实际 {other:?}"),
+        }
+
+        let meta = load_meta(&state.db.pool).await;
+        assert!(meta.last_failure_at.unwrap() > 0);
+        assert_eq!(meta.consecutive_failures, 1);
+        assert!(meta.last_error.contains("超过"), "{}", meta.last_error);
+        assert!(!meta.last_error.contains("very-secret-pass"));
+        transport
+            .assert_no_more(0, std::time::Duration::from_millis(120))
+            .await;
+
+        state.db.pool.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

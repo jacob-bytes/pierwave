@@ -47,6 +47,7 @@
 | `forward_traffic_daily` | 730 天 | 转发流量日账本（与 Xray 日表同截止日） |
 | `chain_traffic_daily` | 730 天 | 转发链入口流量日账本（与 Xray 日表同截止日） |
 | `traffic_daily_rollup` | 730 天 | 派生读模型，与原始日表同截止日 |
+| `notification_outbox`（仅 sent/failed） | 30 天 | 已投递/最终失败的用户通知不再保留；pending 永不清理 |
 
 - 截止语义：时间戳列删 `received_at/created_at < now - N 天`，日账本删
   `day < 今天 - N 天`；**恰好等于截止点**的行保留。
@@ -84,6 +85,12 @@
 2. `enforcement_events(user_id, created_at DESC)`：用户自助页事件列表；
    既有 `created_at` 索引只服务管理员全站列表。
 3. `traffic_reports(received_at)`：24 小时清理按时间分块定位旧行。
+
+`0106_notification_outbox_index.sql` 再追加两个索引：
+`notification_outbox(user_id, kind)` 服务断流通知的代次查找（`ORDER BY rowid
+DESC`），以及 `notification_outbox(status, COALESCE(sent_at, created_at))` 的
+部分索引，服务 30 天清理只扫描 sent/failed 行。`crates/domain` 的查询计划测试
+覆盖两者。
 
 审计日志**没有**新增索引：翻页 / 清理已有 `(created_at, id)`（0019），最近
 登录已有 `(actor_id, action, created_at, id)`（0059）；按 action 前缀过滤是
@@ -257,8 +264,9 @@ commit.
 
 `traffic_reports` 24 hours, `audit_log` 180 days, `traffic_daily`,
 `traffic_node_daily`, `forward_traffic_daily` and `chain_traffic_daily` 730
-days. The derived `traffic_daily_rollup` uses the same 730-day cutoff. A row
-exactly at the cutoff is kept. A daily scheduler task
+days; `notification_outbox` sent/failed rows are kept 30 days while pending
+rows are never deleted. The derived `traffic_daily_rollup` uses the same 730-day
+cutoff. A row exactly at the cutoff is kept. A daily scheduler task
 runs the cleanup (the first tick is immediate on startup, after migration 0088's
 indexes are ready on a large upgrade). Deletes are chunked at 5,000 rows per
 autocommit statement, with a default 30 ms `sleep` between chunks

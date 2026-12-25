@@ -231,7 +231,7 @@ pub mod settings {
     }
 }
 
-/// 容量保留期清理：过期的上报回执、审计日志与日账本。
+/// 容量保留期清理：过期的上报回执、审计日志、日账本与已结束的用户通知。
 ///
 /// 保留期按「容量批次」定：`traffic_reports` 只是幂等回执，已经没有历史
 /// 查询路径，保留 24 小时即可覆盖正常重连 / 重放；长期离线后重放同一个
@@ -240,6 +240,8 @@ pub mod settings {
 /// `traffic_node_daily` 是计费与历史报表的事实来源，保留 730 天（两年）。
 /// `traffic_daily_rollup` 是它们的派生读模型，同一截止日一起清理，否则原始
 /// 行删掉后汇总会永远留着一条越积越多的零行。
+/// `notification_outbox` 只清理已结束（`sent` / `failed`）且超过保留期的行；
+/// 所有 `pending` 行都必须保留，投递与去重语义不随清理改变。
 ///
 /// 清理按 [`CHUNK_ROWS`] 行一块执行，**每块一条独立的自动提交语句**，不包在
 /// 一个大事务里：SQLite 只有一个写者，整天量级的 DELETE 如果一直占着写锁，
@@ -268,6 +270,10 @@ pub mod retention {
     pub const AUDIT_LOG_RETENTION_DAYS: i64 = 180;
     /// `traffic_daily` / `traffic_node_daily` 保留天数（两年）。
     pub const TRAFFIC_DAILY_RETENTION_DAYS: i64 = 730;
+    /// `notification_outbox` 中已结束（`sent` / `failed`）行的保留天数。
+    ///
+    /// 只清理终态；`pending` 是还没投递的通知，无论创建多久都不能删。
+    pub const NOTIFICATION_OUTBOX_RETENTION_DAYS: i64 = 30;
 
     /// 单块删除行数。5000 行在 4 KiB/页的库上通常只占几百页，写锁窗口在
     /// 毫秒级；再小会让清理轮次变多，再大则容易在慢盘上顶到 `busy_timeout`。
@@ -324,6 +330,8 @@ pub mod retention {
         pub audit_log_before: i64,
         /// `YYYY-MM-DD`；`day < daily_before` 的行被删除。
         pub daily_before: String,
+        /// 已结束的 outbox 行早于该时间（`COALESCE(sent_at, created_at)`）才删。
+        pub notification_outbox_before: i64,
     }
 
     pub fn cutoffs(now: i64) -> Cutoffs {
@@ -335,6 +343,7 @@ pub mod retention {
             daily_before: crate::time::business_date(crate::time::business_day_start(
                 first_kept_day,
             )),
+            notification_outbox_before: now - NOTIFICATION_OUTBOX_RETENTION_DAYS * 86_400,
         }
     }
 
@@ -349,6 +358,7 @@ pub mod retention {
         pub forward_traffic_daily: u64,
         pub chain_traffic_daily: u64,
         pub traffic_daily_rollup: u64,
+        pub notification_outbox: u64,
         pub chunks: u64,
         /// 本轮先撞到时间 / 块数预算，后面的阶段还没轮到。下一轮会从头重新
         /// 扫描（已完成阶段只删 0 行，索引探测很便宜），所以不需要持久化游标。
@@ -365,6 +375,7 @@ pub mod retention {
                 + self.forward_traffic_daily
                 + self.chain_traffic_daily
                 + self.traffic_daily_rollup
+                + self.notification_outbox
         }
 
         fn add(&mut self, stage: Stage, deleted: u64) {
@@ -376,6 +387,7 @@ pub mod retention {
                 Stage::ForwardTrafficDaily => self.forward_traffic_daily += deleted,
                 Stage::ChainTrafficDaily => self.chain_traffic_daily += deleted,
                 Stage::Rollup(_) => self.traffic_daily_rollup += deleted,
+                Stage::NotificationOutbox => self.notification_outbox += deleted,
             }
         }
     }
@@ -391,9 +403,10 @@ pub mod retention {
         ForwardTrafficDaily,
         ChainTrafficDaily,
         Rollup(&'static str),
+        NotificationOutbox,
     }
 
-    const STAGES: [Stage; 10] = [
+    const STAGES: [Stage; 11] = [
         Stage::TrafficReports,
         Stage::AuditLog,
         Stage::TrafficDaily,
@@ -404,6 +417,7 @@ pub mod retention {
         Stage::Rollup("server"),
         Stage::Rollup("legacy"),
         Stage::Rollup("node"),
+        Stage::NotificationOutbox,
     ];
 
     /// 每日清理入口：使用默认预算（5000 行/块、30ms 让步、5s / 100 块）。
@@ -559,6 +573,24 @@ pub mod retention {
             .bind(scope)
             .bind(scope)
             .bind(&cutoffs.daily_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 5. 已结束的用户通知。只删 sent / failed；pending 一律保留，避免
+            //    清掉尚未投递或仍在重试的通知。failed 行没有 sent_at，回落到
+            //    created_at；部分表达式索引 idx_notification_outbox_retention
+            //    直接覆盖这条查询。
+            Stage::NotificationOutbox => sqlx::query(
+                "DELETE FROM notification_outbox
+                  WHERE rowid IN (
+                      SELECT rowid FROM notification_outbox
+                       WHERE status IN ('sent', 'failed')
+                         AND COALESCE(sent_at, created_at) < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.notification_outbox_before)
             .bind(chunk_rows)
             .execute(pool)
             .await?
@@ -766,6 +798,7 @@ pub mod retention {
             assert_eq!(TRAFFIC_REPORTS_RETENTION_HOURS, 24);
             assert_eq!(AUDIT_LOG_RETENTION_DAYS, 180);
             assert_eq!(TRAFFIC_DAILY_RETENTION_DAYS, 730);
+            assert_eq!(NOTIFICATION_OUTBOX_RETENTION_DAYS, 30);
             assert_eq!(CHUNK_ROWS, 5_000);
             assert_eq!(CHUNK_YIELD, Duration::from_millis(30));
             assert_eq!(ROUND_CHUNK_BUDGET, 100);
@@ -971,6 +1004,198 @@ pub mod retention {
                     .await
                     .unwrap();
             assert_eq!(rollup_after, 0, "下一轮继续删派生汇总：{second:?}");
+        }
+
+        /// outbox 只清理超过保留期的 sent / failed 行：pending 无论多旧都保留，
+        /// 未到期（含恰好等于截止点）的终态行保留；删除按块进行并计入 report。
+        /// 同时锁定 0106 的两个索引与查询计划，避免后续改动退化。
+        #[tokio::test]
+        async fn notification_outbox_retention_keeps_pending_and_boundary_and_uses_index() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoff = cutoffs(now).notification_outbox_before;
+            let user = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "outbox-retention".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+
+            async fn insert_outbox(
+                pool: &SqlitePool,
+                id: &str,
+                user_id: &str,
+                status: &str,
+                created_at: i64,
+                sent_at: Option<i64>,
+            ) {
+                sqlx::query(
+                    "INSERT INTO notification_outbox
+                        (id, user_id, kind, payload_json, dedupe_key, status, attempts,
+                         next_attempt_at, created_at, sent_at)
+                     VALUES (?, ?, 'renewal', '{}', ?, ?, 0, 0, ?, ?)",
+                )
+                .bind(id)
+                .bind(user_id)
+                .bind(id)
+                .bind(status)
+                .bind(created_at)
+                .bind(sent_at)
+                .execute(pool)
+                .await
+                .unwrap();
+            }
+
+            // 应删除：旧 sent、旧 failed、以及缺少 sent_at 的旧 sent（回落 created_at）。
+            insert_outbox(
+                &pool,
+                "old-sent",
+                &user,
+                "sent",
+                cutoff - 1,
+                Some(cutoff - 10),
+            )
+            .await;
+            insert_outbox(&pool, "old-failed", &user, "failed", cutoff - 1, None).await;
+            insert_outbox(&pool, "old-sent-null-at", &user, "sent", cutoff - 1, None).await;
+            // 应保留：恰好到截止点的 sent / failed、未到期的终态、所有 pending。
+            insert_outbox(
+                &pool,
+                "boundary-sent",
+                &user,
+                "sent",
+                cutoff - 100,
+                Some(cutoff),
+            )
+            .await;
+            insert_outbox(&pool, "boundary-failed", &user, "failed", cutoff, None).await;
+            insert_outbox(
+                &pool,
+                "fresh-sent",
+                &user,
+                "sent",
+                cutoff + 1,
+                Some(cutoff + 1),
+            )
+            .await;
+            insert_outbox(&pool, "fresh-failed", &user, "failed", cutoff + 1, None).await;
+            insert_outbox(&pool, "old-pending", &user, "pending", cutoff - 100, None).await;
+            insert_outbox(&pool, "fresh-pending", &user, "pending", cutoff + 1, None).await;
+            // sent_at 未到期时以 sent_at 为准（created_at 再旧也保留）。
+            insert_outbox(
+                &pool,
+                "old-created-fresh-sent",
+                &user,
+                "sent",
+                cutoff - 10_000,
+                Some(cutoff + 10),
+            )
+            .await;
+
+            // 0106 的两个索引必须存在，且查询计划真正使用它们。
+            let indexes: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM sqlite_master
+                  WHERE type = 'index' AND name IN (
+                      'idx_notification_outbox_user_kind',
+                      'idx_notification_outbox_retention'
+                  )",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(indexes, 2, "0106 应建立两个 outbox 索引");
+
+            let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+                "EXPLAIN QUERY PLAN
+                 SELECT id, payload_json FROM notification_outbox
+                  WHERE user_id = ? AND kind = ?
+                  ORDER BY rowid DESC",
+            )
+            .bind(&user)
+            .bind("renewal")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            let plan_text = plan
+                .iter()
+                .map(|(_, _, _, detail)| detail.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            assert!(
+                plan_text.contains("idx_notification_outbox_user_kind"),
+                "聚合查询应走 (user_id, kind) 索引：{plan_text}"
+            );
+            assert!(
+                !plan_text.contains("TEMP B-TREE"),
+                "索引的 rowid 顺序应直接满足 ORDER BY rowid DESC：{plan_text}"
+            );
+
+            let delete_plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+                "EXPLAIN QUERY PLAN
+                 DELETE FROM notification_outbox
+                  WHERE rowid IN (
+                      SELECT rowid FROM notification_outbox
+                       WHERE status IN ('sent', 'failed')
+                         AND COALESCE(sent_at, created_at) < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoff)
+            .bind(2_i64)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert!(
+                delete_plan
+                    .iter()
+                    .any(|(_, _, _, detail)| detail.contains("idx_notification_outbox_retention")),
+                "清理删除应走部分表达式索引：{delete_plan:?}"
+            );
+
+            let report = run_round_with_chunk(&pool, now, 2).await.unwrap();
+            assert_eq!(report.notification_outbox, 3, "{report:?}");
+            assert_eq!(report.chunks, 2, "3 行按 2 行一块应分 2 块删除：{report:?}");
+            assert_eq!(report.total(), 3, "outbox 删除计入 total：{report:?}");
+            assert!(!report.incomplete);
+
+            let remaining: Vec<String> =
+                sqlx::query_scalar("SELECT id FROM notification_outbox ORDER BY id")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                remaining,
+                vec![
+                    "boundary-failed",
+                    "boundary-sent",
+                    "fresh-failed",
+                    "fresh-pending",
+                    "fresh-sent",
+                    "old-created-fresh-sent",
+                    "old-pending",
+                ],
+                "pending、未到期与边界行必须保留，只删旧 sent/failed"
+            );
+
+            // 幂等：再跑一轮没有可删行，pending 仍在。
+            let second = run_round_with_chunk(&pool, now, 2).await.unwrap();
+            assert_eq!(second.notification_outbox, 0);
+            assert_eq!(second.chunks, 0);
+            let pending: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(pending, 2, "清理绝不能删除 pending");
         }
     }
 }
@@ -5505,6 +5730,23 @@ pub mod servers {
 pub mod agent_upgrades {
     use super::*;
 
+    /// 两个升级目标版本是否等价：忽略首尾空白与可选的 `v` / `V` 前缀，
+    /// 规范化后按发布版本规则比较（`1.2` 与 `1.2.0` 等价，预发布后缀仍区分）。
+    ///
+    /// 任一侧不是合法发布版本时退回 trim 后的字符串比较，避免把两个非法
+    /// 字符串误判为同一版本。
+    pub fn same_version(a: &str, b: &str) -> bool {
+        match (
+            crate::updates::normalize_version(a),
+            crate::updates::normalize_version(b),
+        ) {
+            (Some(a), Some(b)) => {
+                a == b || (!crate::release::is_newer(&a, &b) && !crate::release::is_newer(&b, &a))
+            }
+            _ => a.trim() == b.trim(),
+        }
+    }
+
     /// 新建一条 pending 记录。
     pub async fn create(
         pool: &SqlitePool,
@@ -5586,6 +5828,49 @@ pub mod agent_upgrades {
         .await?)
     }
 
+    /// 把 Agent 上报的**替换前升级失败**原因写入仍为 pending 且目标版本匹配
+    /// 的记录。
+    ///
+    /// 只更新 `error` / `updated_at`，**保留 `status = 'pending'`**，不提前判
+    /// failed（900 秒超时仍走原路径）；已 succeeded / failed 的历史记录绝不
+    /// 改动。重复上报是幂等的。返回被更新的 `upgrade.id`（无匹配返回 `None`），
+    /// 供批量升级同步 running item 的 error。
+    pub async fn update_pending_error(
+        pool: &SqlitePool,
+        server_id: &str,
+        to_version: &str,
+        error: &str,
+    ) -> anyhow::Result<Option<String>> {
+        let error = error.trim();
+        if error.is_empty() {
+            return Ok(None);
+        }
+        let pending: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, to_version FROM agent_upgrades
+             WHERE server_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC",
+        )
+        .bind(server_id)
+        .fetch_all(pool)
+        .await?;
+        let Some((id, _)) = pending
+            .into_iter()
+            .find(|(_, version)| same_version(version, to_version))
+        else {
+            return Ok(None);
+        };
+        let result = sqlx::query(
+            "UPDATE agent_upgrades SET error = ?, updated_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(error)
+        .bind(now())
+        .bind(&id)
+        .execute(pool)
+        .await?;
+        Ok((result.rows_affected() > 0).then_some(id))
+    }
+
     /// 把超时仍未完成的升级标成 failed，并清空对应服务器的目标版本。
     ///
     /// 没有这一步，Agent 起不来时 `agent_target_version` 会永远挂着，
@@ -5651,6 +5936,118 @@ pub mod agent_upgrades {
         .bind(server_id)
         .fetch_all(pool)
         .await?)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::Db;
+
+        async fn setup_server() -> (SqlitePool, String) {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let (server, _token) =
+                crate::repo::servers::create(&db.pool, "hk-1", "1.2.3.4", "external")
+                    .await
+                    .unwrap();
+            (db.pool, server.id)
+        }
+
+        #[test]
+        fn same_version_ignores_optional_v_prefix_and_whitespace() {
+            assert!(same_version("v0.6.0", "0.6.0"));
+            assert!(same_version(" V0.6.0 ", "0.6.0"));
+            assert!(same_version("0.6", "0.6.0"));
+            assert!(!same_version("0.6.0", "0.6.1"));
+            assert!(!same_version("0.6.0-rc.1", "0.6.0"));
+            assert!(!same_version("", "0.6.0"));
+            // 非法版本号退回 trim 后比较，不能把两个不同字符串当同一版本。
+            assert!(same_version("legacy-build", "legacy-build"));
+            assert!(!same_version("legacy-build", "legacy-build-2"));
+        }
+
+        #[tokio::test]
+        async fn update_pending_error_matches_target_and_never_touches_finished_records() {
+            let (pool, server_id) = setup_server().await;
+            let upgrade = create(&pool, &server_id, "0.5.0", "v0.6.0").await.unwrap();
+
+            // 目标版本不同不能写，未命中不改动记录。
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.6.1", "boom")
+                    .await
+                    .unwrap(),
+                None
+            );
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.error, "");
+            assert_eq!(row.status, "pending");
+
+            // 0.6.0 == v0.6.0：只写 error，状态仍 pending。
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.6.0", "下载失败：403")
+                    .await
+                    .unwrap(),
+                Some(upgrade.id.clone())
+            );
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "pending");
+            assert_eq!(row.error, "下载失败：403");
+
+            // 重复上报幂等：不产生新记录，error 更新为最新文本。
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "v0.6.0", "下载失败：403")
+                    .await
+                    .unwrap(),
+                Some(upgrade.id.clone())
+            );
+            assert_eq!(list_by_server(&pool, &server_id).await.unwrap().len(), 1);
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.error, "下载失败：403");
+
+            // 已 failed / succeeded 的记录绝不能被 pending error 覆盖。
+            mark(&pool, &upgrade.id, "failed", "超时").await.unwrap();
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.6.0", "迟到的下载失败")
+                    .await
+                    .unwrap(),
+                None
+            );
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "failed");
+            assert_eq!(row.error, "超时");
+
+            let done = create(&pool, &server_id, "0.5.0", "0.6.0").await.unwrap();
+            mark(&pool, &done.id, "succeeded", "").await.unwrap();
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.6.0", "迟到的下载失败")
+                    .await
+                    .unwrap(),
+                None
+            );
+            let row = find_by_id(&pool, &done.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "succeeded");
+            assert_eq!(row.error, "");
+        }
+
+        /// 同一服务器可能存在多条不同目标的 pending：必须更新目标版本匹配的
+        /// 那一条，而不是只看最新一条。
+        #[tokio::test]
+        async fn update_pending_error_finds_matching_target_among_multiple_pending() {
+            let (pool, server_id) = setup_server().await;
+            let older = create(&pool, &server_id, "0.5.0", "v0.6.0").await.unwrap();
+            let newer = create(&pool, &server_id, "0.5.0", "0.7.0").await.unwrap();
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.6.0", "older failed")
+                    .await
+                    .unwrap(),
+                Some(older.id.clone())
+            );
+            let older_row = find_by_id(&pool, &older.id).await.unwrap().unwrap();
+            assert_eq!(older_row.error, "older failed");
+            assert_eq!(older_row.status, "pending");
+            let newer_row = find_by_id(&pool, &newer.id).await.unwrap().unwrap();
+            assert_eq!(newer_row.error, "", "只更新目标版本匹配的 pending");
+        }
     }
 }
 
@@ -5818,6 +6215,36 @@ pub mod upgrade_batches {
         Ok(())
     }
 
+    /// 把 Agent 上报的升级错误同步到仍为 running 的批量 item。
+    ///
+    /// 只更新同一 `server_id`、同一 `upgrade_id` 且状态仍为 `running` 的
+    /// item 的 `error`（保留 running，不提前结束）；queued / 终态 item 与其余
+    /// 升级记录一律不动。`upgrade_id` 已由调用方按目标版本匹配后取得，因此
+    /// 目标版本也已被限定。重复上报幂等，返回受影响条数。
+    pub async fn update_running_error(
+        pool: &SqlitePool,
+        server_id: &str,
+        upgrade_id: &str,
+        error: &str,
+    ) -> anyhow::Result<u64> {
+        let error = error.trim();
+        if error.is_empty() {
+            return Ok(0);
+        }
+        Ok(sqlx::query(
+            "UPDATE agent_upgrade_batch_items
+             SET error = ?, updated_at = ?
+             WHERE server_id = ? AND status = 'running' AND upgrade_id = ?",
+        )
+        .bind(error)
+        .bind(now())
+        .bind(server_id)
+        .bind(upgrade_id)
+        .execute(pool)
+        .await?
+        .rows_affected())
+    }
+
     /// 把剩余的 queued 全部标成 skipped（遇错即停）；返回受影响条数。
     pub async fn skip_queued(
         pool: &SqlitePool,
@@ -5895,6 +6322,79 @@ pub mod upgrade_batches {
         )
         .fetch_all(pool)
         .await?)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::Db;
+
+        async fn setup() -> (SqlitePool, String, String) {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let (one, _) = crate::repo::servers::create(&db.pool, "hk-1", "1.1.1.1", "external")
+                .await
+                .unwrap();
+            let (two, _) = crate::repo::servers::create(&db.pool, "hk-2", "1.1.1.2", "external")
+                .await
+                .unwrap();
+            (db.pool, one.id, two.id)
+        }
+
+        #[tokio::test]
+        async fn update_running_error_only_touches_matching_running_item() {
+            let (pool, one, two) = setup().await;
+            let batch = create(&pool, &[one.clone(), two.clone()], "0.7.0", false, 2)
+                .await
+                .unwrap();
+            let up_one = crate::repo::agent_upgrades::create(&pool, &one, "0.6.0", "0.7.0")
+                .await
+                .unwrap();
+            let up_two = crate::repo::agent_upgrades::create(&pool, &two, "0.6.0", "0.7.0")
+                .await
+                .unwrap();
+            start_item(&pool, &batch.id, &one, &up_one.id)
+                .await
+                .unwrap();
+            start_item(&pool, &batch.id, &two, &up_two.id)
+                .await
+                .unwrap();
+
+            assert_eq!(
+                update_running_error(&pool, &one, &up_one.id, "下载 403")
+                    .await
+                    .unwrap(),
+                1
+            );
+            let views = items(&pool, &batch.id).await.unwrap();
+            let item_one = views.iter().find(|item| item.server_id == one).unwrap();
+            let item_two = views.iter().find(|item| item.server_id == two).unwrap();
+            assert_eq!(item_one.status, "running");
+            assert_eq!(item_one.error, "下载 403");
+            assert_eq!(item_two.status, "running");
+            assert_eq!(item_two.error, "", "其它服务器的 running item 不能被误写");
+
+            // 错误 upgrade_id / 非 running 状态不更新。
+            assert_eq!(
+                update_running_error(&pool, &one, &up_two.id, "串号")
+                    .await
+                    .unwrap(),
+                0
+            );
+            mark_item(&pool, &batch.id, &one, "failed", "原错误")
+                .await
+                .unwrap();
+            assert_eq!(
+                update_running_error(&pool, &one, &up_one.id, "迟到")
+                    .await
+                    .unwrap(),
+                0
+            );
+            let views = items(&pool, &batch.id).await.unwrap();
+            let item_one = views.iter().find(|item| item.server_id == one).unwrap();
+            assert_eq!(item_one.status, "failed");
+            assert_eq!(item_one.error, "原错误", "终态 item 不能被迟到上报覆盖");
+        }
     }
 }
 
@@ -17498,6 +17998,31 @@ pub mod enforcement {
             message: input.message.to_string(),
             created_at,
         })
+    }
+
+    /// 该用户在该服务器是否有一条仍未恢复的 `removed` 事件（含 pending）。
+    ///
+    /// 只有确实从配置里被移除过，之后重新获得资格才叫「恢复」；首次给会员
+    /// 开通套餐时快照差集也会出现「快照无、本次有」，但没有发生过移除，不能
+    /// 误写一条“因套餐恢复可用”的 restored 事件。
+    pub async fn has_active_removal(
+        pool: &SqlitePool,
+        user_id: &str,
+        server_id: &str,
+    ) -> anyhow::Result<bool> {
+        let latest: Option<String> = sqlx::query_scalar(
+            "SELECT kind FROM enforcement_events
+              WHERE user_id = ? AND server_id = ?
+                AND kind IN ('removed', 'restored')
+                AND status IN ('pending', 'applied')
+              ORDER BY created_at DESC, rowid DESC
+              LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(server_id)
+        .fetch_optional(pool)
+        .await?;
+        Ok(latest.as_deref() == Some("removed"))
     }
 
     /// 把某服务器 `version` 及之前仍待确认的事件落成最终结论，返回**新转为**

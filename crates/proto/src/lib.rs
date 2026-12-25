@@ -5,7 +5,16 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 38;
+pub const PROTOCOL_VERSION: u32 = 39;
+
+/// 主控开始识别 Agent 运行期错误上报 [`RuntimeReport`] 的最低 Agent 协议版本
+/// （协议 39）。
+///
+/// `RuntimeReport` 是纯增量的 Agent→Master 消息：旧 Agent 不发；旧主控的
+/// `AgentMessage` 没有这个 variant，会把它当成未知消息忽略（只记 warn），
+/// 不影响连接与既有心跳 / 流量上报。主控收到后只更新仍为 pending 的升级记录
+/// 的 error 文本并记录 tc 告警，不改变升级状态机与既有字段语义。
+pub const RUNTIME_REPORT_PROTOCOL_VERSION: u32 = 39;
 
 /// 主控开始识别 Agent 实例身份（[`AgentHello::instance_id`] /
 /// [`AgentHello::boot_id`]）的最低 Agent 协议版本（协议 38）。
@@ -957,6 +966,36 @@ pub struct NetSample {
     pub tx_bytes: u64,
 }
 
+/// Agent 上报的「替换前升级失败」原因（协议 39）。
+///
+/// 只描述下载 / 签名 / 校验 / 暂存等**尚未替换二进制**的失败：成功、目标版本
+/// 变化或计划清除后 Agent 不再上报旧错误。主控只把它写到仍为 pending 且目标
+/// 版本匹配的升级记录上，不提前把 pending 判失败。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct AgentUpgradeFailure {
+    /// 失败的目标版本（Agent 期望态里的 `AgentUpgradePlan.version`）。
+    pub version: String,
+    /// 可读错误文本（下载 / 校验 / 暂存失败原因）。
+    pub error: String,
+    /// 距离下一次自动重试还有多少秒；`0` = 立即重试或已无等待窗口。
+    #[serde(default)]
+    pub retry_after_secs: u64,
+}
+
+/// Agent 运行期错误快照（协议 39）。
+///
+/// Agent 在心跳 tick（或升级失败 / tc 状态变化）时按需带上：有升级失败或
+/// tc 错误时才发送，且同一连接内只在内容变化时重复，重连后会重新发送；
+/// 没有错误时不发空帧。旧主控不认识 `runtime_report` variant，会把它当
+/// 未知消息忽略（只记日志），不会断开连接；旧 Agent 不发。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct RuntimeReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_failure: Option<AgentUpgradeFailure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tc_error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AgentMessage {
@@ -966,6 +1005,11 @@ pub enum AgentMessage {
     Traffic(TrafficReport),
     /// 1 秒一次的实时网卡计数（协议 33）。旧 Agent 不发。
     NetSample(NetSample),
+    /// 运行期错误上报（协议 39）：升级替换前失败原因与 tc 错误。
+    ///
+    /// 纯增量 variant：旧 Agent 不发，旧主控会把未知 variant 当不可解析消息
+    /// 忽略（只记 warn），连接继续；没有错误时 Agent 不发空帧。
+    RuntimeReport(RuntimeReport),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1140,6 +1184,102 @@ mod tests {
         ));
     }
 
+    /// 协议 39：RuntimeReport 是纯增量 Agent→Master 消息。完整形态原样往返，
+    /// 缺字段按 `None` / `0` 兜底，旧 Agent 的既有消息形状不变。
+    #[test]
+    fn runtime_report_roundtrips_and_stays_additive() {
+        let msg = AgentMessage::RuntimeReport(RuntimeReport {
+            upgrade_failure: Some(AgentUpgradeFailure {
+                version: "0.21.0".into(),
+                error: "下载校验失败：sha256 mismatch".into(),
+                retry_after_secs: 30,
+            }),
+            tc_error: Some("tc qdisc show failed".into()),
+        });
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains("\"type\":\"runtime_report\""), "{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["upgrade_failure"]["version"], "0.21.0");
+        assert_eq!(value["upgrade_failure"]["retry_after_secs"], 30);
+        assert_eq!(value["tc_error"], "tc qdisc show failed");
+
+        let back: AgentMessage = serde_json::from_str(&json).unwrap();
+        match back {
+            AgentMessage::RuntimeReport(report) => {
+                assert_eq!(report.upgrade_failure.as_ref().unwrap().version, "0.21.0");
+                assert_eq!(
+                    report.upgrade_failure.as_ref().unwrap().retry_after_secs,
+                    30
+                );
+                assert_eq!(report.tc_error.as_deref(), Some("tc qdisc show failed"));
+            }
+            other => panic!("反序列化成了错误的消息：{other:?}"),
+        }
+
+        // 字段全部可选：只带 tc_error / 只带升级失败 / 空对象都必须能解析。
+        let only_tc: RuntimeReport = serde_json::from_str(r#"{"tc_error":"boom"}"#).unwrap();
+        assert!(only_tc.upgrade_failure.is_none());
+        assert_eq!(only_tc.tc_error.as_deref(), Some("boom"));
+        let only_upgrade: RuntimeReport = serde_json::from_str(
+            r#"{"upgrade_failure":{"version":"1.2.3","error":"download failed"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            only_upgrade
+                .upgrade_failure
+                .as_ref()
+                .unwrap()
+                .retry_after_secs,
+            0,
+            "旧 / 精简 JSON 缺少 retry_after_secs 时必须按 0 解析"
+        );
+        let empty: RuntimeReport = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, RuntimeReport::default());
+        // None 字段省略键：没有错误时不产生空壳键。
+        let empty_json =
+            serde_json::to_string(&AgentMessage::RuntimeReport(RuntimeReport::default())).unwrap();
+        assert!(!empty_json.contains("upgrade_failure"), "{empty_json}");
+        assert!(!empty_json.contains("tc_error"), "{empty_json}");
+
+        // 旧 Agent 的既有消息形状保持不变、照常解析。
+        let old_heartbeat = r#"{"type":"heartbeat","seq":1,"protocol_version":38,"uptime_secs":9,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":true,"nginx_running":false}"#;
+        assert!(matches!(
+            serde_json::from_str::<AgentMessage>(old_heartbeat).unwrap(),
+            AgentMessage::Heartbeat(_)
+        ));
+    }
+
+    /// 旧主控（协议 38）的 `AgentMessage` 没有 `runtime_report`：serde 遇到未知
+    /// variant 返回 Err，主控只记 warn 并忽略该帧，连接继续。这里用只含旧
+    /// variant 的镜像枚举模拟旧主控，确认新帧不会破坏旧消息解析。
+    #[test]
+    fn legacy_master_ignores_runtime_report_unknown_variant() {
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        enum LegacyAgentMessage {
+            Hello,
+            Heartbeat(Box<Heartbeat>),
+            ApplyResult,
+            Traffic,
+            NetSample,
+        }
+
+        let report = serde_json::to_string(&AgentMessage::RuntimeReport(RuntimeReport {
+            upgrade_failure: None,
+            tc_error: Some("tc boom".into()),
+        }))
+        .unwrap();
+        assert!(
+            serde_json::from_str::<LegacyAgentMessage>(&report).is_err(),
+            "旧主控不认识 runtime_report，只能走「未知消息忽略」分支"
+        );
+        let old = r#"{"type":"heartbeat","seq":1,"protocol_version":38,"uptime_secs":9,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":true,"nginx_running":false}"#;
+        match serde_json::from_str::<LegacyAgentMessage>(old).unwrap() {
+            LegacyAgentMessage::Heartbeat(hb) => assert_eq!(hb.seq, 1),
+            other => panic!("新增 variant 不能影响旧主控对旧消息的解析：{other:?}"),
+        }
+    }
+
     #[test]
     fn desired_state_carries_raw_xray_json() {
         let state = MasterMessage::Desired(DesiredState {
@@ -1219,8 +1359,12 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 38,
-            "Agent 实例身份（instance_id/boot_id）是线协议增量，必须升协议版本"
+            PROTOCOL_VERSION, 39,
+            "RuntimeReport 是线协议增量，必须升协议版本"
+        );
+        assert_eq!(
+            RUNTIME_REPORT_PROTOCOL_VERSION, 39,
+            "主控从协议 39 起识别 Agent 运行期错误上报 RuntimeReport"
         );
         assert_eq!(
             AGENT_IDENTITY_PROTOCOL_VERSION, 38,

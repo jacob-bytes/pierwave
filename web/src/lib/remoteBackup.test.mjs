@@ -84,6 +84,7 @@ test("form validation reports the first problem of each field", () => {
 
   const errors = validateRemoteBackupForm({
     ...EMPTY_REMOTE_BACKUP_FORM,
+    enabled: true,
     url: "ftp://dav.example.com/dav",
     intervalHours: "0",
     keep: "31",
@@ -92,6 +93,46 @@ test("form validation reports the first problem of each field", () => {
   assert.equal(errors.intervalHours, true);
   assert.equal(errors.keep, true);
   assert.equal(hasRemoteBackupFormErrors(errors), true);
+
+  // 关闭异地备份时，存量 http:// 地址不能挡住保存其它设置；
+  // 同一地址在开启备份时仍然报错（后端也会拒绝）。
+  const legacyUrl = "http://legacy.example.test/dav";
+  assert.deepEqual(
+    validateRemoteBackupForm({
+      ...EMPTY_REMOTE_BACKUP_FORM,
+      enabled: false,
+      url: legacyUrl,
+      intervalHours: "12",
+      keep: "5",
+    }),
+    {},
+    "关闭备份后可保存其它设置，不因 URL invalid 返回前端校验错误",
+  );
+  assert.equal(
+    validateRemoteBackupForm({
+      ...EMPTY_REMOTE_BACKUP_FORM,
+      enabled: true,
+      url: legacyUrl,
+    }).url,
+    "scheme",
+    "确实尝试启用备份时仍要显示 URL 错误",
+  );
+});
+
+test("disabled backup still builds a payload but never treats invalid URL as valid", () => {
+  const legacyUrl = "http://legacy.example.test/dav";
+  const payload = buildRemoteBackupPayload({
+    ...EMPTY_REMOTE_BACKUP_FORM,
+    enabled: false,
+    url: legacyUrl,
+    intervalHours: "12",
+    keep: "5",
+  });
+  assert.equal(payload.backup_webdav_enabled, false);
+  assert.equal(payload.backup_webdav_url, legacyUrl);
+  assert.equal(payload.backup_webdav_interval_hours, 12);
+  assert.equal(payload.backup_webdav_keep, 5);
+  assert.equal(validateWebdavUrl(legacyUrl), "scheme", "非法地址本身仍判非法");
 });
 
 test("payload omits the password when the field is left empty", () => {

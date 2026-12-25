@@ -1094,6 +1094,9 @@ pub enum RemoteBackupRound {
     Disabled,
     /// 已开启但还没到间隔。
     NotDue,
+    /// 已开启但已保存的 WebDAV 地址非法；首次出现时已记录失败并告警，
+    /// 后续巡检静默跳过（不重复写状态 / 日志 / 告警），等待管理员修正地址。
+    ConfigInvalid,
     /// 已有上传在进行（手动触发占着锁）。
     Busy,
     Uploaded(crate::remote_backup::UploadOutcome),
@@ -1146,15 +1149,31 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
         }
     };
     if !settings.backup_webdav_enabled {
+        // 关闭即清掉「非法地址已提示」标记：之后重新开启同一个非法地址时
+        // 应再提示一次（状态发生了变化），而不是被旧标记永久静默。
+        state.remote_backup.clear_invalid_url_report();
         return Ok(RemoteBackupRound::Disabled);
     }
     // 开关开着但地址不符合 https:// 校验（升级前遗留的 http:// 等）：
     // 不能静默当 Disabled，也不能用明文地址真实上传。任务判失败并告警，
     // 让管理员在设置页看到原因并改成 https://。
+    //
+    // 每 60 秒巡检只在这一状态（非法地址）首次出现 / 地址变化时提示一次；
+    // 之后返回 `ConfigInvalid` 静默跳过，不能每轮重复写 last_error、刷日志
+    // 或发告警。设置读取路径也不再对每次加载发 warn（公共速率聚合每 5 秒
+    // 读一次设置，那会变成 5–6 秒一次的日志刷屏）。
     if settings.backup_webdav_url_invalid {
         let message = "异地备份已开启，但已保存的 WebDAV 地址不符合 https:// 要求，真实备份已暂停；请到设置中改为 https:// 地址 / Off-site backup is enabled but the saved WebDAV URL does not meet the https:// requirement; real uploads are paused, change it to an https:// URL in settings".to_string();
+        if !state
+            .remote_backup
+            .should_report_invalid_url(&settings.backup_webdav_url)
+        {
+            return Ok(RemoteBackupRound::ConfigInvalid);
+        }
         crate::remote_backup::record_failure(&state.db.pool, &message).await;
-        tracing::error!("异地备份地址为旧版 http:// 或其它非法值，任务标记失败");
+        tracing::warn!(
+            "异地备份地址为旧版 http:// 或其它非法值；状态变化时记录一次失败并告警，后续巡检跳过"
+        );
         crate::alerts::notify(
             state,
             crate::alerts::AlertKind::BackupFailed,
@@ -1165,6 +1184,8 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
         .await;
         return Ok(RemoteBackupRound::Failed(message));
     }
+    // 地址合法（或已清空）即离开非法状态：下次再出现非法地址时应重新提示。
+    state.remote_backup.clear_invalid_url_report();
     // 开关开着但凭据为空 = 任务存在却跑不了，必须判 Failed 并告警。
     // 当成 Disabled 会让管理员以为备份被正常关闭，实际上一次都没上传。
     if settings.backup_webdav_url.is_empty() || settings.backup_webdav_password.is_empty() {
@@ -1200,30 +1221,9 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
         Err(crate::remote_backup::RunError::Secret(error)) => {
             Ok(RemoteBackupRound::Failed(error.message))
         }
-        Err(crate::remote_backup::RunError::TooLarge {
-            db_bytes,
-            max_bytes,
-            message,
-        }) => {
-            // 超限不是传输故障：任务判失败，状态里要能读到具体原因。
-            crate::remote_backup::record_failure(&state.db.pool, &message).await;
-            tracing::error!(
-                db_bytes,
-                max_bytes,
-                "异地备份因数据库超过上限失败 / off-site backup skipped: database too large"
-            );
-            // 定时任务里超限同样是一次失败：以前这里直接返回、走不到 run_now
-            // 的 alerts::notify(BackupFailed)，管理员收不到任何告警。
-            crate::alerts::notify(
-                state,
-                crate::alerts::AlertKind::BackupFailed,
-                "backup",
-                "异地备份失败 / Off-site backup failed",
-                &format!(
-                    "数据库超过异地备份上限，备份未生成：{message} / The database exceeds the off-site backup limit and no backup was created: {message}"
-                ),
-            )
-            .await;
+        // 归档超限 / 其它归档失败的状态记录与定时告警已由 run_now 统一完成，
+        // 这里只透传错误，不能再写一次状态或再发一条 BackupFailed。
+        Err(crate::remote_backup::RunError::TooLarge { message, .. }) => {
             Ok(RemoteBackupRound::Failed(message))
         }
         Err(crate::remote_backup::RunError::Failed(message)) => {
@@ -1252,6 +1252,9 @@ pub fn spawn_remote_backup(state: AppState) -> tokio::task::JoinHandle<()> {
                 Ok(RemoteBackupRound::Busy) => {
                     tracing::debug!("异地备份：已有上传在进行，跳过本轮")
                 }
+                Ok(RemoteBackupRound::ConfigInvalid) => tracing::debug!(
+                    "异地备份：已保存的 WebDAV 地址非法，等待管理员修正；本轮静默跳过"
+                ),
                 Ok(_) => tracing::debug!("异地备份：未启用或未到间隔"),
                 Err(error) => tracing::error!(error = %error, "异地备份巡检失败"),
             }
@@ -1442,6 +1445,7 @@ pub async fn run_retention_cleanup_with_budget(
             forward_traffic_daily = report.forward_traffic_daily,
             chain_traffic_daily = report.chain_traffic_daily,
             traffic_daily_rollup = report.traffic_daily_rollup,
+            notification_outbox = report.notification_outbox,
             chunks = report.chunks,
             deleted,
             incomplete = report.incomplete,
@@ -1945,6 +1949,11 @@ mod tests {
             "{}",
             sent[0].body
         );
+        // 归档失败的记录与告警由 run_now 统一完成：调度器不能再写一遍 / 发一遍。
+        assert_eq!(meta.consecutive_failures, 1, "同一次超限失败只计一次");
+        transport
+            .assert_no_more(1, Duration::from_millis(100))
+            .await;
         state.db.pool.close().await;
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1983,8 +1992,139 @@ mod tests {
         assert!(crate::remote_backup::client_for(&settings).is_none());
         let meta = crate::remote_backup::load_meta(&state.db.pool).await;
         assert!(meta.last_error.contains("https://"), "{}", meta.last_error);
+        let first_failure_at = meta.last_failure_at;
+        let first_attempt_at = meta.last_attempt_at;
+        let first_failures = meta.consecutive_failures;
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "backup_failed");
+
+        // 同一个非法地址在后续巡检中静默跳过：不能每轮刷新 last_failure_at /
+        // last_attempt_at、递增失败计数或重复告警。
+        for _ in 0..2 {
+            assert_eq!(
+                run_remote_backup_round(&state).await.unwrap(),
+                RemoteBackupRound::ConfigInvalid
+            );
+        }
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert_eq!(
+            meta.last_failure_at, first_failure_at,
+            "跳过时不能刷新失败时间"
+        );
+        assert_eq!(
+            meta.last_attempt_at, first_attempt_at,
+            "跳过时不能写尝试时间"
+        );
+        assert_eq!(
+            meta.consecutive_failures, first_failures,
+            "跳过时不能递增失败计数"
+        );
+        transport
+            .assert_no_more(1, Duration::from_millis(150))
+            .await;
+
+        // 非法地址变化 = 新状态：再提示一次。
+        repo::settings::set(
+            &state.db.pool,
+            "backup_webdav_url",
+            "http://legacy-2.example.test/dav",
+        )
+        .await
+        .unwrap();
+        match run_remote_backup_round(&state).await.unwrap() {
+            RemoteBackupRound::Failed(message) => {
+                assert!(message.contains("https://"), "{message}")
+            }
+            other => panic!("非法地址变化后应重新判 Failed：{other:?}"),
+        }
+        let sent = transport.wait_for(2).await;
+        assert_eq!(sent.len(), 2, "地址变化只应多发一条告警：{sent:?}");
+        let meta_after_change = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert_eq!(meta_after_change.consecutive_failures, first_failures + 1);
+        let failure_at_after_change = meta_after_change.last_failure_at;
+        let attempt_at_after_change = meta_after_change.last_attempt_at;
+        transport
+            .assert_no_more(2, Duration::from_millis(100))
+            .await;
+
+        // 关闭异地备份：不记录、不告警，并清掉一次性提示标记。
+        repo::settings::set(&state.db.pool, "backup_webdav_enabled", "0")
+            .await
+            .unwrap();
+        assert_eq!(
+            run_remote_backup_round(&state).await.unwrap(),
+            RemoteBackupRound::Disabled
+        );
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert_eq!(meta.consecutive_failures, first_failures + 1);
+        assert_eq!(
+            meta.last_failure_at, failure_at_after_change,
+            "关闭时不写状态"
+        );
+        assert_eq!(
+            meta.last_attempt_at, attempt_at_after_change,
+            "关闭时不写状态"
+        );
+        transport
+            .assert_no_more(2, Duration::from_millis(100))
+            .await;
+
+        // 重新开启同一个非法地址：状态从关闭变回开启，应再提示一次。
+        repo::settings::set(&state.db.pool, "backup_webdav_enabled", "1")
+            .await
+            .unwrap();
+        match run_remote_backup_round(&state).await.unwrap() {
+            RemoteBackupRound::Failed(message) => {
+                assert!(message.contains("https://"), "{message}")
+            }
+            other => panic!("重新开启后应重新提示非法地址：{other:?}"),
+        }
+        transport.wait_for(3).await;
+        transport
+            .assert_no_more(3, Duration::from_millis(100))
+            .await;
+    }
+
+    /// 关闭异地备份时，存量非法地址不应被当成失败：不写 last_* / 不告警，
+    /// 且调度器直接跳过真实备份尝试。
+    #[tokio::test]
+    async fn disabled_backup_with_invalid_url_is_silent() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let transport = Arc::new(RecordingTransport::default());
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
+        for (key, value) in [
+            ("backup_webdav_enabled", "0"),
+            ("backup_webdav_url", "http://legacy.example.test/dav"),
+            ("backup_webdav_password", "pass"),
+            ("webhook_url", "https://hooks.example.test/alert"),
+            ("alert_events", "backup_failed"),
+            ("alert_cooldown_secs", "0"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+
+        for _ in 0..3 {
+            assert_eq!(
+                run_remote_backup_round(&state).await.unwrap(),
+                RemoteBackupRound::Disabled
+            );
+        }
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert!(meta.last_failure_at.is_none(), "关闭时不能写失败时间");
+        assert!(meta.last_attempt_at.is_none(), "关闭时不能写尝试时间");
+        assert!(
+            meta.last_error.is_empty(),
+            "关闭时不能写失败原因：{}",
+            meta.last_error
+        );
+        assert_eq!(meta.consecutive_failures, 0);
+        transport
+            .assert_no_more(0, Duration::from_millis(150))
+            .await;
     }
 
     #[tokio::test]

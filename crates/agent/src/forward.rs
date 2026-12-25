@@ -1463,10 +1463,11 @@ async fn write_proxy_header(
     source: SocketAddr,
     entry_local: io::Result<SocketAddr>,
     upstream: &mut TcpStream,
-) -> io::Result<()> {
+) -> io::Result<usize> {
     let header = proxy_v2_header(source, entry_local)?;
     upstream.write_all(&header).await?;
-    upstream.flush().await
+    upstream.flush().await?;
+    Ok(header.len())
 }
 
 /// 在**成功写出**的每一块字节上增加计数的 `AsyncWrite` 包装。
@@ -1547,7 +1548,12 @@ async fn proxy(
         // 拿不到 local_addr / 写头失败都必须关闭连接（fail-closed），不能把
         // 客户端载荷裸转给要求 PROXY 头的落地端。
         let source = client.peer_addr()?;
-        write_proxy_header(source, client.local_addr(), &mut upstream).await?;
+        let header_len = write_proxy_header(source, client.local_addr(), &mut upstream).await?;
+        // PROXY v2 头也是成功写给目标的字节，属于客户端 → 目标的 inbound 流量；
+        // 之前只统计 copy_bidirectional 的载荷会漏掉它。写失败（? 提前返回）不计。
+        traffic
+            .inbound
+            .fetch_add(header_len as u64, Ordering::Relaxed);
     }
     // 拆成读 / 写半部，分别把「写向目标」的字节记到 inbound、把「写向客户端」
     // 的字节记到 outbound。`copy_bidirectional` 仍然负责半关闭（FIN）语义。
@@ -4281,14 +4287,15 @@ mod tests {
         let gateway_addr = gateway.local_addr().unwrap();
         let mut client_end = TcpStream::connect(gateway_addr).await.unwrap();
         let (accepted, _) = gateway.accept().await.unwrap();
+        let traffic = TrafficCounters::default();
+        let traffic_for_proxy = traffic.clone();
         let proxy_task = tokio::spawn(async move {
-            let traffic = TrafficCounters::default();
             proxy(
                 accepted,
                 "127.0.0.1",
                 i64::from(target_addr.port()),
                 true,
-                &traffic,
+                &traffic_for_proxy,
             )
             .await
         });
@@ -4318,7 +4325,19 @@ mod tests {
         );
 
         drop(client_end);
-        let _ = tokio::time::timeout(Duration::from_secs(3), proxy_task).await;
+        let _ = tokio::time::timeout(Duration::from_secs(3), proxy_task)
+            .await
+            .expect("proxy 应在客户端关闭后结束");
+        assert_eq!(
+            traffic.inbound.load(Ordering::Relaxed),
+            (header.len() + payload.len()) as u64,
+            "inbound 必须计入 PROXY v2 头 + 成功写出的载荷"
+        );
+        assert_eq!(
+            traffic.outbound.load(Ordering::Relaxed),
+            0,
+            "目标没有回写时 outbound 应为 0"
+        );
     }
 
     /// B5 golden（IPv4，真实 socket）：后端与入口端口不同，dst 必须等于

@@ -1344,6 +1344,30 @@ pub(crate) async fn resolve_upgrade_version(
     Ok(version)
 }
 
+/// 将仅由 HTTPS 请求头推导出的 Agent 对外地址固化到设置，供后台无请求头
+/// 的重新下发复用。已有显式 `agent_base_url` 不覆盖；非 https 不写。
+async fn persist_derived_agent_base(state: &AppState, base_url: &str) {
+    let base = base_url.trim().trim_end_matches('/').to_string();
+    if !base.to_ascii_lowercase().starts_with("https://") {
+        return;
+    }
+    let settings = state.settings.get_or_load(&state.db).await;
+    if !settings.agent_base_url.trim().is_empty() {
+        return;
+    }
+    match repo::settings::set(&state.db.pool, "agent_base_url", &base).await {
+        Ok(()) => {
+            state.settings.invalidate();
+            tracing::info!(base = %base, "Agent 升级使用请求头推导的 HTTPS 地址；已固化 agent_base_url 供后台重发复用");
+        }
+        Err(error) => tracing::warn!(
+            base = %base,
+            error = %error,
+            "固化请求头推导的 agent_base_url 失败；后台重发可能丢失本次升级计划"
+        ),
+    }
+}
+
 /// 触发单台 Agent 自升级；HTTP 单台接口与批量 runner 共用这一份逻辑。
 ///
 /// 后台任务没有请求头：优先用设置里的 `agent_base_url`，为空才按环境变量推断。
@@ -1487,6 +1511,11 @@ pub async fn trigger_agent_upgrade(
     let version = resolve_upgrade_version(&state, &req.version).await?;
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
     let upgrade = trigger_single_upgrade_with_base(&state, &id, &version, &base).await?;
+    // 请求头推导出的 HTTPS base（例如只有反向代理 X-Forwarded-Proto 时）必须
+    // 固化下来：后台重发/对账没有请求头，如果 agent_base_url 仍为空会回落到
+    // http://127.0.0.1 之类并让 upgrade_plan 返回 None，把刚下发的升级计划
+    // 清掉。仅在升级成功创建目标后才写，既有显式配置不覆盖。
+    persist_derived_agent_base(&state, &base).await;
 
     crate::audit::record(
         &state,
@@ -2640,6 +2669,72 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["upgrade"]["status"], "pending");
+    }
+
+    /// 只有反向代理 HTTPS 请求头（agent_base_url 为空）时，单台升级必须把推导
+    /// 出的 HTTPS 地址固化；否则后台重新 render 回落 http，会把进行中的升级
+    /// 计划清掉。已有显式配置不被覆盖。
+    #[tokio::test]
+    async fn header_only_https_upgrade_persists_agent_base_for_background_republish() {
+        let (app, state, cookie) = setup().await;
+        let id = seed_server(&state, true, "0.5.0").await;
+        let uri = format!("/api/v1/servers/{id}/agent-upgrade");
+        let (status, body) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            &uri,
+            serde_json::json!({"version":"0.6.0"}),
+            "panel.example.test",
+            Some("https"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["upgrade"]["status"], "pending");
+        let settings = state.settings.get_or_load(&state.db).await;
+        assert_eq!(
+            settings.agent_base_url, "https://panel.example.test",
+            "请求头推导的 HTTPS base 必须固化给后台重发使用"
+        );
+        // 模拟后台没有请求头的解析：必须与请求头一致。
+        let resolved = public_url::resolve(&state, None, PublicBaseKind::Agent).await;
+        assert_eq!(resolved, "https://panel.example.test");
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        let desired = crate::routes::desired::render(&state, &server, &resolved)
+            .await
+            .unwrap();
+        let plan = desired.agent_upgrade.expect("后台 render 仍需保留升级计划");
+        assert!(
+            plan.asset_url.starts_with("https://panel.example.test/"),
+            "{}",
+            plan.asset_url
+        );
+
+        // 显式配置已存在时不被请求头覆盖。
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://configured.example.test",
+        )
+        .await
+        .unwrap();
+        state.settings.invalidate();
+        let server2 = seed_server(&state, true, "0.5.0").await;
+        let (status, body) = send_at(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{server2}/agent-upgrade"),
+            serde_json::json!({"version":"0.6.0"}),
+            "header.example.test",
+            Some("https"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let settings = state.settings.get_or_load(&state.db).await;
+        assert_eq!(settings.agent_base_url, "https://configured.example.test");
     }
 
     #[tokio::test]

@@ -95,6 +95,14 @@ test("RemoteBackupCard disables immediate upload but keeps the connection test",
   assert.match(source, /isExportTooLarge\(error\)/);
 });
 
+test("RemoteBackupCard only shows the URL invalid hint when enabling backup", () => {
+  const source = read("RemoteBackupCard.tsx");
+  // 关闭异地备份时不能因存量 invalid 地址展示 URL 错误或挡住保存。
+  assert.match(source, /savedUrlInvalid && values\.enabled \?/);
+  // 关闭开关时清掉上次「尝试启用」留下的 URL 字段错误。
+  assert.match(source, /if \(key === "enabled"\)[\s\S]{0,200}url: undefined/);
+});
+
 test("backup.export_too_large has paired error entries", () => {
   assert.equal(typeof zh.errors["backup.export_too_large"], "string");
   assert.equal(typeof en.errors["backup.export_too_large"], "string");

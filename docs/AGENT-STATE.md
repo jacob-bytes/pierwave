@@ -1964,3 +1964,55 @@ whenever the master installer template changes.
   treated as a failed restart and rolls back instead of reporting
   `applied=true`. Environments where generation is unavailable (for example
   macOS without systemd) keep the old behavior.
+
+## 第 17 轮后续 / Round-17 follow-up: async apply, traffic chunks and runtime reports
+
+- **期望态应用移出 WS 读循环**：每个连接有一个独占 `ForwardEngines` 的串行
+  worker，主循环只读帧 / 回 Ping / 发心跳 / 收 worker 结果。Desired 用容量 8
+  的 FIFO：in-flight 不取消、不合并；溢出时跳过最旧的 pending 并先按版本顺序
+  回 `ApplyResult { ok:false, error: "[agent.apply.superseded] …" }`，再继续
+  后面的版本，保证版本结果有序且 payload 有界。应用慢时 Ping/Pong 仍及时；
+  worker 完成早期失败上报并由主循环写 WS 后才继续回滚。连接关闭 / 升级等待
+  in-flight 完成并收回 `ForwardEngines`。
+  English: each connection owns a serial worker with exclusive `ForwardEngines`;
+  the read loop handles Ping, heartbeats and worker results. Desired uses a
+  FIFO of capacity 8: in-flight is never cancelled or coalesced; on overflow the
+  oldest pending version is skipped with an ordered
+  `ApplyResult { ok:false, error: "[agent.apply.superseded] …" }` before newer
+  versions run, keeping results ordered and payload bounded. Ping/Pong stays
+  responsive during slow applies; the worker waits for the main loop to write an
+  early failure report before rolling back. Disconnect / upgrade drains in-flight
+  work and returns `ForwardEngines`.
+- **流量 generation 双读 + 分块**：采样前后各读一次 xray generation，不一致或
+  配置了探针却返回 None 时整轮丢弃且不改基线；大报告按完整 JSON ≤512 KiB 拆成
+  多个独立 seq 分块（同一 boot_id），每块独立持久化/确认，全部确认才提交基线；
+  `traffic-state.json` v2 逐块保存 ack 状态并兼容 v1。详见 `docs/METERING.md`。
+  English: generation is read before and after statsquery; a mismatch or (with a
+  configured probe) a `None` discards the round without touching the baseline.
+  Oversized reports are split by complete JSON frame (≤512 KiB) into independent
+  seq chunks with one boot_id; each is persisted/acked separately and the baseline
+  advances only after all are acked. `traffic-state.json` v2 stores per-chunk ack
+  state and reads v1; see `docs/METERING.md`.
+- **RuntimeReport（协议 39）**：Agent 在心跳 tick / 升级失败通知后发送可选
+  `RuntimeReport { upgrade_failure, tc_error }`；旧主控忽略未知 variant。主控把
+  `upgrade_failure` 写入匹配 pending 升级的 `agent_upgrades.error`（状态仍为
+  pending，同步 running 批量 item 的 error），使面板无需等 900 秒超时；tc 错误
+  记录 master warn。没有错误时不发送，重复错误去重。
+  English: the Agent sends an optional `RuntimeReport { upgrade_failure,
+  tc_error }` on heartbeat ticks / upgrade failure notifications (protocol 39);
+  old masters ignore the unknown variant. The master writes a matching
+  `upgrade_failure` into the pending `agent_upgrades.error` (status stays
+  pending, running batch item error updated too) so the panel sees the cause
+  before the 900s timeout; tc errors are logged as master warnings. Nothing is
+  sent when there is no error, and repeated errors are deduplicated.
+- **tc 网卡消失**：删除自己的 qdisc 返回 `Cannot find device` / `No such device`
+  / ENODEV 时视为 qdisc 已随网卡消失：清除 `applied` 与该接口的原始 root 快照，
+  不再每轮重试；网卡恢复后重新快照并应用。其它删除错误仍保留 applied 重试。
+  tc `last_error` 在报错时设置，成功 apply/清理/安全阀后清空，并经 RuntimeReport
+  上报主控日志。
+  English: when deleting our qdisc reports ENODEV (`Cannot find device` / `No such
+  device`), the qdisc is treated as gone with the interface: clear `applied` and
+  that interface's original-root snapshot instead of retrying forever; after the
+  interface returns, snapshot and apply again. Other delete failures retain
+  `applied` for retry. `last_error` is set on failure, cleared on successful
+  apply/cleanup/safety-valve and reported via RuntimeReport master logs.

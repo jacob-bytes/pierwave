@@ -288,6 +288,11 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
     setValues((current) => ({ ...current, [key]: value }));
     setDirty(true);
     setSaveError(null);
+    if (key === "enabled") {
+      // 关闭备份后不再展示上一次「尝试启用」留下的 URL 校验错误；
+      // 再次开启时由提交校验重新给出。
+      setFieldErrors((current) => ({ ...current, url: undefined }));
+    }
     if (key === "url") {
       setFieldErrors((current) => ({ ...current, url: undefined }));
     }
@@ -439,7 +444,9 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
           htmlFor="settings-backup-remote-url"
           className={SETTINGS_FULL_ROW}
           hint={
-            savedUrlInvalid ? (
+            // 只有开启异地备份时才把旧地址的 invalid 当成待解决错误；关闭
+            // 备份后不再因它挡住保存其它设置。
+            savedUrlInvalid && values.enabled ? (
               <span
                 role="status"
                 className="flex items-start gap-1.5 text-destructive"

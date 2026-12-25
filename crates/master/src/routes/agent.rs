@@ -912,6 +912,80 @@ async fn handle_agent_message(
             // Agent 保留 pending，重连后重发同一个 seq。
             return traffic_ack(state, server_id, &report).await;
         }
+        Ok(AgentMessage::RuntimeReport(report)) => {
+            // 协议 39：Agent 运行期错误上报。升级失败只补充仍为 pending 的
+            // 升级记录 error（保留 pending，让面板在 900 秒超时前就能看到
+            // 原因），绝不覆盖已 succeeded / failed 的历史记录；重复上报幂等。
+            if let Some(failure) = report.upgrade_failure.as_ref() {
+                let error = failure.error.trim();
+                if error.is_empty() {
+                    tracing::debug!(
+                        server_id,
+                        version = %failure.version,
+                        "ignoring runtime upgrade failure report without error text"
+                    );
+                } else {
+                    match repo::agent_upgrades::update_pending_error(
+                        &state.db.pool,
+                        server_id,
+                        &failure.version,
+                        error,
+                    )
+                    .await
+                    {
+                        Ok(Some(upgrade_id)) => {
+                            if let Err(e) = repo::upgrade_batches::update_running_error(
+                                &state.db.pool,
+                                server_id,
+                                &upgrade_id,
+                                error,
+                            )
+                            .await
+                            {
+                                tracing::warn!(
+                                    server_id,
+                                    upgrade = %upgrade_id,
+                                    error = %e,
+                                    "failed to sync runtime upgrade error to running batch item"
+                                );
+                            }
+                            tracing::warn!(
+                                server_id,
+                                version = %failure.version,
+                                retry_after_secs = failure.retry_after_secs,
+                                error = %error,
+                                "agent reported an upgrade failure before replacement"
+                            );
+                        }
+                        Ok(None) => tracing::debug!(
+                            server_id,
+                            version = %failure.version,
+                            "ignoring runtime upgrade failure: no matching pending upgrade"
+                        ),
+                        Err(e) => tracing::warn!(
+                            server_id,
+                            version = %failure.version,
+                            error = %e,
+                            "failed to persist runtime upgrade failure"
+                        ),
+                    }
+                }
+            }
+            if let Some(tc_error) = report
+                .tc_error
+                .as_deref()
+                .map(str::trim)
+                .filter(|error| !error.is_empty())
+            {
+                // 现有健康快照没有 tc 字段，也不为它新增大表 / 前端：记录 warn，
+                // 至少让主控日志能看到哪台服务器的节点限速失败。
+                tracing::warn!(
+                    server_id,
+                    error = %tc_error,
+                    "agent reported a tc (traffic shaping) error"
+                );
+            }
+        }
         Ok(AgentMessage::Hello(_)) => {}
         Err(e) => tracing::warn!(error = %e, "unparsable agent message"),
     }
@@ -3669,12 +3743,21 @@ mod enforcement_tests {
         );
 
         ack_applied(&fixture.state, &fixture.server.id, 2).await;
-        wait_event_count(&fixture.state, 1).await;
-        let events = repo::enforcement::list_events(&fixture.state.db.pool, 10)
-            .await
-            .unwrap();
-        assert_eq!(events[0].kind, "restored");
-        assert_eq!(events[0].user_id, user_id);
+        // 首次给会员开通套餐不是「恢复」：没有发生过 removed，不应写 restored。
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            repo::enforcement::count_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0,
+            "首次开通套餐不能记为恢复事件"
+        );
+        assert_eq!(
+            repo::enforcement::count_pending_events(&fixture.state.db.pool)
+                .await
+                .unwrap(),
+            0
+        );
     }
 
     #[tokio::test]
@@ -5345,6 +5428,280 @@ mod upgrade_tests {
             "[{\"name\":\"eth0\",\"addresses\":[\"10.0.0.2\",\"2001:db8::2\"]},{\"name\":\"eth1\",\"addresses\":[]}]"
         );
         assert!(row.interfaces_reported_at.is_some());
+    }
+
+    fn runtime_report_json(
+        upgrade_failure: Option<(&str, &str, u64)>,
+        tc_error: Option<&str>,
+    ) -> String {
+        let mut report = json!({"type": "runtime_report"});
+        if let Some((version, error, retry_after_secs)) = upgrade_failure {
+            report["upgrade_failure"] = json!({
+                "version": version,
+                "error": error,
+                "retry_after_secs": retry_after_secs,
+            });
+        }
+        if let Some(tc_error) = tc_error {
+            report["tc_error"] = json!(tc_error);
+        }
+        report.to_string()
+    }
+
+    /// 协议 39：Agent 上报的**替换前**升级失败原因必须写到 pending 记录上
+    /// （状态仍 pending，不提前判 failed）；重复上报幂等；v 前缀目标版本兼容。
+    #[tokio::test]
+    async fn runtime_report_updates_pending_upgrade_error_without_flipping_status() {
+        let (state, server_id) = fixture().await;
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.0", "下载校验失败：sha256 mismatch", 30)), None),
+        )
+        .await;
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.status, "pending", "上报失败原因不能提前判 failed");
+        assert_eq!(latest.error, "下载校验失败：sha256 mismatch");
+        assert_eq!(latest.to_version, "v0.6.0");
+
+        // 重复上报幂等：仍只有一条记录，error 更新为最新原因。
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.0", "下载校验失败：sha256 mismatch", 30)), None),
+        )
+        .await;
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("v0.6.0", "签名校验失败", 300)), None),
+        )
+        .await;
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.status, "pending");
+        assert_eq!(latest.error, "签名校验失败");
+        assert_eq!(
+            repo::agent_upgrades::list_by_server(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "重复 RuntimeReport 不能产生重复升级记录"
+        );
+
+        // 空错误不能把已有原因清掉。
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("v0.6.0", "   ", 300)), None),
+        )
+        .await;
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.error, "签名校验失败");
+    }
+
+    /// 目标版本必须（规范化后）匹配：不匹配的 report 忽略；pending 存无前缀
+    /// 版本、Agent 带 v 前缀上报时也能命中。
+    #[tokio::test]
+    async fn runtime_report_matches_v_prefixed_and_normalized_target_only() {
+        let (state, server_id) = fixture().await;
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.1", "目标不匹配", 30)), None),
+        )
+        .await;
+        let latest = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.status, "pending");
+        assert_eq!(latest.error, "", "目标版本不匹配的 report 必须忽略");
+
+        // 反向：pending 存 "0.6.0"，Agent 上报 "V0.6.0"。
+        let (other, _token) = repo::servers::create(&state.db.pool, "hk-2", "5.6.7.8", "external")
+            .await
+            .unwrap();
+        repo::agent_upgrades::create(&state.db.pool, &other.id, "0.5.0", "0.6.0")
+            .await
+            .unwrap();
+        handle_agent_message(
+            &state,
+            &other.id,
+            "0.5.0",
+            &runtime_report_json(Some(("V0.6.0", "反向 v 前缀", 30)), None),
+        )
+        .await;
+        let latest_other = repo::agent_upgrades::latest(&state.db.pool, &other.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest_other.status, "pending");
+        assert_eq!(latest_other.error, "反向 v 前缀");
+    }
+
+    /// 已 succeeded / failed 的历史记录绝不能被迟到的 RuntimeReport 覆盖。
+    #[tokio::test]
+    async fn runtime_report_never_overwrites_succeeded_or_failed_upgrade() {
+        let (state, server_id) = fixture().await;
+        let upgrade = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        repo::agent_upgrades::mark(&state.db.pool, &upgrade.id, "succeeded", "")
+            .await
+            .unwrap();
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.0", "迟到的失败", 30)), None),
+        )
+        .await;
+        let row = repo::agent_upgrades::find_by_id(&state.db.pool, &upgrade.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "succeeded");
+        assert_eq!(row.error, "", "succeeded 记录不能被覆盖");
+
+        let failed = repo::agent_upgrades::create(&state.db.pool, &server_id, "0.5.0", "v0.6.0")
+            .await
+            .unwrap();
+        repo::agent_upgrades::mark(&state.db.pool, &failed.id, "failed", "900 秒超时")
+            .await
+            .unwrap();
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.0", "迟到的失败", 30)), None),
+        )
+        .await;
+        let row = repo::agent_upgrades::find_by_id(&state.db.pool, &failed.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "failed");
+        assert_eq!(row.error, "900 秒超时", "failed 记录不能被覆盖");
+    }
+
+    /// 批量升级里 running 的 item 的 error 也要立刻可见（仍保持 running，
+    /// 等调度器按 agent_upgrades.status 正常收敛）；queued 条目不受影响。
+    #[tokio::test]
+    async fn runtime_report_updates_running_batch_item_error_while_keeping_running() {
+        let (state, server_id) = fixture().await;
+        let upgrade = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let (other, _token) = repo::servers::create(&state.db.pool, "hk-2", "5.6.7.8", "external")
+            .await
+            .unwrap();
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            &[server_id.clone(), other.id.clone()],
+            "v0.6.0",
+            false,
+            2,
+        )
+        .await
+        .unwrap();
+        repo::upgrade_batches::start_item(&state.db.pool, &batch.id, &server_id, &upgrade.id)
+            .await
+            .unwrap();
+
+        handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            &runtime_report_json(Some(("0.6.0", "批量下载失败", 30)), None),
+        )
+        .await;
+        let items = repo::upgrade_batches::items(&state.db.pool, &batch.id)
+            .await
+            .unwrap();
+        let mine = items
+            .iter()
+            .find(|item| item.server_id == server_id)
+            .unwrap();
+        assert_eq!(mine.status, "running", "批量 item 不能提前变 failed");
+        assert_eq!(mine.error, "批量下载失败");
+        let queued = items
+            .iter()
+            .find(|item| item.server_id == other.id)
+            .unwrap();
+        assert_eq!(queued.status, "queued");
+        assert_eq!(queued.error, "", "queued item 不能被误写");
+
+        let row = repo::agent_upgrades::find_by_id(&state.db.pool, &upgrade.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "pending");
+        assert_eq!(row.error, "批量下载失败");
+    }
+
+    /// tc_error 只记录 warn：不需要回执、不崩、不改动升级记录。
+    #[tokio::test]
+    async fn runtime_report_tc_error_is_handled_without_touching_upgrade_or_requiring_reply() {
+        let (state, server_id) = fixture().await;
+        let before = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let tc_only = runtime_report_json(None, Some("应用节点限速失败：tc qdisc show boom"));
+        let reply = handle_agent_message(&state, &server_id, "0.5.0", &tc_only).await;
+        assert!(reply.is_none(), "RuntimeReport 不应触发回执");
+        let after = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(after.status, before.status);
+        assert_eq!(after.error, before.error);
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.id, server_id);
+    }
+
+    /// 未知 Agent 消息（包括未来 variant）只 warn 忽略，不能 panic / 改状态；
+    /// 这是旧主控能忽略 RuntimeReport 的同一容错路径（proto 侧另有旧枚举测试）。
+    #[tokio::test]
+    async fn unknown_agent_message_variant_is_ignored() {
+        let (state, server_id) = fixture().await;
+        let before = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let reply = handle_agent_message(
+            &state,
+            &server_id,
+            "0.5.0",
+            r#"{"type":"some_future_agent_report","x":1}"#,
+        )
+        .await;
+        assert!(reply.is_none());
+        let after = repo::agent_upgrades::latest(&state.db.pool, &server_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(after.status, before.status);
+        assert_eq!(after.error, before.error);
     }
 }
 

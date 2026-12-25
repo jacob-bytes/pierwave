@@ -1288,8 +1288,14 @@ pub(crate) async fn record_user_transition(
                 removed_users.insert(user_id.clone());
                 removed += 1;
             }
-            // 快照没有、本次有 → 恢复。
+            // 快照没有、本次有 → 恢复。只有确实发生过未恢复的移除才算恢复；
+            // 新会员第一次拿到套餐 / 首次进入配置不是“恢复”，不能写 restored。
             for user_id in current.difference(&previous) {
+                if !repo::enforcement::has_active_removal(&state.db.pool, user_id, &server.id)
+                    .await?
+                {
+                    continue;
+                }
                 let username = match candidates.get(user_id) {
                     Some(candidate) => candidate.username.clone(),
                     None => display_name(state, user_id).await?,

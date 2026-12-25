@@ -125,6 +125,12 @@ pub const DEFAULT_LATEST_URL: &str =
 #[derive(Clone)]
 pub struct RemoteBackupRuntime {
     lock: Arc<AsyncMutex<()>>,
+    /// 最近一次已提示过的「已开启但 WebDAV 地址非法」状态（非法 URL 原文）。
+    ///
+    /// 调度器每 60 秒巡检一次；同一个非法地址只在首次出现时写失败状态并告警，
+    /// 后续轮次静默跳过，避免每轮刷 `last_error` / 日志 / 告警。地址变化、
+    /// 关闭后重新开启时会重新提示一次。
+    invalid_url_reported: Arc<Mutex<Option<String>>>,
     /// 最多尝试次数（含首次）。
     pub max_attempts: usize,
     /// 指数退避基数：base, 2×base, 4×base…
@@ -135,6 +141,7 @@ impl Default for RemoteBackupRuntime {
     fn default() -> Self {
         Self {
             lock: Arc::new(AsyncMutex::new(())),
+            invalid_url_reported: Arc::new(Mutex::new(None)),
             max_attempts: 3,
             retry_delay: Duration::from_secs(2),
         }
@@ -145,6 +152,30 @@ impl RemoteBackupRuntime {
     /// 非阻塞取锁：拿到返回 guard，已有上传在进行时返回 `None`。
     pub fn try_acquire(&self) -> Option<OwnedMutexGuard<()>> {
         self.lock.clone().try_lock_owned().ok()
+    }
+
+    /// 这个非法地址是否第一次出现（或与上次提示的地址不同）。
+    ///
+    /// 返回 `true` 时顺带记为已提示；返回 `false` 表示同一个非法状态已经
+    /// 提示过，只需静默跳过。
+    pub(crate) fn should_report_invalid_url(&self, url: &str) -> bool {
+        let mut reported = self
+            .invalid_url_reported
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if reported.as_deref() == Some(url) {
+            return false;
+        }
+        *reported = Some(url.to_string());
+        true
+    }
+
+    /// 关闭异地备份或地址恢复合法：清掉一次性提示标记，下次非法状态再提示。
+    pub(crate) fn clear_invalid_url_report(&self) {
+        *self
+            .invalid_url_reported
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 
     /// 测试：把退避压到毫秒级，避免单测真的等 2s + 4s。
