@@ -1656,7 +1656,12 @@ mod tests {
         }
         let (known_status, _, known_body) = login(&app, "bob", "wrong-password", bob_ip).await;
         assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
-        assert_eq!(unknown_body, known_body, "未知与存在的 429 响应必须一致");
+        // retry_after_secs 是向下取整的剩余秒数，两次请求跨秒边界时可以差 1；
+        // 可区分的是 code / error / HTTP 状态，必须一致。
+        assert_eq!(unknown_body["code"], known_body["code"]);
+        assert_eq!(unknown_body["error"], known_body["error"]);
+        assert!(unknown_body["params"]["retry_after_secs"].is_number());
+        assert!(known_body["params"]["retry_after_secs"].is_number());
 
         // 默认关 IP 锁后，管理员仍能从上面的共享 IP 登录。
         let (status, _, body) = login(&app, "admin", "devpass", ip).await;
@@ -1686,7 +1691,11 @@ mod tests {
         );
         assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
         assert_eq!(unknown_status, known_status);
-        assert_eq!(unknown_body, known_body);
+        // retry_after_secs 可以因跨秒差 1；状态码 / code / error 必须一致。
+        assert_eq!(unknown_body["code"], known_body["code"]);
+        assert_eq!(unknown_body["error"], known_body["error"]);
+        assert!(unknown_body["params"]["retry_after_secs"].is_number());
+        assert!(known_body["params"]["retry_after_secs"].is_number());
         // 管理员从另一个未锁定 IP 的正确密码仍能登录。
         let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.156").await;
         assert_eq!(status, StatusCode::OK, "{body}");
