@@ -219,18 +219,22 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 新 master + 旧 Agent（协议 < 38） | Hello 缺 `instance_id/boot_id`：无当前连接或旧连接过期时可连接/接管；默认**不能**顶替仍活跃的连接（1008）；紧急回退 `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1`；无实例身份 UI |
 | 新 master + 新 Agent（协议 38） | 持久 `instance_id` + 进程 `boot_id`；同主机重复活实例经 Ping 拒绝，死连接可接管 |
 | 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
+| 新 Agent（协议 39）+ 旧 master（≤38） | 新增的 `RuntimeReport` 被旧主控当未知 variant 忽略并 warn，不影响连接与既有消息 |
+| 新 master + 旧 Agent（≤38） | 旧 Agent 不发 `RuntimeReport`；升级失败仍靠既有超时/状态流程 |
 | 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
 | 新 master/Agent + 旧数据库 | `0094_agent_identity` / `0096_enforcement_event_confirmation` 只加带默认值的可空列；`0097` 把 `0095` 改为可空的 `redeem_codes.created_by` 恢复为 `NOT NULL`（迁移回填 NULL，删除生成者时在同一事务转给当前操作管理员）。旧二进制可读最终 schema（`--schema-compat` 为 compatible） |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**本次已确认版本组合**：master `0.20.6` + `proto-v0.8.0`（协议 38）+ Agent
-`0.20.5`（0.20.5 之后 Agent 无产品代码变化，无需重复发版）。发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
+**本次已确认版本组合**：master `0.20.7` + `proto-v0.9.0`（协议 39）+ Agent
+`0.20.7`。本轮 master 与 Agent 都包含第17轮审计修复，协议 39 新增可选的
+`RuntimeReport`（旧主控忽略未知 variant / 旧 Agent 不发送，既有消息不变）。
+发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
 schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NOT NULL`，
 0096 的事件确认列只追加带默认值的列，上一版二进制可读。
 
-> **English.** Confirmed for this release: master 0.20.6, proto-v0.8.0 and Agent 0.20.5 (no Agent product changes since 0.20.5, so no new Agent tag). New master + old agent
+> **English.** Confirmed for this release: master 0.20.7, proto-v0.9.0 (protocol 39) and Agent 0.20.7. Both master and Agent carry the round-17 audit fixes; protocol 39 adds an optional `RuntimeReport` (old masters ignore the unknown variant, old Agents do not send it, existing messages are unchanged). New master + old agent
 > can connect when no connection exists or the old one is stale, but by default cannot replace an active
 > connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
