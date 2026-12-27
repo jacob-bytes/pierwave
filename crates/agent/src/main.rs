@@ -156,6 +156,11 @@ struct LocalState {
     /// 每次 `run_once` 开始清空；Ack 分支写入时间点。只有「收到 Ack 且本次
     /// 会话持续稳定时长」才算稳定，立即断开的热循环不会误重置退避。
     connection_acked_at: Mutex<Option<Instant>>,
+    /// 本次进程首次收到主控 Ack（且当前 pending 升级目标就是本进程）的时间。
+    ///
+    /// 进程级保留、不随重连清空：稳定窗口从第一次 Ack 起算，重连不应把
+    /// 等待时间清零；进程重启会重新创建 LocalState，从而重新计满窗口。
+    upgrade_ack_at: Mutex<Option<Instant>>,
 }
 
 impl LocalState {
@@ -240,6 +245,7 @@ impl LocalState {
             token_fingerprint,
             server_id: Mutex::new(None),
             connection_acked_at: Mutex::new(None),
+            upgrade_ack_at: Mutex::new(None),
         }
     }
 
@@ -271,6 +277,25 @@ impl LocalState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .map(|at| at.elapsed())
+    }
+
+    /// 记录本进程首次收到主控 Ack 的时间；只记第一次，重连不重置稳定窗口。
+    fn mark_upgrade_ack(&self) {
+        let mut guard = self
+            .upgrade_ack_at
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.is_none() {
+            *guard = Some(Instant::now());
+        }
+    }
+
+    /// 本进程启动升级稳定窗口的起点；没有收到过 Ack 时为 `None`。
+    fn upgrade_ack_at(&self) -> Option<Instant> {
+        *self
+            .upgrade_ack_at
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn applied_version(&self) -> i64 {
@@ -1174,6 +1199,90 @@ where
     tokio::spawn(run_upgrade_worker(control, cfg, executor))
 }
 
+/// 升级稳定确认任务：收到首次 Ack 后等待稳定窗口，再写 `upgrade-ok` 并停看门狗。
+///
+/// 独立后台任务而不是在 Ack 分支里 sleep：等待期间 WS 读循环、心跳和流量上报
+/// 照常运行；即使期间断线重连，`LocalState` 里首次 Ack 的时间也不会重置。
+/// 如果新版本在窗口内崩溃退出，该任务随进程消失，看门狗仍会按原计划回滚。
+fn spawn_upgrade_confirm_worker(
+    cfg: Config,
+    local: Arc<LocalState>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let configured = cfg.upgrade_confirm_stable_secs;
+        let watchdog_enabled =
+            cfg.upgrade_watchdog_secs > 0 && !cfg.upgrade_systemd_run.trim().is_empty();
+        let window = upgrade::effective_confirm_stable_secs(
+            configured,
+            cfg.upgrade_watchdog_secs,
+            watchdog_enabled,
+        );
+        let requested = if configured == 0 {
+            upgrade::DEFAULT_UPGRADE_CONFIRM_STABLE_SECS
+        } else {
+            configured
+        };
+        if window < requested {
+            tracing::warn!(
+                requested_secs = requested,
+                effective_secs = window,
+                watchdog_secs = cfg.upgrade_watchdog_secs,
+                "升级确认稳定窗口超过看门狗可等待范围，已自动收窄 / upgrade confirm window exceeds the rollback watchdog window; clamped"
+            );
+        }
+        let watchdog_unit = watchdog_enabled.then_some(upgrade::DEFAULT_WATCHDOG_UNIT);
+        let window = Duration::from_secs(window);
+
+        loop {
+            let Some(acked_at) = local.upgrade_ack_at() else {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            };
+            let elapsed = acked_at.elapsed();
+            if elapsed < window {
+                let remaining = window - elapsed;
+                tokio::time::sleep(remaining.min(Duration::from_millis(500))).await;
+                continue;
+            }
+
+            let state_dir = std::path::PathBuf::from(&cfg.upgrade_state_dir);
+            let result = tokio::task::spawn_blocking(move || {
+                upgrade::confirm_upgrade(&state_dir, watchdog_unit, AGENT_VERSION)
+            })
+            .await;
+            match result {
+                Ok(Ok(true)) => {
+                    tracing::info!(
+                        stable_secs = window.as_secs(),
+                        "升级稳定窗口已满，写入 upgrade-ok 并停止回滚看门狗"
+                    );
+                    break;
+                }
+                Ok(Ok(false)) => {
+                    // pending 已被清理或目标版本不再是当前进程：不要替别的
+                    // 升级确认，也不要停看门狗。
+                    tracing::info!("待确认的升级目标已不匹配或已完成，停止稳定确认任务");
+                    break;
+                }
+                Ok(Err(error)) => {
+                    tracing::error!(
+                        %error,
+                        "稳定窗口已满但写入 upgrade-ok 失败；稍后重试，看门狗仍会在窗口到期时回滚"
+                    );
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                Err(join_error) => {
+                    tracing::error!(
+                        error = %join_error,
+                        "升级确认阻塞任务失败；稍后重试"
+                    );
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+            }
+        }
+    })
+}
+
 /// 两个转发引擎的收敛集合。
 ///
 /// 期望态里每条规则自带 `engine`，这里按引擎分流：`native` 交给原有的
@@ -1606,6 +1715,9 @@ async fn main() -> Result<()> {
             committed: context.upgrade.committed_flag(),
         }),
     );
+    // 升级后的稳定等待与确认独立于连接循环：Ack 只负责记录起点，满窗后
+    // 再写 upgrade-ok / 停看门狗，避免坏版本被过早确认。
+    let _upgrade_confirm_worker = spawn_upgrade_confirm_worker(cfg.clone(), context.local.clone());
     // xray 周期看门狗：不依赖配置变更或 WebSocket 心跳，进程被外部杀掉后
     // 下一个周期就会执行 restart_command 拉起。
     {
@@ -3823,26 +3935,15 @@ async fn run_connected(
                                 );
                             }
                         }
-                        // 升级后的新进程只有「连上主控 + 收到 Ack」才算成功；
-                        // 看门狗看到 upgrade-ok 就不会回滚。
-                        let watchdog_unit = if cfg.upgrade_watchdog_secs > 0
-                            && !cfg.upgrade_systemd_run.trim().is_empty()
-                        {
-                            Some(upgrade::DEFAULT_WATCHDOG_UNIT)
-                        } else {
-                            None
-                        };
-                        match upgrade::confirm_upgrade(
+                        // 新版本收到 Ack 只代表「已连上主控」；后台稳定确认任务
+                        // 会从第一次 Ack 起等待稳定窗口，满窗后再写 upgrade-ok
+                        // 并停掉看门狗。能连上但运行几秒就崩溃的坏版本仍会被
+                        // 看门狗回滚。旧版本进程不启动这个窗口。
+                        if upgrade::pending_target_matches_current(
                             Path::new(&cfg.upgrade_state_dir),
-                            watchdog_unit,
                             AGENT_VERSION,
                         ) {
-                            Ok(true) => tracing::info!("agent upgrade confirmed by master ack"),
-                            Ok(false) => {}
-                            Err(e) => tracing::error!(
-                                error = %e,
-                                "写入 upgrade-ok 失败，看门狗可能回滚本次升级"
-                            ),
+                            context.local.mark_upgrade_ack();
                         }
                         // 持久化的流量状态只有在服务器身份一致时才能重发。
                         let bound = sampler.lock().await.bind_server(&ack.server_id);
@@ -7507,6 +7608,95 @@ mod tests {
             upgrade: Arc::new(UpgradeControl::new()),
             started: std::time::Instant::now(),
         }
+    }
+
+    fn upgrade_confirm_test_config(state_dir: &Path, upgrade_dir: &Path) -> Config {
+        let toml = format!(
+            "master_url = \"http://127.0.0.1:8787\"\n\
+             token = \"t\"\n\
+             state_dir = \"{}\"\n\
+             upgrade_state_dir = \"{}\"\n\
+             upgrade_confirm_stable_secs = 1\n\
+             upgrade_watchdog_secs = 0\n\
+             upgrade_systemd_run = \"\"\n",
+            state_dir.display(),
+            upgrade_dir.display(),
+        );
+        toml::from_str(&toml).unwrap()
+    }
+
+    /// 升级稳定窗口：收到 Ack 后不能立刻写 upgrade-ok，也不能立刻停看门狗；
+    /// 必须等满稳定窗口才确认。窗口内进程崩溃时任务消失，看门狗仍会回滚。
+    #[tokio::test]
+    async fn upgrade_confirm_worker_waits_for_stable_window_after_ack() {
+        let dir = TempDir::new();
+        let state_dir = dir.path().join("state");
+        let upgrade_dir = dir.path().join("upgrade");
+        std::fs::create_dir_all(&state_dir).unwrap();
+        std::fs::create_dir_all(&upgrade_dir).unwrap();
+        std::fs::write(
+            upgrade_dir.join(upgrade::PENDING_MARKER_FILE),
+            AGENT_VERSION,
+        )
+        .unwrap();
+        let cfg = upgrade_confirm_test_config(&state_dir, &upgrade_dir);
+        let local = Arc::new(LocalState::load(&cfg));
+        assert!(upgrade::pending_target_matches_current(
+            &upgrade_dir,
+            AGENT_VERSION
+        ));
+        local.mark_upgrade_ack();
+        let worker = spawn_upgrade_confirm_worker(cfg, local.clone());
+
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert!(
+            !upgrade_dir.join(upgrade::OK_MARKER_FILE).exists(),
+            "稳定窗口未满不能写 upgrade-ok"
+        );
+
+        let mut confirmed = false;
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if upgrade_dir.join(upgrade::OK_MARKER_FILE).exists() {
+                confirmed = true;
+                break;
+            }
+        }
+        assert!(confirmed, "稳定窗口满后应写入 upgrade-ok");
+        assert!(
+            !upgrade_dir.join(upgrade::PENDING_MARKER_FILE).exists(),
+            "确认后应清理 pending 标记"
+        );
+        worker.abort();
+    }
+
+    /// 没有收到主控 Ack 时不能确认升级（看门狗会照常回滚）。
+    #[tokio::test]
+    async fn upgrade_confirm_worker_requires_ack_before_confirming() {
+        let dir = TempDir::new();
+        let state_dir = dir.path().join("state");
+        let upgrade_dir = dir.path().join("upgrade");
+        std::fs::create_dir_all(&state_dir).unwrap();
+        std::fs::create_dir_all(&upgrade_dir).unwrap();
+        std::fs::write(
+            upgrade_dir.join(upgrade::PENDING_MARKER_FILE),
+            AGENT_VERSION,
+        )
+        .unwrap();
+        let cfg = upgrade_confirm_test_config(&state_dir, &upgrade_dir);
+        let local = Arc::new(LocalState::load(&cfg));
+        let worker = spawn_upgrade_confirm_worker(cfg, local);
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(
+            !upgrade_dir.join(upgrade::OK_MARKER_FILE).exists(),
+            "没有 Ack 时不能写 upgrade-ok"
+        );
+        assert!(
+            upgrade_dir.join(upgrade::PENDING_MARKER_FILE).exists(),
+            "没有 Ack 时 pending 必须保留给看门狗判断"
+        );
+        worker.abort();
     }
 
     /// 协议 38：Hello 带持久 `instance_id` 与每次启动变化的进程级 `boot_id`；
@@ -13297,6 +13487,7 @@ mod tests {
             token_fingerprint: state::token_fingerprint("t"),
             server_id: Mutex::new(None),
             connection_acked_at: Mutex::new(None),
+            upgrade_ack_at: Mutex::new(None),
         }
     }
 

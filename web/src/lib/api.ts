@@ -1117,6 +1117,13 @@ export interface AgentUpgrade {
   to_version: string;
   /** 后端未来新增状态时前端按 unknown 兜底。 */
   status: AgentUpgradeStatus;
+  /** 第一次看到目标版本心跳的时间；稳定窗口从这里起算。 */
+  confirmed_at?: number | null;
+  /**
+   * 派生阶段：waiting_ack（等新版本上线）/ stabilizing（已 Ack，稳定观察中）/
+   * succeeded / failed / cancelled。旧后端可能没有该字段。
+   */
+  phase?: string | null;
   /** 失败原因；非失败状态通常为空串。 */
   error: string;
   created_at: number;

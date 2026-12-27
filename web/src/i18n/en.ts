@@ -1820,8 +1820,12 @@ const en = {
       timeTitle: "Created {created}; updated {updated}",
       status: {
         pending: "Pending",
+        stabilizing: "Stabilizing",
+        stabilizingHint:
+          "The new version has connected to the controller and is within the stability window; the upgrade is confirmed only after the window elapses.",
         succeeded: "Succeeded",
         failed: "Failed",
+        cancelled: "Cancelled",
         unknown: "Unknown",
       },
     },

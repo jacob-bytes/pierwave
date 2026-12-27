@@ -209,6 +209,13 @@ pub struct Config {
     /// 看门狗延迟（秒）；0 = 显式关闭（容器/测试）
     #[serde(default = "default_upgrade_watchdog_secs")]
     pub upgrade_watchdog_secs: u64,
+    /// 升级确认前的稳定运行窗口（秒）；0 = 使用默认值。
+    ///
+    /// 新版本连上主控并收到 Ack 后还要稳定运行这么久才写 `upgrade-ok`
+    /// 并停掉看门狗；窗口必须小于看门狗延迟（默认 120s / 60s），否则会被
+    /// 自动收窄并告警，避免看门狗提前回滚。
+    #[serde(default = "default_upgrade_confirm_stable_secs")]
+    pub upgrade_confirm_stable_secs: u64,
     /// systemd-run 程序名；空 = 关闭看门狗
     #[serde(default = "default_upgrade_systemd_run")]
     pub upgrade_systemd_run: String,
@@ -374,6 +381,9 @@ fn default_upgrade_restart_command() -> String {
 fn default_upgrade_watchdog_secs() -> u64 {
     120
 }
+fn default_upgrade_confirm_stable_secs() -> u64 {
+    crate::upgrade::DEFAULT_UPGRADE_CONFIRM_STABLE_SECS
+}
 fn default_upgrade_systemd_run() -> String {
     "systemd-run".into()
 }
@@ -527,6 +537,7 @@ mod tests {
             upgrade_state_dir: default_upgrade_state_dir(),
             upgrade_restart_command: default_upgrade_restart_command(),
             upgrade_watchdog_secs: default_upgrade_watchdog_secs(),
+            upgrade_confirm_stable_secs: default_upgrade_confirm_stable_secs(),
             upgrade_systemd_run: default_upgrade_systemd_run(),
             unit_path: default_unit_path(),
         }
@@ -830,6 +841,7 @@ mod tests {
             "systemctl restart pierwave-agent"
         );
         assert_eq!(parsed.upgrade_watchdog_secs, 120);
+        assert_eq!(parsed.upgrade_confirm_stable_secs, 60);
         assert_eq!(parsed.upgrade_systemd_run, "systemd-run");
     }
 
@@ -840,12 +852,14 @@ mod tests {
              upgrade_state_dir = \"/tmp/pierwave-state\"\n\
              upgrade_restart_command = \"true\"\n\
              upgrade_watchdog_secs = 0\n\
+             upgrade_confirm_stable_secs = 45\n\
              upgrade_systemd_run = \"\"\n",
         )
         .unwrap();
         assert_eq!(parsed.upgrade_state_dir, "/tmp/pierwave-state");
         assert_eq!(parsed.upgrade_restart_command, "true");
         assert_eq!(parsed.upgrade_watchdog_secs, 0);
+        assert_eq!(parsed.upgrade_confirm_stable_secs, 45);
         assert!(parsed.upgrade_systemd_run.is_empty());
     }
 

@@ -1626,6 +1626,22 @@ pub async fn cancel_agent_upgrade(
 }
 
 /// 某台服务器的 Agent 升级历史，最新在前。
+///
+/// 记录除原始 `status` 外还带一个派生的 `phase`，让调用方区分：
+/// - `pending` + 尚未收到新版本心跳：`waiting_ack`
+/// - `pending` + 已收到新版本心跳、稳定窗口未满：`stabilizing`
+/// - 终态：`succeeded` / `failed` / `cancelled`
+fn agent_upgrade_phase(upgrade: &AgentUpgrade) -> &'static str {
+    match upgrade.status.as_str() {
+        "pending" if upgrade.confirmed_at.is_some() => "stabilizing",
+        "pending" => "waiting_ack",
+        "succeeded" => "succeeded",
+        "failed" => "failed",
+        "cancelled" => "cancelled",
+        _ => "unknown",
+    }
+}
+
 pub async fn list_agent_upgrades(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1634,6 +1650,17 @@ pub async fn list_agent_upgrades(
     user.require_admin()?;
     let server = load_server(&state, &id).await?;
     let items = repo::agent_upgrades::list_by_server(&state.db.pool, &server.id).await?;
+    let items: Vec<Value> = items
+        .into_iter()
+        .map(|upgrade| {
+            let phase = agent_upgrade_phase(&upgrade);
+            let mut value = serde_json::to_value(&upgrade).unwrap_or_else(|_| json!({}));
+            if let Some(object) = value.as_object_mut() {
+                object.insert("phase".to_string(), json!(phase));
+            }
+            value
+        })
+        .collect();
     Ok(Json(json!({ "items": items })))
 }
 
@@ -2683,6 +2710,42 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["items"].as_array().unwrap().len(), 1);
         assert_eq!(body["items"][0]["to_version"], "0.6.0");
+        // 主控侧的阶段：尚未收到新版本心跳 = waiting_ack；收到后进入
+        // stabilizing（稳定观察中，仍未成功）；稳定窗口满才 succeeded。
+        assert_eq!(body["items"][0]["phase"], "waiting_ack", "{body}");
+        assert!(body["items"][0]["confirmed_at"].is_null(), "{body}");
+        let upgrade_id = body["items"][0]["id"].as_str().unwrap().to_string();
+        repo::agent_upgrades::mark_confirmed(&state.db.pool, &upgrade_id, repo::now())
+            .await
+            .unwrap();
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::GET,
+            &format!("/api/v1/servers/{id}/agent-upgrades"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"][0]["status"], "pending", "{body}");
+        assert_eq!(body["items"][0]["phase"], "stabilizing", "{body}");
+        assert!(body["items"][0]["confirmed_at"].is_number(), "{body}");
+        assert!(
+            repo::agent_upgrades::complete_pending(&state.db.pool, &upgrade_id, &id, "0.6.0")
+                .await
+                .unwrap()
+        );
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::GET,
+            &format!("/api/v1/servers/{id}/agent-upgrades"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"][0]["status"], "succeeded", "{body}");
+        assert_eq!(body["items"][0]["phase"], "succeeded", "{body}");
     }
 
     /// 默认回环 http 场景：未配置 agent_base_url 时不能创建 pending 等 900 秒，

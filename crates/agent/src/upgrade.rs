@@ -42,6 +42,14 @@ pub const FAILED_MARKER_FILE: &str = "upgrade-failed";
 /// 反复下载安装同一个已经被看门狗回滚的坏版本。冷却到期后允许再试一次；
 /// 主控清空目标或换成新版本则立即清除记录。
 pub const FAILED_TARGET_COOLDOWN_SECS: u64 = 1800;
+/// 升级确认前的默认稳定运行窗口（秒）。
+///
+/// 主控侧同样在首次看到新版本心跳后等待 60 秒稳定窗口才标记成功；Agent 侧
+/// 等待同样时长后再写 `upgrade-ok` 并停掉回滚看门狗，避免「能连上但几秒后
+/// 崩溃」的新版本被提前确认。
+pub const DEFAULT_UPGRADE_CONFIRM_STABLE_SECS: u64 = 60;
+/// 稳定窗口与看门狗延迟之间至少保留的余量（秒）。
+pub const UPGRADE_CONFIRM_WATCHDOG_MARGIN_SECS: u64 = 10;
 /// 看门狗 helper 后缀：放在二进制同目录，避免 /var/lib 被挂 noexec 时无法执行。
 const HELPER_SUFFIX: &str = ".rollback-helper";
 /// 旧二进制备份后缀；helper 靠它反推线上路径。
@@ -1167,6 +1175,41 @@ pub fn confirm_upgrade(
     Ok(true)
 }
 
+/// 升级确认前实际等待的稳定窗口（秒）。
+///
+/// `configured = 0` 使用默认值；启用回滚看门狗时窗口必须留出
+/// [`UPGRADE_CONFIRM_WATCHDOG_MARGIN_SECS`] 的余量，否则新版本还没来得及写
+/// `upgrade-ok` 就会被看门狗回滚。没有看门狗时按配置/默认值等待。
+pub fn effective_confirm_stable_secs(
+    configured: u64,
+    watchdog_secs: u64,
+    watchdog_enabled: bool,
+) -> u64 {
+    let configured = if configured == 0 {
+        DEFAULT_UPGRADE_CONFIRM_STABLE_SECS
+    } else {
+        configured
+    };
+    if watchdog_enabled && watchdog_secs > 0 {
+        let max = watchdog_secs
+            .saturating_sub(UPGRADE_CONFIRM_WATCHDOG_MARGIN_SECS)
+            .max(1);
+        configured.min(max)
+    } else {
+        configured
+    }
+}
+
+/// 待确认升级的目标版本是否就是当前进程版本。
+///
+/// 只有新版本进程才应该为这次升级启动稳定窗口；旧版本进程收到 Ack 时
+/// pending 里记录的是更新目标，绝不能靠它确认并停掉看门狗。
+pub fn pending_target_matches_current(state_dir: &Path, current_version: &str) -> bool {
+    let target = std::fs::read_to_string(pending_marker(state_dir)).unwrap_or_default();
+    let target = target.trim();
+    !target.is_empty() && same_version(target, current_version)
+}
+
 /// 原子写入 `upgrade-ok`：同目录临时文件 `fsync` 后 rename，避免掉电 / 崩溃
 /// 留下半写标记让看门狗误判。
 fn write_ok_marker(state_dir: &Path) -> Result<()> {
@@ -2156,6 +2199,39 @@ mod tests {
             state.join(PENDING_MARKER_FILE).exists(),
             "pending 必须保留给真正的新版本确认"
         );
+    }
+
+    #[test]
+    fn effective_confirm_window_uses_default_and_respects_watchdog_margin() {
+        // 默认：60s 稳定窗口；0 也回落默认，不允许无意中关闭。
+        assert_eq!(effective_confirm_stable_secs(0, 120, true), 60);
+        assert_eq!(effective_confirm_stable_secs(60, 120, true), 60);
+        assert_eq!(effective_confirm_stable_secs(90, 120, true), 90);
+        // 窗口必须给看门狗留出余量，否则还没确认就会被回滚。
+        assert_eq!(effective_confirm_stable_secs(120, 120, true), 110);
+        assert_eq!(effective_confirm_stable_secs(200, 60, true), 50);
+        assert_eq!(effective_confirm_stable_secs(200, 30, true), 20);
+        // 看门狗关闭（容器/测试）时按配置等待，不再收窄。
+        assert_eq!(effective_confirm_stable_secs(90, 0, false), 90);
+        assert_eq!(effective_confirm_stable_secs(0, 120, false), 60);
+    }
+
+    #[test]
+    fn pending_target_matching_requires_current_version_marker() {
+        let dir = TempDir::new();
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+
+        // 没有 pending（普通启动）时永远不启动确认窗口。
+        assert!(!pending_target_matches_current(&state, "0.6.0"));
+
+        std::fs::write(state.join(PENDING_MARKER_FILE), "v0.6.0").unwrap();
+        assert!(pending_target_matches_current(&state, "0.6.0"));
+        assert!(
+            !pending_target_matches_current(&state, "0.5.0"),
+            "旧版本进程不能把新目标当成自己的升级确认"
+        );
+        assert!(!pending_target_matches_current(&state, "0.7.0"));
     }
 
     /// ok 与 pending 共存（旧版本启动自检提前返回留下的状态）：启动自检必须

@@ -6,9 +6,16 @@
  * 不做归一化会把它误判成「还有一个待升级版本」，导致列表一直轮询。
  */
 
-export type AgentUpgradeStatus = "pending" | "succeeded" | "failed";
+export type AgentUpgradeStatus =
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
 
-export type AgentUpgradeStatusView = AgentUpgradeStatus | "unknown";
+export type AgentUpgradeStatusView =
+  | AgentUpgradeStatus
+  | "stabilizing"
+  | "unknown";
 
 /** 可参与「是否有待升级目标」判断的最小服务器结构。 */
 export interface AgentVersionSource {
@@ -48,8 +55,36 @@ export function hasPendingAgentUpgrade(server: AgentVersionSource): boolean {
 export function normalizeAgentUpgradeStatus(
   status: string,
 ): AgentUpgradeStatusView {
-  if (status === "pending" || status === "succeeded" || status === "failed") {
+  if (
+    status === "pending" ||
+    status === "succeeded" ||
+    status === "failed" ||
+    status === "cancelled"
+  ) {
     return status;
   }
   return "unknown";
+}
+
+/** 升级记录的最小状态字段（后端列表同时返回 confirmed_at 与派生 phase）。 */
+export interface AgentUpgradePhaseSource {
+  status: string;
+  confirmed_at?: number | null;
+  phase?: string | null;
+}
+
+/**
+ * 升级记录的展示阶段：把「已下发等 Ack」「已 Ack 但稳定窗口未满」「已成功」
+ * 区分开。旧后端没有 phase/confirmed_at 时退回原始 status（安全兼容）。
+ */
+export function agentUpgradeStatusView(
+  upgrade: AgentUpgradePhaseSource,
+): AgentUpgradeStatusView {
+  const status = normalizeAgentUpgradeStatus(upgrade.status);
+  if (status === "pending") {
+    if (upgrade.phase === "stabilizing" || upgrade.confirmed_at != null) {
+      return "stabilizing";
+    }
+  }
+  return status;
 }

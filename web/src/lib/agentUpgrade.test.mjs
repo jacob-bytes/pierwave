@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  agentUpgradeStatusView,
   displayAgentVersion,
   hasPendingAgentUpgrade,
   normalizeAgentUpgradeStatus,
@@ -64,6 +65,35 @@ test("normalizeAgentUpgradeStatus falls back to unknown", () => {
   assert.equal(normalizeAgentUpgradeStatus("pending"), "pending");
   assert.equal(normalizeAgentUpgradeStatus("succeeded"), "succeeded");
   assert.equal(normalizeAgentUpgradeStatus("failed"), "failed");
+  assert.equal(normalizeAgentUpgradeStatus("cancelled"), "cancelled");
   assert.equal(normalizeAgentUpgradeStatus("rolled_back"), "unknown");
   assert.equal(normalizeAgentUpgradeStatus(""), "unknown");
+});
+
+test("agentUpgradeStatusView separates waiting, stabilizing and terminal states", () => {
+  // 已下发但还没收到新版本心跳。
+  assert.equal(
+    agentUpgradeStatusView({ status: "pending", phase: "waiting_ack" }),
+    "pending",
+  );
+  // 已 Ack，但稳定窗口未满：不能显示为成功。
+  assert.equal(
+    agentUpgradeStatusView({ status: "pending", phase: "stabilizing" }),
+    "stabilizing",
+  );
+  // 旧后端没有 phase，但有 confirmed_at 时同样视为稳定观察中。
+  assert.equal(
+    agentUpgradeStatusView({ status: "pending", confirmed_at: 1_700_000_000 }),
+    "stabilizing",
+  );
+  assert.equal(
+    agentUpgradeStatusView({ status: "succeeded", confirmed_at: 1_700_000_000 }),
+    "succeeded",
+  );
+  assert.equal(
+    agentUpgradeStatusView({ status: "cancelled" }),
+    "cancelled",
+  );
+  // 旧后端完全缺字段时回退原状态。
+  assert.equal(agentUpgradeStatusView({ status: "pending" }), "pending");
 });

@@ -1754,8 +1754,12 @@ const zhCN = {
       timeTitle: "创建于 {created}，更新于 {updated}",
       status: {
         pending: "进行中",
+        stabilizing: "稳定观察中",
+        stabilizingHint:
+          "新版本已连上主控，正在稳定观察窗口内；窗口结束后才会确认升级成功。",
         succeeded: "成功",
         failed: "失败",
+        cancelled: "已取消",
         unknown: "未知",
       },
     },

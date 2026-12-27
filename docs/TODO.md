@@ -18,7 +18,11 @@ same-host dual agents) are in [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARI
 
 ## P0 · 安全 / Security
 
-### 1. 面板 TOTP 两步验证（S）
+### 1. 面板 TOTP 两步验证（S，暂缓）
+
+> 所有者决定（2026-12-27）：TOTP 暂缓，先完成 Agent 升级稳定窗口并发布一版；
+> 本项保留在待办中，待后续排期。 / Owner decision (2026-12-27): TOTP is deferred
+> until after the Agent upgrade stability window and this release.
 
 密码泄露即可接管面板，这是目前唯一的安全纵深缺口。实现时必须同时提供：
 
@@ -89,17 +93,6 @@ same-host dual agents) are in [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARI
 > **English.** Alerting covers 11 event kinds but has no daily digest. Add one scheduled
 > summary (new/recovered alerts, traffic, expiries) through the existing channels, without
 > subscription links or passwords.
-
-### 5. Agent 升级确认窗口（S–M）
-
-现在新二进制一连上主控并收到 Ack 就写 `upgrade-ok` 并停掉看门狗定时器。若新版本能连上
-但运行几秒后崩溃，不会被回滚。需要「稳定运行 N 秒」再确认（N 例如 60–120 秒），并让
-主控侧把「已 Ack 但未稳定」与「升级成功」区分开。
-
-> **English.** The new Agent writes `upgrade-ok` and stops the watchdog timer as soon as it
-> receives the master's Ack. A build that connects but crashes seconds later is not rolled
-> back. Require a stable N-second window (for example 60–120 s) before confirming, and let the
-> master distinguish "Acked but not yet stable" from "upgrade succeeded".
 
 ### 6. Docker 真机 + 反代 / HTTPS 验收（S）
 
@@ -251,6 +244,7 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 
 以下项已落地并从待办移除；详细契约见括号里的文档或代码入口。
 
+- **Agent 升级稳定确认窗口**：新版本收到首次 Ack 后等待 `upgrade_confirm_stable_secs`（默认 60s，看门狗启用时自动留 10s 余量）再写 `upgrade-ok`/停看门狗；主控继续保留 `pending` 并在升级历史 API 增加派生 `phase`（`waiting_ack`/`stabilizing`/`succeeded`/`failed`/`cancelled`），Web 升级历史显示“稳定观察中”；窗口内崩溃仍由看门狗回滚（AGENT-STATE 第 19 轮）。
 - **真机 Xray 验证**：`scripts/verify-xray.sh`（config 接受、REALITY 握手、user 计数器、
   `--derive-reality-key` 对照）；Release 发布前强制跑同一脚本。
 - **安装脚本自测**：`make test-install` 覆盖安装布局、0600 权限、幂等、拒绝降级、健康检查

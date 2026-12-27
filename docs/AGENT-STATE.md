@@ -1499,8 +1499,9 @@ unit → nginx unit) stay unchanged.
   当前 service 并向本进程发 SIGTERM，信号处理仍置 stop 让调度器退出，但
   upgrade 状态机看到 committed 后忽略它，不再回滚、也不杀重启命令（restart
   只受 `restart_timeout_secs` 约束）；pending、backup 与看门狗保留给新进程。
-  新进程连上主控并收到 Ack 后才 `confirm_upgrade`；若新版本起不来，仍由看门狗
-  超时回滚。升级 worker 在 committed 之后也不会因 stop 取消正在进行的 attempt。
+  新进程连上主控并收到 Ack 后还要稳定运行一个确认窗口（`upgrade_confirm_stable_secs`，
+  默认 60s）才 `confirm_upgrade` 写 `upgrade-ok` 并停看门狗；若新版本在窗口内崩溃，
+  仍由看门狗超时回滚。升级 worker 在 committed 之后也不会因 stop 取消正在进行的 attempt。
   提交前收到 stop 仍清理暂存、取消看门狗并停在替换前（不会替换）。
 - 残留窗口：最后一次提交前检查与 rename 之间仍有极小竞态；`systemctl` 已交给
   PID1 的 restart job 不能撤回。后台任务不阻止进程退出，主循环也不 join 它。
@@ -2111,3 +2112,39 @@ overflow; the in-flight version is unaffected. Both are final `ApplyResult` erro
 master. Cancelling an upgrade clears `agent_target_version` and republishes desired state; the
 Agent sees `agent_upgrade = None`, stops retrying, and does not roll back the running version (see
 [DEPLOY.md](DEPLOY.md)).
+
+
+## 第 19 轮：升级稳定确认窗口 / Round 7: upgrade confirmation stability window
+
+### 配置项 / Config key
+
+| 键 / Key | 默认 / Default | `0` 语义 | 说明 / Notes |
+|---|---|---|---|
+| `upgrade_confirm_stable_secs` | `60` | 按默认 60s（**不是关闭**） | 新版本收到首次 Ack 后还要稳定运行这么久才写 `upgrade-ok`、清 pending 并停止回滚看门狗。启用看门狗时自动收窄到 `upgrade_watchdog_secs - 10`（至少 1s），避免看门狗在新版本来得及确认前回滚；收窄时记 WARN / duration before confirmation; clamped to leave a 10s margin before the rollback watchdog when enabled |
+
+### 行为 / Behavior
+
+- 主控 Ack 分支不再立即调用 `confirm_upgrade`：只有 pending 升级目标与当前运行版本一致时，
+  才在 `LocalState` 记录本进程首次 Ack 时间；旧版本进程收到 Ack 不会启动确认窗口。
+- 独立后台任务从首次 Ack 起等待稳定窗口（跨断线重连不重置；进程重启重新计时），满窗后
+  在 blocking 线程调用 `confirm_upgrade`：再次校验 pending 目标与当前版本，写 `upgrade-ok`
+  （临时文件 + fsync + rename）、清理 pending 并停看门狗。窗口内进程崩溃时任务随进程消失，
+  看门狗按原计划回滚；窗口内没有 Ack 时不会确认。
+- 主控侧升级记录仍以 `pending` 展示，但 API 额外返回派生 `phase`：
+  `waiting_ack`（已下发等新版本上线）/ `stabilizing`（已收到新版本心跳、稳定窗口未满）/
+  `succeeded` / `failed` / `cancelled`；前端历史记录据此显示“稳定观察中”。主控稳定窗口
+  `UPGRADE_STABLE_SECS = 60` 与 Agent 默认窗口一致，`succeeded` 仍只在窗口满后写入。
+
+English: on the master Ack the Agent no longer confirms immediately. Only when the pending upgrade
+target equals the running version does it record the first-Ack time in process-local state; an
+old-version process cannot arm the window. A background task waits the stability window (retained
+across reconnects, restarted with the process), then calls `confirm_upgrade` on a blocking thread
+to re-check the target, write `upgrade-ok` (temp + fsync + rename), remove the pending marker and
+stop the rollback watchdog. If the process crashes inside the window the task disappears and the
+watchdog still rolls back; no Ack means no confirmation. The master keeps the record `pending` but
+adds a derived `phase` (`waiting_ack` / `stabilizing` / `succeeded` / `failed` / `cancelled`), and
+the web upgrade history renders “Stabilizing”. The master's `UPGRADE_STABLE_SECS = 60` matches the
+Agent default; `succeeded` is still written only after the window elapses.
+`upgrade_confirm_stable_secs = 0` means the default (not disabled); when the watchdog is enabled it
+is clamped to `upgrade_watchdog_secs - 10` (minimum 1s) with a WARN so the watchdog cannot fire
+before confirmation.

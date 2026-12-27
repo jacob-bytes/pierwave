@@ -26,11 +26,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  agentUpgradeStatusView,
   displayAgentVersion,
-  normalizeAgentUpgradeStatus,
   type AgentUpgradeStatusView,
 } from "@/lib/agentUpgrade";
-import type { Server } from "@/lib/api";
+import type { AgentUpgrade, Server } from "@/lib/api";
 import { errorText, isNotFound } from "@/lib/errors";
 import { useAgentUpgrades } from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
@@ -56,6 +56,11 @@ const statusMeta: Record<
     badgeClass: "bg-warning/10 text-warning",
     dotClass: "bg-warning motion-safe:animate-pulse",
   },
+  stabilizing: {
+    labelKey: "servers.historyDialog.status.stabilizing",
+    badgeClass: "bg-warning/10 text-warning",
+    dotClass: "bg-warning motion-safe:animate-pulse",
+  },
   succeeded: {
     labelKey: "servers.historyDialog.status.succeeded",
     badgeClass: "bg-primary/10 text-primary",
@@ -66,6 +71,11 @@ const statusMeta: Record<
     badgeClass: "bg-destructive/10 text-destructive",
     dotClass: "bg-destructive",
   },
+  cancelled: {
+    labelKey: "servers.historyDialog.status.cancelled",
+    badgeClass: "bg-muted text-muted-foreground",
+    dotClass: "bg-muted-foreground/40",
+  },
   unknown: {
     labelKey: "servers.historyDialog.status.unknown",
     badgeClass: "bg-muted text-muted-foreground",
@@ -73,8 +83,9 @@ const statusMeta: Record<
   },
 };
 
-function UpgradeStatusBadge({ status }: { status: string }) {
-  const meta = statusMeta[normalizeAgentUpgradeStatus(status)];
+function UpgradeStatusBadge({ upgrade }: { upgrade: AgentUpgrade }) {
+  const view = agentUpgradeStatusView(upgrade);
+  const meta = statusMeta[view];
 
   return (
     <Badge
@@ -83,6 +94,11 @@ function UpgradeStatusBadge({ status }: { status: string }) {
         "gap-1.5 border-transparent font-normal",
         meta.badgeClass,
       )}
+      title={
+        view === "stabilizing"
+          ? t("servers.historyDialog.status.stabilizingHint")
+          : undefined
+      }
     >
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", meta.dotClass)} />
       {t(meta.labelKey)}
@@ -232,7 +248,7 @@ export function AgentUpgradeHistoryDialog({
                       </span>
                     </TableCell>
                     <TableCell className="px-3 py-2.5">
-                      <UpgradeStatusBadge status={upgrade.status} />
+                      <UpgradeStatusBadge upgrade={upgrade} />
                     </TableCell>
                     <TableCell className="px-3 py-2.5 text-xs text-muted-foreground">
                       <span

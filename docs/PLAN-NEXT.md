@@ -1,8 +1,9 @@
 # 遗留问题与后续计划 / Remaining work and next-step plan
 
-> 基线：`main` 提交 `8d752e14`（Round 1–6 收口，CI 全绿；最新 Release 仍为 `v0.20.7`）。
+> 基线：Round 1–6 收口 + Agent 升级稳定窗口（最新 Release 仍为 `v0.20.7`）。
 > 本文把 [TODO.md](TODO.md) 的开放项与 Round 1–6 留下的工程债排成可执行的迭代计划。
-> 版本号与发版时机仍由项目所有者决定。
+> 版本号与发版时机由项目所有者决定。所有者决定（2026-12-27）：TOTP 暂缓，
+> 完成 Agent 升级稳定窗口后发布一版。
 >
 > **English.** Baseline: `main` at `8d752e14` (rounds 1–6 complete, CI green; latest release
 > remains `v0.20.7`). This document sequences the open items in [TODO.md](TODO.md) and the
@@ -31,8 +32,8 @@
 
 | 项 | 规模 | 说明 | 验收 |
 |---|---|---|---|
-| TOTP 两步验证（TODO #1） | S | opt-in 默认关闭；一次性恢复码（哈希存储、可重生成）；服务端紧急开关；独立 `totp_required`/`totp_invalid` 失败分类 | 密码正确缺码不能登录；恢复码一次性；紧急开关只绕过 TOTP 不绕过密码；审计/限流不回归 |
-| Agent 升级稳定窗口（TODO #5） | S–M | Agent 在首次 Ack 后等待 N 秒稳定窗口再写 `upgrade-ok`/停 watchdog；主控区分 Acked 未稳定与成功 | 能连上但随即崩溃的新版本会被看门狗回滚；旧版本不能替新目标确认；升级/取消/超时测试通过 |
+| TOTP 两步验证（TODO #1） | S | **暂缓（所有者 2026-12-27）**；opt-in 默认关闭；一次性恢复码（哈希存储、可重生成）；服务端紧急开关；独立 `totp_required`/`totp_invalid` 失败分类 | 密码正确缺码不能登录；恢复码一次性；紧急开关只绕过 TOTP 不绕过密码；审计/限流不回归 |
+| ~~Agent 升级稳定窗口~~（已完成） | S–M | 首次 Ack 后等待 `upgrade_confirm_stable_secs`（默认 60s）再写 `upgrade-ok`/停 watchdog；主控派生 `phase` 区分 waiting_ack/stabilizing/succeeded | 已由 AGENT-STATE 第 19 轮覆盖并测试；窗口内崩溃仍由看门狗回滚 |
 | 真机/Docker/反代验收（TODO #6 + 工程债） | S–M | systemd 回环默认、`--bind`/IPv6、`/ready`；公网 nginx/Caddy TLS、WS upgrade、真实 IP、`X-Forwarded-Proto`、`https://` 安装命令；容器重建数据保留；Telegram 真实送达 | 现场清单逐项通过并记录证据；发现的问题当日修复或登记 |
 | 依赖豁免复审（TODO #2） | M | 4 个 advisory 复审（约 2027-03-31），能升级就移除豁免；同步 audit.toml/TODO/QUALITY | 无新增告警；豁免均有过期/理由/复审日期 |
 
