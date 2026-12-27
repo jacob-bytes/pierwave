@@ -65,12 +65,22 @@ export function exportTooLargeLimitBytes(error: unknown): number | null {
 }
 
 
-/** 恢复上传接口；`force` 只能放在查询串（请求体是原始文件字节）。 */
+/** 恢复上传接口；`force` / `overwrite` 只能放在查询串（请求体是原始文件字节）。 */
 const RESTORE_PATH = "/api/v1/backup/restore";
 
-/** 恢复上传地址：只有管理员确认丢弃旧秘密时才带 `force=true`。 */
-export function restorePath(force = false): string {
-  return force ? `${RESTORE_PATH}?force=true` : RESTORE_PATH;
+/**
+ * 恢复上传地址。
+ *
+ * - `force=true`：只有管理员确认丢弃旧秘密后才带；
+ * - `overwrite=true`：已有待恢复备份时，管理员确认覆盖后才带（后端 4A 起
+ *   默认对已有 pending 返回 409 `backup.restore_pending_exists`）。
+ */
+export function restorePath(force = false, overwrite = false): string {
+  const params = new URLSearchParams();
+  if (force) params.set("force", "true");
+  if (overwrite) params.set("overwrite", "true");
+  const query = params.toString();
+  return query ? `${RESTORE_PATH}?${query}` : RESTORE_PATH;
 }
 
 /**
@@ -79,6 +89,35 @@ export function restorePath(force = false): string {
  */
 export function needsForceRestore(error: unknown): boolean {
   return error instanceof ApiError && error.code === "backup.key_mismatch";
+}
+
+/**
+ * 已有待恢复备份：后端的 409 `backup.restore_pending_exists`。
+ *
+ * 只有这个稳定错误码才弹出「覆盖已有待恢复备份」的确认；其它 409 / 500
+ * 仍按普通上传失败处理，不能误触发覆盖流程。
+ */
+export function needsOverwriteRestore(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === "backup.restore_pending_exists"
+  );
+}
+
+/** 恢复失败后的下一步动作：强制恢复确认 / 覆盖确认 / 直接报错。 */
+export type RestoreErrorAction = "force" | "overwrite" | "error";
+
+export function restoreErrorAction(
+  error: unknown,
+  options: { overwrite?: boolean } = {},
+): RestoreErrorAction {
+  if (needsForceRestore(error)) return "force";
+  // 已经带 overwrite=true 仍返回 pending 冲突时不再循环弹窗，交给错误提示。
+  if (needsOverwriteRestore(error) && options.overwrite !== true) {
+    return "overwrite";
+  }
+  return "error";
 }
 
 /** `<input type="file" accept>` 的取值；`.db.gz` 以 `.gz` 结尾，`.enc` 单独列出。 */

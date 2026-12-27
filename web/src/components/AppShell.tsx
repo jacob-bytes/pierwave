@@ -6,7 +6,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
   CheckIcon,
@@ -60,6 +60,7 @@ import {
 import { useDocumentTitle, useI18n } from "@/i18n";
 import type { SessionUser } from "@/lib/api";
 import { resolveLogsTab } from "@/lib/logsTabs";
+import { ManualRefreshGate } from "@/lib/manualRefresh";
 import { ME_BOTTOM_NAV_SCROLL_PADDING_CLASS } from "@/lib/meBottomNav";
 import { activeSection, sectionTitleKey } from "@/lib/meSections";
 import {
@@ -442,7 +443,10 @@ export default function AppShell({ user }: { user: SessionUser }) {
   const serverVersion = useServerVersion();
   const panelName = usePanelName();
   const queryClient = useQueryClient();
-  const fetching = useIsFetching() > 0;
+  // 只跟踪「用户手动刷新」：后台轮询 / 切页触发的 refetch 不应把按钮置灰或
+  // 转圈，否则用户想手动刷新时点不动。闸门同时防止重复点击并发刷新。
+  const refreshGate = useRef(new ManualRefreshGate());
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -513,8 +517,15 @@ export default function AppShell({ user }: { user: SessionUser }) {
     navigate("/login", { replace: true });
   }
 
-  function refreshActiveQueries() {
-    void queryClient.refetchQueries({ type: "active" });
+  async function refreshActiveQueries() {
+    if (!refreshGate.current.begin()) return;
+    setManualRefreshing(true);
+    try {
+      await queryClient.refetchQueries({ type: "active" });
+    } finally {
+      refreshGate.current.end();
+      setManualRefreshing(false);
+    }
   }
 
   return (
@@ -666,13 +677,13 @@ export default function AppShell({ user }: { user: SessionUser }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={refreshActiveQueries}
-            disabled={fetching}
+            onClick={() => void refreshActiveQueries()}
+            disabled={manualRefreshing}
             title={t("common.refresh")}
             aria-label={t("common.refresh")}
           >
             <RefreshCwIcon
-              className={cn("icon-md", fetching && "animate-spin")}
+              className={cn("icon-md", manualRefreshing && "animate-spin")}
             />
           </Button>
 

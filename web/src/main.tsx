@@ -6,9 +6,10 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
 import { Toaster } from "@/components/ui/sonner";
+import { UnsavedChangesProvider } from "@/components/common/UnsavedChangesProvider";
 import { ApiError } from "@/lib/api";
 import { invalidateStatsOverview, isUnauthorized } from "@/lib/queries";
 import { loginUrlFor } from "@/lib/auth";
@@ -60,16 +61,31 @@ const queryClient = new QueryClient({
 
 const container = document.getElementById("root")!;
 
+/**
+ * 数据路由：`useBlocker`（未保存改动的站内导航拦截）只在 data router 下
+ * 可用，所以由 `createBrowserRouter` + `RouterProvider` 提供路由上下文。
+ * `App` 内部仍保留原有的 `<Routes>` 树，路由行为与原声明式路由一致；
+ * 唯一的根路由匹配所有路径，避免迁移改变任何 URL 语义。
+ */
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: (
+      <UnsavedChangesProvider>
+        <App />
+      </UnsavedChangesProvider>
+    ),
+  },
+]);
+
 function renderApp(): void {
   // 英文首访时会先铺一层空占位，挂载前清掉，交给 React 接管容器。
   container.replaceChildren();
   ReactDOM.createRoot(container).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
-          <Toaster />
-        </BrowserRouter>
+        <RouterProvider router={router} />
+        <Toaster />
       </QueryClientProvider>
     </React.StrictMode>,
   );

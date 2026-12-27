@@ -53,7 +53,7 @@ import {
   exportTooLargeLimitBytes,
   isBackupExportBlocked,
   isExportTooLarge,
-  needsForceRestore,
+  restoreErrorAction,
   validateBackupFile,
   type BackupFileProblem,
 } from "@/lib/backup";
@@ -173,6 +173,17 @@ function PendingNotice({
             {pickBilingual(warning, locale)}
           </span>
         ) : null}
+        {pending.sha256 ? (
+          <span
+            data-slot="backup-pending-sha256"
+            className="mt-1 block font-mono text-[11px] text-warning/80"
+            title={pending.sha256}
+          >
+            {t("settings.backup.pendingDigest", {
+              digest: pending.sha256.slice(0, 12),
+            })}
+          </span>
+        ) : null}
       </AlertDescription>
     </Alert>
   );
@@ -204,6 +215,10 @@ function RestoreForm({
   const [forceOpen, setForceOpen] = useState(false);
   const [forceConfirmed, setForceConfirmed] = useState(false);
   const [forceError, setForceError] = useState<string | null>(null);
+  // 已有待恢复备份时后端返回 409，确认后才带 overwrite=true 重新提交。
+  const [overwriteOpen, setOverwriteOpen] = useState(false);
+  const [overwriteForce, setOverwriteForce] = useState(false);
+  const [overwriteError, setOverwriteError] = useState<string | null>(null);
 
   const resetSelection = () => {
     setFile(null);
@@ -213,6 +228,9 @@ function RestoreForm({
     setForceOpen(false);
     setForceConfirmed(false);
     setForceError(null);
+    setOverwriteOpen(false);
+    setOverwriteForce(false);
+    setOverwriteError(null);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -223,6 +241,9 @@ function RestoreForm({
     setForceOpen(false);
     setForceConfirmed(false);
     setForceError(null);
+    setOverwriteOpen(false);
+    setOverwriteForce(false);
+    setOverwriteError(null);
     setConfirmed(false);
 
     if (!next) {
@@ -242,7 +263,7 @@ function RestoreForm({
     setFile(next);
   };
 
-  const submitRestore = (force: boolean) => {
+  const submitRestore = (force: boolean, overwrite = false) => {
     if (!file || restoreBackup.isPending) return;
 
     // 第二步预检：选文件后文件可能被替换，提交前再按后端上限挡一次。
@@ -255,8 +276,9 @@ function RestoreForm({
     setFileError(null);
     setUploadError(null);
     setForceError(null);
+    if (overwrite) setOverwriteError(null);
     restoreBackup.mutate(
-      { file, force },
+      { file, force, overwrite },
       {
         onSuccess: (result) => {
           resetSelection();
@@ -264,11 +286,24 @@ function RestoreForm({
           toast.success(t("settings.backup.uploadedToast"));
         },
         onError: (error) => {
+          const action = restoreErrorAction(error, { overwrite });
           // key_mismatch 不直接报错：先让管理员看清 force 的破坏性后果。
-          if (needsForceRestore(error)) {
+          if (action === "force") {
+            setOverwriteOpen(false);
+            setOverwriteError(null);
             setForceOpen(true);
             setForceConfirmed(false);
             setForceError(null);
+            return;
+          }
+          // 已有待恢复备份：弹覆盖确认；文件选择与勾选保持不动，不自动重试。
+          if (action === "overwrite") {
+            setForceOpen(false);
+            setForceConfirmed(false);
+            setForceError(null);
+            setOverwriteForce(force);
+            setOverwriteError(null);
+            setOverwriteOpen(true);
             return;
           }
           const message = backupErrorText(
@@ -278,7 +313,9 @@ function RestoreForm({
               : t("settings.backup.uploadError"),
             uploadLimitBytes,
           );
-          if (force) {
+          if (overwrite) {
+            setOverwriteError(message);
+          } else if (force) {
             setForceError(message);
           } else {
             setUploadError(message);
@@ -296,6 +333,12 @@ function RestoreForm({
   const handleForceRestore = () => {
     if (!file || !forceConfirmed || restoreBackup.isPending) return;
     submitRestore(true);
+  };
+
+  const handleOverwriteRestore = () => {
+    if (!file || restoreBackup.isPending) return;
+    // 记住触发 409 时是否已确认 force，覆盖重试时保持同一组参数。
+    submitRestore(overwriteForce, true);
   };
 
   const uploadDisabled = !file || !confirmed || restoreBackup.isPending;
@@ -518,6 +561,67 @@ function RestoreForm({
               {restoreBackup.isPending
                 ? t("settings.backup.forceActionPending")
                 : t("settings.backup.forceAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/*
+       * 后端 4A 起：已存在待恢复备份时默认 409 `backup.restore_pending_exists`。
+       * 只有管理员在这里确认覆盖，才会带 `overwrite=true` 重新提交一次；
+       * 取消直接关闭，不清空已选文件，也不自动重试。
+       */}
+      <AlertDialog
+        open={overwriteOpen}
+        onOpenChange={(next) => {
+          if (!next && restoreBackup.isPending) return;
+          if (!next) {
+            setOverwriteOpen(false);
+            setOverwriteError(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <TriangleAlertIcon className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {t("settings.backup.overwriteTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings.backup.overwriteDesc")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {overwriteError ? (
+            <Alert variant="destructive">
+              <TriangleAlertIcon />
+              <AlertTitle>
+                {t("settings.backup.overwriteError")}
+              </AlertTitle>
+              <AlertDescription>{overwriteError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={restoreBackup.isPending}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={restoreBackup.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                handleOverwriteRestore();
+              }}
+            >
+              {restoreBackup.isPending ? (
+                <Loader2Icon className="animate-spin" />
+              ) : null}
+              {restoreBackup.isPending
+                ? t("settings.backup.overwriteActionPending")
+                : t("settings.backup.overwriteAction")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

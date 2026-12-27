@@ -390,6 +390,23 @@ export function orderUsername(
   return userNames?.get(id) ?? id;
 }
 
+/**
+ * 订单页是否需要额外拉用户列表补全用户名。
+ *
+ * 新后端订单直接带 `username`；只有旧后端（订单里缺 `username` 与
+ * `user.username`）才需要启用 `useUsers("")` 的 200 条兜底请求。
+ */
+export function ordersNeedUsernameFallback(
+  orders: readonly {
+    username?: string | null;
+    user?: { username?: string | null } | null;
+  }[],
+): boolean {
+  return orders.some(
+    (order) => !order.username?.trim() && !order.user?.username?.trim(),
+  );
+}
+
 /** 套餐名优先取订单快照：套餐改名后，历史订单仍显示下单时的名字。 */
 export function orderPackageName(order: OrderLike): string {
   return (

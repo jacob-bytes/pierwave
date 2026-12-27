@@ -1736,6 +1736,18 @@ const en = {
       edit: "Edit server",
       actionsAria: "More actions for {name}",
       notReady404: "The controller does not expose the Agent upgrade API yet. Try again later.",
+      cancel: "Cancel upgrade",
+      cancelTitle: "Cancel upgrade",
+      cancelDesc:
+        "This cancels the pending Agent upgrade for “{name}” and clears the upgrade target. The version currently running is not uninstalled or rolled back.",
+      cancelAction: "Cancel pending upgrade",
+      cancelActionPending: "Cancelling…",
+      cancelKeep: "Keep upgrade",
+      cancelSuccess: "Pending upgrade cancelled; the current version is unaffected",
+      cancelNothing: "There was no pending upgrade; the upgrade target was cleared",
+      cancelError: "Could not cancel the upgrade. Please try again.",
+      cancelNotReady404:
+        "The controller does not expose the cancel-upgrade API yet. Try again later.",
     },
     deleteDialog: {
       title: "Delete server",
@@ -2522,6 +2534,9 @@ const en = {
       recovered: "Package available again",
     },
     limitLabel: "Rows",
+    limitAria: "Rows per page",
+    statusAria: "Filter events by confirmation status",
+    filterAria: "Filter events by type",
     limitOption: "Latest {n}",
     tableCaption: "Suspension and recovery events",
     columns: {
@@ -2555,6 +2570,7 @@ const en = {
     title: "Audit log",
     list: "Audit records",
     tableCaption: "Audit log",
+    categoryAria: "Filter the audit log by category",
     searchActorPlaceholder: "Search actor",
     searchActorAria: "Search the audit log by actor",
     searchTargetPlaceholder: "Search target",
@@ -2566,6 +2582,7 @@ const en = {
     allLoaded: "All records loaded",
     loadMoreError: "Could not load older records. Try again.",
     limitLabel: "Page size",
+    limitAria: "Rows per page",
     limitOption: "{n} per page",
     columns: {
       time: "Time",
@@ -3214,6 +3231,9 @@ const en = {
         summary: "{visible} / {total} public",
         choose: "Choose nodes",
         unsupported: "This backend does not support this feature yet",
+        loadFailed: "Public nodes failed to load",
+        loadError:
+          "Could not load the public node list. Check your network and try again.",
         dialogTitle: "Choose public nodes",
         dialogDesc:
           "Unselected nodes do not appear on the public page and do not count toward its uptime.",
@@ -3484,6 +3504,7 @@ const en = {
       pendingTitle: "A restore is waiting for a restart",
       pendingDesc:
         "Uploaded {time} · database size {size}; current data is replaced only after the controller restarts.",
+      pendingDigest: "Pending file digest: {digest}",
       restoreTitle: "Restore data",
       restoreDesc:
         "Upload a .db, .db.gz or .db.gz.enc file; it is staged on disk and replaces the current database only after the controller restarts.",
@@ -3582,6 +3603,12 @@ const en = {
       forceActionPending: "Forcing restore…",
       forceError: "Forced restore failed. Please try again.",
       forceWarningLabel: "Forced restore notice",
+      overwriteTitle: "A restore is already pending",
+      overwriteDesc:
+        "A restore is already staged and has not been applied. Overwriting replaces the previously staged file with this upload; only the latest one is applied after the controller restarts.",
+      overwriteAction: "Overwrite and restore",
+      overwriteActionPending: "Overwriting…",
+      overwriteError: "Overwrite restore failed. Please try again.",
       tooLarge:
         "The file is larger than {size} and cannot be uploaded; compress or trim the backup first.",
       emptyFile: "This file is empty; choose a valid backup file.",
@@ -4710,7 +4737,7 @@ const en = {
       loadError: "Could not load the store. Check your network and try again.",
       empty: {
         title: "The store is not open yet",
-        desc: "No packages have been listed yet.",
+        desc: "No packages have been listed yet. Contact {contact} to get a package.",
       },
       current: "Current package",
       currentBar: {
@@ -4837,6 +4864,7 @@ const en = {
       expiringSoonOne: "Your package expires in 1 day",
       usageHigh: "You have used {percent}% of your package quota",
       renewCta: "Renew in store",
+      contactCta: "Contact {contact} to renew",
       viewPackages: "View packages",
       dismiss: "Dismiss reminder",
     },
@@ -5058,7 +5086,12 @@ const en = {
       count: "{total} nodes",
       countOne: "{total} node",
       filterCount: "Showing {shown} of {total}",
+      filterCountScoped: "Showing {shown} of {loaded} loaded nodes ({total} total)",
+      filterScopePartial: "Filtering only the {loaded} of {total} loaded nodes",
       noMatch: "No matching nodes",
+      noMatchScoped: "No matches among the {loaded} of {total} loaded nodes",
+      noMatchScopedDesc:
+        "More nodes are not loaded yet. Load all before filtering, or clear the filters.",
       clearFilters: "Clear filters",
       empty: "No nodes available",
       emptyDesc: "Ask {contact} to enable a package.",
@@ -5072,6 +5105,11 @@ const en = {
         loaded: "Loaded {shown} of {total} nodes",
         loadMore: "Load more ({remaining} left)",
         loadMoreAria: "Load more nodes; {remaining} remaining",
+        loadingMore: "Loading…",
+        retryLoadMore: "Retry load more",
+        loadMoreError: "Could not load more nodes. Try again.",
+        loadAll: "Load all",
+        loadingAll: "Loading all…",
         allLoaded: "All nodes loaded",
       },
       unavailable: "Nodes unavailable",
@@ -5600,6 +5638,12 @@ const en = {
     "chain.tunnel_transport_conflict": "The tunnel engine already encrypts hops; transport=tls cannot be selected",
     "chain.tunnel_unavailable": "These servers run an agent without tunnel support (upgrade required): {servers}",
     "chain.tunnel_security_invalid": "Unsupported tunnel encryption mode \"{tunnel_security}\" (choose {allowed})",
+    "chain.tunnel_udp_not_supported":
+      "Tunnel chains always include TCP and cannot be UDP-only; use protocol tcp or both, or choose another engine",
+    "chain.tunnel_security_requires_agent_upgrade":
+      "Tunnel Noise security requires agent protocol {required} or newer on every server; servers: {server}",
+    "chain.tunnel_udp_requires_agent_upgrade":
+      "Tunnel UDP relay requires agent protocol {required} or newer on every server; servers: {server}",
     "node.ss_method_invalid": "Unsupported Shadowsocks method: {method}",
     "node.ss_key_invalid": "Invalid Shadowsocks key for {method}: 2022 methods need a base64 key of the exact length; legacy AEAD needs at least 8 characters",
     "node.ss_network_invalid": "Unsupported Shadowsocks network: {network} (allowed: tcp / udp / tcp,udp)",
@@ -5711,6 +5755,8 @@ const en = {
     "agent.upgrade.version_invalid": "Invalid version format: {version}",
     "agent.upgrade.https_required":
       "The upgrade URL must use https:// (the Agent rejects plaintext http, including loopback); set an https:// agent_base_url or access the controller over HTTPS",
+    "upgrade_batch.https_required":
+      "Batch upgrades require an https:// agent download URL (currently {base}); set agent_base_url to an https:// URL in Settings, or access the controller over HTTPS and retry",
     "agent.upgrade.disabled": "Agent self-upgrade is disabled for this server; enable it first",
     "agent.upgrade.arch_unsupported": "Unsupported CPU architecture: {arch}",
     "agent.upgrade.current_unknown": "This server has not reported its agent version, so the upgrade direction is unknown",
@@ -5829,6 +5875,8 @@ const en = {
       "The database exceeds the {max_mb} MB export and off-site backup limit; clean up data or raise PIERWAVE_MAX_BACKUP_MB and retry",
     "backup.restore_sync_failed":
       "Restore did not complete. Check disk space and permissions, then try again",
+    "backup.restore_pending_exists":
+      "A restore is already pending; resubmit and confirm overwrite to replace it",
     "settings.backup_webdav_url_invalid": "Invalid WebDAV URL",
     "settings.backup_webdav_username_invalid": "Invalid WebDAV username",
     "settings.backup_webdav_password_invalid": "Invalid WebDAV password",

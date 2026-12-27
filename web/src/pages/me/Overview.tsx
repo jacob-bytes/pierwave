@@ -31,7 +31,9 @@ import {
   meTrafficSlots,
   type MeTrafficRange,
 } from "@/lib/meTrafficBars";
-import { useMeTraffic } from "@/lib/queries";
+import { useMeStore, useMeTraffic } from "@/lib/queries";
+import { renewalNotice } from "@/lib/meRenewalNotice";
+import { packagePurchaseCta } from "@/lib/store";
 import type { OverviewCardProps } from "@/components/me/overview/types";
 import OverviewCardA from "@/components/me/overview/OverviewCardA";
 import { useI18n } from "@/i18n";
@@ -129,6 +131,29 @@ export default function MeOverviewPage() {
   const overQuota = usage.status === "exhausted";
   const expiryTone = daysTone(usage.days_left);
 
+  /*
+   * 续费提醒的 CTA 去向看商店是否有上架商品：有商品去 /store；商店未开放
+   * 或无商品时改为「联系管理员」。只有真的会显示提醒时才查询商店，避免
+   * 健康套餐用户平白多一次请求。
+   */
+  const renewalPreview = renewalNotice({
+    daysLeft: usage.days_left,
+    expired: usage.status === "expired",
+    nextExpiresAt: usage.next_expires_at,
+    packages: summary.packages,
+    remainingBytes: usage.remaining_bytes,
+    usedBytes: usage.used_bytes,
+    limitBytes: limit,
+  });
+  const store = useMeStore({ enabled: renewalPreview !== null });
+  const renewalStoreCta =
+    store.data !== undefined
+      ? packagePurchaseCta(store.data?.packages)
+      : // 还在加载时先指向商店；接口失败（不可用）时改走联系管理员。
+        store.isError
+        ? "contact"
+        : "store";
+
   const cardProps: OverviewCardProps = {
     plan,
     usage,
@@ -172,6 +197,7 @@ export default function MeOverviewPage() {
         remainingBytes={usage.remaining_bytes}
         usedBytes={usage.used_bytes}
         limitBytes={limit}
+        storeCta={renewalStoreCta}
       />
 
       <OverviewCardA {...cardProps} />

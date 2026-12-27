@@ -552,7 +552,9 @@ export default function MeStorePage() {
               <EmptyState
                 icon={ShoppingBagIcon}
                 title={t("me.store.empty.title")}
-                description={t("me.store.empty.desc")}
+                description={
+                  <ContactAdminText text={t("me.store.empty.desc")} />
+                }
               />
             </CardContent>
           </Card>

@@ -299,8 +299,9 @@ test("orders page maps status to the two admin actions and keeps terminal rows r
   assert.match(ORDERS_PAGE, /t\("orders\.readonly"\)/);
   assert.match(ORDERS_PAGE, /useMarkOrderPaid\(\)/);
   assert.match(ORDERS_PAGE, /useFulfillOrder\(\)/);
-  // 后端 Order 只有 user_id：用用户列表补全用户名。
-  assert.match(ORDERS_PAGE, /useUsers\(""\)/);
+  // 订单优先带 username：只有旧后端缺用户名时才启用用户列表补全。
+  assert.match(ORDERS_PAGE, /ordersNeedUsernameFallback\(orders\.data \?\? \[\]\)/);
+  assert.match(ORDERS_PAGE, /useUsers\("", \{ enabled: needsUsernameFallback \}\)/);
   assert.match(ORDERS_PAGE, /orderUsername\(order, usernames\)/);
   // 两个动作都二次确认，不在列表里误点就改状态。
   assert.match(ORDERS_PAGE, /<AlertDialog/);

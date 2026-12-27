@@ -9,6 +9,15 @@ import type { MeSummary } from "@/lib/api";
  */
 export const ME_NODES_PAGE_SIZE = 100;
 
+/**
+ * 「加载全部」一次最多连续拉取的页数（20 × 100 = 2000 节点）。
+ *
+ * 搜索 / 协议筛选只作用于已加载页；给用户一个显式「加载全部」入口，
+ * 但不能让一个极端大套餐把浏览器卡死或无限翻页。超过预算后仍保留
+ * 「仅在已加载节点中筛选」的提示，用户可以再点一次继续加载。
+ */
+export const ME_NODES_LOAD_ALL_MAX_PAGES = 20;
+
 /** summary 是否就是本次分页请求的第一页（后端回显 nodes_limit / nodes_offset）。 */
 export function isFirstMeNodesPage(
   summary: MeSummary | null | undefined,
@@ -61,5 +70,84 @@ export function paginateMeSummary(
     nodes_limit: size,
     nodes_has_more: hasMore,
     nodes_next_offset: hasMore ? start + nodes.length : null,
+  };
+}
+
+/**
+ * 「加载全部」本次最多还能拉几页：受剩余节点数与上限共同约束。
+ * 已经全部加载或数据异常（total <= loaded）时返回 0。
+ */
+export function nodesLoadAllPageBudget(
+  loaded: number,
+  total: number,
+  pageSize: number = ME_NODES_PAGE_SIZE,
+  maxPages: number = ME_NODES_LOAD_ALL_MAX_PAGES,
+): number {
+  const safePageSize =
+    Number.isFinite(pageSize) && pageSize > 0
+      ? Math.floor(pageSize)
+      : ME_NODES_PAGE_SIZE;
+  const safeMaxPages =
+    Number.isFinite(maxPages) && maxPages > 0 ? Math.floor(maxPages) : 1;
+  const safeLoaded = Number.isFinite(loaded) && loaded > 0 ? Math.floor(loaded) : 0;
+  const safeTotal = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  const remaining = Math.max(0, safeTotal - safeLoaded);
+  if (remaining === 0) return 0;
+  return Math.min(Math.ceil(remaining / safePageSize), safeMaxPages);
+}
+
+/**
+ * 筛选激活时是否只覆盖了已加载的一部分节点。
+ * 只有「有筛选 + 还有未加载节点」才是局部结果，空态文案与计数都要区分。
+ */
+export function meNodeFilterIsPartial({
+  filtering,
+  loaded,
+  total,
+}: {
+  filtering: boolean;
+  loaded: number;
+  total: number;
+}): boolean {
+  return filtering && loaded < total;
+}
+
+export interface MeNodeCountDescriptor {
+  key: string;
+  params: { shown: number; loaded: number; total: number };
+}
+
+/**
+ * 节点计数文案的 key 与参数：
+ * - 未筛选：`共 {total} 个节点`（`count` / `countOne`）；
+ * - 已筛选且全部加载：`显示 {shown} / {total} 个节点`；
+ * - 已筛选但只加载了部分：`在已加载的 {loaded} / {total} 个节点中显示 {shown} 个`。
+ */
+export function meNodeCountDescriptor({
+  filtering,
+  shown,
+  loaded,
+  total,
+}: {
+  filtering: boolean;
+  shown: number;
+  loaded: number;
+  total: number;
+}): MeNodeCountDescriptor {
+  if (!filtering) {
+    return {
+      key: total === 1 ? "me.nodes.countOne" : "me.nodes.count",
+      params: { shown, loaded, total },
+    };
+  }
+  if (meNodeFilterIsPartial({ filtering, loaded, total })) {
+    return {
+      key: "me.nodes.filterCountScoped",
+      params: { shown, loaded, total },
+    };
+  }
+  return {
+    key: "me.nodes.filterCount",
+    params: { shown, loaded, total },
   };
 }

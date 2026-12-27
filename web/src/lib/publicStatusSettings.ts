@@ -11,6 +11,7 @@ import type {
   PublicStatusServer,
   PublicStatusServerChoice,
 } from "./api.ts";
+import { ApiError } from "./apiError.ts";
 import { matchesServerQuery } from "./publicStatus.ts";
 
 /** 设置接口里一个开关的原始值；缺失 / null / 未知格式都要能容忍。 */
@@ -134,4 +135,27 @@ export function withBillingVisibility(status: PublicStatus): PublicStatus {
           : { ...server, billing_hidden: true },
     ),
   };
+}
+
+/**
+ * 公开节点白名单接口的错误分类。
+ *
+ * 只有「旧后端根本没有这个能力」才显示「当前后端不支持该功能」：
+ * - HTTP 404（接口未上线 / 路由不存在）；
+ * - 明确的旧后端错误码 `settings.unknown_key`（设置键不被识别）。
+ *
+ * 其它错误（500、403、网络失败……）都是真正的失败，必须显示行内错误并
+ * 提供重试，不能伪装成「功能未上线」让管理员无从判断。
+ */
+export type PublicWhitelistErrorKind = "unsupported" | "error";
+
+export function publicWhitelistErrorKind(
+  error: unknown,
+): PublicWhitelistErrorKind {
+  if (error instanceof ApiError) {
+    if (error.status === 404 || error.code === "settings.unknown_key") {
+      return "unsupported";
+    }
+  }
+  return "error";
 }

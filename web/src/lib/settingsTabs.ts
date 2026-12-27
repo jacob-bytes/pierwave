@@ -44,3 +44,19 @@ export function resolveSettingsTab(
 export function settingsTabParam(tab: SettingsTabId): string | null {
   return tab === DEFAULT_SETTINGS_TAB ? null : tab;
 }
+
+/**
+ * 哪些 tab 真的需要页面级 `GET /settings`。
+ *
+ * 常规 / 安全 / 告警 / 备份四页的卡片依赖设置值；规则模板、订阅模板、
+ * 证书三个列表页只读各自的接口。首次进入设置页时按当前 tab 决定是否
+ * 请求设置，避免所有 tab 一打开就发整页所需的全部请求。
+ */
+export function settingsTabNeedsSettings(tab: SettingsTabId): boolean {
+  return (
+    tab === "general" ||
+    tab === "security" ||
+    tab === "alerts" ||
+    tab === "backup"
+  );
+}

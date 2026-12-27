@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import {
   RENEWAL_NOTICE_TTL_MS,
   dismissalActive,
@@ -77,9 +78,14 @@ export function MeRenewalNotice(props: {
   remainingBytes: number | null | undefined;
   usedBytes: number | null | undefined;
   limitBytes: number | null | undefined;
+  /**
+   * 续费 CTA 的去向：有上架套餐去商店；商店未开放 / 无商品时改为联系管理员，
+   * 避免把用户送进一个空商店没有下一步。默认 `store`（兼容旧调用方）。
+   */
+  storeCta?: "store" | "contact";
 }) {
   const { t } = useI18n();
-  const { userId } = props;
+  const { userId, storeCta = "store" } = props;
   const notice = renewalNotice(props);
   const [dismissal, setDismissal] = useState<RenewalDismissal | null>(
     () => readDismissal(userId),
@@ -146,11 +152,20 @@ export function MeRenewalNotice(props: {
       >
         {messageFor(t, notice)}
       </p>
-      <Button asChild size="sm" variant="secondary" className="shrink-0">
-        <Link to="/store" data-renewal-cta="true">
-          {t("me.renewal.renewCta")}
-        </Link>
-      </Button>
+      {storeCta === "contact" ? (
+        <span
+          data-slot="me-renewal-contact"
+          className="min-w-0 shrink text-start text-sm font-medium leading-5"
+        >
+          <ContactAdminText text={t("me.renewal.contactCta")} />
+        </span>
+      ) : (
+        <Button asChild size="sm" variant="secondary" className="shrink-0">
+          <Link to="/store" data-renewal-cta="true">
+            {t("me.renewal.renewCta")}
+          </Link>
+        </Button>
+      )}
       <Button
         type="button"
         size="icon-xs"

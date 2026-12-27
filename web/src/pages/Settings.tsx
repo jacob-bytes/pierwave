@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -85,10 +85,13 @@ import {
 import {
   resolveSettingsTab,
   settingsTabParam,
+  settingsTabNeedsSettings,
   type SettingsTabId,
 } from "@/lib/settingsTabs";
 import { DEFAULT_UPDATE_INTERVAL_HOURS } from "@/lib/updates";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
+import { addVisitedTab, hasVisitedTab } from "@/lib/visitedTabs";
 import { t, useI18n } from "@/i18n";
 
 /** 设置接口与后端并行开发：404/403 给中文说明，不写 mock 数据。 */
@@ -389,6 +392,13 @@ function GeneralForm({ initial }: { initial: Settings }) {
   const form = useForm<SettingsGeneralValues>({
     resolver: zodResolver(schema),
     defaultValues: toGeneralFormValues(initial),
+  });
+  // 页面级未保存保护：路由 / 刷新 / 关闭都会先确认；保存成功后 form.reset
+  // 清掉 isDirty，guard 随之解除，不会拦保存后的导航。
+  useUnsavedChangesGuard({
+    open: true,
+    dirty: form.formState.isDirty,
+    pending: updateSettings.isPending,
   });
 
   // 切换语言后重新校验，让已经显示的错误跟着换语言。
@@ -728,6 +738,11 @@ function SecurityForm({
     resolver: zodResolver(schema),
     defaultValues: toSecurityFormValues(initial),
   });
+  useUnsavedChangesGuard({
+    open: true,
+    dirty: form.formState.isDirty,
+    pending: updateSettings.isPending,
+  });
 
   // 切换语言后重新校验，让已经显示的错误跟着换语言。
   useEffect(() => {
@@ -910,16 +925,27 @@ const SETTINGS_TABS = [
 
 export default function SettingsPage() {
   useI18n();
-  const settings = useSettings();
-  // 后端始终 200：秘密解不开通过顶层 secret_errors 暴露（已在 useSettings
-  // 合并到 items 上），不再走 isError 分支。
-  const secretFailure = secretRecoveryFromSettings(settings.data);
   const [searchParams, setSearchParams] = useSearchParams();
   // URL 是 tab 的唯一来源：刷新、前进/后退、外部链接都保持在同一个 tab。
   const tab = resolveSettingsTab(searchParams.get("tab"));
+  // 首次激活才挂载内容（避免一进设置页就并发请求所有 tab 的接口）；访问过
+  // 的 tab 继续保留在 DOM 里，切走再切回时表单草稿 / 列表状态不丢。
+  const [visitedTabs, setVisitedTabs] = useState<readonly SettingsTabId[]>([
+    tab,
+  ]);
+  useEffect(() => {
+    setVisitedTabs((previous) => addVisitedTab(previous, tab));
+  }, [tab]);
+  // 模板 / 证书三个列表 tab 不读 /settings：按当前 tab 门控，减少首屏请求。
+  const settings = useSettings({ enabled: settingsTabNeedsSettings(tab) });
+  // 后端始终 200：秘密解不开通过顶层 secret_errors 暴露（已在 useSettings
+  // 合并到 items 上），不再走 isError 分支。
+  const secretFailure = secretRecoveryFromSettings(settings.data);
   function handleTabChange(value: string) {
+    const nextTab = resolveSettingsTab(value);
+    setVisitedTabs((previous) => addVisitedTab(previous, nextTab));
     const next = new URLSearchParams(searchParams);
-    const param = settingsTabParam(resolveSettingsTab(value));
+    const param = settingsTabParam(nextTab);
     if (param === null) next.delete("tab");
     else next.set("tab", param);
     // 默认 tab 不写参数；`?tab=bogus` 这类非法值也在切换时被清掉。
@@ -958,12 +984,13 @@ export default function SettingsPage() {
         </ScrollFade>
 
         {/*
-          forceMount：切走再切回时表单内容与告警/备份卡片的结果都保留，
-          也不会重复拉取数据；非激活面板由 data-[state=inactive] 隐藏。
+          只在首次激活时挂载：未访问的 tab 不发任何请求。访问过的 tab 用
+          forceMount 保留内容，切走再切回时表单、筛选与已加载结果都还在；
+          非激活面板由 data-[state=inactive] 隐藏。
         */}
         <TabsContent
           value="general"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "general") || undefined}
           aria-label={t("settings.tabs.regular")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -975,7 +1002,7 @@ export default function SettingsPage() {
 
         <TabsContent
           value="security"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "security") || undefined}
           aria-label={t("settings.tabs.security")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -995,7 +1022,7 @@ export default function SettingsPage() {
 
         <TabsContent
           value="alerts"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "alerts") || undefined}
           aria-label={t("settings.tabs.alerts")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -1005,7 +1032,7 @@ export default function SettingsPage() {
 
         <TabsContent
           value="backup"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "backup") || undefined}
           aria-label={t("settings.tabs.backup")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -1017,7 +1044,7 @@ export default function SettingsPage() {
 
         <TabsContent
           value="templates"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "templates") || undefined}
           aria-label={t("settings.tabs.templates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -1027,7 +1054,9 @@ export default function SettingsPage() {
 
         <TabsContent
           value="subscription-templates"
-          forceMount
+          forceMount={
+            hasVisitedTab(visitedTabs, "subscription-templates") || undefined
+          }
           aria-label={t("settings.tabs.subscriptionTemplates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
@@ -1036,7 +1065,7 @@ export default function SettingsPage() {
 
         <TabsContent
           value="certificates"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "certificates") || undefined}
           aria-label={t("settings.tabs.certificates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >

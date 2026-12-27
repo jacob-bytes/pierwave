@@ -1,12 +1,13 @@
 import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   CopyIcon,
   ExternalLinkIcon,
   InfoIcon,
   Link2Icon,
+  Loader2Icon,
   QrCodeIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -62,7 +63,13 @@ import {
   type MeNodeSort,
 } from "@/lib/meNodeFilter";
 import { useFocusReturn } from "@/lib/focusReturn";
-import { ME_NODES_PAGE_SIZE, isFirstMeNodesPage } from "@/lib/meNodes";
+import {
+  ME_NODES_PAGE_SIZE,
+  isFirstMeNodesPage,
+  meNodeCountDescriptor,
+  meNodeFilterIsPartial,
+  nodesLoadAllPageBudget,
+} from "@/lib/meNodes";
 import {
   subscriptionAvailability,
   type SubscriptionAvailabilityReason,
@@ -472,6 +479,43 @@ function NodesCard({ summary }: { summary: MeSummary }) {
   const facets = nodeProtocolFacets(nodes);
   const filteredNodes = filterMeNodes(nodes, filter);
   const filtering = hasMeNodeFilters(filter);
+  // 搜索 / 协议筛选只作用于已加载的页；还有未加载节点时必须说清范围，
+  // 不能把「已加载页里没找到」说成「没有匹配节点」。
+  const filterPartial = meNodeFilterIsPartial({
+    filtering,
+    loaded: nodes.length,
+    total: nodesTotal,
+  });
+  const countDescriptor = meNodeCountDescriptor({
+    filtering,
+    shown: filteredNodes.length,
+    loaded: nodes.length,
+    total: nodesTotal,
+  });
+
+  const [loadingAllNodes, setLoadingAllNodes] = useState(false);
+  const loadingAllRef = useRef(false);
+  /**
+   * 显式「加载全部」：按剩余页数循环拉取，并受 `nodesLoadAllPageBudget`
+   * 的页数上限保护；中途失败立即停止，保留已加载的页与错误提示。
+   */
+  async function loadAllNodes() {
+    if (loadingAllRef.current || nodesQuery.isFetchingNextPage) return;
+    loadingAllRef.current = true;
+    setLoadingAllNodes(true);
+    try {
+      const budget = nodesLoadAllPageBudget(nodes.length, nodesTotal);
+      let result = nodesQuery;
+      for (let fetched = 0; fetched < budget; fetched += 1) {
+        if (!result.hasNextPage) break;
+        result = await nodesQuery.fetchNextPage();
+        if (result.isError) break;
+      }
+    } finally {
+      loadingAllRef.current = false;
+      setLoadingAllNodes(false);
+    }
+  }
   // 状态与磁贴按 node_id 对齐；旧后端没有该接口时列表为空，磁贴统一显示 —。
   const nodeStatus = useMeNodeStatus();
   const statusItems = nodeStatus.data?.items ?? [];
@@ -610,33 +654,90 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                 aria-live="polite"
                 className="ms-auto ps-1 text-xs text-muted-foreground tabular-nums"
               >
-                {filtering
-                  ? t("me.nodes.filterCount", {
-                      shown: filteredNodes.length,
-                      total: nodes.length,
-                    })
-                  : t(
-                      nodesTotal === 1
-                        ? "me.nodes.countOne"
-                        : "me.nodes.count",
-                      { total: nodesTotal },
-                    )}
+                {t(countDescriptor.key, countDescriptor.params)}
               </span>
             </div>
+
+            {filterPartial && filteredNodes.length > 0 ? (
+              <div
+                data-slot="me-nodes-filter-scope"
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-2 text-xs text-muted-foreground"
+              >
+                <span>
+                  {t("me.nodes.filterScopePartial", {
+                    loaded: nodes.length,
+                    total: nodesTotal,
+                  })}
+                </span>
+                <Button
+                  data-slot="me-nodes-load-all"
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={
+                    !hasNextNodesPage ||
+                    loadingAllNodes ||
+                    nodesQuery.isFetchingNextPage
+                  }
+                  onClick={() => void loadAllNodes()}
+                >
+                  {loadingAllNodes || nodesQuery.isFetchingNextPage ? (
+                    <Loader2Icon className="animate-spin" aria-hidden="true" />
+                  ) : null}
+                  {loadingAllNodes || nodesQuery.isFetchingNextPage
+                    ? t("me.nodes.pagination.loadingAll")
+                    : t("me.nodes.pagination.loadAll")}
+                </Button>
+              </div>
+            ) : null}
 
             {filteredNodes.length === 0 ? (
               <EmptyState
                 icon={SearchXIcon}
-                title={t("me.nodes.noMatch")}
+                title={
+                  filterPartial
+                    ? t("me.nodes.noMatchScoped", {
+                        loaded: nodes.length,
+                        total: nodesTotal,
+                      })
+                    : t("me.nodes.noMatch")
+                }
+                description={
+                  filterPartial ? t("me.nodes.noMatchScopedDesc") : undefined
+                }
                 action={
-                  <Button
-                    data-slot="me-nodes-clear"
-                    variant="outline"
-                    size="sm"
-                    onClick={clearFilters}
-                  >
-                    {t("me.nodes.clearFilters")}
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {filterPartial && hasNextNodesPage ? (
+                      <Button
+                        data-slot="me-nodes-empty-load-all"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          loadingAllNodes || nodesQuery.isFetchingNextPage
+                        }
+                        onClick={() => void loadAllNodes()}
+                      >
+                        {loadingAllNodes || nodesQuery.isFetchingNextPage ? (
+                          <Loader2Icon
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        {loadingAllNodes || nodesQuery.isFetchingNextPage
+                          ? t("me.nodes.pagination.loadingAll")
+                          : t("me.nodes.pagination.loadAll")}
+                      </Button>
+                    ) : null}
+                    <Button
+                      data-slot="me-nodes-clear"
+                      variant="outline"
+                      size="sm"
+                      onClick={clearFilters}
+                    >
+                      {t("me.nodes.clearFilters")}
+                    </Button>
+                  </div>
                 }
               />
             ) : (
@@ -690,7 +791,8 @@ function NodesCard({ summary }: { summary: MeSummary }) {
             )}
 
             {nodesPaged ? (
-              <nav
+              <>
+                <nav
                 data-slot="me-nodes-pagination"
                 data-shown={nodes.length}
                 data-total={nodesTotal}
@@ -711,15 +813,28 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                     data-slot="me-nodes-load-more"
                     variant="outline"
                     size="sm"
-                    disabled={nodesQuery.isFetchingNextPage}
+                    disabled={
+                      nodesQuery.isFetchingNextPage || loadingAllNodes
+                    }
                     onClick={() => void nodesQuery.fetchNextPage()}
                     aria-label={t("me.nodes.pagination.loadMoreAria", {
                       remaining: nodesTotal - nodes.length,
                     })}
+                    aria-busy={nodesQuery.isFetchingNextPage}
                   >
-                    {t("me.nodes.pagination.loadMore", {
-                      remaining: nodesTotal - nodes.length,
-                    })}
+                    {nodesQuery.isFetchingNextPage ? (
+                      <Loader2Icon
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {nodesQuery.isFetchingNextPage
+                      ? t("me.nodes.pagination.loadingMore")
+                      : nodesQuery.isFetchNextPageError
+                        ? t("me.nodes.pagination.retryLoadMore")
+                        : t("me.nodes.pagination.loadMore", {
+                            remaining: nodesTotal - nodes.length,
+                          })}
                   </Button>
                 ) : (
                   <span
@@ -732,7 +847,17 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                     {t("me.nodes.pagination.allLoaded")}
                   </span>
                 )}
-              </nav>
+                </nav>
+                {nodesQuery.isFetchNextPageError ? (
+                  <p
+                    data-slot="me-nodes-load-error"
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {t("me.nodes.pagination.loadMoreError")}
+                  </p>
+                ) : null}
+              </>
             ) : null}
           </div>
         )}

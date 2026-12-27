@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
+import { ListError } from "@/components/common";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { StatusDot } from "@/components/status/ServerCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,6 +30,7 @@ import { Switch } from "@/components/ui/switch";
 import { errorText } from "@/lib/errors";
 import {
   filterPublicServerChoices,
+  publicWhitelistErrorKind,
   publicVisibilitySummary,
   sortPublicServerChoices,
 } from "@/lib/publicStatusSettings";
@@ -37,6 +40,7 @@ import {
 } from "@/lib/queries";
 import type { SettingsGeneralValues } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -112,7 +116,22 @@ export function PublicStatusCard({
   const dirty =
     [...selected].sort().join("\u0000") !== currentIds.join("\u0000");
 
-  const whitelistUnsupported = servers.isError;
+  // 只有 404 / `settings.unknown_key` 才是「旧后端不支持」；500 / 403 等是
+  // 真实失败，显示行内错误并允许重试。
+  const whitelistErrorKind = servers.isError
+    ? publicWhitelistErrorKind(servers.error)
+    : null;
+  const whitelistUnsupported = whitelistErrorKind === "unsupported";
+  const whitelistFailed = whitelistErrorKind === "error";
+
+  // 白名单对话框的未保存保护：Esc / 遮罩 / 取消 / 关闭按钮都先确认；
+  // 保存成功直接 setDialogOpen(false)，不会弹确认；保存中不允许关闭。
+  const unsavedGuard = useUnsavedChangesGuard({
+    open: dialogOpen,
+    dirty,
+    pending: updateServers.isPending,
+    onOpenChange: setDialogOpen,
+  });
 
   function openDialog() {
     setSelected(currentIds);
@@ -322,6 +341,17 @@ export function PublicStatusCard({
             <span className="text-xs text-muted-foreground">
               {t("settings.publicStatus.whitelist.unsupported")}
             </span>
+          ) : whitelistFailed ? (
+            <ListError
+              className="py-2"
+              title={t("settings.publicStatus.whitelist.loadFailed")}
+              message={errorText(
+                servers.error,
+                t("settings.publicStatus.whitelist.loadError"),
+              )}
+              retrying={servers.isFetching}
+              onRetry={() => void servers.refetch()}
+            />
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <span className="tnum text-xs text-muted-foreground" aria-live="polite">
@@ -347,11 +377,7 @@ export function PublicStatusCard({
 
       <Dialog
         open={dialogOpen}
-        onOpenChange={(open) => {
-          // 保存中不允许关闭，避免请求回来时对话框已经不存在。
-          if (updateServers.isPending) return;
-          setDialogOpen(open);
-        }}
+        onOpenChange={unsavedGuard.handleOpenChange}
       >
         <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
           <DialogHeader className="border-b border-border px-4 py-3 pr-12">
@@ -473,7 +499,7 @@ export function PublicStatusCard({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setDialogOpen(false)}
+              onClick={() => unsavedGuard.handleOpenChange(false)}
               disabled={updateServers.isPending}
             >
               {t("common.cancel")}
@@ -493,6 +519,12 @@ export function PublicStatusCard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+      />
     </SettingsGroup>
   );
 }

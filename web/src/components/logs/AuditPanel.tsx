@@ -723,7 +723,10 @@ export function AuditPanel() {
                 setCategory(value as AuditCategory)
               }
             >
-              <TabsList className="w-max max-w-none">
+              <TabsList
+                aria-label={t("audit.categoryAria")}
+                className="w-max max-w-none"
+              >
                 {AUDIT_CATEGORY_GROUPS.map((option) => (
                   <TabsTrigger key={option.value} value={option.value}>
                     {t(option.labelKey)}
@@ -741,7 +744,11 @@ export function AuditPanel() {
               value={String(limit)}
               onValueChange={(value) => setLimit(Number(value))}
             >
-              <SelectTrigger size="sm" className="w-28">
+              <SelectTrigger
+                size="sm"
+                className="w-28"
+                aria-label={t("audit.limitAria")}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

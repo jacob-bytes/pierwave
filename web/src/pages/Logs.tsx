@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AuditPanel } from "@/components/logs/AuditPanel";
 import { EventsPanel } from "@/components/logs/EventsPanel";
@@ -12,6 +13,7 @@ import {
   resolveLogsTab,
   type LogsTabId,
 } from "@/lib/logsTabs";
+import { addVisitedTab, hasVisitedTab } from "@/lib/visitedTabs";
 import { useI18n } from "@/i18n";
 
 /** tab 顺序即 URL 回落的顺序（第一个是默认 tab）。 */
@@ -29,11 +31,19 @@ export default function LogsPage() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = resolveLogsTab(searchParams.get("tab"));
+  // 首次激活才挂载对应面板：未访问的 tab 不拉数据（审计面板还会带上 9 份
+  // 参照数据）。访问过的 tab 保留在 DOM 里，切回来时筛选 / 分页 / 详情不丢。
+  const [visitedTabs, setVisitedTabs] = useState<readonly LogsTabId[]>([tab]);
+  useEffect(() => {
+    setVisitedTabs((previous) => addVisitedTab(previous, tab));
+  }, [tab]);
 
   function handleTabChange(value: string) {
+    const nextTab = resolveLogsTab(value);
+    setVisitedTabs((previous) => addVisitedTab(previous, nextTab));
     const next = new URLSearchParams(searchParams);
     // 两个 tab 都写显式参数，旧路由重定向来的 `?tab=...` 保持原样。
-    next.set("tab", logsTabParam(resolveLogsTab(value)));
+    next.set("tab", logsTabParam(nextTab));
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
@@ -60,12 +70,13 @@ export default function LogsPage() {
         </TabsList>
 
         {/*
-          forceMount：两个面板的筛选、分页与已加载记录在切走再切回时保留，
-          与设置页的 tab 行为一致；非激活面板由 data-[state=inactive] 隐藏。
+          只在首次激活时挂载：未访问的 panel 不请求接口；访问过的 panel 用
+          forceMount 保留筛选、分页与已加载记录，切走再切回不丢状态；
+          非激活面板由 data-[state=inactive] 隐藏。
         */}
         <TabsContent
           value="events"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "events") || undefined}
           aria-label={t("logs.tabs.events")}
           className="data-[state=inactive]:hidden"
         >
@@ -74,7 +85,7 @@ export default function LogsPage() {
 
         <TabsContent
           value="audit"
-          forceMount
+          forceMount={hasVisitedTab(visitedTabs, "audit") || undefined}
           aria-label={t("logs.tabs.audit")}
           className="data-[state=inactive]:hidden"
         >

@@ -81,6 +81,7 @@ import {
   withBackendCode,
 } from "@/lib/userBot";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -289,6 +290,13 @@ function AlertsForm({ initial }: { initial: Settings }) {
     ((!savedHasToken && tokenInput.trim() === "") ||
       (adminChatIds.ok && adminChatIds.ids.length === 0));
   const dirty = form.formState.isDirty;
+  // 页面级未保存保护：离开设置路由 / 刷新 / 关闭都会先确认；保存成功后
+  // form.reset 清掉 isDirty，guard 自动解除。
+  useUnsavedChangesGuard({
+    open: true,
+    dirty,
+    pending: updateSettings.isPending,
+  });
 
   const toggleEvent = (event: AlertEvent, checked: boolean) => {
     form.setValue(

@@ -185,7 +185,11 @@ import {
   type PublicStatusTerminalKind,
   type PublicStatusTerminalState,
 } from "@/lib/statusDetailRequest";
-import { withBillingVisibility } from "@/lib/publicStatusSettings";
+import {
+  publicWhitelistErrorKind,
+  withBillingVisibility,
+} from "@/lib/publicStatusSettings";
+import { invalidateQueryKeys } from "@/lib/queryInvalidation";
 import {
   CHAIN_HEALTH_POLL_MS,
   isChainHealthUnsupported,
@@ -656,7 +660,10 @@ export function usePublicStatusServers() {
   return useQuery<PublicStatusServerChoice[]>({
     queryKey: queryKeys.publicStatusServers,
     queryFn: async () => (await api.publicStatusServers.list()).items,
-    retry: false,
+    // 只有 404 / `settings.unknown_key` 才是旧后端不支持；500 / 403 等真实
+    // 失败交给卡片显示行内错误 + 重试按钮，不能被误报成「功能未上线」。
+    retry: (failureCount, error) =>
+      publicWhitelistErrorKind(error) === "error" && failureCount < 1,
     staleTime: 30_000,
   });
 }
@@ -1536,7 +1543,7 @@ export function useRevokeUnownedApiTokens() {
   });
 }
 
-export function useSettings() {
+export function useSettings(options: { enabled?: boolean } = {}) {
   return useQuery<Settings>({
     queryKey: queryKeys.settings,
     queryFn: async () => {
@@ -1545,6 +1552,7 @@ export function useSettings() {
       // 页面不必区分「响应」和「设置值」两种形状。
       return { ...response.items, secret_errors: response.secret_errors };
     },
+    enabled: options.enabled ?? true,
     retry: false,
     staleTime: 60_000,
   });
@@ -1593,9 +1601,12 @@ export function useUpdateSettings() {
     onSuccess: (items) => {
       // PATCH 的返回值就是权威值：直接覆盖缓存，页面再用它 reset 表单。
       queryClient.setQueryData(queryKeys.settings, items);
-      // 对外信息（联系方式 / 公告）可能刚被改过；用户端缓存随之失效，
-      // 下次进入 `/me` 或刷新页面就能拿到新值，而不是等 staleTime 过期。
-      void queryClient.invalidateQueries({ queryKey: queryKeys.publicSite });
+      // 面板名称（health，侧栏品牌 / 文档标题）与对外信息（联系方式 / 公告）
+      // 都可能刚被改过；派生缓存必须一起失效，不能等 staleTime 过期。
+      invalidateQueryKeys(queryClient, [
+        queryKeys.health,
+        queryKeys.publicSite,
+      ]);
     },
   });
 }
@@ -1613,9 +1624,13 @@ export function useResetSubscriptionSecret() {
   return useMutation<ResetSubscriptionSecretResponse, Error, void>({
     mutationFn: () => api.settings.resetSubscriptionSecret(),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
-      // `["me"]` 前缀覆盖 summary / traffic / 订阅相关查询。
-      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      invalidateQueryKeys(queryClient, [
+        queryKeys.settings,
+        // `["me"]` 前缀覆盖 summary / traffic / 订阅相关查询。
+        queryKeys.me,
+        // 重置不直接改 panel_name，但设置写入后统一让面板名称缓存重新对账。
+        queryKeys.health,
+      ]);
     },
   });
 }
@@ -1689,13 +1704,16 @@ export function useRunRemoteBackup() {
 export interface RestoreBackupVariables {
   file: File;
   force?: boolean;
+  /** 已有待恢复备份时，管理员确认覆盖后为 true（后端 4A 起支持）。 */
+  overwrite?: boolean;
 }
 
 export function useRestoreBackup() {
   const queryClient = useQueryClient();
 
   return useMutation<RestoreBackupResponse, Error, RestoreBackupVariables>({
-    mutationFn: ({ file, force }) => api.backup.restore(file, { force }),
+    mutationFn: ({ file, force, overwrite }) =>
+      api.backup.restore(file, { force, overwrite }),
     onSuccess: (result, { file }) => {
       if (result.restart_required) {
         queryClient.setQueryData<BackupInfo>(
@@ -1853,7 +1871,20 @@ export function useDeleteServer() {
       queryClient.setQueryData<Server[]>(queryKeys.servers, (current) =>
         current?.filter((server) => server.id !== id),
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+      // 除了服务器列表，节点 / 公开状态白名单 / 证书也可能继续引用已删除
+      // 的服务器，统一失效：
+      // - allNodes：套餐节点范围选择器（30s stale）；
+      // - nodes(id)：这台服务器的节点列表；
+      // - publicStatusServers / publicStatus：公开页白名单与快照（30s stale）；
+      // - certificates：证书引用计数。
+      invalidateQueryKeys(queryClient, [
+        queryKeys.servers,
+        queryKeys.allNodes,
+        queryKeys.nodes(id),
+        queryKeys.publicStatusServers,
+        queryKeys.publicStatus,
+        queryKeys.certificates,
+      ]);
     },
   });
 }
@@ -1919,6 +1950,42 @@ export function useTriggerAgentUpgrade(serverId: string) {
       }
       void queryClient.invalidateQueries({
         queryKey: queryKeys.agentUpgrades(serverId),
+      });
+    },
+  });
+}
+
+/**
+ * 取消某台服务器待处理的 Agent 升级（后端 4B：`POST /servers/{id}/upgrade/cancel`）。
+ *
+ * 取消只停止待处理升级并清空 `agent_target_version`，不卸载当前版本。
+ * 成功后立即清掉服务器卡片上的「待升级」标记，并刷新升级历史与批次缓存；
+ * 没有 pending 时后端幂等返回 `{ cancelled: false }`，同样按成功处理。
+ */
+export function useCancelAgentUpgrade(serverId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<{ cancelled: boolean }, Error, void>({
+    mutationFn: async () => api.agentUpgrades.cancel(serverId),
+    onSuccess: () => {
+      // 先本地清掉目标版本，避免列表短暂闪回「待升级」。
+      queryClient.setQueryData<Server[]>(queryKeys.servers, (current) =>
+        current?.map((server) =>
+          server.id === serverId
+            ? { ...server, agent_target_version: null }
+            : server,
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.agentUpgrades(serverId),
+      });
+      // 批次列表与批次详情都可能引用被取消的这条升级。
+      void queryClient.invalidateQueries({
+        queryKey: ["agent-upgrade-batches"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["agent-upgrade-batch"],
       });
     },
   });
@@ -3133,13 +3200,14 @@ export function useDeleteCertificate() {
   });
 }
 
-export function useUsers(q: string) {
+export function useUsers(q: string, options: { enabled?: boolean } = {}) {
   return useQuery<UserView[]>({
     queryKey: queryKeys.users(q),
     // 选择器 / 预览仍要旧契约的「一次 200 条」；用户页改用 useUsersPage。
     queryFn: async () =>
       (await api.users(q, { limit: USERS_LEGACY_FETCH_LIMIT, offset: 0 }))
         .items,
+    enabled: options.enabled ?? true,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
@@ -3487,7 +3555,9 @@ export function useRedeemCodes(packageId: string, unused = true, enabled = true)
  * 旧后端没有 `/api/v1/me/store`（404）时返回 `null`，页面显示「商店暂未开放」，
  * 而不是把 404 当成网络错误让人反复重试。其它错误照常抛出。
  */
-export function useMeStore(options: { poll?: boolean } = {}) {
+export function useMeStore(
+  options: { poll?: boolean; enabled?: boolean } = {},
+) {
   return useQuery<MeStoreResponse | null>({
     queryKey: queryKeys.meStore,
     queryFn: async () => {
@@ -3498,6 +3568,7 @@ export function useMeStore(options: { poll?: boolean } = {}) {
         throw error;
       }
     },
+    enabled: options.enabled ?? true,
     staleTime: 5_000,
     // 商店页有 pending / paid 订单时轮询（含 `pending_orders` 自检兜底）。
     refetchInterval: (query) =>

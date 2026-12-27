@@ -23,6 +23,7 @@ import {
   TrendingUpIcon,
   TriangleAlertIcon,
   Trash2Icon,
+  Undo2Icon,
   WaypointsIcon,
   WorkflowIcon,
   XIcon,
@@ -41,6 +42,7 @@ import {
 import { AgentBatchUpgradeBar } from "@/components/servers/AgentBatchUpgradeBar";
 import { AgentBatchUpgradeConfirmDialog } from "@/components/servers/AgentBatchUpgradeConfirmDialog";
 import { AgentBatchUpgradeProgressDialog } from "@/components/servers/AgentBatchUpgradeProgressDialog";
+import { AgentUpgradeCancelDialog } from "@/components/servers/AgentUpgradeCancelDialog";
 import { AgentUpgradeDialog } from "@/components/servers/AgentUpgradeDialog";
 import { AgentUpgradeHistoryDialog } from "@/components/servers/AgentUpgradeHistoryDialog";
 import {
@@ -1070,6 +1072,9 @@ export default function ServersPage() {
     : false;
   const [editServerId, setEditServerId] = useState<string | null>(null);
   const [upgradeServerId, setUpgradeServerId] = useState<string | null>(null);
+  const [cancelUpgradeServerId, setCancelUpgradeServerId] = useState<
+    string | null
+  >(null);
   const [historyServerId, setHistoryServerId] = useState<string | null>(null);
   const [commandsServerId, setCommandsServerId] = useState<string | null>(null);
   const [resetTokenServerId, setResetTokenServerId] = useState<string | null>(
@@ -1352,6 +1357,8 @@ export default function ServersPage() {
   const editServer = items.find((server) => server.id === editServerId) ?? null;
   const upgradeServer =
     items.find((server) => server.id === upgradeServerId) ?? null;
+  const cancelUpgradeServer =
+    items.find((server) => server.id === cancelUpgradeServerId) ?? null;
   const historyServer =
     items.find((server) => server.id === historyServerId) ?? null;
   const commandsServer =
@@ -1619,6 +1626,15 @@ export default function ServersPage() {
               <ArrowUpCircleIcon className="icon-sm" />
               {t("servers.agentUpgrade.action")}
             </DropdownMenuItem>
+            {hasPendingAgentUpgrade(server) ? (
+              <DropdownMenuItem
+                data-slot="server-upgrade-cancel"
+                onSelect={() => setCancelUpgradeServerId(server.id)}
+              >
+                <Undo2Icon className="icon-sm" />
+                {t("servers.agentUpgrade.cancel")}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link
@@ -2717,6 +2733,16 @@ export default function ServersPage() {
           server={upgradeServer}
           onOpenChange={(open) => {
             if (!open) setUpgradeServerId(null);
+          }}
+        />
+      ) : null}
+
+      {cancelUpgradeServer ? (
+        <AgentUpgradeCancelDialog
+          open
+          server={cancelUpgradeServer}
+          onOpenChange={(open) => {
+            if (!open) setCancelUpgradeServerId(null);
           }}
         />
       ) : null}

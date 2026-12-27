@@ -9,7 +9,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { FormField } from "@/components/FormField";
+import { FormField, FormRootError } from "@/components/FormField";
 import {
   CopyButton,
   EmptyState,
@@ -177,7 +177,11 @@ export function ApiTokensCard() {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<ApiTokenScope>(DEFAULT_API_TOKEN_SCOPE);
   const [expiresDate, setExpiresDate] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
+  // 错误按归属拆开：名称校验挂在名称输入框，到期时间挂在到期输入框，
+  // 接口 / 根错误只在表单级展示，避免「到期时间填错却提示在名称下」。
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [expiresError, setExpiresError] = useState<string | null>(null);
+  const [rootError, setRootError] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
 
   const plaintext = revealedToken(reveal);
@@ -190,7 +194,9 @@ export function ApiTokensCard() {
     setName("");
     setScope(DEFAULT_API_TOKEN_SCOPE);
     setExpiresDate("");
-    setFormError(null);
+    setNameError(null);
+    setExpiresError(null);
+    setRootError(null);
   }
 
   function openCreateDialog() {
@@ -202,19 +208,23 @@ export function ApiTokensCard() {
 
   function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError(null);
+    setNameError(null);
+    setExpiresError(null);
+    setRootError(null);
 
     const problem = validateTokenName(name);
     if (problem === "empty") {
-      setFormError(t("settings.apiTokens.nameRequired"));
+      setNameError(t("settings.apiTokens.nameRequired"));
       return;
     }
     if (problem === "too_long") {
-      setFormError(t("settings.apiTokens.nameTooLong", { max: API_TOKEN_NAME_MAX }));
+      setNameError(
+        t("settings.apiTokens.nameTooLong", { max: API_TOKEN_NAME_MAX }),
+      );
       return;
     }
     if (problem === "control") {
-      setFormError(t("settings.apiTokens.nameControl"));
+      setNameError(t("settings.apiTokens.nameControl"));
       return;
     }
 
@@ -222,11 +232,11 @@ export function ApiTokensCard() {
       ? dateInputToUnixEndOfDay(expiresDate)
       : null;
     if (expiresDate && expiresAt === null) {
-      setFormError(t("settings.apiTokens.expiryInvalid"));
+      setExpiresError(t("settings.apiTokens.expiryInvalid"));
       return;
     }
     if (expiresAt !== null && expiresAt <= Math.floor(Date.now() / 1_000)) {
-      setFormError(t("settings.apiTokens.expiryInvalid"));
+      setExpiresError(t("settings.apiTokens.expiryInvalid"));
       return;
     }
 
@@ -241,7 +251,9 @@ export function ApiTokensCard() {
           resetCreateForm();
         },
         onError: (error) => {
-          setFormError(errorText(error, t("settings.apiTokens.createFailed")));
+          setRootError(
+            errorText(error, t("settings.apiTokens.createFailed")),
+          );
         },
       },
     );
@@ -414,7 +426,12 @@ export function ApiTokensCard() {
         }}
       >
         <DialogContent>
-          <form className="space-y-4" onSubmit={submitCreate}>
+          {/*
+            noValidate：到期时间由组件里的校验统一给本地化错误并挂到
+            到期字段；不能先让浏览器原生的 min 校验拦下提交，那样用户
+            只会看到浏览器气泡，看不到字段级错误。
+          */}
+          <form className="space-y-4" onSubmit={submitCreate} noValidate>
             <DialogHeader>
               <DialogTitle>{t("settings.apiTokens.create")}</DialogTitle>
             </DialogHeader>
@@ -423,7 +440,7 @@ export function ApiTokensCard() {
               label={t("settings.apiTokens.name")}
               htmlFor="api-token-name"
               required
-              error={formError ?? undefined}
+              error={nameError ?? undefined}
             >
               <Input
                 id="api-token-name"
@@ -432,7 +449,12 @@ export function ApiTokensCard() {
                 maxLength={API_TOKEN_NAME_MAX}
                 value={name}
                 disabled={createToken.isPending}
-                onChange={(event) => setName(event.target.value)}
+                aria-invalid={Boolean(nameError)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (nameError) setNameError(null);
+                  if (rootError) setRootError(null);
+                }}
               />
             </FormField>
 
@@ -442,7 +464,10 @@ export function ApiTokensCard() {
               </Label>
               <Select
                 value={scope}
-                onValueChange={(value) => setScope(value as ApiTokenScope)}
+                onValueChange={(value) => {
+                  setScope(value as ApiTokenScope);
+                  if (rootError) setRootError(null);
+                }}
                 disabled={createToken.isPending}
               >
                 <SelectTrigger id="api-token-scope" className="w-full">
@@ -469,6 +494,7 @@ export function ApiTokensCard() {
               label={t("settings.apiTokens.expires")}
               htmlFor="api-token-expires"
               hint={t("settings.apiTokens.expiresHint")}
+              error={expiresError ?? undefined}
             >
               <Input
                 id="api-token-expires"
@@ -476,9 +502,16 @@ export function ApiTokensCard() {
                 min={dateInputAfterDays(1)}
                 value={expiresDate}
                 disabled={createToken.isPending}
-                onChange={(event) => setExpiresDate(event.target.value)}
+                aria-invalid={Boolean(expiresError)}
+                onChange={(event) => {
+                  setExpiresDate(event.target.value);
+                  if (expiresError) setExpiresError(null);
+                  if (rootError) setRootError(null);
+                }}
               />
             </FormField>
+
+            {rootError ? <FormRootError message={rootError} /> : null}
 
             <DialogFooter>
               <Button

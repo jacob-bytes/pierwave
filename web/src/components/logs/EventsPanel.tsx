@@ -219,7 +219,7 @@ export function EventsPanel() {
               setStatus(value as "applied" | "pending")
             }
           >
-            <TabsList>
+            <TabsList aria-label={t("events.statusAria")}>
               <TabsTrigger value="applied">
                 {t("events.status.applied")}
               </TabsTrigger>
@@ -241,7 +241,7 @@ export function EventsPanel() {
             value={filter}
             onValueChange={(value) => setFilter(value as KindFilter)}
           >
-            <TabsList>
+            <TabsList aria-label={t("events.filterAria")}>
               <TabsTrigger value="all">{t("events.filter.all")}</TabsTrigger>
               <TabsTrigger value="removed">{t("events.filter.removed")}</TabsTrigger>
               <TabsTrigger value="restored">{t("events.filter.restored")}</TabsTrigger>
@@ -257,7 +257,11 @@ export function EventsPanel() {
             value={String(limit)}
             onValueChange={(value) => setLimit(Number(value))}
           >
-            <SelectTrigger size="sm" className="w-28">
+            <SelectTrigger
+              size="sm"
+              className="w-28"
+              aria-label={t("events.limitAria")}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

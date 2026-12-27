@@ -211,6 +211,10 @@ export interface BackupPending {
   uploaded_at: number;
   /** 待恢复文件大小（字节）。 */
   bytes: number;
+  /** 待恢复数据库的 SHA-256（后端 4A 起返回；旧后端缺失）。 */
+  sha256?: string | null;
+  /** 上传归档（解密 / 解压前）的 SHA-256；旧后端缺失。 */
+  archive_sha256?: string | null;
 }
 
 export interface BackupInfo {
@@ -263,6 +267,12 @@ export interface RestoreBackupResponse {
   restart_required: boolean;
   /** 后端可能直接带回待恢复详情；没有时前端用文件大小兜底展示。 */
   pending?: BackupPending | null;
+  /** 本次恢复是否覆盖了此前已排定的待恢复备份（后端 4A 起返回）。 */
+  overwritten?: boolean;
+  /** 待恢复数据库的 SHA-256（与 pending.sha256 一致；旧后端缺失）。 */
+  sha256?: string | null;
+  /** 上传归档的 SHA-256（与 pending.archive_sha256 一致；旧后端缺失）。 */
+  archive_sha256?: string | null;
   /**
    * force=true 时后端返回的中英双语提醒（中 / 英）。前端按当前语言取一半，
    * 常驻显示在待恢复提示里。
@@ -4223,6 +4233,17 @@ export const api = {
           body: JSON.stringify(input),
         },
       ),
+    /**
+     * 取消进行中的单台 Agent 升级（后端 4B 起）。
+     *
+     * 无 pending 时幂等返回 `{ cancelled: false }`；有 pending 时清空
+     * `agent_target_version` 并把升级记录标为 cancelled。
+     */
+    cancel: (serverId: string) =>
+      request<{ cancelled: boolean }>(
+        `/api/v1/servers/${encodeURIComponent(serverId)}/upgrade/cancel`,
+        { method: "POST" },
+      ),
   },
 
   /** P5：批量升级批次；列表按创建时间倒序，`limit` 由后端夹在 1..20。 */
@@ -4433,9 +4454,12 @@ export const api = {
     /** 下载快照；超限时抛带 `backup.export_too_large` code 的 ApiError。 */
     download: () => downloadBinary("/api/v1/backup"),
     info: () => request<BackupInfo>("/api/v1/backup/info"),
-    restore: (file: File, options?: { force?: boolean }) =>
+    restore: (
+      file: File,
+      options?: { force?: boolean; overwrite?: boolean },
+    ) =>
       uploadBinary<RestoreBackupResponse>(
-        restorePath(options?.force),
+        restorePath(options?.force, options?.overwrite),
         file,
       ),
     cancelRestore: () =>

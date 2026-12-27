@@ -67,6 +67,7 @@ import {
   orderRefunded,
   orderStatusLabel,
   orderUsername,
+  ordersNeedUsernameFallback,
   type OrderStatus,
 } from "@/lib/store";
 import {
@@ -101,9 +102,11 @@ export default function OrdersPage() {
   const status =
     statusFilter === "all" || statusFilter === "todo" ? "" : statusFilter;
   const orders = useOrders(status);
-  // 订单优先带 `username`；旧后端缺失时用同一页的用户列表补全（最多 200 条），
-  // 仍查不到时显示完整 user_id（不截断，避免不同用户看起来一样）。
-  const users = useUsers("");
+  // 订单优先带 `username`；只有旧后端有任何一单缺用户名时，才启用 200 条
+  // 用户列表补全（否则每次进订单页都白拉一次 /users）。仍查不到时显示完整
+  // user_id（不截断，避免不同用户看起来一样）。
+  const needsUsernameFallback = ordersNeedUsernameFallback(orders.data ?? []);
+  const users = useUsers("", { enabled: needsUsernameFallback });
   const usernames = useMemo(
     () => new Map((users.data ?? []).map((user) => [user.id, user.username])),
     [users.data],

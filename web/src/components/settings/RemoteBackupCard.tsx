@@ -70,6 +70,7 @@ import {
 } from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { t, useI18n } from "@/i18n";
 
 /**
@@ -268,6 +269,13 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
   const [runError, setRunError] = useState<string | null>(null);
 
   const saving = updateSettings.isPending;
+  // 页面级未保存保护：离开设置路由 / 刷新 / 关闭都会先确认；保存成功后
+  // setDirty(false)，guard 自动解除。
+  useUnsavedChangesGuard({
+    open: true,
+    dirty,
+    pending: saving,
+  });
   const savedSettings: RemoteBackupSettings = {
     backup_webdav_url: initial.backup_webdav_url,
     backup_webdav_has_password: savedHasPassword,

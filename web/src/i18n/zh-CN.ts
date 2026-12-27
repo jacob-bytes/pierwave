@@ -1675,6 +1675,17 @@ const zhCN = {
       edit: "编辑服务器",
       actionsAria: "{name} 的更多操作",
       notReady404: "主控尚未提供 Agent 升级接口，请稍后再试",
+      cancel: "取消升级",
+      cancelTitle: "取消升级",
+      cancelDesc:
+        "将取消「{name}」待处理的 Agent 升级并清除升级目标；正在运行的当前版本不会被卸载，也不会回滚。",
+      cancelAction: "取消待处理升级",
+      cancelActionPending: "正在取消…",
+      cancelKeep: "保留升级",
+      cancelSuccess: "待处理的升级已取消，当前版本不受影响",
+      cancelNothing: "没有待处理的升级，已清理升级目标",
+      cancelError: "取消升级失败，请稍后重试",
+      cancelNotReady404: "主控尚未提供取消升级接口，请稍后再试",
     },
     deleteDialog: {
       title: "删除服务器",
@@ -2412,6 +2423,9 @@ const zhCN = {
       recovered: "套餐恢复可用",
     },
     limitLabel: "条数",
+    limitAria: "每页显示条数",
+    statusAria: "按确认状态筛选事件",
+    filterAria: "按事件类型筛选",
     limitOption: "最近 {n} 条",
     tableCaption: "断流与恢复事件",
     columns: {
@@ -2441,6 +2455,7 @@ const zhCN = {
     title: "审计日志",
     list: "审计记录",
     tableCaption: "审计日志列表",
+    categoryAria: "按分类筛选审计日志",
     searchActorPlaceholder: "搜索操作者",
     searchActorAria: "按操作者搜索审计日志",
     searchTargetPlaceholder: "搜索对象",
@@ -2452,6 +2467,7 @@ const zhCN = {
     allLoaded: "已加载全部记录",
     loadMoreError: "加载更早的记录失败，请重试",
     limitLabel: "每页",
+    limitAria: "每页显示条数",
     limitOption: "每页 {n} 条",
     columns: {
       time: "时间",
@@ -3083,6 +3099,8 @@ const zhCN = {
         summary: "公开 {visible} / 共 {total} 台",
         choose: "选择节点",
         unsupported: "当前后端不支持该功能",
+        loadFailed: "公开节点加载失败",
+        loadError: "加载公开节点失败，请检查网络后重试",
         dialogTitle: "选择公开节点",
         dialogDesc:
           "未选中的节点不会出现在公开页，也不计入公开页的在线率。",
@@ -3328,6 +3346,7 @@ const zhCN = {
         "数据库超过导出与异地备份上限 {size}；请先清理数据或调大 PIERWAVE_MAX_BACKUP_MB 后重试。",
       pendingTitle: "有恢复正在等待重启",
       pendingDesc: "上传于 {time} · 数据库大小 {size}；重启主控后才会替换当前数据。",
+      pendingDigest: "待恢复文件摘要：{digest}",
       restoreTitle: "恢复数据",
       restoreDesc:
         "上传 .db、.db.gz 或 .db.gz.enc；文件会先落盘，重启主控后才会替换当前数据库。",
@@ -3417,6 +3436,12 @@ const zhCN = {
       forceActionPending: "强制恢复中…",
       forceError: "强制恢复失败，请稍后重试",
       forceWarningLabel: "强制恢复提醒",
+      overwriteTitle: "已有待恢复的备份",
+      overwriteDesc:
+        "已有一个待恢复的备份尚未应用。覆盖会用本次上传替换之前排定的待恢复文件；重启主控后只应用最新的一份。",
+      overwriteAction: "覆盖并恢复",
+      overwriteActionPending: "正在覆盖恢复…",
+      overwriteError: "覆盖恢复失败，请稍后重试",
       tooLarge: "文件超过 {size}，无法上传；请先压缩或裁剪备份后再试。",
       emptyFile: "这个文件是空的，请选择有效的备份文件。",
       unsupportedFile: "只支持 .db、.db.gz 或 .db.gz.enc 文件。",
@@ -4471,7 +4496,7 @@ const zhCN = {
       loadError: "加载商店失败，请检查网络后重试",
       empty: {
         title: "商店暂未开放",
-        desc: "管理员还没有上架任何套餐。",
+        desc: "管理员还没有上架任何套餐，请联系{contact}开通或购买套餐。",
       },
       current: "当前套餐",
       currentBar: {
@@ -4590,6 +4615,7 @@ const zhCN = {
       expiringSoonOne: "套餐将在 1 天后到期",
       usageHigh: "套餐额度已用 {percent}%",
       renewCta: "前往商店续费",
+      contactCta: "请联系{contact}续费",
       viewPackages: "查看套餐",
       dismiss: "关闭提醒",
     },
@@ -4808,7 +4834,11 @@ const zhCN = {
       count: "共 {total} 个节点",
       countOne: "共 {total} 个节点",
       filterCount: "显示 {shown} / {total} 个节点",
+      filterCountScoped: "在已加载的 {loaded} / {total} 个节点中显示 {shown} 个",
+      filterScopePartial: "仅在已加载的 {loaded} / {total} 个节点中筛选",
       noMatch: "没有匹配的节点",
+      noMatchScoped: "已加载的 {loaded} / {total} 个节点中没有匹配",
+      noMatchScopedDesc: "还有节点未加载；先加载全部再筛选，或清除筛选条件。",
       clearFilters: "清除筛选",
       empty: "暂无可用节点",
       emptyDesc: "请联系{contact}开通套餐。",
@@ -4822,6 +4852,11 @@ const zhCN = {
         loaded: "已加载 {shown} / {total} 个节点",
         loadMore: "加载更多（剩余 {remaining} 个）",
         loadMoreAria: "加载更多节点，还剩 {remaining} 个",
+        loadingMore: "加载中…",
+        retryLoadMore: "重试加载更多",
+        loadMoreError: "加载更多节点失败，请重试",
+        loadAll: "加载全部",
+        loadingAll: "正在加载全部…",
         allLoaded: "已全部加载",
       },
       unavailable: "节点暂不可用",
@@ -5328,6 +5363,12 @@ const zhCN = {
     "chain.tunnel_transport_conflict": "tunnel 自带跳间加密，不能再选择 transport=tls",
     "chain.tunnel_unavailable": "以下服务器的 Agent 不支持 tunnel 引擎（需要升级）：{servers}",
     "chain.tunnel_security_invalid": "不支持的隧道加密模式「{tunnel_security}」（可选 {allowed}）",
+    "chain.tunnel_udp_not_supported":
+      "tunnel 引擎的链至少包含 TCP，不支持仅 UDP；请把链协议改为 tcp 或 both，或改用其他引擎",
+    "chain.tunnel_security_requires_agent_upgrade":
+      "tunnel 的 Noise 安全模式需要每台服务器的 Agent 协议版本 ≥ {required}；服务器：{server}",
+    "chain.tunnel_udp_requires_agent_upgrade":
+      "tunnel 的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {required}；服务器：{server}",
     "node.ss_method_invalid": "不支持的 Shadowsocks 加密方法：{method}",
     "node.ss_key_invalid": "Shadowsocks 密钥不合法：{method}",
     "node.ss_network_invalid": "不支持的 Shadowsocks 网络类型：{network}",
@@ -5433,6 +5474,8 @@ const zhCN = {
     "agent.upgrade.version_invalid": "版本号格式不合法：{version}",
     "agent.upgrade.https_required":
       "升级地址必须是 https://（Agent 不接受明文 http，包括回环地址）；请配置 https:// 的 agent_base_url 或通过 HTTPS 访问主控",
+    "upgrade_batch.https_required":
+      "批量升级的 Agent 下载地址必须是 https://（当前 {base}）；请把 agent_base_url 配置为 https://，或通过 HTTPS 访问主控后重试",
     "agent.upgrade.disabled": "该服务器未开启 Agent 自升级，请先开启",
     "agent.upgrade.arch_unsupported": "不支持的 CPU 架构：{arch}",
     "agent.upgrade.current_unknown": "服务器尚未上报 Agent 版本，无法判断升级方向",
@@ -5548,6 +5591,8 @@ const zhCN = {
       "数据库超过导出与异地备份上限 {max_mb} MB；请先清理数据或调大 PIERWAVE_MAX_BACKUP_MB 后重试",
     "backup.restore_sync_failed":
       "恢复未完成，请检查磁盘空间与权限后重试",
+    "backup.restore_pending_exists":
+      "已有一个待恢复的备份尚未应用；如确认覆盖请重新提交并确认覆盖",
     "settings.backup_webdav_url_invalid": "WebDAV 地址不合法",
     "settings.backup_webdav_username_invalid": "WebDAV 用户名不合法",
     "settings.backup_webdav_password_invalid": "WebDAV 密码不合法",
