@@ -815,23 +815,60 @@ fn validate_strategy_agents(groups: &[ValidatedGroup]) -> AppResult<()> {
 
 /// 自连回环检查：每组每台成员的任何目标（下一组所有成员，或最终 target）
 /// 都不能指回自己的监听端口。
-fn ensure_targets_safe(
+///
+/// 只识别 loopback 远远不够：成员可以把目标填成自己服务器的公网地址、内网地址
+/// 或解析到本机的域名，监听同一入口端口时同样会形成 accept→dial 自身的回环。
+/// 这里复用转发写路径的 [`super::forwards::ensure_forward_not_self_loop`]，按每台
+/// 成员服务器的真实地址集合（`address` / `internal_address` / 网卡 IP / 域名
+/// 解析结果）判断；下一跳同时检查 `server_address` 与 `internal_address`，
+/// 最后一组检查链目标。错误码沿用稳定的 `forward.self_loop`。
+async fn ensure_targets_safe(
+    state: &AppState,
     groups: &[ValidatedGroup],
     target_host: &str,
     target_port: i64,
 ) -> AppResult<()> {
     for (index, group) in groups.iter().enumerate() {
-        let next: Vec<(&str, i64)> = match groups.get(index + 1) {
+        let next: Vec<(String, i64)> = match groups.get(index + 1) {
             Some(next) => next
                 .members
                 .iter()
-                .map(|member| (member.server_address.as_str(), member.listen_port))
+                .flat_map(|member| {
+                    let mut hosts = vec![member.server_address.clone()];
+                    if let Some(internal) = member
+                        .server_internal_address
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|address| !address.is_empty())
+                    {
+                        hosts.push(internal.to_string());
+                    }
+                    hosts
+                        .into_iter()
+                        .map(move |host| (host, member.listen_port))
+                })
                 .collect(),
-            None => vec![(target_host, target_port)],
+            None => vec![(target_host.to_string(), target_port)],
         };
         for member in &group.members {
+            // 目标端口与监听端口不同不可能形成自环：先跳过，避免为无关成员
+            // 加载服务器或做 DNS 解析。
+            if !next.iter().any(|(_, port)| *port == member.listen_port) {
+                continue;
+            }
+            let server = load_server_for_hop(state, &member.server_id).await?;
             for (host, port) in &next {
-                forwards::ensure_not_self_loop("0.0.0.0", member.listen_port, host, *port)?;
+                if *port != member.listen_port {
+                    continue;
+                }
+                super::forwards::ensure_forward_not_self_loop(
+                    state,
+                    &server,
+                    member.listen_port,
+                    host,
+                    *port,
+                )
+                .await?;
             }
         }
     }
@@ -2753,7 +2790,7 @@ pub async fn create(
     };
     let groups = resolve_groups(&state, &inputs, None, None).await?;
     validate_internal_addresses(&groups)?;
-    ensure_targets_safe(&groups, &target_host, target_port)?;
+    ensure_targets_safe(&state, &groups, &target_host, target_port).await?;
     validate_nftables_chain(&engine, &groups)?;
     validate_tunnel_chain(&engine, &protocol, &transport, &tunnel_security, &groups)?;
     validate_transport(&state, &transport, &engine, &protocol, &groups).await?;
@@ -3007,7 +3044,7 @@ pub async fn update(
     }
     let replace_groups = replace_groups || rebuilt;
     validate_internal_addresses(&groups)?;
-    ensure_targets_safe(&groups, final_target_host, final_target_port)?;
+    ensure_targets_safe(&state, &groups, final_target_host, final_target_port).await?;
     // 只有替换组时才校验新策略；改名 / 停用一条历史链不能被旧 Agent 锁死
     // （下发路径会按同一规则把整链标成 blocked）。
     if replace_groups {
@@ -3473,7 +3510,7 @@ pub async fn me_create(
 
     let groups = resolve_groups(&state, &inputs, None, None).await?;
     validate_internal_addresses(&groups)?;
-    ensure_targets_safe(&groups, &target_host, req.target_port)?;
+    ensure_targets_safe(&state, &groups, &target_host, req.target_port).await?;
 
     // 模板写路径已经校验过组合；这里用同一套链校验函数再跑一遍，
     // 防止模板被手工改库后绕过写路径。
@@ -3733,7 +3770,7 @@ async fn rebuild_groups_from_topology(
     }
     let resolved = resolve_groups(state, &inputs, Some(chain_id), None).await?;
     validate_internal_addresses(&resolved)?;
-    ensure_targets_safe(&resolved, target_host, target_port)?;
+    ensure_targets_safe(state, &resolved, target_host, target_port).await?;
     Ok(resolved)
 }
 
@@ -3873,7 +3910,7 @@ pub async fn me_update(
     } else {
         // 保持启用：组与端口一个都不动，只校验新目标不会形成自连。
         let resolved = validated_from_existing(&existing.groups);
-        ensure_targets_safe(&resolved, &final_target_host, final_target_port)?;
+        ensure_targets_safe(&state, &resolved, &final_target_host, final_target_port).await?;
         None
     };
     // 启用成功（含从异常空组重建）后清空快照：陈旧快照不能在下次启用时复活。
@@ -8995,6 +9032,366 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
         assert_eq!(value["code"], "chain.port_allowed_exhausted", "{value}");
         assert_eq!(value["params"]["server"], "jp-b", "{value}");
+    }
+
+    /// 链自连不能只识别 loopback：目标填成成员服务器自己的公网地址、内网地址
+    /// 或解析到本机的域名，且端口与本跳监听端口相同时，必须返回
+    /// `forward.self_loop`；合法外网目标仍能保存。
+    #[tokio::test]
+    async fn chain_self_loop_rejects_member_public_internal_and_resolved_addresses() {
+        let fixture = setup().await;
+        let uri = "/api/v1/chains";
+        repo::servers::update(
+            &fixture.state.db.pool,
+            &fixture.a,
+            None,
+            Some("203.0.113.10"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        repo::servers::set_internal_address(&fixture.state.db.pool, &fixture.a, Some("10.9.0.1"))
+            .await
+            .unwrap();
+        fixture.state.target_guard.set_lookup(|host, _port| {
+            let address = match host.as_str() {
+                "self.example" => "203.0.113.10",
+                _ => "93.184.216.34",
+            };
+            Box::pin(async move { Ok(vec![address.parse().unwrap()]) })
+        });
+
+        // 1 跳建链：公网地址 / 内网地址 / 解析到自己的域名 + 同入口端口全部拒绝。
+        for host in ["203.0.113.10", "10.9.0.1", "self.example"] {
+            let (status, value) = request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::POST,
+                uri,
+                Some(chain_body(
+                    "自连",
+                    host,
+                    9101,
+                    &[(fixture.a.as_str(), 9101)],
+                )),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={value}");
+            assert_eq!(
+                value["code"], "forward.self_loop",
+                "host={host} body={value}"
+            );
+        }
+        assert!(
+            repo::chains::list(&fixture.state.db.pool)
+                .await
+                .unwrap()
+                .is_empty(),
+            "自连校验失败不能留下链"
+        );
+
+        // 合法外网目标（与入口同端口也允许）：不误伤。
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(chain_body(
+                "正常链",
+                "93.184.216.34",
+                9101,
+                &[(fixture.a.as_str(), 9101)],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法外网目标必须通过：{value}");
+        let chain_id = value["chain"]["id"].as_str().unwrap().to_string();
+
+        // 更新目标：改成自身地址同样拦截（不能先建合法链再改回自连）。
+        for host in ["203.0.113.10", "10.9.0.1", "self.example"] {
+            let (status, value) = request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::PATCH,
+                &format!("{uri}/{chain_id}"),
+                Some(json!({ "target_host": host, "target_port": 9101 })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={value}");
+            assert_eq!(
+                value["code"], "forward.self_loop",
+                "host={host} body={value}"
+            );
+        }
+        let stored = repo::chains::find_by_id(&fixture.state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored.chain.target_host, "93.184.216.34",
+            "被拒绝的更新不能改动链目标"
+        );
+
+        // 改成另一个合法外网目标仍成功。
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::PATCH,
+            &format!("{uri}/{chain_id}"),
+            Some(json!({ "target_host": "93.184.216.35", "target_port": 443 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法更新必须通过：{value}");
+    }
+
+    /// 多跳链：最后一跳把最终目标填成自身地址、或前一跳把下一跳地址/内网
+    /// 地址指向自己同端口，都必须在保存时拦截。
+    #[tokio::test]
+    async fn chain_self_loop_checks_intermediate_and_next_hop_addresses() {
+        let fixture = setup().await;
+        let uri = "/api/v1/chains";
+        for (server_id, public, internal) in [
+            (&fixture.a, "203.0.113.10", "10.9.0.1"),
+            (&fixture.b, "198.51.100.20", "10.9.0.2"),
+        ] {
+            repo::servers::update(
+                &fixture.state.db.pool,
+                server_id,
+                None,
+                Some(public),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+            repo::servers::set_internal_address(&fixture.state.db.pool, server_id, Some(internal))
+                .await
+                .unwrap();
+        }
+        fixture.state.target_guard.set_lookup(|host, _port| {
+            let address = match host.as_str() {
+                "b.self.example" => "198.51.100.20",
+                _ => "93.184.216.34",
+            };
+            Box::pin(async move { Ok(vec![address.parse().unwrap()]) })
+        });
+
+        // 两跳合法链：入口 a:9201 → 中转 b:9202 → 93.184.216.34:443。
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(chain_body(
+                "两跳",
+                "93.184.216.34",
+                443,
+                &[(fixture.a.as_str(), 9201), (fixture.b.as_str(), 9202)],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法两跳链必须通过：{value}");
+        let chain_id = value["chain"]["id"].as_str().unwrap().to_string();
+
+        // 最后一跳 b 的最终目标改成 b 自己的公网 / 内网 / 域名 + 自己的监听端口。
+        for host in ["198.51.100.20", "10.9.0.2", "b.self.example"] {
+            let (status, value) = request(
+                &fixture.app,
+                Some(&fixture.cookie),
+                Method::PATCH,
+                &format!("{uri}/{chain_id}"),
+                Some(json!({ "target_host": host, "target_port": 9202 })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={value}");
+            assert_eq!(
+                value["code"], "forward.self_loop",
+                "host={host} body={value}"
+            );
+        }
+        // 合法外网目标且与最后一跳监听同端口：允许。
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::PATCH,
+            &format!("{uri}/{chain_id}"),
+            Some(json!({ "target_host": "93.184.216.34", "target_port": 9202 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法外网目标必须通过：{value}");
+
+        // 下一跳成员的 server_address 命中本机地址且端口相同：入口 a 会把流量
+        // 发回自己（a/b 使用同一地址与同一监听端口）。
+        repo::servers::update(
+            &fixture.state.db.pool,
+            &fixture.c,
+            None,
+            Some("203.0.113.30"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        repo::servers::update(
+            &fixture.state.db.pool,
+            &fixture.d,
+            None,
+            Some("203.0.113.30"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(chain_body(
+                "下一跳自连",
+                "93.184.216.34",
+                443,
+                &[(fixture.c.as_str(), 9301), (fixture.d.as_str(), 9301)],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "next-hop body={value}");
+        assert_eq!(value["code"], "forward.self_loop", "next-hop body={value}");
+
+        // 下一跳开启内网地址时同样检查 internal_address：d 的内网地址等于 c 的。
+        repo::servers::update(
+            &fixture.state.db.pool,
+            &fixture.c,
+            None,
+            Some("203.0.113.31"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        repo::servers::update(
+            &fixture.state.db.pool,
+            &fixture.d,
+            None,
+            Some("198.51.100.31"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        for server_id in [&fixture.c, &fixture.d] {
+            repo::servers::set_internal_address(
+                &fixture.state.db.pool,
+                server_id,
+                Some("10.9.0.31"),
+            )
+            .await
+            .unwrap();
+        }
+        let body = groups_body(
+            "内网下一跳自连",
+            "93.184.216.34",
+            443,
+            &[
+                group(None, None, &[group_member(&fixture.c, 9302, 0)]),
+                json!({
+                    "use_internal_address": true,
+                    "members": [group_member(&fixture.d, 9302, 0)],
+                }),
+            ],
+        );
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(body),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "internal next-hop body={value}"
+        );
+        assert_eq!(
+            value["code"], "forward.self_loop",
+            "internal next-hop body={value}"
+        );
+    }
+
+    /// 自动分配端口即使策略显式放开 22 / 10085 也必须跳过保留端口；只允许
+    /// 保留端口时按现有耗尽错误返回，而不是先分配再被保留端口校验拒绝。
+    #[tokio::test]
+    async fn chain_auto_allocation_skips_reserved_ports() {
+        let fixture = setup().await;
+        let uri = "/api/v1/chains";
+        repo::servers::set_port_policy(
+            &fixture.state.db.pool,
+            &fixture.b,
+            None,
+            None,
+            "[22,10085,28000]",
+        )
+        .await
+        .unwrap();
+        let body = groups_body(
+            "跳过保留端口",
+            "1.1.1.1",
+            443,
+            &[
+                group(None, None, &[group_member(&fixture.a, 31000, 0)]),
+                group(None, None, &[auto_port_member(&fixture.b, 0)]),
+            ],
+        );
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法自动分配必须通过：{value}");
+        let chain_id = value["chain"]["id"].as_str().unwrap().to_string();
+        let stored = repo::chains::find_by_id(&fixture.state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored.groups[1].members[0].listen_port, 28000,
+            "自动分配必须跳过 22 / 10085，落到 28000"
+        );
+
+        // 策略只放开两个保留端口：没有可分配端口，返回既有耗尽错误。
+        repo::servers::set_port_policy(
+            &fixture.state.db.pool,
+            &fixture.c,
+            None,
+            None,
+            "[22,10085]",
+        )
+        .await
+        .unwrap();
+        let body = groups_body(
+            "仅保留端口",
+            "1.1.1.1",
+            443,
+            &[
+                group(None, None, &[group_member(&fixture.a, 31001, 0)]),
+                group(None, None, &[auto_port_member(&fixture.c, 0)]),
+            ],
+        );
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            uri,
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "仅保留端口 body={value}");
+        assert_eq!(value["code"], "chain.port_allowed_exhausted", "{value}");
     }
 
     /// 内网地址：开关属于「被寻址的那一组」，上一跳的 target 用该组成员

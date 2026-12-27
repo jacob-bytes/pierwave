@@ -3,8 +3,8 @@
  *
  * - 首次接入三步引导：0 台服务器时不渲染全 `—` KPI，安装命令走 publicBase；
  * - 服务器列表名称前的国旗：有合法 country_code 才渲染，缺失不占位；
- * - 侧栏「订单」待确认角标：0 隐藏、数量进 aria-label、60 秒轮询、
- *   桌面侧栏与 390 抽屉共用同一个 SidebarBody。
+ * - 侧栏「订单」待处理角标：0 隐藏、pending + paid 都计数、数量进 aria-label、
+ *   60 秒轮询、桌面侧栏与 390 抽屉共用同一个 SidebarBody。
  *
  * 运行时几何 / 截图由 `web/scripts/shots-onboarding-flags-orders.mjs` 复验。
  */
@@ -77,7 +77,7 @@ test("onboarding step 2 copies the publicBase install template", () => {
   );
   assert.match(OVERVIEW, /agentInstallPreview\(publicBase\)/);
   assert.match(OVERVIEW, /data-slot="overview-onboarding-install-url"/);
-  assert.match(OVERVIEW, /<CopyButton[\s\S]{0,240}value=\{installUrl\}/);
+  assert.match(OVERVIEW, /<CopyButton[\s\S]{0,240}value=\{installCommand\}/);
   // 没有服务器时复制模板，并明确说明 token 随后生成。
   assert.match(OVERVIEW, /data-slot="overview-onboarding-token-note"/);
   assert.match(OVERVIEW, /overview\.onboarding\.install\.tokenNote/);
@@ -100,7 +100,7 @@ test("onboarding links to /servers from step 1 and step 3", () => {
   );
 });
 
-test("publicBase install template keeps the token placeholder", () => {
+test("publicBase install template is a complete command and keeps the token placeholder", () => {
   const configured = resolvePublicBase(
     "https://panel.example.com",
     "",
@@ -108,10 +108,15 @@ test("publicBase install template keeps the token placeholder", () => {
     "http://127.0.0.1:8787",
   );
   assert.equal(configured, "https://panel.example.com");
+  const httpsCommand = agentInstallPreview(configured);
+  // 与后端同构的完整可执行命令，不再只是裸 URL。
   assert.equal(
-    agentInstallPreview(configured),
-    "https://panel.example.com/api/agent/install.sh?token=<token>",
+    httpsCommand,
+    `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL "https://panel.example.com/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")`,
   );
+  assert.match(httpsCommand, /sudo bash/);
+  assert.match(httpsCommand, /<token>/);
+  assert.ok(!httpsCommand.startsWith("https://"), "安装命令不能是裸 URL");
 
   const fallback = resolvePublicBase(
     "",
@@ -119,10 +124,12 @@ test("publicBase install template keeps the token placeholder", () => {
     "agent",
     "http://127.0.0.1:8787/",
   );
+  const loopbackCommand = agentInstallPreview(fallback);
   assert.equal(
-    agentInstallPreview(fallback),
-    "http://127.0.0.1:8787/api/agent/install.sh?token=<token>",
+    loopbackCommand,
+    `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl --proto '=http' -fsSL "http://127.0.0.1:8787/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")`,
   );
+  assert.doesNotMatch(loopbackCommand, /--tlsv1\.2/);
 });
 
 test("onboarding copy exists in both dictionaries", () => {
@@ -189,7 +196,7 @@ test("table flag sits before the name; mobile card title also carries it", () =>
 });
 
 /* ------------------------------------------------------------------------- */
-/* 3. 订单待确认角标                                                         */
+/* 3. 订单待处理角标（pending + paid）                                       */
 /* ------------------------------------------------------------------------- */
 
 test("badge is hidden at 0 and caps at 99+", () => {
@@ -203,13 +210,14 @@ test("badge is hidden at 0 and caps at 99+", () => {
   assert.equal(pendingOrderBadge(1_000), "99+");
 });
 
-test("sidebar reuses the pending orders query and polls every 60s", () => {
-  assert.match(APP_SHELL, /useOrders\("pending", \{/);
+test("sidebar fetches all orders and polls every 60s, counting pending + paid", () => {
+  assert.match(APP_SHELL, /useOrders\("", \{/);
   assert.match(APP_SHELL, /enabled: isAdmin/);
   assert.match(APP_SHELL, /refetchInterval: 60_000/);
   assert.match(QUERIES, /refetchInterval: options\.refetchInterval \?\? false/);
-  // 页面其它订单列表不传 interval，行为保持不变。
-  assert.match(APP_SHELL, /const pendingOrderCount = pendingOrders\.data\?\.length \?\? 0/);
+  // 待处理 = pending + paid：mark-paid 后角标不降，paid 未开通仍提醒。
+  assert.match(APP_SHELL, /const pendingOrderCount = adminTodoOrderCount\(todoOrders\.data\)/);
+  assert.doesNotMatch(APP_SHELL, /useOrders\("pending"/);
 });
 
 test("badge count is 11px primary and included in the link aria-label", () => {
@@ -225,11 +233,11 @@ test("badge count is 11px primary and included in the link aria-label", () => {
   assert.match(APP_SHELL, /badge === null \? null : \(/);
   assert.equal(
     hasKey(zh, "nav.pendingOrdersAria"),
-    "订单，{n} 个待确认",
+    "订单，{n} 个待处理",
   );
   assert.equal(
     hasKey(en, "nav.pendingOrdersAria"),
-    "Orders, {n} awaiting confirmation",
+    "Orders, {n} awaiting action",
   );
 });
 

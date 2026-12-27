@@ -137,8 +137,11 @@ test("API / hook 支持可选分页参数，缓存 key 不与旧 summary 冲突"
   assert.match(queries, /useInfiniteQuery\(\{/);
   assert.match(queries, /getNextPageParam: \(last\) =>/);
   assert.match(queries, /enabled: first !== undefined/);
-  // 旧的调用方（Store / 概览）仍是不传参数、完整数组。
-  assert.match(read("pages/me/Store.tsx"), /useMeSummary\(\)/);
+  // Store 仍是完整数组，但为了订单开通后自动刷新，会显式传 poll。
+  assert.match(
+    read("pages/me/Store.tsx"),
+    /useMeSummary\(\{ poll: polling \}\)/,
+  );
 });
 
 test("MeShell 只在订阅页取第一页，订阅页底部按 offset 追加", () => {

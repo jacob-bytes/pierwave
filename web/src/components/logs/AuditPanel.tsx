@@ -412,7 +412,8 @@ function useLookupMaps(): LookupMaps {
   const { t: translate, locale } = useI18n();
   const users = useUsers("");
   const packages = usePackages();
-  const servers = useServers();
+  // 审计日志只把服务器 id 翻译成名字，不需要状态轮询。
+  const servers = useServers(undefined, true, { poll: false });
   const ruleTemplates = useRuleTemplates();
   const chains = useChains();
   const chainTemplates = useChainTemplates();

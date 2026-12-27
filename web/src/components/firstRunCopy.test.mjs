@@ -133,6 +133,22 @@ test("install command notices are shown as notices, not as copyable commands", (
   }
 });
 
+test("settings install preview explains how to replace the token placeholder", () => {
+  assert.match(SETTINGS, /settings\.publicBase\.agentPreviewHint/);
+  assert.match(SETTINGS, /data-slot="settings-install-token-note"/);
+  for (const [name, dict] of [
+    ["zh-CN", zh],
+    ["en", en],
+  ]) {
+    const copy = value(dict, "settings.publicBase.agentPreviewHint");
+    assert.equal(typeof copy, "string", `${name} missing agentPreviewHint`);
+    assert.match(copy, /<token>/);
+    assert.match(copy, /sudo/);
+    if (name === "zh-CN") assert.match(copy, /替换/);
+    else assert.match(copy, /replace/i);
+  }
+});
+
 test("login page omits the admin password recovery hint", () => {
   assert.equal(value(zh, "login.hint"), undefined);
   assert.equal(value(en, "login.hint"), undefined);
@@ -145,4 +161,14 @@ test("empty status page uses neutral live-rate wording", () => {
   assert.equal(value(en, "publicStatus.realtime.paused"), "Live rates not connected");
   assert.doesNotMatch(value(zh, "publicStatus.realtime.paused"), /暂停/);
   assert.doesNotMatch(value(en, "publicStatus.realtime.paused"), /paused/i);
+});
+
+test("login username starts empty and keeps only the admin placeholder", () => {
+  const login = read("pages/Login.tsx");
+  // 默认留空：登录页同时服务管理员与会员，不能预填 admin。
+  assert.match(login, /const \[username, setUsername\] = useState\(""\)/);
+  assert.doesNotMatch(login, /useState\("admin"\)/);
+  assert.match(login, /placeholder="admin"/);
+  // 空用户名时提交按钮禁用逻辑仍存在，避免空表单提交。
+  assert.match(login, /disabled=\{login\.isPending \|\| !username\.trim\(\) \|\| !password\}/);
 });

@@ -75,7 +75,7 @@ import {
 } from "@/lib/shellLayout";
 import { useTheme } from "@/lib/useTheme";
 import type { ThemeMode } from "@/lib/theme";
-import { pendingOrderBadge } from "@/lib/navBadge";
+import { adminTodoOrderCount, pendingOrderBadge } from "@/lib/navBadge";
 import {
   useLogout,
   useOrders,
@@ -447,13 +447,15 @@ export default function AppShell({ user }: { user: SessionUser }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isAdmin = user.role === "admin";
-  // 「订单」待确认角标：与订单页共用 `["orders", "pending"]` 缓存，每 60 秒
-  // 刷新一次；普通用户没有订单入口，不请求，避免登录后就打一个 403。
-  const pendingOrders = useOrders("pending", {
+  // 「订单」待处理角标：pending（待确认收款）+ paid（已支付未开通）都要提醒。
+  // 与订单页默认「全部状态」共用 `["orders", ""]` 缓存，每 60 秒刷新一次；
+  // 只查 pending 会让「标记已支付」后该行从角标消失、未开通也没人记得。
+  // 普通用户没有订单入口，不请求，避免登录后就打一个 403。
+  const todoOrders = useOrders("", {
     enabled: isAdmin,
     refetchInterval: 60_000,
   });
-  const pendingOrderCount = pendingOrders.data?.length ?? 0;
+  const pendingOrderCount = adminTodoOrderCount(todoOrders.data);
 
   const navGroups = isAdmin ? adminNavGroups : userNavGroups;
   const homePath = isAdmin ? "/" : "/me";

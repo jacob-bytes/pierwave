@@ -6023,6 +6023,223 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_ne!(etag(&headers), before, "快照变化后 ETag 必须变化");
     }
+
+    /// 公开快照缓存必须在所有影响它的写路径后立即失效：服务器改名 / 国家 /
+    /// 分组 / 费用 / 到期、节点增改删（inbound_count）以及服务器删除。
+    /// 每次写后不等 30 秒 TTL 直接读取列表 / 详情 / 指标，必须看到新状态。
+    #[tokio::test]
+    async fn admin_writes_immediately_invalidate_the_public_snapshot() {
+        let (app, _state, admin, _bob) = admin_setup().await;
+
+        // 打开公开资源趋势，便于覆盖 /metrics 的一致性。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "public_server_metrics": true,
+                "panel_name": "Public Test Panel",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 建一台公开 + 公开费用的服务器（走真实 API 写路径）。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/servers",
+            Some(json!({
+                "name": "orig-edge",
+                "address": "203.0.113.9",
+                "public_visible": true,
+                "public_billing_visible": true,
+                "country_code": "JP",
+                "group_name": "asia",
+                "paid_until": "2026-12-31",
+                "price_cents": 1000,
+                "currency": "CNY",
+                "billing_cycle": "monthly",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let server_id = body["server"]["id"].as_str().unwrap().to_string();
+
+        let find_in_list = |body: &Value| -> Value {
+            body["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|server| server["id"] == server_id.as_str())
+                .cloned()
+                .unwrap_or(Value::Null)
+        };
+
+        // 预热缓存并确认初始公开值。
+        let (status, first, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["panel_name"], "Public Test Panel");
+        let server = find_in_list(&first);
+        assert_eq!(server["name"], "orig-edge", "{first}");
+        assert_eq!(server["country_code"], "JP");
+        assert_eq!(server["group_name"], "asia");
+        assert_eq!(server["price_cents"], 1000);
+        assert_eq!(server["paid_until"], "2026-12-31");
+        assert_eq!(server["inbound_count"], 0);
+
+        // 面板名称（设置写路径）变化也必须立即反映到已预热的公开快照。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "panel_name": "Renamed Public Panel" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(
+            list["panel_name"], "Renamed Public Panel",
+            "设置写路径必须失效公开快照：{list}"
+        );
+
+        // 改服务器名称 / 国家 / 分组 / 费用 / 到期：下一次请求立即生效（不手动清缓存）。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}"),
+            Some(json!({
+                "name": "renamed-edge",
+                "country_code": "SG",
+                "group_name": "emea",
+                "paid_until": "2027-01-31",
+                "price_cents": 2000,
+                "currency": "CNY",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let server = find_in_list(&list);
+        assert_eq!(server["name"], "renamed-edge", "改名必须立即生效：{list}");
+        assert_eq!(server["country_code"], "SG");
+        assert_eq!(server["group_name"], "emea");
+        assert_eq!(server["price_cents"], 2000);
+        assert_eq!(server["paid_until"], "2027-01-31");
+        let (status, detail) = get_detail(&app, &server_id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(
+            detail["server"]["name"], server["name"],
+            "详情必须与列表读同一份新快照"
+        );
+        assert_eq!(detail["server"]["price_cents"], 2000);
+        let (status, metrics) = get_metrics(&app, &server_id, Some("24h")).await;
+        assert_eq!(status, StatusCode::OK, "{metrics}");
+
+        // 新建节点：公开快照的 inbound_count 立即从 0 → 1。
+        let node = json!({
+            "name": "edge-node",
+            "protocol": "trojan",
+            "transport": "tcp",
+            "security": "none",
+            "port": 31001,
+            "config": {
+                "settings": {"clients": []},
+                "stream": {"network": "tcp", "security": "none"}
+            }
+        });
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/nodes"),
+            Some(node),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let node_id = body["node"]["id"].as_str().unwrap().to_string();
+        let (_, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(
+            find_in_list(&list)["inbound_count"],
+            1,
+            "节点创建必须立即失效公开快照：{list}"
+        );
+
+        // 停用节点：inbound_count 立即回到 0；重新启用又回到 1。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{node_id}"),
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(
+            find_in_list(&list)["inbound_count"],
+            0,
+            "节点停用必须立即生效：{list}"
+        );
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/nodes/{node_id}"),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(find_in_list(&list)["inbound_count"], 1);
+
+        // 删除节点：inbound_count 立即回到 0。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::DELETE,
+            &format!("/api/v1/nodes/{node_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(
+            find_in_list(&list)["inbound_count"],
+            0,
+            "节点删除必须立即生效：{list}"
+        );
+
+        // 删除服务器：列表立即不再包含它，详情与指标都返回 404。
+        let (status, body) = send(
+            &app,
+            Some(&admin),
+            Method::DELETE,
+            &format!("/api/v1/servers/{server_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, list, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert!(
+            find_in_list(&list).is_null(),
+            "删除的服务器不能继续留在公开列表：{list}"
+        );
+        assert_eq!(list["summary"]["servers_total"], 0, "{list}");
+        let (status, detail) = get_detail(&app, &server_id).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{detail}");
+        assert_eq!(detail["code"], "public_status.not_found", "{detail}");
+        let (status, metrics) = get_metrics(&app, &server_id, Some("24h")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{metrics}");
+        assert_eq!(metrics["code"], "public_status.not_found", "{metrics}");
+    }
 }
 
 /// 1000 台规模下的响应体积 / 耗时回归（见文件头注释）。

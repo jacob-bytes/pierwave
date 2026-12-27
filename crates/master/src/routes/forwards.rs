@@ -105,14 +105,16 @@ fn ensure_nftables_supported(server: &Server, engine_name: &str) -> AppResult<()
 /// 同一服务器内的端口占用检查，顺序固定：
 /// 1. 节点端口（含停用节点）；
 /// 2. 其它转发规则（含停用规则）。
+/// 3. 其它链的成员监听端口（链与转发共用同一台服务器的端口空间）。
 ///
 /// 保留端口在调用前已单独检查，所以这里不会把 22 / 10085 误报成「被节点占用」。
 async fn ensure_port_available(
     state: &AppState,
-    server_id: &str,
+    server: &Server,
     listen_port: i64,
     exclude_forward_id: Option<&str>,
 ) -> AppResult<()> {
+    let server_id = server.id.as_str();
     if let Some(node) = repo::nodes::find_by_port(&state.db.pool, server_id, listen_port).await? {
         return Err(AppError::coded(
             "forward.port_conflict_node",
@@ -146,6 +148,28 @@ async fn ensure_port_available(
             format!(
                 "监听端口 {listen_port} 已被转发规则「{}」占用",
                 forward.name
+            ),
+        ));
+    }
+    if let Some(conflict) =
+        repo::chains::find_member_port_conflict(&state.db.pool, server_id, listen_port, None)
+            .await?
+    {
+        return Err(AppError::coded(
+            "chain.port_conflict_hop",
+            Some(json!({
+                "port": listen_port,
+                "chain_id": conflict.chain_id,
+                "name": conflict.chain_name,
+                "seq": conflict.seq + 1,
+                "server_id": server_id,
+                "server_name": &server.name,
+            })),
+            format!(
+                "监听端口 {listen_port} 已被服务器「{}」上的链「{}」第 {} 组占用",
+                server.name,
+                conflict.chain_name,
+                conflict.seq + 1
             ),
         ));
     }
@@ -202,7 +226,7 @@ async fn server_local_hosts(state: &AppState, server: &Server) -> Vec<String> {
 /// 管理员转发与成员自助转发共用这一份地址推断。端口不同时直接放行，不做
 /// 任何 DNS 解析；解析失败不阻止保存（管理员仍可填写解析失败的主机名，
 /// 成员写路径的解析失败已由 `ensure_member_target_allowed` 提前拒绝）。
-async fn ensure_forward_not_self_loop(
+pub(crate) async fn ensure_forward_not_self_loop(
     state: &AppState,
     server: &Server,
     listen_port: i64,
@@ -437,7 +461,7 @@ pub async fn create(
     // 而不是两个请求都通过检查后被唯一索引打成 500。
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
-    ensure_port_available(&state, &server_id, req.listen_port, None).await?;
+    ensure_port_available(&state, &server, req.listen_port, None).await?;
     let engine = match req.engine.as_deref() {
         Some(raw) => engine::normalize(raw)?,
         None => engine::DEFAULT.to_string(),
@@ -629,7 +653,6 @@ pub async fn update(
                 port,
                 &server.name,
             )?;
-            ensure_port_available(&state, &existing.server_id, port, Some(&existing.id)).await?;
         }
     }
     // 端口 / 目标真的变化时重新查自连，否则「先把目标改成自己」能绕过创建时
@@ -654,15 +677,35 @@ pub async fn update(
 
     // 并发撞唯一约束时也要能给出规则名；name 马上会被 move 进 UpdateForward。
     let conflict_name = name.as_deref().unwrap_or(&existing.name).to_string();
-    let forward = repo::forwards::update(
-        &state.db.pool,
+    let requested_port = req.listen_port;
+    let requested_enabled = req.enabled;
+    // 端口冲突校验与写入必须在同一个 BEGIN IMMEDIATE 事务里：链创建同样在
+    // 写锁内检查转发端口，两边都拿锁才能保证不会在「检查」与「写入」之间
+    // 被对方插队，留下转发与链成员共用同一端口的状态。
+    let _write_slot = state.acquire_write_tx().await?;
+    let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    let current = repo::forwards::find_by_id(&state.db.pool, &id)
+        .await?
+        .ok_or_else(|| AppError::not_found("forward.not_found", None, "资源不存在"))?;
+    if let Some(port) = requested_port {
+        if port != current.listen_port {
+            ensure_port_available(&state, &server, port, Some(&id)).await?;
+        }
+    }
+    // 启用一条停用规则时同样复核最终监听端口：停用期间端口可能被链成员占走，
+    // 不能因为「端口没变」就跳过冲突检查。
+    if requested_enabled == Some(true) && !current.enabled {
+        ensure_port_available(&state, &server, current.listen_port, Some(&id)).await?;
+    }
+    let updated = repo::forwards::update_in(
+        &mut write,
         &id,
         repo::forwards::UpdateForward {
             name,
-            listen_port: req.listen_port,
+            listen_port: requested_port,
             target_host,
             target_port: req.target_port,
-            enabled: req.enabled,
+            enabled: requested_enabled,
             count_traffic: req.count_traffic,
             engine,
             protocol,
@@ -673,11 +716,17 @@ pub async fn update(
     .map_err(|error| {
         map_port_conflict(
             error,
-            req.listen_port.unwrap_or(existing.listen_port),
+            requested_port.unwrap_or(current.listen_port),
             &conflict_name,
         )
-    })?
-    .ok_or_else(|| AppError::not_found("forward.not_found", None, "资源不存在"))?;
+    })?;
+    if !updated {
+        return Err(AppError::not_found("forward.not_found", None, "资源不存在"));
+    }
+    write.commit().await?;
+    let forward = repo::forwards::find_by_id(&state.db.pool, &id)
+        .await?
+        .ok_or_else(|| AppError::not_found("forward.not_found", None, "资源不存在"))?;
 
     let changes = crate::audit::diff(vec![
         ("name", json!(&existing.name), json!(&forward.name)),
@@ -1198,8 +1247,16 @@ pub async fn me_update(
         )
         .await?;
     }
-    let forward = repo::forwards::update(
-        &state.db.pool,
+    // 启用校验与写入放在同一个 BEGIN IMMEDIATE 事务里：停用期间端口可能已被
+    // 链成员占用，重新启用必须在写锁内复核，不能只信读锁前的旧状态。
+    let _write_slot = state.acquire_write_tx().await?;
+    let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    let current = load_owned_forward(&state, &user.0.id, &id).await?;
+    if req.enabled == Some(true) && !current.enabled {
+        ensure_port_available(&state, &server, current.listen_port, Some(&id)).await?;
+    }
+    let updated = repo::forwards::update_in(
+        &mut write,
         &id,
         repo::forwards::UpdateForward {
             enabled: req.enabled,
@@ -1207,8 +1264,18 @@ pub async fn me_update(
             ..Default::default()
         },
     )
-    .await?
-    .ok_or_else(|| AppError::not_found("me.forward_not_found", None, "转发规则不存在"))?;
+    .await?;
+    if !updated {
+        return Err(AppError::not_found(
+            "me.forward_not_found",
+            None,
+            "转发规则不存在",
+        ));
+    }
+    write.commit().await?;
+    let forward = repo::forwards::find_by_id(&state.db.pool, &id)
+        .await?
+        .ok_or_else(|| AppError::not_found("me.forward_not_found", None, "转发规则不存在"))?;
 
     let confirmation = write_apply_change(&state, &headers, &server, "user_forward.update").await?;
 
@@ -1378,6 +1445,42 @@ mod tests {
         )
         .await
         .unwrap()
+        .id
+    }
+
+    /// 直接走仓储建一条单成员链：模拟「已有链成员占用该服务器端口」的
+    /// 已落库状态（绕过路由层冲突检查，用于构造历史/并发后的场景）。
+    async fn add_chain_member(state: &AppState, name: &str, server_id: &str, port: i64) -> String {
+        repo::chains::create(
+            &state.db.pool,
+            repo::chains::NewChain {
+                name: name.into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                transport: "none".into(),
+                tunnel_security: "tls".into(),
+                groups: vec![repo::chains::NewChainGroup {
+                    name: None,
+                    strategy: "round_robin".into(),
+                    cert_id: None,
+                    public_port: None,
+                    use_internal_address: false,
+                    members: vec![repo::chains::NewChainGroupMember {
+                        server_id: server_id.into(),
+                        listen_port: port,
+                        priority: 0,
+                        weight: 1,
+                    }],
+                }],
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap()
+        .chain
         .id
     }
 
@@ -1611,6 +1714,208 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK);
+    }
+
+    /// 转发端口占用检查必须覆盖同服务器的链成员：创建、改端口、重新启用
+    /// 三条路径都要拦截，且失败不能留下新转发行 / 不能改动旧行。
+    #[tokio::test]
+    async fn forward_port_conflicts_with_chain_members_on_create_update_and_enable() {
+        let (app, state, cookie, server_id) = setup().await;
+        let uri = format!("/api/v1/servers/{server_id}/forwards");
+        let _chain_id = add_chain_member(&state, "占端口的链", &server_id, 20_001).await;
+
+        // 创建：撞链成员 → 400 + 明确错误码，且不落新行。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(forward_body(20_001)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.port_conflict_hop", "{body}");
+        assert_eq!(body["params"]["port"], 20_001, "{body}");
+        assert_eq!(body["params"]["name"], "占端口的链", "{body}");
+        assert_eq!(body["params"]["seq"], 1, "{body}");
+        assert!(
+            repo::forwards::list_by_server(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "冲突失败不能留下新转发行"
+        );
+
+        // 其它端口仍可创建。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            &uri,
+            Some(forward_body(20_002)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let forward_id = body["forward"]["id"].as_str().unwrap().to_string();
+        let forward_uri = format!("/api/v1/forwards/{forward_id}");
+
+        // 改端口撞链成员 → 400，原端口不变。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &forward_uri,
+            Some(json!({ "listen_port": 20_001 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.port_conflict_hop", "{body}");
+        let stored = repo::forwards::find_by_id(&state.db.pool, &forward_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.listen_port, 20_002, "被拒绝的改端口不能落库");
+
+        // 改到其它空闲端口仍通过。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &forward_uri,
+            Some(json!({ "listen_port": 20_003 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["forward"]["listen_port"], 20_003);
+
+        // 反向回归：已有转发占用端口时，建链仍被拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(json!({
+                "name": "撞转发的链",
+                "target_host": "1.1.1.1",
+                "target_port": 443,
+                "hops": [{"server_id": &server_id, "listen_port": 20_003}],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "forward.port_conflict_forward", "{body}");
+
+        // 启用路径：停用期间端口被链成员占走，重新启用必须拦截且保持停用。
+        let mut disabled = forward_body(20_005);
+        disabled["enabled"] = json!(false);
+        let (status, body) = request(&app, Some(&cookie), Method::POST, &uri, Some(disabled)).await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["forward"]["enabled"], false);
+        let disabled_id = body["forward"]["id"].as_str().unwrap().to_string();
+        let occupying_chain_id =
+            add_chain_member(&state, "停用期间占端口", &server_id, 20_005).await;
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{disabled_id}"),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.port_conflict_hop", "{body}");
+        assert!(
+            !repo::forwards::find_by_id(&state.db.pool, &disabled_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .enabled,
+            "冲突时不能把规则改成启用"
+        );
+
+        // 释放链成员端口后重新启用成功（校验没有误伤合法状态）。
+        repo::chains::delete(&state.db.pool, &occupying_chain_id)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{disabled_id}"),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "释放端口后应可启用：{body}");
+        assert_eq!(body["forward"]["enabled"], true);
+    }
+
+    /// 成员自助转发重新启用时同样不能与链成员抢同一端口。
+    #[tokio::test]
+    async fn member_forward_reenable_rejects_chain_member_port() {
+        let (app, state, _admin_cookie, server_id) = setup().await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let package_id =
+            create_forward_package(&state, "转发套餐", 1, std::slice::from_ref(&server_id)).await;
+        bind_user_to_package(&state, &alice_id, &package_id).await;
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "10.0.0.8", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let forward_id = body["forward"]["id"].as_str().unwrap().to_string();
+        let port = body["forward"]["listen_port"].as_i64().unwrap();
+        let uri = format!("/api/v1/me/forwards/{forward_id}");
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "停用必须放行：{body}");
+
+        // 停用期间该端口被链成员占用（历史/并发场景）。
+        let chain_id = add_chain_member(&state, "成员停用期间占端口", &server_id, port).await;
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.port_conflict_hop", "{body}");
+        assert!(
+            !repo::forwards::find_by_id(&state.db.pool, &forward_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .enabled,
+            "冲突时成员转发必须保持停用"
+        );
+
+        // 链成员删掉后再启用成功。
+        repo::chains::delete(&state.db.pool, &chain_id)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "释放端口后应可启用：{body}");
+        assert_eq!(body["forward"]["enabled"], true);
     }
 
     #[tokio::test]

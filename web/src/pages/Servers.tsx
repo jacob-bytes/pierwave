@@ -1218,7 +1218,8 @@ export default function ServersPage() {
     setPage(pageInfo.page);
   }
   const abnormalActive = filterResult.abnormalActive;
-  const serviceDownCount = filterResult.abnormalCount;
+  // 异常筛选口径：离线（或非在线）+ 在线但 Xray 停止；与概览 KPI 钻取一致。
+  const abnormalCount = filterResult.abnormalCount;
   // 地区筛选保留空结果（与 only=abnormal 不同）：页面要显示「该地区没有服务器」。
   const countryEmpty =
     countryFilter !== null && filterResult.scopedCount === 0;
@@ -2146,7 +2147,7 @@ export default function ServersPage() {
                   </SelectContent>
                 </Select>
               ) : null}
-              {serviceDownCount > 0 ? (
+              {abnormalCount > 0 ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -2178,7 +2179,7 @@ export default function ServersPage() {
                   ) : (
                     <TriangleAlertIcon className="size-3" aria-hidden="true" />
                   )}
-                  {t("servers.serviceAbnormal", { n: serviceDownCount })}
+                  {t("servers.abnormalFilter", { n: abnormalCount })}
                 </Button>
               ) : null}
               <Button

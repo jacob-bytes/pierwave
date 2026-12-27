@@ -911,6 +911,8 @@ pub async fn create(
         }
         Err(error) => return Err(error.into()),
     };
+    // 公开快照的 inbound_count 只数 enabled 节点：新建节点后立即失效。
+    state.invalidate_public_visibility();
 
     // config 里可能含 REALITY 私钥等敏感内容，审计只记元数据，不记 config 正文。
     crate::audit::record(
@@ -1249,6 +1251,8 @@ pub async fn update(
         }
         Err(error) => return Err(error.into()),
     };
+    // 启停 / 改端口 / 改名等都可能改变公开快照（inbound_count 等），立即失效。
+    state.invalidate_public_visibility();
 
     // config 可能含私钥，只记「改过」；启用/端口/名称/证书按前后值记。
     let changes = crate::audit::diff(vec![
@@ -1368,6 +1372,8 @@ pub async fn delete(
     if !repo::nodes::delete(&state.db.pool, &id).await? {
         return Err(AppError::not_found("node.not_found", None, "资源不存在"));
     }
+    // 删除节点后公开快照的 inbound_count 必须立即更新。
+    state.invalidate_public_visibility();
     if let Some(removed) = removed {
         crate::audit::record(
             &state,

@@ -42,12 +42,12 @@ pub fn key_file_path(cert_id: &str) -> String {
 /// * 已过期返回负数（例如 -1 表示过期不到一天），便于前端区分「即将过期/已过期」；
 /// * 30 天整为 `30`，30 天零 1 秒为 `30`，29 天 23 小时为 `29`。
 pub fn days_left(not_after: i64, now: i64) -> i64 {
-    (not_after - now).div_euclid(DAY_SECS)
+    not_after.saturating_sub(now).div_euclid(DAY_SECS)
 }
 
 /// 是否应在概览里告警：30 天内到期（含已经过期）。
 pub fn is_expiring(not_after: i64, now: i64) -> bool {
-    not_after - now <= EXPIRING_DAYS * DAY_SECS
+    not_after.saturating_sub(now) <= EXPIRING_DAYS * DAY_SECS
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -373,6 +373,20 @@ mod tests {
         assert_eq!(days_left(0, 1), -1);
         assert!(is_expiring(EXPIRING_DAYS * DAY_SECS, 0));
         assert!(!is_expiring(EXPIRING_DAYS * DAY_SECS + 1, 0));
+    }
+
+    #[test]
+    fn extreme_timestamps_do_not_panic() {
+        for (not_after, now) in [
+            (i64::MAX, i64::MIN),
+            (i64::MIN, i64::MAX),
+            (i64::MAX, i64::MAX - 28_800),
+        ] {
+            let _ = days_left(not_after, now);
+            let _ = is_expiring(not_after, now);
+        }
+        assert_eq!(days_left(i64::MAX, i64::MAX - 28_800), 0);
+        assert!(!is_expiring(i64::MAX, i64::MIN));
     }
 
     #[test]

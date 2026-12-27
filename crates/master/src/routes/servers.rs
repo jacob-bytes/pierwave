@@ -490,6 +490,9 @@ pub async fn create(
     )
     .await;
     // 明文 token 只在这里出现一次
+    // 公开快照可能看到这台服务器（public_visible）与其费用字段；创建流程
+    // 分多次写入，最后统一失效一次，避免中间态被 30 秒缓存住。
+    state.invalidate_public_visibility();
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
     let command = install_command(&base, &token);
     let server = server_view(&server, &base, Some(&command))?;
@@ -885,6 +888,9 @@ pub async fn update(
         server.public_billing_visible = Some(public_billing_visible);
         state.invalidate_public_visibility();
     }
+    // 名称 / 国家 / 分组 / 费用 / 可见性都进入公开快照：本次更新成功后统一
+    // 失效，避免只改这些字段时公开页继续返回旧值直到 30 秒 TTL 到期。
+    state.invalidate_public_visibility();
 
     let changes = crate::audit::diff(vec![
         (
@@ -1628,6 +1634,8 @@ pub async fn delete(
     if !repo::servers::delete(&state.db.pool, &id).await? {
         return Err(AppError::not_found("server.not_found", None, "资源不存在"));
     }
+    // 已删除的服务器不能继续出现在公开列表 / 详情 / 指标里。
+    state.invalidate_public_visibility();
     // 行已删除，但旧进程可能还握着连接：主动断开，避免它继续接收期望态。
     state
         .hub

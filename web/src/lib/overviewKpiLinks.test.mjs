@@ -14,6 +14,7 @@ import {
   todayTrafficKpiLink,
   usersKpiLink,
 } from "./overviewKpiLinks.ts";
+import { applyServerListFilters } from "./serverListFilters.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OVERVIEW = readFileSync(
@@ -33,6 +34,25 @@ function assertAbsolutePath(link) {
   assert.match(link, /^\//, `${link} 应该是绝对路径`);
   assert.doesNotMatch(link, /^\?/);
 }
+
+test("离线 KPI 钻取到 /servers?only=abnormal 时，离线服务器真的会被筛出来", () => {
+  // 复现线上问题：只有离线、没有任何「在线但 Xray 停止」的服务器。
+  const servers = [
+    { id: "on-1", status: "online", xray_running: true },
+    { id: "off-1", status: "offline", xray_running: null },
+    { id: "off-2", status: "offline", xray_running: null },
+  ];
+  const link = onlineServersKpiLink(2);
+  const only = new URL(link, "http://panel.example.com").searchParams.get("only");
+  assert.equal(only, "abnormal");
+  const result = applyServerListFilters(servers, { onlyAbnormal: only === "abnormal" });
+  assert.equal(result.abnormalActive, true, "筛选必须生效，页面才有可见的筛选态");
+  assert.equal(result.abnormalCount, 2);
+  assert.deepEqual(
+    result.items.map((server) => server.id),
+    ["off-1", "off-2"],
+  );
+});
 
 test("在线服务器卡：有离线去异常服务器，全部在线回概览服务器视图", () => {
   assert.equal(onlineServersKpiLink(0), "?view=server");

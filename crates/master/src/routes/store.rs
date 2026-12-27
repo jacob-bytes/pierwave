@@ -11,7 +11,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use pierwave_domain::models::{Order, OrderTerms};
+use pierwave_domain::models::Order;
 use pierwave_domain::repo;
 use pierwave_domain::repo::store as store_repo;
 
@@ -285,16 +285,6 @@ pub async fn create_redeem_codes(
         ));
     }
     let package_id = req.package_id.trim().to_string();
-    let package = repo::packages::find_by_id(&state.db.pool, &package_id)
-        .await?
-        .ok_or_else(|| {
-            AppError::not_found(
-                "package.not_found",
-                Some(json!({ "id": package_id })),
-                "套餐不存在",
-            )
-        })?;
-
     let now = repo::now();
     if let Some(expires_at) = req.expires_at {
         if expires_at <= now {
@@ -317,24 +307,37 @@ pub async fn create_redeem_codes(
              This API token has no owner user and cannot create redeem codes",
         )
     })?;
-    let codes = store_repo::create_redeem_codes(
+    let (codes, package_name) = match store_repo::create_redeem_codes(
         &state.db.pool,
-        &package.id,
+        &package_id,
         created_by,
         req.count,
         req.expires_at,
         now,
     )
-    .await?;
+    .await?
+    {
+        store_repo::CreateRedeemCodesOutcome::Created {
+            codes,
+            package_name,
+        } => (codes, package_name),
+        store_repo::CreateRedeemCodesOutcome::PackageNotFound => {
+            return Err(AppError::not_found(
+                "package.not_found",
+                Some(json!({ "id": package_id })),
+                "套餐不存在",
+            ));
+        }
+    };
     // 审计只记数量与套餐，不落明文码——明文只在本次响应里出现一次。
     crate::audit::record(
         &state,
         &user.0,
         "redeem_code.create",
-        &package.id,
+        &package_id,
         json!({
-            "package_id": &package.id,
-            "package_name": &package.name,
+            "package_id": &package_id,
+            "package_name": &package_name,
             "count": codes.len(),
             "expires_at": req.expires_at,
         }),
@@ -344,7 +347,7 @@ pub async fn create_redeem_codes(
     Ok(Json(json!({
         "codes": codes,
         "count": codes.len(),
-        "package_id": package.id,
+        "package_id": package_id,
         "expires_at": req.expires_at,
     })))
 }
@@ -463,30 +466,17 @@ pub async fn me_create_order(
     validate_currency(req.currency.as_deref())?;
     let note = normalize_store_note(req.note)?;
     let package_id = req.package_id.trim().to_string();
-    let package = repo::packages::find_by_id(&state.db.pool, &package_id)
-        .await?
-        .filter(|package| package.store_visible)
-        .filter(|package| package.price_cents.is_some_and(|price| price > 0));
-    let Some(package) = package else {
-        return Err(AppError::not_found(
+    // 套餐可见性、价格、条款快照与写入都在仓储的同一个 BEGIN IMMEDIATE
+    // 事务里完成：与删除套餐的引用检查串行化，不会留下引用已删套餐的订单。
+    let unavailable = || {
+        AppError::not_found(
             "store.package_unavailable",
-            Some(json!({ "package_id": package_id })),
+            Some(json!({ "package_id": &package_id })),
             "该套餐未上架或已下架 / This package is not available in the store",
-        ));
+        )
     };
-    let Some(amount_cents) = package.price_cents else {
-        unreachable!("price_cents 已在上面的 filter 中保证为正");
-    };
-
-    let terms = OrderTerms::from_package(&package, amount_cents);
-    match store_repo::create_pending_order(
-        &state.db.pool,
-        &user.0.id,
-        &package.id,
-        &terms,
-        note.as_deref(),
-    )
-    .await?
+    match store_repo::create_pending_order(&state.db.pool, &user.0.id, &package_id, note.as_deref())
+        .await?
     {
         store_repo::CreateOrderOutcome::Created(order) => Ok(Json(json!({ "order": order }))),
         store_repo::CreateOrderOutcome::Duplicate(order) => {
@@ -497,6 +487,7 @@ pub async fn me_create_order(
                 "你已有该套餐的待支付订单 / You already have a pending order for this package",
             ))
         }
+        store_repo::CreateOrderOutcome::PackageUnavailable => Err(unavailable()),
     }
 }
 
@@ -602,6 +593,8 @@ pub async fn me_redeem(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::time::Duration;
 
     use axum::body::Body;
     use axum::http::{header, Method, Request, StatusCode};
@@ -1882,16 +1875,20 @@ mod tests {
 
         // 已过期的未用码不会阻止删除（不需要为历史过期码逐条作废）。
         let old = make_package(&ctx.state, "过期码", Some(1), Some(100), 0, true, None).await;
-        repo::store::create_redeem_codes(
-            &ctx.state.db.pool,
-            &old.id,
-            &ctx.alice_id,
-            1,
-            Some(repo::now() - 1),
-            repo::now() - 10,
-        )
-        .await
-        .unwrap();
+        let repo::store::CreateRedeemCodesOutcome::Created { .. } =
+            repo::store::create_redeem_codes(
+                &ctx.state.db.pool,
+                &old.id,
+                &ctx.alice_id,
+                1,
+                Some(repo::now() - 1),
+                repo::now() - 10,
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("套餐存在时必须能生成兑换码");
+        };
         let (status, body) = request(
             &ctx.app,
             Some(&ctx.admin_cookie),
@@ -1908,17 +1905,21 @@ mod tests {
         let ctx = setup().await;
         let package = make_package(&ctx.state, "周卡", Some(7), Some(700), 0, true, None).await;
         let now = repo::now();
-        let expired = repo::store::create_redeem_codes(
-            &ctx.state.db.pool,
-            &package.id,
-            &ctx.alice_id,
-            1,
-            Some(now - 1),
-            now,
-        )
-        .await
-        .unwrap()
-        .remove(0);
+        let repo::store::CreateRedeemCodesOutcome::Created { mut codes, .. } =
+            repo::store::create_redeem_codes(
+                &ctx.state.db.pool,
+                &package.id,
+                &ctx.alice_id,
+                1,
+                Some(now - 1),
+                now,
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("套餐存在时必须能生成兑换码");
+        };
+        let expired = codes.remove(0);
         let unknown = pierwave_domain::redeem_code::generate();
         let malformed = "not-a-code".to_string();
 
@@ -2979,5 +2980,208 @@ mod tests {
             expires_at == expected_before || expires_at == expected_after,
             "历史订单必须回退当前模板 15 天周期：expires={expires_at}"
         );
+    }
+
+    /// 删除套餐与下单 / 生成兑换码的先后关系：谁先提交谁生效，另一侧必须
+    /// 明确失败（404 / 400），绝不留下引用已删套餐的订单或无法兑换的死码。
+    #[tokio::test]
+    async fn package_delete_serializes_with_order_and_redeem_code_creation() {
+        let ctx = setup().await;
+
+        // 1) 删除先提交：下单与生成码都 404，且不落任何引用行。
+        let deleted =
+            make_package(&ctx.state, "先删套餐", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", deleted.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": deleted.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "store.package_unavailable", "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": deleted.id, "count": 1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "package.not_found", "{body}");
+        let orders_for_deleted: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE package_id = ?")
+                .bind(&deleted.id)
+                .fetch_one(&ctx.state.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(orders_for_deleted, 0, "删除后的套餐不能留下订单");
+        let codes_for_deleted: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM redeem_codes WHERE package_id = ?")
+                .bind(&deleted.id)
+                .fetch_one(&ctx.state.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(codes_for_deleted, 0, "删除后的套餐不能留下死兑换码");
+
+        // 2) 下单先提交：删除被未完成订单挡住，套餐与订单都保留。
+        let with_order = make_package(
+            &ctx.state,
+            "有订单套餐",
+            Some(30),
+            Some(1000),
+            0,
+            true,
+            None,
+        )
+        .await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": with_order.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", with_order.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.open_orders", "{body}");
+        assert!(packages::find_by_id(&ctx.state.db.pool, &with_order.id)
+            .await
+            .unwrap()
+            .is_some());
+        let order_package: Option<String> =
+            sqlx::query_scalar("SELECT package_id FROM orders WHERE id = ?")
+                .bind(&order_id)
+                .fetch_optional(&ctx.state.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(order_package.as_deref(), Some(with_order.id.as_str()));
+
+        // 3) 生成兑换码先提交：删除被未用码挡住，套餐与码都保留。
+        let with_codes =
+            make_package(&ctx.state, "有码套餐", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": with_codes.id, "count": 2 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/packages/{}", with_codes.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.open_redeem_codes", "{body}");
+        assert!(packages::find_by_id(&ctx.state.db.pool, &with_codes.id)
+            .await
+            .unwrap()
+            .is_some());
+    }
+
+    /// 删除套餐事务持写锁未提交时，下单 / 生成兑换码必须等待写锁，并在
+    /// 提交后于同一事务内重新校验套餐：删套餐先提交则两处都必须 404，
+    /// 而不是先在锁外读到旧套餐再写入。
+    #[tokio::test]
+    async fn order_and_redeem_code_creation_wait_for_delete_lock_and_revalidate_inside_tx() {
+        let ctx = setup().await;
+        for (kind, uri, package_name) in [
+            ("order", "/api/v1/me/store/orders", "持锁删除-下单"),
+            ("codes", "/api/v1/redeem-codes", "持锁删除-生成码"),
+        ] {
+            let package = make_package(
+                &ctx.state,
+                package_name,
+                Some(30),
+                Some(1000),
+                0,
+                true,
+                None,
+            )
+            .await;
+            // 另起连接模拟「删除套餐事务已拿到写锁、已删行但尚未提交」。
+            let mut conn = ctx.state.db.pool.acquire().await.unwrap();
+            sqlx::query("BEGIN IMMEDIATE")
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM packages WHERE id = ?")
+                .bind(&package.id)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+
+            let app = ctx.app.clone();
+            let cookie = if kind == "order" {
+                ctx.alice_cookie.clone()
+            } else {
+                ctx.admin_cookie.clone()
+            };
+            let body = if kind == "order" {
+                json!({ "package_id": package.id })
+            } else {
+                json!({ "package_id": package.id, "count": 1 })
+            };
+            let task = tokio::spawn(async move {
+                request(&app, Some(&cookie), Method::POST, uri, Some(body)).await
+            });
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            assert!(
+                !task.is_finished(),
+                "{kind}: 删除事务持写锁时，写入请求必须等待写锁，不能绕过锁先读到套餐"
+            );
+            sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
+            drop(conn);
+
+            let (status, body) = task.await.unwrap();
+            assert_eq!(status, StatusCode::NOT_FOUND, "{kind}: {body}");
+            let expected = if kind == "order" {
+                "store.package_unavailable"
+            } else {
+                "package.not_found"
+            };
+            assert_eq!(body["code"], expected, "{kind}: {body}");
+            let orders: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE package_id = ?")
+                    .bind(&package.id)
+                    .fetch_one(&ctx.state.db.pool)
+                    .await
+                    .unwrap();
+            let codes: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM redeem_codes WHERE package_id = ?")
+                    .bind(&package.id)
+                    .fetch_one(&ctx.state.db.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(orders, 0, "{kind}: 不能留下引用已删套餐的订单");
+            assert_eq!(codes, 0, "{kind}: 不能留下引用已删套餐的兑换码");
+        }
     }
 }

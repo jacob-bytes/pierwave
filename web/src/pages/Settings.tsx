@@ -608,16 +608,24 @@ function GeneralForm({ initial }: { initial: Settings }) {
             title={t("settings.publicBase.examples")}
           >
             {installExampleAvailable ? (
-              <InfoNoteRow
-                label={t("settings.publicBase.agentPreview")}
-                code={examples.installCommand}
-                action={
-                  <CopyButton
-                    value={examples.installCommand}
-                    label={t("settings.publicBase.agentPreview")}
-                  />
-                }
-              />
+              <>
+                <InfoNoteRow
+                  label={t("settings.publicBase.agentPreview")}
+                  code={examples.installCommand}
+                  action={
+                    <CopyButton
+                      value={examples.installCommand}
+                      label={t("settings.publicBase.agentPreview")}
+                    />
+                  }
+                />
+                <p
+                  data-slot="settings-install-token-note"
+                  className="text-muted-foreground"
+                >
+                  {t("settings.publicBase.agentPreviewHint")}
+                </p>
+              </>
             ) : (
               <p
                 data-slot="settings-install-unavailable"

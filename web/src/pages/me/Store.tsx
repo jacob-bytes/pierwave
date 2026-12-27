@@ -1,10 +1,12 @@
 import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   PackageIcon,
   ReceiptTextIcon,
+  RefreshCwIcon,
   ShoppingBagIcon,
   TicketIcon,
   TriangleAlertIcon,
@@ -59,12 +61,15 @@ import {
   visibleStorePackages,
 } from "@/lib/store";
 import {
+  queryKeys,
   useCancelStoreOrder,
   useMeStore,
   useMeStoreOrders,
   useMeSummary,
 } from "@/lib/queries";
+import { hasOpenStoreOrders, memberStorePolling } from "@/lib/storeRefresh";
 import { formatAbsoluteTime, formatDate } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
 /** 商品网格：≥lg 3 列、sm 2 列、390 单列；每张卡 `min-w-0` 防长文本撑破。 */
@@ -300,12 +305,14 @@ function StoreOrdersCard({
   error,
   retrying,
   onRetry,
+  onRefresh,
 }: {
   orders: readonly StoreOrder[];
   loading: boolean;
   error: unknown;
   retrying: boolean;
   onRetry: () => void;
+  onRefresh: () => void;
 }) {
   const { t } = useI18n();
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -320,16 +327,30 @@ function StoreOrdersCard({
           />
           {t("me.store.orders.title")}
         </CardTitle>
-        {!loading && !error && orders.length > 0 ? (
-          <CardAction>
+        <CardAction className="flex items-center gap-1.5">
+          {!loading && !error && orders.length > 0 ? (
             <Badge
               variant="secondary"
               className="type-micro font-normal text-muted-foreground tabular-nums"
             >
               {orders.length}
             </Badge>
-          </CardAction>
-        ) : null}
+          ) : null}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            data-slot="me-store-orders-refresh"
+            aria-label={t("me.store.orders.refresh")}
+            title={t("me.store.orders.refresh")}
+            disabled={retrying}
+            onClick={onRefresh}
+          >
+            <RefreshCwIcon
+              className={cn("size-3.5", retrying && "animate-spin")}
+              aria-hidden="true"
+            />
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -383,9 +404,43 @@ function StoreOrdersCard({
 export default function MeStorePage() {
   const { t } = useI18n();
   const applyWatch = useApplyPendingWatcher();
-  const summary = useMeSummary();
-  const store = useMeStore();
+  const queryClient = useQueryClient();
   const orders = useMeStoreOrders();
+  // 名下有 pending / paid 订单时：商店快照、订单与套餐摘要一起轮询，管理员
+  // 标记已支付并开通后页面自动更新；没有未完成订单时不轮询，避免所有会员页
+  // 都高频请求（`/me/summary` 在其它页面保持不轮询）。
+  const openOrders = hasOpenStoreOrders(orders.data);
+  const store = useMeStore({ poll: openOrders });
+  const polling = memberStorePolling({
+    orders: orders.data,
+    pendingOrders: store.data?.pending_orders,
+  });
+  const summary = useMeSummary({ poll: polling });
+  // 订单从「未完成」进入终态（例如管理员刚开通套餐）时轮询会关闭：关闭前
+  // 失效商店快照与套餐摘要，保证本页立刻拿到新套餐，而不是停留在旧数据。
+  const previousPolling = useRef(polling);
+  useEffect(() => {
+    if (previousPolling.current && !polling) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meSummary });
+    }
+    previousPolling.current = polling;
+  }, [polling, queryClient]);
+  // 页签从后台切回且仍有未完成订单时，立刻补拉商店与摘要（订单查询自身
+  // 已由 useMeStoreOrders 的 visibility 监听补拉）。
+  const refetchStore = store.refetch;
+  const refetchSummary = summary.refetch;
+  useEffect(() => {
+    if (!polling || typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      void refetchStore();
+      void refetchSummary();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [polling, refetchStore, refetchSummary]);
   const [purchaseTarget, setPurchaseTarget] = useState<StorePackage | null>(
     null,
   );
@@ -475,6 +530,13 @@ export default function MeStorePage() {
             error={orders.isError ? orders.error : null}
             retrying={orders.isFetching}
             onRetry={() => void orders.refetch()}
+            onRefresh={() => {
+              void Promise.allSettled([
+                orders.refetch(),
+                store.refetch(),
+                summary.refetch(),
+              ]);
+            }}
           />
         ) : null}
 

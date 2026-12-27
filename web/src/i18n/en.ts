@@ -181,7 +181,7 @@ const en = {
     users: "Users",
     packages: "Packages",
     orders: "Orders",
-    pendingOrdersAria: "Orders, {n} awaiting confirmation",
+    pendingOrdersAria: "Orders, {n} awaiting action",
     chains: "Forward chains",
     chainTemplates: "Chain templates",
     logs: "Logs",
@@ -656,7 +656,7 @@ const en = {
       },
       install: {
         title: "Copy the install command",
-        desc: "Run it as root on the server.",
+        desc: "Run it on the server (requires sudo).",
         copyLabel: "install command",
         tokenNote:
           "The token is created with the server and stays valid until the connection token is reset. Replace <token> with the real value after copying.",
@@ -1409,11 +1409,12 @@ const en = {
       aria: "Server list pagination",
     },
     serviceAbnormal: "Service errors {n}",
+    abnormalFilter: "Abnormal {n}",
     descMore:
-      "A server that is online but has Xray stopped is marked red. Agents connect out to the controller, so no inbound port is needed. The list refreshes every 15 seconds while an upgrade is pending. On narrow screens, open Details for load and memory.",
+      "A server that is online but has Xray stopped is marked red. Agents connect out to the controller, so no inbound port is needed. The list refreshes automatically (faster when a server is offline). On narrow screens, open Details for load and memory.",
     aboutAria: "About this list",
-    filterAbnormalOn: "Show only servers with Xray stopped",
-    filterAbnormalOff: "Clear the service error filter and show all servers",
+    filterAbnormalOn: "Show only abnormal servers (offline or Xray stopped)",
+    filterAbnormalOff: "Clear the abnormal filter and show all servers",
     countryFilterChip: "Region {country}",
     countryFilterClear: "Clear the region filter: {country}",
     countryEmptyTitle: "No servers in this region",
@@ -2399,6 +2400,7 @@ const en = {
     tableCaption: "Store order list",
     filterLabel: "Filter by status",
     filterAll: "All statuses",
+    filterTodo: "Needs action (pending + paid)",
     loadFailed: "Orders failed to load",
     loadError: "Could not load orders. Check your network and try again.",
     emptyTitle: "No orders yet",
@@ -3179,6 +3181,8 @@ const en = {
       subscriptionHint: "Defaults to the Agent address when empty.",
       examples: "Example",
       agentPreview: "Install command",
+      agentPreviewHint:
+        "Replace <token> with the real token shown when you create the server; the command downloads to a 0600 temp file and runs it with sudo.",
       installUnavailable:
         "The current address {base} is not HTTPS (loopback excepted), so no install command is generated. Use https:// or have the reverse proxy forward X-Forwarded-Proto: https.",
       subscriptionPreview: "Subscription link",
@@ -4758,6 +4762,7 @@ const en = {
       orders: {
         title: "My orders",
         empty: "No orders yet",
+        refresh: "Refresh orders",
         note: "Note",
         orderNo: "Order ID",
         viewPayment: "Payment details",
@@ -4857,6 +4862,28 @@ const en = {
     },
     subscription: {
       title: "My subscription",
+      unavailable: {
+        none: {
+          title: "No active package yet",
+          desc: "A subscription link is generated once a package is active. Contact {contact} to get started.",
+        },
+        expired: {
+          title: "Package expired",
+          desc: "The subscription link works again once you renew. Contact {contact} to renew.",
+        },
+        exhausted: {
+          title: "Package quota used up",
+          desc: "The link works again after renewal or a quota reset. Contact {contact} to renew.",
+        },
+        disabled: {
+          title: "Package disabled",
+          desc: "The link works again once the package is re-enabled. Contact {contact} for help.",
+        },
+        noNodes: {
+          title: "No usable nodes in your current package",
+          desc: "No usable nodes are in your current package, so the subscription link is unavailable. Contact {contact} to check the package scope.",
+        },
+      },
       copy: "Copy",
       qr: "QR code",
       hint: "Contact {contact} to change packages.",
@@ -5625,7 +5652,9 @@ const en = {
     "user.cannot_demote_self": "You cannot demote yourself to a regular user",
     "user.cannot_disable_self": "You cannot disable your own account",
     "user.cannot_delete_self": "You cannot delete your own account",
+    "user.admin_quota_protected": "Admin accounts are not disabled by the bulk over-quota action; no ordinary over-quota users can be disabled safely",
     "user_package.not_found": "Package subscription not found",
+    "user_package.expires_at_out_of_range": "Package expiry is outside the allowed range (at most 100 years)",
     "server.not_found": "Server not found",
     "server.name_address_required": "Name and address are required",
     "server.name_required": "Server name is required",
@@ -5916,7 +5945,7 @@ const en = {
     "settings.webhook_url_invalid": "Webhook URL is invalid",
     "store.currency_unsupported": "Only CNY is supported; {currency} is not supported",
     "store.duplicate_pending":
-      "You already have a pending order for this package; pay or cancel it first",
+      "You already have a pending order for this package; wait for an administrator to confirm it, or cancel the current pending order",
     "store.note_too_long": "Note must be at most {max} characters",
     "store.package_unavailable": "This package is not available in the store",
     "store.price_invalid": "A listed package must have a price greater than 0",

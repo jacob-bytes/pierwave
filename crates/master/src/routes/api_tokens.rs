@@ -1550,9 +1550,10 @@ mod http_tests {
         .await;
     }
 
-    /// 批量停用超额管理员同样吊销全部无属主旧 token（read + admin）。
+    /// 批量停用绝不包含管理员：唯一管理员超额时整次拒绝（409），管理员仍能
+    /// 登录 / 访问管理接口，无属主旧 token（read + admin）不会被批量停用吊销。
     #[tokio::test]
-    async fn batch_disable_over_quota_admin_revokes_all_unowned_tokens() {
+    async fn batch_disable_over_quota_never_disables_admin_or_revokes_unowned_tokens() {
         let (app, state, admin_cookie) = setup().await;
         let pool = &state.db.pool;
         let admin_id = repo::users::list(pool)
@@ -1592,24 +1593,52 @@ mod http_tests {
             None,
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["disabled"], 1, "{body}");
-        assert_token_revoked(
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "user.admin_quota_protected", "{body}");
+        let admin = repo::users::find_by_id(pool, &admin_id).await.unwrap();
+        assert_eq!(admin.role, "admin");
+        assert_eq!(admin.status, "active", "管理员绝不能被批量停用");
+
+        // 管理员原 Cookie 仍可访问管理接口（会话未被清理）。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::GET,
+            "/api/v1/users",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "管理员必须仍能登录/访问：{body}");
+
+        // 无属主旧 token 不被批量停用误伤。
+        assert_token_active(
             &app,
             &state,
             &legacy_admin.id,
             &legacy_admin_token,
-            "批量停用超额管理员后旧 admin token 必须失效",
+            "批量停用不能吊销无属主 admin token",
         )
         .await;
-        assert_token_revoked(
+        assert_token_active(
             &app,
             &state,
             &legacy_read.id,
             &legacy_read_token,
-            "批量停用超额管理员后旧 read token 必须失效",
+            "批量停用不能吊销无属主 read token",
         )
         .await;
+
+        // 预检不把管理员算作可批量停用用户。
+        let (status, body, _) = request(
+            &app,
+            Auth::Cookie(&admin_cookie),
+            Method::GET,
+            "/api/v1/users/over-quota/count",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["count"], 0, "管理员不计入批量停用预检：{body}");
     }
 
     /// 显式批量吊销：无属主 read+admin 都清掉，有属主 token 保留；幂等 + 审计。

@@ -37,7 +37,8 @@ export function kpiToneIconClass(tone: KpiTone): string {
 
 /**
  * 「在线服务器」卡：
- * - 有离线 → 去服务器列表并只看异常；
+ * - 有离线 → 去服务器列表并只看异常（`/servers?only=abnormal`，该口径是
+ *   「离线或 Xray 停止」，所以离线服务器一定会被筛出来）；
  * - 全部在线 → 留在概览的服务器状态视图。
  */
 export function onlineServersKpiLink(offline: number): string {

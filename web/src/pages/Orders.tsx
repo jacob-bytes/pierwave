@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/table";
 import type { Order } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { orderNeedsAdminAction } from "@/lib/navBadge";
 import {
   ORDER_STATUSES,
   orderAction,
@@ -76,7 +77,7 @@ import { useIsDesktop } from "@/lib/useIsDesktop";
 
 const COLUMN_COUNT = 8;
 
-type StatusFilter = OrderStatus | "all";
+type StatusFilter = OrderStatus | "all" | "todo";
 
 /**
  * 管理端商店订单：确认收款（标记已支付）→ 开通套餐。
@@ -89,7 +90,10 @@ export default function OrdersPage() {
   const applyWatch = useApplyPendingWatcher();
   const isDesktop = useIsDesktop();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const status = statusFilter === "all" ? "" : statusFilter;
+  // 「待处理」= 待支付（确认收款）+ 已支付（开通套餐）；后端只支持单状态筛选，
+  // 这里取全量后在前端过滤，避免管理员在 pending 筛选下 mark-paid 后该行消失。
+  const status =
+    statusFilter === "all" || statusFilter === "todo" ? "" : statusFilter;
   const orders = useOrders(status);
   // 订单只带 user_id：用同一页的用户列表补全用户名，查不到时退回 id 前 8 位。
   const users = useUsers("");
@@ -105,7 +109,11 @@ export default function OrdersPage() {
     action: "mark-paid" | "fulfill" | "cancel";
   } | null>(null);
 
-  const items = orders.data ?? [];
+  const rawItems = orders.data ?? [];
+  const items =
+    statusFilter === "todo"
+      ? rawItems.filter((order) => orderNeedsAdminAction(order.status))
+      : rawItems;
   const showError = orders.isError;
   const isEmpty =
     orders.data !== undefined && !orders.isError && items.length === 0;
@@ -394,6 +402,7 @@ export default function OrdersPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("orders.filterAll")}</SelectItem>
+                  <SelectItem value="todo">{t("orders.filterTodo")}</SelectItem>
                   {ORDER_STATUSES.map((value) => (
                     <SelectItem key={value} value={value}>
                       {orderStatusLabel(value)}

@@ -46,7 +46,8 @@ export function ServerMultiSelectField({
   unavailable = NO_UNAVAILABLE,
   idPrefix = "package-forward-server",
 }: ServerMultiSelectFieldProps) {
-  const servers = useServers();
+  // 选择器只需要服务器名称 / 分组，不跟随状态自动刷新。
+  const servers = useServers(undefined, true, { poll: false });
   const [query, setQuery] = useState("");
   const selected = useMemo(() => new Set(value), [value]);
   const items = useMemo(() => servers.data ?? [], [servers.data]);

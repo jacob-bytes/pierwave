@@ -63,6 +63,10 @@ import {
 } from "@/lib/meNodeFilter";
 import { useFocusReturn } from "@/lib/focusReturn";
 import { ME_NODES_PAGE_SIZE, isFirstMeNodesPage } from "@/lib/meNodes";
+import {
+  subscriptionAvailability,
+  type SubscriptionAvailabilityReason,
+} from "@/lib/subscriptionAvailability";
 import { useMeNodeStatus, useMeSummaryNodes } from "@/lib/queries";
 import {
   SUBSCRIPTION_CLIENTS,
@@ -78,6 +82,38 @@ import {
 } from "@/lib/subscriptionFormats";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { useI18n, t } from "@/i18n";
+
+/**
+ * 无有效订阅时的状态化空态文案。
+ *
+ * 无套餐 / 过期 / 用尽 / 停用 / 套餐内无可用节点分别说明原因与恢复方式，
+ * 不能继续展示可复制 / 可扫码的「死链接」，也不能把空订阅误说成可用。
+ */
+const SUBSCRIPTION_UNAVAILABLE_COPY: Record<
+  Exclude<SubscriptionAvailabilityReason, "active">,
+  { title: string; description: string }
+> = {
+  none: {
+    title: "me.subscription.unavailable.none.title",
+    description: "me.subscription.unavailable.none.desc",
+  },
+  expired: {
+    title: "me.subscription.unavailable.expired.title",
+    description: "me.subscription.unavailable.expired.desc",
+  },
+  exhausted: {
+    title: "me.subscription.unavailable.exhausted.title",
+    description: "me.subscription.unavailable.exhausted.desc",
+  },
+  disabled: {
+    title: "me.subscription.unavailable.disabled.title",
+    description: "me.subscription.unavailable.disabled.desc",
+  },
+  "no-nodes": {
+    title: "me.subscription.unavailable.noNodes.title",
+    description: "me.subscription.unavailable.noNodes.desc",
+  },
+};
 
 /** 一款客户端一张 chip；点击只切换订阅格式，不额外发请求。 */
 function ClientChip({
@@ -123,6 +159,39 @@ function SubscriptionCard({
     DEFAULT_SUBSCRIPTION_FORMAT,
   );
   const [qrOpen, setQrOpen] = useState(false);
+  // 无有效套餐 / 节点为空时不渲染链接、复制、二维码、导入与重置：/sub 仍会
+  // 返回 200 空 proxies，展示一个可复制的空订阅只会误导用户。
+  const availability = subscriptionAvailability(summary);
+  if (availability !== "active") {
+    const copy = SUBSCRIPTION_UNAVAILABLE_COPY[availability];
+    return (
+      <Card data-slot="me-subscription-card" className="gap-4">
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <Link2Icon
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span className="truncate">{t("me.subscription.title")}</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div
+            data-slot="me-subscription-unavailable"
+            data-reason={availability}
+          >
+            <EmptyState
+              icon={Link2Icon}
+              title={t(copy.title)}
+              description={
+                <ContactAdminText text={t(copy.description)} />
+              }
+            />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   const baseUrl = absoluteSubscriptionUrl(summary);
   const url = withSubscriptionFormat(baseUrl, format);
   const deepLinkKind = subscriptionDeepLinkKind(format);

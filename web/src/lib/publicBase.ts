@@ -98,6 +98,19 @@ function baseHost(base: string): string | null {
 }
 
 /**
+ * `http://` 且主机是回环（`localhost` / `127.0.0.1` / `::1`）：与后端
+ * `public_url::is_plaintext_loopback` 同一口径。只有本地开发允许明文下载。
+ */
+export function isPlaintextLoopback(base: string): boolean {
+  const normalized = normalizePublicBaseUrl(base);
+  if (!normalized || !normalized.startsWith("http://")) return false;
+  const host = baseHost(normalized);
+  if (host === null) return false;
+  const lower = host.toLowerCase();
+  return lower === "localhost" || lower === "127.0.0.1" || lower === "::1";
+}
+
+/**
  * `http://` 且主机不是回环：与后端 `public_url::is_plaintext_non_loopback`
  * 同一口径（`localhost` / `127.0.0.1` / `::1`）。这类地址拒绝生成安装脚本，
  * 也不能输出会必然失败的 curl 命令。
@@ -105,10 +118,18 @@ function baseHost(base: string): string | null {
 export function isPlaintextNonLoopback(base: string): boolean {
   const normalized = normalizePublicBaseUrl(base);
   if (!normalized || !normalized.startsWith("http://")) return false;
-  const host = baseHost(normalized);
-  if (host === null) return false;
-  const lower = host.toLowerCase();
-  return lower !== "localhost" && lower !== "127.0.0.1" && lower !== "::1";
+  return !isPlaintextLoopback(normalized);
+}
+
+/**
+ * 安装命令里的 curl 传输参数，与后端 `public_url::curl_proto_flags` 同构：
+ * 回环 `http://` 允许 `--proto '=http'`（本地开发）；其余一律
+ * `--proto '=https' --tlsv1.2`，禁止协议降级。
+ */
+export function curlProtoFlags(base: string): string {
+  return isPlaintextLoopback(base)
+    ? "--proto '=http'"
+    : "--proto '=https' --tlsv1.2";
 }
 
 /** 当前地址能否生成可执行的 Agent 安装命令（HTTPS 或回环 http）。 */
@@ -155,9 +176,22 @@ export function resolvePublicBase(
   return base.replace(/\/+$/, "");
 }
 
-/** 预览用的示例安装命令地址。 */
+/**
+ * 预览用的完整安装命令模板。
+ *
+ * 与后端 `crates/master/src/routes/servers.rs::install_command` 同构：先把
+ * 安装脚本下载到 `mktemp` 创建的 0600 临时文件，`&&` 保证 curl 失败时不会继续
+ * 执行，`trap` 覆盖正常退出与 Ctrl-C / 断线，最后 `sudo bash` 执行。保留
+ * `<token>` 占位符，创建服务器后替换为真实 token。
+ *
+ * 注意：这里绝不能退回成裸 URL——用户会直接复制去执行，裸 URL 在 shell 里
+ * 会把 `?token=...` 当成通配符，安装脚本根本没下载、更不会执行。
+ */
 export function agentInstallPreview(base: string): string {
-  return `${base.replace(/\/+$/, "")}/api/agent/install.sh?token=<token>`;
+  const normalized = normalizePublicBaseUrl(base) ?? base.trim();
+  const trimmed = normalized.replace(/\/+$/, "");
+  const protoFlags = curlProtoFlags(trimmed);
+  return `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl ${protoFlags} -fsSL "${trimmed}/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")`;
 }
 
 /** 预览用的示例订阅链接。 */

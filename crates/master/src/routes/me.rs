@@ -108,11 +108,13 @@ fn primary_package(packages: &[UserPackageView], now: i64) -> Option<&UserPackag
 /// 剩余天数：向上取整；已过期返回 0；永不过期返回 None。
 fn days_left(expires_at: Option<i64>, now: i64) -> Option<i64> {
     expires_at.map(|expires_at| {
-        let seconds = expires_at - now;
+        // 饱和减法：历史脏数据可能是 i64::MAX / i64::MIN，绝不能让展示接口 panic。
+        let seconds = expires_at.saturating_sub(now);
         if seconds <= 0 {
             0
         } else {
-            (seconds + 86_399) / 86_400
+            // `seconds > 0` 且 <= i64::MAX：先减 1 再除，避免 `+ 86_399` 溢出。
+            (seconds - 1) / 86_400 + 1
         }
     })
 }
@@ -1269,6 +1271,25 @@ mod tests {
     use std::collections::BTreeMap;
 
     use pierwave_domain::subscribe::SubNode;
+
+    #[test]
+    fn days_left_saturates_extreme_timestamps_without_panicking() {
+        assert_eq!(days_left(None, 0), None);
+        assert_eq!(days_left(Some(0), 86_400), Some(0));
+        assert_eq!(days_left(Some(-1), 0), Some(0));
+        assert_eq!(days_left(Some(i64::MIN), i64::MAX), Some(0));
+        assert_eq!(days_left(Some(i64::MAX), i64::MAX - 28_800), Some(1));
+        assert_eq!(
+            days_left(Some(i64::MAX), 0),
+            Some(i64::MAX.div_euclid(86_400) + 1),
+            "i64::MAX 不能溢出回绕"
+        );
+        // 正常日期口径不回归：向上取整。
+        assert_eq!(days_left(Some(1), 0), Some(1));
+        assert_eq!(days_left(Some(86_400), 0), Some(1));
+        assert_eq!(days_left(Some(86_401), 0), Some(2));
+        assert_eq!(days_left(Some(30 * 86_400), 0), Some(30));
+    }
 
     /// 两种非法 locale 分支都必须带上前端词典需要的 `{supported}`，否则英文
     /// 界面只能回落到后端中文兜底。

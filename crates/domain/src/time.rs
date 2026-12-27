@@ -6,11 +6,22 @@
 
 use chrono::Utc;
 
+use crate::error::DomainError;
+
 /// UTC+8 相对 UTC 的秒偏移。
 pub const BUSINESS_UTC_OFFSET_SECS: i64 = 8 * 60 * 60;
 
 /// 一天的秒数。
 pub const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
+
+/// 显式到期时间允许的最大跨度：100 年（按 365 天/年）。
+///
+/// 管理员手动绑卡 / 改到期是显式写入；不设上界时 `i64::MAX` 这类值会进入
+/// 各类日期换算与「剩余天数」计算。100 年足够覆盖任何真实业务，同时保证
+/// 所有时间计算都落在安全区间内。
+pub const MAX_EXPLICIT_EXPIRY_YEARS: i64 = 100;
+/// [`MAX_EXPLICIT_EXPIRY_YEARS`] 对应的秒数。
+pub const MAX_EXPLICIT_EXPIRY_SPAN_SECS: i64 = MAX_EXPLICIT_EXPIRY_YEARS * 365 * SECONDS_PER_DAY;
 
 /// 当前 UTC Unix 秒。
 pub fn now() -> i64 {
@@ -19,17 +30,19 @@ pub fn now() -> i64 {
 
 /// 时间戳所属的 UTC+8 自然日序号（1970-01-01 为第 0 天）。
 pub fn business_day(ts: i64) -> i64 {
-    (ts + BUSINESS_UTC_OFFSET_SECS).div_euclid(SECONDS_PER_DAY)
+    ts.saturating_add(BUSINESS_UTC_OFFSET_SECS)
+        .div_euclid(SECONDS_PER_DAY)
 }
 
 /// UTC+8 某个自然日 00:00:00 对应的 Unix 秒。
 pub fn business_day_start(day: i64) -> i64 {
-    day * SECONDS_PER_DAY - BUSINESS_UTC_OFFSET_SECS
+    day.saturating_mul(SECONDS_PER_DAY)
+        .saturating_sub(BUSINESS_UTC_OFFSET_SECS)
 }
 
 /// `ts` 所在 UTC+8 自然日的 23:59:59。
 pub fn end_of_business_day(ts: i64) -> i64 {
-    business_day_start(business_day(ts) + 1) - 1
+    business_day_start(business_day(ts).saturating_add(1)).saturating_sub(1)
 }
 
 /// 从 `ts` 起的第 `days` 个自然日的 23:59:59（UTC+8）。
@@ -37,7 +50,34 @@ pub fn end_of_business_day(ts: i64) -> i64 {
 /// 套餐按 `period_days` 自动算到期时用它，保证到期时间总落在 UTC+8 的日末，
 /// 而不是「绑定时刻 + N×86400」这种带时分秒的随机边界。
 pub fn end_of_business_day_after(ts: i64, days: i64) -> i64 {
-    business_day_start(business_day(ts) + days.max(0) + 1) - 1
+    let day = business_day(ts)
+        .saturating_add(days.max(0))
+        .saturating_add(1);
+    business_day_start(day).saturating_sub(1)
+}
+
+/// 显式 `expires_at` 的允许上界：`now + 100 年`（饱和，避免 `now` 极大时溢出）。
+pub fn max_explicit_expiry(now: i64) -> i64 {
+    now.saturating_add(MAX_EXPLICIT_EXPIRY_SPAN_SECS)
+}
+
+/// 校验管理员显式填写的套餐到期时间。
+///
+/// 必须为正的 Unix 秒且不超过 [`max_explicit_expiry`]；越界返回稳定 400
+/// 错误码 `user_package.expires_at_out_of_range`（`params` 带允许区间）。
+/// 历史脏数据（库里已有的极端值）仍由读取路径的饱和计算兜底，不在这里改写。
+pub fn ensure_explicit_expiry_valid(expires_at: i64, now: i64) -> Result<(), DomainError> {
+    let max = max_explicit_expiry(now);
+    if expires_at <= 0 || expires_at > max {
+        return Err(DomainError::with_params(
+            "user_package.expires_at_out_of_range",
+            serde_json::json!({ "min": 1, "max": max }),
+            format!(
+                "到期时间必须在 1 到 {max} 之间（不晚于当前时间起 100 年）/ Expiry must be between 1 and {max} (no more than 100 years from now)"
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// 新套餐实例的到期时间（UTC+8 自然日 23:59:59 口径）。
@@ -250,5 +290,50 @@ mod tests {
         );
         assert_eq!(rfc3339_utc(0).as_deref(), Some("1970-01-01T00:00:00Z"));
         assert_eq!(rfc3339_utc(i64::MAX), None, "无效时间必须是 null，不能编造");
+    }
+
+    #[test]
+    fn extreme_timestamps_do_not_panic() {
+        for ts in [
+            i64::MAX,
+            i64::MAX - BUSINESS_UTC_OFFSET_SECS,
+            i64::MIN,
+            -1,
+            0,
+        ] {
+            let _ = business_day(ts);
+            let _ = business_day_start(ts);
+            let _ = end_of_business_day(ts);
+            let _ = end_of_business_day_after(ts, 30);
+            let _ = end_of_business_day_after(ts, i64::MAX);
+            let _ = business_date(ts);
+            let _ = business_ymd(ts);
+            let _ = business_days_in_month(ts);
+            let _ = renewed_expiry_after(ts, Some(30), Some(i64::MAX));
+            let _ = renewed_expiry_after(ts, Some(i64::MAX), Some(i64::MAX));
+            let _ = renewed_expiry_after(ts, Some(30), Some(i64::MIN));
+        }
+        assert_eq!(business_day(i64::MAX), i64::MAX.div_euclid(SECONDS_PER_DAY));
+    }
+
+    #[test]
+    fn explicit_expiry_bounds_reject_extremes_and_allow_normal_dates() {
+        let now = 1_800_000_000;
+        assert!(ensure_explicit_expiry_valid(now + 30 * SECONDS_PER_DAY, now).is_ok());
+        assert!(ensure_explicit_expiry_valid(max_explicit_expiry(now), now).is_ok());
+        for ts in [
+            0,
+            -1,
+            i64::MIN,
+            max_explicit_expiry(now) + 1,
+            i64::MAX,
+            i64::MAX - BUSINESS_UTC_OFFSET_SECS,
+        ] {
+            let error = ensure_explicit_expiry_valid(ts, now).unwrap_err();
+            assert_eq!(error.code, "user_package.expires_at_out_of_range");
+            assert_eq!(error.params["min"], 1);
+            assert_eq!(error.params["max"], max_explicit_expiry(now));
+            assert!(error.message.contains("100"), "message={}", error.message);
+        }
     }
 }

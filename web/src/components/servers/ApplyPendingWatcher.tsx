@@ -62,6 +62,9 @@ export function ApplyPendingProvider({
   const serversQuery = useServers(
     canPollServers && withinDeadline ? APPLY_POLL_INTERVAL_MS : undefined,
     canPollServers,
+    // 全局 Provider 不启用默认状态轮询：只按 apply 等待 / 升级状态轮询，
+    // 避免管理员停在设置、用户等无关页面时也每 15 秒拉服务器列表。
+    { poll: false },
   );
   const servers = serversQuery.data;
   // 链列表里的 hooks/拓扑弹层用的是打开时的列表快照：Agent 确认应用后

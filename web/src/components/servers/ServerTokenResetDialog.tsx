@@ -7,6 +7,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +23,7 @@ import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
 import { isRunnableInstallCommand } from "@/lib/publicBase";
 import { useResetServerToken } from "@/lib/queries";
+import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
 import { useI18n } from "@/i18n";
 
 /**
@@ -41,10 +43,20 @@ export function ServerTokenResetDialog({
   const resetToken = useResetServerToken();
   const [result, setResult] = useState<ResetServerTokenResponse | null>(null);
   const [copied, setCopied] = useState<"token" | "command" | null>(null);
+  // 新的 token 与安装命令只显示这一次；旧 token 已立即失效，关闭后就只能
+  // 再次重置。复制过 token 或安装命令（任一个）后才允许直接关闭。
+  const [tokenCopied, setTokenCopied] = useState(false);
+  const [commandCopied, setCommandCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const installRunnable = result
     ? isRunnableInstallCommand(result.install_command)
     : false;
+  const unsavedGuard = useUnsavedChangesGuard({
+    open,
+    dirty: result !== null && !tokenCopied && !commandCopied,
+    pending: resetToken.isPending,
+    onOpenChange,
+  });
 
   async function handleReset() {
     if (resetToken.isPending) return;
@@ -69,6 +81,8 @@ export function ServerTokenResetDialog({
       return;
     }
     setCopied(kind);
+    if (kind === "token") setTokenCopied(true);
+    else setCommandCopied(true);
     toast.success(
       kind === "token"
         ? t("servers.tokenDialog.copiedLabel", { label: t("servers.tokenReset.tokenLabel") })
@@ -77,13 +91,7 @@ export function ServerTokenResetDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && resetToken.isPending) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unsavedGuard.handleOpenChange}>
       <DialogContent className="space-y-4 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -185,14 +193,14 @@ export function ServerTokenResetDialog({
 
         <DialogFooter>
           {result ? (
-            <Button onClick={() => onOpenChange(false)}>
+            <Button onClick={() => unsavedGuard.handleOpenChange(false)}>
               {t("servers.tokenReset.done")}
             </Button>
           ) : (
             <>
               <Button
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={() => unsavedGuard.handleOpenChange(false)}
                 disabled={resetToken.isPending}
               >
                 {t("common.cancel")}
@@ -215,6 +223,15 @@ export function ServerTokenResetDialog({
           )}
         </DialogFooter>
       </DialogContent>
+      <UnsavedChangesAlert
+        open={unsavedGuard.confirmOpen}
+        onOpenChange={unsavedGuard.setConfirmOpen}
+        onDiscard={unsavedGuard.discard}
+        title={t("servers.tokenDialog.closeTitle")}
+        description={t("servers.tokenDialog.closeDesc")}
+        confirmLabel={t("servers.tokenDialog.closeConfirm")}
+        cancelLabel={t("servers.tokenDialog.closeKeep")}
+      />
     </Dialog>
   );
 }

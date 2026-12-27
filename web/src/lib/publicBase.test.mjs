@@ -5,7 +5,9 @@ import {
   MAX_PUBLIC_BASE_URL_CHARS,
   agentInstallCommandAvailable,
   agentInstallPreview,
+  curlProtoFlags,
   exampleUrls,
+  isPlaintextLoopback,
   isPlaintextNonLoopback,
   isRunnableInstallCommand,
   isValidPublicBaseUrl,
@@ -14,13 +16,17 @@ import {
   subscriptionPreview,
 } from "./publicBase.ts";
 
-test("plaintext non-loopback bases mirror the backend install-script gate", () => {
+const installCommand = (base, flags = "--proto '=https' --tlsv1.2") =>
+  `(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f "$TMP"' 0 1 2 3 15; curl ${flags} -fsSL "${base}/api/agent/install.sh?token=<token>" -o "$TMP" && sudo bash "$TMP")`;
+
+test("plaintext loopback and non-loopback bases mirror the backend install-script gate", () => {
   for (const base of [
     "http://panel.example.com",
     "http://10.0.0.5:8787",
     "http://1.2.3.4",
     "http://[2001:db8::1]:8787",
   ]) {
+    assert.equal(isPlaintextLoopback(base), false, base);
     assert.equal(isPlaintextNonLoopback(base), true, base);
     assert.equal(agentInstallCommandAvailable(base), false, base);
   }
@@ -34,6 +40,16 @@ test("plaintext non-loopback bases mirror the backend install-script gate", () =
     assert.equal(isPlaintextNonLoopback(base), false, base);
     assert.equal(agentInstallCommandAvailable(base), true, base);
   }
+  for (const base of ["http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787"]) {
+    assert.equal(isPlaintextLoopback(base), true, base);
+    assert.equal(curlProtoFlags(base), "--proto '=http'", base);
+  }
+  for (const base of ["https://panel.example.com", "https://127.0.0.1:8787"]) {
+    assert.equal(isPlaintextLoopback(base), false, base);
+    assert.equal(curlProtoFlags(base), "--proto '=https' --tlsv1.2", base);
+  }
+  // 误配的明文公网地址也生成只允许 HTTPS 的命令（与后端 curl_proto_flags 一致）。
+  assert.equal(curlProtoFlags("http://panel.example.com"), "--proto '=https' --tlsv1.2");
   // 空值 / 非法值不能拼出安装命令。
   assert.equal(agentInstallCommandAvailable(""), false);
   assert.equal(agentInstallCommandAvailable("not-a-url"), false);
@@ -189,7 +205,7 @@ test("both empty: access address is used and trailing slash is removed", () => {
 test("previews always join exactly one slash", () => {
   assert.equal(
     agentInstallPreview("https://panel.example.com/"),
-    "https://panel.example.com/api/agent/install.sh?token=<token>",
+    installCommand("https://panel.example.com"),
   );
   assert.equal(
     subscriptionPreview("https://sub.example.com/"),
@@ -197,7 +213,21 @@ test("previews always join exactly one slash", () => {
   );
 });
 
-const PLACEHOLDER_INSTALL = `${EXAMPLE_PLACEHOLDER_BASE}/api/agent/install.sh?token=<token>`;
+test("install preview is a complete runnable command, never a bare URL", () => {
+  const https = agentInstallPreview("https://panel.example.com");
+  // 与后端同构：0600 临时文件 + trap 清理 + curl 失败不执行 + sudo bash。
+  assert.match(https, /^\(umask 077; TMP=\$\(mktemp\) \|\| exit 1; trap 'rm -f "\$TMP"' 0 1 2 3 15; curl --proto '=https' --tlsv1\.2 -fsSL "https:\/\/panel\.example\.com\/api\/agent\/install\.sh\?token=<token>" -o "\$TMP" && sudo bash "\$TMP"\)$/);
+  assert.equal(isRunnableInstallCommand(https), true, "预览必须被识别为可执行命令");
+  assert.ok(!/^https?:\/\//.test(https), "不能再是裸 URL");
+
+  // 回环 http 用 `--proto '=http'`，不强制 TLS；仍保留 sudo bash 与临时文件。
+  const loopback = agentInstallPreview("http://127.0.0.1:8787");
+  assert.equal(loopback, installCommand("http://127.0.0.1:8787", "--proto '=http'"));
+  assert.equal(isRunnableInstallCommand(loopback), true);
+  assert.doesNotMatch(loopback, /--tlsv1\.2/);
+});
+
+const PLACEHOLDER_INSTALL = installCommand(EXAMPLE_PLACEHOLDER_BASE);
 const PLACEHOLDER_SUB = `${EXAMPLE_PLACEHOLDER_BASE}/api/v1/sub/abc123`;
 
 test("exampleUrls falls back to a placeholder domain when both are empty", () => {
@@ -220,8 +250,7 @@ test("exampleUrls falls back to a placeholder domain when both are empty", () =>
 
 test("exampleUrls follows a filled Agent address for both examples", () => {
   assert.deepEqual(exampleUrls("https://panel.example.com", ""), {
-    installCommand:
-      "https://panel.example.com/api/agent/install.sh?token=<token>",
+    installCommand: installCommand("https://panel.example.com"),
     subscriptionLink: "https://panel.example.com/api/v1/sub/abc123",
   });
 });
@@ -237,8 +266,7 @@ test("exampleUrls uses the subscription address when both are filled", () => {
   assert.deepEqual(
     exampleUrls("https://panel.example.com", "https://sub.example.com"),
     {
-      installCommand:
-        "https://panel.example.com/api/agent/install.sh?token=<token>",
+      installCommand: installCommand("https://panel.example.com"),
       subscriptionLink: "https://sub.example.com/api/v1/sub/abc123",
     },
   );
@@ -257,8 +285,7 @@ test("exampleUrls never joins an invalid address", () => {
   });
   // 订阅非法：不回退到合法 Agent 地址，也不拼半截地址。
   assert.deepEqual(exampleUrls("https://panel.example.com", "https://bad/path"), {
-    installCommand:
-      "https://panel.example.com/api/agent/install.sh?token=<token>",
+    installCommand: installCommand("https://panel.example.com"),
     subscriptionLink: PLACEHOLDER_SUB,
   });
 });
@@ -267,8 +294,7 @@ test("exampleUrls normalizes trailing slashes and surrounding whitespace", () =>
   assert.deepEqual(
     exampleUrls("  https://panel.example.com/  ", "https://sub.example.com//"),
     {
-      installCommand:
-        "https://panel.example.com/api/agent/install.sh?token=<token>",
+      installCommand: installCommand("https://panel.example.com"),
       subscriptionLink: "https://sub.example.com/api/v1/sub/abc123",
     },
   );

@@ -115,3 +115,33 @@ test("closing the one-time token dialog requires explicit confirmation unless co
     assert.equal(typeof locale.servers.tokenDialog.closeDesc, "string");
   }
 });
+
+test("resetting a connection token guards closing until the token or command is copied", () => {
+  const resetDialog = read("./servers/ServerTokenResetDialog.tsx");
+  assert.match(resetDialog, /import \{ UnsavedChangesAlert \} from "@\/components\/common\/UnsavedChangesAlert"/);
+  assert.match(resetDialog, /const \[tokenCopied, setTokenCopied\] = useState\(false\)/);
+  assert.match(resetDialog, /const \[commandCopied, setCommandCopied\] = useState\(false\)/);
+  assert.match(resetDialog, /const unsavedGuard = useUnsavedChangesGuard\(\{/);
+  // dirty：新 token 已返回，且 token / 命令都还没复制 → 关闭前确认。
+  assert.match(
+    resetDialog,
+    /dirty: result !== null && !tokenCopied && !commandCopied/,
+  );
+  assert.match(resetDialog, /pending: resetToken\.isPending/);
+  // Esc / 遮罩 / 右上角关闭都经过 guard；「完成」也走 guard，而不是直接关闭。
+  assert.match(resetDialog, /<Dialog open=\{open\} onOpenChange=\{unsavedGuard\.handleOpenChange\}>/);
+  assert.match(
+    resetDialog,
+    /<Button onClick=\{\(\) => unsavedGuard\.handleOpenChange\(false\)\}>\s*\{t\("servers\.tokenReset\.done"\)\}/,
+  );
+  assert.match(resetDialog, /<UnsavedChangesAlert/);
+  assert.match(resetDialog, /open=\{unsavedGuard\.confirmOpen\}/);
+  assert.match(resetDialog, /onDiscard=\{unsavedGuard\.discard\}/);
+  assert.match(resetDialog, /title=\{t\("servers\.tokenDialog\.closeTitle"\)\}/);
+  assert.match(resetDialog, /description=\{t\("servers\.tokenDialog\.closeDesc"\)\}/);
+  // 复制成功才解除 dirty：token 与安装命令分别置位。
+  assert.match(resetDialog, /if \(kind === "token"\) setTokenCopied\(true\);/);
+  assert.match(resetDialog, /else setCommandCopied\(true\);/);
+  // 未成功返回 token 时（还没有 result）不拦截关闭。
+  assert.doesNotMatch(resetDialog, /dirty: true/);
+});

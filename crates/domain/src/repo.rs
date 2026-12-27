@@ -1718,7 +1718,8 @@ pub mod users {
         find_by_id_opt(pool, id).await
     }
 
-    /// 「超额用户」的唯一判定，供预检计数与批量停用共用。
+    /// 「超额用户」判定里与账号范围/角色无关的部分，供预检计数、管理员保护
+    /// 与批量停用共用。
     ///
     /// 账户总额度：`quota_bytes` 非空且 `used_bytes >= quota_bytes`。
     ///
@@ -1727,10 +1728,7 @@ pub mod users {
     /// 与 `repo::enforcement::list_unusable_users`「只要还有一张可用卡就保留」
     /// 一致。旧卡用尽但新卡还有剩余额度、未过期、仍可用的用户不会被批量停用；
     /// 已过期实例仍按 expired 处理（不算用尽），额度 0 = 不限。
-    ///
-    /// 只匹配非 disabled 账号：重复 / 并发执行不会把同一个人算两次。
-    const OVER_QUOTA_PREDICATE: &str = "users.status <> 'disabled'
-         AND (
+    const OVER_QUOTA_CONDITION: &str = "(
              (users.quota_bytes IS NOT NULL AND users.used_bytes >= users.quota_bytes)
              OR EXISTS (
                  SELECT 1
@@ -1757,10 +1755,33 @@ pub mod users {
                )
          )";
 
-    /// 当前超额且仍未停用的用户数；批量停用对话框用它展示影响范围。
+    /// 批量停用只处理「未停用的普通用户」：管理员永远不参与批量停用，
+    /// 避免一次误操作清空管理员会话 / 吊销 Token，把唯一管理员锁在门外。
+    const NORMAL_OVER_QUOTA_SCOPE: &str = "users.status <> 'disabled' AND users.role <> 'admin'";
+    /// 仅用于检测「是否只有管理员超额」：停用中的管理员不算（保护激活管理员）。
+    const ADMIN_OVER_QUOTA_SCOPE: &str = "users.status = 'active' AND users.role = 'admin'";
+
+    fn over_quota_where(scope: &str) -> String {
+        format!("{scope} AND {OVER_QUOTA_CONDITION}")
+    }
+
+    /// 批量停用结果。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum DisableOverQuotaOutcome {
+        /// 实际停用的普通用户数（0 = 没有可停用的普通超额用户）。
+        Disabled(u64),
+        /// 超额者只有管理员：管理员受保护，整次请求拒绝且不改任何行。
+        AdminProtected,
+    }
+
+    /// 当前超额且仍未停用的**普通用户**数；批量停用对话框用它展示影响范围。
+    ///
+    /// 管理员不参与批量停用，因此也不计入预检数量；若只有管理员超额，
+    /// [`disable_over_quota`] 会明确返回 [`DisableOverQuotaOutcome::AdminProtected`]。
     pub async fn count_over_quota(pool: &SqlitePool, now: i64) -> anyhow::Result<i64> {
         Ok(sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM users WHERE {OVER_QUOTA_PREDICATE}"
+            "SELECT COUNT(*) FROM users WHERE {}",
+            over_quota_where(NORMAL_OVER_QUOTA_SCOPE)
         ))
         .bind(now)
         .bind(now)
@@ -1768,7 +1789,7 @@ pub mod users {
         .await?)
     }
 
-    /// 把所有当前超额的用户标记为 `disabled`，返回实际停用的人数。
+    /// 把所有当前超额的**普通用户**标记为 `disabled`，返回实际停用结果。
     ///
     /// 单条条件 `UPDATE`：`WHERE status <> 'disabled'` 在写入时重新求值，
     /// SQLite 会为同一条语句串行化写锁，所以并发两次只有一个请求能命中同一行，
@@ -1777,19 +1798,40 @@ pub mod users {
     /// 停用与「删除这些账号的全部会话」在同一个 `BEGIN IMMEDIATE` 事务里提交：
     /// 停用后旧 Cookie 立即失效，且以后重新启用也不会复活。只有在真的停用了
     /// 至少一个账号时才清理，避免空跑时做无意义的全表删除。
-    pub async fn disable_over_quota(pool: &SqlitePool, now: i64) -> anyhow::Result<u64> {
+    ///
+    /// 管理员账号永远不被批量停用（不参与条件 `UPDATE`，也不吊销无属主 Token）。
+    /// 若超额者中只有管理员、没有任何普通用户可停用，则拒绝整次请求且不改任何行。
+    pub async fn disable_over_quota(
+        pool: &SqlitePool,
+        now: i64,
+    ) -> anyhow::Result<DisableOverQuotaOutcome> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-        // 这次批量停用是否包含管理员：包含时也要清掉全部无属主 token。
-        let admin_over_quota: Option<String> = sqlx::query_scalar(&format!(
-            "SELECT id FROM users WHERE role = 'admin' AND {OVER_QUOTA_PREDICATE} LIMIT 1"
+        // 管理员超额只触发保护判断，绝不进入 UPDATE。
+        let admin_over_quota: bool = sqlx::query_scalar(&format!(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE {})",
+            over_quota_where(ADMIN_OVER_QUOTA_SCOPE)
         ))
         .bind(now)
         .bind(now)
-        .fetch_optional(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
+        let normal_over_quota: bool = sqlx::query_scalar(&format!(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE {})",
+            over_quota_where(NORMAL_OVER_QUOTA_SCOPE)
+        ))
+        .bind(now)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        if admin_over_quota && !normal_over_quota {
+            // 只有管理员超额：不会停用任何账号（包括管理员），整次拒绝。
+            tx.commit().await?;
+            return Ok(DisableOverQuotaOutcome::AdminProtected);
+        }
         let res = sqlx::query(&format!(
             "UPDATE users SET status = 'disabled', updated_at = ?
-             WHERE {OVER_QUOTA_PREDICATE}"
+             WHERE {}",
+            over_quota_where(NORMAL_OVER_QUOTA_SCOPE)
         ))
         .bind(now)
         .bind(now)
@@ -1806,8 +1848,8 @@ pub mod users {
             )
             .execute(&mut *tx)
             .await?;
-            // 停用账号名下的 API Token 同样吊销：先按属主清理，再在本次
-            // 停用了管理员时清掉全部无属主旧 token。
+            // 停用账号名下的 API Token 同样吊销。批量停用不会停用管理员，
+            // 因此这里不需要（也不应该）吊销全部无属主旧 token。
             sqlx::query(
                 "UPDATE api_tokens SET revoked_at = ?
                  WHERE revoked_at IS NULL
@@ -1816,12 +1858,9 @@ pub mod users {
             .bind(now)
             .execute(&mut *tx)
             .await?;
-            if admin_over_quota.is_some() {
-                super::api_tokens::revoke_all_unowned_in(&mut tx, now).await?;
-            }
         }
         tx.commit().await?;
-        Ok(disabled)
+        Ok(DisableOverQuotaOutcome::Disabled(disabled))
     }
 
     /// 流量落库后累加用户总用量。用 SQL 自增而不是先读后写，避免并发上报互相覆盖。
@@ -8761,21 +8800,39 @@ pub mod forwards {
         id: &str,
         input: UpdateForward,
     ) -> anyhow::Result<Option<Forward>> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let updated = update_in(&mut tx, id, input).await?;
+        if !updated {
+            return Ok(None);
+        }
+        tx.commit().await?;
+        find_by_id(pool, id).await
+    }
+
+    /// 在调用方已开启的 `BEGIN IMMEDIATE` 事务里更新规则（不提交、不读回）。
+    ///
+    /// 与 [`update`] 使用同一套计费基线与字段更新逻辑；调用方需要在同一个
+    /// 写锁下先做跨表端口冲突校验（例如链成员也占用同端口）时用这个版本，
+    /// 保证「校验 + 写入」原子化。返回 `false` 表示规则不存在。
+    pub async fn update_in(
+        tx: &mut WriteTx,
+        id: &str,
+        input: UpdateForward,
+    ) -> anyhow::Result<bool> {
         // 计费开关 + 基线放在同一个 BEGIN IMMEDIATE 事务里：中途失败不会留下
         // 「count_traffic=1 但基线仍是旧值」的窗口，也避免与采样器互相覆盖。
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let conn = tx.conn();
         let existing = sqlx::query_as::<_, Forward>("SELECT * FROM forwards WHERE id = ?")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *conn)
             .await?;
         let Some(existing) = existing else {
-            tx.rollback().await?;
-            return Ok(None);
+            return Ok(false);
         };
 
         let enabling = input.count_traffic == Some(true) && !existing.count_traffic;
         let (last_in, last_out) = if enabling {
-            baseline_when_enabling(&mut tx, &existing).await?
+            baseline_when_enabling(conn, &existing).await?
         } else {
             (existing.last_traffic_in, existing.last_traffic_out)
         };
@@ -8826,15 +8883,13 @@ pub mod forwards {
         .bind(last_sampled_at)
         .bind(ts)
         .bind(id)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
 
         if res.rows_affected() == 0 {
-            tx.rollback().await?;
-            return Ok(None);
+            return Ok(false);
         }
-        tx.commit().await?;
-        find_by_id(pool, id).await
+        Ok(true)
     }
 
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
@@ -16389,6 +16444,32 @@ pub mod store {
     pub enum CreateOrderOutcome {
         Created(Order),
         Duplicate(Order),
+        /// 套餐不存在、未上架或没有有效价格：由事务内的模板快照校验得出，
+        /// 接口层映射为 `store.package_unavailable`（404）。
+        PackageUnavailable,
+    }
+
+    /// 下单时在写事务内读取的套餐模板字段（只取构建条款快照所需的列）。
+    #[derive(sqlx::FromRow)]
+    struct StoreOrderTemplate {
+        name: String,
+        store_visible: bool,
+        price_cents: Option<i64>,
+        quota_bytes: Option<i64>,
+        period_days: Option<i64>,
+        speed_limit_kbps: Option<i64>,
+        direction: String,
+        node_ratio: f64,
+    }
+
+    /// 生成兑换码的结果：套餐不存在时必须在事务内判定，不能先查套餐再开事务。
+    #[derive(Debug)]
+    pub enum CreateRedeemCodesOutcome {
+        Created {
+            codes: Vec<String>,
+            package_name: String,
+        },
+        PackageNotFound,
     }
 
     #[derive(Debug)]
@@ -16526,20 +16607,48 @@ pub mod store {
 
     /// 创建 pending 订单；同一用户同一套餐已经 pending 时返回 `Duplicate`。
     ///
-    /// 价格与套餐条款由调用方从服务端模板读出后传入（`OrderTerms`），客户端
-    /// 无法指定金额；整份条款 JSON 在下单这一刻冻结，之后模板怎么改都不影响
-    /// 这张订单的开通内容。
+    /// 套餐可见性 / 价格校验与条款快照构建都在同一个 `BEGIN IMMEDIATE` 事务里
+    /// 读取模板完成：与 [`super::packages::delete`] 的引用检查串行化，绝不会
+    /// 出现「套餐已被删、订单却引用它」的窗口。客户端无法指定金额；整份条款
+    /// JSON 在下单这一刻冻结，之后模板怎么改都不影响这张订单的开通内容。
     /// 事务内先查后插，另外迁移里的部分唯一索引做最后一道保险。
     pub async fn create_pending_order(
         pool: &SqlitePool,
         user_id: &str,
         package_id: &str,
-        terms: &OrderTerms,
         note: Option<&str>,
     ) -> anyhow::Result<CreateOrderOutcome> {
-        anyhow::ensure!(terms.price_cents > 0, "订单金额必须为正");
-        let terms_json = serde_json::to_string(terms)?;
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let template = sqlx::query_as::<_, StoreOrderTemplate>(
+            "SELECT name, store_visible, price_cents, quota_bytes, period_days,
+                    speed_limit_kbps, direction, node_ratio
+             FROM packages WHERE id = ?",
+        )
+        .bind(package_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(template) = template else {
+            return Ok(CreateOrderOutcome::PackageUnavailable);
+        };
+        let Some(amount_cents) = template
+            .price_cents
+            .filter(|price| *price > 0)
+            .filter(|_| template.store_visible)
+        else {
+            return Ok(CreateOrderOutcome::PackageUnavailable);
+        };
+        let terms = OrderTerms {
+            name: template.name,
+            price_cents: amount_cents,
+            currency: "CNY".to_string(),
+            quota_bytes: template.quota_bytes,
+            period_days: template.period_days,
+            speed_limit_kbps: template.speed_limit_kbps,
+            direction: template.direction,
+            node_ratio: template.node_ratio,
+        };
+        anyhow::ensure!(terms.price_cents > 0, "订单金额必须为正");
+        let terms_json = serde_json::to_string(&terms)?;
         if let Some(existing) = sqlx::query_as::<_, Order>(
             "SELECT * FROM orders
              WHERE user_id = ? AND package_id = ? AND status = 'pending'
@@ -16828,6 +16937,9 @@ pub mod store {
     ///
     /// `INSERT OR IGNORE` + 重试处理极小概率的随机碰撞；整批同一事务提交，
     /// 失败不会留下半批码。
+    ///
+    /// 套餐存在性在同一事务内校验：与套餐删除的引用检查串行化，删除成功后
+    /// 不可能再落下一批引用已删套餐的死码。
     pub async fn create_redeem_codes(
         pool: &SqlitePool,
         package_id: &str,
@@ -16835,9 +16947,17 @@ pub mod store {
         count: i64,
         expires_at: Option<i64>,
         at: i64,
-    ) -> anyhow::Result<Vec<String>> {
+    ) -> anyhow::Result<CreateRedeemCodesOutcome> {
         anyhow::ensure!((1..=100).contains(&count), "兑换码数量必须在 1-100 之间");
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let package_name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM packages WHERE id = ?")
+                .bind(package_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(package_name) = package_name else {
+            return Ok(CreateRedeemCodesOutcome::PackageNotFound);
+        };
         let mut codes = Vec::with_capacity(count as usize);
         for _ in 0..count {
             let mut inserted = false;
@@ -16866,7 +16986,10 @@ pub mod store {
             }
         }
         tx.commit().await?;
-        Ok(codes)
+        Ok(CreateRedeemCodesOutcome::Created {
+            codes,
+            package_name,
+        })
     }
 
     /// 管理端兑换码列表；`unused` 三态：`None` = 全部，`Some(true)` = 未用，
@@ -30024,6 +30147,26 @@ pub mod user_telegram {
 mod schema_upgrade_confirmation_and_redeem_tests {
     use super::*;
 
+    fn created_codes(outcome: store::CreateRedeemCodesOutcome) -> Vec<String> {
+        match outcome {
+            store::CreateRedeemCodesOutcome::Created { codes, .. } => codes,
+            other => panic!("应成功生成兑换码：{other:?}"),
+        }
+    }
+
+    /// 兑换码现在要求套餐真实存在（与删除套餐串行化）；迁移/归属测试只用
+    /// 固定的 `pkg-1` 作为引用，这里补一条最小套餐行。
+    async fn seed_pkg1(pool: &SqlitePool) {
+        sqlx::query(
+            "INSERT INTO packages
+                (id, name, quota_bytes, period_days, direction, node_ratio, created_at)
+             VALUES ('pkg-1', '测试套餐', 1000, 30, 'both', 1.0, 1)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
     async fn migrate_through(version: i64) -> SqlitePool {
         let db = crate::Db::connect("sqlite::memory:").await.unwrap();
         for migration in crate::MIGRATOR
@@ -30189,6 +30332,7 @@ mod schema_upgrade_confirmation_and_redeem_tests {
     #[tokio::test]
     async fn migration_0097_restores_not_null_and_backfills_null_creator() {
         let pool = migrate_through(94).await;
+        seed_pkg1(&pool).await;
         let alice = users::create(
             &pool,
             users::NewUser {
@@ -30217,9 +30361,11 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         .await
         .unwrap()
         .id;
-        let codes = store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
-            .await
-            .unwrap();
+        let codes = created_codes(
+            store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
+                .await
+                .unwrap(),
+        );
         sqlx::query("UPDATE redeem_codes SET used_by = ?, used_at = 150 WHERE code = ?")
             .bind(&alice)
             .bind(&codes[0])
@@ -30290,6 +30436,7 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         let db = crate::Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
         let pool = db.pool;
+        seed_pkg1(&pool).await;
         let alice = users::create(
             &pool,
             users::NewUser {
@@ -30318,9 +30465,11 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         .await
         .unwrap()
         .id;
-        let codes = store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
-            .await
-            .unwrap();
+        let codes = created_codes(
+            store::create_redeem_codes(&pool, "pkg-1", &dave, 2, None, 100)
+                .await
+                .unwrap(),
+        );
 
         let outcome = users::delete_with_redeem_recipient(&pool, &dave, Some(&alice))
             .await
@@ -30343,6 +30492,7 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         let db = crate::Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
         let pool = db.pool;
+        seed_pkg1(&pool).await;
         let dave = users::create(
             &pool,
             users::NewUser {
@@ -30357,9 +30507,11 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         .await
         .unwrap()
         .id;
-        store::create_redeem_codes(&pool, "pkg-1", &dave, 1, None, 100)
-            .await
-            .unwrap();
+        let _ = created_codes(
+            store::create_redeem_codes(&pool, "pkg-1", &dave, 1, None, 100)
+                .await
+                .unwrap(),
+        );
 
         let error = users::delete(&pool, &dave).await.unwrap_err().to_string();
         assert!(error.contains("兑换码"), "{error}");

@@ -569,8 +569,8 @@ async function openDrawer(page) {
 /* 场景                                                               */
 /* ------------------------------------------------------------------ */
 
-const INSTALL_URL =
-  "https://panel.example.com/api/agent/install.sh?token=<token>";
+const INSTALL_COMMAND =
+  "(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f \"$TMP\"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL \"https://panel.example.com/api/agent/install.sh?token=<token>\" -o \"$TMP\" && sudo bash \"$TMP\")";
 
 // 1. 空概览：1440 / 390 × 亮 / 暗。
 for (const [width, height] of [
@@ -601,7 +601,7 @@ for (const [width, height] of [
     );
     check(
       `${label}: install template uses publicBase`,
-      metrics.installUrl === INSTALL_URL,
+      metrics.installUrl === INSTALL_COMMAND,
       String(metrics.installUrl),
     );
     check(
@@ -627,13 +627,13 @@ for (const [width, height] of [
     );
     assertNoOverflow(label, await noOverflow(page));
 
-    // 点击复制，剪贴板里必须是同一条 install URL。
+    // 点击复制，剪贴板里必须是同一条完整安装命令。
     const copyButton = page
       .locator("[data-slot='overview-onboarding-install']")
       .getByRole("button");
     await copyButton.click();
     const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-    check(`${label}: copy writes the install URL`, clipboard === INSTALL_URL, clipboard);
+    check(`${label}: copy writes the install command`, clipboard === INSTALL_COMMAND, clipboard);
 
     // 引导里的「添加服务器」确实跳到 /servers（最后做，避免离开截图页）。
     if (width === 1440 && theme === "dark") {

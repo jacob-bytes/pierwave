@@ -145,8 +145,10 @@ test("卡头：在线计数进标题徽章，异常徽章变成可切换筛选�
   assert.match(servers, /aria-pressed=\{abnormalActive\}/);
   assert.match(servers, /next\.set\("only", "abnormal"\)/);
   assert.match(servers, /next\.delete\("only"\)/);
-  // 没有异常时不渲染筛选按钮。
-  assert.match(servers, /\{serviceDownCount > 0 \? \(/);
+  // 没有异常时不渲染筛选按钮；异常 = 离线 + 服务异常，按钮文案随之更新。
+  assert.match(servers, /\{abnormalCount > 0 \? \(/);
+  assert.match(servers, /t\("servers\.abnormalFilter", \{ n: abnormalCount \}\)/);
+  assert.match(servers, /const abnormalCount = filterResult\.abnormalCount;/);
 
   // 标题左侧一个容器：标题 + 计数 + ⓘ；筛选 / 刷新 / 历史在右侧同一组。
   const info = servers.indexOf('t("servers.aboutAria")');
@@ -207,6 +209,7 @@ test("新文案同时进了中英词典", () => {
   for (const key of [
     "descMore",
     "aboutAria",
+    "abnormalFilter",
     "filterAbnormalOn",
     "filterAbnormalOff",
   ]) {

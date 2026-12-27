@@ -183,7 +183,16 @@ pub async fn batch_disable_over_quota_users(
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
 
-    let disabled = repo::users::disable_over_quota(&state.db.pool, repo::now()).await?;
+    let disabled = match repo::users::disable_over_quota(&state.db.pool, repo::now()).await? {
+        repo::users::DisableOverQuotaOutcome::Disabled(count) => count,
+        repo::users::DisableOverQuotaOutcome::AdminProtected => {
+            return Err(AppError::conflict(
+                "user.admin_quota_protected",
+                None,
+                "当前只有管理员账号超额；批量停用不会停用管理员，未修改任何账号。请手动调整管理员额度或由其他管理员处理 / Only admin accounts are over quota; bulk disable never disables admins and changed nothing. Adjust the admin quota manually or have another admin handle it.",
+            ));
+        }
+    };
 
     // 有账号被停用才需要重新渲染；失败只记日志，5 分钟对账仍会兜底。
     if disabled > 0 {
@@ -600,8 +609,14 @@ pub async fn create_user_package(
         validate_reset_day(reset_day)?;
     }
 
+    let now = repo::now();
     let expires_at = match req.expires_at {
-        Patch::Value(ts) => Some(ts),
+        Patch::Value(ts) => {
+            // 显式到期时间必须有合理上界：否则 i64::MAX 这类值会进入日期换算，
+            // 也容易把「100 年套餐」当成误操作。越界返回可翻译 400 错码。
+            pierwave_domain::time::ensure_explicit_expiry_valid(ts, now)?;
+            Some(ts)
+        }
         Patch::Null => None,
         // 按周期算的到期日落在 UTC+8 自然日的 23:59:59，而不是「绑定时刻 + N×86400」。
         // 同模板仍有未过期实例时从其最晚到期时间顺延（续期），过期实例不作基线。
@@ -611,7 +626,7 @@ pub async fn create_user_package(
                 &user_id,
                 &req.package_id,
                 package.period_days,
-                repo::now(),
+                now,
             )
             .await?
         }
@@ -706,6 +721,11 @@ pub async fn update_user_package(
     let before = repo::user_packages::find_view_by_id(&state.db.pool, &id)
         .await?
         .ok_or_else(|| AppError::not_found("user_package.not_found", None, "资源不存在"))?;
+
+    if let Patch::Value(ts) = &req.expires_at {
+        // 与创建同一条上界规则：显式改到期也不接受 i64::MAX / 负值。
+        pierwave_domain::time::ensure_explicit_expiry_valid(*ts, repo::now())?;
+    }
 
     let item = repo::user_packages::update(
         &state.db.pool,
@@ -2867,6 +2887,152 @@ mod tests {
         );
     }
 
+    /// 批量停用永远不会停用管理员：
+    /// 1) 仅管理员超额 → 409 拒绝且无人被停用；
+    /// 2) 唯一管理员（即使也超额）+ 普通超额 → 只停普通用户，管理员仍能登录。
+    #[tokio::test]
+    async fn batch_disable_over_quota_never_disables_admin_and_protects_last_admin() {
+        let (app, state, admin_cookie) = setup().await;
+        let admin_id = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+        // 管理员账户额度用满（唯一管理员）。
+        repo::users::update(
+            &state.db.pool,
+            &admin_id,
+            repo::users::UpdateUser {
+                quota_bytes: Patch::Value(100),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &admin_id, 100)
+            .await
+            .unwrap();
+
+        // 预检只计普通用户，唯一管理员不算可批量停用对象。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::GET,
+            "/api/v1/users/over-quota/count",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["count"], 0, "管理员不计入预检：{body}");
+
+        // 仅管理员超额：拒绝且无人被停用（管理员仍是 active，会话仍在）。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/users/batch-disable-over-quota",
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "user.admin_quota_protected", "{body}");
+        let admin = repo::users::find_by_id(&state.db.pool, &admin_id)
+            .await
+            .unwrap();
+        assert_eq!(admin.role, "admin");
+        assert_eq!(admin.status, "active", "唯一管理员不能被停用");
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::GET,
+            "/api/v1/users",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "管理员会话不能被清：{body}");
+
+        // 加入一个普通超额用户：只停普通用户，管理员保持 active 且仍能登录。
+        let bob = seed_user(&state, "bob").await;
+        repo::users::update(
+            &state.db.pool,
+            &bob,
+            repo::users::UpdateUser {
+                quota_bytes: Patch::Value(500),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &bob, 500)
+            .await
+            .unwrap();
+        repo::sessions::create(&state.db.pool, &bob, 3600, None)
+            .await
+            .unwrap();
+
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::GET,
+            "/api/v1/users/over-quota/count",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["count"], 1, "预检只计普通超额用户：{body}");
+
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/users/batch-disable-over-quota",
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["disabled"], 1, "只停普通超标用户：{body}");
+        assert_eq!(
+            repo::users::find_by_id(&state.db.pool, &admin_id)
+                .await
+                .unwrap()
+                .status,
+            "active",
+            "管理员即使超额也不能被批量停用"
+        );
+        assert_eq!(
+            repo::users::find_by_id(&state.db.pool, &bob)
+                .await
+                .unwrap()
+                .status,
+            "disabled"
+        );
+        assert!(
+            repo::sessions::list_for_user(&state.db.pool, &bob)
+                .await
+                .unwrap()
+                .is_empty(),
+            "被停用的普通用户会话必须清掉"
+        );
+        assert!(
+            !repo::sessions::list_for_user(&state.db.pool, &admin_id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "管理员的会话不能被误删"
+        );
+
+        // 管理员仍能重新登录。
+        let (status, body) = request(
+            &app,
+            None,
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(json!({ "username": "admin", "password": "devpass" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "管理员仍能登录：{body}");
+    }
+
     /// 并发两次：同一用户只被停用一次，两次返回的数量之和等于人数。
     #[tokio::test]
     async fn concurrent_batch_disable_over_quota_counts_each_user_once() {
@@ -3298,6 +3464,142 @@ mod tests {
             body["item"]["expires_at"].is_null(),
             "显式 null 应保持永久：{body}"
         );
+    }
+
+    /// 显式 expires_at 的上界与历史脏数据：i64::MAX / i64::MAX-28800 / 负值
+    /// 一律 400 可翻译错码且不落库；正常远期日期（2100 年）仍可保存；
+    /// 库里已有的极端值在 /me/summary 与列表读取时不 panic。
+    #[tokio::test]
+    async fn explicit_package_expiry_is_bounded_and_extreme_values_do_not_panic() {
+        let (app, state, admin) = setup().await;
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({"name": "月卡", "quota_bytes": 1000, "period_days": 30})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package_id = body["package"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({"username": "bob", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let user_id = body["user"]["id"].as_str().unwrap().to_string();
+        let bind_uri = format!("/api/v1/users/{user_id}/packages");
+        let now = repo::now();
+        let max = pierwave_domain::time::max_explicit_expiry(now);
+
+        // 建卡：极端值全部 400，且不落库。
+        for expires_at in [i64::MAX, i64::MAX - 28_800, -1, 0, max + 1] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::POST,
+                &bind_uri,
+                Some(json!({ "package_id": &package_id, "expires_at": expires_at })),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "expires_at={expires_at} body={body}"
+            );
+            assert_eq!(
+                body["code"], "user_package.expires_at_out_of_range",
+                "expires_at={expires_at} body={body}"
+            );
+            assert_eq!(body["params"]["min"], 1, "body={body}");
+            assert_eq!(body["params"]["max"], max, "body={body}");
+        }
+        assert!(
+            repo::user_packages::list_views_by_user(&state.db.pool, &user_id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "越界到期时间不能落库"
+        );
+
+        // 正常远期日期（2100-01-01）仍可绑定。
+        let normal = 4_102_444_800_i64;
+        assert!(normal <= max, "测试日期应落在 100 年上界内：max={max}");
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::POST,
+            &bind_uri,
+            Some(json!({ "package_id": &package_id, "expires_at": normal })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["item"]["expires_at"], normal);
+        let instance_id = body["item"]["id"].as_str().unwrap().to_string();
+        let item_uri = format!("/api/v1/user-packages/{instance_id}");
+
+        // 改到期：同样拒绝极端值且保留原值。
+        for expires_at in [i64::MAX, i64::MAX - 28_800, -1] {
+            let (status, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                &item_uri,
+                Some(json!({ "expires_at": expires_at })),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "expires_at={expires_at} body={body}"
+            );
+            assert_eq!(
+                body["code"], "user_package.expires_at_out_of_range",
+                "expires_at={expires_at} body={body}"
+            );
+        }
+        let view = repo::user_packages::find_view_by_id(&state.db.pool, &instance_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            view.expires_at,
+            Some(normal),
+            "被拒绝的 PATCH 不能改动到期时间"
+        );
+
+        // 模拟历史/手工改库写入 i64::MAX：读取路径必须饱和处理、不 panic。
+        sqlx::query("UPDATE user_packages SET expires_at = ? WHERE id = ?")
+            .bind(i64::MAX)
+            .bind(&instance_id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (token, _) = repo::sessions::create(&state.db.pool, &user_id, 3600, None)
+            .await
+            .unwrap();
+        let bob_cookie = format!("{}={token}", crate::auth::SESSION_COOKIE);
+        let (status, body) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::GET,
+            "/api/v1/me/summary",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "历史极端值不能 panic：{body}");
+        let days = body["usage"]["days_left"].as_i64().unwrap();
+        assert!(
+            days > 0,
+            "i64::MAX 应返回饱和后的巨大天数而不是 panic/0：{body}"
+        );
+        let (status, body) = request(&app, Some(&admin), Method::GET, &bind_uri, None).await;
+        assert_eq!(status, StatusCode::OK, "列表也要能读历史极端值：{body}");
+        assert_eq!(body["items"][0]["expires_at"], i64::MAX);
     }
 
     /// 管理员人工绑卡（留空 expires_at）同样续期：同模板未过期实例的最晚

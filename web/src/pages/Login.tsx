@@ -19,7 +19,9 @@ export default function LoginPage() {
 
   useDocumentTitle(`${t("login.pageTitle")} · ${panelName}`);
 
-  const [username, setUsername] = useState("admin");
+  // 默认留空：登录页同时服务管理员与会员，预填 `admin` 会让会员首登/过期后
+  // 误把管理员账号打失败。占位符保留 `admin` 仅作示例，不预填输入框。
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

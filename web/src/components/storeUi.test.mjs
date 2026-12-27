@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import en from "../i18n/en.ts";
 import zh from "../i18n/zh-CN.ts";
 import { ME_SECTION_IDS } from "../lib/meSections.ts";
+import { ORDER_STATUSES } from "../lib/store.ts";
 
 /**
  * 商店 / 订单的源码级契约（项目只有 node:test，没有 DOM 运行时）。
@@ -100,8 +101,8 @@ test("store page owns a portal container and a single sr-only heading", () => {
     STORE_PAGE,
     /<h1 className="sr-only">\{t\("nav\.store"\)\}<\/h1>/,
   );
-  // 顶层路由没有 MeShell 的 Outlet context：自己取 summary。
-  assert.match(STORE_PAGE, /useMeSummary\(\)/);
+  // 顶层路由没有 MeShell 的 Outlet context：自己取 summary（带订单轮询开关）。
+  assert.match(STORE_PAGE, /useMeSummary\(\{ poll: polling \}\)/);
   assert.doesNotMatch(STORE_PAGE, /useMeShellSummary/);
   // 顶层路由自己的面包屑：管理员没有侧栏入口也必须显示「商店」。
   assert.match(APP_SHELL, /pathname === "\/store" \|\| pathname\.startsWith\("\/store\/"\)/);
@@ -412,4 +413,32 @@ test("price copy always renders as ¥ with integer or two decimals", () => {
   const STORE_LIB = read("lib/store.ts");
   assert.match(STORE_LIB, /`¥\$\{yuan\}`/);
   assert.match(STORE_LIB, /yuan\.toFixed\(2\)/);
+});
+
+test("duplicate pending copy matches the member reality (wait for admin or cancel)", () => {
+  // 会员端没有支付按钮：旧文案「请先完成支付」会让人无处可点。
+  const zhCopy = zh.errors["store.duplicate_pending"];
+  const enCopy = en.errors["store.duplicate_pending"];
+  assert.match(zhCopy, /等待管理员/);
+  assert.match(zhCopy, /取消/);
+  assert.doesNotMatch(zhCopy, /完成支付/);
+  assert.match(enCopy, /wait for an administrator/i);
+  assert.match(enCopy, /cancel/i);
+  assert.doesNotMatch(enCopy, /pay or cancel/i);
+});
+
+test("orders page offers a combined todo filter while keeping the pending filter", () => {
+  // 待处理 = 待支付 + 已支付未开通；原有 pending 单项筛选仍在 ORDER_STATUSES 里。
+  assert.match(ORDERS_PAGE, /filterTodo/);
+  assert.match(ORDERS_PAGE, /<SelectItem value="todo">/);
+  assert.match(ORDERS_PAGE, /orderNeedsAdminAction\(order\.status\)/);
+  assert.ok(ORDER_STATUSES.includes("pending"));
+  for (const locale of [zh, en]) {
+    assert.equal(typeof locale.orders.filterTodo, "string");
+    assert.equal(typeof locale.me.store.orders.refresh, "string");
+  }
+  assert.match(zh.orders.filterTodo, /待支付/);
+  assert.match(zh.orders.filterTodo, /已支付/);
+  assert.match(en.orders.filterTodo, /pending/i);
+  assert.match(en.orders.filterTodo, /paid/i);
 });

@@ -148,6 +148,10 @@ impl PortPolicy {
     /// * 有限制时只在允许集合里挑（区间 ∪ 额外端口），耗尽返回
     ///   `chain.port_allowed_exhausted`。
     ///
+    /// 保留端口（SSH 22 / 面板 API 10085，见 [`crate::forwards::RESERVED_PORTS`]）
+    /// 永远不参与自动分配：即使服务器策略显式放开了它们，自动分配也必须跳过，
+    /// 否则刚分配到的监听端口会被 `ensure_port_not_reserved` 判为非法。
+    ///
     /// `occupied` 由仓储一次查出（独立转发 / 节点 / 其它链成员），调用方在
     /// 分配成功后必须立即把结果并入集合。
     pub fn allocate(
@@ -156,10 +160,13 @@ impl PortPolicy {
         server_name: &str,
         occupied: &HashSet<i64>,
     ) -> Result<i64, DomainError> {
+        let is_free = |port: i64| {
+            !occupied.contains(&port) && !crate::forwards::RESERVED_PORTS.contains(&port)
+        };
         if self.is_unrestricted() {
             let (start, end) = (crate::chains::PORT_POOL_START, crate::chains::PORT_POOL_END);
             return (start..=end)
-                .find(|port| !occupied.contains(port))
+                .find(|port| is_free(*port))
                 .ok_or_else(|| {
                     DomainError::with_params(
                         "chain.port_pool_exhausted",
@@ -190,7 +197,7 @@ impl PortPolicy {
 
         candidates
             .into_iter()
-            .find(|port| !occupied.contains(port))
+            .find(|port| is_free(*port))
             .ok_or_else(|| {
                 DomainError::with_params(
                     "chain.port_allowed_exhausted",
@@ -425,5 +432,29 @@ mod tests {
         assert_eq!(error.params["pool_start"], crate::chains::PORT_POOL_START);
         assert_eq!(error.params["pool_end"], crate::chains::PORT_POOL_END);
         assert_eq!(error.params["server_id"], "srv-a");
+    }
+
+    #[test]
+    fn allocation_skips_reserved_ports_even_when_the_policy_allows_them() {
+        // 策略显式放开了 SSH 22 与面板 API 10085：自动分配仍必须跳过它们。
+        let policy = PortPolicy::validated(None, None, &[22, 10085, 28_000]).unwrap();
+        assert_eq!(
+            policy.allocate("srv-a", "hk-a", &ports(&[])).unwrap(),
+            28_000
+        );
+
+        // 区间包含保留端口时也一样。
+        let range = PortPolicy::validated(Some(20), Some(25), &[]).unwrap();
+        assert_eq!(range.allocate("srv-a", "hk-a", &ports(&[])).unwrap(), 20);
+        let range = PortPolicy::validated(Some(22), Some(25), &[21]).unwrap();
+        assert_eq!(range.allocate("srv-a", "hk-a", &ports(&[])).unwrap(), 21);
+        let only_reserved = PortPolicy::validated(None, None, &[22, 10085]).unwrap();
+        assert_eq!(
+            only_reserved
+                .allocate("srv-a", "hk-a", &ports(&[]))
+                .unwrap_err()
+                .code,
+            "chain.port_allowed_exhausted"
+        );
     }
 }

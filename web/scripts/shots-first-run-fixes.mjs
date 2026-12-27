@@ -739,8 +739,8 @@ async function assertTapTargets(label, page) {
 /* 1. onboarding：前置条件 / 安装命令可用与不可用 / token 文案         */
 /* ------------------------------------------------------------------ */
 
-const INSTALL_URL =
-  "https://panel.example.com/api/agent/install.sh?token=<token>";
+const INSTALL_COMMAND =
+  "(umask 077; TMP=$(mktemp) || exit 1; trap 'rm -f \"$TMP\"' 0 1 2 3 15; curl --proto '=https' --tlsv1.2 -fsSL \"https://panel.example.com/api/agent/install.sh?token=<token>\" -o \"$TMP\" && sudo bash \"$TMP\")";
 
 for (const width of [1440, 390]) {
   const height = width === 390 ? 844 : 1000;
@@ -786,7 +786,7 @@ for (const width of [1440, 390]) {
   );
   check(
     `${label}: HTTPS base shows install command`,
-    metrics.installUrl === INSTALL_URL && !metrics.unavailable,
+    metrics.installUrl === INSTALL_COMMAND && !metrics.unavailable,
     JSON.stringify(metrics),
   );
   check(

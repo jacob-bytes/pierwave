@@ -1128,6 +1128,123 @@ mod tests {
         assert_eq!(body["chain"]["target_host"], "127.0.0.1");
     }
 
+    /// 成员 1 跳链把目标改成入口服务器自己的公网 IP / 内网 IP / 解析到自身的
+    /// 域名，且目标端口等于入口监听端口时，必须被 `forward.self_loop` 拦住
+    /// （建链与改目标两条入口都要经过）；合法外网目标仍能通过。
+    #[tokio::test]
+    async fn user_chain_self_loop_rejects_member_real_addresses_on_create_and_update() {
+        let Fixture { app, state, a, .. } = setup().await;
+        repo::servers::update(&state.db.pool, &a, None, Some("203.0.113.40"), None, None)
+            .await
+            .unwrap();
+        repo::servers::set_internal_address(&state.db.pool, &a, Some("10.9.0.40"))
+            .await
+            .unwrap();
+        state.target_guard.set_lookup(|host, _port| {
+            let address = match host.as_str() {
+                "user-self.example" => "203.0.113.40",
+                _ => "93.184.216.34",
+            };
+            Box::pin(async move { Ok(vec![address.parse().unwrap()]) })
+        });
+        let template = create_template(&state, "单跳", "native", "tls", "tcp", &[&[&a]]).await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        bind_package(
+            &state,
+            "单跳链套餐",
+            1,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+
+        // 建链入口：显式入口端口 = 目标端口，目标指向自身地址 → 400 self_loop。
+        for (host, entry_port) in [
+            ("203.0.113.40", 20_000),
+            ("10.9.0.40", 20_001),
+            ("user-self.example", 20_002),
+        ] {
+            let mut body = chain_body(&template, host, entry_port);
+            body["entry_port"] = json!(entry_port);
+            let (status, value) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/chains",
+                Some(body),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={value}");
+            assert_eq!(
+                value["code"], "forward.self_loop",
+                "host={host} body={value}"
+            );
+        }
+
+        // 合法外网目标建链成功（入口自动分配 20000）。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(chain_body(&template, "93.184.216.34", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        let entry_port = body["chain"]["groups"][0]["servers"][0]["listen_port"]
+            .as_i64()
+            .unwrap();
+
+        // 改目标入口：公网 / 内网 / 域名解析到自身 + 入口同端口全部拒绝。
+        for host in ["203.0.113.40", "10.9.0.40", "user-self.example"] {
+            let (status, value) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::PATCH,
+                &format!("/api/v1/me/chains/{chain_id}"),
+                Some(json!({ "target_host": host, "target_port": entry_port })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={value}");
+            assert_eq!(
+                value["code"], "forward.self_loop",
+                "host={host} body={value}"
+            );
+        }
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chains",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let saved = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|chain| chain["id"] == chain_id.as_str())
+            .expect("链必须仍在列表里");
+        assert_eq!(
+            saved["target_host"], "93.184.216.34",
+            "被拒绝的更新不能改写目标"
+        );
+        assert_eq!(saved["target_port"], 443);
+
+        // 合法外网目标（即使与入口同端口）仍可保存。
+        let (status, value) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/chains/{chain_id}"),
+            Some(json!({ "target_host": "93.184.216.35", "target_port": entry_port })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法目标必须通过：{value}");
+    }
+
     /// 归属：别人的链看不到、删不掉；管理员列表能看到并标注来源。
     #[tokio::test]
     async fn user_chains_are_scoped_to_the_owner_and_admin_lists_them_as_user_chains() {

@@ -294,7 +294,8 @@ function OnboardingStepCard({
  * KPI 在这种状态下全是 `—`，没有信息量；这里只回答「下一步做什么」：
  * 添加服务器 → 复制安装命令 → 等待首次心跳。安装地址与后端同源：
  * Agent 对外地址优先，未配置时回退当前访问地址；没有 token 时展示
- * 带 `<token>` 占位符的模板，并明确说明创建服务器后才拿到真实值。
+ * 与后端同构的完整安装命令模板（保留 `<token>` 占位符），并明确说明
+ * 创建服务器后才拿到真实值。
  */
 function OnboardingGuide() {
   const settings = useSettings();
@@ -306,7 +307,7 @@ function OnboardingGuide() {
       ? EXAMPLE_PLACEHOLDER_BASE
       : window.location.origin,
   );
-  const installUrl = agentInstallPreview(publicBase);
+  const installCommand = agentInstallPreview(publicBase);
   const installAvailable = agentInstallCommandAvailable(publicBase);
 
   return (
@@ -370,12 +371,12 @@ function OnboardingGuide() {
               <code
                 data-slot="overview-onboarding-install-url"
                 className="min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground"
-                title={installUrl}
+                title={installCommand}
               >
-                {installUrl}
+                {installCommand}
               </code>
               <CopyButton
-                value={installUrl}
+                value={installCommand}
                 label={t("overview.onboarding.install.copyLabel")}
                 className="shrink-0"
               />

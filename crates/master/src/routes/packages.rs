@@ -1003,7 +1003,7 @@ mod tests {
     use serde_json::json;
     use tower::ServiceExt;
 
-    use pierwave_domain::models::{Node, OrderTerms};
+    use pierwave_domain::models::Node;
     use pierwave_domain::repo::nodes::NewNode;
     use pierwave_domain::repo::user_packages::{self, NewUserPackage};
     use pierwave_domain::repo::users::{self, NewUser};
@@ -1254,6 +1254,19 @@ mod tests {
     async fn deleting_a_package_with_open_orders_is_rejected() {
         let (app, state, cookie, _server_id, _nodes) = setup().await;
         let package_id = create_package(&app, &cookie, json!({"name": "标准套餐"})).await;
+        // 下单要求套餐在商店上架且有正价格（校验在仓储事务内完成）。
+        repo::packages::set_store(
+            &state.db.pool,
+            &package_id,
+            repo::packages::StoreUpdate {
+                store_visible: true,
+                price_cents: Some(100),
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap();
         let user = users::create(
             &state.db.pool,
             NewUser {
@@ -1267,13 +1280,8 @@ mod tests {
         )
         .await
         .unwrap();
-        let package = repo::packages::find_by_id(&state.db.pool, &package_id)
-            .await
-            .unwrap()
-            .unwrap();
-        let terms = OrderTerms::from_package(&package, 100);
         let repo::store::CreateOrderOutcome::Created(order) =
-            repo::store::create_pending_order(&state.db.pool, &user.id, &package_id, &terms, None)
+            repo::store::create_pending_order(&state.db.pool, &user.id, &package_id, None)
                 .await
                 .unwrap()
         else {
@@ -1322,21 +1330,22 @@ mod tests {
 
         // 另一张套餐：pending 取消后没有任何引用，删除成功。
         let other_id = create_package(&app, &cookie, json!({"name": "可删套餐"})).await;
-        let other_package = repo::packages::find_by_id(&state.db.pool, &other_id)
-            .await
-            .unwrap()
-            .unwrap();
-        let other_terms = OrderTerms::from_package(&other_package, 100);
+        repo::packages::set_store(
+            &state.db.pool,
+            &other_id,
+            repo::packages::StoreUpdate {
+                store_visible: true,
+                price_cents: Some(100),
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap();
         let repo::store::CreateOrderOutcome::Created(other_order) =
-            repo::store::create_pending_order(
-                &state.db.pool,
-                &user.id,
-                &other_id,
-                &other_terms,
-                None,
-            )
-            .await
-            .unwrap()
+            repo::store::create_pending_order(&state.db.pool, &user.id, &other_id, None)
+                .await
+                .unwrap()
         else {
             panic!("应创建第二个 pending 订单");
         };

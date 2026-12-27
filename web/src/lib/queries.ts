@@ -158,8 +158,18 @@ import {
   replaceUserInList,
   usersPageQuery,
 } from "@/lib/usersList";
-import { hasPendingAgentUpgrade } from "@/lib/agentUpgrade";
 import { shouldPollAgentBatch } from "@/lib/agentUpgradeBatch";
+import {
+  AGENT_UPGRADE_POLL_MS,
+  overviewStatsRefetchInterval,
+  serverRefetchInterval,
+} from "@/lib/serverRefresh";
+import {
+  ME_STORE_POLL_MS,
+  hasOpenStoreOrders,
+  hasPendingStoreOrders,
+  memberStoreOrdersRefetchInterval,
+} from "@/lib/storeRefresh";
 import {
   nextPublicStatusFailureStreak,
   PUBLIC_STATUS_POLL_MS,
@@ -193,9 +203,6 @@ import {
   runOneClickProtect,
   type OneClickProtectResult,
 } from "@/lib/oneClickProtect";
-
-/** P4：有升级在途时，服务器列表与升级历史的轮询间隔。 */
-const AGENT_UPGRADE_POLL_MS = 15_000;
 
 /** P5：批量升级进度面板的轮询间隔。 */
 const AGENT_BATCH_POLL_MS = 5_000;
@@ -672,12 +679,25 @@ export function useUpdatePublicStatusServers() {
   });
 }
 
-/** 既有概览统计：第一行 KPI 与告警计数。后端接口可能尚未上线，页面自行处理 404 文案。 */
-export function useOverviewStats() {
+/**
+ * 既有概览统计：第一行 KPI 与告警计数。后端接口可能尚未上线，页面自行处理 404 文案。
+ *
+ * 管理员停留在概览等待 Agent 上线 / 掉线时，KPI 必须自己更新：有离线服务器
+ * 时 5 秒、全部在线时 15 秒轮询；`poll: false` 可关闭，`enabled` 控制是否请求。
+ * 与 `useServers` 共用同一套节奏（见 `lib/serverRefresh.ts`）。
+ */
+export function useOverviewStats(
+  options: { enabled?: boolean; poll?: boolean } = {},
+) {
   return useQuery<OverviewStats>({
     queryKey: queryKeys.statsOverview,
     queryFn: api.stats.overview,
+    enabled: options.enabled ?? true,
     staleTime: 30_000,
+    refetchInterval: (query) =>
+      overviewStatsRefetchInterval(query.state.data, { poll: options.poll }),
+    // 页签隐藏时停止轮询；回到前台由下一次 interval / 手动刷新补拉。
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -922,6 +942,11 @@ export function useNodeTrafficDetail(nodeId: string, days: number, top: number) 
 export function useMeSummary(options?: {
   nodesLimit?: number;
   nodesOffset?: number;
+  /**
+   * 商店页在存在 pending / paid 订单时设为 true：每 15 秒刷新套餐与用量，
+   * 管理员开通套餐后自助页自动更新。其它 `/me` 页面不传，保持不轮询。
+   */
+  poll?: boolean;
 }) {
   const queryClient = useQueryClient();
   const paginated = options?.nodesLimit !== undefined;
@@ -944,6 +969,8 @@ export function useMeSummary(options?: {
         }
       : undefined,
     staleTime: 15_000,
+    refetchInterval: options?.poll ? ME_STORE_POLL_MS : false,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -1726,21 +1753,36 @@ export function useChangePassword() {
   });
 }
 
-export function useServers(applyPollMs?: number, enabled = true) {
+/**
+ * 服务器列表。
+ *
+ * 默认在 `enabled` 时自动刷新（见 `lib/serverRefresh.ts`）：
+ * - 有离线 / 从未上线的服务器（例如刚创建、等待 Agent 首次心跳）→ 5 秒；
+ * - 全部在线 → 15 秒，仍能及时发现掉线 / 服务异常 / 恢复；
+ * - 有「已下发但未收敛」的 Agent 升级 → 15 秒（沿用原升级轮询）。
+ *
+ * 多个页面共享同一个 query key，不会各自多打请求。`options.poll: false`
+ * 关闭默认状态轮询，只保留 apply / 升级轮询（全局 ApplyPendingWatcher 用，
+ * 避免管理员停在设置 / 用户等页面时也每 15 秒拉一次服务器列表）。
+ */
+export function useServers(
+  applyPollMs?: number,
+  enabled = true,
+  options: { poll?: boolean } = {},
+) {
   return useQuery<Server[]>({
     queryKey: queryKeys.servers,
     queryFn: async () => (await api.servers()).items,
     // 普通用户没有 /servers 权限：apply 等待组件不能替他们发这个请求。
     enabled,
     staleTime: 5_000,
-    // 有「已下发但未收敛」的目标版本时轮询；写接口返回 apply_pending 后，
-    // 调用方传 applyPollMs 继续轮询到该版本成功 / 失败 / 超时，不能静默。
-    refetchInterval: (query) => {
-      if (query.state.data?.some(hasPendingAgentUpgrade)) {
-        return AGENT_UPGRADE_POLL_MS;
-      }
-      return applyPollMs && applyPollMs > 0 ? applyPollMs : false;
-    },
+    // 写接口返回 apply_pending 后，调用方传 applyPollMs 继续轮询到该版本
+    // 成功 / 失败 / 超时，不能静默；其余情况按离线 / 在线状态自动刷新。
+    refetchInterval: (query) =>
+      serverRefetchInterval(query.state.data, {
+        applyPollMs,
+        poll: options.poll,
+      }),
     refetchIntervalInBackground: false,
   });
 }
@@ -3433,7 +3475,7 @@ export function useRedeemCodes(packageId: string, unused = true, enabled = true)
  * 旧后端没有 `/api/v1/me/store`（404）时返回 `null`，页面显示「商店暂未开放」，
  * 而不是把 404 当成网络错误让人反复重试。其它错误照常抛出。
  */
-export function useMeStore() {
+export function useMeStore(options: { poll?: boolean } = {}) {
   return useQuery<MeStoreResponse | null>({
     queryKey: queryKeys.meStore,
     queryFn: async () => {
@@ -3445,12 +3487,23 @@ export function useMeStore() {
       }
     },
     staleTime: 5_000,
+    // 商店页有 pending / paid 订单时轮询（含 `pending_orders` 自检兜底）。
+    refetchInterval: (query) =>
+      options.poll || hasPendingStoreOrders(query.state.data?.pending_orders)
+        ? ME_STORE_POLL_MS
+        : false,
+    refetchIntervalInBackground: false,
   });
 }
 
-/** 自己的商店订单；旧后端 404 时按空列表处理（页面不显示错误）。 */
+/**
+ * 自己的商店订单；旧后端 404 时按空列表处理（页面不显示错误）。
+ *
+ * 有 pending / paid 订单时每 15 秒刷新，直到管理员开通（fulfilled）或取消；
+ * 页签隐藏时不轮询，回到可见且仍有未完成订单时立刻补拉一次。
+ */
 export function useMeStoreOrders() {
-  return useQuery<StoreOrder[]>({
+  const query = useQuery<StoreOrder[]>({
     queryKey: queryKeys.meStoreOrders,
     queryFn: async () => {
       try {
@@ -3461,7 +3514,14 @@ export function useMeStoreOrders() {
       }
     },
     staleTime: 5_000,
+    refetchInterval: (query) =>
+      memberStoreOrdersRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   });
+  // 全局 refetchOnWindowFocus=false：后台切回时若仍有未完成订单，立即补拉，
+  // 不等下一个 15 秒，避免「刚开通却还看到待支付」。
+  useRefetchWhenVisible(query.refetch, hasOpenStoreOrders(query.data));
+  return query;
 }
 
 /** 提交购买订单（待管理员确认收款）。 */

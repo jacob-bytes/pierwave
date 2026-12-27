@@ -4,6 +4,7 @@ import {
   applyServerListFilters,
   GROUP_FILTER_ALL,
   GROUP_FILTER_UNGROUPED,
+  isAbnormalServer,
   isServiceDown,
   resolveCountryFilter,
   serverMatchesGroup,
@@ -56,7 +57,7 @@ test("只有地区筛选：大小写不敏感，未知国家不出现在结果�
   assert.equal(result.country, "HK");
   assert.deepEqual(ids(result.items), ["hk-1", "hk-2", "hk-3"]);
   assert.equal(result.scopedCount, 3);
-  assert.equal(result.abnormalCount, 1);
+  assert.equal(result.abnormalCount, 2, "hk-2 服务异常 + hk-3 离线");
   assert.equal(result.abnormalActive, false);
 });
 
@@ -81,8 +82,8 @@ test("only=abnormal 与地区、分组叠加：异常数只在当前范围内计
     onlyAbnormal: true,
   });
   assert.equal(hk.abnormalActive, true);
-  assert.equal(hk.abnormalCount, 1);
-  assert.deepEqual(ids(hk.items), ["hk-2"]);
+  assert.equal(hk.abnormalCount, 2, "不含离线时 hk-3 会被漏掉");
+  assert.deepEqual(ids(hk.items), ["hk-2", "hk-3"]);
 
   const jp = applyServerListFilters(SERVERS, {
     group: "日本",
@@ -106,7 +107,8 @@ test("only=abnormal 与地区、分组叠加：异常数只在当前范围内计
     country: "SG",
     onlyAbnormal: true,
   });
-  assert.equal(sg.abnormalActive, false, "离线不算服务异常");
+  assert.equal(sg.abnormalActive, true, "离线也是异常，筛选必须生效且可取消");
+  assert.equal(sg.abnormalCount, 1);
   assert.deepEqual(ids(sg.items), ["sg-1"]);
 });
 
@@ -130,6 +132,44 @@ test("非法地区参数按未筛选处理，不产生隐形筛选", () => {
   const result = applyServerListFilters(SERVERS, { country: "ZZ" });
   assert.equal(result.country, null);
   assert.equal(result.items.length, SERVERS.length);
+});
+
+test("isAbnormalServer 只看非在线或服务异常，覆盖离线 / 服务异常 / 混合", () => {
+  // 纯离线：算异常（概览 KPI 钻取只看离线时也要能筛出来）。
+  assert.equal(isAbnormalServer({ status: "offline", xray_running: null }), true);
+  // 在线且 Xray 停止：算异常。
+  assert.equal(isAbnormalServer({ status: "online", xray_running: false }), true);
+  // 在线且 Xray 正常 / 旧后端未上报：不算异常。
+  assert.equal(isAbnormalServer({ status: "online", xray_running: true }), false);
+  assert.equal(isAbnormalServer({ status: "online", xray_running: null }), false);
+  assert.equal(isAbnormalServer({ status: "online" }), false);
+
+  // 混合：离线 + 服务异常 + 正常一起筛，只保留前两者，正常在线不出现。
+  const mixed = [
+    server({ id: "offline-1", status: "offline" }),
+    server({ id: "down-1", xray: false }),
+    server({ id: "ok-1" }),
+  ];
+  const filtered = applyServerListFilters(mixed, { onlyAbnormal: true });
+  assert.equal(filtered.abnormalActive, true);
+  assert.equal(filtered.abnormalCount, 2);
+  assert.deepEqual(ids(filtered.items), ["offline-1", "down-1"]);
+
+  // 只有离线（无服务异常）时也不能退回「显示全部」。
+  const offlineOnly = applyServerListFilters(
+    [server({ id: "offline-1", status: "offline" }), server({ id: "ok-1" })],
+    { onlyAbnormal: true },
+  );
+  assert.equal(offlineOnly.abnormalActive, true);
+  assert.deepEqual(ids(offlineOnly.items), ["offline-1"]);
+
+  // 只有服务异常（无离线）时行为保持不变。
+  const downOnly = applyServerListFilters(
+    [server({ id: "down-1", xray: false }), server({ id: "ok-1" })],
+    { onlyAbnormal: true },
+  );
+  assert.equal(downOnly.abnormalActive, true);
+  assert.deepEqual(ids(downOnly.items), ["down-1"]);
 });
 
 test("isServiceDown 只看在线且 Xray 停止，离线不算", () => {

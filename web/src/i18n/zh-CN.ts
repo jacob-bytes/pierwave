@@ -173,7 +173,7 @@ const zhCN = {
     users: "用户",
     packages: "套餐",
     orders: "订单",
-    pendingOrdersAria: "订单，{n} 个待确认",
+    pendingOrdersAria: "订单，{n} 个待处理",
     chains: "转发链",
     chainTemplates: "链模板",
     logs: "日志",
@@ -640,7 +640,7 @@ const zhCN = {
       },
       install: {
         title: "复制安装命令",
-        desc: "在服务器上以 root 执行。",
+        desc: "在服务器上执行（需要 sudo）。",
         copyLabel: "安装命令",
         tokenNote:
           "token 在创建服务器后生成，长期有效；重置连接令牌会使其失效。复制后把 <token> 换成实际值。",
@@ -1364,10 +1364,11 @@ const zhCN = {
       aria: "服务器列表分页",
     },
     serviceAbnormal: "服务异常 {n}",
+    abnormalFilter: "异常 {n}",
     descMore:
-      "在线但 Xray 停止会标红。Agent 主动连入主控，无需开放入站端口；检测到待升级任务时列表每 15 秒自动刷新。窄屏可在「详情」查看负载与内存。",
+      "在线但 Xray 停止会标红。Agent 主动连入主控，无需开放入站端口；列表会自动刷新（有离线时更快）。窄屏可在「详情」查看负载与内存。",
     aboutAria: "服务器列表说明",
-    filterAbnormalOn: "只看服务异常的服务器",
+    filterAbnormalOn: "只看异常服务器（离线或 Xray 停止）",
     filterAbnormalOff: "取消异常筛选，显示全部服务器",
     countryFilterChip: "地区 {country}",
     countryFilterClear: "清除地区筛选：{country}",
@@ -2295,6 +2296,7 @@ const zhCN = {
     tableCaption: "商店订单列表",
     filterLabel: "状态筛选",
     filterAll: "全部状态",
+    filterTodo: "待处理（待支付 + 已支付）",
     loadFailed: "订单加载失败",
     loadError: "加载订单失败，请检查网络后重试",
     emptyTitle: "还没有订单",
@@ -3049,6 +3051,8 @@ const zhCN = {
       subscriptionHint: "留空则使用 Agent 纳管地址。",
       examples: "示例",
       agentPreview: "安装命令",
+      agentPreviewHint:
+        "复制后把 <token> 替换成创建服务器时拿到的真实 token；命令会下载到 0600 临时文件后以 sudo 执行。",
       installUnavailable:
         "当前地址 {base} 不是 HTTPS（回环地址除外），不会生成安装命令。请改为 https://，或让反向代理透传 X-Forwarded-Proto: https。",
       subscriptionPreview: "订阅链接",
@@ -4516,6 +4520,7 @@ const zhCN = {
       orders: {
         title: "我的订单",
         empty: "还没有订单",
+        refresh: "刷新订单",
         note: "备注",
         orderNo: "订单号",
         viewPayment: "付款说明",
@@ -4607,6 +4612,28 @@ const zhCN = {
     },
     subscription: {
       title: "我的订阅",
+      unavailable: {
+        none: {
+          title: "还没有可用套餐",
+          desc: "开通套餐后会生成订阅链接。请联系{contact}开通。",
+        },
+        expired: {
+          title: "套餐已过期",
+          desc: "续费后订阅链接会恢复可用。请联系{contact}续费。",
+        },
+        exhausted: {
+          title: "套餐流量已用尽",
+          desc: "续费或重置额度后订阅链接会恢复可用。请联系{contact}处理。",
+        },
+        disabled: {
+          title: "当前套餐已停用",
+          desc: "套餐恢复后订阅链接可用。请联系{contact}处理。",
+        },
+        noNodes: {
+          title: "当前套餐没有可用节点",
+          desc: "当前套餐内没有可用节点，订阅链接暂不可用。请联系{contact}检查套餐范围。",
+        },
+      },
       copy: "复制",
       qr: "二维码",
       hint: "修改套餐请联系{contact}。",
@@ -5349,7 +5376,9 @@ const zhCN = {
     "user.cannot_demote_self": "不能把自己降级为普通用户",
     "user.cannot_disable_self": "不能禁用自己的账号",
     "user.cannot_delete_self": "不能删除自己",
+    "user.admin_quota_protected": "管理员账号不会被批量停用；没有可安全停用的普通超额用户",
     "user_package.not_found": "套餐实例不存在",
+    "user_package.expires_at_out_of_range": "套餐到期时间超出允许范围（最多 100 年）",
     "server.not_found": "服务器不存在",
     "server.name_address_required": "名称和地址不能为空",
     "server.name_required": "服务器名称不能为空",
@@ -5601,7 +5630,7 @@ const zhCN = {
     "settings.telegram_bot_token_invalid": "Telegram Bot Token 格式不正确",
     "settings.webhook_url_invalid": "Webhook 地址格式不正确",
     "store.currency_unsupported": "目前仅支持人民币（CNY），不支持 {currency}",
-    "store.duplicate_pending": "你已有该套餐的待支付订单，请先完成支付或取消旧订单",
+    "store.duplicate_pending": "你已有该套餐的待处理订单，请等待管理员确认，或取消当前待处理订单",
     "store.note_too_long": "备注不能超过 {max} 个字符",
     "store.package_unavailable": "该套餐未上架或已下架",
     "store.price_invalid": "上架套餐必须设置大于 0 的价格",

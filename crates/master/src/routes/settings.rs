@@ -2033,7 +2033,8 @@ pub async fn update(
     if changed_keys.iter().any(|key| {
         matches!(
             *key,
-            PUBLIC_STATUS_ENABLED_KEY
+            PANEL_NAME_KEY
+                | PUBLIC_STATUS_ENABLED_KEY
                 | PUBLIC_BILLING_VISIBLE_KEY
                 | PUBLIC_SERVER_METRICS_KEY
                 | PUBLIC_SERVER_CONN_PROCESS_KEY
