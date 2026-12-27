@@ -284,6 +284,7 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/api/v1/health", get(routes::system::health))
+        .route("/api/v1/ready", get(routes::system::ready))
         .route("/api/v1/version", get(routes::system::version))
         // 公开状态页：无需登录；关闭开关由 handler 自身判断并返回 404。
         .route(
@@ -2133,5 +2134,72 @@ mod tests {
             let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(body["version"], env!("CARGO_PKG_VERSION"), "{body}");
         }
+    }
+
+    /// Round6 P2-9：`/api/v1/ready` 未认证可用；正常 200 ready，主密钥坏 /
+    /// 数据库关闭时 503 not_ready（不泄露错误细节）；`/health` 保持存活语义。
+    #[tokio::test]
+    async fn ready_endpoint_is_public_and_reflects_database_and_secret_health() {
+        let (app, state) = test_app_with_state(100).await;
+        let get_ready = |app: Router| async move {
+            let request = Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/ready")
+                .body(Body::empty())
+                .unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            (
+                status,
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            )
+        };
+
+        // 正常：无需 Cookie / Bearer。
+        let (status, body) = get_ready(app.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["status"], "ready");
+
+        // 主密钥无法解密已保存的秘密：ready 503，但响应不含敏感错误细节。
+        pierwave_domain::repo::settings::set(
+            &state.db.pool,
+            "hmac_secret_v1",
+            "enc:v1:not-a-valid-secret-box-blob",
+        )
+        .await
+        .unwrap();
+        let (status, body) = get_ready(app.clone()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["status"], "not_ready");
+        assert_eq!(body.as_object().map(|object| object.len()), Some(1));
+
+        // 新库没有 hmac_secret_v1（尚未生成）不算故障：恢复 ready。
+        pierwave_domain::repo::settings::delete(&state.db.pool, "hmac_secret_v1")
+            .await
+            .unwrap();
+        let (status, body) = get_ready(app.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["status"], "ready");
+
+        // 数据库关闭：ready 返回 503 not_ready；/health 仍只证明进程存活（200）。
+        state.db.pool.close().await;
+        let (status, body) = get_ready(app.clone()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["status"], "not_ready");
+        assert_eq!(body.as_object().map(|object| object.len()), Some(1));
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/api/v1/health")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "/health 的 liveness 契约保持不变"
+        );
     }
 }

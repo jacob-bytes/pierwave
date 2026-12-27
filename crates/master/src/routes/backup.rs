@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -20,7 +20,7 @@ use flate2::Compression;
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use pierwave_domain::backup;
 use pierwave_domain::error::DomainError;
@@ -82,6 +82,16 @@ pub(crate) async fn create_backup_archive(state: &AppState) -> AppResult<BackupA
             state.max_backup_bytes,
         ));
     }
+    // 预检可用磁盘：峰值约为「快照 + gzip/密文」≈ 2 倍逻辑大小，再留 64 MiB
+    // 余量。预计不足时直接给出可读错误，不先写满磁盘再失败。
+    let required_disk = logical_bytes
+        .saturating_mul(2)
+        .saturating_add(64 * 1024 * 1024);
+    if let Some(available) = available_disk_bytes(dir) {
+        if available < required_disk {
+            return Err(backup_disk_space_error(available, required_disk));
+        }
+    }
     let settings = state.settings.get_or_load(&state.db).await;
     let encrypted = settings.backup_encrypt;
     let timestamp = backup::filename_timestamp();
@@ -91,6 +101,13 @@ pub(crate) async fn create_backup_archive(state: &AppState) -> AppResult<BackupA
 
     backup::create_snapshot(&state.db.pool, &snapshot).await?;
     let db_bytes = std::fs::metadata(&snapshot)?.len();
+    // 快照前只查了逻辑大小；`VACUUM INTO` 会把 WAL / 空闲页的实际情况落成
+    // 真实文件。这里复查实际大小，超限就清理快照并报错，绝不继续压缩 / 加密
+    // 一份超过上限的备份。
+    if db_bytes > state.max_backup_bytes {
+        drop(snapshot_guard);
+        return Err(backup_too_large_error(db_bytes, state.max_backup_bytes));
+    }
 
     let gz_path = dir.join(format!(".pierwave-backup-{timestamp}-{token}.db.gz.tmp"));
     let gz_guard = TempFile::new(gz_path.clone());
@@ -161,25 +178,120 @@ fn backup_too_large_error(db_bytes: u64, max_bytes: u64) -> AppError {
     )
 }
 
+/// 备份目录所在文件系统当前可用字节数；非 Unix 或 `df` 不可用时返回 `None`
+/// （预检是尽力而为，不影响导出主流程）。
+fn available_disk_bytes(dir: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        let output = std::process::Command::new("df")
+            .args(["-Pk", &dir.to_string_lossy()])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        parse_df_available_bytes(&String::from_utf8_lossy(&output.stdout))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        None
+    }
+}
+
+/// 解析 `df -Pk` 输出里第二行的 `Available` 列（KiB）并换算成字节。
+fn parse_df_available_bytes(output: &str) -> Option<u64> {
+    let mut lines = output.lines();
+    // 第一行是表头；某些系统会先输出挂载告警，这里跳过非表头行。
+    let header = lines.find(|line| line.contains("Available") || line.contains("Avail"))?;
+    let _ = header;
+    let fields: Vec<&str> = lines
+        .find(|line| !line.trim().is_empty())?
+        .split_whitespace()
+        .collect();
+    // POSIX `df -Pk`：Filesystem 1024-blocks Used Available Capacity Mounted-on
+    // 挂载点可能包含空格，所以可用列取倒数第三列之前的固定第 4 列。
+    if fields.len() < 4 {
+        return None;
+    }
+    fields
+        .get(3)?
+        .parse::<u64>()
+        .ok()
+        .map(|kib| kib.saturating_mul(1024))
+}
+
+fn backup_disk_space_error(available: u64, required: u64) -> AppError {
+    AppError::coded(
+        "backup.disk_space_insufficient",
+        Some(json!({
+            "available_bytes": available,
+            "required_bytes": required,
+        })),
+        format!(
+            "备份目录可用磁盘空间不足：需要约 {}，当前可用 {}；请清理磁盘后重试 / \
+             Not enough free disk space for the backup: about {} required, {} available; \
+             free some space and retry",
+            backup_bytes_text(required),
+            backup_bytes_text(available),
+            backup_bytes_text(required),
+            backup_bytes_text(available),
+        ),
+    )
+}
+
+fn backup_bytes_text(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{} MB", bytes / (1024 * 1024))
+    } else if bytes >= 1024 {
+        format!("{} KB", bytes / 1024)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 /// `GET /api/v1/backup`：下载加密（默认）或明文 gzip 的一致性快照。
 pub async fn export(State(state): State<AppState>, user: CurrentUser) -> AppResult<Response> {
     user.require_admin()?;
+    // 与异地备份 / 恢复共享并发闸门：同一时间只跑一个大备份或恢复。
+    let _backup_guard = state.backup_gate.clone().lock_owned().await;
     let archive = create_backup_archive(&state).await?;
-    let gz = tokio::fs::read(archive.path()).await?;
     let filename = archive.filename().to_string();
     let db_bytes = archive.db_bytes;
     let encrypted = archive.encrypted();
+    let bytes = archive.bytes();
+
+    // 流式发送文件，不再把整个备份（默认上限 2 GiB）读进内存。
+    let file = tokio::fs::File::open(archive.path()).await?;
+    // 把归档守卫（临时文件）移进流状态：响应发送完毕 / 客户端断开时才删除。
+    let stream = futures_util::stream::unfold((archive, file), |(archive, mut file)| async move {
+        let mut buffer = vec![0u8; 64 * 1024];
+        match file.read(&mut buffer).await {
+            Ok(0) => {
+                drop(archive);
+                None
+            }
+            Ok(read) => {
+                buffer.truncate(read);
+                Some((
+                    Ok::<Bytes, std::io::Error>(Bytes::from(buffer)),
+                    (archive, file),
+                ))
+            }
+            Err(error) => Some((Err(error), (archive, file))),
+        }
+    });
 
     audit::record(
         &state,
         &user.0,
         "backup.export",
         "backup",
-        json!({ "bytes": gz.len(), "db_bytes": db_bytes, "encrypted": encrypted }),
+        json!({ "bytes": bytes, "db_bytes": db_bytes, "encrypted": encrypted }),
     )
     .await;
 
-    let mut response = Response::new(Body::from(gz));
+    let mut response = Response::new(Body::from_stream(stream));
     *response.status_mut() = StatusCode::OK;
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -195,6 +307,11 @@ pub async fn export(State(state): State<AppState>, user: CurrentUser) -> AppResu
     response
         .headers_mut()
         .insert(header::CONTENT_DISPOSITION, disposition);
+    response.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&bytes.to_string())
+            .map_err(|error| AppError::Internal(error.into()))?,
+    );
     Ok(response)
 }
 
@@ -221,6 +338,9 @@ pub async fn restore(
     body: Body,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
+    // 与导出 / 异地备份共享并发闸门：避免恢复上传与另一个大备份同时占用
+    // 内存 / 临时磁盘。先拿共享闸门，再拿恢复专属锁，保持全局一致的顺序。
+    let _backup_guard = state.backup_gate.clone().lock_owned().await;
     // 恢复预览、上传落位与取消共用同一把进程内互斥：两个管理员并发恢复
     // 不同备份时串行执行，后者会看到前者落位的 pending（默认 409，显式
     // overwrite=true 才覆盖），响应/审计与实际 pending 始终一致。
@@ -257,7 +377,9 @@ pub async fn restore(
     match format {
         UploadFormat::Encrypted => {
             let blob = std::fs::read(&upload)?;
-            let gzip_bytes = secret_box::open(state.db.secret_key(), &blob)
+            // `open_owned` 原地解密，避免「整读密文 + 切片 to_vec + 明文 to_vec」
+            // 的多份大内存拷贝。
+            let gzip_bytes = secret_box::open_owned(state.db.secret_key(), blob)
                 .map_err(|_| restore_decrypt_error())?;
             // 解密后的内容是本产品写下的 gzip；先落盘再流式解压，避免把
             // 解压后的数据库整个读进内存。
@@ -934,10 +1056,17 @@ fn write_private_bytes(path: &Path, bytes: &[u8]) -> AppResult<()> {
 }
 
 /// 读取 gzip 产物并封装成信封；只在 `spawn_blocking` 里调用。
+///
+/// 原地加密整份明文并直接写「头部 + 密文」，避免 `seal()` 之外的整份密文
+/// 再分配；信封格式与 `secret_box::seal` 逐字节一致。
 fn seal_file_to(source: &Path, target: &Path, key: &SecretKey) -> AppResult<()> {
-    let plaintext = std::fs::read(source)?;
-    let sealed = secret_box::seal(key, &plaintext);
-    write_private_bytes(target, &sealed)
+    let mut plaintext = std::fs::read(source)?;
+    let header = secret_box::seal_in_place(key, &mut plaintext);
+    let mut file = fs_security::open_private_file(target)?;
+    file.write_all(&header)?;
+    file.write_all(&plaintext)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 /// gzip 到目标文件并 sync；失败时把半成品删掉，避免残留临时文件。
@@ -3418,5 +3547,35 @@ mod tests {
             !backup::pending_path(&dir.db_path()).exists(),
             "取消完成后 pending 应被删除"
         );
+    }
+
+    /// Round6 P1-6：导出前可用磁盘预检解析 `df -Pk` 输出；异常输出返回 None
+    /// （预检是尽力而为，不能因为解析失败阻断导出）。
+    #[test]
+    fn disk_precheck_parses_df_output_and_error_code_is_stable() {
+        let output = "Filesystem     1024-blocks      Used Available Capacity Mounted on\n\
+                      /dev/disk1s1       1000000    400000    600000      40% /\n";
+        assert_eq!(parse_df_available_bytes(output), Some(600_000 * 1024));
+        assert_eq!(parse_df_available_bytes(""), None);
+        assert_eq!(parse_df_available_bytes("Filesystem\n"), None);
+        assert_eq!(
+            parse_df_available_bytes("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 1 2 not-a-number 1% /\n"),
+            None
+        );
+        match backup_disk_space_error(100 * 1024 * 1024, 500 * 1024 * 1024) {
+            AppError::Coded {
+                status,
+                code,
+                params,
+                ..
+            } => {
+                assert_eq!(status, StatusCode::BAD_REQUEST);
+                assert_eq!(code, "backup.disk_space_insufficient");
+                let params = params.unwrap();
+                assert_eq!(params["available_bytes"], 100 * 1024 * 1024);
+                assert_eq!(params["required_bytes"], 500 * 1024 * 1024);
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
     }
 }

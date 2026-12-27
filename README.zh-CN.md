@@ -45,11 +45,11 @@
 ### 可观测
 - 概览汇总在线率、今日/本月流量、协议分布与趋势、Top 服务器与用户、链路健康。
 - 公开探针页无需登录：24h/7d 可用率、负载/内存/磁盘、当前速率与累计流量，可整体关闭。
-- 速率由心跳的网卡计数差分算出，可用率是 TCP 探测成功率的近似；告警走 Telegram / Webhook，6 类事件带冷却去抖。
+- 速率由心跳的网卡计数差分算出，可用率是 TCP 探测成功率的近似；告警覆盖 11 类事件（服务器离线、额度耗尽、链路降级、升级失败、备份失败、有新版本、登录失败、新 IP 登录、订阅新客户端、CPU 持续高、连接数突增），走 Telegram / https Webhook，带可配置冷却（默认 600 秒）；CPU/连接异常检测使用独立的 30 分钟冷却。Webhook 只接受 `https://`。
 - 升级说明：旧的 `http://` Webhook 会保留但标记无效（不投递告警），改成 https 后恢复；链可用率告警带连续成功恢复迟滞；管理端可在用户菜单重置账户累计用量。见 [docs/ROUND-16.md](docs/ROUND-16.md)。
 
 ### 运维
-- 备份是 SQLite 单文件快照（VACUUM INTO + gzip），可定时上传 WebDAV，并按保留份数清理自己的文件。
+- 备份是 SQLite 单文件快照（VACUUM INTO + gzip），默认用 AES-256-GCM 的 `PWSB` 信封加密（`backup_encrypt=true`），可定时上传 WebDAV，并按保留份数清理自己的文件。原 `secret.key` / `PIERWAVE_SECRET_KEY` 必须单独保管：换机恢复加密备份时缺了它无法解密。见 [docs/BACKUP_ENCRYPTION.md](docs/BACKUP_ENCRYPTION.md)。
 - 版本更新检测覆盖主控与 Agent 版本分布，审计日志记录管理动作；另有只读 MCP stdio 服务与管理员 Telegram Bot（`/status`、`/servers`、`/user`、`/chain`）。
 
 ## 架构
@@ -110,6 +110,10 @@ Agent 不依赖 `pierwave-domain`：它只共享 `pierwave-common`，因此不�
 
 ## 快速开始
 
+对外暴露面板前，先对照[部署前置条件（网络与主机）](docs/DEPLOY.md#prerequisites)：
+HTTPS 反向代理、回环 8787、Agent 出站 `wss://` 443、节点/转发端口、统计 API
+`127.0.0.1:10085`、`nft`/realm/tunnel 能力，以及可关闭的外部检查。
+
 ### Docker
 ```bash
 git clone https://github.com/jacob-bytes/pierwave.git && cd pierwave
@@ -119,6 +123,10 @@ docker compose up -d
 
 面板**只发布到回环地址**（`http://127.0.0.1:8787`）；公网访问请在前面加 nginx / Caddy 并启用
 HTTPS，反代与 `X-Forwarded-*` 要求见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+用户名为 `admin`；密码来自 `.env` 里的 `PIERWAVE_ADMIN_PASSWORD`（为空时 compose 拒绝启动）。
+若绕过 compose 直接 `docker run` 且没有设置密码变量，主控首次建库时会把随机密码写入
+`/data/initial-admin-password`（0600），日志只输出该路径（仅当数据库在内存中或该文件写入失败、
+且 stderr 是交互终端时才打印到终端；非交互运行不会输出明文）。修改密码后请删除该文件。
 镜像在 `docker build` 阶段构建前端，运行期以非 root（uid/gid 1000）只写 `/data`；
 compose 会先用一次性 `prepare-data` 容器把 `./data` 的属主改成运行用户。
 数据库、`secret.key` 与 Agent 发布缓存都在 `./data`（bind mount），重建容器不丢数据。
@@ -133,9 +141,21 @@ sudo scripts/install.sh status
 ```
 
 脚本会校验发布产物（Ed25519 签名 + SHA256），把已签名的 Agent 分发目录装到
-`/opt/pierwave/agent-dist`，写 systemd unit、生成管理员密码并打印一次，启动后同时检查
-`/api/v1/health` 与 `/` 的面板 HTML。`>=0.20.5` 的发布把面板前端内嵌在主控二进制中
-（旧版本发布会装到 `/opt/pierwave/web/dist`；外部前端覆盖请用 `PIERWAVE_WEB_DIR`）。后续：
+`/opt/pierwave/agent-dist`，写 systemd unit、生成管理员密码并打印一次，启动后检查 API 健康
+端点与 `/` 的面板 HTML。安装器默认只监听**回环**（`127.0.0.1:8787`），并把
+`PIERWAVE_AGENT_CACHE=/var/lib/pierwave/agent-cache` 写进配置（位于 unit 可写的数据目录内），
+因此面板不会以明文 HTTP 暴露给其他主机，Agent 发布缓存在 `ProtectSystem=strict` 下也能写入。
+请在前面配置 HTTPS 反向代理，并在纳管 Agent 前配置 `agent_base_url`（设置页）或透传
+`X-Forwarded-Proto: https`；Agent 安装命令必须是 `https://`。需要监听其他网卡时显式传
+`--bind <地址>`（不带端口的 IPv4/IPv6，例如 `10.0.0.5` 或 `::1`；IPv6 在 `PIERWAVE_ADDR`
+里写成方括号形式）；任何非回环绑定都会打印醒目安全警告。`upgrade` / `status` 按实际绑定
+地址推导健康探测地址（`0.0.0.0`/`::` 探测回环，具体 IP 探测自身），优先探测 `/api/v1/ready`，
+仅当 `/ready` 返回 404（旧主控）时回退 `/api/v1/health`。登录用户名 `admin`：密码来自
+`/etc/pierwave/pierwave.env`（`PIERWAVE_ADMIN_PASSWORD`）；新库会生成随机密码打印一次
+（若主控在未设置该变量时自行初始化新库，则写入 `<数据目录>/initial-admin-password`（0600），
+日志只输出路径；仅在本机交互终端且文件写不了时才回退打印到终端）。修改密码后请删除该文件。
+`>=0.20.5` 的发布把面板前端内嵌在主控二进制中（旧版本发布会装到
+`/opt/pierwave/web/dist`；外部前端覆盖请用 `PIERWAVE_WEB_DIR`）。后续：
 
 ```bash
 sudo scripts/install.sh upgrade
@@ -143,13 +163,25 @@ sudo scripts/install.sh uninstall --purge   # 连数据一起删，谨慎
 ```
 
 `upgrade` 在启动新版本前把数据库一致性快照保存到 `/opt/pierwave/backups/upgrade-<时间戳>/`，默认
-保留最近 5 个（`PIERWAVE_UPGRADE_BACKUP_KEEP`；非数字、0、负数告警并回落 5）。新版本健康检查失败
-时，安装器会先停服，把迁移后的数据库另存为 `<快照>/migrated.db`，再还原二进制、前端、Agent 分发
-目录、unit 与升级前数据库（含 WAL/SHM），并确认旧版本重新健康；回滚提示会给出 `migrated.db`
-路径并明确说明升级前快照之后的写入会丢失。快照失败则直接拒绝升级，现有安装与数据库保持不变。
+保留最近 5 个（`PIERWAVE_UPGRADE_BACKUP_KEEP`；非数字、0、负数告警并回落 5）。快照失败则直接
+拒绝升级，现有安装与数据库保持不变。安装器先检查目标二进制的 schema 兼容性（已签名的
+`schema-compat` 资产，或目标二进制的 `--schema-compat` 探测）：
+
+- **兼容升级失败（默认）**：先停服，回滚二进制、前端、Agent 分发与 unit，**保留数据库**
+  （包括快照之后的写入），重启并确认旧版本健康。升级前快照保留作灾难恢复，**不会自动恢复**；
+  只有显式 `--restore-db` 才会先把迁移后的数据库另存为 `<快照>/migrated.db`、再恢复升级前快照
+  （含 WAL/SHM），并提示快照之后的写入会丢失。保留数据库的默认路径不会生成 `migrated.db`。
+- **破坏性升级（`breaking` 或无法判断）**：必须加 `--maintenance`，否则在改动前拒绝。维护模式
+  先停服再做停写快照。破坏性升级失败时，服务保持**停止**并 `systemctl disable` unit（避免重启
+  自动用旧二进制启动在迁移后的新库上），迁移后的数据库另存为 `<快照>/migrated.db`，快照不自动
+  恢复，输出提示用 `install.sh upgrade --restore-db`（或之后的 `install --restore-db`）。只有
+  `--restore-db` 才恢复升级前快照、重新启用 unit 并启动旧版本。兼容升级也可以加 `--maintenance`
+  （先停服再快照），失败时不会禁用 unit。
+
 已有安装上重新 `install` 也会先把数据库与现有配置快照到
-`/opt/pierwave/backups/install-<时间戳>/`，失败时回滚；`install-*` 快照不参与自动清理（需手动删除
-或 `uninstall --purge`），全新安装不创建快照。
+`/opt/pierwave/backups/install-<时间戳>/`，并遵循同一套兼容性/回滚规则；`install-*` 快照不参与
+自动清理（需手动删除或 `uninstall --purge`），全新安装不创建快照。完整语义与恢复命令见
+[docs/DEPLOY.md](docs/DEPLOY.md) 与 [docs/RELEASE.md](docs/RELEASE.md)。
 
 每台运行 Agent 的主机都需要 Xray-core（PATH 中的 `xray` 与运行中的 `xray` 服务）；
 不需要 `geoip.dat` / `geosite.dat`。`sudo scripts/install.sh install --with-xray` 会在主控同机

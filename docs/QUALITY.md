@@ -154,9 +154,9 @@ summary、把每条发现打成 annotation，再按退出码决定 job 成败。
 - 手动触发 CI（Actions → CI → Run workflow）**取消勾选** `audit_blocking`，即 `AUDIT_BLOCKING=0`；
 - 本地 `AUDIT_BLOCKING=0 ./scripts/audit.sh`。
 
-阻塞阈值与工具语义一致：Rust 任意漏洞 + npm `critical` / `high`。**注意**：启用默认阻塞后，
-下面「当前发现」里的 2 个 Rust moderate 会让 `audit` job 直接变红，直到升级依赖或
-走明确的安全豁免流程；这是 fail-closed 的预期结果，不是新的 flaky。
+阻塞阈值与工具语义一致：Rust 任意漏洞 + npm `critical` / `high`。当前 4 个 Rust 告警都在
+`.cargo/audit.toml` 里**显式豁免**（有复审日期），因此不会让 `audit` job 变红；任何**新增**告警
+仍会让 CI 失败。豁免不是静默放行：每条都写清上游暂无修复版的理由，并须在复审日重新评估。
 
 ```bash
 ./scripts/audit.sh                       # 默认阻塞：达到阈值退出码非零
@@ -173,20 +173,22 @@ RUSTSEC_DB=/path/to/advisory-db ./scripts/audit.sh   # GitHub 不可达时用本
 > cargo-audit 安装失败时记 scanner error：默认阻塞会变红；只有显式
 > `AUDIT_BLOCKING=0` 的观察轮次才保持绿色。
 
-当前发现（2026-11-19，HEAD `e0ed3f7`；前端数据来自
-`npm audit --audit-level=high --json` 实测）：
+当前发现（Rust 数据核对到 2026-12-27 的 `Cargo.lock` 与 `.cargo/audit.toml`；npm 数据沿用
+2026-11-19 的 `npm audit --audit-level=high --json` 实测，本轮未重新联网扫描）：
 
 | 生态 | 结果 |
 |---|---|
-| Rust（`Cargo.lock`） | **2** 个漏洞（均为 moderate）+ 2 个 unmaintained 警告（本轮未重新拉 RustSec，沿用上一次实测） |
-| npm（`web/`） | **4** 个：critical 0 / high 0 / moderate 4 / low 0 |
+| Rust（`Cargo.lock`） | **4** 个已豁免告警（见下表）+ 2 个 unmaintained 警告（非阻塞；沿用上次实测） |
+| npm（`web/`） | **4** 个：critical 0 / high 0 / moderate 4 / low 0（2026-11-19 实测） |
 
-Rust 两个漏洞（未变化）：
+Rust 4 个已豁免告警（`.cargo/audit.toml` 为唯一事实来源；**下次复审 2027-03-31**）：
 
-| 严重度 | 包 | Advisory | 说明 | 修复 |
-|---|---|---|---|---|
-| moderate | `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459（CVE-2026-119375，CVSS 6.8） | sqlx 的 `bundled` 特性带进来的 SQLite；WAL 页大小不一致时可能返回未初始化内存 | 等 sqlx 升级到 `libsqlite3-sys >= 0.39` |
-| moderate | `rsa` 0.9.10 | RUSTSEC-2023-0071（Marvin Attack，CVSS 5.9） | 不在正常依赖树里（`cargo tree -i rsa` 为空），是锁文件里的残留/可选依赖；cargo audit 仍会报告 | 无兼容修复；可评估删除锁文件中的残留 |
+| 包（锁文件版本） | Advisory | 说明 | 处理 / 退出条件 |
+|---|---|---|---|
+| `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459（CVE-2026-119375，CVSS 6.8） | sqlx 的 `bundled` 特性带进来的 SQLite；WAL 页大小不一致时可能返回未初始化内存 | 等 sqlx 升级到 `libsqlite3-sys >= 0.39` 后移除豁免 |
+| `rsa` 0.9.10 | RUSTSEC-2023-0071（Marvin Attack，CVSS 5.9） | 不在正常依赖树里（`cargo tree -i rsa` 为空），是锁文件里的残留/可选依赖；cargo audit 仍会报告 | 无兼容修复；可评估删除残留或等上游 |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620（AVX-512 scalar 问题） | 已是最新兼容版 4.1.3，上游暂无修复版 | 上游发布修复版并升级后移除豁免 |
+| `url` 2.5.8 | RUSTSEC-2026-0592（嵌套 origin 栈溢出） | 已是最新兼容版，上游暂无修复版 | 上游发布修复版并升级后移除豁免 |
 
 另外 2 个 **unmaintained** 警告（不是漏洞，阻塞阈值不计）：`chrono` 0.4.45、
 `unsafe-libyaml` 0.2.11。
@@ -326,11 +328,10 @@ PASS 升级路径实测通过
    根因是 `detect_transport()` 把 2s 超时 / spawn 失败折叠成 `None`（= 不支持）。
    2026-11-19 在 HEAD `e0ed3f7` 上用 `-p pierwave-agent -- --test-threads=10`
    连跑 20 次全绿，该竞态已不再复现（对应改动不在本 lane 范围内）。
-2. **`/api/v1/backup/info` 的 `db_bytes` 在 WAL 模式下只算主库文件（P2，**已在 v0.11.3 修复**：改用 `page_count × page_size`）**
-   实测 `db_bytes=4096`，而同一时刻导出的快照解压后是 `479232` 字节。前端设置页
-   （`web/src/components/settings/BackupCard.tsx`）直接展示这个数字，用户会看到 4 KB。
-   建议按 `main + -wal` 统计，或读 `PRAGMA page_count * page_size`。
-   备份本身没有问题：`VACUUM INTO` 产出的快照包含 WAL 里已提交的数据（脚本已断言
+2. **`/api/v1/backup/info` 的 `db_bytes` 在 WAL 模式下只算主库文件（P2，已在 v0.11.3 修复）**
+   修复前实测 `db_bytes=4096`，而同一时刻导出的快照解压后是 `479232` 字节。现在改用
+   `PRAGMA page_count × page_size` 统计（与 `VACUUM INTO` 快照大小可能差一页），不再只读主库
+   文件大小；备份本身没有受影响：`VACUUM INTO` 产出的快照包含 WAL 里已提交的数据（脚本已断言
    9 类数据与订阅逐字节一致）。
 3. **恢复会整体替换 sessions / audit 表（行为说明，不是 bug）**
    恢复后旧登录态来自备份那一刻，需要重新登录；脚本因此在恢复后重新登录再断言。
@@ -500,9 +501,10 @@ an annotation first, then the exit code decides the job. To observe only, tempor
 - locally run `AUDIT_BLOCKING=0 ./scripts/audit.sh`.
 
 Blocking threshold matches the tools: any Rust advisory plus npm `critical` / `high`.
-**Note:** with blocking enabled, the 2 Rust moderate advisories listed below will turn the
-`audit` job red until the dependencies are upgraded or an explicit security-exemption process
-is followed. That is the intended fail-closed behavior, not a new flaky test.
+The four Rust advisories below are **explicitly exempted** in `.cargo/audit.toml` with a review
+date, so they do not turn the `audit` job red; any **new** advisory still fails CI. An exemption
+is not a silent pass: each records why no fixed release exists and is re-evaluated on the review
+date.
 
 ```bash
 ./scripts/audit.sh                       # default: blocking, non-zero at the threshold
@@ -519,20 +521,24 @@ RUSTSEC_DB=/path/to/advisory-db ./scripts/audit.sh   # local RustSec DB when Git
 > recorded as a scanner error: the default blocking mode fails; only an explicit
 > `AUDIT_BLOCKING=0` observation run stays green.
 
-Current findings (2026-11-19, HEAD `e0ed3f7`; the npm numbers are a fresh
-`npm audit --audit-level=high --json` run):
+Current findings (Rust checked against the 2026-12-27 `Cargo.lock` and `.cargo/audit.toml`; npm
+numbers carried over from the 2026-11-19 `npm audit --audit-level=high --json` run — not re-scanned
+online in this round):
 
 | Ecosystem | Result |
 |---|---|
-| Rust (`Cargo.lock`) | **2** vulnerabilities (both moderate) + 2 unmaintained warnings (numbers carried over from the last RustSec run) |
-| npm (`web/`) | **4**: critical 0 / high 0 / moderate 4 / low 0 |
+| Rust (`Cargo.lock`) | **4** exempted advisories (table below) + 2 unmaintained warnings (non-blocking; carried over) |
+| npm (`web/`) | **4**: critical 0 / high 0 / moderate 4 / low 0 (2026-11-19 run) |
 
-The two Rust advisories (unchanged):
+The four exempted Rust advisories (`.cargo/audit.toml` is the single source of truth; **next review
+2027-03-31**):
 
-| Severity | Package | Advisory | Notes | Fix |
-|---|---|---|---|---|
-| moderate | `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459 (CVE-2026-119375, CVSS 6.8) | SQLite pulled in by sqlx's `bundled` feature; a mismatched WAL page size can expose uninitialized memory | wait for sqlx to ship `libsqlite3-sys >= 0.39` |
-| moderate | `rsa` 0.9.10 | RUSTSEC-2023-0071 (Marvin Attack, CVSS 5.9) | not in the normal dependency graph (`cargo tree -i rsa` is empty); a stale/optional entry in the lockfile, still reported by cargo audit | no compatible fix; consider dropping the stale lock entry |
+| Package (locked version) | Advisory | Notes | Handling / exit condition |
+|---|---|---|---|
+| `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459 (CVE-2026-119375, CVSS 6.8) | SQLite pulled in by sqlx's `bundled` feature; a mismatched WAL page size can expose uninitialized memory | wait for sqlx to ship `libsqlite3-sys >= 0.39`, then drop the exemption |
+| `rsa` 0.9.10 | RUSTSEC-2023-0071 (Marvin Attack, CVSS 5.9) | not in the normal dependency graph (`cargo tree -i rsa` is empty); a stale/optional entry in the lockfile, still reported by cargo audit | no compatible fix; consider dropping the stale entry or wait for upstream |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620 (AVX-512 scalar issue) | already the latest compatible release 4.1.3; no fixed upstream release yet | upgrade and drop the exemption when a fix ships |
+| `url` 2.5.8 | RUSTSEC-2026-0592 (nested origin stack overflow) | already the latest compatible release; no fixed upstream release yet | upgrade and drop the exemption when a fix ships |
 
 Two further **unmaintained** warnings (not vulnerabilities, not blocking): `chrono` 0.4.45
 and `unsafe-libyaml` 0.2.11.
@@ -632,11 +638,11 @@ startup-to-healthy 0.9s, legacy restore pending 565248 B, `PASS`.
    spawn errors into `None` (= unsupported). On 2026-11-19, HEAD `e0ed3f7`, running
    `-p pierwave-agent -- --test-threads=10` 20 times passed every run, so the race no longer
    reproduces (the change that fixed it is outside this lane's scope).
-2. **`/api/v1/backup/info` under-reports `db_bytes` in WAL mode (P2).**
-   Observed `db_bytes=4096` while the exported snapshot was 479232 bytes after gunzip. The
-   settings page (`web/src/components/settings/BackupCard.tsx`) shows this number. Suggest
-   summing the main file with `-wal`, or using `PRAGMA page_count * page_size`. The backup
-   itself is correct: `VACUUM INTO` includes committed WAL data (the script asserts all 9
+2. **`/api/v1/backup/info` under-reported `db_bytes` in WAL mode (P2, fixed in v0.11.3).**
+   Before the fix, `db_bytes=4096` was observed while the exported snapshot was 479232 bytes
+   after gunzip. It now uses `PRAGMA page_count × page_size` (which can differ from the
+   `VACUUM INTO` snapshot size by one page) instead of only the main file size. The backup itself
+   was never affected: `VACUUM INTO` includes committed WAL data (the script asserts all 9
    categories and the subscription match byte for byte).
 3. **Restore replaces the sessions/audit tables wholesale (documented behavior, not a bug).**
    Sessions come back as of the backup moment, so clients must log in again; the script logs
@@ -645,6 +651,8 @@ startup-to-healthy 0.9s, legacy restore pending 565248 B, `PASS`.
 
 ## 依赖审计例外 / Audit exceptions
 
-`.cargo/audit.toml` 只豁免 4 个当前无可升级修复的告警（libsqlite3-sys bundled SQLite、rsa Marvin、curve25519-dalek AVX-512、url blob origin）。新增告警仍会让 CI 失败；每次升级依赖后应先删除已修复的例外。
+`.cargo/audit.toml` 只豁免 4 个当前无可升级修复的告警（libsqlite3-sys bundled SQLite、rsa Marvin、curve25519-dalek AVX-512、url blob origin），**下次复审 2027-03-31**（与第 3 节、TODO.md 对齐）。新增告警仍会让 CI 失败；每次升级依赖后应先删除已修复的例外，并在复审日更新本节、TODO.md 与 `.cargo/audit.toml`。
 
-`.cargo/audit.toml` exempts only four advisories with no fixed release yet. New advisories still fail CI; remove an exemption as soon as a dependency upgrade fixes it.
+`.cargo/audit.toml` exempts only four advisories with no fixed release yet (see section 3; next
+review **2027-03-31**). New advisories still fail CI; remove an exemption as soon as a dependency
+upgrade fixes it, and update TODO.md / this page with the review date.

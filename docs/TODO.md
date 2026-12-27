@@ -1,12 +1,12 @@
 # 待办与已知缺口 / TODO and known gaps
 
-> 最近一次对照仓库实际实现重写：2026-12-13。只保留**仍未完成**的项；已完成的移到
+> 最近一次对照仓库实际实现重写：2026-12-27（Round 1–6 收口）。只保留**仍未完成**的项；已完成的移到
 > 文末「已完成（归档）」，不再逐项打勾。优先级从高到低排列，规模用 S / M / L 标注。
 >
 > **约定**：新增需求先写测试再写实现；面向用户的文案中英双语；版本号与发版时机由
 > 项目所有者决定，协作者只提交代码与建议。
 >
-> **English.** Rewritten against the code as of 2026-12-13. Only unfinished work remains;
+> **English.** Rewritten against the code as of 2026-12-27 (after rounds 1–6). Only unfinished work remains;
 > completed items moved to the archive at the bottom without checkboxes. Priorities run high
 > to low, with S/M/L size hints. Tests come before implementation, user-facing text is
 > bilingual, and release timing belongs to the project owner.
@@ -35,44 +35,50 @@ same-host dual agents) are in [ARCHITECTURE-BOUNDARIES.md](ARCHITECTURE-BOUNDARI
 > separate from `bad_password`. Acceptance: password-only login fails once enabled, each
 > recovery code works once, and the emergency switch bypasses TOTP but never the password.
 
-### 2. 依赖审计阻断后的已知 Rust 漏洞（M）
+### 2. 依赖豁免复审：4 个 advisory（M）
 
-`audit` job 已改为默认阻塞（`AUDIT_BLOCKING=1`）。当前 `Cargo.lock` 里有 2 个
-moderate 级别的 Rust advisory，会让 CI 直接变红：
+`audit` job 仍默认阻塞（`AUDIT_BLOCKING=1`）。`.cargo/audit.toml` 当前显式豁免 **4 个**
+上游暂无可用修复版本的告警（详见 [QUALITY.md](QUALITY.md) 第 3 节）；新增告警仍会让 CI 变红。
 
-| 包 | Advisory | 现状 |
-|---|---|---|
-| `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459（CVE-2026-119375） | 需等 `sqlx` 升级到 `libsqlite3-sys >= 0.39` |
-| `rsa` 0.9.10 | RUSTSEC-2023-0071（Marvin Attack） | `cargo tree -i rsa` 为空，是锁文件残留；评估删除或等上游 |
+| 包（锁文件版本） | Advisory | 豁免理由 | 退出条件 |
+|---|---|---|---|
+| `libsqlite3-sys` 0.30.1 | RUSTSEC-2026-0459 | sqlx 的 `bundled` SQLite；需等 `sqlx` 升级到 `libsqlite3-sys >= 0.39` | sqlx 升级后移除 |
+| `rsa` 0.9.10 | RUSTSEC-2023-0071（Marvin Attack） | 不在活跃依赖树（`cargo tree -i rsa` 为空），锁文件残留 | 能从锁文件移除或上游修复 |
+| `curve25519-dalek` 4.1.3 | RUSTSEC-2026-0620（AVX-512 scalar 问题） | 已是最新兼容版 4.1.3，暂无修复版 | 上游发布修复版并升级 |
+| `url` 2.5.8 | RUSTSEC-2026-0592（嵌套 origin 栈溢出） | 已是最新兼容版，暂无修复版 | 上游发布修复版并升级 |
 
-**要求**：优先升级依赖；确实无法升级时，必须走**显式、有期限、写清理由**的安全豁免，
-不允许把 `AUDIT_BLOCKING` 长期改回 0 来绕过。npm 侧 4 个 moderate（`shadcn` 构建期
-工具链）不触发阻塞阈值，但仍应随上游修复。
+**复审日期：2027-03-31。** 到期前逐项检查上游是否已有修复版本；能升级就升级并删除豁免，
+不能升级则续期并在本节、`.cargo/audit.toml` 与 [QUALITY.md](QUALITY.md) 同步理由与新的复审
+日期。不允许把 `AUDIT_BLOCKING` 长期改回 0 来绕过。npm 侧 4 个 moderate（`shadcn` 构建期
+工具链）仍不触发阻塞阈值，但应随上游修复。
 
-> **English.** CI now blocks on audit findings. Two Rust moderates will fail it:
-> `libsqlite3-sys` 0.30.1 (waiting on `sqlx` / `libsqlite3-sys >= 0.39`) and `rsa` 0.9.10
-> (not in the active tree; a lockfile leftover). Upgrade first; if that is impossible, use an
-> explicit, time-bounded, documented exemption — do not permanently set `AUDIT_BLOCKING=0`.
-> The four npm moderates are build-time `shadcn` tooling only and stay below the blocking
-> threshold.
+> **English.** The audit job still blocks by default (`AUDIT_BLOCKING=1`). `.cargo/audit.toml`
+> explicitly exempts four advisories with no compatible fixed release (see [QUALITY.md](QUALITY.md)
+> section 3); any new advisory still fails CI. **Next review: 2027-03-31.** Upgrade and drop an
+> exemption as soon as a fix ships; otherwise renew it with the reason and new date recorded in this
+> section, `.cargo/audit.toml` and [QUALITY.md](QUALITY.md). Do not permanently set
+> `AUDIT_BLOCKING=0`. The four npm moderates are build-time `shadcn` tooling only and stay below
+> the blocking threshold.
 
 ## P1 · 运维可靠性 / Operations
 
-### 3. 证书外部签发 Webhook + 到期告警（S）
+### 3. 证书外部签发 Webhook + 到期 / 磁盘告警（S）
 
 现在只支持手动上传证书；`certificate::is_expiring` 已有「剩余天数」判定，但**没有**
-`cert_expiring` 告警事件。要做：
+`cert_expiring` 告警事件；磁盘也只有心跳上报的 `disk` 事实，没有使用率告警。要做：
 
 - 接收 certbot / acme.sh / Certimate 推送证书的 Webhook（带单独 token、限流、审计）；
 - 新增 `cert_expiring` 告警，在到期前 7 / 3 / 1 天通知，冷却去重；
+- 新增磁盘使用率告警（例如数据分区 ≥ 85% 持续多个采样后提醒），冷却去重；
 - 通知内容不得包含私钥或完整证书正文。
 
 明确不做 ACME 自动签发（见文末「明确不做」）。
 
 > **English.** Certificates are upload-only today. `certificate::is_expiring` exists, but
-> there is no `cert_expiring` alert. Add a token-protected webhook for external issuers and a
-> 7/3/1-day expiry alert with cooldown; never include private keys or certificate bodies in
-> notifications. ACME remains out of scope.
+> there is no `cert_expiring` alert, and disk usage is only reported as a heartbeat fact with no
+> alert. Add a token-protected webhook for external issuers, a 7/3/1-day expiry alert and a disk
+> usage alert with cooldown; never include private keys or certificate bodies in notifications.
+> ACME remains out of scope.
 
 ### 4. 告警每日摘要（S）
 
@@ -99,7 +105,7 @@ moderate 级别的 Rust advisory，会让 CI 直接变红：
 
 CI 的 `docker` job 已经覆盖：多阶段构建（含 web build）、用真实 `docker compose` 起栈、
 `127.0.0.1` 端口发布、`prepare-data` 的属主修复、`./data` bind mount 里出现 SQLite、
-`/api/v1/health`、SPA 可访问、非 root 断言、Docker 自身 healthcheck。**仍未覆盖**的是
+`/api/v1/health`、SPA 可访问、非 root 断言、Docker 自身 healthcheck（现为 `/api/v1/ready`）。**仍未覆盖**的是
 真实公网部署形态：
 
 - 宿主机 nginx / Caddy 反代 + TLS 后，`/api/agent/ws` 升级、真实 IP、`X-Forwarded-Proto`
@@ -112,23 +118,27 @@ CI 的 `docker` job 已经覆盖：多阶段构建（含 web build）、用真�
 > **English.** CI already covers the image build (including the SPA), a real
 > `docker compose` stack, loopback-only publishing, `prepare-data` ownership repair, a SQLite
 > file in the `./data` bind mount, `/api/v1/health`, the SPA response, a non-root process and
-> Docker's own healthcheck. Still unverified: a host nginx/Caddy TLS proxy (WebSocket upgrade,
+> Docker's own healthcheck (now `/api/v1/ready`). Still unverified: a host nginx/Caddy TLS proxy (WebSocket upgrade,
 > real client IP, `X-Forwarded-Proto`, `https://` install commands), data surviving container
 > recreation, and `prepare-data` duration with a large `agent-cache` under a non-1000 host user.
 > See [DEPLOY.md](DEPLOY.md).
 
 ## P2 · 可观测与转发 / Observability and forwarding
 
-### 7. nftables 内核 counters 与真实流量回归（M）
+### 7. nftables 真实 DNAT 流量回归（M）
 
-`verify-nftables.yml` 已经在真实内核上装载/重建/删除规则，但还缺：
+内核 counters **已实现**：Agent 在 dnat 规则前放 `counter`，用
+`nft -j list table inet pierwave` 解析每条规则的字节数（`nftables::parse_counters`），
+经心跳上报并进入转发计量（与 native/realm 同一套日表对账）；表未重建时保留计数，
+规则变化才重建。**仍未覆盖**：真实转发流量回归——入口收到 TCP/UDP 后确实 DNAT 到目标，
+而不只是规则能装进内核、counter 能解析。
 
-- 解析 `nft list ruleset -a` 的 counters（或等价手段），让面板能看到每条规则的字节/包数；
-- 真实转发流量回归：入口收到 TCP/UDP 后确实 DNAT 到目标，而不只是规则能装进内核。
-
-> **English.** `verify-nftables.yml` loads, rebuilds and deletes the rules on a real kernel,
-> but there is no counter observability (bytes/packets per rule) and no real forwarded traffic
-> assertion. Add both.
+> **English.** nftables counters are implemented: the Agent places `counter` before each dnat
+> rule, parses per-rule bytes from `nft -j list table inet pierwave` (`nftables::parse_counters`),
+> reports them in heartbeats and meters them through the same daily reconciliation as
+> native/realm; counters survive when the table is not rebuilt. What is still missing is the real
+> forwarded-traffic regression: entry TCP/UDP traffic must actually be DNATed to the target, not
+> just loadable rules and parseable counters.
 
 ### 8. 异地备份的 S3 / 对象存储后端（M）
 
@@ -148,6 +158,34 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 > **English.** The `upgrade_failed` alert and translations exist, but the server page does not
 > tell the operator that a failed local watchdog means manual host access. Surface the next
 > action (retry / reinstall / manual check) on failed upgrade rows.
+
+### 10. 备份主密钥轮换与分块流式 AEAD（M）
+
+当前 `secret.key` / `PIERWAVE_SECRET_KEY` 不能轮换：换密钥后旧密文解不开，没有
+`re-encrypt` 命令。导出下载已改为 64 KiB 流式 Body、导出/恢复加解密已原地化并加了磁盘预检与
+并发闸门，但加密信封仍是**整文件单一 AEAD**：恢复加密备份时会把 gzip 产物整体读进内存
+（受 `PIERWAVE_BACKUP_MAX_BYTES` 约束，默认 2 GiB）。要做：保留旧密钥的轮换流程（一次性重写
+`settings` 与可选重加密备份）、分块流式 AEAD 以降低恢复内存峰值、旧备份重加密工具。详见
+[BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md) §7「未做」。
+
+> **English.** The master key cannot be rotated: changing `secret.key` / `PIERWAVE_SECRET_KEY`
+> makes old ciphertext unreadable, and there is no `re-encrypt` command. Export downloads already
+> stream in 64 KiB chunks and export/restore crypto works in place, with a disk pre-check and a
+> concurrency gate, but the envelope is still a single whole-file AEAD: restoring an encrypted
+> backup reads the gzip artifact into memory (bounded by `PIERWAVE_BACKUP_MAX_BYTES`, default 2 GiB).
+> Needed: a rotation flow that keeps the old key, re-encrypts `settings` and optionally existing
+> backups, chunked streaming AEAD to cut restore memory, and a re-encryption tool. See
+> [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md) §7.
+
+### 11. 审计日志防篡改（M）
+
+审计与登录审计目前是可查询、可分页的普通表，管理员或拿到数据库的人可以直接改/删。需要
+哈希链或定期外部归档（带摘要锚定），至少让篡改可被发现；同时保持现有 `before` 游标分页与
+`audit` 动作码不变。
+
+> **English.** Audit and login-audit rows are ordinary tables; anyone with database access can
+> edit or delete them. Add tamper evidence (hash chain or periodically archived digests) while
+> preserving the existing `before`-cursor pagination and audit action codes.
 
 ## P3 · 低优先 / Low priority
 
@@ -211,6 +249,27 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 - **工具链固定**：`rust-toolchain.toml` 固定 `1.98.1`（与当前 CI 一致），CI 用
   `rustup toolchain install` 读取，不再依赖 `@stable`。
 - **审计日志分页**：`/api/v1/audit` 支持 `before` 游标与 `limit`。
+- **Round 1–3 审计收口**：核心产品旅程、认证/会话/API Token/CSRF/`X-Forwarded-For`
+  信任边界、目标地址 SSRF 守卫，以及订单/退款/兑换码/额度快照与计量一致性修复
+  （对应提交 `fe72e6ec`、`73698089`、`9d4a61f0`、`9c07adc5`）。
+- **Round 4 Agent 运行可靠性**：WebSocket 建连/发送/读空闲超时（`ws_connect_timeout_ms`）、
+  受管文件权限漂移检测与收紧、native TCP 连接上限（`forward_tcp_max_connections*` /
+  `forward_tcp_idle_timeout_secs` / `forward_tcp_max_lifetime_secs`）与 `LimitNOFILE=65535`、
+  外部命令超时与进程组清理、`[agent.apply.stale]` / `[agent.apply.superseded]`、
+  升级前二进制版本核对与 `RuntimeReport`（协议 39）、NIC 变化重发。
+- **Round 4 备份与升级可靠性**：恢复兼容 WAL 裸 `.db`、`restore-pending` 409 /
+  `?overwrite=true` / 摘要核对、`force` 显式丢弃旧秘密、`.pre-restore-*` 7 天保留；
+  单台升级取消 `POST /api/v1/servers/{id}/upgrade/cancel` 与批次取消、批量升级 HTTPS base、
+  Agent 升级 pending 原子化、升级失败保留现场与回滚边界。
+- **Round 5 前后端收口**：权益快照、套餐保存原子性与前端 UX/可访问性修复
+  （对应提交 `6f50a9f5`、`48b55e02`）。
+- **Round 6 部署安全默认值与文档**：systemd 安装器默认回环绑定、`--bind` IPv4/IPv6
+  校验与探测地址推导、健康探测优先 `/api/v1/ready`（仅 404 回退 `/api/v1/health`）、
+  `PIERWAVE_AGENT_CACHE` 持久化、安装自测；README/DEPLOY 升级回滚语义、告警与通知、
+  备份/恢复演练、网络前置条件、Docker 日志上限与就绪探针；`/api/v1/ready` 与
+  `initial-admin-password`（0600）随机密码落盘；read-scope API Token 可访问 `/ready`；
+  备份导出改为 64 KiB 流式 Body、导出前 `df -Pk` 磁盘预检（`backup.disk_space_insufficient`）、
+  导出/异地备份/恢复共用并发闸门、加解密原地化。
 
 > **English archive.** Real-Xray verification (now a release gate), installer self-test,
 > backup/restore, bilingual error codes, subscription formats and third-round templates,
@@ -222,6 +281,22 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
 > web build, non-root, loopback-only compose, CI smoke), blocking dependency audit, the
 > release verification gate, real musl execution (x86_64 native and aarch64 master
 > startup/health/SPA under qemu-user or an arm64 container), and the pinned Rust toolchain.
+> Rounds 1–3 closed the core product journey, auth/session/token/CSRF/XFF boundaries, SSRF
+> target guards and order/refund/redeem/quota consistency. Round 4 added Agent runtime
+> reliability (WS connect/send/idle timeouts, managed-file permission drift, native TCP caps +
+> `LimitNOFILE`, external-command timeouts and process-group cleanup, stale/superseded desired
+> states, upgrade version check and `RuntimeReport`) plus backup/upgrade hardening (WAL raw
+> restore, `restore-pending` 409/overwrite/digests, `force`, 7-day pre-restore retention,
+> single and batch upgrade cancel, batch HTTPS base, atomic upgrade pending). Round 5 closed
+> entitlement snapshots, atomic package saves and frontend UX/accessibility fixes. Round 6
+> adds secure deployment defaults and docs: loopback systemd bind, `--bind` validation and
+> probe-host derivation, `/api/v1/ready` with 404 fallback to `/api/v1/health`,
+> `PIERWAVE_AGENT_CACHE` persistence, installer self-tests, upgrade/rollback and alert docs,
+> backup drill, network prerequisites, Docker log caps/readiness probe, and the readiness
+> endpoint plus `initial-admin-password` (0600) bootstrap password file. It also lets
+> read-scoped API tokens access `/ready`, streams backup downloads in 64 KiB chunks, pre-checks
+> free space with `df -Pk` (`backup.disk_space_insufficient`), shares one concurrency gate across
+> export / off-site backup / restore, and performs export/restore crypto in place.
 
 ## 明确不做 / Deliberately not built
 

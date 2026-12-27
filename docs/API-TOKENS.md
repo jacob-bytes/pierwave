@@ -70,7 +70,7 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
 
 | scope | 权限 |
 |---|---|
-| `read`（默认） | 只能访问 `/api/v1/health` 与 `/api/v1/public/status`；其它 GET 返回 `403 api_token.sensitive_endpoint`，写操作返回 `403 api_token.read_only`，**不能用于 MCP**（`403 api_token.mcp_requires_admin`） |
+| `read`（默认） | 只能访问 `/api/v1/health`、`/api/v1/ready` 与 `/api/v1/public/status`；其它 GET 返回 `403 api_token.sensitive_endpoint`，写操作返回 `403 api_token.read_only`，**不能用于 MCP**（`403 api_token.mcp_requires_admin`） |
 | `admin` | 等同管理员会话，可读写；MCP 必须使用 admin |
 
 **read token 只能访问健康检查与公开状态，MCP 一律需要 admin。** `/mcp` 的 5 个工具虽然只读，
@@ -84,25 +84,26 @@ API Token 用于脚本、CI 与 MCP 等非浏览器客户端。它和浏览器 C
 ### read 只用于健康检查与公开状态
 
 read scope 的定位是**健康检查与监控探针**，不是「能看大部分数据的只读账号」。
-它只允许两个精确路径：
+它只允许三个精确路径：
 
 | 路径 | 说明 |
 |---|---|
 | `/api/v1/health` | 面板存活与名称（不含版本） |
+| `/api/v1/ready` | 就绪探针（数据库 + 主密钥可用时 200，否则 503；不返回错误细节） |
 | `/api/v1/public/status` | 公开状态页（本身无需登录） |
 
-除这两个路径外的所有 `/api/v1/*` GET 一律返回 `403 api_token.sensitive_endpoint`，
+除这三个路径外的所有 `/api/v1/*` GET 一律返回 `403 api_token.sensitive_endpoint`，
 包括但不限于 overview / stats / enforcement / forward-traffic / servers / nodes /
 users / subscriptions / agent-upgrades/batches。要读业务数据请用 admin scope。
 
-匹配是**精确路径**：`/api/v1/health/extra`、`/api/v1/public/status/extra` 都不会
+匹配是**精确路径**：`/api/v1/health/extra`、`/api/v1/ready/extra`、`/api/v1/public/status/extra` 都不会
 被放行。`SENSITIVE_READ_PREFIXES` / `SENSITIVE_READ_DETAIL_PREFIXES` 仍保留为纵深
 防御名单：即使未来某个接口被加进 allowlist，只要它在敏感名单里仍会被拒绝。
 allowlist 与敏感名单集中定义在 `crates/master/src/auth.rs`。
 
 匿名 `/api/v1/health` 不再返回版本号；登录后读取面板版本用
 `GET /api/v1/version`（任何已认证会话，返回 `{ "version": "..." }`）。read scope
-token 仍只允许 `/api/v1/health` 与 `/api/v1/public/status`，不包含版本接口。
+token 仍只允许 `/api/v1/health`、`/api/v1/ready` 与 `/api/v1/public/status`，不包含版本接口。
 
 ### 鉴权与限流
 
@@ -231,7 +232,7 @@ limited to health checks and public status (see below).
 
 | scope | Permission |
 |---|---|
-| `read` (default) | Only `/api/v1/health` and `/api/v1/public/status`; other GETs return `403 api_token.sensitive_endpoint`, writes return `403 api_token.read_only`, and it **cannot be used for MCP** (`403 api_token.mcp_requires_admin`) |
+| `read` (default) | Only `/api/v1/health`, `/api/v1/ready` and `/api/v1/public/status`; other GETs return `403 api_token.sensitive_endpoint`, writes return `403 api_token.read_only`, and it **cannot be used for MCP** (`403 api_token.mcp_requires_admin`) |
 | `admin` | Equivalent to an administrator session; read and write; required for MCP |
 
 **A read token can only access health checks and public status; MCP always requires admin.** The
@@ -248,11 +249,12 @@ token. A read-scoped token cannot even list tokens
 ### read is only for health checks and public status
 
 The read scope is intended for **health checks and monitoring probes**, not as a
-read-mostly account. It allows exactly two paths:
+read-mostly account. It allows exactly three paths:
 
 | Path | Purpose |
 |---|---|
 | `/api/v1/health` | Panel liveness and name (no version) |
+| `/api/v1/ready` | Readiness probe (200 when the DB and master key are usable, else 503; no error detail) |
 | `/api/v1/public/status` | Public status page (public anyway) |
 
 Every other `/api/v1/*` GET returns `403 api_token.sensitive_endpoint`, including
@@ -260,7 +262,7 @@ overview / stats / enforcement / forward-traffic / servers / nodes / users /
 subscriptions / agent-upgrades/batches. Use an admin-scoped token to read business
 data.
 
-Matching is **exact**: `/api/v1/health/extra` and
+Matching is **exact**: `/api/v1/health/extra`, `/api/v1/ready/extra` and
 `/api/v1/public/status/extra` are not allowed. `SENSITIVE_READ_PREFIXES` /
 `SENSITIVE_READ_DETAIL_PREFIXES` remain as defense-in-depth: even if an endpoint is
 added to the allowlist later, it is still denied when present in the sensitive lists.
@@ -269,7 +271,7 @@ The allowlist and sensitive lists live in `crates/master/src/auth.rs`.
 The anonymous `/api/v1/health` no longer returns a version. After login, the panel
 version is available from `GET /api/v1/version` (any authenticated session; returns
 `{ "version": "..." }`). Read-scoped tokens are still limited to
-`/api/v1/health` and `/api/v1/public/status`, not the version endpoint.
+`/api/v1/health`, `/api/v1/ready` and `/api/v1/public/status`, not the version endpoint.
 
 ### Auth and rate limiting
 

@@ -360,7 +360,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     if let Some(generated) = db.ensure_admin(admin_password).await? {
-        tracing::warn!("已创建初始管理员 admin，密码：{generated}（请立刻修改）");
+        report_generated_admin_password(db_path.as_deref(), &generated);
     }
 
     #[cfg(feature = "embed-web")]
@@ -471,6 +471,57 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// 初始管理员随机密码的输出方式。
+///
+/// **绝不把明文密码写进结构化日志 / stdout / stderr**（journald、容器日志、
+/// 日志采集会长期留存）。优先写到数据目录下的 `initial-admin-password`
+/// （0600，与数据库同目录），日志只记录文件路径；只有数据库在内存里或文件
+/// 写失败、且 stderr 是交互终端时才直接打印，非交互场景宁可报错也不输出明文。
+fn report_generated_admin_password(db_path: Option<&std::path::Path>, generated: &str) {
+    let interactive = std::io::IsTerminal::is_terminal(&std::io::stderr());
+    report_generated_admin_password_with(db_path, generated, interactive);
+}
+
+fn report_generated_admin_password_with(
+    db_path: Option<&std::path::Path>,
+    generated: &str,
+    interactive: bool,
+) {
+    let dir = db_path
+        .and_then(std::path::Path::parent)
+        .filter(|dir| !dir.as_os_str().is_empty());
+    if let Some(dir) = dir {
+        let path = dir.join("initial-admin-password");
+        match pierwave_domain::fs_security::write_private_file(
+            &path,
+            format!("{generated}\n").as_bytes(),
+        ) {
+            Ok(()) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    "已创建初始管理员 admin；随机密码已写入该 0600 文件（仅本机可读，登录后请立刻修改并删除该文件）"
+                );
+                return;
+            }
+            Err(error) => {
+                tracing::error!(
+                    path = %path.display(),
+                    %error,
+                    "写入初始管理员密码文件失败"
+                );
+            }
+        }
+    }
+    if interactive {
+        // 仅交互终端：帮助本机开发者 / 手动运行者拿到初始密码，不进入日志管道。
+        eprintln!("已创建初始管理员 admin，随机密码：{generated}（请立刻修改）");
+    } else {
+        tracing::error!(
+            "已创建初始管理员 admin，但无法写入密码文件且当前不是交互终端；未输出明文密码。请设置 PIERWAVE_ADMIN_PASSWORD 后重建管理员或重置密码"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -506,5 +557,101 @@ mod tests {
             "info"
         );
         assert_eq!(log_filter_from(true, |_| None), DEBUG_LOG_FILTER);
+    }
+
+    /// Round6 P2-8：随机初始管理员密码只写入 0600 文件（日志只给路径），
+    /// 绝不把明文写进结构化日志 / 非交互 stdout/stderr。
+    #[test]
+    fn generated_admin_password_is_written_privately_and_never_logged() {
+        use std::sync::{Arc, Mutex};
+
+        use tracing_subscriber::layer::SubscriberExt;
+
+        #[derive(Clone, Default)]
+        struct CapturedLogs(Arc<Mutex<Vec<String>>>);
+
+        struct FieldVisitor {
+            fields: Vec<String>,
+        }
+
+        impl tracing::field::Visit for FieldVisitor {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                self.fields.push(format!("{}={value:?}", field.name()));
+            }
+
+            fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+                self.fields.push(format!("{}={value}", field.name()));
+            }
+        }
+
+        struct LogCaptureLayer(CapturedLogs);
+
+        impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for LogCaptureLayer {
+            fn on_event(
+                &self,
+                event: &tracing::Event<'_>,
+                _context: tracing_subscriber::layer::Context<'_, S>,
+            ) {
+                let mut visitor = FieldVisitor { fields: Vec::new() };
+                event.record(&mut visitor);
+                self.0
+                     .0
+                    .lock()
+                    .expect("log capture poisoned")
+                    .push(visitor.fields.join(" "));
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "pierwave-initial-admin-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("pierwave.db");
+        let password = "Init-Admin-Password-9f3c";
+
+        // 文件型数据库：密码写入与数据库同目录的 0600 文件，日志只出现路径。
+        let logs = CapturedLogs::default();
+        let subscriber = tracing_subscriber::registry().with(LogCaptureLayer(logs.clone()));
+        tracing::subscriber::with_default(subscriber, || {
+            report_generated_admin_password_with(Some(&db_path), password, false);
+        });
+        let password_file = dir.join("initial-admin-password");
+        let content = std::fs::read_to_string(&password_file).unwrap();
+        assert_eq!(content.trim_end(), password, "文件里必须是可登录的明文密码");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&password_file)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600, "初始密码文件必须是 0600");
+        }
+        let captured = logs.0.lock().unwrap().join("\n");
+        assert!(
+            !captured.contains(password),
+            "结构化日志绝不能包含明文密码：{captured}"
+        );
+        assert!(
+            captured.contains("initial-admin-password"),
+            "日志应只给出密码文件路径：{captured}"
+        );
+
+        // 内存库且非交互终端：无法落盘时只能报错，不能把明文写进日志。
+        let logs = CapturedLogs::default();
+        let subscriber = tracing_subscriber::registry().with(LogCaptureLayer(logs.clone()));
+        tracing::subscriber::with_default(subscriber, || {
+            report_generated_admin_password_with(None, password, false);
+        });
+        let captured = logs.0.lock().unwrap().join("\n");
+        assert!(
+            !captured.contains(password),
+            "非交互且无法写文件时也不能把明文写进日志：{captured}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

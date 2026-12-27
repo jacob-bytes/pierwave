@@ -47,11 +47,11 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 ### Observability
 - Overview: online servers, today/month traffic, protocol mix and trend, top servers/users, chain health and alerts.
 - Public status page without login: 24h/7d availability, load/memory/disk, current rate and totals; it can be disabled.
-- Rates are heartbeat counter deltas; availability approximates TCP probe success. Alerts go to Telegram/webhook (six events, cooldowns).
+- Rates are heartbeat counter deltas; availability approximates TCP probe success. Alerts cover 11 event types (server offline, quota exhausted, chain degraded, upgrade failed, backup failed, update available, login failed, new-IP login, new subscription client, sustained CPU, connection spike) and go to Telegram / https webhook channels with a configurable cooldown (default 600 s); CPU/connection anomaly detection uses its own 30-minute cooldown. Webhook URLs must be `https://`.
 - Upgrade notes: legacy `http://` Webhook values are preserved but flagged invalid (and not delivered) until changed to https; chain availability alerts use a healthy-streak hysteresis; admins can reset a user's cumulative account usage from the Users menu. See [docs/ROUND-16.md](docs/ROUND-16.md).
 
 ### Operations
-- Backups are one SQLite snapshot (`VACUUM INTO` + gzip), optionally uploaded to WebDAV and pruned by retention.
+- Backups are one SQLite snapshot (`VACUUM INTO` + gzip), encrypted by default as AES-256-GCM `PWSB` envelope (`backup_encrypt=true`), optionally uploaded to WebDAV and pruned by retention. Keep the original `secret.key` / `PIERWAVE_SECRET_KEY` separately: an encrypted backup cannot be restored elsewhere without it. See [docs/BACKUP_ENCRYPTION.md](docs/BACKUP_ENCRYPTION.md).
 - Update checks cover master and agent versions; audit log, read-only MCP stdio server and an admin Telegram bot.
 
 ## Architecture
@@ -115,6 +115,10 @@ The user view returns only the signed-in user's data: quota, subscription link, 
 
 ## Quick start
 
+Before exposing the panel, check [Network & host prerequisites](docs/DEPLOY.md#prerequisites) (HTTPS
+reverse proxy, loopback 8787, Agent outbound `wss://` 443, node/forward ports, stats API
+`127.0.0.1:10085`, `nft`/realm/tunnel capabilities and optional outbound checks).
+
 ### Docker
 
 ```bash
@@ -125,7 +129,12 @@ docker compose up -d
 
 The panel is published on **loopback only** (`http://127.0.0.1:8787`); put nginx or Caddy in front
 with TLS before exposing it, see [docs/DEPLOY.md](docs/DEPLOY.md) for the reverse-proxy and
-`X-Forwarded-*` requirements. The image builds the SPA during `docker build` and runs the master
+`X-Forwarded-*` requirements. Sign in as `admin` with the password you set in `.env`; `docker compose`
+refuses to start while `PIERWAVE_ADMIN_PASSWORD` is empty. If you start the image directly with
+`docker run` and no password variable, the master writes a generated password to
+`/data/initial-admin-password` (0600) on first database creation and logs only that path (only when
+the database is in memory or that file cannot be written and stderr is an interactive terminal does
+it print the password to that terminal; non-interactive runs never print plaintext). The image builds the SPA during `docker build` and runs the master
 as a non-root user (uid/gid 1000) that only writes `/data`; a one-shot `prepare-data` service
 chowns the `./data` bind mount to that user first. The database, `secret.key` and agent release
 cache live in `./data` (bind-mounted), so recreating the container keeps your data. If your host
@@ -140,7 +149,27 @@ sudo bash scripts/install.sh install
 sudo scripts/install.sh status
 ```
 
-The script verifies the release (Ed25519 + SHA256), installs the signed Agent distribution to `/opt/pierwave/agent-dist`, writes the systemd unit, generates an admin password, prints it once and checks both `/api/v1/health` and the panel HTML at `/`. Releases `>=0.20.5` embed the panel frontend in the master binary (old releases may still install it to `/opt/pierwave/web/dist`; use `PIERWAVE_WEB_DIR` to override the embedded frontend with a directory). Later:
+The script verifies the release (Ed25519 + SHA256), installs the signed Agent distribution to
+`/opt/pierwave/agent-dist`, writes the systemd unit, generates an admin password and prints it once,
+and checks the API health endpoint plus the panel HTML at `/`. The installer listens on **loopback
+only** (`127.0.0.1:8787`) by default and sets `PIERWAVE_AGENT_CACHE=/var/lib/pierwave/agent-cache`
+(inside the unit's writable data directory), so the panel is not reachable over plaintext HTTP from
+other hosts and Agent release caching works under `ProtectSystem=strict`. Put an HTTPS reverse proxy
+in front and configure `agent_base_url` (Settings) or forward `X-Forwarded-Proto: https` before
+enrolling Agents; the Agent install command must be `https://`. Pass `--bind <addr>` to listen
+elsewhere explicitly (IPv4 or IPv6 without a port, e.g. `10.0.0.5` or `::1`; IPv6 is written
+bracketed in `PIERWAVE_ADDR`); the installer prints a prominent security warning for any non-loopback
+bind. `upgrade` / `status` derive the health-probe address from the actual bind (`0.0.0.0`/`::`
+probe loopback, a specific IP probes itself) and prefer `/api/v1/ready`, falling back to
+`/api/v1/health` only when `/ready` returns 404 (older masters). Sign in as `admin`: the password
+comes from `/etc/pierwave/pierwave.env` (`PIERWAVE_ADMIN_PASSWORD`); a generated password is printed
+once for a new database (or, when the master starts a new database without that variable, it is
+written to `<data-dir>/initial-admin-password`, 0600, and only the path is logged; interactive
+local runs may fall back to printing it to the terminal when that file cannot be written). Delete
+that file after changing the password. Releases
+`>=0.20.5` embed the panel frontend in the master binary (old releases may still install it to
+`/opt/pierwave/web/dist`; use `PIERWAVE_WEB_DIR` to override the embedded frontend with a directory).
+Later:
 
 ```bash
 sudo scripts/install.sh upgrade
@@ -149,16 +178,31 @@ sudo scripts/install.sh uninstall --purge   # also deletes the data directory
 
 `upgrade` snapshots the database consistently in `/opt/pierwave/backups/upgrade-<timestamp>/` before
 starting the new version. Successful upgrades keep the latest 5 snapshots
-(`PIERWAVE_UPGRADE_BACKUP_KEEP`; non-numeric, zero or negative values warn and fall back to 5). If
-the new version fails, the installer stops the service, saves the post-migration database as
-`<snapshot>/migrated.db`, restores the binary, frontend, Agent distribution, unit and the
-pre-upgrade database (including WAL/SHM), and verifies the previous version is healthy. The
-rollback output prints the migrated database path and warns that writes made after the snapshot are
-lost. A failed snapshot aborts the upgrade without changing the installation. Re-running `install`
-on an existing installation also snapshots the database and existing config under
-`/opt/pierwave/backups/install-<timestamp>/` and rolls back on failure; `install-*` snapshots are
-not auto-pruned (delete them manually or with `uninstall --purge`), and fresh installs create no
-snapshot.
+(`PIERWAVE_UPGRADE_BACKUP_KEEP`; non-numeric, zero or negative values warn and fall back to 5). A
+failed snapshot aborts the upgrade without changing the installation. The installer first checks
+schema compatibility (signed `schema-compat` asset, or the target binary's `--schema-compat` probe):
+
+- **Compatible failure** (default): the installer stops the service, rolls back the binary,
+  frontend, Agent distribution and unit, **keeps the database** (including writes made after the
+  snapshot), restarts and verifies the previous version. The pre-upgrade snapshot stays for
+  disaster recovery and is **not** restored automatically; `--restore-db` is the only path that
+  restores it, and it first saves the post-migration database as `<snapshot>/migrated.db` and warns
+  that writes made after the snapshot are lost. No `migrated.db` is created when the database is kept.
+- **Breaking upgrade** (`breaking` or unknown compatibility): requires `--maintenance`, otherwise the
+  installer refuses before changing anything. Maintenance mode stops the service before taking the
+  stopped-writes snapshot. If a breaking upgrade fails, the service stays **stopped** and the unit is
+  **disabled** (`systemctl disable pierwave-master`) so a reboot cannot start the old binary on the
+  migrated database; the migrated database is kept as `<snapshot>/migrated.db`, the snapshot is not
+  restored automatically, and the output points to `install.sh upgrade --restore-db` (or a later
+  `install --restore-db`). Only `--restore-db` restores the pre-upgrade snapshot, re-enables the
+  unit and starts the previous version. A compatible upgrade may also pass `--maintenance`
+  (stop, then snapshot) and never disables the unit on failure.
+
+Re-running `install` on an existing installation snapshots the database and existing config under
+`/opt/pierwave/backups/install-<timestamp>/` and follows the same compatibility/rollback rules;
+`install-*` snapshots are not auto-pruned (delete them manually or with `uninstall --purge`), and
+fresh installs create no snapshot. Full semantics and recovery commands are in
+[docs/DEPLOY.md](docs/DEPLOY.md) and [docs/RELEASE.md](docs/RELEASE.md).
 
 Every Agent host needs Xray-core (`xray` on PATH and a running `xray` service); `geoip.dat` / `geosite.dat` are not required. `sudo scripts/install.sh install --with-xray` installs the official binary on the master host (verified against the published `.dgst` SHA2-256) without creating an xray service. If the Agent distribution could not be downloaded during master install, the installer warns that panel enrollment will return 502 until you fix it; see [docs/DEPLOY.md](docs/DEPLOY.md) for mirrors and `PIERWAVE_AGENT_VERSION`.
 

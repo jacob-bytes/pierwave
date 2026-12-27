@@ -20,13 +20,17 @@ startup, see `docs/USER-FORWARDS.md`.
 备份类两个错误码分工固定：**数据库超过大小上限统一用 `backup.export_too_large`
 （400，带 `db_bytes` / `max_bytes`）**，导出 `GET /backup` 与异地备份
 `POST /backup/remote/run` 共用；**`backup.remote_upload_failed`（502）只表示
-真正的传输、认证或磁盘错误**，不能用来表示超限。
+真正的传输、认证或磁盘错误**，不能用来表示超限。导出前可用磁盘预检不足
+返回 400 `backup.disk_space_insufficient`（带 `available_bytes` /
+`required_bytes`）；快照后复查实际大小超限仍返回 `backup.export_too_large`。
 
 Backup errors have a fixed split: **an oversized database always uses
 `backup.export_too_large` (400, with `db_bytes` / `max_bytes`)**, for both
 `GET /backup` and `POST /backup/remote/run`; **`backup.remote_upload_failed`
 (502) means a real transport, authentication or disk failure only** and must not
-be used for the size limit.
+be used for the size limit. The pre-export free-space check returns 400
+`backup.disk_space_insufficient` (`available_bytes` / `required_bytes`); the
+post-snapshot actual-size re-check still returns `backup.export_too_large`.
 
 恢复上传默认不覆盖已有 pending：`POST /api/v1/backup/restore` 在
 `<db>.restore-pending` 已存在时必须带 `?overwrite=true`，否则返回 409
@@ -268,6 +272,7 @@ cancelled）。显式取消接口：`POST /api/v1/servers/{id}/upgrade/cancel`�
 | `backup.restore_migration_too_new` | 备份的迁移版本 {version} 高于当前程序支持的 {supported} | supported, version |
 | `backup.restore_too_large` | 备份文件超过上限（与导出 / `/backup/info` 共用 `max_bytes`） | max_bytes, max_mb |
 | `backup.export_too_large` | 当前数据库超过导出/异地备份上限（400）；请清理数据或调大 PIERWAVE_MAX_BACKUP_MB | db_bytes, max_bytes, max_mb |
+| `backup.disk_space_insufficient` | 备份目录可用磁盘空间不足（400）；导出前用 `df -Pk` 预检，需约 2 倍库大小 + 64 MiB | available_bytes, required_bytes |
 | `backup.restore_invalid` | 备份文件校验失败 | — |
 | `backup.restore_bad_gzip` | gzip 解压失败 | — |
 | `backup.restore_read_failed` | 读取上传内容失败 | — |
@@ -1733,3 +1738,47 @@ a subscription template defines them; dynamically generated region groups that d
 not currently exist are no longer treated as built-ins. On the render side an
 unknown policy no longer silently becomes `FINAL,DIRECT`: it maps to the
 template's fallback group when one exists, otherwise to the real `PROXY` group.
+
+## Agent 运行时错误标记（第 6 轮）/ Agent runtime error markers (round 6)
+
+以下标记出现在 `ApplyResult.error` / 服务器 `apply_error` 原文里（数据库与管理员 API 保留原文；
+前端 `applyErrorText` 会去掉所有 `[agent.*]` 标记与「回滚前提前上报」样板句后再展示，保留原因
+正文）。它们不是 HTTP 错误码。
+
+| 标记 | 含义 | 重试 / 状态影响 |
+|---|---|---|
+| `[agent.apply.stale]` | 收到的 Desired 版本低于本地已应用版本，拒绝覆盖 / desired version older than applied; refused | 不回退线上配置与已应用缓存；版本保持不变，等主控下发更新版本 |
+| `[agent.apply.superseded]` | 排队期间被更新的版本取代，未执行（队列容量 8 溢出时最旧的 pending 被合并）/ queued version superseded by a newer one | 按版本顺序回失败结果；新版本继续执行；in-flight 不受影响 |
+| `[agent.apply.early]` | 回滚前提前上报的失败（健康检查/重启失败等）/ early failure before rollback | 最终结果到达后覆盖早期失败；期间服务端保持 pending / 可查询 |
+| `[agent.apply.port_preflight]` | 入站端口预检失败，未写配置/未重启 / inbound port preflight failed | 旧配置继续运行，不重启不回滚；原因为端口被占用等 |
+
+相关行为（没有独立 HTTP 错误码）：
+
+- **外部命令超时**：`xray -test` / 重启命令超过 `restart_timeout_secs`（默认 60s）按失败回滚；
+  单次健康探针超过 `health_check_timeout_ms`（默认 2000ms）计入 `timeout` 分类并重试/失败；
+  超时会对整个子进程组 `SIGKILL`。错误文本含 `command timed out after …ms and was killed`。
+  细节见 [AGENT-STATE.md](AGENT-STATE.md) 第 18 轮。
+- **受管文件权限漂移**：`chmod` 放宽证书/私钥权限会让已应用缓存失效并触发同一期望态重放，
+  启动时只收紧内容哈希仍匹配的受管文件（不碰用户文件、不放宽）。排障时看 Agent 日志
+  `已收紧受管文件权限` / `收紧受管文件权限失败`；必要时核对
+  `xray-applied.json` 的 `files[].mode`。
+- **取消升级**：`POST /api/v1/servers/{id}/upgrade/cancel` 无 pending 返回
+  `{"cancelled":false}`（幂等），有 pending 返回 `{"cancelled":true}` 并写审计
+  `agent.upgrade.cancel`；只清 `agent_target_version`、不回滚当前版本。批量取消见
+  `POST /api/v1/agent-upgrades/batches/{id}/cancel`（已结束批次返回 400
+  `upgrade_batch.not_running`）。详见 [DEPLOY.md](DEPLOY.md)。
+
+> **English.** These markers appear in raw `ApplyResult.error` / `apply_error` (DB and admin API
+> keep the raw text; the web UI strips all `[agent.*]` markers and the early-report boilerplate
+> before displaying the reason, while the admin API response fields run the same cleanup):
+> `[agent.apply.stale]` rejects a desired version older than the applied version without rolling
+> back; `[agent.apply.superseded]` is the ordered failure for the oldest queued version dropped on
+> overflow; `[agent.apply.early]` is an early failure before rollback; `[agent.apply.port_preflight]`
+> is an inbound port preflight failure that leaves the old config running. External-command
+> timeouts (`restart_timeout_secs`, default 60 s; `health_check_timeout_ms`, default 2000 ms) kill
+> the whole process group and report `command timed out after …ms and was killed`; managed-file
+> permission drift forces a re-apply and is only tightened at startup when the content hash still
+> matches. `POST /api/v1/servers/{id}/upgrade/cancel` is idempotent (`cancelled:false` without a
+> pending upgrade) and only clears the target without rolling back the running version; batch
+> cancellation is `POST /api/v1/agent-upgrades/batches/{id}/cancel` (finished batches return 400
+> `upgrade_batch.not_running`). See [DEPLOY.md](DEPLOY.md) and [AGENT-STATE.md](AGENT-STATE.md).

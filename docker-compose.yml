@@ -45,7 +45,9 @@ services:
       # 数据库、secret.key 与 Agent 发布缓存都在这里，删容器不丢数据。
       - ./data:/data
     environment:
-      # 首次启动用它初始化管理员；不设则随机生成并打印在日志里
+      # 首次启动用它初始化管理员（用户名 admin）；不设则 compose 直接拒绝启动。
+      # 直接 docker run 且未设置时，主控把随机密码写到 /data/initial-admin-password（0600），
+      # 日志只输出路径。
       PIERWAVE_ADMIN_PASSWORD: ${PIERWAVE_ADMIN_PASSWORD:?请在 .env 里设置 PIERWAVE_ADMIN_PASSWORD}
       # 日志级别：release 镜像默认 info；排障时在 .env 里改成 debug。
       PIERWAVE_LOG: ${PIERWAVE_LOG:-info}
@@ -61,8 +63,18 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # 容器日志走 json-file，限制单文件 10 MiB、最多保留 3 个，避免长期运行把磁盘写满。
+    # 需要集中采集时把 driver 换成 journald / fluentd 等，并保留同样的上限。
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/v1/health"]
+      # 就绪探针：数据库可用时返回 200，主控存活但未就绪返回 503；/api/v1/health 仅表示存活。
+      # Readiness probe: 200 when the database is usable, 503 when alive but not ready;
+      # /api/v1/health is liveness only.
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/v1/ready"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -1,5 +1,34 @@
 # 部署
 
+<a id="prerequisites"></a>
+## 部署前置条件 / Network & host prerequisites
+
+部署前先核对下面这张表。未列出的端口一律不需要对外开放；主控本身只监听 HTTP，TLS 终止在反向代理。
+Check this table before deploying. No port not listed here needs to be exposed; the master only
+serves plain HTTP and TLS terminates at the reverse proxy.
+
+| 项目 / Item | 方向与端口 / Direction & port | 说明 / Notes |
+|---|---|---|
+| 面板与反代 / Panel & reverse proxy | 公网 `443/tcp` → 反代 → 主控 `127.0.0.1:8787` | 浏览器、API 与订阅走 HTTPS；`/api/agent/ws`、`/api/v1/public/ws` 需要 WebSocket upgrade；透传 `X-Forwarded-Proto`/`Host`，按 `PIERWAVE_TRUSTED_PROXIES` 覆盖 `X-Forwarded-For`。不要把 8787 直接发布到公网。 |
+| 主控回环监听 / Master loopback | `127.0.0.1:8787/tcp` | systemd 安装器默认只绑 `127.0.0.1`；Docker 容器内监听 `0.0.0.0:8787`，但 compose 只把端口发布到宿主机 `127.0.0.1:8787`（等效回环）。systemd 下 `--bind` 显式传非回环地址会告警。`PIERWAVE_ADDR` 里的 IPv6 写成 `[::1]:8787`。 |
+| Agent 出站 / Agent outbound | Agent → 主控 `443/tcp`（`wss://<面板域名>/api/agent/ws`） | Agent 只反向连出，不开放管理入站端口；安装/升级脚本与发布产物也经主控（HTTPS）。NAT 后可用。每台 Agent 主机还需本机 Xray-core 与运行中的 `xray` 服务。 |
+| 节点监听 / Node listeners | 各节点 `port`（NAT 另设 `public_port`） | 在防火墙与服务器「允许端口」里放行；订阅与探测用 `public_port`，Agent 仍监听 `port`。端口按节点协议（TCP/UDP）放行。 |
+| 转发入口 / Forward entry | 入口端口 → 客户端/用户 | 入口端口可显式填写或由主控从 `20000–29999` 自动分配；只对真实客户端网段开放。 |
+| 转发目标与跳间 / Targets & hop ports | 最后一跳 → 目标端口；链成员之间 `20000–29999`（或显式端口） | 中间跳端口只放行上一跳出口 IP；目标端口由最后一跳访问。UDP 规则使用 `udp`/`both` 协议时需放行 UDP；realm 的加密端点仍是无客户端认证的开放中继，必须用防火墙限制来源。 |
+| Xray 统计 API / Stats API | `127.0.0.1:10085/tcp`（本机回环） | Agent 的健康检查、流量采样与 `statsquery` 使用；**不要**暴露到公网，也不要用作转发/节点端口（保留端口）。 |
+| realm 引擎 / realm engine | 可选；`/usr/lib/pierwave/bin/realm` | 规则显式选择 realm，或需要 native/nftables 不支持的能力（例如 UDP 转发、`least_conn` 选路）时需要；`install.sh` 会尝试从 GitHub 下载并校验内联 sha256，失败只跳过安装（面板仍可用）。 |
+| nftables 引擎 / nftables engine | Linux 内核 `nf_tables`、`nft` 命令、`CAP_NET_ADMIN`、conntrack | Agent 以 root 运行 systemd unit 时具备 `CAP_NET_ADMIN`；需要 `nf_conntrack`（用于清理随规则删除的连接跟踪项）。非 Linux 或没有 `nft` 时该引擎不可用，改用 native/realm/tunnel。 |
+| tunnel 引擎 / tunnel engine | 链成员之间所选端口（TCP，`both` 时同端口 QUIC/UDP） | 自研 TLS/Noise 帧中继；`tls` 模式需要每跳受信证书（或主控 CA），`noise` 模式无需 CA；按 `protocol` 放行 TCP/UDP。 |
+| 主控出站 GitHub / Master outbound GitHub | `https://github.com`、`https://api.github.com`、`https://objects.githubusercontent.com`（443） | `install.sh` 下载主控/Agent 发布与 realm、主控为中转下载 Agent、更新检查、国家探测默认走 `https://www.cloudflare.com/cdn-cgi/trace`。离线或受限网络：用 `PIERWAVE_RELEASE_BASE` / `PIERWAVE_AGENT_RELEASE_BASE` / `PIERWAVE_AGENT_DIST` 提供本地镜像；在「设置」关闭更新检查（`update_check_enabled`）或关闭国家自动探测（`master_geo_auto=false`，可另配 `master_geo_url`）。 |
+| 外部回调 / External callbacks | 主控 → Webhook（仅 `https://`）、Telegram API、WebDAV | 告警与异地备份的出站；不需要任何入站回调端口。Webhook 仅接受 https，旧的 http 值会被保留但标记无效且不投递。 |
+
+能力边界：nftables 仅 Linux；Agent 侧转发/隧道依赖 systemd 与 root；统计 API 与主控回环地址不要通过反代暴露。
+`docs/DEPLOY.md` 各引擎章节给出具体配置与验证命令。
+
+> Capability boundaries: nftables is Linux-only; Agent forwarding/tunnels assume systemd and root;
+> never expose the stats API or the master loopback address through the reverse proxy. See the
+> engine sections below for configuration and verification commands.
+
 ## Docker（推荐给只想快速看效果的人）
 
 ```bash
@@ -10,7 +39,17 @@ docker compose up -d
 
 - 面板：`http://127.0.0.1:8787`。compose **默认只把端口发布到宿主机回环地址**，
   公网访问请在前面加 nginx / Caddy 并启用 HTTPS（见下一节），不要把端口改成 `0.0.0.0`。
+- 首次登录：用户名固定 `admin`，密码来自 `.env` 的 `PIERWAVE_ADMIN_PASSWORD`（至少 8 个字符，
+  建议 12 位以上；为空时 compose 直接拒绝启动）。若绕过 compose 直接 `docker run` 且没有设置
+  该变量，主控首次建库时会生成随机密码并写到 `/data/initial-admin-password`（0600），日志只输出
+  该路径；仅当数据库在内存中或该文件写失败且 stderr 是交互终端时才打印到终端，非交互运行不会
+  输出明文。登录后请立即在「账号设置」修改密码并删除该文件。已有数据库不会因修改 `.env` 或重装
+  而重置管理员密码。
 - 数据：`./data`（bind mount，含 `pierwave.db`、`secret.key` 与 `agent-cache/`），重建容器不丢。
+- 健康检查：compose 的 `healthcheck` 与镜像 `HEALTHCHECK` 都探就绪接口
+  `/api/v1/ready`（数据库探测与主密钥检查通过时 200；存活但未就绪 503），`/api/v1/health` 仅表示进程存活。
+- 日志：compose 给主控服务设置了 `json-file` 驱动上限（单文件 10 MiB、最多 3 个），避免长期
+  运行写满磁盘；改用 journald / fluentd 等驱动时请保留同样的上限。
 - 前端在**镜像构建阶段**完成 `npm run build` 与预压缩，运行期不依赖 Node；
   镜像内也保留 `curl`（Agent 升级中转回源要用）。
 - 容器以非 root（uid/gid 1000）运行，只写 `/data`，不需要任何 capability。
@@ -165,6 +204,84 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > `pierwave-agent-<target>`, `SHA256SUMS-<target>` and its `.sig` and set
 > `PIERWAVE_AGENT_DIST` to it, or panel enrollment returns `502 install.dist_unavailable`.
 
+### Docker 升级、回滚与备份 / Docker upgrade, rollback and backup
+
+**固定镜像标签。** compose 默认用 `build: .` + `image: pierwave:latest`；生产环境请在每次升级前
+给当前镜像打固定标签（例如 `docker tag pierwave:latest pierwave:<当前版本>`），或把 `image:`
+固定到具体版本 / digest，不要长期依赖 `latest`。
+
+**升级步骤：**
+
+1. **先备份**：在面板「设置 → 备份」导出（默认已用 `PWSB` 加密），并单独保存 `data/secret.key`
+   （或记录 `PIERWAVE_SECRET_KEY`）；如需文件级快照：
+   `docker compose stop pierwave && tar -czf pierwave-data-<时间>.tar.gz data && docker compose start pierwave`
+   （归档含证书私钥与密码哈希，权限请设为 0600）。compose 默认用 bind mount `./data`；若改用
+   命名 volume（如 `pierwave-data`），用一次性容器做等价快照：
+   `docker run --rm -v pierwave-data:/data -v "$PWD":/backup alpine tar czf /backup/pierwave-data-<时间>.tar.gz -C /data .`
+   （或在升级前给该 volume 打快照 / 由存储层做快照）。镜像内**没有** `sqlite3`；手工一致性备份请在
+   宿主机用 `sqlite3 data/pierwave.db ".backup '<路径>'"`，或停容器后复制整个 `data/`（含 `-wal`/`-shm`）。
+2. **取新版本**：`git fetch --tags && git checkout <vX.Y.Z>` 后 `docker compose build pierwave`；
+   使用预构建镜像时改为拉取固定标签并 `docker compose pull pierwave`。
+3. **重建**：`docker compose up -d --force-recreate prepare-data pierwave`（`prepare-data` 会按
+   `PIERWAVE_UID`/`PIERWAVE_GID` 修正 `./data` 属主）。
+4. **验证**：`docker compose ps` 显示 healthy；`curl -fsS http://127.0.0.1:8787/api/v1/ready`
+   返回 200；面板 HTML 含 `<div id="root">`；`docker compose logs --tail=100 pierwave` 无迁移/启动错误。
+
+**回滚：**
+
+1. 停新容器并保留现场：`docker compose stop pierwave`。
+2. 切回升级前的旧镜像标签（或 `git checkout <旧 tag>` 后重新 build），
+   `docker compose up -d --force-recreate pierwave`。
+3. **数据库**：新版本可能已迁移 schema，旧二进制未必能读新库。停服后还原升级前备份或 `./data`
+   快照；恢复时保留 `data/secret.key`（或同一 `PIERWAVE_SECRET_KEY`），否则加密备份与设置秘密
+   无法解密。恢复后重新登录、核对 `/api/v1/ready` 与 Agent 连接。
+4. 若镜像内恢复走的是面板 API，需要先用新版本启动并上传备份；确认无法启动时按上文宿主机
+   `sqlite3` / `data/` 快照回退。
+
+**日志上限**：compose 已为主控服务配置 `json-file` 驱动 `max-size: 10m`、`max-file: 3`；改用
+journald / fluentd 等驱动时请保留等价上限，并用 `docker inspect` 核对，避免长期运行写满磁盘。
+
+> **English.** Pin the image tag/digest before upgrading. Back up through the panel (encrypted by
+> default) or with host-side `sqlite3` (the image has no `sqlite3`), keep `data/secret.key` separate,
+> then build/pull the target tag, recreate the stack and verify `/api/v1/ready` plus the panel HTML.
+> To roll back, stop the service, recreate the previous image tag, and restore the pre-upgrade
+> backup/data snapshot if the old binary cannot read the migrated schema. The compose service caps
+> `json-file` logs at 10 MiB × 3 files; keep an equivalent cap with other drivers.
+
+<a id="health-checks"></a>
+## 健康检查：liveness 与 readiness / Health checks: liveness and readiness
+
+| 端点 / Endpoint | 语义 / Meaning | 何时用 / When to use |
+|---|---|---|
+| `GET /api/v1/health` | **liveness**：进程能提供 HTTP 服务即 200，不查数据库，返回 `status` 与 `panel_name` / process is serving; no database check | systemd 重启判定、进程存活监控、负载均衡的存活检查 / process-alive monitoring and restart decisions |
+| `GET /api/v1/ready` | **readiness**：未认证（read-scope API Token 也允许），绕过设置缓存，直接做 2 秒超时的只读数据库探测（`SELECT 1` + `SELECT COUNT(*) FROM settings`），并确认已保存的 `hmac_secret_v1`（若存在）能用当前主密钥解密；就绪返回 200 `{"status":"ready"}`，否则 503 `{"status":"not_ready"}`（响应体只有 `status`，错误细节只写 WARN 日志）/ unauthenticated (read-scope API tokens allowed too), bypasses the settings cache, direct 2s read-only DB probe (`SELECT 1` + `SELECT COUNT(*) FROM settings`) plus a check that stored `hmac_secret_v1` (if present) decrypts with the current master key; 200 `{"status":"ready"}` or 503 `{"status":"not_ready"}` (body has only `status`; error detail is logged at WARN) | Docker `HEALTHCHECK` / compose、systemd 安装器 install/upgrade/status、反代或负载均衡上游就绪、外部监控 / Docker healthcheck, installer probes, upstream readiness and external monitoring |
+
+- 两个端点都不需要登录、都不进公开状态页限流桶（与 `/api/v1/health` 同级的公开白名单）；read-scope API Token 也可访问两者，且不受按 IP 的认证失败锁定影响。
+- 安装器优先探 `/api/v1/ready`；只有返回 **404**（旧主控还没有该路由）才回退探
+  `/api/v1/health`；`/ready` 返回 **503** 视为失败，不回退——否则数据库故障会被 `/health` 的
+  200 掩盖。`install` / `upgrade` / `status` 共用同一套探测逻辑（`status` 的失败只告警）。
+- 探测地址由实际绑定地址推导：`0.0.0.0` → `127.0.0.1`、`::` → `[::1]`、具体 IP → 自身、
+  IPv6 加方括号。`upgrade` / `status` / `restart` 不带 `--bind`/`--port` 时从 systemd unit 的
+  `Environment=`/`EnvironmentFile=`（含 drop-in）与 `/etc/pierwave/pierwave.env` 读取
+  `PIERWAVE_ADDR`；显式参数优先。`PIERWAVE_HEALTH_URL` 可显式覆盖 API 探测 URL（测试/自定义）。
+- 外部监控建议：每 30–60 秒 GET `https://<面板>/api/v1/ready`，连续 2–3 次非 200 告警；进程
+  存活用 `/api/v1/health`；不要用 `/ready` 的数据库检查触发自动重启（数据库短暂抖动不应重启
+  主控）。同时检查 `/` 返回含 `<div id="root">` 的 HTML。两者都不限流，适合秒级轮询。
+- 安装 / 升级总结会打印探测结果（`ready` / `health` / `custom`），失败时打印实际探测 URL 与
+  HTTP 状态（503 还会解释「存活但未就绪」）。
+
+> **English.** `/api/v1/health` is liveness (process serving, no DB check); `/api/v1/ready` is
+> readiness (unauthenticated; read-scope API tokens allowed too; bypasses the settings cache and
+> runs a 2 s read-only DB probe — `SELECT 1` + `SELECT COUNT(*) FROM settings` — plus a check that
+> the stored `hmac_secret_v1`, if present, decrypts with the current master key; 200 `ready` / 503
+> `not_ready`, body has only `status` and error details are logged at WARN). Both are public and rate-limit exempt.
+> The installer probes `/ready` first and falls back
+> to `/health` only on HTTP 404 (older masters); a 503 is a failure. Probe hosts are derived from
+> the actual bind (`0.0.0.0`→`127.0.0.1`, `::`→`[::1]`, a specific IP→itself, IPv6 bracketed), and
+> `upgrade`/`status` read the configured `PIERWAVE_ADDR` (unit `Environment=`/`EnvironmentFile=`,
+> drop-ins, then env file; explicit flags win). Use `/ready` for Docker/upstream readiness and
+> external alerting, `/health` for liveness.
+
 ## systemd（生产推荐）
 
 ```bash
@@ -191,8 +308,8 @@ release 时可能仍会找 web tar 而失败，请用新 release 自带的 `scri
 | `/opt/pierwave/web/dist` | 面板前端（只在 `<0.20.5` 旧版本或旧的显式 web 包安装时更新；`>=0.20.5` 默认使用内嵌 SPA 且全新安装不创建此目录，升级时保留已有目录供旧二进制回滚与显式 `PIERWAVE_WEB_DIR` 覆盖） |
 | `/opt/pierwave/agent-dist` | Agent 分发目录（`PIERWAVE_AGENT_DIST`），供 `/api/agent/install/{target}` 下发 |
 | `/opt/pierwave/backups` | 升级前 / 已有安装重装前的数据库一致性快照与配置（`upgrade-<时间戳>/`、`install-<时间戳>/`，见下） |
-| `/etc/pierwave/pierwave.env` | 地址、数据库、管理员密码（0600） |
-| `/var/lib/pierwave` | 数据目录（保留，除非 `uninstall --purge`） |
+| `/etc/pierwave/pierwave.env` | 监听地址、数据库、Agent 发布缓存（`PIERWAVE_AGENT_CACHE`）、管理员密码（0600） |
+| `/var/lib/pierwave` | 数据目录（数据库、`secret.key`、`agent-cache/`；保留，除非 `uninstall --purge`） |
 
 systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
 `Environment=PIERWAVE_AGENT_DIST=/opt/pierwave/agent-dist`，**不再写
@@ -201,6 +318,47 @@ systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
 `WorkingDirectory` 下的相对路径 `web/dist` 找到前端，也用于显式 `PIERWAVE_WEB_DIR`
 覆盖。升级时旧的受管 unit 模板（带 `PIERWAVE_WEB_DIR`）会自动刷新为不带该变量的新模板；
 与已知默认模板不同的手写/自定义 unit 不覆盖，只打印 warning。
+
+**默认回环绑定与 `--bind` / Loopback default and `--bind`：** 全新安装默认写
+`PIERWAVE_ADDR=127.0.0.1:8787`，unit 的 `ReadWritePaths=/var/lib/pierwave` 只放行数据目录。
+面板只监听回环时不会被其他主机以明文 HTTP 访问；对外提供服务请在前面配置 HTTPS 反向代理，并在
+纳管 Agent 前设置 `agent_base_url`（设置页）或让反代透传 `X-Forwarded-Proto: https`，安装命令
+才会是 `https://`。需要监听其他网卡时显式传 `--bind <地址>`（不带端口的 IPv4 或 IPv6：
+`10.0.0.5`、`::1` 或 `[::1]`；`PIERWAVE_ADDR` 里 IPv6 写成 `[::1]:8787`）；任何非回环地址都会
+在改动前和安装总结里打印醒目安全警告。`--bind` 在全新安装写入 env；已有安装显式传
+`--bind`/`--port` 时会更新 env 里的 `PIERWAVE_ADDR`（保留管理员密码与其它键），环境变量
+`PIERWAVE_ADDR` 仅在未显式传参时作为安装初始值，且已有安装的 unit/env 配置在探测时优先。
+非法值（主机名、带端口、越界 IPv4、非法 IPv6）会在下载/改动任何文件前拒绝。
+旧安装器写入的非回环地址（如 `0.0.0.0:8787`）不会被自动改写；`install` / `status` 会持续打印
+安全警告，确认要改回回环时用 `sudo scripts/install.sh install --bind 127.0.0.1`。
+
+**Agent 发布缓存 / Agent release cache：** 旧安装器没有设置 `PIERWAVE_AGENT_CACHE`，主控默认
+相对路径 `data/agent-cache`，在 `WorkingDirectory=/opt/pierwave` 且 `ProtectSystem=strict` 下
+只读，发布缓存写入会失败（`cache_release` 非致命，路径无父目录/创建/写入/改名失败都会记 WARN 日志，产物仍
+照常返回给请求方）。安装器现在：
+
+- 全新安装写入 `PIERWAVE_AGENT_CACHE=/var/lib/pierwave/agent-cache`，并创建该目录（0700，位于
+  `ReadWritePaths` 内）；`install` 对已有安装会自动把该键补进 `pierwave.env`（自定义值保留并
+  在不在数据目录下时告警）。
+- 缓存属于数据目录：`uninstall` 默认保留，`--purge` 与数据一起删除；目录内含 Agent 发布
+  二进制（已验签副本），按数据目录同一保留策略管理。
+- 可用 `PIERWAVE_AGENT_CACHE` 自定义缓存位置；若放到数据目录外，需同时在 unit 的
+  `ReadWritePaths` 里放行，否则 systemd 下仍不可写。
+
+**首次登录 / First login：** 用户名固定为 `admin`。密码来源按优先级：
+
+1. 安装器生成并写入 `/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADMIN_PASSWORD`（全新安装且未显式
+   传 `--admin-password` 时会打印一次；显式传入时只写入 env、不打印；已有数据库/已有 env 不会
+   重置，已有数据重装也不会打印新的一次性密码）；
+2. 启动主控时显式设置的 `PIERWAVE_ADMIN_PASSWORD`（仅首次建库生效，至少 8 个字符，建议 12 位
+   以上）；
+3. 新库且未设置密码变量时，主控生成随机密码写入 `<数据目录>/initial-admin-password`（0600），
+   日志只输出该路径，不再把明文写进日志。仅当数据库在内存中或该文件写失败、且 stderr 是交互
+   终端时才直接打印到终端；非交互场景不会输出明文。Docker 下即 `/data/initial-admin-password`。
+   登录后请立即修改密码并删除该文件。
+
+不存在默认弱密码。登录后可在面板「账号设置」修改密码；`/etc/pierwave/pierwave.env` 里的值
+不会因升级/重装覆盖已有数据库的管理员密码。
 
 **版本目录布局：** 主控二进制不再直接写进 `/usr/local/bin/pierwave-master`。安装/升级先写入
 `/opt/pierwave/releases/<version>/pierwave-master`（0755），再用同目录临时链接 rename 原子更新
@@ -231,12 +389,16 @@ systemd unit 设置 `WorkingDirectory=/opt/pierwave` 与
 复用，错误提示会给出手动 `rm -rf` 锁目录的确认命令。`uninstall` 不获取该锁；其删除/保留
 语义不变，并会清理安装锁文件。
 
-**健康检查看两处**：`/api/v1/health` 与 `/`。`/` 必须返回 HTML 且包含
-`<div id="root">`；只有 API 正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade`
-非 0 退出。`>=0.20.5` 经二进制内嵌 SPA 提供时不会跳过该检查，失败文案会说明内嵌前端
-未正确提供（不会要求安装 `web/dist`）；旧版文件系统模式仍提示如何补装前端。失败时的
-回滚语义见下；`--restore-db` 只有显式确认才会恢复数据库快照。如果连 API 都不通，报错会
-说明 API 无响应，不会误导去重装前端。
+**健康检查看两处**：API 与 `/`。API 优先探就绪接口 `/api/v1/ready`（数据库探测与主密钥检查通过时 200；
+503 表示存活但未就绪），仅当 `/ready` 返回 **404**（旧主控没有该路由）才回退探
+`/api/v1/health`（存活）；503 不回退。`/` 必须返回 HTML 且包含 `<div id="root">`；只有 API
+正常、首页 404/空白或前端缺失都算失败，`install` / `upgrade` 非 0 退出。探测地址由实际
+绑定地址推导（`0.0.0.0`/`::` 探回环，具体 IP 探自身，IPv6 加方括号），端口/地址从已配置的
+`PIERWAVE_ADDR` 读取（显式 `--port`/`--bind` 优先）。`>=0.20.5` 经二进制内嵌 SPA 提供时不会
+跳过首页检查，失败文案会说明内嵌前端未正确提供（不会要求安装 `web/dist`）；旧版文件系统模式
+仍提示如何补装前端。失败时的回滚语义见下；`--restore-db` 只有显式确认才会恢复数据库快照。
+如果连 API 都不通，报错会说明 API 无响应（并打印实际探测 URL 与 HTTP 状态），不会误导去重装
+前端。`status` 使用同一套探测逻辑，失败只告警并给出探测 URL/状态码。
 
 **schema 兼容性探测（升级 / 覆盖已有安装）：** 安装器优先读取同发布的 `schema-compat`
 资产（release workflow 在打包前用同 tag 构建的主控执行 `--schema-compat` 生成）。
@@ -304,9 +466,14 @@ schema 探测与回滚规则：目标二进制报告 breaking 时必须 `--maint
 `install-*` 快照不参与 `PIERWAVE_UPGRADE_BACKUP_KEEP` 的自动清理，会保留到人工删除或
 `uninstall --purge`。全新安装不创建快照，布局与行为不变。
 
-**端口与重装：** `upgrade` / `status` / `restart` 不带 `--port` 时从
-`/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR`（或 systemd unit 的
-`Environment=` / `EnvironmentFile=`）读取端口，读不到才回落到 8787；显式 `--port` 优先。
+**端口、绑定与重装：** `upgrade` / `status` / `restart` 不带 `--port` / `--bind` 时从
+systemd unit 的 `Environment=` / `EnvironmentFile=`（含 drop-in）或
+`/etc/pierwave/pierwave.env` 的 `PIERWAVE_ADDR` 读取地址与端口，读不到才回落到
+`127.0.0.1:8787`；显式 `--port` / `--bind` 优先（分别覆盖端口与地址）。健康探测地址由读到的
+绑定地址推导（`0.0.0.0` → `127.0.0.1`、`::` → `[::1]`、具体 IP → 自身、IPv6 加方括号）；
+安装器进程的 `PIERWAVE_ADDR` 只在没有已配置地址且未显式传参时作为初始值。已有安装显式传
+`--bind` / `--port` 时，`install` 会更新 env 中的 `PIERWAVE_ADDR`（保留密码与其它键；升级失败
+回滚会还原旧 env）。
 卸载保留数据后重新 `install`：如果数据库里已有用户，安装器不再生成/打印“一次性管理员密码”
 （`PIERWAVE_ADMIN_PASSWORD` 只对首次建库生效），而是提示使用已有管理员账号；重装不会重置
 已有管理员密码。
@@ -385,8 +552,11 @@ Agent 分发 / unit 并**保留数据库**（快照不自动恢复，只有 `--r
 > overrides; a fresh `>=0.20.5` install does not create it. Upgrading a managed old-template
 > unit (with `PIERWAVE_WEB_DIR`) refreshes it to the current template without that variable;
 > locally modified/custom units are kept with a warning instead of being overwritten. The
-> health check requires both `/api/v1/health` and `/` returning HTML with `<div id="root">`,
-> including for the embedded SPA; its failure text distinguishes embedded mode (no
+> health check probes `/api/v1/ready` first (readiness; 200 ready, 503 not ready) and falls back
+> to `/api/v1/health` only on HTTP 404 (older masters); 503 is a failure, not a fallback. It also
+> requires `/` returning HTML with `<div id="root">`, including for the embedded SPA; probe hosts
+> are derived from the actual bind (`0.0.0.0`→`127.0.0.1`, `::`→`[::1]`, a specific IP→itself,
+> IPv6 bracketed) and `status` uses the same logic (warn-only). Failure text distinguishes embedded mode (no
 > `web/dist` required) from the legacy filesystem message. The old `<0.20.5` behavior is
 > unchanged: a fresh install fails when the web bundle is missing and an existing frontend is
 > kept when an older release has no bundle; if the API itself is down the error says so instead
@@ -649,7 +819,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PIERWAVE_ADDR` | `127.0.0.1:8787` | 监听地址；建议只监听回环，由 nginx/caddy 反代 |
+| `PIERWAVE_ADDR` | `127.0.0.1:8787` | 监听地址 `host:port`（IPv6 必须写成 `[::1]:8787`）。主控与安装器默认都只监听回环，由 nginx/caddy 终止 TLS 后反代；systemd 安装器用 `--bind` 显式改地址（默认 `127.0.0.1`，非回环会告警），并把推导出的探测地址用于 `/api/v1/ready`；安装器进程的 `PIERWAVE_ADDR` 仅在未传 `--bind`/`--port` 时作为初始值，已有安装的 unit/env 配置在探测时优先 / listen address `host:port` (IPv6 bracketed). Defaults to loopback for both the master and the installer; `--bind` changes it explicitly (non-loopback warns) and the derived probe host is used for `/api/v1/ready`; an ambient `PIERWAVE_ADDR` seeds install values only when flags are omitted, and existing unit/env config wins for probing |
 | `PIERWAVE_LOG` | release `info`；debug `info,pierwave_master=debug,tower_http=debug` | 日志过滤器（`tracing::EnvFilter` 语法）。覆盖 `RUST_LOG`；空值按未设置处理 / Log filter (`tracing::EnvFilter` syntax). Takes precedence over `RUST_LOG`; blank values are treated as unset |
 | `PIERWAVE_TRUSTED_PROXIES` | 回环 | 逗号分隔的 IP/CIDR（IPv4/IPv6），只有这些反代地址转发的 `X-Forwarded-For` 会被采信；未设置或解析失败时只信回环并打一条 warn（Docker 默认网桥下需显式设置，否则访客共享限流桶）。**设置后替换默认值**，本机反代要显式写 `127.0.0.1` / `::1` / Comma-separated IPs/CIDRs (IPv4/IPv6) whose forwarded `X-Forwarded-For` is trusted; defaults to loopback only, and invalid/unset values fall back to loopback with a warning. The explicit list **replaces** the default, so include `127.0.0.1` / `::1` if a local proxy is used. In the default Docker bridge topology every visitor shares the bridge IP, so set it explicitly |
 | `PIERWAVE_DB` | `sqlite://data/pierwave.db?mode=rwc` | 数据库 |
@@ -657,10 +827,11 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_SQLITE_MMAP_MIB` | `256` | SQLite mmap 上限（MiB，0–4096；0 = 关闭 mmap；越界夹到边界，非法值回落 256）。平台 / 编译选项不支持时 SQLite 自动忽略；需重启 / SQLite mmap limit in MiB (0–4096; 0 disables mmap; out-of-range clamps, invalid falls back to 256). SQLite ignores it on unsupported platforms; restart required |
 | `PIERWAVE_WEB_DIR` | `web/dist`（`embed-web` 构建未设置时用内嵌表） | 前端产物目录（`make web-build` 生成）；**显式设置始终走文件系统覆盖**，`embed-web` 构建也优先它 / frontend directory; an explicit value always overrides (even an `embed-web` build). When unset, an `embed-web` build serves the compiled-in table and other builds use `web/dist`. The systemd installer no longer sets it (embedded SPA by default); `/opt/pierwave/web/dist` stays for rollback and explicit overrides |
 | `PIERWAVE_SECRET_KEY` | 未设置 | 备份/设置加密的主密钥，base64 的 32 字节；未设置时自动生成 `data/secret.key`（0600）。**必须备份**，丢失后已加密的备份与设置无法解密 / master key for backup and secret encryption; auto-generated as `data/secret.key` when unset. Back it up: losing it makes encrypted data unrecoverable |
-| `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，至少 8 个字符；太短会启动失败且不创建数据库，密码会打印在日志里 / used only when the database is first created; minimum 8 characters, a shorter value aborts startup before the database is created; a generated password is printed to the log |
+| `PIERWAVE_ADMIN_PASSWORD` | 未设置（Docker compose 必填；systemd 安装器写入 env） | 仅首次建库时生效，至少 8 个字符（建议 12 位以上）；太短会启动失败且不创建数据库。未设置时生成的随机密码写入 `<数据库目录>/initial-admin-password`（0600），日志只输出该路径（仅当数据库在内存中或文件写入失败且 stderr 是交互终端时才打印到终端）；明文不写进日志 / used only when the database is first created; minimum 8 characters, 12+ recommended; a shorter value aborts startup before the database is created. When unset, the generated password is written to `<db-dir>/initial-admin-password` (0600) and only that path is logged (an interactive terminal fallback prints it only when the DB is in memory or the file cannot be written); plaintext is never written to logs |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
 | `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 与 `/api/agent/install/{target}` 都必须验签成功才返回；systemd 安装器设为 `/opt/pierwave/agent-dist` / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; both the install endpoint and the legacy download path refuse to serve unless verification passes; the systemd installer sets `/opt/pierwave/agent-dist` |
+| `PIERWAVE_AGENT_CACHE` | `data/agent-cache`（相对 `WorkingDirectory`；Docker 镜像为 `/data/agent-cache`） | Agent 发布缓存目录（`{cache}/{version}/{file}`）。systemd 安装器写入 `/var/lib/pierwave/agent-cache`（全新安装创建 0700，已有安装自动补键），位于 unit 的 `ReadWritePaths` 内；放到数据目录外需同时加入 `ReadWritePaths`，否则 `ProtectSystem=strict` 下只读（`cache_release` 失败只记 WARN，不阻断下载）/ Agent release cache. The systemd installer writes `/var/lib/pierwave/agent-cache` (0700, inside `ReadWritePaths`; old installs get the key added); a path outside the data dir also needs `ReadWritePaths` or writes fail read-only under `ProtectSystem=strict` (`cache_release` logs WARN and stays non-fatal) |
 | `PIERWAVE_UPGRADE_BACKUP_KEEP` | `5` | `install.sh upgrade` 成功后保留的 `/opt/pierwave/backups/upgrade-*` 快照数量（正整数；非数字、0、负数告警并回落 5，仍继续清理）；只由安装脚本使用 / Number of `/opt/pierwave/backups/upgrade-*` snapshots kept after a successful `install.sh upgrade` (positive integer; non-numeric, zero and negative values warn and fall back to 5; pruning still runs); used only by the installer |
 | `PIERWAVE_RELEASE_KEEP` | `5` | `install.sh` 安装/升级成功后保留的 `/opt/pierwave/releases/` 版本目录数量（正整数；非数字、0、负数告警并回落 5）；`current`、回滚所需的上一版本与当前 `BIN_PATH` 目标始终保留，清理失败只告警 / Number of `/opt/pierwave/releases/` version directories kept after a successful `install.sh` install/upgrade (positive integer; non-numeric, zero and negative values warn and fall back to 5); the current target, the rollback target and the active `BIN_PATH` target are always kept; pruning failures only warn |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
@@ -742,7 +913,7 @@ the session Cookie skips CSRF validation; any request carrying
   计数）。WS 另有独立的连接上限（全局 128、单 IP 8，回环不豁免）、60 秒空闲超时
   与 5 秒写超时；慢客户端会被断开并释放名额，详见
   [PUBLIC-STATUS.md](PUBLIC-STATUS.md#实时速率-websocket--real-time-rate-websocket)。
-- `/api/v1/health` **不限流**：监控探针通常按秒级轮询，把它和公开页塞进同一个桶
+- `/api/v1/health` 与 `/api/v1/ready` **不限流**：监控探针通常按秒级轮询，把它们和公开页塞进同一个桶
   只会让面板被刷时变成监控误报。管理端 `/api/v1/public-status/*` 走鉴权，也不在这个桶里。
 - 与登录 / Bearer 认证失败限流是**两张独立的表**：读公开页再多也不会把登录或
   Bearer 打成 `429`，撞库失败也不消耗公开页的额度。
@@ -762,8 +933,8 @@ WebSocket Upgrade at `/api/v1/public/ws` counts once against the same bucket
 60-second idle timeout and a 5-second write timeout; slow clients are
 disconnected and their permit released. See
 [PUBLIC-STATUS.md](PUBLIC-STATUS.md#实时速率-websocket--real-time-rate-websocket).
-`/api/v1/health` is deliberately **not** limited, because it is the monitoring
-probe and folding it into the same bucket would turn load on the public page
+`/api/v1/health` and `/api/v1/ready` are deliberately **not** limited, because they are monitoring
+probes and folding them into the same bucket would turn load on the public page
 into false alarms; the authenticated `/api/v1/public-status/*` admin endpoints
 are outside this bucket too. The subscription endpoint
 `GET /api/v1/sub/{short_code}` has a **separate** per-IP bucket (60 requests per
@@ -1117,6 +1288,32 @@ version change, the master clearing the target (e.g. 900s timeout), success, or
 cooldown expiry allows retries again. See
 [AGENT-STATE.md](AGENT-STATE.md).
 
+### 取消 Agent 升级 / Cancelling Agent upgrades
+
+- **单台**：`POST /api/v1/servers/{id}/upgrade/cancel`（管理员）。没有进行中的升级时幂等返回
+  `{ "cancelled": false }`；有 pending 时在同一事务里清空 `agent_target_version` 并把记录标为
+  `cancelled`，返回 `{ "cancelled": true }`，写 `agent.upgrade.cancel` 审计，并立即重发当前
+  期望态（版本号不变），在线 Agent 收到 `agent_upgrade = None` 后停止重试。关闭服务器的
+  `allow_agent_upgrade` 同样会清空目标并把 pending 标为 `cancelled`。
+- **只清目标，不回滚当前版本**：取消不会把已经替换成功的 Agent 降级，也不会撤销已完成的
+  配置/迁移；若下载、校验或重启尚未发生，Agent 只是不再继续这个目标。批量里已经开始的项
+  不会被中途打断（见下一条）。
+- **批量**：`POST /api/v1/agent-upgrades/batches/{id}/cancel` 把剩余 `queued` 项立即标为
+  `cancelled`；**已经在跑的升级不打断**，等它自然收敛后批次变为 `cancelled`。批次已结束时
+  返回 400 `upgrade_batch.not_running`。
+- 主控每分钟巡检：超过 900 秒未确认的 pending 升级会被标为 `failed`、清空目标并发
+  `upgrade_failed` 告警；取消是主动的立即清理，与超时失败互不冲突。详见
+  [ERRORS.md](ERRORS.md) 与 [AGENT-STATE.md](AGENT-STATE.md)。
+
+> **English.** `POST /api/v1/servers/{id}/upgrade/cancel` (admin) is idempotent: it returns
+> `{"cancelled":false}` when no upgrade is pending, otherwise clears `agent_target_version`, marks
+> the pending record `cancelled`, writes an `agent.upgrade.cancel` audit entry and republishes the
+> current desired state so the online Agent sees `agent_upgrade = None`. It only clears the target:
+> an already-replaced Agent is not downgraded and completed migrations are not undone. Disabling
+> `allow_agent_upgrade` also cancels pending upgrades. `POST
+> /api/v1/agent-upgrades/batches/{id}/cancel` cancels queued items immediately but lets an
+> in-flight upgrade finish before the batch becomes `cancelled`.
+
 对外地址（`agent_base_url` 或请求头推导）是非回环的 `http://` 时，安装脚本端点会
 拒绝生成脚本，因此创建 / 重置响应里的 `install_command` 不再输出必然失败的
 `curl --proto '=https' … http://…`，而是一条中英双语提示：把「Agent 纳管地址」
@@ -1346,6 +1543,165 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
   exiting. When the old database is unreadable, restored servers are raised to
   `max(backup version, current Unix seconds) + 1` with a warning, avoiding Agent
   config-version regression. See [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md).
+
+### 备份 / 恢复演练 runbook / Backup and restore drill
+
+建议每次升级主控前后、以及每季度至少做一次完整演练。**生产恢复先在 staging 验证**，不要直接拿
+生产库试。
+
+1. **导出**：面板「设置 → 备份」下载，或管理员会话 / 管理员 API Token：
+
+   ```bash
+   curl -fsS -H "Authorization: Bearer <admin-token>" \
+     -o "pierwave-$(date +%F).db.gz.enc" \
+     "https://<面板>/api/v1/backup"
+   ```
+
+   默认 `backup_encrypt=true`，导出是 `PWSB` 信封（AES-256-GCM，文件名 `.db.gz.enc`）；在设置里
+   关闭后才是明文 `.db.gz`（仍可恢复旧明文备份）。导出/恢复/异地备份共用
+   `PIERWAVE_BACKUP_MAX_BYTES`（默认 2 GiB）上限；超限返回 `backup.export_too_large` /
+   `backup.restore_too_large`。导出前会用 `df -Pk` 预检备份目录空间（至少约 2 倍库大小 +
+   64 MiB；不足直接返回 400 `backup.disk_space_insufficient`，带 `available_bytes` /
+   `required_bytes`，不会先写满磁盘）。导出下载是 64 KiB 流式 Body，加解密已原地化；
+   恢复加密备份时整份 gzip 产物仍会读进内存（受上面的备份上限约束，分块流式 AEAD 尚未实现）。
+   导出、异地备份与恢复共用同一并发闸门，同一时间只跑一个大备份/恢复。
+
+2. **保管 `secret.key`（与备份分开）**：加密备份用导出端主密钥封装。把
+   `/var/lib/pierwave/secret.key`（或 `PIERWAVE_SECRET_KEY`，base64 32 字节）放进独立于备份的
+   密码库/密钥管理，**不要**和备份包放在一起。跨机恢复必须使用同一把密钥；没有它加密备份与
+   `settings` 里的秘密（Telegram Token、Webhook、WebDAV 密码等）都无法解密。确实要丢弃旧秘密时
+   才用 `?force=true`（响应带 warning，恢复后相关秘密需重新配置，所有客户端需重新拉取订阅）。
+
+3. **staging 恢复**：起一台同版本（或更新版本）的临时主控，使用同一份 `secret.key` /
+   `PIERWAVE_SECRET_KEY`，然后上传备份：
+
+   ```bash
+   curl -fsS -H "Authorization: Bearer <admin-token>" \
+     -X POST --data-binary @"pierwave-$(date +%F).db.gz.enc" \
+     "https://<staging>/api/v1/backup/restore"
+   ```
+
+   上传只落盘为 `<db>.restore-pending`（并写 `.meta` 摘要），**重启主控才真正替换**：
+
+   ```bash
+   sudo systemctl restart pierwave-master
+   ```
+
+   重启后核对：能登录（旧登录态来自备份时刻，需重新登录）；用户/套餐/服务器/节点/转发/链数量
+   与预期一致；订阅链接仍能拉取且节点凭据与备份前一致；Agent 重新连入后配置版本与期望态一致；
+   设置页里的秘密可用。旧库已改名为 `<db>.pre-restore-<timestamp>`（含 `-wal`/`-shm` 旁路文件）。
+   自动演练可直接跑 `./scripts/verify-backup.sh`（临时主控 + 真实 HTTP 导出/恢复 + 重启断言，
+   覆盖加密与明文两种路径；`KEEP=1` 保留现场，`BACKUP_WORK=/tmp/x` 指定目录）。
+
+4. **回滚（pre-restore）**：恢复后的旧库只保留 7 天（启动时清理）。需要立即回滚时先停服：
+
+   ```bash
+   sudo systemctl stop pierwave-master
+   cd /var/lib/pierwave
+   ts="$(date +%Y%m%d-%H%M%S)"
+   mv pierwave.db "pierwave.db.failed-${ts}"
+   [ -e pierwave.db-wal ] && mv pierwave.db-wal "pierwave.db-wal.failed-${ts}"
+   [ -e pierwave.db-shm ] && mv pierwave.db-shm "pierwave.db-shm.failed-${ts}"
+   # 把 .pre-restore-<ts> 改回主库名；如存在 -wal/-shm 旁路文件一并改回
+   mv pierwave.db.pre-restore-<ts> pierwave.db
+   [ -e pierwave.db.pre-restore-<ts>-wal ] && mv pierwave.db.pre-restore-<ts>-wal pierwave.db-wal
+   [ -e pierwave.db.pre-restore-<ts>-shm ] && mv pierwave.db.pre-restore-<ts>-shm pierwave.db-shm
+   rm -f pierwave.db.restore-pending pierwave.db.restore-pending.meta
+   sudo systemctl start pierwave-master
+   ```
+
+   回滚后核对 `/api/v1/ready`、登录与 Agent 连接。确认不再回滚时先停服再删旧副本：
+   `rm -f data/pierwave.db.pre-restore-*`。
+
+5. **保留期与 pending 语义**：恢复上传默认拒绝覆盖已有 `<db>.restore-pending`（409
+   `backup.restore_pending_exists`），确认覆盖才加 `?overwrite=true`；响应与
+   `GET /api/v1/backup/info` 的 `pending` 给出 `sha256` / `archive_sha256`，启动应用时核对摘要。
+   启动应用失败（旧库损坏/权限/磁盘/rename/fsync）会保留 pending 与旧库并继续用旧库启动；旧库
+   不可读时会把服务器 `config_version` 提升到 `max(备份版本, 当前 Unix 秒) + 1` 避免 Agent
+   版本回退。WebDAV 异地备份默认关闭；启用后默认每 24 小时一次、保留最近 7 份（只删自己前缀
+   下的文件），失败写 `backup_webdav_last_error` 并发 `backup_failed` 告警。升级前快照的保留
+   策略见上文 `PIERWAVE_UPGRADE_BACKUP_KEEP`，与备份保留期相互独立。细节与格式见
+   [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md)。
+
+> **English drill.** Export via the panel or `GET /api/v1/backup` (encrypted `PWSB` by default);
+> store `secret.key` / `PIERWAVE_SECRET_KEY` separately from the archive. Restore on a staging
+> master that has the same key, then restart to apply the pending file and verify login, data,
+> subscription credentials, Agent convergence and settings secrets. The previous database is kept
+> as `<db>.pre-restore-<timestamp>` for 7 days for rollback. Uploads refuse to overwrite an existing
+> `restore-pending` (409) unless `?overwrite=true`; digests (`sha256` / `archive_sha256`) are
+> verified at startup. `./scripts/verify-backup.sh` runs the encrypted and plaintext round trips
+> automatically. WebDAV off-site backup is opt-in (24 h interval, keep 7, failures alert as
+> `backup_failed`). Exports pre-check free space (`df -Pk`; 400 `backup.disk_space_insufficient` when
+> short), stream the download in 64 KiB chunks, and share one concurrency gate with off-site
+> backup/restore; restoring an encrypted archive still reads the whole gzip artifact into memory
+> (bounded by `PIERWAVE_BACKUP_MAX_BYTES`). Full format and edge cases:
+> [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md).
+
+<a id="alerts"></a>
+## 告警与通知 / Alerts and notifications
+
+**渠道。** 告警支持两种渠道，在面板「设置」中配置，可同时启用：
+
+- **Telegram Bot**：填写 Bot Token 与 Chat ID（管理员 Bot 与告警共用同一组字段）；消息为
+  `标题 + 正文` 的 `sendMessage` 请求。
+- **Webhook**：只接受 `https://` 地址；每次投递一条 JSON `POST`：
+  `{"kind":"...","target":"...","title":"...","body":"...","at":<unix_secs>}`。旧版本留下的
+  `http://` 地址会**保留原值但标记无效**（`webhook_url_invalid`），设置页显示打码地址并提示改成
+  https，期间不会投递；改成 `https://` 保存后恢复。
+
+渠道密钥（Bot Token、Webhook URL、WebDAV 密码等）在库中加密保存，读取设置时打码；告警投递
+失败只记日志并在短延迟后重试一次，不阻塞心跳/断流/更新检查。所有渠道都没有配置或都失败时
+不会误记「已通知」。
+
+**11 类事件**（设置项 `alert_events` 是唯一开关，逗号分隔；默认全部开启）：
+
+| `kind` | 触发 |
+|---|---|
+| `server_offline` | 服务器超过心跳超时（`PIERWAVE_HEARTBEAT_TIMEOUT_SECS`，默认 90 秒）未上报 |
+| `user_exhausted` | 用户额度用尽 / 到期被断流 |
+| `chain_degraded` | 链可用率连续低于阈值（`PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` / `PIERWAVE_CHAIN_DEGRADED_STREAK`） |
+| `upgrade_failed` | Agent 升级失败（看门狗回滚/未确认，或主控 900 秒超时标 failed） |
+| `backup_failed` | WebDAV 异地备份失败或无法启动（设置/凭据/传输/远端写入） |
+| `update_available` | 发现新的主控/Agent 版本（与其它事件共用 `alert_events` 与渠道） |
+| `login_failed` | 同一用户名连续登录失败达到阈值（默认 5 次 / 10 分钟） |
+| `login_new_ip` | 某用户第一次从某个 IP 登录成功 |
+| `subscription_new_client` | 某用户第一次用某个客户端拉取订阅 |
+| `server_cpu_sustained` | 服务器最近 10 个 1 分钟采样 CPU 全部 ≥ 90% |
+| `server_conn_spike` | 服务器连接数连续 3 个采样超过前 30 分钟基线的 3 倍（且不低于 50） |
+
+**冷却。** 普通告警按 `(kind, target)` 去重，`alert_cooldown_secs` 默认 **600 秒**；设为 `0`
+表示不做投递冷却（每次都发）。CPU/连接异常检测有**独立的 30 分钟冷却**：同服务器同类异常
+30 分钟内只提醒一次，且不受 `alert_cooldown_secs` 影响。投递状态在内存里，主控重启后最多
+让同一条告警多发一次。
+
+**测试接口。** `POST /api/v1/alerts/test`（管理员）向所有已配置渠道各发一条测试消息，
+不经过 `alert_events` 过滤与冷却。返回 `{ "configured": N, "results": [{"channel","ok","error"}] }`；
+没有任何可用渠道时 `configured=0` 且 `message` 说明原因（未配置 / 旧 Webhook 非 https /
+秘密解密失败等）。错误中的 URL/Token 会打码。该接口只发送测试消息。
+
+**排查。**
+
+1. 确认至少配了一个渠道，且 `GET /api/v1/settings` 里 `webhook_url_invalid=false`；
+   `http://` Webhook 不会被投递，改成 `https://` 重新保存。
+2. 调用 `POST /api/v1/alerts/test` 看每个渠道的 `ok`/`error`；Telegram 要先把 Bot 拉进目标群
+   或私聊并拿到正确 Chat ID。
+3. 检查事件是否在 `alert_events` 里、目标是否还在冷却窗口；`server_cpu_sustained` /
+   `server_conn_spike` 需要足够的 1 分钟采样（分别为 10 个 / 3 个）且受 30 分钟独立冷却。
+4. 看主控日志里的 `告警投递重试仍失败` / `告警渠道的秘密设置无法解密` 等 warn/error；
+   `backup_failed` 还要看 WebDAV 连接与远端目录权限。
+5. 当前**没有** `cert_expiring`（证书到期）与磁盘空间告警事件；证书需按 [CERTS.md](CERTS.md)
+   自行轮换，磁盘请用主机监控。需要这两类通知请先按 [TODO.md](TODO.md) 排期实现。
+
+> **English.** Two channels: Telegram Bot (token + chat id) and an `https://`-only Webhook that
+> receives a JSON POST `{kind,target,title,body,at}`. Legacy `http://` webhooks are preserved but
+> flagged invalid (`webhook_url_invalid`) and not delivered until changed to https. The 11 event
+> kinds and their trigger conditions are listed above; `alert_events` is the single on/off list.
+> Normal alerts are debounced per `(kind, target)` by `alert_cooldown_secs` (default 600 s; `0`
+> disables debounce), while CPU/connection anomaly detection has its own independent 30-minute
+> cooldown. `POST /api/v1/alerts/test` (admin) sends a test to every configured channel and returns
+> `{configured, results:[{channel,ok,error}]}` (plus `message` when nothing is configured/invalid);
+> errors mask URLs/tokens. There are currently **no** `cert_expiring` or disk-space alert events;
+> use host monitoring for those and see [TODO.md](TODO.md) for planned work.
 
 ## 已知边界
 

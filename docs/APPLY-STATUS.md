@@ -1355,3 +1355,69 @@ semantics changed.
 `routes::nodes::tests::manual_apply_reports_agent_failure_with_error`；
 `web/src/lib/applyProgress.test.mjs`（离线标记 / 内联失败解析）与
 `web/src/components/applyPendingDisplay.test.mjs`（离线双语文案与展示）。
+
+## 第 6 轮：期望态顺序、发布串行化与取消升级 / Round 6: desired ordering, publish serialization and upgrade cancel
+
+### `[agent.apply.stale]` / `[agent.apply.superseded]` 与版本单调性
+
+- Agent 侧队列容量 8：in-flight 不取消、不合并；溢出时最旧的 pending 版本被合并，轮到它时
+  按版本顺序回 `[agent.apply.superseded]` 失败，新版本继续执行。收到的期望态版本低于本地已
+  应用版本时回 `[agent.apply.stale]`，不覆盖线上配置与已应用缓存（见
+  [AGENT-STATE.md](AGENT-STATE.md)）。
+- 主控按 `apply_version` 单调性落库（`decide_apply_report`）：高于记录的结果覆盖；低于记录的
+  迟到结果被忽略（日志 `stale or duplicate apply result ignored`）；同版本成功是终态，迟到
+  失败不会把它改回 failed。被合并版本的失败在它成为当前最高版本时可能短暂成为服务器
+  `apply_status=failed`，随后更高版本成功会覆盖为 `ok`；等待该版本结果的写请求会收到失败，
+  不会把被取代的版本误报成功。
+- 这两个标记是稳定的 `[agent.*]` 前缀：DB / 管理员 API 原文保留，前端展示时由
+  `display_apply_error` / `applyErrorText` 清洗掉标记与样板句，保留原因正文（见
+  [ERRORS.md](ERRORS.md)）。
+
+### 同服务器发布串行化 / Per-server publish serialization
+
+同一服务器的「渲染 → bump `config_version` → 写凭据快照 → 广播期望态」在同一把发布串行锁
+（`lock_server_publish`）内完成：并发写路径不会交错 bump 出乱序版本或广播旧期望态；等待 Agent
+ACK 不持锁，避免慢 Agent 阻塞其它发布。多服务器写路径各自入同一个 2.5 秒合并队列、并行等待，
+并有总等待上限（`apply_batch_wait`，默认 40 秒，可用 `PIERWAVE_APPLY_BATCH_WAIT_MS` 在 1–120 秒内覆盖）；超时未确认的服务器按 `pending` 返回，
+后台批次任务继续等待 ACK / 落库 / 重试，前端轮询服务器 `apply_status`。
+
+### 取消升级与 apply 状态
+
+- `POST /api/v1/servers/{id}/upgrade/cancel` 只清 `agent_target_version`、把 pending 升级记录
+  标 `cancelled` 并立即重发当前期望态（`config_version` 不变、`apply_status` 不受影响），
+  在线 Agent 收到 `agent_upgrade = None` 后停止重试；不会把已升级的 Agent 降级，也不撤销
+  已完成的配置/迁移。无 pending 时幂等返回 `{"cancelled":false}`。
+- 关闭 `allow_agent_upgrade` 在同一事务里清空目标并把 pending 标 `cancelled`。批量取消只把
+  `queued` 项标 `cancelled`，运行中的项继续收敛；批次在最后一个 item 进入终态后变为
+  `cancelled`（已结束批次返回 400 `upgrade_batch.not_running`）。详见 [DEPLOY.md](DEPLOY.md)。
+
+### Agent 侧失败归因补充 / Agent-side failure attribution
+
+- **权限漂移**：受管文件的 `chmod` 变化（内容/版本不变）会让 Agent 已应用缓存失效并重放同一
+  期望态；这是 Agent 本地收敛，不改变 `config_version`。启动时只收紧内容哈希仍匹配的受管文件，
+  失败只 warn；成功/失败都会体现在 Agent 日志与下一次 `ApplyResult` 中。
+- **外部命令超时**：`xray -test` / 重启命令超 `restart_timeout_secs`（默认 60s）按失败回滚，
+  单次健康探针超 `health_check_timeout_ms`（默认 2000ms）计入 `timeout` 分类；超时会杀掉整个
+  子进程组，错误文本含 `command timed out after …ms and was killed`。最终通过 `ApplyResult`
+  （可能是 `[agent.apply.early]` 早期失败）进入 `apply_status` / `apply_error`，等待中的写请求
+  按既有规则得到失败或 pending；详见 [AGENT-STATE.md](AGENT-STATE.md) 第 18 轮。
+
+> **English.** The Agent queue has capacity 8; in-flight work is never cancelled or coalesced, and
+> overflow turns the oldest queued version into an ordered `[agent.apply.superseded]` failure.
+> A desired version older than the applied one returns `[agent.apply.stale]` and leaves the live
+> config untouched. The master stores results monotonically by `apply_version`: newer versions
+> apply, older late results are ignored (`stale or duplicate apply result ignored`), and a
+> same-version success is final. A superseded failure may briefly become the server's
+> `apply_status=failed` when it is the newest reported version, then a later successful version
+> overwrites it as `ok`; a write waiting on the superseded version receives failure, never a false
+> success. Both markers are stable `[agent.*]` prefixes kept raw in DB/admin API and stripped only
+> for display. Per-server publish serializes render → version bump → credential snapshot →
+> broadcast under one lock, while ACK waiting does not hold the lock; multi-server writes share
+> the 2.5 s coalescing queue, wait in parallel up to the bounded batch wait, and report unfinished
+> servers as `pending`. Cancelling an upgrade only clears the target, marks the pending record
+> `cancelled`, and republishes desired state with the same `config_version`; `apply_status` is
+> unchanged and an already-upgraded Agent is not rolled back. See [DEPLOY.md](DEPLOY.md) and
+> [AGENT-STATE.md](AGENT-STATE.md). Managed-file permission drift forces a local re-apply of the
+> same desired state without changing `config_version`; external-command timeouts kill the whole
+> process group and surface through `ApplyResult` (possibly as an `[agent.apply.early]` failure)
+> into `apply_status` / `apply_error`.

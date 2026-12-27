@@ -63,6 +63,21 @@ pub async fn master_secret(pool: &SqlitePool, key: &SecretKey) -> anyhow::Result
     secret_box::reveal_setting(key, &stored)
 }
 
+/// 只读检查主密钥是否可用：`hmac_secret_v1` 已存在时必须能用当前主密钥解开。
+///
+/// 不生成、不写库（就绪探针不能有副作用）；返回 `Ok(false)` 表示新库尚未
+/// 生成 master secret（正常，不算故障），返回 `Err` 表示密文无法解密 /
+/// 数据库读取失败。错误里只可能出现键名，不包含任何密钥材料。
+pub async fn master_secret_readable(pool: &SqlitePool, key: &SecretKey) -> anyhow::Result<bool> {
+    match repo::settings::get(pool, MASTER_SECRET_KEY).await? {
+        Some(existing) => {
+            secret_box::reveal_setting(key, &existing)?;
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
 /// 某个用户在某节点上的子账户 UUID（稳定、可归因）。
 pub fn sub_uuid(secret: &str, user_id: &str, node_id: &str) -> String {
     sub_uuid_versioned(secret, user_id, node_id, 0)

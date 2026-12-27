@@ -1,5 +1,6 @@
 # 已知且上游暂无修复版本的告警 / Known advisories with no fixed release yet.
 # 这些条目必须随依赖升级移除；新增告警仍然会让 CI 失败。
+# 复审日期 / Review by: 2027-03-31（见 docs/TODO.md 与 docs/QUALITY.md）。
 [advisories]
 ignore = [
   "RUSTSEC-2026-0459", # libsqlite3-sys bundled SQLite CVE; sqlx 0.8 still pins it

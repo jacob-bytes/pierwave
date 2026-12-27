@@ -48,6 +48,11 @@
 | `chain_traffic_daily` | 730 天 | 转发链入口流量日账本（与 Xray 日表同截止日） |
 | `traffic_daily_rollup` | 730 天 | 派生读模型，与原始日表同截止日 |
 | `notification_outbox`（仅 sent/failed） | 30 天 | 已投递/最终失败的用户通知不再保留；pending 永不清理 |
+| `enforcement_events`（仅非 pending） | 180 天 | 断流 / 恢复事件与审计同口径；未确认的 pending 事件永不自动清理 |
+| `login_events` | 180 天 | 写入路径仍保留每用户最近 200 条；全局上限兜住长期不活跃用户 |
+| `subscription_fetches` | 180 天 | 写入路径仍保留每用户最近 200 条；全局上限同上 |
+| `forward_latency_samples` | 7 天 | 链路延迟历史；原先在每次心跳里 purge，现已移入统一保留期 |
+| `forward_probe_samples` | 7 天 | 探测增量桶；同样不再每心跳清理 |
 
 - 截止语义：时间戳列删 `received_at/created_at < now - N 天`，日账本删
   `day < 今天 - N 天`；**恰好等于截止点**的行保留。
@@ -63,6 +68,12 @@
   表示本轮被预算截断、下一轮继续。
 - 顺序固定：先删原始日账本（触发器把对应汇总减掉），再删 `traffic_daily_rollup`。
   反过来会让原始表 DELETE 触发器重新插入负值汇总行，清理永远追不上。
+- 事件 / 登录明细 / 订阅拉取日志 / 延迟与探测样本统一走同一套分块清理；
+  管理端手工删除断流事件也改为 5000 行一块（`repo::enforcement::delete_events_before`），
+  不再一条 `DELETE` 长时间占住写锁。自动清理**只删非 pending 的旧事件**；
+  `pending` 仍由 7 天 / 服务器删除的专用清扫标记 `expired` / `superseded`。
+- 心跳写入不再顺带清理延迟 / 探测样本（`save_status` 不再每 15 秒跑两轮
+  `purge_before`），清理频率从「每心跳」降到「每日保留期」。
 - 备份体积：导出使用 `VACUUM INTO`，会把空闲页压掉，所以删掉旧行后备份文件
   会变小；**主库文件本身不会自动缩小**（SQLite 不 VACUUM 就不归还磁盘页）。
 
@@ -95,8 +106,25 @@ DESC`），以及 `notification_outbox(status, COALESCE(sent_at, created_at))` �
 审计日志**没有**新增索引：翻页 / 清理已有 `(created_at, id)`（0019），最近
 登录已有 `(actor_id, action, created_at, id)`（0059）；按 action 前缀过滤是
 `LIKE 'prefix%'`，SQLite 默认大小写不敏感 LIKE 不会走 BINARY 索引，重复加
-只会增加写放大。登录事件、订阅拉取、会话过期同样已有 0071 / 0070 / 0059 的
-索引。`crates/domain/tests/query_plan.rs` 用 `EXPLAIN QUERY PLAN` 断言之。
+只会增加写放大。登录事件、订阅拉取按用户查询已有 0071 / 0070 的索引；会话
+过期已有 0059 的索引。`crates/domain/tests/query_plan.rs` 用
+`EXPLAIN QUERY PLAN` 断言之。
+
+`0111_round6_perf_retention.sql` 追加：
+
+1. `user_package_nodes(user_package_id, node_id)` 与 `(node_id)` 索引：把迁移
+   0110 冻结在权益快照 JSON 里的显式节点范围规范化成可索引子表，
+   `authorization::eligible_pairs` 因此可以把节点范围下推到 SQL 并按索引 join，
+   不再把 `users × nodes` 全量取回再逐行解析 JSON。历史实例在迁移时从 JSON
+   回填；之后所有实例插入路径同步写入。损坏 / 无显式范围的快照没有行
+   （fail-closed）。
+2. `enforcement_events(status, created_at DESC, seq DESC)`：管理端按状态列表
+   与按状态计数走索引，不再临时 B-tree / 全表扫描。SQLite 不允许把隐式
+   `rowid` 写进索引，所以新增一列 `seq` 保存插入时的行号（迁移回填为
+   rowid，之后由 AFTER INSERT 触发器维护），同秒事件仍按插入顺序排序；
+   对应查询的 `ORDER BY created_at DESC, seq DESC` 同步调整。
+3. `login_events(created_at)` 与 `subscription_fetches(fetched_at)`：全局保留期
+   分块删除按时间索引定位旧行。
 
 `0089_server_metric_rollup_disk_max.sql` 追加
 `server_metric_rollups.disk_ratio_max`：5m 行存桶内**单条原始采样**的最坏
@@ -265,7 +293,11 @@ commit.
 `traffic_reports` 24 hours, `audit_log` 180 days, `traffic_daily`,
 `traffic_node_daily`, `forward_traffic_daily` and `chain_traffic_daily` 730
 days; `notification_outbox` sent/failed rows are kept 30 days while pending
-rows are never deleted. The derived `traffic_daily_rollup` uses the same 730-day
+rows are never deleted. `enforcement_events` keeps non-pending rows 180 days
+(pending events are never auto-deleted); `login_events` and
+`subscription_fetches` are globally capped at 180 days (the write path still
+keeps the latest 200 per user); `forward_latency_samples` and
+`forward_probe_samples` keep 7 days. The derived `traffic_daily_rollup` uses the same 730-day
 cutoff. A row exactly at the cutoff is kept. A daily scheduler task
 runs the cleanup (the first tick is immediate on startup, after migration 0088's
 indexes are ready on a large upgrade). Deletes are chunked at 5,000 rows per
@@ -280,6 +312,14 @@ tables are deleted first, then the rollup; the reverse order would let the raw
 DELETE triggers insert new negative rollup rows forever. Backups use
 `VACUUM INTO`, which compacts free pages, so backup files shrink after pruning;
 the live database file itself does not shrink without VACUUM.
+
+Enforcement events, login history, subscription fetches and latency / probe
+samples join the same chunked retention rounds. Manual event cleanup also
+deletes 5,000 rows per chunk (`repo::enforcement::delete_events_before`) instead
+of one long `DELETE`; automatic cleanup deletes only non-pending old events.
+Heartbeats no longer purge latency / probe samples on every beat
+(`save_status` used to run two `purge_before` calls every 15 s); the cleanup
+moved from per-heartbeat to the daily retention pass.
 
 **Boundary of the 24-hour receipt window:** `(server_id, boot_id, seq)` remains
 the idempotency key. Within 24 hours, a resend after a normal disconnect or a
@@ -309,6 +349,22 @@ stores the worst single-sample disk ratio in its bucket, the 60-minute row the
 maximum across its 5-minute rows. A window-level MAX is exactly equivalent to
 the raw query, so the 24h summary no longer falls back to `server_samples` for
 this field.
+
+Migration 0111 adds `user_package_nodes(user_package_id, node_id)` plus a
+`node_id` index: it normalizes the explicit node scope frozen in the migration
+0110 entitlements JSON into an indexable child table, so
+`authorization::eligible_pairs` pushes node-scope filtering into SQL and joins
+by index instead of fetching `users × nodes` and parsing JSON per row. Existing
+instances are backfilled from JSON; every new instance insert writes the table.
+Corrupt or non-explicit snapshots produce no rows (fail-closed). It also adds
+`enforcement_events(status, created_at DESC, seq DESC)` for the status-filtered
+admin list and per-status counts without a temp B-tree or full table scan
+(SQLite cannot index the implicit `rowid`, so a `seq` column stores the
+insertion rowid — backfilled by the migration and maintained by an AFTER INSERT
+trigger — and same-second events keep insertion order via
+`ORDER BY created_at DESC, seq DESC`), and
+`login_events(created_at)` / `subscription_fetches(fetched_at)` for chunked
+global retention.
 
 **Upgrade path**: 0088 needs 7.15 s on a 9.92-million-row database and used to
 run inside `MIGRATOR.run`, before the listener. Now, only when 0088 is still

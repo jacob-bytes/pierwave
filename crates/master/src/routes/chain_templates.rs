@@ -53,12 +53,17 @@ fn to_domain_groups(inputs: Vec<ChainTemplateGroupInput>) -> Vec<ChainTemplateGr
 
 /// 所有引用到的服务器必须真实存在；模板是管理员配置，返回 400 而不是让
 /// 用户建链时才发现某台机器已经删了。
-async fn validate_server_ids(state: &AppState, groups: &[ChainTemplateGroup]) -> AppResult<()> {
+async fn validate_server_ids_in(
+    write: &mut repo::WriteTx,
+    groups: &[ChainTemplateGroup],
+) -> AppResult<()> {
     let server_ids: Vec<String> = groups
         .iter()
         .flat_map(|group| group.server_ids.iter().cloned())
         .collect();
-    let missing = repo::servers::missing_ids(&state.db.pool, &server_ids).await?;
+    // 在同一把写锁内校验：与并发的服务器删除串行化，不能在校验之后、
+    // 写入模板之前让服务器被删掉，留下悬空引用。
+    let missing = repo::servers::missing_ids_in(write.conn(), &server_ids).await?;
     if !missing.is_empty() {
         return Err(AppError::coded(
             "chain_template.server_not_found",
@@ -214,10 +219,13 @@ pub async fn create(
         req.protocol.as_deref().unwrap_or(protocol::DEFAULT),
         &groups,
     )?;
-    validate_server_ids(&state, &groups).await?;
-
-    let template = repo::chain_templates::create(
-        &state.db.pool,
+    // 服务器存在性校验 + 模板写入在同一个写事务里：并发删除服务器与创建
+    // 模板串行化，要么删除看到模板并返回冲突，要么创建看到服务器已不存在。
+    let _write_slot = state.acquire_write_tx().await?;
+    let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    validate_server_ids_in(&mut write, &groups).await?;
+    let template = repo::chain_templates::create_in(
+        write.conn(),
         repo::chain_templates::NewChainTemplate {
             name,
             engine: config.engine.clone(),
@@ -229,6 +237,7 @@ pub async fn create(
         },
     )
     .await?;
+    write.commit().await?;
 
     crate::audit::record(
         &state,
@@ -304,7 +313,6 @@ pub async fn update(
     let groups = match req.groups {
         Some(inputs) => {
             let groups = chain_templates::normalize_groups(to_domain_groups(inputs))?;
-            validate_server_ids(&state, &groups).await?;
             Some(groups)
         }
         None => None,
@@ -331,8 +339,15 @@ pub async fn update(
         &effective_groups,
     )?;
 
-    let updated = repo::chain_templates::update(
-        &state.db.pool,
+    // 服务器存在性校验（仅替换组时）与模板更新在同一个写事务里：与并发删除
+    // 服务器串行化，避免写入指向已删除服务器的 `groups_json`。
+    let _write_slot = state.acquire_write_tx().await?;
+    let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    if let Some(groups) = &groups {
+        validate_server_ids_in(&mut write, groups).await?;
+    }
+    let updated = repo::chain_templates::update_in(
+        write.conn(),
         &id,
         repo::chain_templates::UpdateChainTemplate {
             name,
@@ -346,6 +361,7 @@ pub async fn update(
     )
     .await?
     .ok_or_else(load_error)?;
+    write.commit().await?;
 
     crate::audit::record(
         &state,
@@ -3270,6 +3286,191 @@ mod tests {
         assert!(
             repo::chains::list(&state.db.pool).await.unwrap().is_empty(),
             "所有失败请求都不能留下链"
+        );
+    }
+
+    fn single_group(server_id: &str, port: i64) -> repo::chains::NewChainGroup {
+        repo::chains::NewChainGroup {
+            name: None,
+            strategy: "round_robin".into(),
+            cert_id: None,
+            public_port: None,
+            use_internal_address: false,
+            members: vec![repo::chains::NewChainGroupMember {
+                server_id: server_id.into(),
+                listen_port: port,
+                priority: 0,
+                weight: 1,
+            }],
+        }
+    }
+
+    /// Round6 P1-4（a）：用户停用链与管理员改组成员并发时，停用快照必须在
+    /// 写锁内基于最新拓扑生成，不能把管理员刚移除的成员冻结进快照并在下次
+    /// 启用时「复活」。
+    #[tokio::test]
+    async fn user_disable_racing_admin_group_removal_does_not_resurrect_member() {
+        let Fixture {
+            app, state, a, b, ..
+        } = setup().await;
+        let template =
+            create_template(&state, "港日", "native", "tls", "tcp", &[&[&a], &[&b]]).await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        bind_package(
+            &state,
+            "单链套餐",
+            1,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(chain_body(&template, "10.9.9.9", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+
+        // 占满两条写事务准入名额：用户 PATCH 会先完成事务外预读，然后卡在
+        // 写准入上；此时管理员把出口成员 b 从组里移除。
+        let p1 = state.acquire_write_tx().await.unwrap();
+        let p2 = state.acquire_write_tx().await.unwrap();
+        let user_app = app.clone();
+        let user_cookie = alice_cookie.clone();
+        let user_chain = chain_id.clone();
+        let user_task = tokio::spawn(async move {
+            patch_chain(
+                &user_app,
+                &user_cookie,
+                &user_chain,
+                json!({ "enabled": false }),
+            )
+            .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        repo::chains::update(
+            &state.db.pool,
+            &chain_id,
+            repo::chains::UpdateChain {
+                groups: Some(vec![single_group(&a, 20_000)]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        drop(p1);
+        drop(p2);
+
+        let (status, body) = user_task.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let view = repo::chains::find_by_id(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!view.chain.enabled, "停用请求必须生效");
+        assert!(view.groups.is_empty(), "停用后组必须清空");
+        let snapshot = repo::chains::disabled_groups_json(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .expect("停用必须留下拓扑快照");
+        assert!(
+            snapshot.contains(&a) && !snapshot.contains(&b),
+            "快照必须反映管理员移除 b 后的拓扑，不能复活旧成员：{snapshot}"
+        );
+    }
+
+    /// Round6 P1-4（b）：已停用链上「用户重新启用」与「管理员改组成员」交错时，
+    /// 启用必须使用写锁内读到的最新组，而不是事务外的旧空组 / 旧快照。
+    #[tokio::test]
+    async fn user_enable_racing_admin_group_edit_keeps_admin_topology() {
+        let Fixture {
+            app, state, a, b, ..
+        } = setup().await;
+        let template =
+            create_template(&state, "港日", "native", "tls", "tcp", &[&[&a], &[&b]]).await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        bind_package(
+            &state,
+            "单链套餐",
+            1,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(chain_body(&template, "10.9.9.9", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        let (status, body) =
+            patch_chain(&app, &alice_cookie, &chain_id, json!({ "enabled": false })).await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let snapshot = repo::chains::disabled_groups_json(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(snapshot.contains(&b), "初始快照应包含 b");
+
+        let p1 = state.acquire_write_tx().await.unwrap();
+        let p2 = state.acquire_write_tx().await.unwrap();
+        let user_app = app.clone();
+        let user_cookie = alice_cookie.clone();
+        let user_chain = chain_id.clone();
+        let user_task = tokio::spawn(async move {
+            patch_chain(
+                &user_app,
+                &user_cookie,
+                &user_chain,
+                json!({ "enabled": true }),
+            )
+            .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        // 管理员在链仍停用期间把拓扑改成只剩 a。
+        repo::chains::update(
+            &state.db.pool,
+            &chain_id,
+            repo::chains::UpdateChain {
+                groups: Some(vec![single_group(&a, 20_000)]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        drop(p1);
+        drop(p2);
+
+        let (status, body) = user_task.await.unwrap();
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let view = repo::chains::find_by_id(&state.db.pool, &chain_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(view.chain.enabled, "启用请求必须生效");
+        assert_eq!(view.groups.len(), 1, "必须按管理员修改后的单组拓扑启用");
+        assert_eq!(
+            view.groups[0].members.len(),
+            1,
+            "不能从旧快照复活已被移除的成员：{body}"
+        );
+        assert_eq!(view.groups[0].members[0].server_id, a);
+        assert!(
+            repo::chains::disabled_groups_json(&state.db.pool, &chain_id)
+                .await
+                .unwrap()
+                .is_none(),
+            "启用成功后必须清空旧快照"
         );
     }
 }

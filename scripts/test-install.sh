@@ -377,11 +377,13 @@ HEALTH_SERVER_PID=""
 HEALTH_PORT=""
 cat > "${SANDBOX}/health_server.py" <<'PY'
 import http.server
+import socket
 import socketserver
 import sys
 
 mode, portfile = sys.argv[1], sys.argv[2]
 statefile = sys.argv[3] if len(sys.argv) > 3 else ""
+bind_host = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else "127.0.0.1"
 
 
 def current_mode():
@@ -404,6 +406,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._send(503, "application/json", b'{"status":"error"}')
             else:
                 self._send(200, "application/json", b'{"status":"ok","version":"0.2.0"}')
+        elif self.path == "/api/v1/ready":
+            # "ok" / "unhealthy" / "no-root" model an older master that predates
+            # /api/v1/ready (404 -> installer falls back to /api/v1/health).
+            if active_mode == "ready":
+                self._send(200, "application/json", b'{"status":"ready"}')
+            elif active_mode == "not-ready":
+                self._send(503, "application/json", b'{"status":"not_ready"}')
+            else:
+                self.send_response(404)
+                self.end_headers()
         elif self.path.startswith("/release-error-400/"):
             self._send(400, "application/json",
                        b'{"code":"install.https_required","error":"install script must be served over HTTPS"}')
@@ -411,7 +423,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(502, "application/json",
                        b'{"code":"install.dist_unavailable","error":"no signed release assets available"}')
         elif self.path == "/":
-            if active_mode in ("ok", "unhealthy"):
+            if active_mode in ("ok", "unhealthy", "ready", "not-ready"):
                 self._send(200, "text/html; charset=utf-8",
                            b'<!doctype html><html><body><div id="root"></div></body></html>')
             elif active_mode == "no-root":
@@ -439,22 +451,25 @@ class Server(socketserver.TCPServer):
     allow_reuse_address = True
 
 
-with Server(("127.0.0.1", 0), Handler) as server:
+if ":" in bind_host:
+    Server.address_family = socket.AF_INET6
+
+with Server((bind_host, 0), Handler) as server:
     with open(portfile, "w") as fh:
         fh.write(str(server.server_address[1]))
     server.serve_forever()
 PY
 
-start_health_server() {
-  local mode="$1" statefile="${2:-}"
-  local portfile="${SANDBOX}/health-${mode}.port"
+start_health_server_on() {
+  local mode="$1" bind_host="$2" statefile="${3:-}"
+  local portfile="${SANDBOX}/health-${mode}-$(printf '%s' "${bind_host}" | tr ':.' '__').port"
   local i
   rm -f "${portfile}"
   HEALTH_SERVER_PID=""
   if [ -n "${statefile}" ]; then
-    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" "${statefile}" &
+    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" "${statefile}" "${bind_host}" &
   else
-    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" &
+    python3 "${SANDBOX}/health_server.py" "${mode}" "${portfile}" "" "${bind_host}" &
   fi
   HEALTH_SERVER_PID=$!
   i=0
@@ -463,10 +478,19 @@ start_health_server() {
       HEALTH_PORT="$(cat "${portfile}")"
       return 0
     fi
+    if ! kill -0 "${HEALTH_SERVER_PID}" 2>/dev/null; then
+      HEALTH_SERVER_PID=""
+      return 1
+    fi
     sleep 0.05
     i=$((i + 1))
   done
   return 1
+}
+
+start_health_server() {
+  local mode="$1" statefile="${2:-}"
+  start_health_server_on "${mode}" "127.0.0.1" "${statefile}"
 }
 
 stop_health_server() {
@@ -1266,8 +1290,10 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
       --port "${HEALTH_PORT}" --admin-password "pw-port-upgrade" \
       > "${SANDBOX}/port-upgrade-install.log" 2>&1 \
     || { stop_health_server; cat "${SANDBOX}/port-upgrade-install.log"; fail "非默认端口安装失败"; }
-  grep -q "PIERWAVE_ADDR=0.0.0.0:${HEALTH_PORT}" "${PORT_UPG}/etc/pierwave/pierwave.env" \
-    || { stop_health_server; fail "env 文件没有写入非默认端口"; }
+  grep -q "PIERWAVE_ADDR=127.0.0.1:${HEALTH_PORT}" "${PORT_UPG}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; fail "env 文件没有写入非默认端口/默认回环绑定"; }
+  grep -q "PIERWAVE_AGENT_CACHE=${PORT_UPG}/var/lib/pierwave/agent-cache" "${PORT_UPG}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; fail "env 文件没有写入 PIERWAVE_AGENT_CACHE"; }
   RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
     run_installer_at "${PORT_UPG}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
       > "${SANDBOX}/port-upgrade.log" 2>&1 \
@@ -1326,6 +1352,242 @@ if [ "${HAVE_PYTHON}" = "1" ]; then
 else
   echo "  SKIP 非默认端口用例（缺少 python3）"
 fi
+
+echo "--- 默认回环绑定：env/unit/缓存就绪，旧主控 /ready 404 回退 /health ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  start_health_server "ok" || fail "默认回环用例的 health fixture 启动失败"
+  LOOP="$(fresh_prefix bind-default-loopback)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${LOOP}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --port "${HEALTH_PORT}" --admin-password "pw-bind-default" \
+      > "${SANDBOX}/bind-default.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/bind-default.log"; fail "默认回环绑定安装失败"; }
+  grep -q "PIERWAVE_ADDR=127.0.0.1:${HEALTH_PORT}" "${LOOP}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; cat "${LOOP}/etc/pierwave/pierwave.env"; fail "默认绑定不是 127.0.0.1"; }
+  grep -q "PIERWAVE_AGENT_CACHE=${LOOP}/var/lib/pierwave/agent-cache" "${LOOP}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; cat "${LOOP}/etc/pierwave/pierwave.env"; fail "env 没有写入 PIERWAVE_AGENT_CACHE"; }
+  [ -d "${LOOP}/var/lib/pierwave/agent-cache" ] \
+    || { stop_health_server; fail "agent-cache 目录没有创建"; }
+  [ "$(mode_of "${LOOP}/var/lib/pierwave/agent-cache")" = "700" ] \
+    || { stop_health_server; fail "agent-cache 目录权限不是 700"; }
+  grep -q "ReadWritePaths=${LOOP}/var/lib/pierwave" \
+    "${LOOP}/etc/systemd/system/pierwave-master.service" \
+    || { stop_health_server; fail "unit 的 ReadWritePaths 不包含数据目录"; }
+  grep -q 'API check (health)' "${SANDBOX}/bind-default.log" \
+    || { stop_health_server; cat "${SANDBOX}/bind-default.log"; fail "旧主控 /ready 404 时没有回退 /health"; }
+  grep -q "Panel URL : http://127.0.0.1:${HEALTH_PORT}" "${SANDBOX}/bind-default.log" \
+    || { stop_health_server; cat "${SANDBOX}/bind-default.log"; fail "安装总结没有给出回环地址"; }
+  grep -q 'agent_base_url' "${SANDBOX}/bind-default.log" \
+    || { stop_health_server; fail "安装总结没有提示配置 HTTPS 反代 / agent_base_url"; }
+  grep -q 'HTTPS reverse proxy' "${SANDBOX}/bind-default.log" \
+    || { stop_health_server; fail "安装总结没有 HTTPS 反代提示"; }
+  grep -q "Login     : admin / password from ${LOOP}/etc/pierwave/pierwave.env" \
+    "${SANDBOX}/bind-default.log" \
+    || { stop_health_server; fail "安装总结没有说明登录用户名与密码来源"; }
+  if grep -q 'SECURITY:' "${SANDBOX}/bind-default.log"; then
+    stop_health_server
+    fail "默认回环绑定不应打印非回环安全警告"
+  fi
+  stop_health_server
+  pass "默认绑定 127.0.0.1：env/unit/agent-cache 就绪，/ready 404 回退 /health，总结提示 HTTPS 反代"
+
+  echo "--- PIERWAVE_ADDR 环境变量覆盖：安装写入与探测都按该地址 ---"
+  start_health_server "ready" || fail "环境变量用例的 health fixture 启动失败"
+  AMBIENT="$(fresh_prefix bind-ambient)"
+  PIERWAVE_ADDR="127.0.0.1:${HEALTH_PORT}" RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${AMBIENT}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --admin-password "pw-bind-ambient" > "${SANDBOX}/bind-ambient.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/bind-ambient.log"; fail "PIERWAVE_ADDR 环境变量安装失败"; }
+  grep -q "PIERWAVE_ADDR=127.0.0.1:${HEALTH_PORT}" "${AMBIENT}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; cat "${AMBIENT}/etc/pierwave/pierwave.env"; fail "未采用 PIERWAVE_ADDR 环境变量"; }
+  grep -q "Panel URL : http://127.0.0.1:${HEALTH_PORT}" "${SANDBOX}/bind-ambient.log" \
+    || { stop_health_server; fail "PIERWAVE_ADDR 环境变量没有用于探测/总结"; }
+  stop_health_server
+  pass "PIERWAVE_ADDR 环境变量覆盖安装地址与探测地址"
+else
+  echo "  SKIP 默认回环 / 环境变量用例（缺少 python3）"
+fi
+
+echo "--- 就绪探针：/api/v1/ready 200 通过；503 失败且不回退 /health ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  start_health_server "ready" || fail "ready 用例的 health fixture 启动失败"
+  READY_PREFIX="$(fresh_prefix bind-ready-ok)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${READY_PREFIX}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --port "${HEALTH_PORT}" --admin-password "pw-ready-ok" \
+      > "${SANDBOX}/ready-ok.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/ready-ok.log"; fail "/api/v1/ready 200 时安装失败"; }
+  grep -q 'API check (ready)' "${SANDBOX}/ready-ok.log" \
+    || { stop_health_server; cat "${SANDBOX}/ready-ok.log"; fail "没有报告使用 /api/v1/ready"; }
+  stop_health_server
+  pass "/api/v1/ready 200 时安装通过并按就绪探针报告"
+
+  start_health_server "not-ready" || fail "not-ready 用例的 health fixture 启动失败"
+  NOTREADY="$(fresh_prefix bind-ready-not-ready)"
+  if RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=2 \
+     run_installer_at "${NOTREADY}" "${OPENSSL_BIN}" install --version v0.2.0 \
+       --port "${HEALTH_PORT}" --admin-password "pw-not-ready" \
+       > "${SANDBOX}/ready-not-ready.log" 2>&1; then
+    stop_health_server
+    fail "/api/v1/ready 返回 503 时安装居然成功（是否回退 /health 掩盖了未就绪？）"
+  fi
+  stop_health_server
+  grep -q 'HTTP 200 (got 503)' "${SANDBOX}/ready-not-ready.log" \
+    || { cat "${SANDBOX}/ready-not-ready.log"; fail "503 失败时没有报告就绪探针状态码"; }
+  grep -q 'never for 503' "${SANDBOX}/ready-not-ready.log" \
+    || { cat "${SANDBOX}/ready-not-ready.log"; fail "503 失败时没有说明不会回退 /health"; }
+  pass "/api/v1/ready 503 时安装失败、不回退 /health，并解释存活但未就绪"
+else
+  echo "  SKIP /api/v1/ready 用例（缺少 python3）"
+fi
+
+echo "--- --bind：通配回环探测、具体 IP 探测自身、IPv6 方括号、非法值拒绝 ---"
+if [ "${HAVE_PYTHON}" = "1" ]; then
+  # 0.0.0.0 是显式非回环绑定：打印安全警告，探测地址应回落到 127.0.0.1。
+  start_health_server "ready" || fail "通配绑定用例的 health fixture 启动失败"
+  ANY="$(fresh_prefix bind-wildcard)"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+    run_installer_at "${ANY}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --bind 0.0.0.0 --port "${HEALTH_PORT}" --admin-password "pw-bind-any" \
+      > "${SANDBOX}/bind-any.log" 2>&1 \
+    || { stop_health_server; cat "${SANDBOX}/bind-any.log"; fail "--bind 0.0.0.0 安装失败（探测是否没有回落到 127.0.0.1？）"; }
+  grep -q "PIERWAVE_ADDR=0.0.0.0:${HEALTH_PORT}" "${ANY}/etc/pierwave/pierwave.env" \
+    || { stop_health_server; fail "显式 --bind 0.0.0.0 没有写入 env"; }
+  grep -q 'SECURITY: --bind 0.0.0.0' "${SANDBOX}/bind-any.log" \
+    || { stop_health_server; fail "显式非回环 --bind 没有醒目安全警告"; }
+  grep -q 'API check (ready)' "${SANDBOX}/bind-any.log" \
+    || { stop_health_server; fail "0.0.0.0 没有推导探测 127.0.0.1"; }
+  grep -q 'NON-LOOPBACK' "${SANDBOX}/bind-any.log" \
+    || { stop_health_server; fail "总结没有标注非回环绑定"; }
+  stop_health_server
+  pass "显式 --bind 0.0.0.0：安全警告，探测回环 127.0.0.1 成功"
+
+  # 具体内网 IP：探测应使用该 IP 自身，而不是固定 127.0.0.1。
+  INNER="$(fresh_prefix bind-internal)"
+  RUN_SKIP_HEALTH=1 \
+    run_installer_at "${INNER}" "${OPENSSL_BIN}" install --version v0.2.0 \
+      --bind 10.0.0.5 --port 8787 --admin-password "pw-bind-inner" \
+      > "${SANDBOX}/bind-inner-install.log" 2>&1 \
+    || { cat "${SANDBOX}/bind-inner-install.log"; fail "--bind 10.0.0.5 安装失败"; }
+  grep -q 'PIERWAVE_ADDR=10.0.0.5:8787' "${INNER}/etc/pierwave/pierwave.env" \
+    || fail "内网 IP 绑定没有写入 env"
+  grep -q 'SECURITY: --bind 10.0.0.5' "${SANDBOX}/bind-inner-install.log" \
+    || fail "内网 IP 绑定没有醒目安全警告"
+  RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=1 \
+    run_installer_at "${INNER}" "${OPENSSL_BIN}" status \
+      > "${SANDBOX}/bind-inner-status.log" 2>&1 || true
+  grep -q 'http://10.0.0.5:8787/api/v1/ready' "${SANDBOX}/bind-inner-status.log" \
+    || { cat "${SANDBOX}/bind-inner-status.log"; fail "具体 IP 绑定没有探测自身地址"; }
+  if grep -q 'http://127.0.0.1:8787/api/v1/ready' "${SANDBOX}/bind-inner-status.log"; then
+    fail "具体 IP 绑定的健康探测仍固定 127.0.0.1"
+  fi
+  pass "显式 --bind 10.0.0.5：安全警告，status 探测 10.0.0.5 自身"
+
+  if start_health_server_on "ready" "::1"; then
+    IPV6="$(fresh_prefix bind-ipv6)"
+    RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+      run_installer_at "${IPV6}" "${OPENSSL_BIN}" install --version v0.2.0 \
+        --bind ::1 --port "${HEALTH_PORT}" --admin-password "pw-bind-v6" \
+        > "${SANDBOX}/bind-ipv6.log" 2>&1 \
+      || { stop_health_server; cat "${SANDBOX}/bind-ipv6.log"; fail "--bind ::1 安装失败"; }
+    grep -q "PIERWAVE_ADDR=\[::1\]:${HEALTH_PORT}" "${IPV6}/etc/pierwave/pierwave.env" \
+      || { stop_health_server; cat "${IPV6}/etc/pierwave/pierwave.env"; fail "IPv6 绑定 env 没有加方括号"; }
+    if grep -q '\[\[::1\]\]' "${IPV6}/etc/pierwave/pierwave.env" "${SANDBOX}/bind-ipv6.log"; then
+      stop_health_server
+      fail "IPv6 地址出现重复方括号"
+    fi
+    grep -q 'API check (ready)' "${SANDBOX}/bind-ipv6.log" \
+      || { stop_health_server; cat "${SANDBOX}/bind-ipv6.log"; fail "IPv6 绑定探测 [::1] 未通过"; }
+    grep -q "Panel URL : http://\[::1\]:${HEALTH_PORT}" "${SANDBOX}/bind-ipv6.log" \
+      || { stop_health_server; fail "IPv6 安装总结 URL 缺少方括号"; }
+    RUN_SKIP_HEALTH=0 RUN_HEALTH_TRIES=3 \
+      run_installer_at "${IPV6}" "${OPENSSL_BIN}" status --bind '[::1]' \
+        > "${SANDBOX}/bind-ipv6-status.log" 2>&1 \
+      || { stop_health_server; cat "${SANDBOX}/bind-ipv6-status.log"; fail "[::1] 形式 status 失败"; }
+    grep -q "Bind    : \[::1\]:${HEALTH_PORT}" "${SANDBOX}/bind-ipv6-status.log" \
+      || { stop_health_server; cat "${SANDBOX}/bind-ipv6-status.log"; fail "status 没有规范化显示 IPv6 地址"; }
+    grep -q 'Health endpoint and panel HTML OK' "${SANDBOX}/bind-ipv6-status.log" \
+      || { stop_health_server; fail "[::1] status 健康检查未通过"; }
+    stop_health_server
+    pass "IPv6 回环 --bind ::1 / [::1]：env 方括号、探测 [::1] 成功、无重复方括号"
+  else
+    echo "  SKIP IPv6 --bind 用例（本机无法绑定 ::1）"
+  fi
+
+  BADBIND="$(fresh_prefix bind-invalid)"
+  if RUN_SKIP_HEALTH=1 \
+     run_installer_at "${BADBIND}" "${OPENSSL_BIN}" install --version v0.2.0 \
+       --bind example.com --admin-password "pw-bind-bad" \
+       > "${SANDBOX}/bind-invalid.log" 2>&1; then
+    fail "非法 --bind example.com 居然安装成功"
+  fi
+  grep -q "Invalid --bind 'example.com'" "${SANDBOX}/bind-invalid.log" \
+    || { cat "${SANDBOX}/bind-invalid.log"; fail "非法 --bind 没有明确报错"; }
+  [ ! -e "${BADBIND}/etc/pierwave/pierwave.env" ] || fail "非法 --bind 仍写入了 env"
+  [ ! -e "${BADBIND}/usr/local/bin/pierwave-master" ] || fail "非法 --bind 仍安装了二进制"
+  if RUN_SKIP_HEALTH=1 \
+     run_installer_at "${BADBIND}" "${OPENSSL_BIN}" install --version v0.2.0 \
+       --bind 999.1.1.1 --admin-password "pw-bind-bad" \
+       > "${SANDBOX}/bind-invalid-v4.log" 2>&1; then
+    fail "非法 IPv4 --bind 999.1.1.1 居然安装成功"
+  fi
+  grep -q "Invalid --bind '999.1.1.1'" "${SANDBOX}/bind-invalid-v4.log" \
+    || fail "非法 IPv4 --bind 没有明确报错"
+  pass "非法 --bind（主机名 / 越界 IPv4）在改动前被拒绝"
+else
+  echo "  SKIP --bind 地址用例（缺少 python3 / 网络失败）"
+fi
+
+echo "--- 已有安装 env 升级：补齐 PIERWAVE_AGENT_CACHE，显式 --bind 生效且保留密码 ---"
+EXIST_BIND="$(fresh_prefix bind-existing-env)"
+RUN_SKIP_HEALTH=1 \
+  run_installer_at "${EXIST_BIND}" "${OPENSSL_BIN}" install --version v0.2.0 \
+    --bind 0.0.0.0 --port 18787 --admin-password "keep-this-password" \
+    >/dev/null 2>&1 \
+  || fail "env 升级用例的初始安装失败"
+# 模拟旧安装器：env 里没有 PIERWAVE_AGENT_CACHE，地址是旧的 0.0.0.0。
+grep -v '^PIERWAVE_AGENT_CACHE=' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  > "${SANDBOX}/bind-existing.env.tmp"
+mv -f "${SANDBOX}/bind-existing.env.tmp" "${EXIST_BIND}/etc/pierwave/pierwave.env"
+chmod 0600 "${EXIST_BIND}/etc/pierwave/pierwave.env"
+RUN_SKIP_HEALTH=1 \
+  run_installer_at "${EXIST_BIND}" "${OPENSSL_BIN}" install --version v0.2.0 \
+    --bind 127.0.0.1 --port 18787 \
+    > "${SANDBOX}/bind-existing.log" 2>&1 \
+  || { cat "${SANDBOX}/bind-existing.log"; fail "已有安装 env 升级失败"; }
+grep -q 'PIERWAVE_ADDR=127.0.0.1:18787' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || { cat "${EXIST_BIND}/etc/pierwave/pierwave.env"; fail "已有安装显式 --bind 没有写入 env"; }
+grep -q "PIERWAVE_AGENT_CACHE=${EXIST_BIND}/var/lib/pierwave/agent-cache" \
+  "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || { cat "${EXIST_BIND}/etc/pierwave/pierwave.env"; fail "已有安装没有补齐 PIERWAVE_AGENT_CACHE"; }
+grep -q 'PIERWAVE_ADMIN_PASSWORD=keep-this-password' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || fail "更新 env 时覆盖了已有管理员密码"
+[ "$(mode_of "${EXIST_BIND}/etc/pierwave/pierwave.env")" = "600" ] \
+  || fail "更新后的 env 权限不是 600"
+grep -q 'Updated ' "${SANDBOX}/bind-existing.log" \
+  || { cat "${SANDBOX}/bind-existing.log"; fail "没有报告 env 已更新"; }
+pass "已有安装 env 自动补 PIERWAVE_AGENT_CACHE，显式 --bind 生效并保留密码/0600"
+
+echo "--- 已有安装 upgrade：同样补齐 PIERWAVE_AGENT_CACHE，但不改绑定地址 ---"
+grep -v '^PIERWAVE_AGENT_CACHE=' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  > "${SANDBOX}/bind-existing-upgrade.env.tmp"
+mv -f "${SANDBOX}/bind-existing-upgrade.env.tmp" "${EXIST_BIND}/etc/pierwave/pierwave.env"
+chmod 0600 "${EXIST_BIND}/etc/pierwave/pierwave.env"
+RUN_SKIP_HEALTH=1 \
+  run_installer_at "${EXIST_BIND}" "${OPENSSL_BIN}" upgrade --version v0.3.0 \
+    --bind 10.0.0.5 \
+    > "${SANDBOX}/bind-existing-upgrade.log" 2>&1 \
+  || { cat "${SANDBOX}/bind-existing-upgrade.log"; fail "已有安装 upgrade 失败"; }
+grep -q "PIERWAVE_AGENT_CACHE=${EXIST_BIND}/var/lib/pierwave/agent-cache" \
+  "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || { cat "${EXIST_BIND}/etc/pierwave/pierwave.env"; fail "upgrade 没有补齐 PIERWAVE_AGENT_CACHE"; }
+grep -q 'PIERWAVE_ADDR=127.0.0.1:18787' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || { cat "${EXIST_BIND}/etc/pierwave/pierwave.env"; fail "upgrade 意外改写了绑定地址"; }
+grep -q 'PIERWAVE_ADMIN_PASSWORD=keep-this-password' "${EXIST_BIND}/etc/pierwave/pierwave.env" \
+  || fail "upgrade 更新 env 时覆盖了已有管理员密码"
+[ "$(mode_of "${EXIST_BIND}/etc/pierwave/pierwave.env")" = "600" ] \
+  || fail "upgrade 更新后的 env 权限不是 600"
+pass "已有安装 upgrade 补齐 PIERWAVE_AGENT_CACHE，不改绑定地址并保留密码/0600"
 
 echo "--- fail closed：缺少 .sig 时必须拒绝安装 ---"
 NEG="$(fresh_prefix missing-signature)"

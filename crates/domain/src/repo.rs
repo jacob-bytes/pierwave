@@ -21,6 +21,57 @@ pub fn now() -> i64 {
 pub(crate) const ACTIVE_USER_PACKAGE_SQL: &str =
     "up.status = 'active' AND (up.expires_at IS NULL OR up.expires_at > ?)";
 
+/// 测试用写事务提交计数：验证心跳等批量路径不再逐条提交。
+#[cfg(test)]
+pub(crate) mod test_stats {
+    use std::cell::Cell;
+
+    // 线程局部计数：并行测试各自在自己的线程上运行（测试默认单线程运行时），
+    // 不会被其它测试的提交污染。
+    thread_local! {
+        static WRITE_TX_COMMITS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub fn commits() -> u64 {
+        WRITE_TX_COMMITS.with(Cell::get)
+    }
+
+    pub fn record_commit() {
+        WRITE_TX_COMMITS.with(|counter| counter.set(counter.get() + 1));
+    }
+}
+
+/// 同时持有 SQLite 写事务（`BEGIN IMMEDIATE`）的连接数上限。
+///
+/// SQLite 只有一条写锁，但写事务里仍可能通过连接池做只读校验 / 读取旧值。
+/// 池上限是 8：8 个并发写事务各自占住一条连接后再向池里要连接，就会互相等满
+/// `acquire_timeout` / `busy_timeout`，整站一起卡住。把写事务准入限制在 2，
+/// 其余 6 条连接留给只读查询与普通读请求。
+///
+/// 与 master 的 `AppState::write_tx_gate` 同口径；这里是进程级准入，覆盖
+/// 所有 `WriteTx::begin` 以及直接 `BEGIN IMMEDIATE` 的写路径（store 下单 /
+/// 兑换、用户增删、设置保存、心跳等），不只是 chains / forwards 路由的
+/// `acquire_write_tx` 调用。
+pub const WRITE_TX_GATE_PERMITS: usize = 2;
+
+static WRITE_TX_GATE: std::sync::OnceLock<std::sync::Arc<tokio::sync::Semaphore>> =
+    std::sync::OnceLock::new();
+
+/// 进程级写事务准入信号量。
+pub fn write_tx_gate() -> &'static std::sync::Arc<tokio::sync::Semaphore> {
+    WRITE_TX_GATE
+        .get_or_init(|| std::sync::Arc::new(tokio::sync::Semaphore::new(WRITE_TX_GATE_PERMITS)))
+}
+
+/// 拿一个写事务准入名额；名额随 permit 释放。
+pub(crate) async fn acquire_write_permit() -> anyhow::Result<tokio::sync::OwnedSemaphorePermit> {
+    write_tx_gate()
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| anyhow::anyhow!("写事务队列已关闭 / write transaction gate is closed"))
+}
+
 /// 显式 `BEGIN IMMEDIATE` 写事务。
 ///
 /// 用于「先查后写」必须原子化的场景：端口分配 + 插入、配额复核 + 插入。
@@ -29,12 +80,16 @@ pub(crate) const ACTIVE_USER_PACKAGE_SQL: &str =
 /// 把插入交给仓储函数；SQL 仍然全部留在这一层。
 pub struct WriteTx {
     tx: sqlx::Transaction<'static, sqlx::Sqlite>,
+    /// 进程级写事务准入名额；Drop 时归还。
+    _permit: tokio::sync::OwnedSemaphorePermit,
 }
 
 impl WriteTx {
     pub async fn begin(pool: &SqlitePool) -> anyhow::Result<Self> {
+        let permit = acquire_write_permit().await?;
         Ok(Self {
             tx: pool.begin_with("BEGIN IMMEDIATE").await?,
+            _permit: permit,
         })
     }
 
@@ -45,7 +100,23 @@ impl WriteTx {
 
     pub async fn commit(self) -> anyhow::Result<()> {
         self.tx.commit().await?;
+        #[cfg(test)]
+        test_stats::record_commit();
         Ok(())
+    }
+}
+
+impl std::ops::Deref for WriteTx {
+    type Target = sqlx::SqliteConnection;
+
+    fn deref(&self) -> &Self::Target {
+        &self.tx
+    }
+}
+
+impl std::ops::DerefMut for WriteTx {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.tx
     }
 }
 
@@ -169,6 +240,29 @@ pub mod maintenance {
             log,
             checkpointed,
         })
+    }
+
+    /// 就绪探针：在短超时内直接执行只读查询，不经过任何设置 / 状态缓存。
+    ///
+    /// `SELECT 1` 确认连接池与数据库可响应；读取 `settings` 表确认核心表可读
+    /// （只是 `COUNT(*)`，不加载也不解密秘密）。失败（数据库被关闭、被锁住
+    /// 超过 timeout、表缺失）返回错误，由调用方映射成 503。
+    pub async fn readiness_probe(
+        pool: &SqlitePool,
+        timeout: std::time::Duration,
+    ) -> anyhow::Result<()> {
+        tokio::time::timeout(timeout, async {
+            sqlx::query_scalar::<_, i64>("SELECT 1")
+                .fetch_one(pool)
+                .await?;
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM settings")
+                .fetch_one(pool)
+                .await?;
+            Ok::<(), sqlx::Error>(())
+        })
+        .await
+        .map_err(|_| anyhow::anyhow!("数据库就绪探测超时"))??;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -335,6 +429,14 @@ pub mod retention {
     ///
     /// 只清理终态；`pending` 是还没投递的通知，无论创建多久都不能删。
     pub const NOTIFICATION_OUTBOX_RETENTION_DAYS: i64 = 30;
+    /// `enforcement_events` 保留天数（与审计日志同口径）；`pending` 未确认
+    /// 事件无论多旧都不自动清理。
+    pub const ENFORCEMENT_EVENTS_RETENTION_DAYS: i64 = 180;
+    /// `login_events` 全局保留天数。每用户仍由写入路径保留最近 200 条；
+    /// 这里兜住长期不登录用户的旧记录总量。
+    pub const LOGIN_EVENTS_RETENTION_DAYS: i64 = 180;
+    /// `subscription_fetches` 全局保留天数（每用户最近 200 条仍由写入路径维护）。
+    pub const SUBSCRIPTION_FETCHES_RETENTION_DAYS: i64 = 180;
 
     /// 单块删除行数。5000 行在 4 KiB/页的库上通常只占几百页，写锁窗口在
     /// 毫秒级；再小会让清理轮次变多，再大则容易在慢盘上顶到 `busy_timeout`。
@@ -393,6 +495,13 @@ pub mod retention {
         pub daily_before: String,
         /// 已结束的 outbox 行早于该时间（`COALESCE(sent_at, created_at)`）才删。
         pub notification_outbox_before: i64,
+        /// 非 pending 的断流事件早于该时间才删。
+        pub enforcement_events_before: i64,
+        pub login_events_before: i64,
+        pub subscription_fetches_before: i64,
+        /// 延迟样本 / 探测样本的保留期截止点（原本在每次心跳里清理）。
+        pub latency_samples_before: i64,
+        pub probe_samples_before: i64,
     }
 
     pub fn cutoffs(now: i64) -> Cutoffs {
@@ -405,6 +514,11 @@ pub mod retention {
                 first_kept_day,
             )),
             notification_outbox_before: now - NOTIFICATION_OUTBOX_RETENTION_DAYS * 86_400,
+            enforcement_events_before: now - ENFORCEMENT_EVENTS_RETENTION_DAYS * 86_400,
+            login_events_before: now - LOGIN_EVENTS_RETENTION_DAYS * 86_400,
+            subscription_fetches_before: now - SUBSCRIPTION_FETCHES_RETENTION_DAYS * 86_400,
+            latency_samples_before: now - super::latency::RETENTION_SECS,
+            probe_samples_before: now - crate::telemetry::PROBE_RETENTION_SECS,
         }
     }
 
@@ -420,6 +534,11 @@ pub mod retention {
         pub chain_traffic_daily: u64,
         pub traffic_daily_rollup: u64,
         pub notification_outbox: u64,
+        pub enforcement_events: u64,
+        pub login_events: u64,
+        pub subscription_fetches: u64,
+        pub latency_samples: u64,
+        pub probe_samples: u64,
         pub chunks: u64,
         /// 本轮先撞到时间 / 块数预算，后面的阶段还没轮到。下一轮会从头重新
         /// 扫描（已完成阶段只删 0 行，索引探测很便宜），所以不需要持久化游标。
@@ -437,6 +556,11 @@ pub mod retention {
                 + self.chain_traffic_daily
                 + self.traffic_daily_rollup
                 + self.notification_outbox
+                + self.enforcement_events
+                + self.login_events
+                + self.subscription_fetches
+                + self.latency_samples
+                + self.probe_samples
         }
 
         fn add(&mut self, stage: Stage, deleted: u64) {
@@ -449,6 +573,11 @@ pub mod retention {
                 Stage::ChainTrafficDaily => self.chain_traffic_daily += deleted,
                 Stage::Rollup(_) => self.traffic_daily_rollup += deleted,
                 Stage::NotificationOutbox => self.notification_outbox += deleted,
+                Stage::EnforcementEvents => self.enforcement_events += deleted,
+                Stage::LoginEvents => self.login_events += deleted,
+                Stage::SubscriptionFetches => self.subscription_fetches += deleted,
+                Stage::LatencySamples => self.latency_samples += deleted,
+                Stage::ProbeSamples => self.probe_samples += deleted,
             }
         }
     }
@@ -465,9 +594,14 @@ pub mod retention {
         ChainTrafficDaily,
         Rollup(&'static str),
         NotificationOutbox,
+        EnforcementEvents,
+        LoginEvents,
+        SubscriptionFetches,
+        LatencySamples,
+        ProbeSamples,
     }
 
-    const STAGES: [Stage; 11] = [
+    const STAGES: [Stage; 16] = [
         Stage::TrafficReports,
         Stage::AuditLog,
         Stage::TrafficDaily,
@@ -479,6 +613,11 @@ pub mod retention {
         Stage::Rollup("legacy"),
         Stage::Rollup("node"),
         Stage::NotificationOutbox,
+        Stage::EnforcementEvents,
+        Stage::LoginEvents,
+        Stage::SubscriptionFetches,
+        Stage::LatencySamples,
+        Stage::ProbeSamples,
     ];
 
     /// 每日清理入口：使用默认预算（5000 行/块、30ms 让步、5s / 100 块）。
@@ -652,6 +791,76 @@ pub mod retention {
                   )",
             )
             .bind(cutoffs.notification_outbox_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 6. 断流/恢复事件：只清理非 pending 的旧事件；未确认事件不自动删。
+            //    按时间索引分块，不在这里一把删光。
+            Stage::EnforcementEvents => sqlx::query(
+                "DELETE FROM enforcement_events
+                  WHERE rowid IN (
+                      SELECT rowid FROM enforcement_events
+                       WHERE status <> 'pending' AND created_at < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.enforcement_events_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 7. 登录明细 / 订阅拉取日志：每用户最近 200 条仍由写入路径裁剪；
+            //    这里按全局保留期兜底，避免长期不活跃用户的历史无限累积。
+            Stage::LoginEvents => sqlx::query(
+                "DELETE FROM login_events
+                  WHERE rowid IN (
+                      SELECT rowid FROM login_events
+                       WHERE created_at < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.login_events_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            Stage::SubscriptionFetches => sqlx::query(
+                "DELETE FROM subscription_fetches
+                  WHERE rowid IN (
+                      SELECT rowid FROM subscription_fetches
+                       WHERE fetched_at < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.subscription_fetches_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            // 8. 观测样本：原本每次心跳都跑两轮 purge，现在并入低频保留期清理。
+            Stage::LatencySamples => sqlx::query(
+                "DELETE FROM forward_latency_samples
+                  WHERE rowid IN (
+                      SELECT rowid FROM forward_latency_samples
+                       WHERE ts < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.latency_samples_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            Stage::ProbeSamples => sqlx::query(
+                "DELETE FROM forward_probe_samples
+                  WHERE rowid IN (
+                      SELECT rowid FROM forward_probe_samples
+                       WHERE ts < ?
+                       LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.probe_samples_before)
             .bind(chunk_rows)
             .execute(pool)
             .await?
@@ -1257,6 +1466,245 @@ pub mod retention {
             .await
             .unwrap();
             assert_eq!(pending, 2, "清理绝不能删除 pending");
+        }
+
+        /// Round6：断流事件 / 登录明细 / 订阅拉取 / 延迟样本 / 探测样本纳入
+        /// 统一保留期；pending 未确认事件与边界行必须保留，分块删除可续跑。
+        #[tokio::test]
+        async fn retention_covers_events_login_fetch_latency_probe_and_keeps_pending() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            let user = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "retention-user".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+
+            // 断流事件：旧的 applied 删除；边界 / 新的 applied 保留；旧 pending 绝不自动删。
+            for (id, status, created_at) in [
+                (
+                    "ev-old-applied",
+                    "applied",
+                    cutoffs.enforcement_events_before - 1,
+                ),
+                (
+                    "ev-boundary-applied",
+                    "applied",
+                    cutoffs.enforcement_events_before,
+                ),
+                (
+                    "ev-fresh-applied",
+                    "applied",
+                    cutoffs.enforcement_events_before + 1,
+                ),
+                (
+                    "ev-old-pending",
+                    "pending",
+                    cutoffs.enforcement_events_before - 10,
+                ),
+            ] {
+                sqlx::query(
+                    "INSERT INTO enforcement_events
+                        (id, kind, user_id, username, server_id, server_name, reason, message,
+                         created_at, status)
+                     VALUES (?, 'removed', ?, 'retention-user', 'srv', 'srv', 'expired', 'msg', ?, ?)",
+                )
+                .bind(id)
+                .bind(&user.id)
+                .bind(created_at)
+                .bind(status)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            // 登录明细 / 订阅拉取：旧行删除，边界与新行保留。
+            for (id, created_at) in [
+                ("login-old", cutoffs.login_events_before - 1),
+                ("login-boundary", cutoffs.login_events_before),
+                ("login-fresh", cutoffs.login_events_before + 1),
+            ] {
+                sqlx::query(
+                    "INSERT INTO login_events
+                        (id, user_id, ip, user_agent, browser, os, is_new_ip, created_at)
+                     VALUES (?, ?, NULL, NULL, 'other', 'other', 0, ?)",
+                )
+                .bind(id)
+                .bind(&user.id)
+                .bind(created_at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            for (id, fetched_at) in [
+                ("fetch-old", cutoffs.subscription_fetches_before - 1),
+                ("fetch-boundary", cutoffs.subscription_fetches_before),
+                ("fetch-fresh", cutoffs.subscription_fetches_before + 1),
+            ] {
+                sqlx::query(
+                    "INSERT INTO subscription_fetches
+                        (id, user_id, short_code, ip, user_agent, client, target, fetched_at)
+                     VALUES (?, ?, 'code', NULL, NULL, 'other', 'clash', ?)",
+                )
+                .bind(id)
+                .bind(&user.id)
+                .bind(fetched_at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            // 观测样本：旧的删除，边界与新行保留。
+            for (ts, label) in [
+                (cutoffs.latency_samples_before - 1, "old"),
+                (cutoffs.latency_samples_before, "boundary"),
+                (cutoffs.latency_samples_before + 1, "fresh"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO forward_latency_samples
+                        (ts, server_id, forward_id, target_server_id, latency_ms)
+                     VALUES (?, 'srv', ?, 'peer', 10)",
+                )
+                .bind(ts)
+                .bind(format!("latency-{label}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            for (ts, label) in [
+                (cutoffs.probe_samples_before - 1, "old"),
+                (cutoffs.probe_samples_before, "boundary"),
+                (cutoffs.probe_samples_before + 1, "fresh"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO forward_probe_samples
+                        (ts, server_id, forward_id, attempts, failures)
+                     VALUES (?, 'srv', ?, 1, 0)",
+                )
+                .bind(ts)
+                .bind(format!("probe-{label}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let report = run_round_with_budget(&pool, now, Budget::unbounded(1))
+                .await
+                .unwrap();
+            assert_eq!(report.enforcement_events, 1, "{report:?}");
+            assert_eq!(report.login_events, 1, "{report:?}");
+            assert_eq!(report.subscription_fetches, 1, "{report:?}");
+            assert_eq!(report.latency_samples, 1, "{report:?}");
+            assert_eq!(report.probe_samples, 1, "{report:?}");
+            assert!(!report.incomplete, "{report:?}");
+
+            let events: Vec<String> =
+                sqlx::query_scalar("SELECT id FROM enforcement_events ORDER BY id")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                events,
+                vec!["ev-boundary-applied", "ev-fresh-applied", "ev-old-pending"],
+                "pending 未确认事件与边界 / 新事件必须保留"
+            );
+            for (table, prefix) in [
+                ("login_events", "login-"),
+                ("subscription_fetches", "fetch-"),
+            ] {
+                let ids: Vec<String> = sqlx::query_scalar(&format!(
+                    "SELECT id FROM {table} WHERE id LIKE '{prefix}%' ORDER BY id"
+                ))
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+                assert_eq!(
+                    ids,
+                    vec![format!("{prefix}boundary"), format!("{prefix}fresh")],
+                    "{table} 只删旧行"
+                );
+            }
+            for (table, prefix) in [
+                ("forward_latency_samples", "latency-"),
+                ("forward_probe_samples", "probe-"),
+            ] {
+                let ids: Vec<String> = sqlx::query_scalar(&format!(
+                    "SELECT forward_id FROM {table} WHERE forward_id LIKE '{prefix}%' ORDER BY forward_id"
+                ))
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+                assert_eq!(
+                    ids,
+                    vec![format!("{prefix}boundary"), format!("{prefix}fresh")],
+                    "{table} 只删旧行"
+                );
+            }
+            // 幂等：再跑一轮没有可删行。
+            let second = run_round_with_budget(&pool, now, Budget::unbounded(1))
+                .await
+                .unwrap();
+            assert_eq!(second.total(), 0, "{second:?}");
+        }
+
+        /// 管理端事件列表按 status + created_at 排序走 0111 索引，不再临时 B-tree；
+        /// 按状态计数走覆盖索引，不再全表扫描。
+        #[tokio::test]
+        async fn enforcement_event_list_and_counts_use_the_status_created_index() {
+            let pool = setup().await;
+            for (kind, sql) in [
+                (
+                    "列表",
+                    "EXPLAIN QUERY PLAN
+                     SELECT id, kind, user_id, username, server_id, server_name, reason, message,
+                            created_at, status, config_version, applied_at
+                       FROM enforcement_events
+                      WHERE status = 'applied'
+                      ORDER BY created_at DESC, seq DESC
+                      LIMIT 50",
+                ),
+                (
+                    "计数",
+                    "EXPLAIN QUERY PLAN
+                     SELECT status, COUNT(*) FROM enforcement_events
+                      GROUP BY status ORDER BY status",
+                ),
+                (
+                    "单状态计数",
+                    "EXPLAIN QUERY PLAN
+                     SELECT COUNT(*) FROM enforcement_events WHERE status = 'pending'",
+                ),
+            ] {
+                let plan: Vec<(i64, i64, i64, String)> =
+                    sqlx::query_as(sql).fetch_all(&pool).await.unwrap();
+                let text = plan
+                    .iter()
+                    .map(|(_, _, _, detail)| detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                assert!(
+                    text.contains("idx_enforcement_events_status_created"),
+                    "{kind} 应走 0111 索引：{text}"
+                );
+                assert!(
+                    !text.contains("TEMP B-TREE"),
+                    "{kind} 不应再建临时 B-tree：{text}"
+                );
+                // 覆盖索引扫描（USING COVERING INDEX）是允许的；不允许全表扫描。
+                let full_scan = text.split(" | ").any(|line| {
+                    line.contains("SCAN enforcement_events") && !line.contains("INDEX")
+                });
+                assert!(!full_scan, "{kind} 不应全表扫描：{text}");
+            }
         }
     }
 }
@@ -1875,7 +2323,7 @@ pub mod users {
         pool: &SqlitePool,
         now: i64,
     ) -> anyhow::Result<DisableOverQuotaOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         // 管理员超额只触发保护判断，绝不进入 UPDATE。
         let admin_over_quota: bool = sqlx::query_scalar(&format!(
             "SELECT EXISTS(SELECT 1 FROM users WHERE {})",
@@ -4848,6 +5296,83 @@ pub mod servers {
         Ok(affected > 0)
     }
 
+    /// 带引用守卫的服务器删除结果。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum DeleteServerOutcome {
+        Deleted,
+        NotFound,
+        /// 仍被这些链的成员引用（链名，升序去重）。
+        InUseByChain(Vec<String>),
+        /// 仍被这些链模板的 `groups_json` 引用（模板名，升序去重）。
+        InUseByChainTemplate(Vec<String>),
+        /// 仍被这些已停用链的拓扑快照引用（链名，升序去重）。
+        InUseByChainSnapshot(Vec<String>),
+    }
+
+    /// 在同一 `BEGIN IMMEDIATE` 写事务里完成「引用检查 → DELETE」。
+    ///
+    /// 旧实现先在事务外依次查链成员、模板 JSON、停用快照，再单条 DELETE：
+    /// 检查与删除之间并发建链 / 改模板可以插进来，随后
+    /// `chain_group_members.server_id ON DELETE CASCADE` 静默删掉成员，或留下
+    /// 指向已删除服务器的模板 / 停用快照。这里把三类检查与删除放进同一个
+    /// 写事务（SQLite 写锁串行化），链模板的创建 / 更新也在写事务里校验服务器
+    /// 存在，因此不会出现悬空引用。
+    pub async fn delete_guarded(
+        pool: &SqlitePool,
+        id: &str,
+    ) -> anyhow::Result<DeleteServerOutcome> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let exists: Option<String> = sqlx::query_scalar("SELECT name FROM servers WHERE id = ?")
+            .bind(id)
+            .fetch_optional(tx.conn())
+            .await?;
+        if exists.is_none() {
+            return Ok(DeleteServerOutcome::NotFound);
+        }
+
+        // 被链成员引用时拒绝删除：级联删成员会留下空组，推导层只能整链阻断。
+        let references = super::chains::server_references_in(tx.conn(), id).await?;
+        if !references.is_empty() {
+            let mut names: Vec<String> = references
+                .iter()
+                .map(|reference| reference.chain_name.clone())
+                .collect();
+            names.sort();
+            names.dedup();
+            return Ok(DeleteServerOutcome::InUseByChain(names));
+        }
+
+        // 链模板的组配置是 JSON（无外键），模板引用同样拒绝删除。
+        let template_refs = super::chains::template_references_in(tx.conn(), id).await?;
+        if !template_refs.is_empty() {
+            let mut names: Vec<String> = template_refs.into_iter().map(|(_, name)| name).collect();
+            names.sort();
+            names.dedup();
+            return Ok(DeleteServerOutcome::InUseByChainTemplate(names));
+        }
+
+        // 已停用链的拓扑快照也保存了 server_id，重新启用会按快照重建成员。
+        let snapshot_refs = super::chains::disabled_snapshot_references_in(tx.conn(), id).await?;
+        if !snapshot_refs.is_empty() {
+            let mut names: Vec<String> = snapshot_refs.into_iter().map(|(_, name)| name).collect();
+            names.sort();
+            names.dedup();
+            return Ok(DeleteServerOutcome::InUseByChainSnapshot(names));
+        }
+
+        let affected = sqlx::query("DELETE FROM servers WHERE id = ?")
+            .bind(id)
+            .execute(tx.conn())
+            .await?
+            .rows_affected();
+        if affected == 0 {
+            return Ok(DeleteServerOutcome::NotFound);
+        }
+        touch_config_revision_in(tx.conn(), now()).await?;
+        tx.commit().await?;
+        Ok(DeleteServerOutcome::Deleted)
+    }
+
     pub async fn list(pool: &SqlitePool) -> anyhow::Result<Vec<Server>> {
         Ok(
             // 第二排序键 id 保证创建时间相同的服务器也有稳定顺序：前端按这个
@@ -4925,6 +5450,30 @@ pub mod servers {
         }
         separated.push_unseparated(")");
         let found: Vec<String> = builder.build_query_scalar().fetch_all(pool).await?;
+        let found: std::collections::HashSet<&str> = found.iter().map(String::as_str).collect();
+        Ok(ids
+            .iter()
+            .filter(|id| !found.contains(id.as_str()))
+            .cloned()
+            .collect())
+    }
+
+    /// [`missing_ids`] 的事务内版本：链模板创建 / 更新在写锁内校验服务器存在，
+    /// 与并发删除服务器串行化，避免留下指向已删除服务器的模板。
+    pub async fn missing_ids_in(
+        conn: &mut sqlx::SqliteConnection,
+        ids: &[String],
+    ) -> anyhow::Result<Vec<String>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut builder = QueryBuilder::new("SELECT id FROM servers WHERE id IN (");
+        let mut separated = builder.separated(", ");
+        for id in ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        let found: Vec<String> = builder.build_query_scalar().fetch_all(&mut *conn).await?;
         let found: std::collections::HashSet<&str> = found.iter().map(String::as_str).collect();
         Ok(ids
             .iter()
@@ -9859,35 +10408,61 @@ pub mod forwards {
         server_id: &str,
         statuses: &[NewForwardStatus],
     ) -> anyhow::Result<()> {
+        // 一次心跳 = 一个写事务（心跳状态 + 延迟样本 + 探测样本 + 计数基线）。
+        //
+        // 旧实现：forward_status 1 个事务 + 每个成功目标 1~2 条独立自动提交
+        // 的延迟样本 UPDATE/INSERT + 每条 forward 1~2 条独立探测样本 / 基线
+        // 写入，100 forward × 8 target 会产生 1000+ 次独立写事务。现在：
+        //   * forward_status 用按块多行 INSERT ... ON CONFLICT；
+        //   * 延迟样本按窗口批量 UPDATE / 多行 INSERT；
+        //   * 探测增量与计数基线各一条多行 upsert。
+        // 观测数据写入失败仍不能反过来把心跳状态判成失败：用 SAVEPOINT
+        // 包住观测写入，失败只回滚 savepoint，status 照常提交。
+        // 过期样本清理已移出每心跳（见 `repo::retention` 的 LatencySamples /
+        // ProbeSamples 阶段），不再每 15 秒做两轮 purge。
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
+
         // 先读出上一轮计数，再整体删除；否则「连续」信息会随 DELETE 一起丢掉。
         let previous: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
             "SELECT forward_id, target_fail_count FROM forward_status WHERE server_id = ?",
         )
         .bind(server_id)
-        .fetch_all(pool)
+        .fetch_all(tx.conn())
         .await?
         .into_iter()
         .collect();
 
         // 探测计数的上一轮基线：保存的是 Agent 自监听启动以来的**累计值**，
-        // 本函数负责差分（`super::chain_probe::record_sample`）。
+        // 本函数负责差分（`super::chain_probe::record_samples_in`）。
         let probe_baseline: HashMap<String, (i64, i64)> = sqlx::query_as(
             "SELECT forward_id, attempts, failures FROM forward_probe_counters
              WHERE server_id = ?",
         )
         .bind(server_id)
-        .fetch_all(pool)
+        .fetch_all(tx.conn())
         .await?
         .into_iter()
         .map(|(id, attempts, failures)| (id, (attempts, failures)))
         .collect();
 
-        let ts = now();
-        let mut tx = pool.begin().await?;
         sqlx::query("DELETE FROM forward_status WHERE server_id = ?")
             .bind(server_id)
-            .execute(&mut *tx)
+            .execute(tx.conn())
             .await?;
+
+        struct StatusRow {
+            forward_id: String,
+            listening: i64,
+            error: String,
+            target_ok: Option<bool>,
+            target_error: Option<String>,
+            fail_count: i64,
+            targets_json: Option<String>,
+            traffic_in: Option<i64>,
+            traffic_out: Option<i64>,
+        }
+        let mut rows = Vec::with_capacity(statuses.len());
         for status in statuses {
             let fail_count = if status.target_ok == Some(false) {
                 previous.get(&status.forward_id).copied().unwrap_or(0) + 1
@@ -9900,12 +10475,45 @@ pub mod forwards {
             } else {
                 Some(serde_json::to_string(&status.targets)?)
             };
-            sqlx::query(
+            rows.push(StatusRow {
+                forward_id: status.forward_id.clone(),
+                listening: i64::from(status.listening),
+                error: status.error.clone(),
+                target_ok: status.target_ok,
+                target_error: status.target_error.clone(),
+                fail_count,
+                targets_json,
+                // u64 → INTEGER：真实流量不可能接近 i64::MAX；截断只发生在脏数据上。
+                traffic_in: status
+                    .traffic_in
+                    .map(|value| value.min(i64::MAX as u64) as i64),
+                traffic_out: status
+                    .traffic_out
+                    .map(|value| value.min(i64::MAX as u64) as i64),
+            });
+        }
+        // 100 条规则 1 条语句（每 200 条一块，远低于 SQLite 变量上限）。
+        for chunk in rows.chunks(200) {
+            let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
                 "INSERT INTO forward_status
                     (server_id, forward_id, listening, error, target_ok, target_error,
-                     target_fail_count, targets_json, traffic_in, traffic_out, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT(server_id, forward_id) DO UPDATE SET
+                     target_fail_count, targets_json, traffic_in, traffic_out, updated_at) ",
+            );
+            builder.push_values(chunk, |mut row, status| {
+                row.push_bind(server_id)
+                    .push_bind(status.forward_id.as_str())
+                    .push_bind(status.listening)
+                    .push_bind(status.error.as_str())
+                    .push_bind(status.target_ok)
+                    .push_bind(status.target_error.as_deref())
+                    .push_bind(status.fail_count)
+                    .push_bind(status.targets_json.as_deref())
+                    .push_bind(status.traffic_in)
+                    .push_bind(status.traffic_out)
+                    .push_bind(ts);
+            });
+            builder.push(
+                " ON CONFLICT(server_id, forward_id) DO UPDATE SET
                     listening = excluded.listening,
                     error = excluded.error,
                     target_ok = excluded.target_ok,
@@ -9915,141 +10523,105 @@ pub mod forwards {
                     traffic_in = excluded.traffic_in,
                     traffic_out = excluded.traffic_out,
                     updated_at = excluded.updated_at",
-            )
-            .bind(server_id)
-            .bind(&status.forward_id)
-            .bind(i64::from(status.listening))
-            .bind(&status.error)
-            .bind(status.target_ok)
-            .bind(&status.target_error)
-            .bind(fail_count)
-            .bind(&targets_json)
-            // u64 → INTEGER：真实流量不可能接近 i64::MAX；截断只发生在脏数据上。
-            .bind(
-                status
-                    .traffic_in
-                    .map(|value| value.min(i64::MAX as u64) as i64),
-            )
-            .bind(
-                status
-                    .traffic_out
-                    .map(|value| value.min(i64::MAX as u64) as i64),
-            )
-            .bind(ts)
-            .execute(&mut *tx)
-            .await?;
+            );
+            builder.build().execute(tx.conn()).await?;
         }
-        tx.commit().await?;
 
-        // 延迟历史是观测数据，写入失败不能反过来把心跳状态判成失败：
-        // 状态已经提交，这里只 warn，下一轮心跳会带来新的样本。
-        let mut recorded = false;
-        for status in statuses {
-            for probe in &status.targets {
-                if !probe.ok {
-                    // 失败探测无论带没带 latency 都不进历史。
-                    continue;
+        // 观测数据（延迟 / 探测增量 / 计数基线）放在 savepoint 里：失败只
+        // warn 并回滚观测写入，已完成的心跳状态照常提交。
+        sqlx::query("SAVEPOINT forward_status_observability")
+            .execute(tx.conn())
+            .await?;
+        let observation: anyhow::Result<()> = async {
+            let mut latency_samples: Vec<(String, String, i64)> = Vec::new();
+            for status in statuses {
+                for probe in &status.targets {
+                    if !probe.ok {
+                        // 失败探测无论带没带 latency 都不进历史。
+                        continue;
+                    }
+                    let Some(latency_ms) = probe.latency_ms else {
+                        // 成功但没有延迟值：没有可用样本，绝不写成 0ms。
+                        continue;
+                    };
+                    latency_samples.push((
+                        status.forward_id.clone(),
+                        probe.server_id.clone(),
+                        i64::from(latency_ms),
+                    ));
                 }
-                let Some(latency_ms) = probe.latency_ms else {
-                    // 成功但没有延迟值：没有可用样本，绝不写成 0ms。
+            }
+            if !latency_samples.is_empty() {
+                super::latency::record_samples_in(tx.conn(), ts, server_id, &latency_samples)
+                    .await?;
+            }
+
+            // 探测窗口计数：累计值 → 增量。第一次观测只记基线（0 次），
+            // Agent 重启导致计数变小时也只换基线，避免记成负数或巨大失败数。
+            let mut probe_samples: Vec<(String, i64, i64)> = Vec::new();
+            let mut counters: Vec<(String, i64, i64)> = Vec::new();
+            for status in statuses {
+                let (Some(attempts), Some(failures)) =
+                    (status.probe_attempts, status.probe_failures)
+                else {
                     continue;
                 };
-                match super::latency::record_sample(
-                    pool,
-                    ts,
-                    server_id,
-                    &status.forward_id,
-                    &probe.server_id,
-                    i64::from(latency_ms),
-                )
-                .await
+                let attempts = attempts.min(i64::MAX as u64) as i64;
+                let failures = failures.min(i64::MAX as u64) as i64;
+                if failures < 0 || failures > attempts {
+                    tracing::warn!(
+                        forward_id = %status.forward_id,
+                        attempts,
+                        failures,
+                        "探测计数不自洽，跳过这一轮的可用率样本"
+                    );
+                    continue;
+                }
+                let (delta_attempts, delta_failures) = match probe_baseline.get(&status.forward_id)
                 {
-                    Ok(()) => recorded = true,
-                    Err(error) => {
-                        tracing::warn!(error = %error, "写入延迟样本失败（不影响心跳状态）")
+                    Some((previous_attempts, previous_failures))
+                        if attempts >= *previous_attempts && failures >= *previous_failures =>
+                    {
+                        (attempts - previous_attempts, failures - previous_failures)
                     }
+                    // 第一次观测 / 计数器回绕（Agent 重启、规则重建）：只换基线。
+                    _ => (0, 0),
+                };
+                if delta_attempts > 0 || delta_failures > 0 {
+                    probe_samples.push((status.forward_id.clone(), delta_attempts, delta_failures));
                 }
+                counters.push((status.forward_id.clone(), attempts, failures));
+            }
+            if !probe_samples.is_empty() {
+                super::chain_probe::record_samples_in(tx.conn(), ts, server_id, &probe_samples)
+                    .await?;
+            }
+            if !counters.is_empty() {
+                super::chain_probe::save_counters_in(tx.conn(), server_id, ts, &counters).await?;
+            }
+            Ok(())
+        }
+        .await;
+        match observation {
+            Ok(()) => {
+                sqlx::query("RELEASE SAVEPOINT forward_status_observability")
+                    .execute(tx.conn())
+                    .await?;
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "写入心跳观测数据失败（不影响心跳状态）");
+                let _ = sqlx::query("ROLLBACK TO SAVEPOINT forward_status_observability")
+                    .execute(tx.conn())
+                    .await;
+                let _ = sqlx::query("RELEASE SAVEPOINT forward_status_observability")
+                    .execute(tx.conn())
+                    .await;
             }
         }
-        if recorded {
-            // 保留 7 天：写入时顺带清理，避免额外调度器；ts 上有索引，代价很小。
-            if let Err(error) =
-                super::latency::purge_before(pool, ts - super::latency::RETENTION_SECS).await
-            {
-                tracing::warn!(error = %error, "清理过期延迟样本失败");
-            }
-        }
-
-        // 探测窗口计数：同样属于观测数据，失败只 warn，不影响心跳状态。
-        //
-        // 累计值 → 增量：第一次观测只记基线（0 次），Agent 重启导致计数变小时
-        // 也只换基线。这样「回绕」不会被记成负数或巨大的失败数。
-        let mut probe_recorded = false;
-        for status in statuses {
-            let (Some(attempts), Some(failures)) = (status.probe_attempts, status.probe_failures)
-            else {
-                continue;
-            };
-            let attempts = attempts.min(i64::MAX as u64) as i64;
-            let failures = failures.min(i64::MAX as u64) as i64;
-            if failures < 0 || failures > attempts {
-                tracing::warn!(
-                    forward_id = %status.forward_id,
-                    attempts,
-                    failures,
-                    "探测计数不自洽，跳过这一轮的可用率样本"
-                );
-                continue;
-            }
-            let (delta_attempts, delta_failures) = match probe_baseline.get(&status.forward_id) {
-                Some((previous_attempts, previous_failures))
-                    if attempts >= *previous_attempts && failures >= *previous_failures =>
-                {
-                    (attempts - previous_attempts, failures - previous_failures)
-                }
-                // 第一次观测 / 计数器回绕（Agent 重启、规则重建）：只换基线。
-                _ => (0, 0),
-            };
-            if delta_attempts > 0 || delta_failures > 0 {
-                match super::chain_probe::record_sample(
-                    pool,
-                    ts,
-                    server_id,
-                    &status.forward_id,
-                    delta_attempts,
-                    delta_failures,
-                )
-                .await
-                {
-                    Ok(()) => probe_recorded = true,
-                    Err(error) => {
-                        tracing::warn!(error = %error, "写入探测样本失败（不影响心跳状态）")
-                    }
-                }
-            }
-            if let Err(error) = super::chain_probe::save_counters(
-                pool,
-                server_id,
-                &status.forward_id,
-                attempts,
-                failures,
-                ts,
-            )
-            .await
-            {
-                tracing::warn!(error = %error, "更新探测计数基线失败");
-            }
-        }
-        if probe_recorded {
-            if let Err(error) =
-                super::chain_probe::purge_before(pool, ts - crate::telemetry::PROBE_RETENTION_SECS)
-                    .await
-            {
-                tracing::warn!(error = %error, "清理过期探测样本失败");
-            }
-        }
+        tx.commit().await?;
         Ok(())
     }
+
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -10465,6 +11037,8 @@ pub mod forward_traffic {
         candidate: &Candidate,
         now: i64,
     ) -> anyhow::Result<(i64, i64)> {
+        // 与 WriteTx::begin 共用进程级写事务准入，避免并发采样占满连接池。
+        let _permit = acquire_write_permit().await?;
         let mut conn = pool.acquire().await?;
         sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
         let result = sample_in(&mut conn, candidate, now).await;
@@ -12182,6 +12756,119 @@ pub mod forward_traffic {
             .unwrap();
             assert_eq!(totals.get(&forward_id).copied().unwrap().attempts, 30);
         }
+
+        /// Round6 P1-1：100 forward × 8 target 的心跳不再逐条提交。
+        ///
+        /// 旧实现约 1000+ 次独立写事务（每个 target 一次延迟样本 UPDATE /
+        /// INSERT、每条 forward 一次探测样本 + 一次计数基线）。现在一次心跳
+        /// 只提交 1 个写事务，状态 / 延迟 / 探测增量 / 计数基线结果保持一致。
+        #[tokio::test]
+        async fn heartbeat_write_amplification_is_batched_into_one_transaction() {
+            use super::super::forwards::{NewForwardStatus, NewTargetProbe};
+
+            let pool = setup().await;
+            let server = create_server(&pool).await;
+            let make_statuses = |attempts_base: u64, failures: u64| -> Vec<NewForwardStatus> {
+                (0..100_u64)
+                    .map(|index| NewForwardStatus {
+                        forward_id: format!("fwd-{index:03}"),
+                        listening: true,
+                        error: String::new(),
+                        target_ok: Some(true),
+                        target_error: None,
+                        targets: (0..8_u64)
+                            .map(|target| NewTargetProbe {
+                                server_id: format!("target-{target}"),
+                                ok: true,
+                                latency_ms: Some(10 + target as u32),
+                                active: None,
+                            })
+                            .collect(),
+                        traffic_in: Some(100),
+                        traffic_out: Some(200),
+                        probe_attempts: Some(attempts_base + index),
+                        probe_failures: Some(failures),
+                    })
+                    .collect()
+            };
+
+            let before = super::super::test_stats::commits();
+            // 第一轮：建立 baseline（不写探测样本），延迟样本 800 行，状态 100 行。
+            super::super::forwards::save_status(&pool, &server, &make_statuses(1_000, 1))
+                .await
+                .unwrap();
+            let after_first = super::super::test_stats::commits();
+            assert_eq!(
+                after_first - before,
+                1,
+                "100×8 心跳必须合并成 1 个写事务提交，实际 {}",
+                after_first - before
+            );
+
+            let status_count: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM forward_status WHERE server_id = ?")
+                    .bind(&server)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            let latency_count: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM forward_latency_samples")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            let probe_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM forward_probe_samples")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let counter_count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM forward_probe_counters WHERE server_id = ?",
+            )
+            .bind(&server)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(status_count, 100);
+            assert_eq!(latency_count, 800, "每个成功目标 1 条样本，批量插入");
+            assert_eq!(probe_count, 0, "首次只建立基线，不写可用率样本");
+            assert_eq!(counter_count, 100);
+
+            // 第二轮（30 秒内）：延迟样本原地更新（仍 800 行）；探测增量 100/1；
+            // 计数基线更新。仍只提交 1 个事务。
+            let before_second = super::super::test_stats::commits();
+            super::super::forwards::save_status(&pool, &server, &make_statuses(1_100, 2))
+                .await
+                .unwrap();
+            let after_second = super::super::test_stats::commits();
+            assert_eq!(
+                after_second - before_second,
+                1,
+                "第二次心跳同样只提交 1 个写事务"
+            );
+            let latency_count: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM forward_latency_samples")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(latency_count, 800, "30 秒内重复样本只更新不新增");
+            let totals = super::super::chain_probe::totals_for_forwards(
+                &pool,
+                &["fwd-000".to_string()],
+                0,
+                super::super::now() + 1_000,
+            )
+            .await
+            .unwrap();
+            let counts = totals.get("fwd-000").copied().unwrap();
+            assert_eq!((counts.attempts, counts.failures), (100, 1));
+            let attempts: i64 = sqlx::query_scalar(
+                "SELECT attempts FROM forward_probe_counters WHERE server_id = ? AND forward_id = 'fwd-000'",
+            )
+            .bind(&server)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(attempts, 1_100, "计数基线已更新");
+        }
     }
 }
 
@@ -12599,6 +13286,8 @@ pub mod chain_traffic {
         candidate: &Candidate,
         now: i64,
     ) -> anyhow::Result<(i64, i64)> {
+        // 与 WriteTx::begin 共用进程级写事务准入，避免并发采样占满连接池。
+        let _permit = acquire_write_permit().await?;
         let mut conn = pool.acquire().await?;
         sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
         let result = sample_in(&mut conn, candidate, now).await;
@@ -13885,6 +14574,8 @@ pub mod chain_traffic {
 /// 只存**成功**的探测（`ok = true` 且 `latency_ms` 非空）；失败/未探测不落
 /// 样本，历史里因此不会出现「0ms」这种把不可达伪装成极快的脏点。
 pub mod latency {
+    use sqlx::QueryBuilder;
+
     use super::*;
 
     /// 保留 7 天。链视图按 `hours` 查询时最多也就回看 168 小时。
@@ -13983,6 +14674,120 @@ pub mod latency {
             .build_query_as::<LatencySample>()
             .fetch_all(pool)
             .await?)
+    }
+
+    /// 一次心跳里的全部延迟样本：在调用方的事务连接里批量写入。
+    ///
+    /// 逐条语义与 [`record_sample`] 完全一致（同 `(forward_id, target)` 在
+    /// `(ts - 30s, ts]` 内已有行就只更新该行、保留窗口起点 ts；否则插入
+    /// 新行）。实现改为：
+    /// * 一条查询取回这批 forward 在窗口内已有的行，选出每个 key 的最新一行；
+    /// * 已有行按 200 条一块 `CASE rowid` 批量 UPDATE；
+    /// * 新行按 400 条一块多行 INSERT。
+    ///
+    /// 不再是「每个目标 1 次 UPDATE + 可能 1 次 INSERT」的独立自动提交写。
+    pub(crate) async fn record_samples_in(
+        conn: &mut sqlx::SqliteConnection,
+        ts: i64,
+        server_id: &str,
+        samples: &[(String, String, i64)],
+    ) -> anyhow::Result<()> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        let mut forward_ids: Vec<&str> = samples
+            .iter()
+            .map(|(forward_id, _, _)| forward_id.as_str())
+            .collect();
+        forward_ids.sort_unstable();
+        forward_ids.dedup();
+
+        // 窗口内已有行：每个 (forward_id, target) 取最新一行（ts DESC, rowid DESC）。
+        let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT rowid, forward_id, target_server_id
+               FROM forward_latency_samples
+              WHERE ts > ",
+        );
+        builder.push_bind(ts - DEDUP_SECS);
+        builder.push(" AND ts <= ");
+        builder.push_bind(ts);
+        builder.push(" AND forward_id IN (");
+        {
+            let mut separated = builder.separated(", ");
+            for forward_id in &forward_ids {
+                separated.push_bind(*forward_id);
+            }
+        }
+        builder.push(") ORDER BY ts DESC, rowid DESC");
+        let existing_rows: Vec<(i64, String, String)> =
+            builder.build_query_as().fetch_all(&mut *conn).await?;
+        let mut existing: std::collections::HashMap<(String, String), i64> =
+            std::collections::HashMap::new();
+        for (rowid, forward_id, target_server_id) in existing_rows {
+            existing
+                .entry((forward_id, target_server_id))
+                .or_insert(rowid);
+        }
+
+        // 按输入顺序归并：同一 key 多次出现时与逐条写入一致——第一次决定
+        // 更新已有行还是插入新行，后续只覆盖值（ts 保持窗口第一条）。
+        let mut updates: std::collections::BTreeMap<i64, i64> = std::collections::BTreeMap::new();
+        let mut pending: Vec<(String, String, i64)> = Vec::new();
+        let mut pending_index: std::collections::HashMap<(String, String), usize> =
+            std::collections::HashMap::new();
+        for (forward_id, target_server_id, latency_ms) in samples {
+            let key = (forward_id.clone(), target_server_id.clone());
+            if let Some(&rowid) = existing.get(&key) {
+                updates.insert(rowid, *latency_ms);
+            } else if let Some(&index) = pending_index.get(&key) {
+                pending[index].2 = *latency_ms;
+            } else {
+                pending_index.insert(key, pending.len());
+                pending.push((forward_id.clone(), target_server_id.clone(), *latency_ms));
+            }
+        }
+
+        for chunk in updates.iter().collect::<Vec<_>>().chunks(200) {
+            let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+                "UPDATE forward_latency_samples SET server_id = ",
+            );
+            builder.push_bind(server_id);
+            builder.push(", latency_ms = CASE rowid");
+            for (rowid, latency_ms) in chunk {
+                builder.push(" WHEN ");
+                builder.push_bind(**rowid);
+                builder.push(" THEN ");
+                builder.push_bind(**latency_ms);
+            }
+            builder.push(" ELSE latency_ms END WHERE rowid IN (");
+            {
+                let mut separated = builder.separated(", ");
+                for (rowid, _) in chunk {
+                    separated.push_bind(**rowid);
+                }
+            }
+            builder.push(")");
+            builder.build().execute(&mut *conn).await?;
+        }
+
+        for chunk in pending.chunks(400) {
+            let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+                "INSERT INTO forward_latency_samples
+                    (ts, server_id, forward_id, target_server_id, latency_ms) ",
+            );
+            builder.push_values(
+                chunk,
+                |mut row, (forward_id, target_server_id, latency_ms)| {
+                    row.push_bind(ts)
+                        .push_bind(server_id)
+                        .push_bind(forward_id.as_str())
+                        .push_bind(target_server_id.as_str())
+                        .push_bind(*latency_ms);
+                },
+            );
+            builder.build().execute(&mut *conn).await?;
+        }
+        Ok(())
     }
 
     /// 删除早于 `cutoff` 的样本，返回删除行数。
@@ -14107,6 +14912,8 @@ pub mod latency {
 pub mod chain_probe {
     use std::collections::HashMap;
 
+    use sqlx::QueryBuilder;
+
     use super::*;
 
     /// 5 分钟桶的探测增量。
@@ -14176,6 +14983,88 @@ pub mod chain_probe {
         .bind(at)
         .execute(pool)
         .await?;
+        Ok(())
+    }
+
+    /// 一次心跳里的全部探测增量：按 5 分钟桶聚合后多行 upsert（同一事务内）。
+    ///
+    /// 逐条语义与 [`record_sample`] 相同：`attempts <= 0 && failures <= 0`
+    /// 的条目不写；负数按 0 计；同一 `(ts, server_id, forward_id)` 增量累加。
+    pub(crate) async fn record_samples_in(
+        conn: &mut sqlx::SqliteConnection,
+        ts: i64,
+        server_id: &str,
+        samples: &[(String, i64, i64)],
+    ) -> anyhow::Result<()> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        let bucket = ts - ts.rem_euclid(crate::telemetry::PROBE_BUCKET_SECS);
+        let mut aggregated: std::collections::BTreeMap<String, (i64, i64)> =
+            std::collections::BTreeMap::new();
+        for (forward_id, attempts, failures) in samples {
+            if *attempts <= 0 && *failures <= 0 {
+                continue;
+            }
+            let entry = aggregated.entry(forward_id.clone()).or_default();
+            entry.0 += (*attempts).max(0);
+            entry.1 += (*failures).max(0);
+        }
+        if aggregated.is_empty() {
+            return Ok(());
+        }
+        let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+            "INSERT INTO forward_probe_samples
+                (ts, server_id, forward_id, attempts, failures) ",
+        );
+        builder.push_values(
+            aggregated.iter(),
+            |mut row, (forward_id, (attempts, failures))| {
+                row.push_bind(bucket)
+                    .push_bind(server_id)
+                    .push_bind(forward_id.as_str())
+                    .push_bind(*attempts)
+                    .push_bind(*failures);
+            },
+        );
+        builder.push(
+            " ON CONFLICT(ts, server_id, forward_id) DO UPDATE SET
+                attempts = forward_probe_samples.attempts + excluded.attempts,
+                failures = forward_probe_samples.failures + excluded.failures",
+        );
+        builder.build().execute(&mut *conn).await?;
+        Ok(())
+    }
+
+    /// 一次心跳里的全部累计计数基线：多行 upsert（同一事务内），语义与
+    /// 逐条 [`save_counters`] 相同（最后写入的值生效）。
+    pub(crate) async fn save_counters_in(
+        conn: &mut sqlx::SqliteConnection,
+        server_id: &str,
+        at: i64,
+        counters: &[(String, i64, i64)],
+    ) -> anyhow::Result<()> {
+        if counters.is_empty() {
+            return Ok(());
+        }
+        let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+            "INSERT INTO forward_probe_counters
+                (server_id, forward_id, attempts, failures, updated_at) ",
+        );
+        builder.push_values(counters, |mut row, (forward_id, attempts, failures)| {
+            row.push_bind(server_id)
+                .push_bind(forward_id.as_str())
+                .push_bind((*attempts).max(0))
+                .push_bind((*failures).max(0))
+                .push_bind(at);
+        });
+        builder.push(
+            " ON CONFLICT(server_id, forward_id) DO UPDATE SET
+                attempts = excluded.attempts,
+                failures = excluded.failures,
+                updated_at = excluded.updated_at",
+        );
+        builder.build().execute(&mut *conn).await?;
         Ok(())
     }
 
@@ -14437,6 +15326,14 @@ pub mod chains {
         pool: &SqlitePool,
         chain_id: &str,
     ) -> anyhow::Result<Vec<ChainGroupWithMembers>> {
+        let mut conn = pool.acquire().await?;
+        load_groups_in(&mut conn, chain_id).await
+    }
+
+    async fn load_groups_in(
+        conn: &mut sqlx::SqliteConnection,
+        chain_id: &str,
+    ) -> anyhow::Result<Vec<ChainGroupWithMembers>> {
         let groups = sqlx::query_as::<_, ChainGroup>(
             "SELECT id, chain_id, seq, name, strategy, cert_id, public_port,
                     use_internal_address
@@ -14445,7 +15342,7 @@ pub mod chains {
              ORDER BY seq ASC, rowid ASC",
         )
         .bind(chain_id)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await?;
         if groups.is_empty() {
             return Ok(Vec::new());
@@ -14466,7 +15363,7 @@ pub mod chains {
              ORDER BY g.seq ASC, m.priority ASC, m.rowid ASC",
         )
         .bind(chain_id)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await?;
 
         let mut by_group: HashMap<String, Vec<ChainGroupMember>> = HashMap::new();
@@ -14688,6 +15585,29 @@ pub mod chains {
         }
     }
 
+    /// 在调用方已开启的写事务里读取链 + 组 + 成员。
+    ///
+    /// 用于「读旧值 → 计算快照 / 拓扑 → 覆盖写」必须在同一写锁内的路径
+    /// （用户自助 `PATCH /me/chains/{id}`）：事务外读到的旧值可能已被管理员
+    /// 并发修改（例如成员被移除），继续用旧值会把已移除成员冻结进停用快照
+    /// 或把管理员修改回滚。
+    pub async fn find_by_id_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+    ) -> anyhow::Result<Option<ChainWithGroups>> {
+        let chain = sqlx::query_as::<_, Chain>("SELECT * FROM chains WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        match chain {
+            Some(chain) => {
+                let groups = load_groups_in(conn, &chain.id).await?;
+                Ok(Some(ChainWithGroups { chain, groups }))
+            }
+            None => Ok(None),
+        }
+    }
+
     /// 用户停用链时保存的组形态快照；`None` = 没有快照（管理员停用/历史行）。
     ///
     /// 只读文本，不在这里解析：解析失败由调用方按「没有快照」处理，
@@ -14700,6 +15620,20 @@ pub mod chains {
             sqlx::query_scalar("SELECT disabled_groups_json FROM chains WHERE id = ?")
                 .bind(id)
                 .fetch_optional(pool)
+                .await?
+                .flatten(),
+        )
+    }
+
+    /// [`disabled_groups_json`] 的事务内版本：在写锁内读取停用快照。
+    pub async fn disabled_groups_json_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+    ) -> anyhow::Result<Option<String>> {
+        Ok(
+            sqlx::query_scalar("SELECT disabled_groups_json FROM chains WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *conn)
                 .await?
                 .flatten(),
         )
@@ -15102,6 +16036,25 @@ pub mod chains {
         .await?)
     }
 
+    /// [`server_references`] 的事务内版本：删除服务器的写事务里复用同一查询，
+    /// 保证「检查引用 → DELETE」原子化，不会在检查后插入新的链成员。
+    pub async fn server_references_in(
+        conn: &mut sqlx::SqliteConnection,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<ChainServerReference>> {
+        Ok(sqlx::query_as::<_, ChainServerReference>(
+            "SELECT DISTINCT c.id AS chain_id, c.name AS chain_name, g.seq
+             FROM chain_group_members m
+             JOIN chain_groups g ON g.id = m.group_id
+             JOIN chains c ON c.id = g.chain_id
+             WHERE m.server_id = ?
+             ORDER BY g.seq ASC",
+        )
+        .bind(server_id)
+        .fetch_all(&mut *conn)
+        .await?)
+    }
+
     /// 链模板（`chain_templates.groups_json`）里引用了这台服务器的模板。
     ///
     /// 模板的组配置是 JSON，没有外键约束；删掉服务器后模板仍能保存，但用户
@@ -15115,6 +16068,24 @@ pub mod chains {
              ORDER BY created_at ASC, rowid ASC",
         )
         .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, groups_json)| json_mentions_server_ids(groups_json, server_id))
+            .map(|(id, name, _)| (id, name))
+            .collect())
+    }
+
+    /// [`template_references`] 的事务内版本。
+    pub async fn template_references_in(
+        conn: &mut sqlx::SqliteConnection,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<(String, String)>> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, name, groups_json FROM chain_templates
+             ORDER BY created_at ASC, rowid ASC",
+        )
+        .fetch_all(&mut *conn)
         .await?;
         Ok(rows
             .into_iter()
@@ -15137,6 +16108,25 @@ pub mod chains {
              ORDER BY created_at ASC, rowid ASC",
         )
         .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, raw)| json_mentions_server_id(raw, server_id))
+            .map(|(id, name, _)| (id, name))
+            .collect())
+    }
+
+    /// [`disabled_snapshot_references`] 的事务内版本。
+    pub async fn disabled_snapshot_references_in(
+        conn: &mut sqlx::SqliteConnection,
+        server_id: &str,
+    ) -> anyhow::Result<Vec<(String, String)>> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, name, disabled_groups_json FROM chains
+             WHERE disabled_groups_json IS NOT NULL
+             ORDER BY created_at ASC, rowid ASC",
+        )
+        .fetch_all(&mut *conn)
         .await?;
         Ok(rows
             .into_iter()
@@ -15250,6 +16240,8 @@ pub mod chains {
 /// 排序口径固定为 `created_at, rowid`：配置生成要求「按创建顺序」，
 /// 同一秒创建的多行再由 rowid 兜底，保证每次渲染顺序一致。
 pub mod chain_templates {
+    use std::collections::HashMap;
+
     use sqlx::QueryBuilder;
 
     use super::*;
@@ -15280,6 +16272,21 @@ pub mod chain_templates {
         pool: &SqlitePool,
         input: NewChainTemplate,
     ) -> anyhow::Result<ChainTemplate> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let template = create_in(tx.conn(), input).await?;
+        tx.commit().await?;
+        Ok(template)
+    }
+
+    /// 在调用方已开启的写事务里插入链模板并读回。
+    ///
+    /// 管理员创建 / 更新链模板的路由在同一写事务里先校验
+    /// `groups_json` 引用的服务器仍存在（`servers::missing_ids_in`），再调用
+    /// 这里写入：与并发删除服务器串行化，不会留下悬空模板引用。
+    pub async fn create_in(
+        conn: &mut sqlx::SqliteConnection,
+        input: NewChainTemplate,
+    ) -> anyhow::Result<ChainTemplate> {
         let id = Uuid::new_v4().to_string();
         sqlx::query(
             "INSERT INTO chain_templates
@@ -15296,9 +16303,9 @@ pub mod chain_templates {
         .bind(&input.groups_json)
         .bind(i64::from(input.enabled))
         .bind(now())
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
-        find_by_id(pool, &id)
+        find_by_id_in(conn, &id)
             .await?
             .ok_or_else(|| anyhow::anyhow!("链模板创建后读取失败"))
     }
@@ -15308,6 +16315,19 @@ pub mod chain_templates {
             sqlx::query_as::<_, ChainTemplate>("SELECT * FROM chain_templates WHERE id = ?")
                 .bind(id)
                 .fetch_optional(pool)
+                .await?,
+        )
+    }
+
+    /// [`find_by_id`] 的事务内版本。
+    pub async fn find_by_id_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+    ) -> anyhow::Result<Option<ChainTemplate>> {
+        Ok(
+            sqlx::query_as::<_, ChainTemplate>("SELECT * FROM chain_templates WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *conn)
                 .await?,
         )
     }
@@ -15370,6 +16390,18 @@ pub mod chain_templates {
         id: &str,
         input: UpdateChainTemplate,
     ) -> anyhow::Result<Option<ChainTemplate>> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let template = update_in(tx.conn(), id, input).await?;
+        tx.commit().await?;
+        Ok(template)
+    }
+
+    /// [`update`] 的事务内版本：调用方在同一个写事务里校验服务器存在后写入。
+    pub async fn update_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+        input: UpdateChainTemplate,
+    ) -> anyhow::Result<Option<ChainTemplate>> {
         let res = sqlx::query(
             "UPDATE chain_templates SET
                 name = COALESCE(?, name),
@@ -15399,12 +16431,12 @@ pub mod chain_templates {
         .bind(input.groups_json)
         .bind(input.enabled.map(i64::from))
         .bind(id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         if res.rows_affected() == 0 {
             return Ok(None);
         }
-        find_by_id(pool, id).await
+        find_by_id_in(conn, id).await
     }
 
     /// 删除模板；`package_chain_templates` 与它的外键级联会自动清理。
@@ -15507,23 +16539,68 @@ pub mod chain_templates {
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::chain_templates::ChainTemplateAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64, Option<String>)>(
-            &format!(
-                "SELECT p.id, p.chain_limit, up.expires_at,
+        let mut allowances = chain_allowances(pool, &[user_id.to_string()], now).await?;
+        Ok(allowances
+            .remove(user_id)
+            .unwrap_or_else(|| crate::chain_templates::ChainTemplateAllowance::from_grants(&[])))
+    }
+
+    /// [`chain_allowance`] 的批量版本：一次查完一批 owner 的生效实例与历史
+    /// 实例的模板白名单，按用户合并。多实例语义（额度取最大、模板白名单取
+    /// 并集、仅 `limit > 0` 的实例贡献白名单）与
+    /// [`crate::chain_templates::ChainTemplateAllowance::from_grants`] 一致。
+    pub async fn chain_allowances(
+        pool: &SqlitePool,
+        user_ids: &[String],
+        now: i64,
+    ) -> anyhow::Result<HashMap<String, crate::chain_templates::ChainTemplateAllowance>> {
+        let mut result: HashMap<String, crate::chain_templates::ChainTemplateAllowance> = user_ids
+            .iter()
+            .map(|user_id| {
+                (
+                    user_id.clone(),
+                    crate::chain_templates::ChainTemplateAllowance::from_grants(&[]),
+                )
+            })
+            .collect();
+        if user_ids.is_empty() {
+            return Ok(result);
+        }
+        let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT up.user_id, p.id, p.chain_limit, up.expires_at,
                     COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes, up.entitlements_snapshot
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
-            ),
-        )
-        .bind(user_id)
-        .bind(now)
-        .fetch_all(pool)
-        .await?;
+             WHERE up.user_id IN (",
+        );
+        {
+            let mut separated = builder.separated(", ");
+            for user_id in user_ids {
+                separated.push_bind(user_id.clone());
+            }
+        }
+        builder.push(") AND ");
+        builder.push(ACTIVE_USER_PACKAGE_SQL);
+        builder.push(" ORDER BY up.user_id ASC, up.created_at ASC, up.rowid ASC");
+        let rows = builder
+            .build_query_as::<(
+                String,
+                String,
+                i64,
+                Option<i64>,
+                Option<i64>,
+                i64,
+                Option<String>,
+            )>()
+            .bind(now)
+            .fetch_all(pool)
+            .await?;
 
-        let mut grants: Vec<(i64, Vec<String>)> = Vec::new();
+        let mut grants: HashMap<String, Vec<(i64, Vec<String>)>> = HashMap::new();
+        let mut live_instances: Vec<(String, String, i64)> = Vec::new();
         for (
+            user_id,
             package_id,
             live_chain_limit,
             expires_at,
@@ -15537,39 +16614,75 @@ pub mod chain_templates {
             {
                 continue;
             }
-            let (chain_limit, template_ids) = match entitlements_snapshot.as_deref() {
+            match entitlements_snapshot.as_deref() {
                 Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
-                    Ok(entitlements) => (entitlements.chain_limit, entitlements.chain_template_ids),
+                    Ok(entitlements) => {
+                        grants
+                            .entry(user_id)
+                            .or_default()
+                            .push((entitlements.chain_limit, entitlements.chain_template_ids));
+                    }
                     Err(error) => {
                         tracing::warn!(
                             %package_id,
                             %error,
                             "套餐实例权益快照损坏，按 fail-closed 不发放自助建链额度"
                         );
-                        continue;
                     }
                 },
                 None => {
-                    // 不发放条数的套餐不需要白名单，省一次查询也避免误放行。
-                    let template_ids: Vec<String> = if live_chain_limit > 0 {
-                        sqlx::query_scalar(
-                            "SELECT template_id FROM package_chain_templates
-                             WHERE package_id = ? ORDER BY template_id ASC",
-                        )
-                        .bind(&package_id)
-                        .fetch_all(pool)
-                        .await?
-                    } else {
-                        Vec::new()
-                    };
-                    (live_chain_limit, template_ids)
+                    live_instances.push((user_id, package_id, live_chain_limit));
                 }
-            };
-            grants.push((chain_limit, template_ids));
+            }
         }
-        Ok(crate::chain_templates::ChainTemplateAllowance::from_grants(
-            &grants,
-        ))
+
+        let mut live_package_ids: Vec<String> = live_instances
+            .iter()
+            .filter(|(_, _, live_limit)| *live_limit > 0)
+            .map(|(_, package_id, _)| package_id.clone())
+            .collect();
+        live_package_ids.sort();
+        live_package_ids.dedup();
+        let mut whitelists: HashMap<String, Vec<String>> = HashMap::new();
+        if !live_package_ids.is_empty() {
+            let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+                "SELECT package_id, template_id FROM package_chain_templates
+                 WHERE package_id IN (",
+            );
+            {
+                let mut separated = builder.separated(", ");
+                for package_id in &live_package_ids {
+                    separated.push_bind(package_id.clone());
+                }
+            }
+            builder.push(") ORDER BY package_id ASC, template_id ASC");
+            for (package_id, template_id) in builder
+                .build_query_as::<(String, String)>()
+                .fetch_all(pool)
+                .await?
+            {
+                whitelists.entry(package_id).or_default().push(template_id);
+            }
+        }
+        for (user_id, package_id, live_limit) in live_instances {
+            // 不发放条数的套餐不需要白名单，省一次查询也避免误放行。
+            let template_ids = if live_limit > 0 {
+                whitelists.remove(&package_id).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            grants
+                .entry(user_id)
+                .or_default()
+                .push((live_limit, template_ids));
+        }
+
+        for (user_id, user_grants) in grants {
+            if let Some(slot) = result.get_mut(&user_id) {
+                *slot = crate::chain_templates::ChainTemplateAllowance::from_grants(&user_grants);
+            }
+        }
+        Ok(result)
     }
 
     /// 批量补齐套餐的模板白名单；与节点/转发白名单分开查，避免 JOIN 放大行数。
@@ -16315,23 +17428,73 @@ pub mod packages {
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::forwards::ForwardAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64, Option<String>)>(
-            &format!(
-                "SELECT p.id, p.forward_limit, up.expires_at,
+        let mut allowances = forward_allowances(pool, &[user_id.to_string()], now).await?;
+        Ok(allowances
+            .remove(user_id)
+            .unwrap_or_else(|| crate::forwards::ForwardAllowance::from_grants(&[])))
+    }
+
+    /// [`forward_allowance`] 的批量版本：一次查完一批 owner 的生效实例、
+    /// 历史实例的模板白名单，按用户合并后返回 `user_id -> allowance`。
+    ///
+    /// 成员规则复核 / 期望态渲染对一批 owner 共用这一份结果，不再按 owner
+    /// N+1（每个 owner 原先至少 1 条实例查询 + 每条无快照实例 1 条白名单查询）。
+    /// 多实例语义（额度取最大、服务器白名单取并集、仅 `limit > 0` 的实例贡献
+    /// 白名单）与 [`crate::forwards::ForwardAllowance::from_grants`] 完全一致。
+    pub async fn forward_allowances(
+        pool: &SqlitePool,
+        user_ids: &[String],
+        now: i64,
+    ) -> anyhow::Result<HashMap<String, crate::forwards::ForwardAllowance>> {
+        let mut result: HashMap<String, crate::forwards::ForwardAllowance> = user_ids
+            .iter()
+            .map(|user_id| {
+                (
+                    user_id.clone(),
+                    crate::forwards::ForwardAllowance::from_grants(&[]),
+                )
+            })
+            .collect();
+        if user_ids.is_empty() {
+            return Ok(result);
+        }
+        let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT up.user_id, p.id, p.forward_limit, up.expires_at,
                     COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes, up.entitlements_snapshot
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
-            ),
-        )
-        .bind(user_id)
-        .bind(now)
-        .fetch_all(pool)
-        .await?;
+             WHERE up.user_id IN (",
+        );
+        {
+            let mut separated = builder.separated(", ");
+            for user_id in user_ids {
+                separated.push_bind(user_id.clone());
+            }
+        }
+        builder.push(") AND ");
+        builder.push(ACTIVE_USER_PACKAGE_SQL);
+        builder.push(" ORDER BY up.user_id ASC, up.created_at ASC, up.rowid ASC");
+        let rows = builder
+            .build_query_as::<(
+                String,
+                String,
+                i64,
+                Option<i64>,
+                Option<i64>,
+                i64,
+                Option<String>,
+            )>()
+            .bind(now)
+            .fetch_all(pool)
+            .await?;
 
-        let mut grants: Vec<(i64, Vec<String>)> = Vec::new();
+        let mut grants: HashMap<String, Vec<(i64, Vec<String>)>> = HashMap::new();
+        // 历史 / 人工绑定实例需要读模板白名单；先收集，再一条 IN 查完，
+        // 不在循环里按实例查库。
+        let mut live_instances: Vec<(String, String, i64)> = Vec::new();
         for (
+            user_id,
             package_id,
             live_forward_limit,
             expires_at,
@@ -16345,10 +17508,13 @@ pub mod packages {
             {
                 continue;
             }
-            let (forward_limit, server_ids) = match entitlements_snapshot.as_deref() {
+            match entitlements_snapshot.as_deref() {
                 Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
                     Ok(entitlements) => {
-                        (entitlements.forward_limit, entitlements.forward_server_ids)
+                        grants
+                            .entry(user_id)
+                            .or_default()
+                            .push((entitlements.forward_limit, entitlements.forward_server_ids));
                     }
                     Err(error) => {
                         tracing::warn!(
@@ -16356,28 +17522,61 @@ pub mod packages {
                             %error,
                             "套餐实例权益快照损坏，按 fail-closed 不发放自助转发额度"
                         );
-                        continue;
                     }
                 },
                 None => {
-                    // 只在确实发放条数时才需要白名单，省一次查询也避免误放行。
-                    let server_ids: Vec<String> = if live_forward_limit > 0 {
-                        sqlx::query_scalar(
-                            "SELECT server_id FROM package_forward_servers
-                             WHERE package_id = ? ORDER BY server_id ASC",
-                        )
-                        .bind(&package_id)
-                        .fetch_all(pool)
-                        .await?
-                    } else {
-                        Vec::new()
-                    };
-                    (live_forward_limit, server_ids)
+                    live_instances.push((user_id, package_id, live_forward_limit));
                 }
-            };
-            grants.push((forward_limit, server_ids));
+            }
         }
-        Ok(crate::forwards::ForwardAllowance::from_grants(&grants))
+
+        let mut live_package_ids: Vec<String> = live_instances
+            .iter()
+            .filter(|(_, _, live_limit)| *live_limit > 0)
+            .map(|(_, package_id, _)| package_id.clone())
+            .collect();
+        live_package_ids.sort();
+        live_package_ids.dedup();
+        let mut whitelists: HashMap<String, Vec<String>> = HashMap::new();
+        if !live_package_ids.is_empty() {
+            let mut builder = QueryBuilder::<sqlx::Sqlite>::new(
+                "SELECT package_id, server_id FROM package_forward_servers
+                 WHERE package_id IN (",
+            );
+            {
+                let mut separated = builder.separated(", ");
+                for package_id in &live_package_ids {
+                    separated.push_bind(package_id.clone());
+                }
+            }
+            builder.push(") ORDER BY package_id ASC, server_id ASC");
+            for (package_id, server_id) in builder
+                .build_query_as::<(String, String)>()
+                .fetch_all(pool)
+                .await?
+            {
+                whitelists.entry(package_id).or_default().push(server_id);
+            }
+        }
+        for (user_id, package_id, live_limit) in live_instances {
+            // 不发放条数的套餐不需要白名单，省一次查询也避免误放行。
+            let server_ids = if live_limit > 0 {
+                whitelists.remove(&package_id).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            grants
+                .entry(user_id)
+                .or_default()
+                .push((live_limit, server_ids));
+        }
+
+        for (user_id, user_grants) in grants {
+            if let Some(slot) = result.get_mut(&user_id) {
+                *slot = crate::forwards::ForwardAllowance::from_grants(&user_grants);
+            }
+        }
+        Ok(result)
     }
 
     pub async fn find_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Package>> {
@@ -17142,6 +18341,30 @@ pub mod user_packages {
         .bind(snapshot.and_then(|terms| terms.entitlements_snapshot.as_deref()))
         .execute(&mut *conn)
         .await?;
+        // 迁移 0111：把权益快照里的显式节点范围规范化进可索引子表，供
+        // `authorization::eligible_pairs` 下推到 SQL。快照损坏 / 没有显式范围
+        // 时不写任何行，继续 fail-closed；`node_scope_explicit = false` 由
+        // 查询按「全部节点」处理。
+        if let Some(raw) = snapshot.and_then(|terms| terms.entitlements_snapshot.as_deref()) {
+            if let Ok(entitlements) = serde_json::from_str::<OrderEntitlements>(raw) {
+                let node_ids: Vec<&str> = entitlements
+                    .node_ids
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|node_id| !node_id.is_empty())
+                    .collect();
+                if entitlements.node_scope_explicit && !node_ids.is_empty() {
+                    let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+                        "INSERT OR IGNORE INTO user_package_nodes (user_package_id, node_id) ",
+                    );
+                    builder.push_values(node_ids, |mut row, node_id| {
+                        row.push_bind(id);
+                        row.push_bind(node_id);
+                    });
+                    builder.build().execute(&mut *conn).await?;
+                }
+            }
+        }
         // 同模板新实例落地后，旧实例即使仍 raw active 也不再是「当前到期
         // 实例」：它们此前入队但尚未发送的续费提醒必须作废，否则续费后
         // 用户还会收到旧卡「X 天后到期」的过期提醒。
@@ -17499,6 +18722,8 @@ pub mod user_packages {
     ) -> anyhow::Result<u64> {
         let new_expires_at = crate::time::end_of_business_day_after(now, days.max(0));
 
+        // 与 WriteTx::begin 共用进程级写事务准入。
+        let _permit = acquire_write_permit().await?;
         let mut conn = pool.acquire().await?;
         sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
         let updated = match sqlx::query(
@@ -18204,7 +19429,7 @@ pub mod store {
         note: Option<&str>,
         expected_price_cents: Option<i64>,
     ) -> anyhow::Result<CreateOrderOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let template = sqlx::query_as::<_, StoreOrderTemplate>(
             "SELECT name, store_visible, node_scope_explicit, price_cents, quota_bytes,
                     period_days, speed_limit_kbps, direction, node_ratio
@@ -18304,7 +19529,7 @@ pub mod store {
         id: &str,
         at: i64,
     ) -> anyhow::Result<MarkPaidOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -18342,7 +19567,7 @@ pub mod store {
         user_id: &str,
         at: i64,
     ) -> anyhow::Result<CancelOrderOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -18396,7 +19621,7 @@ pub mod store {
         at: i64,
         options: AdminCancelOptions,
     ) -> anyhow::Result<CancelOrderOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -18465,7 +19690,7 @@ pub mod store {
         id: &str,
         at: i64,
     ) -> anyhow::Result<FulfillOutcome> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -18614,7 +19839,7 @@ pub mod store {
         at: i64,
     ) -> anyhow::Result<CreateRedeemCodesOutcome> {
         anyhow::ensure!((1..=100).contains(&count), "兑换码数量必须在 1-100 之间");
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let package_name: Option<String> =
             sqlx::query_scalar("SELECT name FROM packages WHERE id = ?")
                 .bind(package_id)
@@ -18702,7 +19927,7 @@ pub mod store {
         let Some(code) = crate::redeem_code::normalize(raw_code) else {
             return Ok(RevokeRedeemOutcome::NotFound);
         };
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(row) =
             sqlx::query_as::<_, RedeemCode>("SELECT * FROM redeem_codes WHERE code = ?")
                 .bind(&code)
@@ -18743,7 +19968,7 @@ pub mod store {
         // 脱敏后缀：后续只把它写进订单与审计，绝不落完整明文码。
         let code_last4 = crate::redeem_code::last4(&code);
 
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let Some(row) =
             sqlx::query_as::<_, RedeemCode>("SELECT * FROM redeem_codes WHERE code = ?")
                 .bind(&code)
@@ -19025,6 +20250,98 @@ pub mod authorization {
 
     use super::*;
 
+    pub(crate) const ELIGIBLE_PAIRS_SQL: &str = "
+        SELECT user_id, node_id, credential_version, package_status, expires_at,
+               quota_bytes, used_bytes, speed_limit_kbps, entitlements_snapshot
+          FROM (
+                SELECT u.id AS user_id, n.id AS node_id,
+                       u.subscription_credential_version AS credential_version,
+                       up.status AS package_status, up.expires_at,
+                       COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
+                       up.used_bytes,
+                       COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
+                       up.entitlements_snapshot,
+                       u.created_at AS user_created_at, u.rowid AS user_rowid,
+                       n.created_at AS node_created_at, n.rowid AS node_rowid,
+                       up.created_at AS package_created_at, up.rowid AS package_rowid
+                  FROM users u
+                  JOIN user_packages up ON up.user_id = u.id
+                  JOIN packages p ON p.id = up.package_id
+                  JOIN nodes n ON n.server_id = ? AND n.enabled = 1
+                 WHERE up.entitlements_snapshot IS NULL
+                   AND p.node_scope_explicit = 0
+                   AND u.status = 'active'
+                   AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
+                   AND (? IS NULL OR u.id = ?)
+                UNION ALL
+                SELECT u.id AS user_id, n.id AS node_id,
+                       u.subscription_credential_version AS credential_version,
+                       up.status AS package_status, up.expires_at,
+                       COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
+                       up.used_bytes,
+                       COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
+                       up.entitlements_snapshot,
+                       u.created_at AS user_created_at, u.rowid AS user_rowid,
+                       n.created_at AS node_created_at, n.rowid AS node_rowid,
+                       up.created_at AS package_created_at, up.rowid AS package_rowid
+                  FROM package_nodes pn
+                  JOIN packages p ON p.id = pn.package_id AND p.node_scope_explicit = 1
+                  JOIN nodes n ON n.id = pn.node_id AND n.server_id = ? AND n.enabled = 1
+                  JOIN user_packages up ON up.package_id = p.id AND up.entitlements_snapshot IS NULL
+                  JOIN users u ON u.id = up.user_id
+                 WHERE u.status = 'active'
+                   AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
+                   AND (? IS NULL OR u.id = ?)
+                UNION ALL
+                SELECT u.id AS user_id, n.id AS node_id,
+                       u.subscription_credential_version AS credential_version,
+                       up.status AS package_status, up.expires_at,
+                       COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
+                       up.used_bytes,
+                       COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
+                       up.entitlements_snapshot,
+                       u.created_at AS user_created_at, u.rowid AS user_rowid,
+                       n.created_at AS node_created_at, n.rowid AS node_rowid,
+                       up.created_at AS package_created_at, up.rowid AS package_rowid
+                  FROM users u
+                  JOIN user_packages up ON up.user_id = u.id
+                  JOIN packages p ON p.id = up.package_id
+                  JOIN nodes n ON n.server_id = ? AND n.enabled = 1
+                 WHERE up.entitlements_snapshot IS NOT NULL
+                   AND json_valid(up.entitlements_snapshot)
+                   AND json_type(up.entitlements_snapshot) = 'object'
+                   AND json_type(up.entitlements_snapshot, '$.node_scope_explicit') = 'false'
+                   AND u.status = 'active'
+                   AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
+                   AND (? IS NULL OR u.id = ?)
+                UNION ALL
+                SELECT u.id AS user_id, n.id AS node_id,
+                       u.subscription_credential_version AS credential_version,
+                       up.status AS package_status, up.expires_at,
+                       COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
+                       up.used_bytes,
+                       COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
+                       up.entitlements_snapshot,
+                       u.created_at AS user_created_at, u.rowid AS user_rowid,
+                       n.created_at AS node_created_at, n.rowid AS node_rowid,
+                       up.created_at AS package_created_at, up.rowid AS package_rowid
+                  FROM user_package_nodes upn
+                  JOIN user_packages up ON up.id = upn.user_package_id
+                  JOIN packages p ON p.id = up.package_id
+                  JOIN users u ON u.id = up.user_id
+                  JOIN nodes n ON n.id = upn.node_id AND n.server_id = ? AND n.enabled = 1
+                 WHERE up.entitlements_snapshot IS NOT NULL
+                   AND json_valid(up.entitlements_snapshot)
+                   AND json_type(up.entitlements_snapshot) = 'object'
+                   AND json_type(up.entitlements_snapshot, '$.node_scope_explicit') = 'true'
+                   AND u.status = 'active'
+                   AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
+                   AND (? IS NULL OR u.id = ?)
+               )
+         ORDER BY user_created_at ASC, user_rowid ASC,
+                  node_created_at ASC, node_rowid ASC,
+                  package_created_at ASC, package_rowid ASC";
+
     /// 一条「用户 × 节点」授权对。跨服务器/跨用户一次算好，避免 master 里写 SQL。
     #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
     pub struct EligiblePair {
@@ -19051,11 +20368,18 @@ pub mod authorization {
         quota_bytes: Option<i64>,
         used_bytes: i64,
         speed_limit_kbps: Option<i64>,
-        /// 模板节点范围（仅当实例没有权益快照时使用）。
-        template_node_scope_explicit: bool,
-        template_allows_node: bool,
         /// 购买 / 兑换时冻结的权益快照 JSON；`None` = 历史 / 人工绑定，读模板。
         entitlements_snapshot: Option<String>,
+    }
+
+    /// 权益快照里与节点授权有关的字段；解析一次后按快照文本缓存。
+    enum SnapshotScope {
+        /// 显式范围：只放行 `node_ids` 里的节点（空 = 一个都不放行）。
+        Explicit(std::collections::HashSet<String>),
+        /// 未设范围：全部节点。
+        All,
+        /// JSON 损坏 / 结构不完整：fail-closed，不放行任何节点。
+        Invalid,
     }
 
     /// 给定服务器：enabled 节点 × 有资格用户的笛卡尔集，顺序稳定。
@@ -19085,38 +20409,38 @@ pub mod authorization {
         server_id: &str,
         user_id: Option<&str>,
     ) -> anyhow::Result<Vec<EligiblePair>> {
-        let rows = sqlx::query_as::<_, Candidate>(
-            "SELECT u.id AS user_id, n.id AS node_id,
-                    u.subscription_credential_version AS credential_version,
-                    up.status AS package_status,
-                    up.expires_at,
-                    COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
-                    up.used_bytes,
-                    COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
-                    p.node_scope_explicit AS template_node_scope_explicit,
-                    EXISTS (SELECT 1 FROM package_nodes pn
-                            WHERE pn.package_id = p.id AND pn.node_id = n.id) AS template_allows_node,
-                    up.entitlements_snapshot
-             FROM users u
-             CROSS JOIN nodes n
-             JOIN user_packages up ON up.user_id = u.id
-             JOIN packages p ON p.id = up.package_id
-             WHERE n.server_id = ? AND n.enabled = 1
-               AND u.status = 'active'
-               -- 账户总额度：NULL = 不限；达到或超过即全站失去资格
-               AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
-               AND (? IS NULL OR u.id = ?)
-             ORDER BY u.created_at ASC, u.rowid ASC,
-                      n.created_at ASC, n.rowid ASC,
-                      up.created_at ASC, up.rowid ASC",
-        )
-        .bind(server_id)
-        .bind(user_id)
-        .bind(user_id)
-        .fetch_all(pool)
-        .await?;
+        // 节点范围在 SQL 里完成（迁移 0111 的 `user_package_nodes` 与既有
+        // `package_nodes` / `packages.node_scope_explicit`）：
+        //   * 无快照（历史 / 人工绑定）→ 模板范围；
+        //   * 快照 `node_scope_explicit = false` → 全部节点；
+        //   * 快照 `node_scope_explicit = true` → 规范化子表里的节点。
+        // 四个 UNION ALL 分支按范围来源分开，显式范围从 `package_nodes` /
+        // `user_package_nodes` 走索引 join，不再把 `users × nodes` 全量取回
+        // 再在 Rust 里逐行解析 JSON。
+        //
+        // 快照损坏 / 结构不完整的行在 SQL 层直接被排除（或结构完整但其它
+        // 必需字段缺失时交给 Rust 复核并 fail-closed）；Rust 侧仍按快照文本
+        // 缓存完整 `OrderEntitlements` 解析，确保语义不退化为「SQL 放行即放行」。
+        let rows = sqlx::query_as::<_, Candidate>(ELIGIBLE_PAIRS_SQL)
+            .bind(server_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(server_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(server_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(server_id)
+            .bind(user_id)
+            .bind(user_id)
+            .fetch_all(pool)
+            .await?;
 
         let now = super::now();
+        // 同一份快照可能被成千上万个实例共享：按快照文本只解析一次、损坏只
+        // warn 一次，避免「每行 JSON 解析 + 每行 warn」把热路径拖慢。
+        let mut snapshot_cache: HashMap<String, SnapshotScope> = HashMap::new();
         let mut seen: std::collections::HashMap<(String, String), usize> =
             std::collections::HashMap::new();
         let mut pairs = Vec::new();
@@ -19130,28 +20454,35 @@ pub mod authorization {
             ) {
                 continue;
             }
-            // 节点范围：实例快照优先；只有历史 / 人工绑定的无快照实例才读模板。
-            // 快照损坏时 fail-closed（不放行任何节点），不回退到可能已被放宽的模板。
             let node_allowed = match row.entitlements_snapshot.as_deref() {
-                None => !row.template_node_scope_explicit || row.template_allows_node,
-                Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
-                    Ok(entitlements) => {
-                        !entitlements.node_scope_explicit
-                            || entitlements
-                                .node_ids
-                                .iter()
-                                .any(|node_id| node_id == &row.node_id)
+                // 无快照：节点范围已由 SQL 按模板（`node_scope_explicit` /
+                // `package_nodes`）过滤。
+                None => true,
+                Some(raw) => {
+                    let scope = snapshot_cache.entry(raw.to_string()).or_insert_with(|| {
+                        match serde_json::from_str::<OrderEntitlements>(raw) {
+                            Ok(entitlements) if entitlements.node_scope_explicit => {
+                                SnapshotScope::Explicit(entitlements.node_ids.into_iter().collect())
+                            }
+                            Ok(_) => SnapshotScope::All,
+                            Err(error) => {
+                                // 同一份损坏快照只在首次解析时 warn 一次。
+                                tracing::warn!(
+                                    %error,
+                                    "套餐实例权益快照损坏，按 fail-closed 拒绝该节点的授权"
+                                );
+                                SnapshotScope::Invalid
+                            }
+                        }
+                    });
+                    // 快照损坏 / 结构不完整时 fail-closed（不放行任何节点），
+                    // 不回退到可能已被放宽的模板。
+                    match scope {
+                        SnapshotScope::Explicit(node_ids) => node_ids.contains(&row.node_id),
+                        SnapshotScope::All => true,
+                        SnapshotScope::Invalid => false,
                     }
-                    Err(error) => {
-                        tracing::warn!(
-                            user_id = %row.user_id,
-                            node_id = %row.node_id,
-                            %error,
-                            "套餐实例权益快照损坏，按 fail-closed 拒绝该节点的授权"
-                        );
-                        false
-                    }
-                },
+                }
             };
             if !node_allowed {
                 continue;
@@ -19451,9 +20782,17 @@ pub mod authorization {
             .collect();
         owners_with_rules.sort();
         owners_with_rules.dedup();
+        // 额度 / 白名单一次批量查完：owner 再多也固定 O(1) 组查询，不在循环里
+        // 按 owner 调单用户 allowance（每个 owner 原先至少 1~2 条查询）。
+        let forward_allowances =
+            super::packages::forward_allowances(pool, &owners_with_rules, now).await?;
+        let chain_allowances =
+            super::chain_templates::chain_allowances(pool, &owners_with_rules, now).await?;
+        let empty_forward = crate::forwards::ForwardAllowance::default();
+        let empty_chain = crate::chain_templates::ChainTemplateAllowance::default();
         for owner in owners_with_rules {
             if let Some(rules) = forwards_by_owner.remove(&owner) {
-                let allowance = super::packages::forward_allowance(pool, &owner, now).await?;
+                let allowance = forward_allowances.get(&owner).unwrap_or(&empty_forward);
                 let mut kept = 0_i64;
                 for rule in rules {
                     let key = member_rule_key("forward", &rule.id);
@@ -19467,7 +20806,7 @@ pub mod authorization {
                 }
             }
             if let Some(rules) = chains_by_owner.remove(&owner) {
-                let allowance = super::chain_templates::chain_allowance(pool, &owner, now).await?;
+                let allowance = chain_allowances.get(&owner).unwrap_or(&empty_chain);
                 let mut kept = 0_i64;
                 for rule in rules {
                     let key = member_rule_key("chain", &rule.id);
@@ -20122,7 +21461,7 @@ pub mod enforcement {
               WHERE user_id = ? AND server_id = ?
                 AND kind IN ('removed', 'restored')
                 AND status IN ('pending', 'applied')
-              ORDER BY created_at DESC, rowid DESC
+              ORDER BY created_at DESC, seq DESC
               LIMIT 1",
         )
         .bind(user_id)
@@ -20272,20 +21611,44 @@ pub mod enforcement {
         pool: &SqlitePool,
         cutoff: Option<i64>,
     ) -> anyhow::Result<u64> {
-        let result = match cutoff {
-            Some(cutoff) => {
-                sqlx::query("DELETE FROM enforcement_events WHERE created_at < ?")
-                    .bind(cutoff)
-                    .execute(pool)
-                    .await?
+        // 管理端手工清理也分块：一次删几百万行会长时间占住写锁，心跳 / 流量
+        // 上报全部排队到 busy_timeout。每块一条独立自动提交语句，块间让出
+        // 执行权，重复调用天然幂等（删除条件只看已落库的 created_at）。
+        let chunk = super::retention::CHUNK_ROWS;
+        let mut total = 0_u64;
+        loop {
+            let deleted = match cutoff {
+                Some(cutoff) => sqlx::query(
+                    "DELETE FROM enforcement_events
+                      WHERE rowid IN (
+                          SELECT rowid FROM enforcement_events
+                           WHERE created_at < ?
+                           LIMIT ?
+                      )",
+                )
+                .bind(cutoff)
+                .bind(chunk)
+                .execute(pool)
+                .await?
+                .rows_affected(),
+                None => sqlx::query(
+                    "DELETE FROM enforcement_events
+                      WHERE rowid IN (
+                          SELECT rowid FROM enforcement_events LIMIT ?
+                      )",
+                )
+                .bind(chunk)
+                .execute(pool)
+                .await?
+                .rows_affected(),
+            };
+            total += deleted;
+            if deleted == 0 {
+                break;
             }
-            None => {
-                sqlx::query("DELETE FROM enforcement_events")
-                    .execute(pool)
-                    .await?
-            }
-        };
-        Ok(result.rows_affected())
+            tokio::task::yield_now().await;
+        }
+        Ok(total)
     }
 
     pub async fn list_events(
@@ -20296,7 +21659,7 @@ pub mod enforcement {
             "SELECT id, kind, user_id, username, server_id, server_name, reason, message, created_at
              FROM enforcement_events
              WHERE status = 'applied'
-             ORDER BY created_at DESC, rowid DESC
+             ORDER BY created_at DESC, seq DESC
              LIMIT ?",
         )
         .bind(limit.clamp(1, 200))
@@ -20317,7 +21680,7 @@ pub mod enforcement {
                     created_at, status, config_version, applied_at
              FROM enforcement_events
              WHERE status = ?
-             ORDER BY created_at DESC, rowid DESC
+             ORDER BY created_at DESC, seq DESC
              LIMIT ?",
         )
         .bind(status)
@@ -20380,7 +21743,7 @@ pub mod enforcement {
             "SELECT id, kind, user_id, username, server_id, server_name, reason, message, created_at
              FROM enforcement_events
              WHERE user_id = ? AND status = 'applied'
-             ORDER BY created_at DESC, rowid DESC
+             ORDER BY created_at DESC, seq DESC
              LIMIT ?",
         )
         .bind(user_id)
@@ -24733,7 +26096,7 @@ pub mod server_metrics {
         five_end: i64,
         hour: i64,
     ) -> anyhow::Result<(u64, u64)> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let upserted_5m = if five_start < five_end {
             sqlx::query(UPSERT_5M_SQL)
                 .bind(five_start)
@@ -24756,7 +26119,7 @@ pub mod server_metrics {
 
     /// 清理过期行：独立短事务，先删 5m 再删 60m。
     async fn prune_rollups(pool: &SqlitePool, now: i64) -> anyhow::Result<(u64, u64)> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let pruned_5m = sqlx::query(PRUNE_5M_SQL)
             .bind(now - RETENTION_5M)
             .execute(&mut *tx)
@@ -32433,6 +33796,10 @@ mod schema_upgrade_confirmation_and_redeem_tests {
         .unwrap();
 
         apply_migration(&pool, 96).await;
+        // 当前仓储的事件列表按 0111 的 `seq` 次序键排序；旧 schema 测试补上
+        // 新列 / 触发器 / 索引（0111 只依赖 0110 加的 user_packages 列）。
+        apply_migration(&pool, 110).await;
+        apply_migration(&pool, 111).await;
         let old = enforcement::list_events(&pool, 10).await.unwrap();
         assert_eq!(old.len(), 1, "旧事件必须默认 applied 并继续可见");
         assert_eq!(old[0].id, "old");
@@ -34157,5 +35524,259 @@ mod entitlements_snapshot_tests {
             subscriptions.get(&bob).map(String::as_str),
             Some(sub.as_str())
         );
+    }
+
+    /// 性能回归（Round6 P1-2）：已购实例的显式节点范围必须下推到 SQL，
+    /// 只返回真正授权的 pair，而不是 `users × nodes` 全量取回 Rust 再逐行解析。
+    #[tokio::test]
+    async fn eligible_pairs_snapshot_node_scope_is_pushed_down_to_sql() {
+        let pool = setup().await;
+        let (server, first_node) = add_server_node(&pool, "srv-scale", "203.0.113.9", 10001).await;
+        let mut node_ids = vec![first_node];
+        for index in 1..24_i64 {
+            let node = nodes::create(
+                &pool,
+                &server,
+                nodes::NewNode {
+                    tag: None,
+                    name: format!("scale-node-{index}"),
+                    protocol: "trojan".into(),
+                    transport: "tcp".into(),
+                    security: "none".into(),
+                    port: 10001 + index,
+                    public_port: None,
+                    config_json: "{}".into(),
+                    enabled: true,
+                    cert_id: None,
+                    bandwidth_kbps: None,
+                    tags: Vec::new(),
+                    region: None,
+                },
+            )
+            .await
+            .unwrap();
+            node_ids.push(node.id);
+        }
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "规模套餐".into(),
+                node_ids: Some(vec![node_ids[0].clone(), node_ids[1].clone()]),
+                ..Default::default()
+            },
+        )
+        .await;
+
+        // 直接用 SQL 建用户（跳过 Argon2，仅用于规模测试），再走真实下单 + 履约
+        // 写入带权益快照的实例（迁移 0111 的 user_package_nodes 由 insert_instance 写）。
+        let users_count = 80_i64;
+        for index in 0..users_count {
+            let id = format!("scale-user-{index}");
+            sqlx::query(
+                "INSERT INTO users
+                    (id, username, password_hash, role, status, short_code, quota_bytes,
+                     used_bytes, created_at, updated_at)
+                 VALUES (?, ?, 'not-a-real-hash', 'user', 'active', ?, NULL, 0, ?, ?)",
+            )
+            .bind(&id)
+            .bind(format!("scale-user-{index}"))
+            .bind(format!("scale-short-{index:04}"))
+            .bind(index)
+            .bind(index)
+            .execute(&pool)
+            .await
+            .unwrap();
+            order_and_fulfill(&pool, &id, &package.id).await;
+        }
+
+        let pairs = authorization::eligible_pairs(&pool, &server).await.unwrap();
+        assert_eq!(
+            pairs.len() as i64,
+            users_count * 2,
+            "每个用户只应拿到快照里显式授权的 2 个节点，不能是 users × nodes（{} 行）",
+            users_count * node_ids.len() as i64
+        );
+        assert!(pairs
+            .iter()
+            .all(|pair| pair.node_id == node_ids[0] || pair.node_id == node_ids[1]));
+        let single = authorization::eligible_pairs_for_user(&pool, &server, "scale-user-0")
+            .await
+            .unwrap();
+        assert_eq!(single.len(), 2);
+
+        // 查询计划：显式快照范围走规范化子表的节点索引，不存在旧的全量
+        // users × nodes 笛卡尔积。
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(&format!(
+            "EXPLAIN QUERY PLAN {}",
+            authorization::ELIGIBLE_PAIRS_SQL
+        ))
+        .bind(&server)
+        .bind(Option::<&str>::None)
+        .bind(Option::<&str>::None)
+        .bind(&server)
+        .bind(Option::<&str>::None)
+        .bind(Option::<&str>::None)
+        .bind(&server)
+        .bind(Option::<&str>::None)
+        .bind(Option::<&str>::None)
+        .bind(&server)
+        .bind(Option::<&str>::None)
+        .bind(Option::<&str>::None)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let text = plan
+            .iter()
+            .map(|(_, _, _, detail)| detail.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            text.contains("idx_user_package_nodes_node"),
+            "快照显式范围应走 user_package_nodes(node_id) 索引：{text}"
+        );
+        assert!(
+            text.contains("idx_package_nodes_node"),
+            "历史模板范围应走 package_nodes(node_id) 索引：{text}"
+        );
+        assert!(
+            !text.contains("CROSS JOIN"),
+            "节点范围必须下推到 SQL，不能再出现全量 CROSS JOIN：{text}"
+        );
+    }
+}
+
+/// Round6 P1-5：写事务准入与 8 连接池耗尽 / 读请求有界完成。
+#[cfg(test)]
+mod write_gate_tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::Db;
+
+    /// 2 个「事务内读 + 写」的长写事务 + 6 个普通写事务 + 并发读：
+    /// 文件 SQLite（池上限 8 条连接）下不得死锁 / 超时；写事务并发数被准入
+    /// 限制在 [`WRITE_TX_GATE_PERMITS`]，读请求有界完成。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn eight_connection_concurrent_writes_stay_bounded_and_reads_finish() {
+        let path = std::env::temp_dir().join(format!(
+            "pierwave-write-gate-{}-{}.db",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let url = format!("sqlite://{}?mode=rwc", path.display());
+        let db = Db::connect(&url).await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = db.pool.clone();
+        sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ('write_gate_probe', '0')
+             ON CONFLICT(key) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+        let mut handles = Vec::new();
+
+        // 2 个长写事务：在事务内读 settings，停 40ms 模拟业务校验，再写。
+        for index in 0..2_u64 {
+            let pool = pool.clone();
+            let active = active.clone();
+            let max_active = max_active.clone();
+            handles.push(tokio::spawn(async move {
+                let mut tx = WriteTx::begin(&pool).await.unwrap();
+                let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                max_active.fetch_max(current, Ordering::SeqCst);
+                let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings")
+                    .fetch_one(tx.conn())
+                    .await
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                sqlx::query(
+                    "INSERT INTO settings (key, value) VALUES (?, ?)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                )
+                .bind(format!("write-gate-long-{index}"))
+                .bind(before.to_string())
+                .execute(tx.conn())
+                .await
+                .unwrap();
+                active.fetch_sub(1, Ordering::SeqCst);
+                tx.commit().await.unwrap();
+            }));
+        }
+
+        // 6 个普通写事务：同样经过写事务准入（排队而不是各自占住连接）。
+        for index in 0..6_u64 {
+            let pool = pool.clone();
+            let active = active.clone();
+            let max_active = max_active.clone();
+            handles.push(tokio::spawn(async move {
+                let mut tx = WriteTx::begin(&pool).await.unwrap();
+                let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                max_active.fetch_max(current, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                sqlx::query(
+                    "INSERT INTO settings (key, value) VALUES (?, '1')
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                )
+                .bind(format!("write-gate-ordinary-{index}"))
+                .execute(tx.conn())
+                .await
+                .unwrap();
+                active.fetch_sub(1, Ordering::SeqCst);
+                tx.commit().await.unwrap();
+            }));
+        }
+
+        // 并发读请求：不拿写准入，必须在 5 秒内完成（高并发写下仍有连接可用）。
+        let read_pool = pool.clone();
+        let read_handle = tokio::spawn(async move {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let mut last = 0_i64;
+                for _ in 0..20 {
+                    last = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM settings")
+                        .fetch_one(&read_pool)
+                        .await
+                        .unwrap();
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                last
+            })
+            .await
+            .expect("读请求必须在 5 秒内完成，不能被写事务饿死")
+        });
+
+        let writes = tokio::time::timeout(Duration::from_secs(10), async {
+            for handle in handles {
+                handle.await.unwrap();
+            }
+        })
+        .await;
+        assert!(writes.is_ok(), "8 并发写事务不得死锁 / 超时");
+        let read_value = read_handle.await.unwrap();
+        assert!(read_value >= 1);
+        assert!(
+            max_active.load(Ordering::SeqCst) <= WRITE_TX_GATE_PERMITS,
+            "写事务并发数必须被准入限制在 {WRITE_TX_GATE_PERMITS}，实际 {}",
+            max_active.load(Ordering::SeqCst)
+        );
+
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM settings WHERE key LIKE 'write-gate-%'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, 8, "8 个写事务必须全部提交成功");
+
+        db.pool.close().await;
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let mut name = path.as_os_str().to_os_string();
+            name.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(name));
+        }
     }
 }

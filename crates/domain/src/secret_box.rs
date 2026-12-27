@@ -418,6 +418,20 @@ impl SecretKey {
 /// 随机源失败属于不可恢复的环境错误，直接 panic（与 `ring` 示例一致）；
 /// 正常路径不会失败。
 pub fn seal(key: &SecretKey, plaintext: &[u8]) -> Vec<u8> {
+    let mut ciphertext = plaintext.to_vec();
+    let header = seal_in_place(key, &mut ciphertext);
+    let mut blob = Vec::with_capacity(header.len() + ciphertext.len());
+    blob.extend_from_slice(&header);
+    blob.extend_from_slice(&ciphertext);
+    blob
+}
+
+/// 原地加密：`plaintext` 被替换为 `CIPHERTEXT(+tag)`，不额外复制明文。
+///
+/// 返回信封头部 `MAGIC | VERSION | NONCE`；调用方按「头部 + 原地密文」写出
+/// 即得到与 [`seal`] 逐字节相同格式的信封。备份文件加密路径用它避免为
+/// 整份 gzip 再分配一份同样大的密文缓冲。
+pub fn seal_in_place(key: &SecretKey, plaintext: &mut Vec<u8>) -> [u8; HEADER_LEN] {
     let mut nonce = [0u8; NONCE_LEN];
     SystemRandom::new()
         .fill(&mut nonce)
@@ -426,25 +440,28 @@ pub fn seal(key: &SecretKey, plaintext: &[u8]) -> Vec<u8> {
         UnboundKey::new(&AES_256_GCM, &key.0).expect("AES-256-GCM 的密钥长度固定为 32 字节");
     let sealing = LessSafeKey::new(unbound);
 
-    let mut ciphertext = plaintext.to_vec();
     sealing
-        .seal_in_place_append_tag(
-            Nonce::assume_unique_for_key(nonce),
-            Aad::empty(),
-            &mut ciphertext,
-        )
+        .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), plaintext)
         .expect("AES-256-GCM 加密不会因输入长度失败");
 
-    let mut blob = Vec::with_capacity(HEADER_LEN + ciphertext.len());
-    blob.extend_from_slice(&MAGIC);
-    blob.push(VERSION);
-    blob.extend_from_slice(&nonce);
-    blob.extend_from_slice(&ciphertext);
-    blob
+    let mut header = [0u8; HEADER_LEN];
+    header[..MAGIC.len()].copy_from_slice(&MAGIC);
+    header[MAGIC.len()] = VERSION;
+    header[MAGIC.len() + 1..].copy_from_slice(&nonce);
+    header
 }
 
 /// 解密信封并验证 tag；任何格式/密钥/篡改问题都返回可读但**不含敏感信息**的错误。
 pub fn open(key: &SecretKey, blob: &[u8]) -> anyhow::Result<Vec<u8>> {
+    // 保留切片入口（设置项解密等小数据）：内部委托给原地版本，少一次拷贝。
+    open_owned(key, blob.to_vec())
+}
+
+/// 原地解密：消费 `blob`，不额外复制密文 / 明文。
+///
+/// 备份恢复整读加密备份后用这个入口，避免为最大 2 GiB 的密文再分配两份
+/// 临时缓冲；格式与校验语义与 [`open`] 完全一致。
+pub fn open_owned(key: &SecretKey, mut blob: Vec<u8>) -> anyhow::Result<Vec<u8>> {
     if blob.len() < MIN_BLOB_LEN {
         bail!("加密数据长度不足，不是有效的密文");
     }
@@ -456,19 +473,23 @@ pub fn open(key: &SecretKey, blob: &[u8]) -> anyhow::Result<Vec<u8>> {
     }
     let mut nonce = [0u8; NONCE_LEN];
     nonce.copy_from_slice(&blob[MAGIC.len() + 1..HEADER_LEN]);
-    let mut ciphertext = blob[HEADER_LEN..].to_vec();
+    let mut ciphertext = blob.split_off(HEADER_LEN);
 
     let unbound =
         UnboundKey::new(&AES_256_GCM, &key.0).expect("AES-256-GCM 的密钥长度固定为 32 字节");
     let opening = LessSafeKey::new(unbound);
-    let plaintext = opening
-        .open_in_place(
-            Nonce::assume_unique_for_key(nonce),
-            Aad::empty(),
-            &mut ciphertext,
-        )
-        .map_err(|_| anyhow::anyhow!("解密失败：主密钥与写入时不一致，或数据已损坏"))?;
-    Ok(plaintext.to_vec())
+    let plaintext_len = {
+        let plaintext = opening
+            .open_in_place(
+                Nonce::assume_unique_for_key(nonce),
+                Aad::empty(),
+                &mut ciphertext,
+            )
+            .map_err(|_| anyhow::anyhow!("解密失败：主密钥与写入时不一致，或数据已损坏"))?;
+        plaintext.len()
+    };
+    ciphertext.truncate(plaintext_len);
+    Ok(ciphertext)
 }
 
 /// 某个 `settings` 键是否需要落盘加密。

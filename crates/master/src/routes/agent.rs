@@ -5118,6 +5118,121 @@ mod enforcement_tests {
             .unwrap();
         assert_eq!(row.latency_ms, Some(42));
     }
+
+    /// Round6 P1-2：成员规则套餐复核对 owner 集合批量查询，SQL 数量不随
+    /// owner 数量增长（旧实现每个 owner 各查一次 forward / chain allowance）。
+    #[tokio::test]
+    async fn member_rule_package_blocks_query_count_does_not_scale_with_owners() {
+        async fn seed(owners: usize) -> (sqlx::SqlitePool, Vec<String>) {
+            let db = Db::connect("sqlite://?mode=memory").await.unwrap();
+            db.migrate().await.unwrap();
+            let pool = db.pool.clone();
+            let (server, _) = repo::servers::create(&pool, "owner-srv", "1.2.3.4", "external")
+                .await
+                .unwrap();
+            let template = repo::chain_templates::create(
+                &pool,
+                repo::chain_templates::NewChainTemplate {
+                    name: "owner-template".into(),
+                    engine: "native".into(),
+                    security: "tls".into(),
+                    transport: "none".into(),
+                    protocol: "tcp".into(),
+                    groups_json: format!(
+                        r#"[{{"seq":0,"strategy":"round_robin","server_ids":["{}"]}}]"#,
+                        server.id
+                    ),
+                    enabled: true,
+                },
+            )
+            .await
+            .unwrap();
+            let mut ids = Vec::new();
+            for index in 0..owners {
+                let user = repo::users::create(
+                    &pool,
+                    repo::users::NewUser {
+                        username: format!("owner-{index}"),
+                        password: "password123".into(),
+                        role: "user".into(),
+                        quota_bytes: None,
+                        rule_template_id: None,
+                        subscription_template_id: None,
+                    },
+                )
+                .await
+                .unwrap();
+                repo::forwards::create_owned(
+                    &pool,
+                    &server.id,
+                    repo::forwards::NewForward {
+                        name: format!("fwd-{index}"),
+                        listen_port: 20_000 + index as i64,
+                        target_host: "1.1.1.1".into(),
+                        target_port: 443,
+                        enabled: true,
+                        count_traffic: true,
+                        engine: "native".into(),
+                        protocol: "tcp".into(),
+                        proxy_protocol: false,
+                    },
+                    &user.id,
+                    100,
+                )
+                .await
+                .unwrap();
+                repo::chains::create_owned(
+                    &pool,
+                    repo::chains::NewChain {
+                        name: format!("chain-{index}"),
+                        target_host: "1.1.1.1".into(),
+                        target_port: 443,
+                        enabled: true,
+                        engine: "native".into(),
+                        protocol: "tcp".into(),
+                        transport: "none".into(),
+                        tunnel_security: "tls".into(),
+                        groups: vec![repo::chains::NewChainGroup {
+                            name: None,
+                            strategy: "round_robin".into(),
+                            cert_id: None,
+                            public_port: None,
+                            use_internal_address: false,
+                            members: vec![repo::chains::NewChainGroupMember {
+                                server_id: server.id.clone(),
+                                listen_port: 30_000 + index as i64,
+                                priority: 0,
+                                weight: 1,
+                            }],
+                        }],
+                        proxy_protocol: false,
+                    },
+                    &template.id,
+                    &user.id,
+                    100,
+                )
+                .await
+                .unwrap();
+                ids.push(user.id);
+            }
+            (pool, ids)
+        }
+
+        let (pool_small, owners_small) = seed(2).await;
+        let (_, small) = count_sqlx_queries(&pool_small, || {
+            repo::authorization::member_rule_package_blocks(&pool_small, &owners_small, repo::now())
+        })
+        .await;
+        let (pool_many, owners_many) = seed(20).await;
+        let (_, many) = count_sqlx_queries(&pool_many, || {
+            repo::authorization::member_rule_package_blocks(&pool_many, &owners_many, repo::now())
+        })
+        .await;
+        assert_eq!(
+            small, many,
+            "成员规则套餐复核的 SQL 数不能随 owner 增长（2 个 owner {small} 条，20 个 owner {many} 条）"
+        );
+    }
 }
 
 /// Agent `ApplyResult` 的落库行为：partial 结构化保存，其它错误原文保存。

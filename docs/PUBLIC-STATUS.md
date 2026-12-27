@@ -1366,10 +1366,10 @@ invalidate every client cache.
 | 窗口 | 固定 60 秒；窗口一过计数归零，**不会**因为继续请求而延长 |
 | 状态 | 进程内计数，主控重启即清零（与登录/认证失败限流同一取舍） |
 
-**为什么健康检查不限流**：`/api/v1/health` 是监控探针，通常按秒级轮询；
-把它和公开页塞进同一个桶，会让「面板被刷」直接变成「监控误报」。它只做一次
-内存检查、不打库聚合，保护它的收益远小于误伤成本。**故 `health` 不参与公开
-读取限流**。订阅入口 `/api/v1/sub/{short_code}` 也不在本限流范围内——它有自己的
+**为什么健康检查不限流**：`/api/v1/health` 与 `/api/v1/ready` 是监控探针，通常按秒级轮询；
+把它们和公开页塞进同一个桶，会让「面板被刷」直接变成「监控误报」。`health` 只做一次
+内存检查、`ready` 只做短超时只读数据库探测、都不打库聚合，保护它们的收益远小于误伤成本。
+**故 `health` / `ready` 不参与公开读取限流**。订阅入口 `/api/v1/sub/{short_code}` 也不在本限流范围内——它有自己的
 独立 IP 桶（`subscribe.rate_limited`，默认同样每分钟 60 次）用于挡短码枚举，
 两份额度互不消耗，见 [SUBSCRIBE.md](SUBSCRIBE.md#40-短码与限流--short-code-and-rate-limiting)。
 公开 WS 的 Upgrade 计入公开读取额度（每次升级 1 次，
@@ -1402,10 +1402,10 @@ returns `429` with `code = public_status.rate_limited`,
 the window ends and is never extended by hammering. Counters live in process
 memory and reset on restart (same trade-off as the login/auth-failure limiters).
 
-`/api/v1/health` is deliberately **not** rate-limited: it is the monitoring
-probe, polled every few seconds, and folding it into the same bucket would turn
-"the page is being hammered" into "monitoring is down". It only performs an
-in-memory check and never aggregates the database, so the protection is worth
+`/api/v1/health` and `/api/v1/ready` are deliberately **not** rate-limited: they are the monitoring
+probes, polled every few seconds, and folding them into the same bucket would turn
+"the page is being hammered" into "monitoring is down". `/health` only performs an
+in-memory check and `/ready` only runs a short read-only DB probe; neither aggregates the database, so the protection is worth
 less than the false alarms. The rate limit runs **before** the handler: a 429
 request never loads settings, never touches the cache and never triggers an
 aggregation — that is the cost it exists to prevent.

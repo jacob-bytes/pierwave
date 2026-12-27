@@ -5595,6 +5595,7 @@ const zhCN = {
     "backup.remote_upload_failed": "异地备份上传失败：{detail}",
     "backup.export_too_large":
       "数据库超过导出与异地备份上限 {max_mb} MB；请先清理数据或调大 PIERWAVE_MAX_BACKUP_MB 后重试",
+    "backup.disk_space_insufficient": "备份目录可用磁盘空间不足；请清理磁盘后重试",
     "backup.restore_sync_failed":
       "恢复未完成，请检查磁盘空间与权限后重试",
     "backup.restore_pending_exists":

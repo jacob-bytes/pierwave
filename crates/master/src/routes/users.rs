@@ -3535,7 +3535,14 @@ mod tests {
                 "expires_at={expires_at} body={body}"
             );
             assert_eq!(body["params"]["min"], 1, "body={body}");
-            assert_eq!(body["params"]["max"], max, "body={body}");
+            // 上界按服务端当前时间计算，请求与断言跨秒时会前进；只要仍在
+            // [调用前上界, 当前上界] 内就一致，避免秒边界导致的假失败。
+            let response_max = body["params"]["max"].as_i64().unwrap();
+            assert!(
+                response_max >= max
+                    && response_max <= pierwave_domain::time::max_explicit_expiry(repo::now()),
+                "body={body} local_max={max}"
+            );
         }
         assert!(
             repo::user_packages::list_views_by_user(&state.db.pool, &user_id)

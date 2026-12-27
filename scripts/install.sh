@@ -24,6 +24,7 @@ readonly BIN_PATH="${BIN_DIR}/pierwave-master"
 readonly ETC_DIR="${PREFIX}/etc/pierwave"
 readonly ENV_FILE="${ETC_DIR}/pierwave.env"
 readonly DATA_DIR="${PREFIX}/var/lib/pierwave"
+readonly AGENT_CACHE_DIR="${DATA_DIR}/agent-cache"
 readonly UNIT_DIR="${PREFIX}/etc/systemd/system"
 readonly UNIT_PATH="${UNIT_DIR}/${SERVICE_NAME}.service"
 readonly OPT_DIR="${PREFIX}/opt/pierwave"
@@ -80,7 +81,9 @@ readonly REALM_SHA256_X86_64="b1cc335547bea8bb2a88178bef12ec7f2363e36200e7ea1d4e
 readonly REALM_SHA256_AARCH64="f4c0318dd86854da483dcb7645b4f39cae2cc3f91c688fef969d53220b949488"
 
 readonly DEFAULT_PORT="8787"
-readonly DEFAULT_BIND="0.0.0.0"
+# Secure default: listen on loopback only. The panel must sit behind an HTTPS
+# reverse proxy; a non-loopback --bind is explicit and prints a security warning.
+readonly DEFAULT_BIND="127.0.0.1"
 
 VERSION=""
 PURGE=0
@@ -90,6 +93,10 @@ WORK_DIR=""
 PORT="${DEFAULT_PORT}"
 PORT_EXPLICIT=0
 BIND="${DEFAULT_BIND}"
+BIND_EXPLICIT=0
+API_PROBE_MODE=""
+API_PROBE_ENDPOINT=""
+API_PROBE_HTTP_CODE="000"
 ADMIN_PASSWORD=""
 WEB_ARCHIVE="${PIERWAVE_WEB_ARCHIVE:-}"
 AGENT_VERSION="${PIERWAVE_AGENT_VERSION:-}"
@@ -499,9 +506,12 @@ function sha256_of() {
 
 # ---------------------------------------------------------------- configured address / port
 #
-# `upgrade` / `status` / `restart` 不带 `--port` 时必须沿用现有安装的端口，
-# 不能固定探 8787。优先读 env 文件里的 PIERWAVE_ADDR，其次读 systemd unit
-# 的 Environment= / EnvironmentFile=；都没有才回落到 8787。
+# `upgrade` / `status` / `restart` 不带 `--port` / `--bind` 时必须沿用现有安装的
+# 地址，不能固定探 8787/127.0.0.1。来源优先级：显式 --bind/--port > systemd unit
+# 的 Environment=PIERWAVE_ADDR（含 drop-in；systemd 里 Environment= 覆盖
+# EnvironmentFile）> env 文件里的 PIERWAVE_ADDR > 安装器进程的 PIERWAVE_ADDR >
+# 默认值（127.0.0.1:8787）。IPv6 在 PIERWAVE_ADDR 里必须写成 `[::1]:8787`；
+# 旧安装可能留下的裸 `::1:8787` 也能解析并用于探测，但新安装一律写方括号形式。
 function env_addr_from_file() {
   local file="$1" raw
   [ -r "${file}" ] || return 1
@@ -511,23 +521,41 @@ function env_addr_from_file() {
   printf '%s' "${raw}"
 }
 
-function port_from_addr() {
-  local addr="$1" port
+# 拆分 `host:port`：支持 `[::1]:8787`、`127.0.0.1:8787` 与旧安装的裸 `::1:8787`
+#（最后一个冒号是端口分隔符）。输出 `host port`；host 不带方括号。
+function addr_host_port() {
+  local addr="$1" host port
   case "${addr}" in
-    *:*) port="${addr##*:}" ;;
+    \[*\]:*)
+      host="${addr#\[}"
+      host="${host%%\]*}"
+      port="${addr##*\]:}"
+      ;;
+    *:*)
+      host="${addr%:*}"
+      port="${addr##*:}"
+      ;;
     *) return 1 ;;
   esac
+  host="$(printf '%s' "${host}" | sed -e 's/^\[//' -e 's/\]$//')"
+  [ -n "${host}" ] || return 1
   case "${port}" in
     ''|*[!0-9]*) return 1 ;;
   esac
   if [ "${port}" -ge 1 ] && [ "${port}" -le 65535 ]; then
-    printf '%s' "${port}"
+    printf '%s %s' "${host}" "${port}"
     return 0
   fi
   return 1
 }
 
-function unit_addr() {
+function port_from_addr() {
+  local parsed
+  parsed="$(addr_host_port "$1")" || return 1
+  printf '%s' "${parsed##* }"
+}
+
+function unit_addr_from_file() {
   local unit="$1" line value
   [ -r "${unit}" ] || return 1
   while IFS= read -r line; do
@@ -553,23 +581,219 @@ function unit_addr() {
   return 1
 }
 
-function resolve_port() {
-  if [ "${PORT_EXPLICIT}" = "1" ]; then
+function unit_addr() {
+  # 主 unit 之后再读 `<unit>.d/*.conf` drop-in；后出现的覆盖先出现的。
+  local unit="$1" file found="" value
+  for file in "${unit}" "${unit}.d"/*.conf; do
+    [ -r "${file}" ] || continue
+    value="$(unit_addr_from_file "${file}" || true)"
+    if [ -n "${value}" ]; then
+      found="${value}"
+    fi
+  done
+  [ -n "${found}" ] || return 1
+  printf '%s' "${found}"
+}
+
+# 当前安装实际生效的 `host port`（systemd unit > env 文件）。
+function configured_addr() {
+  local candidate parsed file
+  candidate="$(unit_addr "${UNIT_PATH}" || true)"
+  if [ -n "${candidate}" ] && parsed="$(addr_host_port "${candidate}")"; then
+    printf '%s' "${parsed}"
     return 0
   fi
-  local file addr port
   for file in "${ENV_FILE}" "${OPT_DIR}/pierwave.env"; do
-    addr="$(env_addr_from_file "${file}" || true)"
-    if [ -n "${addr}" ] && port="$(port_from_addr "${addr}")"; then
-      PORT="${port}"
+    candidate="$(env_addr_from_file "${file}" || true)"
+    if [ -n "${candidate}" ] && parsed="$(addr_host_port "${candidate}")"; then
+      printf '%s' "${parsed}"
       return 0
     fi
   done
-  addr="$(unit_addr "${UNIT_PATH}" || true)"
-  if [ -n "${addr}" ] && port="$(port_from_addr "${addr}")"; then
+  return 1
+}
+
+# 把显式参数 / 已配置地址 / 默认值合并进 BIND 与 PORT（只覆盖非显式字段）。
+function resolve_addr() {
+  local cfg host port
+  cfg="$(configured_addr || true)"
+  [ -n "${cfg}" ] || return 0
+  host="${cfg%% *}"
+  port="${cfg##* }"
+  if [ "${BIND_EXPLICIT}" = "0" ] && [ -n "${host}" ]; then
+    BIND="${host}"
+  fi
+  if [ "${PORT_EXPLICIT}" = "0" ] && [ -n "${port}" ]; then
     PORT="${port}"
   fi
   return 0
+}
+
+# 兼容旧调用点：解析端口的同时也解析绑定地址。
+function resolve_port() {
+  resolve_addr
+}
+
+# ---------------------------------------------------------------- bind address helpers
+
+function is_ipv4() {
+  local ip="$1" a b c d extra part
+  case "${ip}" in
+    ''|*[!0-9.]*) return 1 ;;
+  esac
+  IFS=. read -r a b c d extra <<< "${ip}"
+  [ -n "${a}" ] && [ -n "${b}" ] && [ -n "${c}" ] && [ -n "${d}" ] && [ -z "${extra}" ] || return 1
+  for part in "${a}" "${b}" "${c}" "${d}"; do
+    case "${part}" in
+      ''|*[!0-9]*) return 1 ;;
+      0) ;;
+      0*) return 1 ;;
+    esac
+    [ "${#part}" -le 3 ] || return 1
+    [ "$((10#${part}))" -le 255 ] || return 1
+  done
+  return 0
+}
+
+# 输出一个不含 `::` 的 IPv6 片段里的组数；非法时返回 1。
+function ipv6_group_count() {
+  local segment="$1" rest part count=0
+  case "${segment}" in
+    :*|*:) return 1 ;;
+  esac
+  if [ -z "${segment}" ]; then
+    printf '0'
+    return 0
+  fi
+  rest="${segment}"
+  while :; do
+    case "${rest}" in
+      *:*) part="${rest%%:*}"; rest="${rest#*:}" ;;
+      *) part="${rest}"; rest="" ;;
+    esac
+    case "${part}" in
+      ''|*[!0-9a-fA-F]*) return 1 ;;
+    esac
+    [ "${#part}" -le 4 ] || return 1
+    count=$((count + 1))
+    [ -n "${rest}" ] || break
+  done
+  printf '%s' "${count}"
+}
+
+function is_ipv6() {
+  local ip="$1" v4tail prefix left right lc rc total
+  case "${ip}" in
+    *:*) ;;
+    *) return 1 ;;
+  esac
+  case "${ip}" in
+    *[!0-9a-fA-F:.]*) return 1 ;;
+    *:::*) return 1 ;;
+    *::*::*) return 1 ;;
+  esac
+  # 末尾允许内嵌 IPv4（如 ::ffff:127.0.0.1），按两个 16 位组计入。
+  if [[ "${ip}" == *.* ]]; then
+    v4tail="${ip##*:}"
+    prefix="${ip%:*}"
+    is_ipv4 "${v4tail}" || return 1
+    ip="${prefix}:0:0"
+  fi
+  case "${ip}" in
+    *::*)
+      left="${ip%%::*}"
+      right="${ip#*::}"
+      lc="$(ipv6_group_count "${left}")" || return 1
+      rc="$(ipv6_group_count "${right}")" || return 1
+      total=$((lc + rc))
+      [ "${total}" -le 7 ] || return 1
+      ;;
+    *)
+      total="$(ipv6_group_count "${ip}")" || return 1
+      [ "${total}" -eq 8 ] || return 1
+      ;;
+  esac
+  return 0
+}
+
+# `--bind` 只接受不带端口的 IPv4/IPv6（主机名会被主控的 SocketAddr 解析拒绝）。
+# 输出规范化的裸地址（IPv6 去掉方括号）；非法值直接以双语错误退出。
+function normalize_bind_value() {
+  local value="$1" host
+  case "${value}" in
+    '')
+      die "Invalid --bind: address is empty. Use an IPv4/IPv6 address without a port, e.g. 127.0.0.1, 10.0.0.5, ::1 / --bind 不能为空：请填写不带端口的 IPv4/IPv6 地址，例如 127.0.0.1、10.0.0.5、::1"
+      ;;
+    \[*\])
+      host="${value#\[}"
+      host="${host%\]}"
+      ;;
+    *\[*|*\]*)
+      die "Invalid --bind '${value}': square brackets may only wrap a full IPv6 address ([::1]); ports belong to --port. / --bind '${value}' 不合法：方括号只能包住完整的 IPv6 地址（如 [::1]）；端口请用 --port。"
+      ;;
+    *)
+      host="${value}"
+      ;;
+  esac
+  case "${host}" in
+    *:*)
+      is_ipv6 "${host}" || die "Invalid --bind '${value}': not a valid IPv6 address without a port (write ::1 or [::1]; use --port for the port). / --bind '${value}' 不合法：不是不带端口的有效 IPv6 地址（地址写 ::1 或 [::1]；端口请用 --port）。"
+      ;;
+    *)
+      is_ipv4 "${host}" || die "Invalid --bind '${value}': expected an IPv4/IPv6 address without a port, e.g. 127.0.0.1, 10.0.0.5, ::1. Hostnames are not supported by PIERWAVE_ADDR. / --bind '${value}' 不合法：需要不带端口的 IPv4/IPv6 地址（例如 127.0.0.1、10.0.0.5、::1）；PIERWAVE_ADDR 不支持主机名。"
+      ;;
+  esac
+  printf '%s' "${host}"
+}
+
+function normalize_port_value() {
+  local value="$1" port
+  case "${value}" in
+    ''|*[!0-9]*)
+      die "Invalid --port '${value}': expected an integer between 1 and 65535. / --port '${value}' 不合法：需要 1–65535 的整数。"
+      ;;
+  esac
+  port=$((10#${value}))
+  if [ "${port}" -lt 1 ] || [ "${port}" -gt 65535 ]; then
+    die "Invalid --port '${value}': expected an integer between 1 and 65535. / --port '${value}' 不合法：需要 1–65535 的整数。"
+  fi
+  printf '%s' "${port}"
+}
+
+# 写入 env / 展示用的绑定地址：保留原样，IPv6 加方括号（通配地址不映射）。
+function bind_addr_text() {
+  local host="$1"
+  case "${host}" in
+    \[*\]) printf '%s' "${host}" ;;
+    *:*) printf '[%s]' "${host}" ;;
+    *) printf '%s' "${host}" ;;
+  esac
+}
+
+# 供 URL 使用的 host：通配地址探测回环，IPv6 加方括号。
+function url_host_for_bind() {
+  local host="$1"
+  case "${host}" in
+    0.0.0.0) printf '127.0.0.1' ;;
+    ::) printf '[::1]' ;;
+    \[*\]) printf '%s' "${host}" ;;
+    *:*) printf '[%s]' "${host}" ;;
+    *) printf '%s' "${host}" ;;
+  esac
+}
+
+function format_addr() {
+  printf '%s:%s' "$(bind_addr_text "${BIND}")" "${PORT}"
+}
+
+function bind_is_loopback() {
+  local host="$1"
+  case "${host}" in
+    127.*) return 0 ;;
+    ::1) return 0 ;;
+    ::ffff:127.*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 function latest_version() {
@@ -1229,20 +1453,94 @@ function ensure_layout() {
   install -d -m 0755 "${BIN_DIR}"
   install -d -m 0755 "${ETC_DIR}"
   install -d -m 0700 "${DATA_DIR}"
+  # Agent release cache. Under ProtectSystem=strict only ReadWritePaths=${DATA_DIR}
+  # is writable, so this must live inside the data directory (and survives
+  # uninstall unless --purge, like every other file in DATA_DIR).
+  install -d -m 0700 "${AGENT_CACHE_DIR}"
   install -d -m 0755 "${UNIT_DIR}"
   install -d -m 0755 "${OPT_DIR}"
 }
 
 function write_env_file() {
-  local password="$1"
+  local password="$1" addr
+  addr="$(format_addr)"
   umask 077
   {
-    printf 'PIERWAVE_ADDR=%s:%s\n' "${BIND}" "${PORT}"
+    printf 'PIERWAVE_ADDR=%s\n' "${addr}"
     printf 'PIERWAVE_DB=sqlite://%s/pierwave.db?mode=rwc\n' "${DATA_DIR}"
+    printf 'PIERWAVE_AGENT_CACHE=%s\n' "${AGENT_CACHE_DIR}"
     printf 'PIERWAVE_ADMIN_PASSWORD=%s\n' "${password}"
   } > "${ENV_FILE}"
   chmod 0600 "${ENV_FILE}"
-  log_ok "Wrote ${ENV_FILE} (mode 0600)"
+  log_ok "Wrote ${ENV_FILE} (mode 0600; listen ${addr}; Agent release cache ${AGENT_CACHE_DIR})"
+}
+
+# Existing installs keep their env file (and admin password) across install /
+# upgrade. Two keys must still be kept in sync:
+#   * PIERWAVE_ADDR when --bind / --port was passed explicitly, so the flag is
+#     not silently ignored on an existing install;
+#   * PIERWAVE_AGENT_CACHE, which old installers never wrote. Without it the
+#     master defaults to the relative `data/agent-cache`, which is read-only
+#     under ProtectSystem=strict + ReadWritePaths=/var/lib/pierwave, so release
+#     caching silently failed.
+# Every other line (password, custom vars, comments) is preserved byte for byte.
+function update_existing_env_file() {
+  local allow_addr="${1:-1}" set_addr=0 set_cache=1 want_addr="" cache_value tmp
+  [ -f "${ENV_FILE}" ] || return 0
+  if [ "${allow_addr}" = "1" ] && { [ "${BIND_EXPLICIT}" = "1" ] || [ "${PORT_EXPLICIT}" = "1" ]; }; then
+    want_addr="PIERWAVE_ADDR=$(format_addr)"
+    if ! grep -qxF "${want_addr}" "${ENV_FILE}"; then
+      set_addr=1
+    fi
+  fi
+  if grep -q '^PIERWAVE_AGENT_CACHE=.' "${ENV_FILE}"; then
+    set_cache=0
+    cache_value="$(sed -n 's/^PIERWAVE_AGENT_CACHE=//p' "${ENV_FILE}" | tail -1)"
+    case "${cache_value}" in
+      "${DATA_DIR}"/*) ;;
+      *)
+        log_warn "PIERWAVE_AGENT_CACHE=${cache_value} is outside ${DATA_DIR}; the systemd unit only allows writes under ${DATA_DIR} (ProtectSystem=strict + ReadWritePaths). Add it to ReadWritePaths or keep the cache under ${DATA_DIR}. / PIERWAVE_AGENT_CACHE=${cache_value} 不在 ${DATA_DIR} 下；systemd unit 只允许写 ${DATA_DIR}（ProtectSystem=strict + ReadWritePaths），请将其加入 ReadWritePaths 或把缓存留在 ${DATA_DIR} 下。"
+        ;;
+    esac
+  fi
+  if [ "${set_addr}" = "0" ] && [ "${set_cache}" = "0" ]; then
+    return 0
+  fi
+  tmp="${ENV_FILE}.tmp.$$"
+  (
+    umask 077
+    awk -v set_addr="${set_addr}" -v addr="${want_addr}" \
+        -v set_cache="${set_cache}" -v cache="${AGENT_CACHE_DIR}" '
+      BEGIN { wrote_addr = 0; wrote_cache = 0 }
+      /^PIERWAVE_ADDR=/ {
+        if (set_addr == 1) {
+          if (!wrote_addr) { print addr; wrote_addr = 1 }
+          next
+        }
+        print; next
+      }
+      /^PIERWAVE_AGENT_CACHE=/ {
+        if (set_cache == 1) {
+          if (!wrote_cache) { print "PIERWAVE_AGENT_CACHE=" cache; wrote_cache = 1 }
+          next
+        }
+        print; next
+      }
+      { print }
+      END {
+        if (set_addr == 1 && !wrote_addr) print addr
+        if (set_cache == 1 && !wrote_cache) print "PIERWAVE_AGENT_CACHE=" cache
+      }
+    ' "${ENV_FILE}" > "${tmp}"
+  )
+  if ! cmp -s "${tmp}" "${ENV_FILE}"; then
+    chmod 0600 "${tmp}"
+    mv -f "${tmp}" "${ENV_FILE}"
+    log_ok "Updated ${ENV_FILE} (kept the existing admin password; set PIERWAVE_AGENT_CACHE=${AGENT_CACHE_DIR}${set_addr:+, PIERWAVE_ADDR=$(format_addr)})"
+  else
+    rm -f "${tmp}"
+  fi
+  return 0
 }
 
 # Render the managed systemd unit. It deliberately does NOT set PIERWAVE_WEB_DIR:
@@ -1312,22 +1610,83 @@ function write_unit() {
   fi
 }
 
+function http_status_code() {
+  local url="$1" code
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "${url}" 2>/dev/null || true)"
+  case "${code}" in
+    [0-9][0-9][0-9]) printf '%s' "${code}" ;;
+    *) printf '000' ;;
+  esac
+}
+
+function api_probe_base_url() {
+  local host
+  host="$(url_host_for_bind "${BIND}")"
+  printf 'http://%s:%s' "${host}" "${PORT}"
+}
+
+# 健康探测：优先就绪探针 `/api/v1/ready`（200 = ready，503 = 存活但未就绪）。
+# 旧主控没有该路由时返回 404，此时才回退到存活探针 `/api/v1/health` 以兼容
+# 升级旧版本 / 旧主控。503 不回落：否则数据库故障会被 /health 的 200 掩盖。
+# 探测地址由实际绑定地址推导：0.0.0.0 -> 127.0.0.1、:: -> [::1]、具体 IP 用自身、
+# IPv6 加方括号。PIERWAVE_HEALTH_URL 显式覆盖时只探该 URL（测试/自定义场景）。
 function api_healthy() {
-  local url="${PIERWAVE_HEALTH_URL:-http://127.0.0.1:${PORT}/api/v1/health}"
-  curl -fsS --max-time 2 "${url}" >/dev/null 2>&1
+  local base code
+  resolve_addr
+  API_PROBE_HTTP_CODE="000"
+  if [ -n "${PIERWAVE_HEALTH_URL:-}" ]; then
+    API_PROBE_MODE="custom"
+    API_PROBE_ENDPOINT="${PIERWAVE_HEALTH_URL}"
+    code="$(http_status_code "${PIERWAVE_HEALTH_URL}")"
+    API_PROBE_HTTP_CODE="${code}"
+    case "${code}" in
+      2??) return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
+  base="$(api_probe_base_url)"
+  API_PROBE_ENDPOINT="${base}/api/v1/ready"
+  code="$(http_status_code "${API_PROBE_ENDPOINT}")"
+  API_PROBE_HTTP_CODE="${code}"
+  case "${code}" in
+    2??)
+      API_PROBE_MODE="ready"
+      return 0
+      ;;
+    404)
+      API_PROBE_MODE="health"
+      API_PROBE_ENDPOINT="${base}/api/v1/health"
+      code="$(http_status_code "${API_PROBE_ENDPOINT}")"
+      API_PROBE_HTTP_CODE="${code}"
+      case "${code}" in
+        2??) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *)
+      API_PROBE_MODE="ready"
+      return 1
+      ;;
+  esac
 }
 
 # 首页必须真的是 SPA（HTML 且含 <div id="root">），而不是 404/空白页/反代错误页。
 function web_healthy() {
-  local url headers body
+  local url headers body base
   if [ -n "${PIERWAVE_ROOT_URL:-}" ]; then
     url="${PIERWAVE_ROOT_URL}"
-  else
-    url="${PIERWAVE_HEALTH_URL:-http://127.0.0.1:${PORT}/api/v1/health}"
-    case "${url}" in
-      */api/v1/health) url="${url%/api/v1/health}/" ;;
-      *) url="http://127.0.0.1:${PORT}/" ;;
+  elif [ -n "${PIERWAVE_HEALTH_URL:-}" ]; then
+    case "${PIERWAVE_HEALTH_URL}" in
+      */api/v1/health) base="${PIERWAVE_HEALTH_URL%/api/v1/health}"; url="${base}/" ;;
+      */api/v1/ready) base="${PIERWAVE_HEALTH_URL%/api/v1/ready}"; url="${base}/" ;;
+      *)
+        resolve_addr
+        url="$(api_probe_base_url)/"
+        ;;
     esac
+  else
+    resolve_addr
+    url="$(api_probe_base_url)/"
   fi
   headers="$(mktemp)"
   body="$(mktemp)"
@@ -1375,15 +1734,15 @@ function wait_healthy() {
 }
 
 function report_runtime() {
-  local state api_ok=0 web_ok=0 installed_ver web_text
-  resolve_port
+  local state api_ok=0 web_ok=0 installed_ver web_text panel_url bind_note
+  resolve_addr
   state="$(service_state)"
   installed_ver="$(installed_version || true)"
   web_text="$(web_status_text "${installed_ver}")"
   if [ "${PIERWAVE_SKIP_HEALTH:-0}" = "1" ]; then
     log_warn "Health check skipped (PIERWAVE_SKIP_HEALTH=1)"
   elif [ "${state}" = "active" ] && wait_healthy "${PIERWAVE_HEALTH_TRIES:-30}"; then
-    log_ok "Service is running and /api/v1/health + the panel HTML at / respond"
+    log_ok "Service is running: API check (${API_PROBE_MODE:-ready}) and the panel HTML at / respond"
   else
     # 服务 active 但健康检查没通过，同样算失败——否则升级会在「起不来」时被当成成功
     log_error "Service state: ${state:-unknown}; health check failed"
@@ -1395,7 +1754,14 @@ function report_runtime() {
         web_ok=1
       fi
       if [ "${api_ok}" = "0" ]; then
-        log_error "  /api/v1/health did not respond. / 健康检查接口没有响应。"
+        if [ -n "${PIERWAVE_HEALTH_URL:-}" ]; then
+          log_error "  ${PIERWAVE_HEALTH_URL} did not respond (HTTP ${API_PROBE_HTTP_CODE:-000}). / 健康检查接口 ${PIERWAVE_HEALTH_URL} 没有响应（HTTP ${API_PROBE_HTTP_CODE:-000}）。"
+        elif [ "${API_PROBE_MODE:-}" = "ready" ]; then
+          log_error "  Readiness probe ${API_PROBE_ENDPOINT:-/api/v1/ready} did not return HTTP 200 (got ${API_PROBE_HTTP_CODE:-000}). / 就绪探针 ${API_PROBE_ENDPOINT:-/api/v1/ready} 未返回 200（实际 HTTP ${API_PROBE_HTTP_CODE:-000}）。"
+          log_error "  /api/v1/ready returning 503 means the master is alive but not ready (for example its database probe failed). The installer only falls back to /api/v1/health when /api/v1/ready answers 404 (older masters), never for 503. / /api/v1/ready 返回 503 表示主控存活但未就绪（例如数据库探测失败）。只有 /api/v1/ready 返回 404（旧主控）时安装器才回退到 /api/v1/health，503 不会回退。"
+        else
+          log_error "  Liveness probe ${API_PROBE_ENDPOINT:-/api/v1/health} did not return HTTP 200 (got ${API_PROBE_HTTP_CODE:-000}). / 存活探针 ${API_PROBE_ENDPOINT:-/api/v1/health} 未返回 200（实际 HTTP ${API_PROBE_HTTP_CODE:-000}）。"
+        fi
         if [ "${web_ok}" = "0" ]; then
           # API 都不通时首页必然也打不开，不能再把它当成「前端包没装」，
           # 否则升级回滚后会误导管理员重装前端。
@@ -1414,16 +1780,31 @@ function report_runtime() {
     log_error "Inspect logs: journalctl -u ${SERVICE_NAME} -n 100 --no-pager"
     return 1
   fi
+  panel_url="$(api_probe_base_url)"
+  if bind_is_loopback "${BIND}"; then
+    bind_note="loopback only / 仅回环"
+  else
+    bind_note="NON-LOOPBACK / 非回环 — put an HTTPS reverse proxy in front and firewall this port"
+  fi
   cat <<INFO
 
-  Panel URL : http://<server-ip>:${PORT}
+  Panel URL : ${panel_url}
+  Bind      : $(format_addr) (${bind_note})
+  Login     : admin / password from ${ENV_FILE} (PIERWAVE_ADMIN_PASSWORD; new databases; an existing database keeps its admin password)
   Web       : ${web_text}
   Agent dist: ${AGENT_DIST_DIR}
+  Agent cache: ${AGENT_CACHE_DIR} (writable via ReadWritePaths=${DATA_DIR})
   Config    : ${ENV_FILE}
   Data      : ${DATA_DIR}
+  Health    : /api/v1/ready (readiness; 200) -> /api/v1/health (liveness; only on 404)
   Logs      : journalctl -u ${SERVICE_NAME} -f
   Status    : systemctl status ${SERVICE_NAME}
 INFO
+  if bind_is_loopback "${BIND}"; then
+    log_info "The panel listens on ${BIND} only. Put an HTTPS reverse proxy in front, then set agent_base_url (Settings) or forward X-Forwarded-Proto: https before enrolling Agents so the install command uses https://. / 面板只监听 ${BIND}（回环）。请在前面配置 HTTPS 反向代理，并在纳管 Agent 前配置 agent_base_url（设置页）或透传 X-Forwarded-Proto: https，让安装命令使用 https://。"
+  else
+    log_warn "SECURITY: the panel listens on ${BIND} (NON-LOOPBACK). Anyone who can reach this port reaches the login page and setup API over plaintext HTTP. Put an HTTPS reverse proxy in front, restrict the port with a firewall, and set agent_base_url / X-Forwarded-Proto before enrolling Agents. Loopback (the default) is recommended. / 安全警告：面板监听在 ${BIND}（非回环地址）。能访问该端口的人都能通过明文 HTTP 访问登录页与设置 API。请在前面加 HTTPS 反向代理、用防火墙限制端口，并在纳管 Agent 前配置 agent_base_url / X-Forwarded-Proto。推荐使用默认回环绑定。"
+  fi
 }
 
 # ---------------------------------------------------------------- xray
@@ -2556,8 +2937,10 @@ function do_install() {
   log_ok "Installed ${BIN_PATH} -> ${CURRENT_LINK} -> ${RELEASE_DIR} (${version}) / 已安装 ${BIN_PATH}（经 ${CURRENT_LINK} 指向 ${RELEASE_DIR}，${version}）"
 
   local password="${ADMIN_PASSWORD}"
+  resolve_addr
   if [ -f "${ENV_FILE}" ]; then
     log_warn "Existing ${ENV_FILE} kept; admin password unchanged"
+    update_existing_env_file
   else
     local existing_data=0
     if database_has_users; then
@@ -2695,6 +3078,10 @@ function do_upgrade() {
     cp -f "${UNIT_PATH}" "${work}/unit.bak" \
       || die "Could not snapshot ${UNIT_PATH}; refusing to upgrade. / 无法保存现有 systemd unit 快照，拒绝升级。"
   fi
+  if [ -f "${ENV_FILE}" ]; then
+    cp -f "${ENV_FILE}" "${work}/env.bak" \
+      || die "Could not snapshot ${ENV_FILE}; refusing to upgrade. / 无法保存现有配置快照，拒绝升级。"
+  fi
 
   # 维护模式：在停写快照之前先停服务，确保没有写入与快照并发。
   if [ "${MAINTENANCE}" = "1" ]; then
@@ -2733,6 +3120,10 @@ function do_upgrade() {
   fi
   install_agent_dist
   write_unit
+  # Existing installs from older installers lack PIERWAVE_AGENT_CACHE; add it to
+  # the env file (password and other keys untouched) so the release cache becomes
+  # writable under ProtectSystem=strict. Upgrade never changes the bind address.
+  update_existing_env_file 0
   check_xray
   # systemd 提交点 / commit point：`systemctl restart` 一旦提交给 PID1 就无法撤回。
   # 此前失败可由 on_exit/rollback_upgrade 完整回滚旧版本；此后不再并发送出第二个
@@ -2794,6 +3185,10 @@ function rollback_upgrade() {
       || log_error "Could not restore ${UNIT_PATH}. / 无法恢复 systemd unit。"
   else
     rm -f "${UNIT_PATH}"
+  fi
+  if [ -n "${work}" ] && [ -f "${work}/env.bak" ]; then
+    install -m 0600 "${work}/env.bak" "${ENV_FILE}" \
+      || log_error "Could not restore ${ENV_FILE}. / 无法恢复配置文件。"
   fi
   "${SYSTEMCTL}" daemon-reload >/dev/null 2>&1 || true
 
@@ -2973,7 +3368,7 @@ function do_stop()     { require_root; "${SYSTEMCTL}" stop "${SERVICE_NAME}"; lo
 function do_restart()  { require_root; "${SYSTEMCTL}" restart "${SERVICE_NAME}"; report_runtime; }
 function do_status() {
   local installed_ver
-  resolve_port
+  resolve_addr
   installed_ver="$(installed_version || true)"
   printf 'Service : %s\n' "$(service_state)"
   printf 'Version : %s\n' "${installed_ver}"
@@ -2986,14 +3381,21 @@ function do_status() {
   fi
   printf 'Web     : %s\n' "$(web_status_text "${installed_ver}")"
   printf 'Agent   : %s\n' "${AGENT_DIST_DIR}"
+  printf 'Agent cache: %s\n' "${AGENT_CACHE_DIR}"
+  printf 'Bind    : %s\n' "$(format_addr)"
   printf 'Config  : %s\n' "${ENV_FILE}"
   printf 'Data    : %s\n' "${DATA_DIR}"
+  printf 'Login   : admin / password from %s (PIERWAVE_ADMIN_PASSWORD; new databases; an existing database keeps its admin password)\n' "${ENV_FILE}"
+  printf 'Health  : /api/v1/ready (200) -> /api/v1/health (only when /ready is 404)\n'
   printf 'Logs    : journalctl -u %s -n 50 --no-pager\n' "${SERVICE_NAME}"
   if [ -n "$(find_xray || true)" ]; then log_ok "xray present"; else log_warn "xray not found (Agent hosts need Xray-core)"; fi
-  if wait_healthy 5; then
-    log_ok "Health endpoint and panel HTML OK"
+  if ! bind_is_loopback "${BIND}"; then
+    log_warn "Panel binds ${BIND} (non-loopback); prefer loopback behind an HTTPS reverse proxy. / 面板绑定 ${BIND}（非回环）；推荐改用回环 + HTTPS 反代。"
+  fi
+  if wait_healthy "${PIERWAVE_HEALTH_TRIES:-5}"; then
+    log_ok "Health endpoint and panel HTML OK (${API_PROBE_MODE:-ready})"
   else
-    log_warn "Health check failed (/api/v1/health and /)"
+    log_warn "Health check failed (${API_PROBE_ENDPOINT:-/api/v1/ready}, HTTP ${API_PROBE_HTTP_CODE:-000}; and /)"
   fi
 }
 
@@ -3080,8 +3482,16 @@ Options / 选项:
   --with-xray            Download official Xray-core when xray is missing (checksum verified; env PIERWAVE_WITH_XRAY=1)
                          缺少 xray 时下载官方 Xray-core（校验 sha256；环境变量 PIERWAVE_WITH_XRAY=1）
   --port <port>          Listen port (default: ${DEFAULT_PORT}; upgrade/status read the configured port when omitted)
-                         监听端口（默认 ${DEFAULT_PORT}；upgrade/status 省略时读取已配置端口）
-  --bind <addr>          Listen address (default: ${DEFAULT_BIND}) / 监听地址（默认 ${DEFAULT_BIND}）
+                         Must be 1-65535. / 监听端口（默认 ${DEFAULT_PORT}；upgrade/status 省略时读取已配置端口；范围 1-65535）
+  --bind <addr>          Listen address (default: ${DEFAULT_BIND}, loopback only). Pass an IPv4 or IPv6 address
+                         without a port (IPv6 bare or in brackets: ::1 / [::1]). A non-loopback address is
+                         allowed but prints a prominent security warning; prefer an HTTPS reverse proxy in
+                         front of loopback. The health-probe host is derived from this address
+                         (0.0.0.0 -> 127.0.0.1, :: -> [::1], a specific IP -> itself, IPv6 bracketed).
+                         监听地址（默认 ${DEFAULT_BIND}，仅回环）。可显式传不带端口的 IPv4/IPv6 地址
+                         （IPv6 可写 ::1 或 [::1]）；非回环地址会打印醒目安全警告，推荐放在 HTTPS 反代后。
+                         健康探测地址由绑定地址推导（0.0.0.0 → 127.0.0.1、:: → [::1]、具体 IP 用自身、
+                         IPv6 加方括号）
   --admin-password <pw>  Initial admin password, at least 8 characters (default: random, printed once for a new database)
                          首次建库时的管理员密码，至少 8 个字符（默认随机，仅新库打印一次）
   --maintenance          Upgrade / reinstall over an existing installation in a maintenance window.
@@ -3105,6 +3515,16 @@ Options / 选项:
   -h, --help             Show this help / 显示本帮助
 
 Environment / 环境变量:
+  PIERWAVE_ADDR                host:port override used for install (when --bind/--port are omitted) and
+                               for probe derivation; an existing install's unit/env config wins over it.
+                               IPv6 hosts must be bracketed, e.g. [::1]:8787.
+                               安装（未传 --bind/--port 时）与探测推导的 host:port 覆盖；已有安装的
+                               unit/env 配置优先于它。IPv6 必须加方括号，如 [::1]:8787。
+  PIERWAVE_HEALTH_URL          Explicit API probe URL. When unset the installer probes
+                               http://<derived-host>:<port>/api/v1/ready and falls back to /api/v1/health
+                               only when /ready answers 404 (older masters). A 503 is a failure.
+                               显式 API 探测 URL；未设置时探测由绑定地址推导的 .../api/v1/ready，
+                               仅当 /ready 返回 404（旧主控）才回退 /api/v1/health；503 视为失败。
   PIERWAVE_RELEASE_BASE        Release download base (file:// mirror works offline)
                                发布下载根（file:// 镜像可离线）
   PIERWAVE_AGENT_VERSION       Agent release tag to bundle (default: GitHub latest)
@@ -3130,6 +3550,10 @@ Environment / 环境变量:
   ${OPT_DIR}/.install.lock（flock）或 ${OPT_DIR}/.install-lock.d（无 flock 时的 mkdir 原子锁）。
   A live holder makes a second install/upgrade fail fast with a bilingual message;
   a mkdir lock whose PID is gone is removed automatically.
+  Agent cache / Agent 发布缓存: the installer writes PIERWAVE_AGENT_CACHE=${AGENT_CACHE_DIR} to
+  ${ENV_FILE} (inside ReadWritePaths=${DATA_DIR}); existing installs get the key added on install/upgrade.
+  安装器会把 PIERWAVE_AGENT_CACHE=${AGENT_CACHE_DIR} 写入 ${ENV_FILE}（位于
+  ReadWritePaths=${DATA_DIR} 内）；已有安装在 install/upgrade 时会自动补上该键。
 USAGE
 }
 
@@ -3143,8 +3567,8 @@ while [ $# -gt 0 ]; do
     --agent-version)  AGENT_VERSION="${2:-}"; shift 2 ;;
     --web-archive)    WEB_ARCHIVE="${2:-}"; shift 2 ;;
     --with-xray)      WITH_XRAY=1; shift ;;
-    --port)           PORT="${2:-}"; PORT_EXPLICIT=1; shift 2 ;;
-    --bind)           BIND="${2:-}"; shift 2 ;;
+    --port)           PORT="$(normalize_port_value "${2:-}")"; PORT_EXPLICIT=1; shift 2 ;;
+    --bind)           BIND="$(normalize_bind_value "${2:-}")"; BIND_EXPLICIT=1; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="${2:-}"; shift 2 ;;
     --maintenance)    MAINTENANCE=1; shift ;;
     --restore-db)     RESTORE_DB=1; shift ;;
@@ -3153,6 +3577,36 @@ while [ $# -gt 0 ]; do
     *) die "Unknown option: $1 (see --help)" ;;
   esac
 done
+
+# PIERWAVE_ADDR in the environment (same name the master reads) is an explicit
+# override for install values and for probe derivation. Existing install config
+# still wins for probing (resolve_addr), so status/upgrade follow what systemd
+# actually runs. Invalid values are ignored with a warning.
+if [ -n "${PIERWAVE_ADDR:-}" ]; then
+  if ambient_parsed="$(addr_host_port "${PIERWAVE_ADDR}")"; then
+    ambient_host="${ambient_parsed%% *}"
+    ambient_port="${ambient_parsed##* }"
+    ambient_ok=1
+    case "${ambient_host}" in
+      *:*) is_ipv6 "${ambient_host}" || ambient_ok=0 ;;
+      *) is_ipv4 "${ambient_host}" || ambient_ok=0 ;;
+    esac
+    if [ "${ambient_ok}" = "1" ]; then
+      if [ "${BIND_EXPLICIT}" = "0" ]; then BIND="${ambient_host}"; fi
+      if [ "${PORT_EXPLICIT}" = "0" ]; then PORT="${ambient_port}"; fi
+    else
+      log_warn "Ignoring invalid PIERWAVE_ADDR environment value '${PIERWAVE_ADDR}': expected host:port with an IPv4/IPv6 host (bracket IPv6, e.g. [::1]:8787). / 已忽略非法的 PIERWAVE_ADDR 环境变量 '${PIERWAVE_ADDR}'：格式应为 host:port，host 为 IPv4/IPv6（IPv6 加方括号，例如 [::1]:8787）。"
+    fi
+  else
+    log_warn "Ignoring invalid PIERWAVE_ADDR environment value '${PIERWAVE_ADDR}': expected host:port (e.g. 127.0.0.1:8787 or [::1]:8787). / 已忽略非法的 PIERWAVE_ADDR 环境变量 '${PIERWAVE_ADDR}'：格式应为 host:port（例如 127.0.0.1:8787 或 [::1]:8787）。"
+  fi
+fi
+
+# Explicit non-loopback binding is allowed but always called out before any
+# change is made (report_runtime repeats the warning in the post-install summary).
+if { [ "${BIND_EXPLICIT}" = "1" ] || [ -n "${PIERWAVE_ADDR:-}" ]; } && ! bind_is_loopback "${BIND}"; then
+  log_warn "SECURITY: --bind ${BIND} is not a loopback address; the panel will listen on a non-loopback interface over plaintext HTTP. Put an HTTPS reverse proxy in front, restrict this port with a firewall, and configure agent_base_url / X-Forwarded-Proto before enrolling Agents. The default ${DEFAULT_BIND} is recommended. / 安全警告：--bind ${BIND} 不是回环地址，面板将通过明文 HTTP 监听在非回环网卡上。请在前面配置 HTTPS 反向代理、用防火墙限制该端口，并在纳管 Agent 前配置 agent_base_url / X-Forwarded-Proto。推荐使用默认的 ${DEFAULT_BIND}。"
+fi
 
 case "${COMMAND}" in
   install)   do_install ;;

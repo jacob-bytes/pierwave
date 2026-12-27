@@ -459,6 +459,11 @@ curl -sf -b "$WORK/cookie" -X PATCH "$BASE/api/v1/servers/$SECOND_ID" -H 'Conten
   -d '{"allow_agent_upgrade":true}' >/dev/null
 
 # 目标版本比当前旧 → 触发阶段必然失败，正好用来验证「遇错即停」
+# 批量升级现在要求可固化的 HTTPS Agent 下载地址（生产不会静默落到明文 http）；
+# e2e 使用本地 http 控制面，先显式配置一个 https base；目标版本更旧会在触发阶段
+# 直接失败，不会真的访问该地址。测完恢复为空，避免影响后续步骤。
+curl -sf -b "$WORK/cookie" -X PATCH "$BASE/api/v1/settings" -H 'Content-Type: application/json' \
+  -d '{"agent_base_url":"https://e2e.invalid"}' >/dev/null
 BATCH_ID=$(curl -sf -b "$WORK/cookie" -X POST "$BASE/api/v1/agent-upgrades/batches" -H 'Content-Type: application/json' \
   -d "{\"server_ids\":[\"$SECOND_ID\",\"$SERVER_ID\"],\"version\":\"v0.0.1\",\"stop_on_failure\":true}" \
   | jget '["batch"]["id"]')
@@ -487,6 +492,8 @@ other = [i for sid, i in items.items() if sid != second_id][0]
 assert other["status"] == "skipped", other
 print("ok 批量升级收敛:", {i["server_name"]: i["status"] for i in items.values()})
 PY
+curl -sf -b "$WORK/cookie" -X PATCH "$BASE/api/v1/settings" -H 'Content-Type: application/json' \
+  -d '{"agent_base_url":""}' >/dev/null
 
 
 # ---- 转发引擎：native 与 realm 的差异必须体现在运行状态上 ----

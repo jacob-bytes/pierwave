@@ -1645,80 +1645,57 @@ pub async fn delete(
     user.require_admin()?;
     let removed = load_server(&state, &id).await?;
 
-    // 被链成员引用时拒绝删除：级联删成员会留下空组，推导层只能整链阻断，
-    // 用户会看到一条「凭空坏掉」的链。让用户先改链/删链，比静默降级安全。
-    let references = repo::chains::server_references(&state.db.pool, &id).await?;
-    if !references.is_empty() {
-        let mut names: Vec<&str> = references
-            .iter()
-            .map(|reference| reference.chain_name.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        return Err(AppError::conflict(
-            "server.in_use_by_chain",
-            Some(json!({
-                "server_name": &removed.name,
-                "chains": names,
-            })),
-            format!(
-                "服务器「{}」仍被链「{}」引用，请先修改或删除这些链",
-                removed.name,
-                names.join("、")
-            ),
-        ));
-    }
-
-    // 链模板的组配置是 JSON（无外键）：删服务器后模板仍能保存，但用户按模板
-    // 建链时才会发现服务器不存在。模板引用同样拒绝删除。
-    let template_refs = repo::chains::template_references(&state.db.pool, &id).await?;
-    if !template_refs.is_empty() {
-        let mut names: Vec<&str> = template_refs
-            .iter()
-            .map(|(_, name)| name.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        return Err(AppError::conflict(
-            "server.in_use_by_chain_template",
-            Some(json!({
-                "server_name": &removed.name,
-                "templates": names,
-            })),
-            format!(
-                "服务器「{}」仍被链模板「{}」引用，请先修改或删除这些模板",
-                removed.name,
-                names.join("、")
-            ),
-        ));
-    }
-
-    // 已停用链的拓扑快照也保存了 server_id：重新启用时会按快照重建成员，
-    // 删除服务器会让快照变成悬空引用。
-    let snapshot_refs = repo::chains::disabled_snapshot_references(&state.db.pool, &id).await?;
-    if !snapshot_refs.is_empty() {
-        let mut names: Vec<&str> = snapshot_refs
-            .iter()
-            .map(|(_, name)| name.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        return Err(AppError::conflict(
-            "server.in_use_by_chain_snapshot",
-            Some(json!({
-                "server_name": &removed.name,
-                "chains": names,
-            })),
-            format!(
-                "服务器「{}」仍被已停用链的拓扑快照引用（链「{}」），请先启用或删除这些链",
-                removed.name,
-                names.join("、")
-            ),
-        ));
-    }
-
-    if !repo::servers::delete(&state.db.pool, &id).await? {
-        return Err(AppError::not_found("server.not_found", None, "资源不存在"));
+    // 引用检查（链成员 / 链模板 JSON / 停用快照）与 DELETE 在同一个
+    // `BEGIN IMMEDIATE` 写事务里完成：并发建链 / 改模板要么先生效并被这次
+    // 删除看到（返回 409），要么排在写锁之后并看到服务器已删除，不会出现
+    // 静默级联删链成员或悬空模板 / 停用快照。
+    match repo::servers::delete_guarded(&state.db.pool, &id).await? {
+        repo::servers::DeleteServerOutcome::Deleted => {}
+        repo::servers::DeleteServerOutcome::NotFound => {
+            return Err(AppError::not_found("server.not_found", None, "资源不存在"));
+        }
+        repo::servers::DeleteServerOutcome::InUseByChain(names) => {
+            return Err(AppError::conflict(
+                "server.in_use_by_chain",
+                Some(json!({
+                    "server_name": &removed.name,
+                    "chains": names,
+                })),
+                format!(
+                    "服务器「{}」仍被链「{}」引用，请先修改或删除这些链",
+                    removed.name,
+                    names.join("、")
+                ),
+            ));
+        }
+        repo::servers::DeleteServerOutcome::InUseByChainTemplate(names) => {
+            return Err(AppError::conflict(
+                "server.in_use_by_chain_template",
+                Some(json!({
+                    "server_name": &removed.name,
+                    "templates": names,
+                })),
+                format!(
+                    "服务器「{}」仍被链模板「{}」引用，请先修改或删除这些模板",
+                    removed.name,
+                    names.join("、")
+                ),
+            ));
+        }
+        repo::servers::DeleteServerOutcome::InUseByChainSnapshot(names) => {
+            return Err(AppError::conflict(
+                "server.in_use_by_chain_snapshot",
+                Some(json!({
+                    "server_name": &removed.name,
+                    "chains": names,
+                })),
+                format!(
+                    "服务器「{}」仍被已停用链的拓扑快照引用（链「{}」），请先启用或删除这些链",
+                    removed.name,
+                    names.join("、")
+                ),
+            ));
+        }
     }
     // 已删除的服务器不能继续出现在公开列表 / 详情 / 指标里。
     state.invalidate_public_visibility();
@@ -6723,5 +6700,200 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > "$out"
             .unwrap();
         let (status, body) = send(&app, &cookie, Method::DELETE, &delete_uri, Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// Round6 P1-3：并发「删除服务器」与「创建链模板」必须串行化——要么删除
+    /// 被拒（服务器仍被模板引用），要么模板创建失败且不留悬空引用。
+    #[tokio::test]
+    async fn concurrent_server_delete_and_template_create_never_leave_dangling_reference() {
+        let (app, state, cookie) = setup().await;
+        for iteration in 0..12 {
+            let (server, _) = repo::servers::create(
+                &state.db.pool,
+                &format!("race-template-srv-{iteration}"),
+                "1.2.3.4",
+                "external",
+            )
+            .await
+            .unwrap();
+            let template_name = format!("race-template-{iteration}");
+            let delete_uri = format!("/api/v1/servers/{}", server.id);
+            let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+
+            let app_delete = app.clone();
+            let cookie_delete = cookie.clone();
+            let uri_delete = delete_uri.clone();
+            let barrier_delete = barrier.clone();
+            let delete_task = tokio::spawn(async move {
+                barrier_delete.wait().await;
+                send(
+                    &app_delete,
+                    &cookie_delete,
+                    Method::DELETE,
+                    &uri_delete,
+                    Value::Null,
+                )
+                .await
+            });
+
+            let app_create = app.clone();
+            let cookie_create = cookie.clone();
+            let barrier_create = barrier.clone();
+            let name_create = template_name.clone();
+            let server_id = server.id.clone();
+            let create_task = tokio::spawn(async move {
+                barrier_create.wait().await;
+                send(
+                    &app_create,
+                    &cookie_create,
+                    Method::POST,
+                    "/api/v1/chain-templates",
+                    json!({
+                        "name": name_create,
+                        "engine": "realm",
+                        "security": "tls",
+                        "transport": "none",
+                        "protocol": "tcp",
+                        "groups": [{ "server_ids": [&server_id] }],
+                    }),
+                )
+                .await
+            });
+
+            let (delete_status, delete_body) = delete_task.await.unwrap();
+            let (create_status, create_body) = create_task.await.unwrap();
+            let template_exists = repo::chain_templates::list(&state.db.pool)
+                .await
+                .unwrap()
+                .iter()
+                .any(|template| template.name == template_name);
+            let server_exists = repo::servers::find_by_id(&state.db.pool, &server.id)
+                .await
+                .is_ok();
+            match delete_status {
+                StatusCode::OK => {
+                    assert!(!server_exists, "删除成功时服务器必须不存在");
+                    assert_ne!(
+                        create_status,
+                        StatusCode::OK,
+                        "服务器已删除后模板创建不能成功：{create_body}"
+                    );
+                    assert!(!template_exists, "不能留下指向已删除服务器的模板");
+                }
+                StatusCode::CONFLICT => {
+                    assert_eq!(
+                        delete_body["code"], "server.in_use_by_chain_template",
+                        "unexpected: {delete_body}"
+                    );
+                    assert_eq!(
+                        create_status,
+                        StatusCode::OK,
+                        "删除被拒时模板必须已创建：{create_body}"
+                    );
+                    assert!(template_exists && server_exists, "并发结果必须一致");
+                }
+                other => panic!("unexpected delete status {other}: {delete_body}"),
+            }
+        }
+    }
+
+    /// Round6 P1-3：并发「删除服务器」与「创建链成员」同理，不能静默级联删掉
+    /// 链成员后留下空组 / 悬空成员。
+    #[tokio::test]
+    async fn concurrent_server_delete_and_chain_create_never_leave_empty_or_dangling_chain() {
+        let (app, state, cookie) = setup().await;
+        for iteration in 0..12 {
+            let (server, _) = repo::servers::create(
+                &state.db.pool,
+                &format!("race-chain-srv-{iteration}"),
+                "1.2.3.4",
+                "external",
+            )
+            .await
+            .unwrap();
+            let chain_name = format!("race-chain-{iteration}");
+            let delete_uri = format!("/api/v1/servers/{}", server.id);
+            let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+
+            let app_delete = app.clone();
+            let cookie_delete = cookie.clone();
+            let uri_delete = delete_uri.clone();
+            let barrier_delete = barrier.clone();
+            let delete_task = tokio::spawn(async move {
+                barrier_delete.wait().await;
+                send(
+                    &app_delete,
+                    &cookie_delete,
+                    Method::DELETE,
+                    &uri_delete,
+                    Value::Null,
+                )
+                .await
+            });
+
+            let app_create = app.clone();
+            let cookie_create = cookie.clone();
+            let barrier_create = barrier.clone();
+            let name_create = chain_name.clone();
+            let server_id = server.id.clone();
+            let create_task = tokio::spawn(async move {
+                barrier_create.wait().await;
+                send(
+                    &app_create,
+                    &cookie_create,
+                    Method::POST,
+                    "/api/v1/chains",
+                    json!({
+                        "name": name_create,
+                        "target_host": "1.1.1.1",
+                        "target_port": 443,
+                        "hops": [{ "server_id": &server_id, "listen_port": 23_500 }],
+                    }),
+                )
+                .await
+            });
+
+            let (delete_status, delete_body) = delete_task.await.unwrap();
+            let (create_status, create_body) = create_task.await.unwrap();
+            let chains = repo::chains::list(&state.db.pool).await.unwrap();
+            let chain = chains.iter().find(|chain| chain.chain.name == chain_name);
+            match delete_status {
+                StatusCode::OK => {
+                    assert_ne!(
+                        create_status,
+                        StatusCode::OK,
+                        "服务器已删除后建链不能成功：{create_body}"
+                    );
+                    assert!(
+                        chain.is_none(),
+                        "不能留下指向已删除服务器的链 / 空组：{create_body}"
+                    );
+                    assert!(repo::servers::find_by_id(&state.db.pool, &server.id)
+                        .await
+                        .is_err());
+                }
+                StatusCode::CONFLICT => {
+                    assert_eq!(
+                        delete_body["code"], "server.in_use_by_chain",
+                        "unexpected: {delete_body}"
+                    );
+                    assert_eq!(
+                        create_status,
+                        StatusCode::OK,
+                        "删除被拒时链必须已创建：{create_body}"
+                    );
+                    let chain = chain.expect("链必须存在");
+                    assert!(
+                        chain
+                            .groups
+                            .iter()
+                            .flat_map(|group| group.members.iter())
+                            .any(|member| member.server_id == server.id),
+                        "链必须仍引用这台服务器"
+                    );
+                }
+                other => panic!("unexpected delete status {other}: {delete_body}"),
+            }
+        }
     }
 }

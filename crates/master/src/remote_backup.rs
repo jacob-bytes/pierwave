@@ -351,6 +351,9 @@ async fn finish_failure(
 pub async fn run_now(state: &AppState, trigger: Trigger) -> Result<UploadOutcome, RunError> {
     // 进程内互斥：拿不到就立刻返回 busy，不排队。
     let _guard = state.remote_backup.try_acquire().ok_or(RunError::Busy)?;
+    // 与下载导出 / 恢复共享并发闸门：同一时间只跑一个大备份 / 恢复，
+    // 避免多份快照 + 压缩 + 加密同时占用内存与临时磁盘。
+    let _backup_guard = state.backup_gate.clone().lock_owned().await;
 
     // 只有 WebDAV 密码解不开才是异地备份的故障；Webhook / Telegram / hmac
     // 坏了不能把备份判死，用仍可读的设置继续。

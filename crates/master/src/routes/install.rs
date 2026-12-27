@@ -966,15 +966,32 @@ async fn fetch_origin(version: &str, file: &str, source: &str) -> Result<Vec<u8>
 /// 写缓存：先写临时文件再 rename，避免并发请求读到半截文件。
 async fn cache_release(cache_path: &std::path::Path, bytes: &[u8]) {
     let Some(parent) = cache_path.parent() else {
+        tracing::warn!(path = %cache_path.display(), "Agent 发布产物缓存路径没有父目录，跳过缓存");
         return;
     };
-    if tokio::fs::create_dir_all(parent).await.is_err() {
+    if let Err(error) = tokio::fs::create_dir_all(parent).await {
+        tracing::warn!(
+            path = %parent.display(),
+            %error,
+            "创建 Agent 发布产物缓存目录失败（仍会把产物返回给请求方）"
+        );
         return;
     }
     let tmp = parent.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
-    if tokio::fs::write(&tmp, bytes).await.is_ok()
-        && tokio::fs::rename(&tmp, cache_path).await.is_err()
-    {
+    if let Err(error) = tokio::fs::write(&tmp, bytes).await {
+        tracing::warn!(
+            path = %tmp.display(),
+            %error,
+            "写入 Agent 发布产物缓存临时文件失败（仍会把产物返回给请求方）"
+        );
+        return;
+    }
+    if let Err(error) = tokio::fs::rename(&tmp, cache_path).await {
+        tracing::warn!(
+            path = %cache_path.display(),
+            %error,
+            "替换 Agent 发布产物缓存文件失败（仍会把产物返回给请求方）"
+        );
         let _ = tokio::fs::remove_file(&tmp).await;
     }
 }

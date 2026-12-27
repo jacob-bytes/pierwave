@@ -908,11 +908,20 @@ pub(crate) fn max_backup_bytes_from_env() -> u64 {
 /// 单次请求里的生命周期相比只多驻留几秒，不落盘、不写日志。
 pub const SETTINGS_CACHE_TTL: Duration = Duration::from_secs(5);
 
+#[derive(Default)]
+struct SettingsCacheState {
+    entry: Option<(Instant, crate::routes::settings::Settings)>,
+    /// 缓存代次：`invalidate` 递增；加载开始前记下代次，写缓存前比对。
+    /// 期间发生过保存 / 失效就丢弃这次加载结果，避免旧快照回填把刚保存的
+    /// 设置回退数秒（公开状态 / 登录限流 / 备份开关 / PATCH 响应）。
+    generation: u64,
+}
+
 #[derive(Clone)]
 pub struct SettingsCache {
-    inner: Arc<Mutex<Option<(Instant, crate::routes::settings::Settings)>>>,
+    inner: Arc<Mutex<SettingsCacheState>>,
     ttl: Duration,
-    /// 实际打库构造快照的次数；测试用它断言 36 次单键查询已经消失。
+    /// 实际打库构造并写入缓存的次数；测试用它断言 36 次单键查询已经消失。
     builds: Arc<AtomicU64>,
 }
 
@@ -935,7 +944,7 @@ impl Default for SettingsCache {
 impl SettingsCache {
     pub fn with_ttl(ttl: Duration) -> Self {
         Self {
-            inner: Arc::new(Mutex::new(None)),
+            inner: Arc::new(Mutex::new(SettingsCacheState::default())),
             ttl,
             builds: Arc::new(AtomicU64::new(0)),
         }
@@ -947,38 +956,74 @@ impl SettingsCache {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard
+            .entry
             .as_ref()
             .filter(|(at, _)| at.elapsed() < self.ttl)
             .map(|(_, settings)| settings.clone())
     }
 
-    fn put(&self, settings: crate::routes::settings::Settings) {
+    fn generation(&self) -> u64 {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .generation
+    }
+
+    /// 只有代次未变时才写缓存并计数；返回是否写入。
+    fn put_if_generation(
+        &self,
+        generation: u64,
+        settings: crate::routes::settings::Settings,
+    ) -> bool {
         let mut guard = self
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some((Instant::now(), settings));
+        if guard.generation != generation {
+            return false;
+        }
+        guard.entry = Some((Instant::now(), settings));
         self.builds.fetch_add(1, Ordering::Relaxed);
+        true
     }
 
     /// 设置保存后调用：下一请求必须看到新值。
+    ///
+    /// 清空与递增代次在同一把锁里完成：正在加载旧值的请求要么在失效前写入
+    /// （随后被这里清掉），要么在之后发现代次变化而放弃写入——旧快照不会在
+    /// 失效之后回填。
     pub fn invalidate(&self) {
         let mut guard = self
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = None;
+        guard.entry = None;
+        guard.generation = guard.generation.wrapping_add(1);
     }
 
     /// 命中直接返回；未命中只执行一次批量读取（一次 `settings` 全表扫描 +
     /// 每个秘密解密一次）。并发未命中可能各读一次，设置读取很轻，不为它引入
-    /// 单飞锁；保存后的失效语义仍然成立。
+    /// 单飞锁；保存后的失效语义由代次保护保证。
     pub async fn get_or_load(&self, db: &Db) -> crate::routes::settings::Settings {
+        self.get_or_load_with(|| crate::routes::settings::load(db))
+            .await
+    }
+
+    /// 可注入加载器的版本（测试用可控延迟复现「加载中途保存设置」的竞争）。
+    async fn get_or_load_with<F, Fut>(&self, load: F) -> crate::routes::settings::Settings
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = crate::routes::settings::Settings>,
+    {
         if let Some(settings) = self.get() {
             return settings;
         }
-        let settings = crate::routes::settings::load(db).await;
-        self.put(settings.clone());
+        // 加载开始前记下代次：期间发生过 invalidate，结果就不能回填缓存。
+        let generation = self.generation();
+        let settings = load().await;
+        if !self.put_if_generation(generation, settings.clone()) {
+            tracing::debug!("设置缓存加载期间被失效，丢弃本次旧快照不回填");
+        }
         settings
     }
 
@@ -1927,6 +1972,9 @@ pub struct AppState {
     /// pending 默认拒绝，必须显式 `overwrite=true` 才覆盖。持有者 panic 或
     /// 返回错误时 tokio Mutex 的 guard 随 future 自动释放，不会永久卡死。
     pub restore_lock: Arc<tokio::sync::Mutex<()>>,
+    /// 备份 / 异地备份 / 恢复共享的并发闸门：同一时间只允许一个大备份或
+    /// 恢复在跑，避免「快照 + gzip + 加密」或恢复上传的临时文件与内存叠加。
+    pub backup_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -1981,6 +2029,7 @@ impl AppState {
             api_token_usage: Arc::new(ApiTokenUsage::default()),
             restore_fsync: Arc::new(pierwave_domain::fs_security::sync_dir),
             restore_lock: Arc::new(tokio::sync::Mutex::new(())),
+            backup_gate: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -3109,6 +3158,69 @@ mod tests {
         assert_eq!(fresh.panel_name, "Changed", "保存后必须立刻读到新值");
         assert_eq!(cache.builds(), 2, "失效后只重建一次");
         db.pool.close().await;
+    }
+
+    /// Round6 P2-7：旧加载在 `invalidate` 之后完成时不得回填缓存。
+    ///
+    /// 复现：请求 A 开始加载旧设置（可控延迟），期间管理员保存设置并调用
+    /// `invalidate`，然后 A 加载完成。旧实现会无条件 `put`，导致接下来数秒
+    /// 公开状态 / 登录限流 / 备份开关 / PATCH 响应读到旧快照。
+    #[tokio::test]
+    async fn settings_cache_stale_load_after_invalidation_is_not_cached() {
+        let cache = SettingsCache::with_ttl(Duration::from_secs(60));
+        let started = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let task_cache = cache.clone();
+        let task_started = started.clone();
+        let task_release = release.clone();
+        let loader = tokio::spawn(async move {
+            task_cache
+                .get_or_load_with(|| async move {
+                    task_started.notify_one();
+                    task_release.notified().await;
+                    crate::routes::settings::Settings {
+                        panel_name: "旧快照".into(),
+                        ..Default::default()
+                    }
+                })
+                .await
+        });
+
+        started.notified().await;
+        // 加载进行中：管理员保存设置 → 失效缓存并把代次 +1。
+        cache.invalidate();
+        release.notify_one();
+        let loaded = loader.await.unwrap();
+        assert_eq!(loaded.panel_name, "旧快照", "当前请求仍拿到它加载的快照");
+        assert_eq!(cache.builds(), 0, "失效之后完成的旧加载不能写入缓存");
+        assert!(cache.get().is_none(), "缓存必须保持为空，等待新值加载");
+
+        // 下一次请求重新加载新值并正常缓存。
+        let fresh = cache
+            .get_or_load_with(|| async {
+                crate::routes::settings::Settings {
+                    panel_name: "新快照".into(),
+                    ..Default::default()
+                }
+            })
+            .await;
+        assert_eq!(fresh.panel_name, "新快照");
+        assert_eq!(cache.builds(), 1, "新加载才写入缓存");
+        assert_eq!(cache.get().unwrap().panel_name, "新快照");
+
+        // 失效前完成的加载仍可正常写入（避免把代次保护做成永久拒绝写入）。
+        let second = SettingsCache::with_ttl(Duration::from_secs(60));
+        let loaded = second
+            .get_or_load_with(|| async {
+                crate::routes::settings::Settings {
+                    panel_name: "正常写入".into(),
+                    ..Default::default()
+                }
+            })
+            .await;
+        assert_eq!(loaded.panel_name, "正常写入");
+        assert_eq!(second.builds(), 1);
+        assert_eq!(second.get().unwrap().panel_name, "正常写入");
     }
 
     /// 备份上限：默认 2 GiB（覆盖 200 台 / 918 MB 的库），字节变量优先于

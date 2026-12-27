@@ -2834,6 +2834,9 @@ mod tests {
             stage_pending_with_user_and_server(&dir, &db_path, "restored-admin", 3).await;
 
             let pending = pending_path(&db_path);
+            // 安全高版本下限以应用时的 Unix 秒为基准；在应用前记录时间，
+            // 避免应用与断言恰好跨秒时 `version > now()` 的假失败。
+            let before_apply = crate::time::now();
             let outcome = apply_pending_restore(&db_path).await.unwrap();
             let (version, warnings, previous) = match outcome {
                 RestoreOutcome::Applied {
@@ -2855,7 +2858,7 @@ mod tests {
                 other => panic!("[{tag}] 旧库不可读时恢复仍应成功应用，实际 {other:?}"),
             };
             assert!(
-                version > crate::time::now().max(0),
+                version > before_apply.max(0),
                 "[{tag}] 旧库不可读时必须采用安全高版本下限，实际 {version}"
             );
             assert!(

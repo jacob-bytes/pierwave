@@ -311,7 +311,8 @@ pub const SENSITIVE_READ_PREFIXES: &[&str] = &[
 /// 账号」。除这两个路径外的所有 `/api/v1/*` GET 一律 403；要读业务数据请用
 /// admin scope。`/api/v1/public/status` 本身无需登录，列在这里只是为了让
 /// read token 的语义完整、可被测试直接断言。
-pub const READ_SCOPE_ALLOWED_PATHS: &[&str] = &["/api/v1/health", "/api/v1/public/status"];
+pub const READ_SCOPE_ALLOWED_PATHS: &[&str] =
+    &["/api/v1/health", "/api/v1/ready", "/api/v1/public/status"];
 
 /// 路径是否在 read scope 的白名单内（精确匹配，不接受尾斜杠/子路径）。
 pub fn is_read_scope_allowed_path(path: &str) -> bool {
@@ -351,6 +352,7 @@ fn is_public_api_path(path: &str) -> bool {
     matches!(
         path,
         "/api/v1/health"
+            | "/api/v1/ready"
             | "/api/v1/public/status"
             | "/api/v1/public/site"
             | "/api/v1/public/ws"

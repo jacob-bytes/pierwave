@@ -2016,3 +2016,98 @@ whenever the master installer template changes.
   interface returns, snapshot and apply again. Other delete failures retain
   `applied` for retry. `last_error` is set on failure, cleared on successful
   apply/cleanup/safety-valve and reported via RuntimeReport master logs.
+
+## 第 18 轮：运行参数、权限漂移与外部命令超时 / Round 6: runtime limits, permission drift and command timeouts
+
+### 新增配置项 / New config keys
+
+以下字段都是可选键（`#[serde(default)]`）：旧 `config.toml` 不写也能启动，升级后按默认值
+生效，不需要迁移；`0` 的语义按字段区分，**不是一律关闭**。
+
+| 键 / Key | 默认 / Default | `0` 语义 | 说明 / Notes |
+|---|---|---|---|
+| `ws_connect_timeout_ms` | `12000` | 按默认 12s | WebSocket 建连（TCP + TLS + HTTP upgrade）与建连后发送 Hello 各自使用同一超时预算；半开/黑洞链路不会无限等待，超时走外层重连退避 / connect and Hello send each use this budget; timeout returns to reconnect backoff |
+| `forward_tcp_max_connections` | `8192` | 按默认 8192 | native TCP 转发全局限额（所有规则合计活跃连接数），与 unit `LimitNOFILE=65535` 配套：65535 给监听/UDP/隧道/进程自身留余量 / global native-TCP active connection cap, paired with `LimitNOFILE=65535` |
+| `forward_tcp_max_connections_per_rule` | `2048` | 按默认 2048 | native TCP 单条规则活跃连接上限 / per-rule active connection cap |
+| `forward_tcp_idle_timeout_secs` | `600` | 按默认 600（**不是关闭**） | 两个方向在这么长时间内都没有转发出字节即关闭连接，避免半开连接长期占 fd/名额 / close after no bytes in either direction for this long |
+| `forward_tcp_max_lifetime_secs` | `0` | **不限制** | 非 0 时即使连接一直有流量，超过该时长也关闭（生命周期硬上限） / `0` = unlimited; positive = hard lifetime cap even with traffic |
+
+`LimitNOFILE=65535` 由默认 systemd unit 设置；Agent 自升级时若 unit 仍是已知默认模板会刷新，
+手改过的 unit 保留并提示人工对比。把 `LimitNOFILE` 调低到低于连接上限之和，会导致新连接因
+fd 耗尽失败（限额是上限，不是预留）。默认连接上限与 unit 的关系：
+`8192` 全局 + 监听/UDP/隧道/日志/进程自身余量 < `65535`。
+
+English: these keys are optional serde defaults, so existing `config.toml` files keep working
+after an upgrade without migration. `ws_connect_timeout_ms` (default 12000; `0` = default) bounds
+the connect handshake and the Hello send (each uses this budget); `forward_tcp_max_connections` (8192) and
+`forward_tcp_max_connections_per_rule` (2048) cap native TCP connections globally/per rule (paired
+with the unit's `LimitNOFILE=65535`, which leaves headroom for listeners, UDP, tunnels and the
+process itself); `forward_tcp_idle_timeout_secs` (600; `0` = default, **not** disabled) closes
+connections with no bytes in either direction; `forward_tcp_max_lifetime_secs` (`0` = unlimited,
+positive = hard cap). Lowering `LimitNOFILE` below the connection budgets causes fd exhaustion;
+self-upgrade refreshes known default units and leaves hand-edited units intact with a warning.
+
+### 受管文件权限漂移 / Managed-file permission drift
+
+- `fingerprint` 与缓存完整性检查包含受管文件的 **mode**；`applied_files_match_desired_modes`
+  逐条比较磁盘实际 mode 与当前期望（旧缓存无 mode 字段时按私钥 0600 / 其它 0644 推断）。即使
+  版本与内容哈希都没变，只要权限被 `chmod` 放宽/改掉，`desired_needs_apply` 也为真，重放同一
+  期望态把权限修回；启动加载发现漂移时整份已应用缓存判不完整并丢弃，不把坏权限当成已收敛。
+- 启动时 `harden_managed_files` 对受管清单里的文件**只收紧不放宽**：仅处理当前 token 清单
+  记录、路径在允许根内、普通文件（非符号链接）且内容哈希仍与清单一致的文件；用户替换过内容
+  的文件绝不改权限。权限已是期望的更严值（如证书 0600）时保持；失败只 warn，不阻断启动。
+- 期望态本身改变文件 mode（同版本）也会触发重新收敛。
+
+English: the applied fingerprint/intact check includes managed-file **modes**, and
+`applied_files_match_desired_modes` compares on-disk modes with the desired ones (legacy entries
+without a mode fall back to 0600 for private keys and 0644 otherwise). A version-unchanged
+`chmod` drift forces a re-apply and, at startup, makes the applied cache count as incomplete so it
+is discarded. Startup `harden_managed_files` only **tightens** files recorded in the current-token
+manifest that are regular files inside allowed roots with a matching content hash (user-replaced
+files are never touched); already-stricter permissions stay, and failures only warn.
+
+### 外部命令超时与进程组清理 / External-command timeouts and process-group cleanup
+
+- 外部命令统一走 `run_program_bounded` / `run_program_wait`：命令行按空白拆分、不经过 shell，
+  额外参数用独立 argv 追加；stdin 为 null，stdout/stderr 由独立线程排空，避免管道写满卡死。
+- 子进程作为独立进程组 leader 启动；超时或停止时对整个进程组 `SIGKILL`，不会只杀掉
+  `sh -c` 而让孙进程继续占用管道/资源；超时/停止路径不 join 读线程（防止继承管道的孙进程把
+  超时变成无限等待），返回超时后由调用方按失败处理（重启/校验失败 → 回滚）。
+- 明确预算：重启与 `xray -test` 校验 `restart_timeout_secs`（默认 60s，0 按默认 60s）；单次
+  健康探测 `health_check_timeout_ms`（默认 2000ms，0 按默认）；启动宽限
+  `health_check_startup_grace_ms`；xray 日志采集 10s；`systemctl is-active` 与 `df` 2s；
+  看门狗控制命令 10s；暂存二进制 `--version` 核对 10s；nftables 命令 5s（探测 2s）。
+- 超时归类为 `timeout`（健康探测）/ 重启失败并回滚，不会无限阻塞收敛线程；`health_check_*`
+  的 0 语义与 `forward_tcp_idle_timeout_secs` 不同（见上表）。
+
+English: external commands go through `run_program_bounded` / `run_program_wait` (whitespace split,
+no shell, extra argv appended, null stdin, stdout/stderr drained by reader threads). Each child is
+its own process-group leader; timeout or stop sends `SIGKILL` to the whole group so grandchildren
+cannot keep pipes or resources, and the timeout/stop path does not join reader threads (so an
+inherited pipe cannot turn a timeout into an infinite wait). Budgets: `restart_timeout_secs`
+(default 60 s; 0 = default) for restart and xray validation, `health_check_timeout_ms` (default
+2000 ms; 0 = default) per probe, startup grace, 10 s xray log capture, 2 s for `systemctl
+is-active` / `df`, 10 s watchdog control, 10 s staged-binary `--version` check, and 5 s nftables
+commands (2 s probes). Timeouts are classified as `timeout` / failed restart and trigger rollback
+instead of blocking convergence.
+
+### 旧版本期望态与排队溢出 / Stale and superseded desired states
+
+- `[agent.apply.stale]`：入站期望态版本低于已应用版本（来自本地缓存/已应用清单）时拒绝覆盖，
+  回 `ApplyResult { ok:false, error:"[agent.apply.stale] …" }`，已应用缓存与线上配置保持不动；
+  旧版本不能绕过版本单调性，也不能借指纹不同把设备回退。
+- `[agent.apply.superseded]`：队列溢出时最旧的待执行版本被合并，轮到它时按版本顺序回失败结果
+  （详见上一节「期望态应用移出 WS 读循环」）；in-flight 版本不受影响。
+- 两者都是最终 `ApplyResult` 错误，主控原样落库/展示；取消升级（
+  `POST /api/v1/servers/{id}/upgrade/cancel`）只清 `agent_target_version` 并重发期望态，
+  在线 Agent 收到 `agent_upgrade = None` 后停止重试，不回滚当前已运行版本，见
+  [DEPLOY.md](DEPLOY.md)。
+
+English: `[agent.apply.stale]` rejects a desired-state version older than the applied version (from
+the local cache/manifest) with a failed `ApplyResult`, leaving the applied cache and live config
+untouched; an older version can never roll the host back by presenting a different fingerprint.
+`[agent.apply.superseded]` is the ordered failure for the oldest queued version dropped on queue
+overflow; the in-flight version is unaffected. Both are final `ApplyResult` errors surfaced by the
+master. Cancelling an upgrade clears `agent_target_version` and republishes desired state; the
+Agent sees `agent_upgrade = None`, stops retrying, and does not roll back the running version (see
+[DEPLOY.md](DEPLOY.md)).

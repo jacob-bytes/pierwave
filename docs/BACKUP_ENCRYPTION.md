@@ -479,9 +479,20 @@ master key:
 
 **磁盘需求**：导出是 `VACUUM INTO` → gzip →（默认）AES-256-GCM 加密的链式
 落盘，峰值会同时存在「原库 + 一致性快照 + gzip 产物 + 加密产物」。按最坏
-情况预留 **至少 1.5–2 倍数据库大小**的空闲磁盘；`VACUUM INTO` 本身需要一份
-完整的库副本，剩余空间不足时会在写快照阶段失败，而不是先破坏原库。超限检查
-在写快照**之前**执行，避免明知放不下还先写一份同样大的临时文件。
+情况预留 **至少 2 倍数据库大小 + 64 MiB** 的空闲磁盘；`VACUUM INTO` 本身需要
+一份完整的库副本，剩余空间不足时会在写快照阶段失败，而不是先破坏原库。
+导出前会用 `df -Pk` 做**可用磁盘预检**（非 Unix / `df` 不可用时跳过），预计
+不足直接返回 400 `backup.disk_space_insufficient`（带 `available_bytes` /
+`required_bytes`），不会先写满磁盘再失败。快照前按逻辑大小检查上限；
+`VACUUM INTO` 完成后还会**复查实际快照大小**，超限时清理快照并返回
+`backup.export_too_large`，绝不继续压缩 / 加密一份超过上限的备份。
+
+**运行时开销**：下载导出改为**流式 `Body`**（64 KiB 一块），不再把整份备份
+读进内存；恢复上传的加密信封用 `secret_box::open_owned` 原地解密、导出加密用
+`seal_in_place` 原地加密并直接写「头部 + 密文」，去掉整份密文 / 明文的额外
+拷贝。导出、异地备份与恢复共用 `AppState.backup_gate` 并发闸门：同一时间只
+允许一个大备份或恢复在跑，避免多份快照 + 压缩 + 加密的临时磁盘与内存叠加。
+（完整的分块流式 AEAD 仍未实现，见 §7。）
 
 English: the export / off-site backup limit now defaults to **2 GiB** (the old
 512 MB default rejected a ~918 MB database with 200 servers). Override it with
@@ -503,10 +514,23 @@ by the startup check.
 Disk requirement: export writes `VACUUM INTO` → gzip → (by default)
 AES-256-GCM, so at peak it holds the original database, the consistent
 snapshot, the gzip artifact and the encrypted artifact. Reserve **at least
-1.5–2× the database size** in free disk space. `VACUUM INTO` needs a full copy
-of the database; if space runs out it fails while writing the snapshot, before
-touching the original. The size check runs **before** the snapshot is written,
-so an oversized database never produces an equally large temp file first.
+2× the database size plus 64 MiB** in free disk space. `VACUUM INTO` needs a
+full copy of the database; if space runs out it fails while writing the
+snapshot, before touching the original. Export pre-checks free space with
+`df -Pk` (skipped on non-Unix or when `df` is unavailable): an expected
+shortfall returns 400 `backup.disk_space_insufficient` with
+`available_bytes` / `required_bytes` instead of filling the disk first. The
+logical size is checked before the snapshot; after `VACUUM INTO` the **actual
+snapshot size** is re-checked, and an oversized snapshot is removed with
+`backup.export_too_large` rather than compressed / encrypted further.
+
+Runtime footprint: export download streams the file through a `Body` in 64 KiB
+chunks instead of reading the whole archive into memory; encrypted restore
+decrypts in place via `secret_box::open_owned`, and export encrypts in place via
+`seal_in_place` writing header + ciphertext directly, removing whole-archive
+copies. Export, off-site backup and restore share `AppState.backup_gate`, so
+only one large backup / restore runs at a time and temporary disk / memory do
+not stack. (Chunked streaming AEAD is still not implemented; see §7.)
 
 ### 4.3 `.pre-restore-*` 回滚副本保留 / Pre-restore retention
 
@@ -760,14 +784,18 @@ reason on its next start.
 - **主密钥轮换 / key rotation**：没有 `re-encrypt` 命令；换密钥会导致旧密文
   解不开。需要轮换时应同时保留旧密钥并一次性重写备份与 `settings`。
 - 旧备份的重新加密 / re-encrypting existing backups。
-- 流式 AEAD：恢复加密备份时会先把 gzip 产物读进内存（仍受配置的备份上限约束）。
+- 分块流式 AEAD：加密信封仍是整文件单一 AEAD，恢复加密备份时会把 gzip 产物
+  整读进内存（仍受配置的备份上限约束）；已去掉多余拷贝，但完整分块流式
+  AEAD 尚未实现。
 
 - **Key rotation**: there is no `re-encrypt` command; changing the key makes old
   ciphertext unreadable. Rotation would need the old key kept alongside and a
   one-shot rewrite of backups and `settings`.
 - Re-encrypting existing backups.
-- Streaming AEAD: restoring an encrypted backup reads the gzip artifact into
-  memory (still bounded by the configured backup limit).
+- Chunked streaming AEAD: the envelope is still a single AEAD over the whole
+  file, so restoring an encrypted backup reads the gzip artifact into memory
+  (still bounded by the configured backup limit). Extra copies were removed,
+  but full chunked streaming AEAD is not implemented yet.
 
 > `scripts/verify-backup.sh` 已覆盖加密与明文两条导出/恢复路径（见
 > `docs/QUALITY.md`）；`scripts/verify-upgrade.sh` 覆盖「旧版明文 `.db.gz`

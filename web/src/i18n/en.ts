@@ -5879,6 +5879,7 @@ const en = {
     "backup.remote_upload_failed": "Off-site backup upload failed: {detail}",
     "backup.export_too_large":
       "The database exceeds the {max_mb} MB export and off-site backup limit; clean up data or raise PIERWAVE_MAX_BACKUP_MB and retry",
+    "backup.disk_space_insufficient": "Not enough free disk space for the backup; free some space and retry",
     "backup.restore_sync_failed":
       "Restore did not complete. Check disk space and permissions, then try again",
     "backup.restore_pending_exists":

@@ -3442,6 +3442,23 @@ async fn load_owned_chain(
     }
 }
 
+/// 写事务内版本：[`load_owned_chain`] 用事务连接读取，保证「读旧值 → 计算
+/// 快照 / 拓扑 → 写回」都在同一把写锁内。
+async fn load_owned_chain_in(
+    write: &mut repo::WriteTx,
+    owner_user_id: &str,
+    id: &str,
+) -> AppResult<ChainWithGroups> {
+    match repo::chains::find_by_id_in(write.conn(), id).await? {
+        Some(chain) if chain.chain.owner_user_id.as_deref() == Some(owner_user_id) => Ok(chain),
+        _ => Err(AppError::not_found(
+            "me.chain_not_found",
+            None,
+            "链路不存在",
+        )),
+    }
+}
+
 /// 从模板建链的默认名称：模板名 + 目标，超出 64 字符时回落到纯目标。
 ///
 /// 用户自助链与管理端「从模板创建」共用：两边都不传名称时给出同样可读的名字。
@@ -3975,10 +3992,48 @@ pub async fn me_update(
         final_target_port,
     )
     .await?;
+    // 上面这次预校验用事务外读到的旧值算最终目标；真正写库前会在写锁内
+    // 重读旧值（见下），若并发修改让最终目标发生变化，会在写锁内重新校验。
+    let validated_target = (final_target_host.clone(), final_target_port);
 
     // 先拿写锁再读旧值 / 恢复或分配端口，和建链同口径，避免并发抢同一个端口。
+    //
+    // 关键并发不变量：`existing`（启用状态、组拓扑、停用快照、目标）必须在
+    // 同一个写事务里读取。事务外读到的旧值可能已被管理员并发修改（例如停用
+    // 链的成员被移除、组被改），继续拿旧值决定 `disabled_groups_json` /
+    // 重建拓扑会把已移除成员冻结进快照并在下次启用时「复活」，或把管理员
+    // 的修改回滚。因此事务外的预读只用于请求校验，写事务内重读后重新计算
+    // 全部决策。
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    let existing = load_owned_chain_in(&mut write, &user.0.id, &id).await?;
+
+    let final_enabled = enabled.unwrap_or(existing.chain.enabled);
+    let final_target_host = target_host
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or(existing.chain.target_host.trim())
+        .to_string();
+    let final_target_port = target_port.unwrap_or(existing.chain.target_port);
+    if final_enabled && final_target_host.is_empty() {
+        return Err(AppError::coded(
+            "forward.target_host_required",
+            None,
+            "目标地址不能为空",
+        ));
+    }
+    if (final_target_host.as_str(), final_target_port)
+        != (validated_target.0.as_str(), validated_target.1)
+    {
+        // 写锁内重读发现并发修改了目标：按最新值重新做 SSRF 校验。
+        super::forwards::ensure_member_target_allowed(
+            &state,
+            &user,
+            &final_target_host,
+            final_target_port,
+        )
+        .await?;
+    }
 
     let was_enabled = existing.chain.enabled;
     let mut disabled_groups_json: Option<String> = None;
@@ -4008,7 +4063,7 @@ pub async fn me_update(
         let topology = if !existing.groups.is_empty() {
             Some(topology_from_groups(&existing.groups))
         } else {
-            match repo::chains::disabled_groups_json(&state.db.pool, &existing.chain.id).await? {
+            match repo::chains::disabled_groups_json_in(write.conn(), &existing.chain.id).await? {
                 Some(raw) => parse_topology(&raw),
                 None => None,
             }
