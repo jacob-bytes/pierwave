@@ -1,12 +1,11 @@
 # 遗留问题与后续计划 / Remaining work and next-step plan
 
-> 基线：Round 1–6 收口 + Agent 升级稳定窗口（最新 Release 仍为 `v0.20.7`）。
+> 基线：Round 1–6 收口 + Agent 升级稳定窗口，本次发布 `v0.21.0`。
 > 本文把 [TODO.md](TODO.md) 的开放项与 Round 1–6 留下的工程债排成可执行的迭代计划。
 > 版本号与发版时机由项目所有者决定。所有者决定（2026-12-27）：TOTP 暂缓，
 > 完成 Agent 升级稳定窗口后发布一版。
 >
-> **English.** Baseline: `main` at `8d752e14` (rounds 1–6 complete, CI green; latest release
-> remains `v0.20.7`). This document sequences the open items in [TODO.md](TODO.md) and the
+> **English.** Baseline: rounds 1–6 complete plus the Agent upgrade stability window; this release is `v0.21.0`. This document sequences the open items in [TODO.md](TODO.md) and the
 > engineering debt left by rounds 1–6 into executable iterations. Release timing remains with
 > the project owner.
 

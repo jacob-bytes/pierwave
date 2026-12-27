@@ -224,20 +224,22 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | 旧 master + 新 Agent（协议 38） | 未知 Hello 字段被忽略；可连接但无重复实例保护 |
 | 新 Agent（协议 39）+ 旧 master（≤38） | 新增的 `RuntimeReport` 被旧主控当未知 variant 忽略并 warn，不影响连接与既有消息 |
 | 新 master + 旧 Agent（≤38） | 旧 Agent 不发 `RuntimeReport`；升级失败仍靠既有超时/状态流程 |
-| 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；其余页面正常 |
-| 新 master/Agent + 旧数据库 | `0094_agent_identity` / `0096_enforcement_event_confirmation` 只加带默认值的可空列；`0097` 把 `0095` 改为可空的 `redeem_codes.created_by` 恢复为 `NOT NULL`（迁移回填 NULL，删除生成者时在同一事务转给当前操作管理员）。旧二进制可读最终 schema（`--schema-compat` 为 compatible） |
+| 新 Web + 旧 master | 身份字段是可选字段，缺失时不显示详情行；升级历史的 `phase` / `confirmed_at` 缺失时回退显示“进行中”；`/ready` 等新接口按需回退；其余页面正常 |
+| 新 master + 旧 Agent（0.20.7） | 协议 39 未变；旧 Agent 收到 Ack 仍立即确认并停看门狗，主控仍按 60s 稳定窗口结算；升级稳定窗口需 Agent 0.21.0；新服务端功能按协议能力门禁生效 |
+| 新 Agent（0.21.0）+ 旧 master（0.20.7） | 协议 39 未变；Agent 首次 Ack 后等待 `upgrade_confirm_stable_secs`（默认 60s）再确认；旧主控已有 60s 稳定窗口，升级历史无 `phase` 字段时 Web 回退显示进行中；其余兼容 |
+| 新 master/Agent + 旧数据库 | `0107_config_timestamps`、`0108_store_round3`、`0109_agent_upgrades_one_pending`、`0110_instance_entitlements_snapshot`、`0111_round6_perf_retention` 只追加列/表/索引并回填默认值或安全清理历史重复 pending；旧二进制可读最终 schema（`--schema-compat` 为 compatible） |
+| 新 master + 旧 Web 恢复备份 | 已有 `restore-pending` 时默认返回 409 `backup.restore_pending_exists`（新 Web 弹确认并带 `?overwrite=true`）；旧 Web 需先取消 pending 或改用 API 覆盖；WAL 裸库恢复由 master 侧兼容 |
+| systemd 新安装 | 新安装默认 `PIERWAVE_ADDR=127.0.0.1:8787`（不再默认暴露 `0.0.0.0`）；已有安装的 env 不会被静默改写，只打印安全警告，显式 `--bind 127.0.0.1` 才修改；`/api/v1/ready` 作为就绪探针，旧 `/health` 保留为 liveness |
 | 兼容升级失败 | 保留数据库，仅回滚二进制/前端/unit；`--restore-db` 才显式丢一次快照后的写入 |
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**本次已确认版本组合**：master `0.20.7` + `proto-v0.9.0`（协议 39）+ Agent
-`0.20.7`。本轮 master 与 Agent 都包含第17轮审计修复，协议 39 新增可选的
-`RuntimeReport`（旧主控忽略未知 variant / 旧 Agent 不发送，既有消息不变）。
-发布顺序仍是 master → proto → agent；旧 Agent 兼容窗口至少保留一版。
-schema 标记为 `compatible`：0095 的可空改动由 0097 收尾恢复为 `NOT NULL`，
-0096 的事件确认列只追加带默认值的列，上一版二进制可读。
+**本次已确认版本组合**：master `0.21.0` + `proto-v0.9.0`（协议 39，未变）+ Agent
+`0.21.0`。本轮包含 Round 1–6 产品/安全/计费/Agent/备份/运维/性能修复与 Agent 升级稳定确认窗口；
+协议线未新增 wire 字段，旧 Agent 兼容窗口至少保留一版。发布顺序仍是 master → Agent
+（proto 无需新 tag）；schema 标记为 `compatible`（0107–0111 只追加列/表/索引并回填默认值）。
 
-> **English.** Confirmed for this release: master 0.20.7, proto-v0.9.0 (protocol 39) and Agent 0.20.7. Both master and Agent carry the round-17 audit fixes; protocol 39 adds an optional `RuntimeReport` (old masters ignore the unknown variant, old Agents do not send it, existing messages are unchanged). New master + old agent
+> **English.** Confirmed for this release: master 0.21.0, proto-v0.9.0 (protocol 39, unchanged) and Agent 0.21.0. It contains the round 1–6 product/security/billing/agent/backup/ops/performance fixes plus the Agent upgrade stability confirmation window; no wire fields changed, so the old-Agent compatibility window remains at least one release. Release order is master → Agent (no new proto tag); schema is `compatible` (migrations 0107–0111 only append columns/tables/indexes with backfills). New master + old agent
 > can connect when no connection exists or the old one is stale, but by default cannot replace an active
 > connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
