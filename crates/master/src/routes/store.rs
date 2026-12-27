@@ -5,6 +5,7 @@
 //!
 //! 契约与错误码见 `docs/STORE.md`。
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::Json;
@@ -140,36 +141,107 @@ pub async fn mark_paid(
     }
 }
 
+/// 管理端取消订单的可选 JSON 请求体。
+///
+/// `pending` 订单空 body 也可调用（兼容旧客户端）；`paid` 订单必须带
+/// `refund_confirmed: true`（已线下退款或无需退款），可带 `refund_note`。
+#[derive(Debug, Default, Deserialize)]
+pub struct CancelOrderRequest {
+    #[serde(default)]
+    pub refund_confirmed: bool,
+    #[serde(default)]
+    pub refund_note: Option<String>,
+}
+
+/// 解析可选 JSON body：空 body（含纯空白）一律当默认值，非空才解析。
+///
+/// 不能用 `Json<T>` / `Option<Json<T>>`：前者会拒绝空 body，后者在带
+/// `Content-Type: application/json` 的空 body 上也会 400，破坏 pending 订单
+/// 「空 body 也能取消」的兼容性。
+fn parse_cancel_body(raw: &[u8]) -> AppResult<CancelOrderRequest> {
+    if raw.iter().all(u8::is_ascii_whitespace) {
+        return Ok(CancelOrderRequest::default());
+    }
+    serde_json::from_slice::<CancelOrderRequest>(raw).map_err(|_| {
+        AppError::coded(
+            "request.invalid_json",
+            None,
+            "请求体不是合法的 JSON / Request body is not valid JSON",
+        )
+    })
+}
+
+fn instance_missing_error(order: &Order) -> AppError {
+    AppError::conflict(
+        "order.instance_missing",
+        Some(json!({
+            "order_id": order.id,
+            "user_id": order.user_id,
+            "package_id": order.package_id,
+            "package_instance_id": order.assigned_package_instance_id,
+        })),
+        "订单已标记为完成，但关联的套餐实例不存在 / \
+         The order is marked fulfilled but its package instance no longer exists",
+    )
+}
+
 /// 管理端：`POST /api/v1/orders/{id}/cancel`（pending / paid → cancelled）。
 ///
 /// 与用户端取消共用 `CancelOrderOutcome` 的状态机语义：已 cancelled 幂等
 /// 返回当前订单且不重复写审计；fulfilled 返回 409；不存在返回 404。
-/// 尚未 fulfilled 的 paid 订单可以取消，且因为还没开通实例，没有需要回滚的
-/// 库存 / 配额 / 兑换 / 流水；`paid_at` 保留，不做退款。
+///
+/// * `pending`：空 body 也可取消，行为与之前一致（只写 `cancelled_at`）；
+/// * `paid`：必须带 `refund_confirmed: true`，否则 409
+///   `order.refund_confirmation_required`，订单仍为 paid。确认后写入
+///   `cancelled_at` / `refunded_at` / `refund_note` / `refunded_by`，保留
+///   `paid_at`；退款在线下完成，本接口只记录确认事实。
 pub async fn cancel_order(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<String>,
+    body: Bytes,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
-    let from_status = store_repo::find_order(&state.db.pool, &id)
-        .await?
-        .map(|order| order.status);
-    match store_repo::cancel_order(&state.db.pool, &id, repo::now()).await? {
+    let req = parse_cancel_body(&body)?;
+    let refund_note = normalize_store_note(req.refund_note)?;
+    let refunded_by = user
+        .creator_user_id()
+        .map(str::to_string)
+        .unwrap_or_else(|| user.0.id.clone());
+    match store_repo::cancel_order(
+        &state.db.pool,
+        &id,
+        repo::now(),
+        store_repo::AdminCancelOptions {
+            refund_confirmed: req.refund_confirmed,
+            refund_note,
+            refunded_by: Some(refunded_by),
+        },
+    )
+    .await?
+    {
         store_repo::CancelOrderOutcome::Cancelled(order) => {
+            let from_paid = order.refunded_at.is_some();
+            let mut detail = json!({
+                "user_id": &order.user_id,
+                "package_id": &order.package_id,
+                "amount_cents": order.amount_cents,
+                "from": if from_paid { "paid" } else { "pending" },
+                "to": "cancelled",
+                "by": "admin",
+            });
+            if from_paid {
+                detail["refunded"] = json!(true);
+                detail["refunded_at"] = json!(order.refunded_at);
+                detail["refund_note"] = json!(order.refund_note);
+                detail["refunded_by"] = json!(order.refunded_by);
+            }
             crate::audit::record(
                 &state,
                 &user.0,
                 "order.cancel",
                 &order.id,
-                json!({
-                    "user_id": &order.user_id,
-                    "package_id": &order.package_id,
-                    "amount_cents": order.amount_cents,
-                    "from": from_status.as_deref().unwrap_or("pending"),
-                    "to": "cancelled",
-                    "by": "admin",
-                }),
+                detail,
             )
             .await;
             Ok(Json(json!({ "order": order, "already_cancelled": false })))
@@ -184,6 +256,18 @@ pub async fn cancel_order(
         )),
         store_repo::CancelOrderOutcome::Conflict(order) => {
             Err(order_conflict(&order, "pending|paid"))
+        }
+        store_repo::CancelOrderOutcome::RefundConfirmationRequired(order) => {
+            Err(AppError::conflict(
+                "order.refund_confirmation_required",
+                Some(json!({
+                    "order_id": order.id,
+                    "current_status": order.status,
+                    "amount_cents": order.amount_cents,
+                })),
+                "取消已支付订单前，请先确认已线下退款或无需退款 / \
+                 Before cancelling a paid order, confirm that the refund was handled offline or is not needed",
+            ))
         }
     }
 }
@@ -204,14 +288,17 @@ pub async fn fulfill(
             order,
             package_instance_id,
         } => {
+            let Some(instance) =
+                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?
+            else {
+                return Err(instance_missing_error(&order));
+            };
             // 新开卡可能让用户从「不可用」变「可用」，与人工绑卡一样标记并立即下发。
             if let Err(error) =
                 crate::enforcement::mark_user_servers_dirty(&state, &order.user_id).await
             {
                 tracing::error!(%id, error = %error, "订单开通后标记期望态失败");
             }
-            let instance =
-                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?;
             crate::audit::record(
                 &state,
                 &user.0,
@@ -240,8 +327,13 @@ pub async fn fulfill(
             order,
             package_instance_id,
         } => {
-            let instance =
-                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?;
+            // 幂等返回也必须保证实例真实存在；事务内已校验，这里再兜底一次
+            // 防止「校验后实例被删」的窗口返回 200 + null 实例。
+            let Some(instance) =
+                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?
+            else {
+                return Err(instance_missing_error(&order));
+            };
             Ok(Json(json!({
                 "order": order,
                 "package_instance": instance,
@@ -259,6 +351,7 @@ pub async fn fulfill(
             Some(json!({ "order_id": order.id, "package_id": order.package_id })),
             "订单引用的套餐已不存在，无法开通 / The package referenced by this order no longer exists",
         )),
+        store_repo::FulfillOutcome::InstanceMissing(order) => Err(instance_missing_error(&order)),
     }
 }
 
@@ -386,12 +479,21 @@ pub async fn revoke_redeem_code(
     user.require_admin()?;
     match store_repo::revoke_redeem_code(&state.db.pool, &code, repo::now()).await? {
         store_repo::RevokeRedeemOutcome::Revoked => {
+            // 审计不落明文码：只记录脱敏末尾 4 位与稳定指纹（同尾号仍可区分，
+            // 且 120 bit 随机码无法从指纹反推）。target 也用脱敏标识。
+            let code_last4 = pierwave_domain::redeem_code::last4(&code);
+            let code_hash = pierwave_domain::redeem_code::fingerprint(&code);
+            let target = format!("redeem_code:****{code_last4}");
             crate::audit::record(
                 &state,
                 &user.0,
                 "redeem_code.revoke",
-                &code,
-                json!({ "revoked": true }),
+                &target,
+                json!({
+                    "revoked": true,
+                    "code_last4": code_last4,
+                    "code_hash": code_hash,
+                }),
             )
             .await;
             Ok(Json(json!({ "ok": true, "revoked": true })))
@@ -456,6 +558,10 @@ pub struct CreateStoreOrder {
     pub note: Option<String>,
     #[serde(default)]
     pub currency: Option<String>,
+    /// 用户确认的下单价格（分）；与事务内当前价格不一致时返回 409
+    /// `store.price_changed`。缺省 = 旧客户端兼容，不做价格确认。
+    #[serde(default)]
+    pub expected_price_cents: Option<i64>,
 }
 
 pub async fn me_create_order(
@@ -475,8 +581,14 @@ pub async fn me_create_order(
             "该套餐未上架或已下架 / This package is not available in the store",
         )
     };
-    match store_repo::create_pending_order(&state.db.pool, &user.0.id, &package_id, note.as_deref())
-        .await?
+    match store_repo::create_pending_order(
+        &state.db.pool,
+        &user.0.id,
+        &package_id,
+        note.as_deref(),
+        req.expected_price_cents,
+    )
+    .await?
     {
         store_repo::CreateOrderOutcome::Created(order) => Ok(Json(json!({ "order": order }))),
         store_repo::CreateOrderOutcome::Duplicate(order) => {
@@ -484,10 +596,32 @@ pub async fn me_create_order(
             Err(AppError::conflict(
                 "store.duplicate_pending",
                 Some(params),
-                "你已有该套餐的待支付订单 / You already have a pending order for this package",
+                "你已有该套餐的进行中订单，请等待管理员确认/开通，或取消旧订单（仅待支付订单可取消） / \
+                 You already have an order for this package in progress; wait for an administrator \
+                 to confirm or activate it, or cancel the old pending order",
             ))
         }
         store_repo::CreateOrderOutcome::PackageUnavailable => Err(unavailable()),
+        store_repo::CreateOrderOutcome::PriceChanged {
+            package_id: changed_package_id,
+            current_price_cents,
+            current_name,
+        } => Err(AppError::conflict(
+            "store.price_changed",
+            Some(json!({
+                "package_id": changed_package_id,
+                "current_price_cents": current_price_cents,
+                "current_name": current_name,
+            })),
+            "套餐价格已更新，请确认新价格后重新提交 / \
+             The package price has changed; review the new price and submit again",
+        )),
+        store_repo::CreateOrderOutcome::NoUsableNodes => Err(AppError::conflict(
+            "store.package_no_nodes",
+            Some(json!({ "package_id": &package_id })),
+            "该套餐当前没有可用节点，暂时无法下单 / \
+             This package has no usable nodes and cannot be ordered right now",
+        )),
     }
 }
 
@@ -536,6 +670,10 @@ pub async fn me_cancel_order(
             "订单不存在 / Order not found",
         )),
         store_repo::CancelOrderOutcome::Conflict(order) => Err(order_conflict(&order, "pending")),
+        // 用户自助取消只接受 pending，不会走到退款确认分支；保留兜底映射。
+        store_repo::CancelOrderOutcome::RefundConfirmationRequired(order) => {
+            Err(order_conflict(&order, "pending"))
+        }
     }
 }
 
@@ -556,6 +694,26 @@ pub async fn me_redeem(
     validate_currency(req.currency.as_deref())?;
     match store_repo::redeem(&state.db.pool, &user.0.id, &req.code, repo::now()).await? {
         store_repo::RedeemOutcome::Redeemed(redeemed) => {
+            // 审计只记录脱敏后缀，不落完整明文码；target 用本次生成的订单 id，
+            // 与订单记录互相可追溯。
+            crate::audit::record(
+                &state,
+                &user.0,
+                "redeem_code.redeem",
+                &redeemed.order_id,
+                json!({
+                    "user_id": &user.0.id,
+                    "package_id": &redeemed.package_id,
+                    "package_name": &redeemed.package_name,
+                    "package_instance_id": &redeemed.package_instance_id,
+                    "order_id": &redeemed.order_id,
+                    "code_last4": &redeemed.code_last4,
+                    "expires_at": redeemed.expires_at,
+                    "period_days": redeemed.period_days,
+                    "stacked": redeemed.stacked,
+                }),
+            )
+            .await;
             if let Err(error) =
                 crate::enforcement::mark_user_servers_dirty(&state, &user.0.id).await
             {
@@ -565,6 +723,8 @@ pub async fn me_redeem(
             Ok(Json(super::desired::with_write_fields(
                 json!({
                     "package_instance_id": redeemed.package_instance_id,
+                    "order_id": redeemed.order_id,
+                    "code_last4": redeemed.code_last4,
                     "package_name": redeemed.package_name,
                     "expires_at": redeemed.expires_at,
                     "period_days": redeemed.period_days,
@@ -615,6 +775,7 @@ mod tests {
         bob_cookie: String,
         alice_id: String,
         bob_id: String,
+        node_id: String,
     }
 
     async fn make_user(state: &AppState, username: &str, role: &str) -> (String, String) {
@@ -645,6 +806,37 @@ mod tests {
         let (_admin_id, admin_cookie) = make_user(&state, "admin", "admin").await;
         let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
         let (bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        // 下单要求套餐当前有可用节点（默认范围 = 系统全部节点）；先建一台
+        // 服务器与一个节点，让既有商店用例保持有效。
+        let (server, _) =
+            repo::servers::create(&state.db.pool, "hk-fixture", "203.0.113.10", "external")
+                .await
+                .unwrap();
+        let node = repo::nodes::create(
+            &state.db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("fixture-node".into()),
+                name: "fixture-node".into(),
+                protocol: "trojan".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 8443,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": []},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
         Ctx {
             app,
             state,
@@ -653,6 +845,7 @@ mod tests {
             bob_cookie,
             alice_id,
             bob_id,
+            node_id: node.id,
         }
     }
 
@@ -1299,6 +1492,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let paid_at = body["order"]["paid_at"].as_i64().unwrap();
+        // 未确认退款直接取消 paid：409，订单仍是 paid、不写任何退款字段。
         let (status, body) = request(
             &ctx.app,
             Some(&ctx.admin_cookie),
@@ -1307,17 +1501,77 @@ mod tests {
             None,
         )
         .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.refund_confirmation_required", "{body}");
+        assert_eq!(body["params"]["order_id"], next_id.as_str(), "{body}");
+        let (_, me_body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        let still_paid = me_body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == next_id.as_str())
+            .expect("订单仍在本人列表中");
+        assert_eq!(still_paid["status"], "paid", "{still_paid}");
+        assert!(still_paid["refunded_at"].is_null(), "{still_paid}");
+        assert!(still_paid["refund_note"].is_null(), "{still_paid}");
+
+        // 确认退款（备注去首尾空白）后取消成功。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{next_id}/cancel"),
+            Some(json!({ "refund_confirmed": true, "refund_note": "  微信退款  " })),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["order"]["status"], "cancelled");
         assert_eq!(body["already_cancelled"], false);
         let paid_cancelled_at = body["order"]["cancelled_at"].as_i64().unwrap();
         assert!(paid_cancelled_at > 0);
+        let refunded_at = body["order"]["refunded_at"]
+            .as_i64()
+            .expect("paid 取消必须写入 refunded_at");
+        assert!(refunded_at > 0);
+        assert_eq!(body["order"]["refund_note"], "微信退款");
+        assert!(
+            body["order"]["refunded_by"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty()),
+            "paid 取消必须记录 refunded_by：{body}"
+        );
         assert_eq!(
             body["order"]["paid_at"], paid_at,
-            "取消 paid 订单要保留 paid_at，不做退款/抹账"
+            "取消 paid 订单要保留 paid_at，不抹账"
         );
 
-        // 重复取消仍是既有契约的幂等 200：不重复写审计、不改 cancelled_at。
+        // 会员订单列表同样带出退款字段（模型序列化）。
+        let (_, me_body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        let refunded_order = me_body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == next_id.as_str())
+            .expect("已退款订单仍在本人列表中");
+        assert_eq!(refunded_order["status"], "cancelled");
+        assert_eq!(refunded_order["refunded_at"], refunded_at);
+        assert_eq!(refunded_order["refund_note"], "微信退款");
+
+        // 重复取消仍是既有契约的幂等 200：即使不确认退款也不改字段、不重复写审计。
         let (status, body) = request(
             &ctx.app,
             Some(&ctx.admin_cookie),
@@ -1329,6 +1583,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["already_cancelled"], true);
         assert_eq!(body["order"]["cancelled_at"], paid_cancelled_at);
+        assert_eq!(body["order"]["refunded_at"], refunded_at);
+        assert_eq!(body["order"]["refund_note"], "微信退款");
         let entries = repo::audit::list(&ctx.state.db.pool, 50).await.unwrap();
         let next_cancel_entries: Vec<_> = entries
             .iter()
@@ -1345,6 +1601,18 @@ mod tests {
             next_cancel_entries[0].detail.as_ref().unwrap()["from"],
             "paid"
         );
+        let refund_detail = next_cancel_entries[0]
+            .detail
+            .as_ref()
+            .expect("审计 detail 应存在");
+        assert_eq!(refund_detail["refunded"], true);
+        assert_eq!(refund_detail["refunded_at"], refunded_at);
+        assert_eq!(refund_detail["refund_note"], "微信退款");
+        assert_eq!(
+            refund_detail["refunded_by"], body["order"]["refunded_by"],
+            "审计与订单记录同一个退款确认人"
+        );
+        assert_eq!(refund_detail["by"], "admin");
 
         // fulfilled 才是终态：管理员也不能取消（409），订单本身不被改动。
         let (status, body) = request(
@@ -3348,5 +3616,976 @@ mod tests {
             fresh.reset_day, None,
             "无同模板旧卡时 reset_day 必须为 None"
         );
+    }
+
+    /// 下单价格确认：与事务内当前价格一致才成功；改价后用旧价提交 409 且
+    /// 不插入订单；缺省 expected_price_cents 保持旧客户端兼容。
+    #[tokio::test]
+    async fn create_order_requires_matching_expected_price() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1500), 0, true, None).await;
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id, "expected_price_cents": 1500 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["amount_cents"], 1500);
+        let alice_order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 管理员把价格改成 1800。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/packages/{}/store", package.id),
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1800,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // Bob 按旧价确认下单 → 409 store.price_changed，不产生订单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id, "expected_price_cents": 1500 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "store.price_changed", "{body}");
+        assert_eq!(body["params"]["package_id"], package.id.as_str(), "{body}");
+        assert_eq!(body["params"]["current_price_cents"], 1800, "{body}");
+        assert_eq!(body["params"]["current_name"], "月付", "{body}");
+        let (_, bob_orders) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(
+            bob_orders["items"].as_array().unwrap().is_empty(),
+            "价格不一致不得落单：{bob_orders}"
+        );
+        let all = repo::store::list_orders(&ctx.state.db.pool, None)
+            .await
+            .unwrap();
+        assert_eq!(all.len(), 1, "只应有 Alice 之前按 1500 创建的订单");
+        assert_eq!(all[0].id, alice_order_id);
+        assert_eq!(all[0].amount_cents, 1500);
+
+        // expected 为 0 / 负数同样按不一致处理（不落单）。
+        let (_, carol_cookie) = make_user(&ctx.state, "carol", "user").await;
+        for expected in [0, -1] {
+            let (status, body) = request(
+                &ctx.app,
+                Some(&carol_cookie),
+                Method::POST,
+                "/api/v1/me/store/orders",
+                Some(json!({ "package_id": package.id, "expected_price_cents": expected })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["code"], "store.price_changed", "{body}");
+            assert_eq!(body["params"]["current_price_cents"], 1800, "{body}");
+        }
+        let (_, carol_orders) = request(
+            &ctx.app,
+            Some(&carol_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(carol_orders["items"].as_array().unwrap().is_empty());
+
+        // 按当前新价确认 → 成功；不传 expected 的旧客户端同样成功。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id, "expected_price_cents": 1800 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["amount_cents"], 1800);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&carol_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["amount_cents"], 1800);
+        let all = repo::store::list_orders(&ctx.state.db.pool, None)
+            .await
+            .unwrap();
+        assert_eq!(all.len(), 3);
+    }
+
+    /// 改价事务提交前下单事务会等待写锁，提交后读到新价 → `PriceChanged`，
+    /// 不会按旧价成交（价格校验与读价在同一个 BEGIN IMMEDIATE 事务里）。
+    #[tokio::test]
+    async fn concurrent_price_change_is_observed_inside_order_transaction() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1500), 0, true, None).await;
+
+        let mut conn = ctx.state.db.pool.acquire().await.unwrap();
+        sqlx::query("BEGIN IMMEDIATE")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE packages SET price_cents = 1800 WHERE id = ?")
+            .bind(&package.id)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        let pool = ctx.state.db.pool.clone();
+        let package_id = package.id.clone();
+        let user_id = ctx.bob_id.clone();
+        let order_task = tokio::spawn(async move {
+            repo::store::create_pending_order(&pool, &user_id, &package_id, None, Some(1500)).await
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
+        drop(conn);
+
+        let outcome = order_task.await.unwrap().unwrap();
+        match outcome {
+            repo::store::CreateOrderOutcome::PriceChanged {
+                package_id,
+                current_price_cents,
+                current_name,
+            } => {
+                assert_eq!(package_id, package.id);
+                assert_eq!(current_price_cents, 1800);
+                assert_eq!(current_name, "月付");
+            }
+            other => panic!("改价提交后下单必须看到新价并拒绝旧价：{other:?}"),
+        }
+        let (_, orders) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(orders["items"].as_array().unwrap().is_empty());
+        let alice_orders = repo::store::list_orders_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert!(alice_orders.is_empty());
+    }
+
+    /// paid（已支付未开通）订单占用再次下单；取消 / 开通后可重下；会员端
+    /// `pending_orders` 同时返回 pending 与 paid。
+    #[tokio::test]
+    async fn paid_order_blocks_duplicate_until_cancelled_or_fulfilled() {
+        let ctx = setup().await;
+        let first = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let second = make_package(&ctx.state, "周卡", Some(7), Some(500), 0, true, None).await;
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": first.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order1 = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order1}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // paid 存在时再下单 → 409 duplicate，params 带回已有订单（状态 paid）。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": first.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "store.duplicate_pending", "{body}");
+        assert_eq!(body["params"]["order_id"], order1.as_str(), "{body}");
+        assert_eq!(body["params"]["order"]["status"], "paid", "{body}");
+        let (_, mine) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(mine["items"].as_array().unwrap().len(), 1, "不得产生新订单");
+
+        // 会员端 pending_orders 包含 paid。
+        let (_, store) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store",
+            None,
+        )
+        .await;
+        let in_progress = store["pending_orders"].as_array().unwrap();
+        assert_eq!(in_progress.len(), 1, "{store}");
+        assert_eq!(in_progress[0]["id"], order1.as_str());
+        assert_eq!(in_progress[0]["status"], "paid");
+
+        // 管理员确认退款后取消 paid 订单，随后可以重新下单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order1}/cancel"),
+            Some(json!({ "refund_confirmed": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": first.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order2 = body["order"]["id"].as_str().unwrap().to_string();
+        assert_ne!(order2, order1);
+
+        // 开通（fulfilled）后也可以再次下单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order2}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let fulfilled = fulfill_order(&ctx, &order2).await;
+        assert_eq!(fulfilled["order"]["status"], "fulfilled");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": first.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order3 = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 同时存在一张 pending 与一张 paid 时，pending_orders 两者都返回。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": second.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order4 = body["order"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order4}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (_, store) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store",
+            None,
+        )
+        .await;
+        let in_progress = store["pending_orders"].as_array().unwrap();
+        assert_eq!(in_progress.len(), 2, "{store}");
+        let ids: std::collections::HashSet<&str> = in_progress
+            .iter()
+            .map(|order| order["id"].as_str().unwrap())
+            .collect();
+        assert!(ids.contains(order3.as_str()));
+        assert!(ids.contains(order4.as_str()));
+        let statuses: std::collections::HashSet<&str> = in_progress
+            .iter()
+            .map(|order| order["status"].as_str().unwrap())
+            .collect();
+        assert!(statuses.contains("pending"));
+        assert!(statuses.contains("paid"));
+
+        let (_, mine) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(mine["items"].as_array().unwrap().len(), 4);
+    }
+
+    /// 已完成履约的套餐实例不能被解绑；手工制造「fulfilled 但实例不存在」
+    /// 后 fulfill 返回 409，而不是 200 + null 实例。
+    #[tokio::test]
+    async fn fulfilled_order_blocks_unbinding_and_missing_instance_is_conflict() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let order_id = create_paid_order(&ctx, &package.id).await;
+        let fulfilled = fulfill_order(&ctx, &order_id).await;
+        let instance_id = fulfilled["package_instance"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/user-packages/{instance_id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "user_package.referenced_by_order", "{body}");
+        assert_eq!(body["params"]["order_id"], order_id.as_str(), "{body}");
+        assert_eq!(body["params"]["user_id"], ctx.alice_id.as_str(), "{body}");
+        assert_eq!(
+            body["params"]["package_instance_id"],
+            instance_id.as_str(),
+            "{body}"
+        );
+        assert!(
+            user_packages::find_view_by_id(&ctx.state.db.pool, &instance_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "被订单引用的实例不得删除"
+        );
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        assert!(
+            audit
+                .iter()
+                .all(|entry| !(entry.action == "user_package.unbind"
+                    && entry.target.as_deref() == Some(instance_id.as_str()))),
+            "被拒绝的解绑不得写审计"
+        );
+
+        // 正常幂等 fulfill 仍成功。
+        let again = fulfill_order(&ctx, &order_id).await;
+        assert_eq!(again["already_fulfilled"], true);
+        assert_eq!(again["package_instance"]["id"], instance_id.as_str());
+
+        // 手工删除实例 → fulfill 409 order.instance_missing。
+        sqlx::query("DELETE FROM user_packages WHERE id = ?")
+            .bind(&instance_id)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.instance_missing", "{body}");
+        assert_eq!(body["params"]["order_id"], order_id.as_str(), "{body}");
+        assert_eq!(
+            body["params"]["package_instance_id"],
+            instance_id.as_str(),
+            "{body}"
+        );
+        let stored = repo::store::find_order(&ctx.state.db.pool, &order_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.status, "fulfilled");
+
+        // fulfilled 但 assigned_package_instance_id 为 NULL → 同样 409。
+        let order_b = create_paid_order(&ctx, &package.id).await;
+        let fulfilled_b = fulfill_order(&ctx, &order_b).await;
+        let instance_b = fulfilled_b["package_instance"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        sqlx::query("UPDATE orders SET assigned_package_instance_id = NULL WHERE id = ?")
+            .bind(&order_b)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_b}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.instance_missing", "{body}");
+        assert!(body["params"]["package_instance_id"].is_null(), "{body}");
+        // 实例本身仍在（只是订单丢失了引用）。
+        assert!(
+            user_packages::find_view_by_id(&ctx.state.db.pool, &instance_b)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    /// pending / cancelled 订单不引用实例，不阻止人工解绑实例。
+    #[tokio::test]
+    async fn pending_or_cancelled_orders_do_not_block_instance_deletion() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 有 pending 订单时仍可解绑一张人工绑定的实例。
+        let bound = bind_package(&ctx.state, &ctx.alice_id, &package.id).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/user-packages/{bound}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["ok"], true);
+
+        // 取消 pending 订单后同样不阻止解绑。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            &format!("/api/v1/me/store/orders/{order_id}/cancel"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let bound_after_cancel = bind_package(&ctx.state, &ctx.alice_id, &package.id).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/user-packages/{bound_after_cancel}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 仍有 pending / paid 订单时删除用户返回 409，用户与订单保持原样、不写审计。
+    #[tokio::test]
+    async fn deleting_user_with_open_orders_is_rejected() {
+        let ctx = setup().await;
+        let first = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let second = make_package(&ctx.state, "周卡", Some(7), Some(500), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": first.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let _paid_order = create_paid_order(&ctx, &second.id).await;
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{}", ctx.alice_id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "user.open_orders_exist", "{body}");
+        assert_eq!(body["params"]["open_orders"], 2, "{body}");
+        assert_eq!(body["params"]["user_id"], ctx.alice_id.as_str(), "{body}");
+        assert!(
+            repo::users::find_by_id_opt(&ctx.state.db.pool, &ctx.alice_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "有未完成订单的用户不得被删除"
+        );
+        let (_, mine) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(mine["items"].as_array().unwrap().len(), 2);
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        assert!(
+            audit.iter().all(|entry| !(entry.action == "user.delete"
+                && entry.target.as_deref() == Some(ctx.alice_id.as_str()))),
+            "被拒绝的删除不得写 user.delete 审计"
+        );
+    }
+
+    /// 完成 / 取消后的历史订单不阻止删除；审计汇总被级联清理的订单数与金额。
+    #[tokio::test]
+    async fn deleting_user_audits_cascaded_order_summary() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        // 一张 fulfilled + 一张 cancelled（paid 后确认退款取消）。
+        let fulfilled_order = create_paid_order(&ctx, &package.id).await;
+        fulfill_order(&ctx, &fulfilled_order).await;
+        let cancelled_order = create_paid_order(&ctx, &package.id).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{cancelled_order}/cancel"),
+            Some(json!({ "refund_confirmed": true, "refund_note": "已退款" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{}", ctx.alice_id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["ok"], true);
+        assert!(
+            repo::users::find_by_id_opt(&ctx.state.db.pool, &ctx.alice_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            repo::store::list_orders(&ctx.state.db.pool, None)
+                .await
+                .unwrap()
+                .len(),
+            0,
+            "历史订单随用户级联清理"
+        );
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        let deleted = audit
+            .iter()
+            .find(|entry| {
+                entry.action == "user.delete"
+                    && entry.target.as_deref() == Some(ctx.alice_id.as_str())
+            })
+            .expect("必须写 user.delete 审计");
+        let detail = deleted.detail.as_ref().expect("审计 detail 应存在");
+        assert_eq!(detail["deleted_orders"], 2, "{detail}");
+        assert_eq!(detail["deleted_orders_amount_cents"], 2000, "{detail}");
+
+        // 无订单用户仍可删除，汇总为 0。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::DELETE,
+            &format!("/api/v1/users/{}", ctx.bob_id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        let bob_deleted = audit
+            .iter()
+            .find(|entry| {
+                entry.action == "user.delete"
+                    && entry.target.as_deref() == Some(ctx.bob_id.as_str())
+            })
+            .expect("必须写 user.delete 审计");
+        let detail = bob_deleted.detail.as_ref().unwrap();
+        assert_eq!(detail["deleted_orders"], 0, "{detail}");
+        assert_eq!(detail["deleted_orders_amount_cents"], 0, "{detail}");
+    }
+
+    /// 兑换成功写脱敏审计并关联订单；作废审计同样不含明文码。
+    #[tokio::test]
+    async fn redeem_and_revoke_audits_never_store_plaintext_codes() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "周卡", Some(7), Some(700), 0, true, None).await;
+        let codes = generate_codes(&ctx, &package.id, 2).await;
+        let code = codes[0].clone();
+        let last4 = pierwave_domain::redeem_code::last4(&code);
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order_id"].as_str().unwrap().to_string();
+        assert!(!order_id.is_empty());
+        assert_eq!(body["code_last4"], last4.as_str(), "{body}");
+        let instance_id = body["package_instance_id"].as_str().unwrap().to_string();
+
+        // 订单 JSON 带脱敏后缀且不泄露完整码。
+        let (status, orders) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{orders}");
+        let redeem_order = orders["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|order| order["id"] == order_id.as_str())
+            .expect("兑换码订单必须出现在会员订单列表");
+        assert_eq!(redeem_order["provider"], "redeem");
+        assert_eq!(redeem_order["redeem_code_last4"], last4.as_str());
+        assert!(!redeem_order.to_string().contains(code.as_str()));
+        assert!(!orders.to_string().contains(code.as_str()));
+
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        let redeem_entries: Vec<_> = audit
+            .iter()
+            .filter(|entry| entry.action == "redeem_code.redeem")
+            .collect();
+        assert_eq!(redeem_entries.len(), 1, "兑换成功只写一条审计");
+        let entry = redeem_entries[0];
+        assert_eq!(entry.target.as_deref(), Some(order_id.as_str()));
+        let detail = entry.detail.as_ref().expect("审计 detail 应存在");
+        assert_eq!(detail["package_id"], package.id.as_str(), "{detail}");
+        assert_eq!(detail["package_name"], "周卡", "{detail}");
+        assert_eq!(
+            detail["package_instance_id"],
+            instance_id.as_str(),
+            "{detail}"
+        );
+        assert_eq!(detail["order_id"], order_id.as_str(), "{detail}");
+        assert_eq!(detail["code_last4"], last4.as_str(), "{detail}");
+        assert_eq!(detail["expires_at"], body["expires_at"], "{detail}");
+        assert_eq!(detail["stacked"], false, "{detail}");
+        assert!(!detail.to_string().contains(code.as_str()));
+
+        // 作废第二个码：审计同样脱敏。
+        let revoke_code = codes[1].clone();
+        let revoke_last4 = pierwave_domain::redeem_code::last4(&revoke_code);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/redeem-codes/{revoke_code}/revoke"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["revoked"], true);
+
+        let audit = repo::audit::list(&ctx.state.db.pool, 100).await.unwrap();
+        let revoke_entry = audit
+            .iter()
+            .find(|entry| entry.action == "redeem_code.revoke")
+            .expect("作废必须写审计");
+        let target = revoke_entry.target.as_deref().unwrap_or_default();
+        assert!(
+            !target.contains(revoke_code.as_str()),
+            "target 不得含明文码"
+        );
+        assert!(target.contains(revoke_last4.as_str()), "{target}");
+        let detail = revoke_entry.detail.as_ref().expect("审计 detail 应存在");
+        assert_eq!(detail["revoked"], true, "{detail}");
+        assert_eq!(detail["code_last4"], revoke_last4.as_str(), "{detail}");
+        assert_eq!(
+            detail["code_hash"].as_str().map(str::len),
+            Some(16),
+            "{detail}"
+        );
+        assert!(!detail.to_string().contains(revoke_code.as_str()));
+
+        // 全量审计记录（target / detail）都不含任一明文码。
+        for entry in &audit {
+            let target = entry.target.as_deref().unwrap_or_default();
+            let detail = entry
+                .detail
+                .as_ref()
+                .map(|value| value.to_string())
+                .unwrap_or_default();
+            for plaintext in [code.as_str(), revoke_code.as_str()] {
+                assert!(
+                    !target.contains(plaintext) && !detail.contains(plaintext),
+                    "审计不得落明文兑换码"
+                );
+            }
+        }
+    }
+
+    /// 上架后节点被删 / 节点范围被清空：下单在事务内再次校验，返回
+    /// 409 store.package_no_nodes 且不产生订单；有可用节点时正常下单。
+    #[tokio::test]
+    async fn order_is_rejected_when_package_has_no_usable_nodes() {
+        let ctx = setup().await;
+        let default_package =
+            make_package(&ctx.state, "默认范围", Some(30), Some(1000), 0, true, None).await;
+        // 显式只给 setup 里那一个节点的套餐。
+        let explicit_package = packages::create(
+            &ctx.state.db.pool,
+            NewPackage {
+                name: "指定节点".into(),
+                quota_bytes: Some(10_000),
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: Some(vec![ctx.node_id.clone()]),
+            },
+        )
+        .await
+        .unwrap();
+        packages::set_store(
+            &ctx.state.db.pool,
+            &explicit_package.id,
+            StoreUpdate {
+                store_visible: true,
+                price_cents: Some(800),
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        // 显式范围仍有节点：正常下单（证明校验不会误伤有节点的套餐）。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": explicit_package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "pending");
+
+        // 管理员把节点范围清空 → 下单 409 store.package_no_nodes，不落单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/packages/{}", explicit_package.id),
+            Some(json!({ "node_ids": [] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": explicit_package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "store.package_no_nodes", "{body}");
+        assert_eq!(
+            body["params"]["package_id"],
+            explicit_package.id.as_str(),
+            "{body}"
+        );
+        let (_, alice_orders) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(alice_orders["items"].as_array().unwrap().is_empty());
+
+        // 系统里最后一个节点被删除 → 默认范围套餐也返回同一个错误。
+        assert!(repo::nodes::delete(&ctx.state.db.pool, &ctx.node_id)
+            .await
+            .unwrap());
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": default_package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "store.package_no_nodes", "{body}");
+        assert_eq!(
+            body["params"]["package_id"],
+            default_package.id.as_str(),
+            "{body}"
+        );
+        let (_, alice_orders) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(
+            alice_orders["items"].as_array().unwrap().is_empty(),
+            "无可用节点时不得产生订单：{alice_orders}"
+        );
+    }
+
+    /// 管理端订单列表带 username；用户数超过 200 仍正确；用户缺失的历史订单
+    /// 左连接返回 null 而不是丢单或报错。
+    #[tokio::test]
+    async fn admin_order_list_joins_username_for_large_user_table_and_orphans() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let alice_order = body["order"]["id"].as_str().unwrap().to_string();
+
+        // 直接插 205 个用户（避免 Argon2 哈希拖慢测试），再给其中一个建订单。
+        let mut seeded_ids = Vec::new();
+        for index in 0..205 {
+            let id = uuid::Uuid::new_v4().to_string();
+            let short_code = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
+            sqlx::query(
+                "INSERT INTO users
+                    (id, username, password_hash, role, status, short_code,
+                     short_code_updated_at, created_at, updated_at)
+                 VALUES (?, ?, 'unused', 'user', 'active', ?, 0, 1, 1)",
+            )
+            .bind(&id)
+            .bind(format!("member{index:03}"))
+            .bind(&short_code)
+            .execute(&ctx.state.db.pool)
+            .await
+            .unwrap();
+            seeded_ids.push(id);
+        }
+        let member_id = seeded_ids.last().unwrap().clone();
+        let repo::store::CreateOrderOutcome::Created(member_order) =
+            repo::store::create_pending_order(
+                &ctx.state.db.pool,
+                &member_id,
+                &package.id,
+                None,
+                None,
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("seed 用户应可创建订单");
+        };
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            "/api/v1/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        let alice_item = items
+            .iter()
+            .find(|item| item["id"] == alice_order.as_str())
+            .expect("Alice 的订单必须在管理端列表");
+        assert_eq!(alice_item["username"], "alice", "{alice_item}");
+        let member_item = items
+            .iter()
+            .find(|item| item["id"] == member_order.id.as_str())
+            .expect("seed 用户的订单必须在管理端列表");
+        assert_eq!(member_item["username"], "member204", "{member_item}");
+        assert_eq!(member_item["provider"], "manual", "{member_item}");
+
+        // 制造历史孤儿订单：关掉该连接的 FK 后删掉用户，订单行保留。
+        let mut conn = ctx.state.db.pool.acquire().await.unwrap();
+        sqlx::query("PRAGMA foreign_keys = OFF")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ?")
+            .bind(&member_id)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        drop(conn);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            "/api/v1/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let orphan = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == member_order.id.as_str())
+            .expect("用户缺失时订单不能被 LEFT JOIN 丢掉");
+        assert!(orphan["username"].is_null(), "{orphan}");
     }
 }

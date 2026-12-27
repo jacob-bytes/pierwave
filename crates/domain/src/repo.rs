@@ -80,6 +80,36 @@ pub(crate) async fn touch_config_revision(pool: &SqlitePool, at: i64) -> anyhow:
     touch_config_revision_in(&mut conn, at).await
 }
 
+/// 套餐当前可用节点数（`packages::find_by_id` 的 `node_count` 口径）。
+///
+/// * 未显式范围（`node_scope_explicit = 0`）= 系统里的全部节点数（含停用节点，
+///   范围与启用状态无关）；
+/// * 显式范围 = `package_nodes` 中**仍存在对应节点行**的条数（已删除的节点不
+///   算可用；显式空范围 = 0）。
+///
+/// 上架校验与下单校验共用这段语义，避免两处口径漂移。
+pub(crate) async fn usable_node_count_in(
+    conn: &mut sqlx::SqliteConnection,
+    package_id: &str,
+    node_scope_explicit: bool,
+) -> anyhow::Result<i64> {
+    if node_scope_explicit {
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*)
+             FROM package_nodes pn
+             JOIN nodes n ON n.id = pn.node_id
+             WHERE pn.package_id = ?",
+        )
+        .bind(package_id)
+        .fetch_one(conn)
+        .await?)
+    } else {
+        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM nodes")
+            .fetch_one(conn)
+            .await?)
+    }
+}
+
 /// 数据库维护：WAL checkpoint 与一次性数据修复标记。
 pub mod maintenance {
     use super::*;
@@ -2002,6 +2032,11 @@ pub mod users {
     /// 删除用户，并在**同一个 BEGIN IMMEDIATE 事务**里清理该用户名下的
     /// 自助转发与链（它们只有 `owner_user_id` 逻辑归属，没有外键级联）。
     ///
+    /// 该用户仍有 `pending` / `paid` 未完成订单时**拒绝删除**：返回
+    /// `deleted = false` 与 `open_orders > 0`，不写任何数据（路由映射 409
+    /// `user.open_orders_exist`）。允许删除时，历史 `fulfilled` / `cancelled`
+    /// 订单随用户级联清理，但删除前统计数量与金额写入 outcome 供审计。
+    ///
     /// 该用户创建的兑换码（`created_by NOT NULL REFERENCES users(id)`）在同一
     /// 事务里转给仍存在的管理员（优先 active 管理员），不会因删除用户被级联
     /// 删掉已用记录或未用码。
@@ -2028,6 +2063,37 @@ pub mod users {
             .bind(id)
             .fetch_optional(&mut *tx.conn())
             .await?;
+
+        // 仍有 pending / paid 未完成订单时拒绝删除：删除用户会级联清掉订单，
+        // 让管理员失去待收款 / 待开通凭证，也让 paid 订单无法退款追溯。
+        // 必须在同一个 BEGIN IMMEDIATE 事务里检查并返回 deleted=false，
+        // 此时还没有任何写入，直接回滚即可。
+        let open_orders: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM orders WHERE user_id = ? AND status IN ('pending', 'paid')",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx.conn())
+        .await?;
+        if open_orders > 0 {
+            return Ok(UserDeleteOutcome {
+                deleted: false,
+                affected_servers: Vec::new(),
+                reassigned_redeem_codes: 0,
+                open_orders,
+                deleted_orders: 0,
+                deleted_orders_amount_cents: 0,
+            });
+        }
+
+        // 历史已完成 / 已取消订单会随用户级联删除；删除前把数量与金额汇总
+        // 出来交给审计，避免历史订单无声消失。
+        let (deleted_orders, deleted_orders_amount_cents): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(amount_cents), 0)
+             FROM orders WHERE user_id = ? AND status IN ('fulfilled', 'cancelled')",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx.conn())
+        .await?;
 
         let affected_servers: Vec<String> = sqlx::query_scalar(
             "SELECT server_id FROM forwards WHERE owner_user_id = ?
@@ -2150,6 +2216,9 @@ pub mod users {
             deleted: removed,
             affected_servers,
             reassigned_redeem_codes,
+            open_orders: 0,
+            deleted_orders,
+            deleted_orders_amount_cents,
         })
     }
 
@@ -15639,12 +15708,80 @@ pub mod packages {
     ///
     /// 价格 > 0 与币种（恒 CNY）由接口层校验；这里不再重复业务判断，避免
     /// 维护两份规则。SQL 的 CHECK 只兜住币种/状态这类结构性不变量。
+    ///
+    /// 注意：本函数不做节点可用性校验（测试 / 历史数据修复会直接调用它）。
+    /// 管理端上架入口必须走 [`set_store_checked`]。
     pub async fn set_store(
         pool: &SqlitePool,
         id: &str,
         input: StoreUpdate,
     ) -> anyhow::Result<Option<Package>> {
+        let mut tx = WriteTx::begin(pool).await?;
         let ts = now();
+        if !apply_store_update(tx.conn(), id, &input, ts).await? {
+            return Ok(None);
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
+        tx.commit().await?;
+        find_by_id(pool, id).await
+    }
+
+    /// [`set_store`] 的结果；上架时在同一个写事务里校验套餐当前有可用节点。
+    #[derive(Debug)]
+    pub enum SetStoreOutcome {
+        /// 已保存并返回更新后的套餐（Box 避免枚举因 `Package` 过大而膨胀）。
+        Updated(Box<Package>),
+        NotFound,
+        /// 想把套餐设为可见，但该套餐当前一个可用节点都没有（显式空范围，
+        /// 或未设范围但系统里没有任何节点 / 显式范围的节点已被删除）。
+        NoNodes,
+    }
+
+    /// 管理端上架入口：与 [`set_store`] 相同的字段替换，但 `store_visible = true`
+    /// 时在同一个 `BEGIN IMMEDIATE` 事务里要求套餐当前 `usable_node_count > 0`。
+    ///
+    /// 上架后即使节点之后被删 / 范围被清空，下单事务仍会再次校验并返回
+    /// `NoUsableNodes`；这里只保证「上架那一刻清单有效」，修改价格时同样会
+    /// 重新校验，避免已可见但零节点的套餐被继续改价保存。
+    pub async fn set_store_checked(
+        pool: &SqlitePool,
+        id: &str,
+        input: StoreUpdate,
+    ) -> anyhow::Result<SetStoreOutcome> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let scope: Option<(i64,)> =
+            sqlx::query_as("SELECT node_scope_explicit FROM packages WHERE id = ?")
+                .bind(id)
+                .fetch_optional(tx.conn())
+                .await?;
+        let Some((explicit,)) = scope else {
+            return Ok(SetStoreOutcome::NotFound);
+        };
+        if input.store_visible {
+            let usable = usable_node_count_in(tx.conn(), id, explicit != 0).await?;
+            if usable <= 0 {
+                return Ok(SetStoreOutcome::NoNodes);
+            }
+        }
+        let ts = now();
+        if !apply_store_update(tx.conn(), id, &input, ts).await? {
+            return Ok(SetStoreOutcome::NotFound);
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
+        tx.commit().await?;
+        Ok(match find_by_id(pool, id).await? {
+            Some(package) => SetStoreOutcome::Updated(Box::new(package)),
+            None => SetStoreOutcome::NotFound,
+        })
+    }
+
+    /// 写商店字段（调用方负责事务与校验）。
+    async fn apply_store_update(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+        input: &StoreUpdate,
+        ts: i64,
+    ) -> anyhow::Result<bool> {
         let res = sqlx::query(
             "UPDATE packages SET
                 store_visible = ?,
@@ -15657,16 +15794,12 @@ pub mod packages {
         .bind(input.store_visible)
         .bind(input.price_cents)
         .bind(input.store_sort)
-        .bind(input.store_note)
+        .bind(&input.store_note)
         .bind(ts)
         .bind(id)
-        .execute(pool)
+        .execute(conn)
         .await?;
-        if res.rows_affected() == 0 {
-            return Ok(None);
-        }
-        touch_config_revision(pool, ts).await?;
-        find_by_id(pool, id).await
+        Ok(res.rows_affected() > 0)
     }
 
     /// 用户商店列表：只返回已上架且价格为正的套餐。
@@ -16713,16 +16846,56 @@ pub mod user_packages {
         Ok(row.flatten())
     }
 
-    /// 返回是否真的删掉了一行。
-    pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    /// 删除套餐实例的结果。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum DeleteOutcome {
+        Deleted,
+        NotFound,
+        /// 该实例由一张已 `fulfilled` 的订单开通（`orders.assigned_package_instance_id`
+        /// 指向它）：不能解绑 / 删除，否则已完成的订单会指向不存在的实例。
+        /// 带回引用它的订单 id，供接口层返回 409 `user_package.referenced_by_order`。
+        ReferencedByOrder {
+            order_id: String,
+        },
+    }
+
+    /// 带订单引用校验地删除套餐实例（同一 `BEGIN IMMEDIATE` 事务）。
+    ///
+    /// 只有 `status = 'fulfilled'` 且 `assigned_package_instance_id = id` 的订单
+    /// 会阻止删除；`pending` / `paid` / `cancelled` 订单不引用实例，不阻止。
+    /// 校验与删除在同一个写事务里完成，避免「先查无引用、随后 fulfill 写引用」
+    /// 的窗口。
+    pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<DeleteOutcome> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_packages WHERE id = ?)")
+                .bind(id)
+                .fetch_one(tx.conn())
+                .await?;
+        if !exists {
+            return Ok(DeleteOutcome::NotFound);
+        }
+        let referenced: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM orders
+             WHERE assigned_package_instance_id = ? AND status = 'fulfilled'
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(tx.conn())
+        .await?;
+        if let Some(order_id) = referenced {
+            return Ok(DeleteOutcome::ReferencedByOrder { order_id });
+        }
         let res = sqlx::query("DELETE FROM user_packages WHERE id = ?")
             .bind(id)
-            .execute(pool)
+            .execute(tx.conn())
             .await?;
-        if res.rows_affected() > 0 {
-            let _ = touch_config_revision(pool, now()).await;
+        if res.rows_affected() == 0 {
+            return Ok(DeleteOutcome::NotFound);
         }
-        Ok(res.rows_affected() > 0)
+        touch_config_revision_in(tx.conn(), now()).await?;
+        tx.commit().await?;
+        Ok(DeleteOutcome::Deleted)
     }
 
     /// 一个即将到期的套餐实例（续费提醒扫描用）。
@@ -16787,24 +16960,29 @@ pub mod user_packages {
 /// 自助商店：订单与兑换码（迁移 0076，契约见 `docs/STORE.md`）。
 ///
 /// 状态机为 `pending -> paid -> fulfilled`、用户自助取消的
-/// `pending -> cancelled` 与管理端的 `pending|paid -> cancelled`；
+/// `pending -> cancelled` 与管理端的 `pending|paid -> cancelled`（`paid` 需确认
+/// 退款并记录 `refunded_at` / `refund_note` / `refunded_by`）；
 /// `mark_paid` 只接受 pending，`fulfill` 只接受 paid，
 /// 但 fulfilled 重复调用会**幂等**返回既有实例，取消已 cancelled 的订单也
 /// **幂等**返回当前订单（`already_cancelled`）。`cancelled` 是终态。
 ///
 /// 并发不变量全部靠 `BEGIN IMMEDIATE` + 条件 UPDATE 实现：
 ///
-/// * 同一用户同一套餐最多一条 pending（另有部分唯一索引兜底）；取消后该
-///   索引不再命中，用户可以对同套餐重新下单；
+/// * 同一用户同一套餐最多一条进行中订单（`pending` 或 `paid`）：`pending`
+///   另有迁移 0076 的部分唯一索引兜底，`paid` 靠事务内先查后插保证；取消 /
+///   完成（fulfilled）后可对同套餐重新下单；
+/// * 下单在事务内校验 `expected_price_cents` 与套餐当前有可用节点；
+/// * 管理员取消 `paid` 必须 `refund_confirmed`；
 /// * 兑换码 `UPDATE ... WHERE used_at IS NULL` 保证一个码只成功一次；
 /// * fulfill 的实例创建、订单状态与 `assigned_package_instance_id` 同一事务提交，
-///   重复调用不会开出第二张卡。
+///   重复调用不会开出第二张卡；已 fulfilled 但实例缺失返回 `InstanceMissing`。
 pub mod store {
     use super::*;
 
     pub const ORDER_STATUSES: [&str; 4] = ["pending", "paid", "fulfilled", "cancelled"];
 
-    /// 下单结果：`Duplicate` 时把已有 pending 订单带回给接口层，用于 409 响应。
+    /// 下单结果：`Duplicate` 时把已有进行中（pending 或 paid）订单带回给接口层，
+    /// 用于 409 响应。
     #[derive(Debug)]
     pub enum CreateOrderOutcome {
         Created(Order),
@@ -16812,6 +16990,16 @@ pub mod store {
         /// 套餐不存在、未上架或没有有效价格：由事务内的模板快照校验得出，
         /// 接口层映射为 `store.package_unavailable`（404）。
         PackageUnavailable,
+        /// 客户端确认的下单价格（`expected_price_cents`）与事务内读到的当前
+        /// 价格不一致：不插入订单，接口层映射 409 `store.price_changed`。
+        PriceChanged {
+            package_id: String,
+            current_price_cents: i64,
+            current_name: String,
+        },
+        /// 套餐当前没有可用节点（显式空范围 / 节点已被删 / 系统无节点）：
+        /// 不插入订单，接口层映射 409 `store.package_no_nodes`。
+        NoUsableNodes,
     }
 
     /// 下单时在写事务内读取的套餐模板字段（只取构建条款快照所需的列）。
@@ -16819,6 +17007,7 @@ pub mod store {
     struct StoreOrderTemplate {
         name: String,
         store_visible: bool,
+        node_scope_explicit: bool,
         price_cents: Option<i64>,
         quota_bytes: Option<i64>,
         period_days: Option<i64>,
@@ -16854,6 +17043,21 @@ pub mod store {
         AlreadyCancelled(Order),
         NotFound,
         Conflict(Order),
+        /// 管理员取消 `paid` 订单但未确认退款（`refund_confirmed != true`）：
+        /// 订单保持 paid、不写任何退款字段，接口层映射 409
+        /// `order.refund_confirmation_required`。
+        RefundConfirmationRequired(Order),
+    }
+
+    /// 管理端取消订单的退款确认入参。
+    #[derive(Debug, Clone, Default)]
+    pub struct AdminCancelOptions {
+        /// 管理员已确认线下退款或无需退款；仅 `paid` 订单要求为 true。
+        pub refund_confirmed: bool,
+        /// 退款备注（路由层已 trim / 长度校验；空串归一为 None）。
+        pub refund_note: Option<String>,
+        /// 执行确认的管理员用户 id。
+        pub refunded_by: Option<String>,
     }
 
     #[derive(Debug)]
@@ -16868,10 +17072,14 @@ pub mod store {
             package_instance_id: String,
         },
         NotFound,
-        /// 订单不是 paid（pending / cancelled），或者 fulfilled 却缺实例 id。
+        /// 订单不是 paid（pending / cancelled）。
         Conflict(Order),
         /// 订单引用的套餐已被删除，无法开通。
         MissingPackage(Order),
+        /// 订单已是 fulfilled，但 `assigned_package_instance_id` 为空或对应实例
+        /// 已不存在：不能再当作幂等成功返回，接口层映射 409
+        /// `order.instance_missing`。
+        InstanceMissing(Order),
     }
 
     /// 兑换结果。`Invalid` 的 reason 只用于服务端日志，响应一律同一个错误码，
@@ -16885,11 +17093,16 @@ pub mod store {
     #[derive(Debug, Clone)]
     pub struct Redeemed {
         pub package_instance_id: String,
+        pub package_id: String,
         pub package_name: String,
         pub expires_at: Option<i64>,
         pub period_days: Option<i64>,
         /// 用户兑换前已有可用套餐 → 新实例与旧的并存（用量按瀑布扣减）。
         pub stacked: bool,
+        /// 本次兑换写入的 `provider = redeem` 订单 id（审计 target 用）。
+        pub order_id: String,
+        /// 兑换码末尾 4 位（脱敏）；明文码不进入订单 / 审计 / 日志。
+        pub code_last4: String,
     }
 
     pub async fn find_order(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Order>> {
@@ -16902,20 +17115,30 @@ pub mod store {
     }
 
     /// 管理端订单列表；`status = None` 返回全部。
+    ///
+    /// 左连接 `users` 带出 `username`（订单自身没有该列）；用户行不存在时
+    /// 返回 NULL 而不是丢单。`status` 过滤与排序都带 `o.` 前缀，避免 join
+    /// 后的列名歧义。
     pub async fn list_orders(
         pool: &SqlitePool,
         status: Option<&str>,
     ) -> anyhow::Result<Vec<Order>> {
         match status {
             Some(status) => Ok(sqlx::query_as::<_, Order>(
-                "SELECT * FROM orders WHERE status = ?
-                 ORDER BY created_at DESC, rowid DESC",
+                "SELECT o.*, u.username AS username
+                 FROM orders o
+                 LEFT JOIN users u ON u.id = o.user_id
+                 WHERE o.status = ?
+                 ORDER BY o.created_at DESC, o.rowid DESC",
             )
             .bind(status)
             .fetch_all(pool)
             .await?),
             None => Ok(sqlx::query_as::<_, Order>(
-                "SELECT * FROM orders ORDER BY created_at DESC, rowid DESC",
+                "SELECT o.*, u.username AS username
+                 FROM orders o
+                 LEFT JOIN users u ON u.id = o.user_id
+                 ORDER BY o.created_at DESC, o.rowid DESC",
             )
             .fetch_all(pool)
             .await?),
@@ -16941,7 +17164,8 @@ pub mod store {
         user_id: &str,
     ) -> anyhow::Result<Vec<Order>> {
         Ok(sqlx::query_as::<_, Order>(
-            "SELECT * FROM orders WHERE user_id = ? AND status = 'pending'
+            "SELECT * FROM orders
+             WHERE user_id = ? AND status IN ('pending', 'paid')
              ORDER BY created_at DESC, rowid DESC",
         )
         .bind(user_id)
@@ -16970,23 +17194,29 @@ pub mod store {
         .await?)
     }
 
-    /// 创建 pending 订单；同一用户同一套餐已经 pending 时返回 `Duplicate`。
+    /// 创建 pending 订单；同一用户同一套餐已有进行中（`pending` 或 `paid`）
+    /// 订单时返回 `Duplicate`（带回已有订单，可能是 paid）。
     ///
     /// 套餐可见性 / 价格校验与条款快照构建都在同一个 `BEGIN IMMEDIATE` 事务里
     /// 读取模板完成：与 [`super::packages::delete`] 的引用检查串行化，绝不会
     /// 出现「套餐已被删、订单却引用它」的窗口。客户端无法指定金额；整份条款
     /// JSON 在下单这一刻冻结，之后模板怎么改都不影响这张订单的开通内容。
-    /// 事务内先查后插，另外迁移里的部分唯一索引做最后一道保险。
+    ///
+    /// `expected_price_cents = Some(expected)` 时在同一事务里比对当前价格，
+    /// 不一致返回 `PriceChanged` 且不插入订单（未传时保持旧客户端兼容）。
+    /// 事务内先查后插保证「pending / paid 占用」互斥（迁移 0076 的部分唯一
+    /// 索引只覆盖 pending）；下单前还会校验套餐当前有可用节点。
     pub async fn create_pending_order(
         pool: &SqlitePool,
         user_id: &str,
         package_id: &str,
         note: Option<&str>,
+        expected_price_cents: Option<i64>,
     ) -> anyhow::Result<CreateOrderOutcome> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let template = sqlx::query_as::<_, StoreOrderTemplate>(
-            "SELECT name, store_visible, price_cents, quota_bytes, period_days,
-                    speed_limit_kbps, direction, node_ratio
+            "SELECT name, store_visible, node_scope_explicit, price_cents, quota_bytes,
+                    period_days, speed_limit_kbps, direction, node_ratio
              FROM packages WHERE id = ?",
         )
         .bind(package_id)
@@ -17002,6 +17232,35 @@ pub mod store {
         else {
             return Ok(CreateOrderOutcome::PackageUnavailable);
         };
+        // 进行中订单占用：pending 与 paid 都算，避免已支付未开通时重复下单。
+        if let Some(existing) = sqlx::query_as::<_, Order>(
+            "SELECT * FROM orders
+             WHERE user_id = ? AND package_id = ? AND status IN ('pending', 'paid')
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(package_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            return Ok(CreateOrderOutcome::Duplicate(existing));
+        }
+        // 价格确认：与事务内读到的当前价格比较；客户端传旧价 / 负数 / 0 都按
+        // 不一致处理，不插入订单。
+        if let Some(expected) = expected_price_cents {
+            if expected != amount_cents {
+                return Ok(CreateOrderOutcome::PriceChanged {
+                    package_id: package_id.to_string(),
+                    current_price_cents: amount_cents,
+                    current_name: template.name.clone(),
+                });
+            }
+        }
+        let usable =
+            usable_node_count_in(&mut tx, package_id, template.node_scope_explicit).await?;
+        if usable <= 0 {
+            return Ok(CreateOrderOutcome::NoUsableNodes);
+        }
         let terms = OrderTerms {
             name: template.name,
             price_cents: amount_cents,
@@ -17014,18 +17273,6 @@ pub mod store {
         };
         anyhow::ensure!(terms.price_cents > 0, "订单金额必须为正");
         let terms_json = serde_json::to_string(&terms)?;
-        if let Some(existing) = sqlx::query_as::<_, Order>(
-            "SELECT * FROM orders
-             WHERE user_id = ? AND package_id = ? AND status = 'pending'
-             ORDER BY created_at DESC, rowid DESC LIMIT 1",
-        )
-        .bind(user_id)
-        .bind(package_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        {
-            return Ok(CreateOrderOutcome::Duplicate(existing));
-        }
 
         let id = Uuid::new_v4().to_string();
         sqlx::query(
@@ -17137,13 +17384,20 @@ pub mod store {
     /// 管理端取消：`pending` 或 `paid`（未 fulfilled）→ `cancelled`。
     ///
     /// 不校验归属（管理端能看到全部订单）；已 cancelled 幂等返回当前订单，
-    /// fulfilled 返回 `Conflict`，不存在返回 `NotFound`。`paid` 订单尚未开通
-    /// 套餐实例，也没有任何库存 / 配额 / 兑换 / 流水副作用，因此取消只改订单
-    /// 状态与 `cancelled_at`，保留 `paid_at`，不做退款或其它回滚。
+    /// fulfilled 返回 `Conflict`，不存在返回 `NotFound`。
+    ///
+    /// * `pending`：只写 `status = 'cancelled'` 与 `cancelled_at`，保持现有行为；
+    /// * `paid`：必须 `options.refund_confirmed == true`，否则返回
+    ///   `RefundConfirmationRequired(order)` 且**不修改任何字段**。确认后写入
+    ///   `cancelled_at`、`refunded_at`(= at)、`refund_note`（trim 后的备注）与
+    ///   `refunded_by`，保留 `paid_at` 作为已收款凭证。退款本身在线下完成，
+    ///   这里只记录确认事实，不存在库存 / 配额 / 兑换 / 流水回滚（paid 尚未
+    ///   开通实例）。
     pub async fn cancel_order(
         pool: &SqlitePool,
         id: &str,
         at: i64,
+        options: AdminCancelOptions,
     ) -> anyhow::Result<CancelOrderOutcome> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
@@ -17154,20 +17408,47 @@ pub mod store {
             return Ok(CancelOrderOutcome::NotFound);
         };
         match order.status.as_str() {
-            "pending" | "paid" => {}
+            "pending" => {
+                let updated_rows = sqlx::query(
+                    "UPDATE orders SET status = 'cancelled', cancelled_at = ?
+                     WHERE id = ? AND status = 'pending'",
+                )
+                .bind(at)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                if updated_rows.rows_affected() != 1 {
+                    anyhow::bail!("订单取消状态更新失败：{id}");
+                }
+            }
+            "paid" => {
+                if !options.refund_confirmed {
+                    return Ok(CancelOrderOutcome::RefundConfirmationRequired(order));
+                }
+                let note = options
+                    .refund_note
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                let updated_rows = sqlx::query(
+                    "UPDATE orders
+                     SET status = 'cancelled', cancelled_at = ?, refunded_at = ?,
+                         refund_note = ?, refunded_by = ?
+                     WHERE id = ? AND status = 'paid'",
+                )
+                .bind(at)
+                .bind(at)
+                .bind(note)
+                .bind(options.refunded_by.as_deref())
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                if updated_rows.rows_affected() != 1 {
+                    anyhow::bail!("订单取消状态更新失败：{id}");
+                }
+            }
             "cancelled" => return Ok(CancelOrderOutcome::AlreadyCancelled(order)),
             _ => return Ok(CancelOrderOutcome::Conflict(order)),
-        }
-        let updated_rows = sqlx::query(
-            "UPDATE orders SET status = 'cancelled', cancelled_at = ?
-             WHERE id = ? AND status IN ('pending', 'paid')",
-        )
-        .bind(at)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        if updated_rows.rows_affected() != 1 {
-            anyhow::bail!("订单取消状态更新失败：{id}");
         }
         let updated = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
             .bind(id)
@@ -17197,14 +17478,24 @@ pub mod store {
         };
         match order.status.as_str() {
             "fulfilled" => {
-                return match order.assigned_package_instance_id.clone() {
-                    Some(package_instance_id) => Ok(FulfillOutcome::AlreadyFulfilled {
-                        order,
-                        package_instance_id,
-                    }),
-                    // 理论上不会出现；宁可报冲突也不要再开一张卡。
-                    None => Ok(FulfillOutcome::Conflict(order)),
+                // 幂等凭据必须真实存在：缺实例 id 或实例已被删除时返回
+                // `InstanceMissing`，绝不能当作「已完成」返回 200（路由层也
+                // 不能再拿到 null 实例还报成功）。
+                let Some(package_instance_id) = order.assigned_package_instance_id.clone() else {
+                    return Ok(FulfillOutcome::InstanceMissing(order));
                 };
+                let exists: bool =
+                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_packages WHERE id = ?)")
+                        .bind(&package_instance_id)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                if !exists {
+                    return Ok(FulfillOutcome::InstanceMissing(order));
+                }
+                return Ok(FulfillOutcome::AlreadyFulfilled {
+                    order,
+                    package_instance_id,
+                });
             }
             "paid" => {}
             _ => return Ok(FulfillOutcome::Conflict(order)),
@@ -17445,6 +17736,8 @@ pub mod store {
         let Some(code) = crate::redeem_code::normalize(raw_code) else {
             return Ok(RedeemOutcome::Invalid("malformed"));
         };
+        // 脱敏后缀：后续只把它写进订单与审计，绝不落完整明文码。
+        let code_last4 = crate::redeem_code::last4(&code);
 
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let Some(row) =
@@ -17568,14 +17861,15 @@ pub mod store {
             node_ratio,
         };
         let redeem_terms_json = serde_json::to_string(&redeem_terms)?;
+        let order_id = Uuid::new_v4().to_string();
         sqlx::query(
             "INSERT INTO orders
                 (id, user_id, package_id, package_name_snapshot, amount_cents, currency,
                  status, note, provider, created_at, paid_at, fulfilled_at,
-                 assigned_package_instance_id, terms_snapshot)
-             VALUES (?, ?, ?, ?, 0, 'CNY', 'fulfilled', NULL, 'redeem', ?, ?, ?, ?, ?)",
+                 assigned_package_instance_id, terms_snapshot, redeem_code_last4)
+             VALUES (?, ?, ?, ?, 0, 'CNY', 'fulfilled', NULL, 'redeem', ?, ?, ?, ?, ?, ?)",
         )
-        .bind(Uuid::new_v4().to_string())
+        .bind(&order_id)
         .bind(user_id)
         .bind(&row.package_id)
         .bind(&package_name)
@@ -17584,16 +17878,20 @@ pub mod store {
         .bind(at)
         .bind(&package_instance_id)
         .bind(&redeem_terms_json)
+        .bind(&code_last4)
         .execute(&mut *tx)
         .await?;
 
         tx.commit().await?;
         Ok(RedeemOutcome::Redeemed(Redeemed {
             package_instance_id,
+            package_id: row.package_id,
             package_name,
             expires_at,
             period_days,
             stacked,
+            order_id,
+            code_last4,
         }))
     }
 }

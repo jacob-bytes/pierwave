@@ -2390,6 +2390,10 @@ export interface Order {
   refunded_at?: number | null;
   /** 管理员取消已支付订单时填写的退款备注。 */
   refund_note?: string | null;
+  /** 执行退款确认的管理员用户 id。 */
+  refunded_by?: string | null;
+  /** 兑换码开通订单的兑换码末四位（脱敏关联）。 */
+  redeem_code_last4?: string | null;
 }
 
 /** `GET /api/v1/orders?status=`；`status` 省略 = 全部。 */
@@ -2517,6 +2521,10 @@ export interface RedeemResult extends ApplyWriteResponseFields {
   period_days: number | null;
   /** `true` = 与现有套餐并存（不是替换）。 */
   stacked: boolean;
+  /** 兑换码生成的开通记录订单 id。 */
+  order_id?: string;
+  /** 兑换码末四位（脱敏关联，不含明文）。 */
+  code_last4?: string;
 }
 
 /**

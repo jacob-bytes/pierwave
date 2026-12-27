@@ -755,6 +755,14 @@ pub struct UserDeleteOutcome {
     pub affected_servers: Vec<String>,
     /// 随删除一起转给其他用户的兑换码数量（生成者归属不丢）。
     pub reassigned_redeem_codes: u64,
+    /// 仍处于 `pending` / `paid` 的未完成订单数；> 0 时**没有删除用户**，
+    /// 调用方应返回 409 `user.open_orders_exist`。
+    pub open_orders: i64,
+    /// 随删除一起被级联清理的历史（`fulfilled` / `cancelled`）订单数量。
+    pub deleted_orders: i64,
+    /// 上述历史订单的金额合计（整数分）。审计 `user.delete` 必须记录，
+    /// 避免历史订单随级联删除无声消失。
+    pub deleted_orders_amount_cents: i64,
 }
 
 /// 删除服务器前的引用：哪条链的哪一跳仍在使用这台服务器。
@@ -1160,12 +1168,13 @@ pub struct StorePackage {
     pub store_note: Option<String>,
 }
 
-/// 订单（迁移 0076，取消时间见迁移 0092）。
+/// 订单（迁移 0076，取消时间见迁移 0092，退款记录与兑换码脱敏后缀见 0108）。
 ///
 /// `package_name_snapshot` 与 `amount_cents` 在下单时冻结；`currency` 恒为
 /// `CNY`（迁移里的 CHECK 约束 + 接口层校验）。状态迁移严格为
 /// `pending -> paid -> fulfilled`，以及用户自助取消的 `pending -> cancelled`；
-/// `cancelled` 与 `fulfilled` 都是终态，取消后可以重新下单同套餐。
+/// 管理员取消 `pending|paid -> cancelled`（`paid` 必须确认退款）。`cancelled`
+/// 与 `fulfilled` 都是终态，取消后可以重新下单同套餐。
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Order {
     pub id: String,
@@ -1183,7 +1192,21 @@ pub struct Order {
     pub fulfilled_at: Option<i64>,
     /// 用户取消时间（Unix 秒）；非 cancelled 订单为空。
     pub cancelled_at: Option<i64>,
+    /// 管理员取消已支付订单并确认退款的时间（Unix 秒，迁移 0108）。
+    /// 只有 `paid -> cancelled` 会写入；`pending` 取消为 NULL。
+    pub refunded_at: Option<i64>,
+    /// 管理员填写的退款备注（已 trim；迁移 0108）。仅已确认退款的取消有值。
+    pub refund_note: Option<String>,
+    /// 确认退款的管理员用户 id（迁移 0108）。
+    pub refunded_by: Option<String>,
     pub assigned_package_instance_id: Option<String>,
+    /// 兑换码开通记录的兑换码末尾 4 位（脱敏，迁移 0108）；手动订单为 NULL。
+    /// 完整明文码只存在于 `redeem_codes.code`，不写入订单 / 审计 / 日志。
+    pub redeem_code_last4: Option<String>,
+    /// 管理端订单列表按 `user_id` 左连接 `users.username`；其它 `SELECT *`
+    /// 查询（用户端 / 单条读取）没有该列，由 `sqlx(default)` 填 None。
+    #[sqlx(default)]
+    pub username: Option<String>,
     /// 下单（或兑换码兑换）时冻结的商品条款 JSON；历史订单为 NULL，开通时
     /// 回退到套餐模板现值。接口里解析成 JSON 对象输出，损坏时输出 null。
     #[serde(serialize_with = "terms_snapshot_as_json")]

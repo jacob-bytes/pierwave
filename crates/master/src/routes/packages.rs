@@ -917,7 +917,9 @@ pub async fn update_store(
     }
     let note = super::store::normalize_store_note(req.store_note)?;
     let before = repo::packages::find_by_id(&state.db.pool, &id).await?;
-    let package = repo::packages::set_store(
+    // 上架（含已可见时改价）在同一个写事务里要求套餐当前至少有 1 个可用
+    // 节点；零节点套餐上架会让用户买到无法分配的卡，直接 400 拒绝保存。
+    let package = match repo::packages::set_store_checked(
         &state.db.pool,
         &id,
         repo::packages::StoreUpdate {
@@ -928,7 +930,20 @@ pub async fn update_store(
         },
     )
     .await?
-    .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
+    {
+        repo::packages::SetStoreOutcome::Updated(package) => *package,
+        repo::packages::SetStoreOutcome::NotFound => {
+            return Err(AppError::not_found("package.not_found", None, "资源不存在"));
+        }
+        repo::packages::SetStoreOutcome::NoNodes => {
+            return Err(AppError::coded(
+                "package.store_no_nodes",
+                Some(json!({ "package_id": &id })),
+                "套餐当前没有可用节点，不能上架或保存上架设置 / \
+                 This package has no usable nodes and cannot be listed",
+            ));
+        }
+    };
 
     crate::audit::record(
         &state,
@@ -1310,7 +1325,7 @@ mod tests {
         .await
         .unwrap();
         let repo::store::CreateOrderOutcome::Created(order) =
-            repo::store::create_pending_order(&state.db.pool, &user.id, &package_id, None)
+            repo::store::create_pending_order(&state.db.pool, &user.id, &package_id, None, None)
                 .await
                 .unwrap()
         else {
@@ -1372,17 +1387,20 @@ mod tests {
         .await
         .unwrap();
         let repo::store::CreateOrderOutcome::Created(other_order) =
-            repo::store::create_pending_order(&state.db.pool, &user.id, &other_id, None)
+            repo::store::create_pending_order(&state.db.pool, &user.id, &other_id, None, None)
                 .await
                 .unwrap()
         else {
             panic!("应创建第二个 pending 订单");
         };
-        let repo::store::CancelOrderOutcome::Cancelled(_) =
-            repo::store::cancel_order(&state.db.pool, &other_order.id, repo::now())
-                .await
-                .unwrap()
-        else {
+        let repo::store::CancelOrderOutcome::Cancelled(_) = repo::store::cancel_order(
+            &state.db.pool,
+            &other_order.id,
+            repo::now(),
+            repo::store::AdminCancelOptions::default(),
+        )
+        .await
+        .unwrap() else {
             panic!("pending 订单应能取消");
         };
         let (status, body) = request(
@@ -2378,6 +2396,121 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["code"], "package.not_found");
+    }
+
+    /// 上架（含已可见时改价）要求套餐当前至少有 1 个可用节点：显式空范围、
+    /// 系统没有任何节点、或上架后节点被删，都必须拒绝保存并保持原值。
+    #[tokio::test]
+    async fn listing_requires_at_least_one_usable_node() {
+        let (app, state, cookie, _server_id, nodes) = setup().await;
+
+        // 1) 显式空范围（系统里有节点，但一个都不给）→ 上架被拒。
+        let empty_id =
+            create_package(&app, &cookie, json!({"name": "空范围", "node_ids": []})).await;
+        let empty_uri = format!("/api/v1/packages/{empty_id}/store");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &empty_uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1000,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let saved = package_item(&list_body, &empty_id);
+        assert_eq!(saved["store_visible"], false, "被拒绝的上架不得保存");
+        assert!(saved["price_cents"].is_null(), "{saved}");
+
+        // 2) 有节点时可正常上架。
+        let ok_id = create_package(&app, &cookie, json!({"name": "有节点"})).await;
+        let ok_uri = format!("/api/v1/packages/{ok_id}/store");
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &ok_uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1000,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], true);
+
+        // 3) 上架后节点被删：已可见时改价同样被拒，旧价格保持不变。
+        for node in &nodes {
+            assert!(repo::nodes::delete(&state.db.pool, &node.id).await.unwrap());
+        }
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &ok_uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1200,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let saved = package_item(&list_body, &ok_id);
+        assert_eq!(saved["store_visible"], true, "{saved}");
+        assert_eq!(saved["price_cents"], 1000, "被拒绝的改价不得保存：{saved}");
+
+        // 下架不受「必须有节点」限制，仍可保存。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &ok_uri,
+            Some(json!({
+                "store_visible": false,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], false);
+
+        // 4) 系统里没有任何节点：默认范围（未设范围）套餐上架被拒。
+        let none_id = create_package(&app, &cookie, json!({"name": "无节点系统"})).await;
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/packages/{none_id}/store"),
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1000,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let saved = package_item(&list_body, &none_id);
+        assert_eq!(saved["store_visible"], false, "{saved}");
     }
 
     /// 改套餐模板的资格/下发相关字段（配额、转发、规则模板、订阅模板）必须

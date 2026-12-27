@@ -538,6 +538,15 @@ pub async fn delete(
     let removed = load_user(&state, &id).await?;
     let outcome =
         repo::users::delete_with_redeem_recipient(&state.db.pool, &id, Some(&user.0.id)).await?;
+    // 仍有 pending / paid 未完成订单：不删除、不审计、不标脏，返回明确 409。
+    if outcome.open_orders > 0 {
+        return Err(AppError::conflict(
+            "user.open_orders_exist",
+            Some(json!({ "user_id": &id, "open_orders": outcome.open_orders })),
+            "该用户还有未完成的订单，请先取消或完成后再删除 / \
+             This user still has open orders; cancel or fulfill them before deleting the user",
+        ));
+    }
     if !outcome.deleted {
         return Err(AppError::not_found("user.not_found", None, "资源不存在"));
     }
@@ -552,6 +561,8 @@ pub async fn delete(
             "status": &removed.status,
             "affected_servers": outcome.affected_servers.len(),
             "reassigned_redeem_codes": outcome.reassigned_redeem_codes,
+            "deleted_orders": outcome.deleted_orders,
+            "deleted_orders_amount_cents": outcome.deleted_orders_amount_cents,
         }),
     )
     .await;
@@ -848,12 +859,27 @@ pub async fn delete_user_package(
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
     let removed = repo::user_packages::find_view_by_id(&state.db.pool, &id).await?;
-    if !repo::user_packages::delete(&state.db.pool, &id).await? {
-        return Err(AppError::not_found(
-            "user_package.not_found",
-            None,
-            "资源不存在",
-        ));
+    match repo::user_packages::delete(&state.db.pool, &id).await? {
+        repo::user_packages::DeleteOutcome::Deleted => {}
+        repo::user_packages::DeleteOutcome::NotFound => {
+            return Err(AppError::not_found(
+                "user_package.not_found",
+                None,
+                "资源不存在",
+            ));
+        }
+        repo::user_packages::DeleteOutcome::ReferencedByOrder { order_id } => {
+            return Err(AppError::conflict(
+                "user_package.referenced_by_order",
+                Some(json!({
+                    "order_id": order_id,
+                    "user_id": removed.as_ref().map(|item| item.user_id.clone()),
+                    "package_instance_id": &id,
+                })),
+                "该套餐实例由已完成订单开通，不能解绑或删除 / \
+                 This package instance was provisioned by a fulfilled order and cannot be unbound or deleted",
+            ));
+        }
     }
     if let Some(removed) = removed {
         crate::audit::record(

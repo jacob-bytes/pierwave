@@ -5,6 +5,7 @@
 [`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
 与 [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
 与 [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql)，
+与 [`0108_store_round3.sql`](../crates/domain/migrations/0108_store_round3.sql)，
 本文是接口与业务规则的唯一契约。
 
 Self-service package purchase and redeem-code activation. The schema lives in migration
@@ -12,9 +13,10 @@ Self-service package purchase and redeem-code activation. The schema lives in mi
 [`0092_store_order_cancelled_at.sql`](../crates/domain/migrations/0092_store_order_cancelled_at.sql)
 and [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
 and [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql);
+and [`0108_store_round3.sql`](../crates/domain/migrations/0108_store_round3.sql);
 this document is the contract for the APIs and business rules.
 
-- 版本 / Version: 迁移 0076 + 0092 + 0097 + 0099（只追加）/ migrations 0076 + 0092 + 0097 + 0099 (append-only)
+- 版本 / Version: 迁移 0076 + 0092 + 0097 + 0099 + 0108（只追加）/ migrations 0076 + 0092 + 0097 + 0099 + 0108 (append-only)
 - 币种 / Currency: 仅人民币 `CNY` / CNY only
 - 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
 
@@ -34,6 +36,16 @@ this document is the contract for the APIs and business rules.
 上架（`store_visible = 1`）必须同时满足 `price_cents > 0`。下架时允许清空价格。
 
 Listing (`store_visible = 1`) requires `price_cents > 0`. A hidden package may have no price.
+上架还必须至少有一个**当前可用节点**（未显式范围 = 系统存在节点；显式范围 =
+`package_nodes` 中至少一个节点仍存在），否则 `PATCH .../store` 返回
+`400 package.store_no_nodes` 且不保存。上架后节点被删 / 范围被清空不自动下架，
+但下单会在事务内再次校验并返回 `409 store.package_no_nodes`。
+Listing also requires at least one usable node (all nodes when no explicit scope is
+set, or at least one still-existing bound node for an explicit scope); otherwise
+`PATCH .../store` returns `400 package.store_no_nodes` and saves nothing. Deleting
+nodes or clearing the scope after listing does not auto-hide the package, but
+placing an order re-checks inside the transaction and returns
+`409 store.package_no_nodes`.
 
 ### 1.2 `orders`
 
@@ -50,11 +62,21 @@ Listing (`store_visible = 1`) requires `price_cents > 0`. A hidden package may h
 | `note` | 用户备注（≤ 500 字符）/ user note (max 500 chars) |
 | `provider` | `manual`（自助下单）\| `redeem`（兑换码开通记录）/ manual order or redeem record |
 | `created_at` / `paid_at` / `fulfilled_at` / `cancelled_at` | Unix 秒；`cancelled_at` 由迁移 0092 追加 / Unix seconds; `cancelled_at` added by migration 0092 |
+| `refunded_at` / `refund_note` / `refunded_by` | 迁移 0108 追加；管理员取消 `paid` 订单并确认退款时写入确认时间、trim 后的退款备注与管理员用户 id。`pending` 取消与历史订单为 `NULL` / appended by 0108: refund confirmation time, trimmed note and admin user id written when an administrator cancels a `paid` order with confirmed refund; `NULL` for pending cancellations and historical rows |
+| `redeem_code_last4` | 迁移 0108 追加；兑换码开通记录的兑换码末尾 4 位（脱敏）；手动订单为 `NULL`。完整明文码只在 `redeem_codes.code` / appended by 0108: last four chars of the redeemed code (masked) on redeem records; `NULL` for manual orders. Plaintext exists only in `redeem_codes.code` |
 | `assigned_package_instance_id` | fulfill 生成的套餐实例 id；幂等凭据 / instance created by fulfill; idempotency key |
 
-同一用户对同一套餐最多只有一条 `status = 'pending'` 的订单，由部分唯一索引兜底：
+同一用户对同一套餐最多只有一条**进行中**（`pending` 或 `paid`）订单。迁移 0076
+的部分唯一索引只覆盖 `pending`；`paid` 的互斥由下单的 `BEGIN IMMEDIATE`
+事务内先查后插保证（不新增覆盖 `paid` 的唯一索引，避免历史同时存在
+pending + paid 的数据导致迁移失败或静默改账）。迁移 0076 的部分唯一索引：
 
-A partial unique index enforces at most one pending order per user/package:
+A user has at most one in-progress (`pending` or `paid`) order per package. The
+0076 partial unique index covers `pending` only; the `paid` exclusion is enforced
+by the check-then-insert inside the `BEGIN IMMEDIATE` order transaction (no
+unique index covering `paid` is added, so historical rows with both pending and
+paid for one user/package can neither break the migration nor be silently
+rewritten). The 0076 partial unique index is:
 
 ```sql
 CREATE UNIQUE INDEX idx_orders_pending_unique
@@ -140,6 +162,12 @@ are JSON.
 
 - `store_visible = true` 时 `price_cents` 必须存在且 `> 0`，否则 `400 store.price_invalid`；
   / when listing, `price_cents` is required and must be `> 0`.
+- `store_visible = true` 时套餐当前必须至少有一个可用节点（显式空范围 / 系统无节点 /
+  绑定节点已删都算 0），否则 `400 package.store_no_nodes` 且不保存；已上架的套餐
+  改价格 / 排序 / 卖点同样重新校验，保证清单有效。下架（`false`）不受此限制。
+  / listing requires at least one usable node; otherwise `400 package.store_no_nodes`
+  and nothing is saved. Edits to an already-visible package re-check this. Hiding is
+  not restricted.
 - 显式 `price_cents <= 0` 一律拒绝（即使隐藏）/ explicit non-positive price is always rejected.
 - 缺省 `price_cents` / `store_note` 等价于 `null`；缺省 `store_sort` 等价于 `0`。
   / omitted price/note mean `null`; omitted sort means `0`.
@@ -157,9 +185,13 @@ are JSON.
 
 - `status` 缺省 = 全部；取值 `pending|paid|fulfilled|cancelled`。
 - 非法状态 → `400 order.status_invalid`。
+- 每行订单带 `provider`（`manual` / `redeem`）与 `username`（按 `user_id` 左连接
+  `users`；用户已不存在的历史行返回 `null` 而不是丢单或报错）。
 
 Returns `{ "items": [Order...] }`, newest first. `status` is optional; invalid values
-return `400 order.status_invalid`.
+return `400 order.status_invalid`. Each row carries `provider` (`manual` / `redeem`)
+and `username` (left join on `users`; historical rows whose user no longer exists
+return `null` instead of being dropped or erroring).
 
 已取消订单仍会出现在管理端列表（可用 `?status=cancelled` 筛选），行内只读。
 管理员也可以取消 `pending` 或 `paid`（尚未 `fulfilled`）的订单（见 2.3）；
@@ -173,26 +205,44 @@ cancellation remains `pending` only.
 ### 2.3 `POST /api/v1/orders/{id}/cancel`
 
 管理员取消 **pending 或 paid（未 fulfilled）** 订单，与会员自助取消共用同一
-状态机与审计动作：`pending|paid → cancelled`，写入 `cancelled_at`。请求体可为空 JSON。
+状态机与审计动作：`pending|paid → cancelled`，写入 `cancelled_at`。
+请求体是可选的 JSON：`{ "refund_confirmed": bool, "refund_note"?: string }`；
+空 body（含只有空白）对 `pending` 仍兼容。
 
 - 成功返回 `{ "order": Order, "already_cancelled": false }`。
 - 已 `cancelled` → 幂等 `200`，返回当前订单 + `already_cancelled: true`，不改
-  `cancelled_at`，不重复写审计。
+  `cancelled_at` / 退款字段，不重复写审计；即使没带 `refund_confirmed` 也返回幂等成功。
 - `fulfilled` → `409 order.status_conflict`（`required_status = "pending|paid"`）；
   `paid` 可以取消（尚未开通套餐实例）。
 - 不存在 → `404 order.not_found`；非管理员 → `403`。
-- 取消只改订单状态并释放 pending 唯一索引，不动套餐实例 / 订阅 / 兑换码；
-  `paid` 取消保留 `paid_at`，**不自动退款**，也不存在库存 / 配额 / 兑换 / 流水
-  回滚（paid 尚未开通实例，没有这些副作用）。审计动作仍是
-  `order.cancel`（target = 订单 id，detail 增加 `"by": "admin"`，`from` 为原状态）。
+- `pending` 取消：只写 `status = 'cancelled'` 与 `cancelled_at`，保持旧行为。
+- `paid` 取消：请求必须带 `refund_confirmed: true`（确认已线下退款或无需退款），
+  否则 `409 order.refund_confirmation_required`（`params.order_id` /
+  `params.amount_cents` / `params.current_status = "paid"`），订单仍为 `paid`、
+  不写任何退款字段。确认后写入 `cancelled_at`、`refunded_at`（本次取消时间，
+  Unix 秒）、`refund_note`（去首尾空白，空串归一为 `null`，≤ 500 字符，超出
+  `400 store.note_too_long`）与 `refunded_by`（确认操作的管理员用户 id），
+  保留 `paid_at` 作为已收款凭证。本接口**不执行在线退款**，只记录确认事实；
+  不存在库存 / 配额 / 兑换 / 流水回滚（paid 尚未开通实例）。
+- 取消只改订单并释放 pending 唯一索引，不动套餐实例 / 订阅 / 兑换码。
+- 审计动作始终是 `order.cancel`（target = 订单 id，detail 含 `"by": "admin"`、
+  `from` / `to`）。`pending` 取消保持原 args；`paid` 取消额外记录
+  `"refunded": true`、`refunded_at`、`refund_note`、`refunded_by` 且
+  `"from": "paid"`。重复取消不写第二条。
 
 Cancels a **pending or paid (not yet fulfilled)** order as an administrator, sharing
 the member cancel state machine and audit action. Already-cancelled orders are
 idempotent; fulfilled orders return `409 order.status_conflict`; missing orders
-return `404 order.not_found`. Cancelling a paid order keeps `paid_at`, issues no
-automatic refund, and has no inventory/quota/redeem/ledger rollback because no
-package instance was created. The audit entry is still `order.cancel` with
-`"by": "admin"` and the original status in `from`.
+return `404 order.not_found`. The optional JSON body is
+`{ "refund_confirmed": bool, "refund_note"?: string }`; an empty body stays valid
+for pending orders. Cancelling a `paid` order requires `refund_confirmed: true`
+(otherwise `409 order.refund_confirmation_required`, order untouched) and then
+records `cancelled_at`, `refunded_at`, the trimmed `refund_note` (max 500 chars)
+and `refunded_by` (admin user id), keeping `paid_at`. No online refund is issued
+and there is no inventory/quota/redeem/ledger rollback because no package
+instance was created. The audit entry is `order.cancel` with `"by": "admin"`; paid
+cancellations additionally carry `"refunded": true`, `refunded_at`, `refund_note`
+and `refunded_by` with `"from": "paid"`.
 
 ### 2.4 `POST /api/v1/orders/{id}/mark-paid`
 
@@ -225,10 +275,19 @@ idempotent.
 ```
 
 - 已 `fulfilled`：**幂等**，直接返回既有实例，`already_fulfilled = true`，不会新开卡。
+  事务内会校验 `assigned_package_instance_id` 非空且对应实例仍存在；缺失或
+  实例已被删返回 `409 order.instance_missing`（`params.order_id` /
+  `params.package_instance_id`），不会返回 200 + null 实例。
   / already fulfilled: returns the same instance with `already_fulfilled = true`.
+  The transaction verifies the assigned instance id is present and the instance
+  still exists; otherwise `409 order.instance_missing`.
 - `pending` / `cancelled` → `409 order.status_conflict`。
 - 订单不存在 → `404 order.not_found`。
 - 套餐已被删除 → `409 order.package_unavailable`（订单仍保留为历史凭证）。
+- 路由在返回 `package_instance` 前再次确认实例存在；缺失同样映射
+  `409 order.instance_missing`。
+- 由 fulfilled 订单开通的套餐实例不能通过 `DELETE /api/v1/user-packages/{id}`
+  解绑 / 删除（见 2.8）；请勿在订单仍为 fulfilled 时直接删除实例。
 
 开通**只读订单快照**（`terms_snapshot`）里的 `quota_bytes` / `period_days` /
 `speed_limit_kbps` / `direction` / `node_ratio`，不再读套餐模板现值；模板改名、
@@ -303,6 +362,7 @@ instances, and the renewal scan considers only the current instance per
 明文码不会写进审计或日志；审计只记录套餐、数量与有效期。
 
 Plaintext codes are returned only in this response and never written to audit logs.
+兑换成功与作废也不落明文：见 3.5 与 2.7。
 
 ### 2.7 `GET /api/v1/redeem-codes?package_id=&unused=`
 
@@ -311,6 +371,42 @@ Plaintext codes are returned only in this response and never written to audit lo
 - `package_id` 缺省 = 全部套餐。
 - `unused=true` = 只看未用；`unused=false` = 只看已用；缺省 = 全部。
 - 管理员可以看到码本身与 `used_by` / `used_at`；该接口仅管理员可用。
+- 作废（`POST /api/v1/redeem-codes/{code}/revoke`）成功后写审计
+  `redeem_code.revoke`：target 为脱敏标识 `redeem_code:****{last4}`，detail
+  含 `revoked: true`、`code_last4` 与稳定指纹 `code_hash`（归一化码 SHA-256
+  十六进制前 16 位）。target / detail 均不含完整明文码，同尾号码仍可借
+  `code_hash` 区分。作废幂等（重复作废不重复写审计）。
+
+### 2.8 `DELETE /api/v1/user-packages/{id}`
+
+管理员人工解绑 / 删除套餐实例。同一个 `BEGIN IMMEDIATE` 事务内校验是否有
+`status = 'fulfilled'` 且 `assigned_package_instance_id = id` 的订单：
+存在则 **409 `user_package.referenced_by_order`**（`params.order_id` /
+`user_id` / `package_instance_id`），不删除、不写审计、不标脏。`pending` /
+`paid` / `cancelled` 订单不引用实例，不阻止删除；`fulfilled` 订单会在
+`fulfill` 幂等路径再次校验实例存在。其它解绑成功路径保持原行为
+（`user_package.unbind` 审计 + 立即下发期望态）。
+
+Unbinding an instance is rejected in the same write transaction with `409
+user_package.referenced_by_order` when a `fulfilled` order references it; nothing
+is deleted, audited or marked dirty. Pending/paid/cancelled orders do not block
+deletion.
+
+### 2.9 `DELETE /api/v1/users/{id}`
+
+删除用户时在同一 `BEGIN IMMEDIATE` 事务里检查该用户的进行中订单
+（`status IN ('pending', 'paid')`）：存在则**不删除、不审计、不标脏**，返回
+`409 user.open_orders_exist`（`params.open_orders` = 数量，`params.user_id`）。
+取消 / 完成全部进行中订单后可正常删除。历史 `fulfilled` / `cancelled` 订单
+仍随用户级联清理，但删除前统计数量与金额写入 `UserDeleteOutcome` 与
+`user.delete` 审计的 `deleted_orders` / `deleted_orders_amount_cents`，避免
+历史订单无声消失。
+
+Deleting a user with `pending` / `paid` orders is refused with `409
+user.open_orders_exist` (no deletion, audit or dirty marking). Once open orders
+are cancelled or fulfilled, deletion proceeds; cascaded historical orders are
+summarised in the `user.delete` audit as `deleted_orders` and
+`deleted_orders_amount_cents`.
 
 ---
 
@@ -349,19 +445,30 @@ no way to address another user.
   `store_sort DESC, price_cents ASC` 排序。
 - `current_package_ids`：当前持有（原始状态 active 且未过期）的套餐模板 id，去重。
   已用尽但未过期的实例仍算持有；是否可用看套餐实例的 `status`。
-- `pending_orders`：本人 `pending` 订单，按创建时间倒序。
+- `pending_orders`：本人进行中订单（`status IN ('pending', 'paid')`），按创建
+  时间倒序；`paid` 订单在开通 / 取消前持续占用该列表。
 
 ### 3.2 `POST /api/v1/me/store/orders`
 
 ```json
-{ "package_id": "…", "note": "请尽快" }
+{ "package_id": "…", "note": "请尽快", "expected_price_cents": 1999 }
 ```
 
 - 下架 / 不存在 / 未定价 / 价格 ≤ 0 → `404 store.package_unavailable`。
-- 同一用户同一套餐已有 `pending` → `409 store.duplicate_pending`，
-  已有订单放在响应的 `params.order` 里（`params.order_id` 也有）。
+- 同一用户同一套餐已有进行中订单（`pending` 或 `paid`）→
+  `409 store.duplicate_pending`，已有订单放在响应的 `params.order` 里
+  （`params.order_id` 也有；`params.order.status` 可能是 `pending` 或 `paid`）。
+  取消 / 完成（`fulfilled`）后可以重新下单同套餐。
+- `expected_price_cents`（可选）：用户确认的下单价格（分）。事务内与当前
+  `price_cents` 比较；不一致（含旧价、0、负数）返回 `409 store.price_changed`，
+  `params` 含 `package_id`、`current_price_cents`、`current_name`，**不插入订单**。
+  缺省时保持旧客户端兼容，按当前价格下单。价格读取与比较在同一个
+  `BEGIN IMMEDIATE` 事务里完成，改价与下单不会产生按旧价成交的订单。
+- 套餐当前没有可用节点（显式空范围 / 节点已删 / 系统无节点）→
+  `409 store.package_no_nodes`（`params.package_id`），不插入订单。
 - 客户端传入的金额、套餐名一律忽略；`amount_cents` 与
-  `package_name_snapshot` 均取服务端当前套餐。
+  `package_name_snapshot` 均取服务端当前套餐（`expected_price_cents` 只用于
+  确认，不会成为订单金额）。
 - `note` 去首尾空白，空串归一成 `null`，超 500 字符 `400 store.note_too_long`。
 - 可选 `currency`：缺省或 `CNY`；其它值 `400 store.currency_unsupported`。
 - 成功返回 `{ "order": Order }`，状态 `pending`，`provider = "manual"`。
@@ -372,12 +479,17 @@ no way to address another user.
 按 `created_at DESC`（同秒用 rowid 倒序兜底）。兑换码开通记录也在其中（`provider = "redeem"`，金额 0）。
 
 返回的订单包含 `cancelled`（取消后的订单仍在列表中，`cancelled_at` 非空）；
-`GET /api/v1/me/store` 的 `pending_orders` 只含 `status = 'pending'`，取消后立即消失。
+`GET /api/v1/me/store` 的 `pending_orders` 含 `pending` 与 `paid`，取消 / 开通后
+立即消失。订单 JSON 含 `provider`、可选的 `refunded_at` / `refund_note` /
+`refunded_by`（管理员确认退款的取消）以及 `redeem_code_last4`（兑换码记录，
+脱敏）。`username` 在该端点恒为 `null`（管理端列表才 join）。
 
 `{ "items": [Order...] }` with every order owned by the caller, newest first. Cancelled
 orders remain in this list with `cancelled_at` set; `pending_orders` in
-`GET /api/v1/me/store` only contains `status = 'pending'`, so a cancelled order
-disappears from it immediately.
+`GET /api/v1/me/store` contains both `pending` and `paid` orders and drops them
+once cancelled or fulfilled. Order JSON includes `provider`, optional
+`refunded_at` / `refund_note` / `refunded_by` and the masked `redeem_code_last4`
+for redeem records. `username` is always `null` here (joined on the admin list).
 
 ### 3.4 `POST /api/v1/me/store/orders/{id}/cancel`
 
@@ -414,7 +526,8 @@ Only the owner and only `pending` orders can be cancelled. The response is
   package_missing`（日志不记录明文码）。
 - 事务内依次校验：未用、未过期、套餐仍存在 → 创建套餐实例（立即生效）→
   `UPDATE redeem_codes SET used_by, used_at WHERE used_at IS NULL` → 写一条
-  `provider = "redeem"`、`amount_cents = 0`、`status = "fulfilled"` 的订单。
+  `provider = "redeem"`、`amount_cents = 0`、`status = "fulfilled"` 的订单，
+  并把兑换码末尾 4 位写入订单 `redeem_code_last4`（脱敏，不落明文）。
   兑换码不锁定生成时的模板条款；兑换时按当时套餐值开通，并把该时刻的条款写入
   实例冻结列与订单的 `terms_snapshot`。
   同模板续期规则与订单一致：从同模板有效实例的最晚到期与 now 的较晚者起算
@@ -428,12 +541,20 @@ Only the owner and only `pending` orders can be cancelled. The response is
 ```json
 {
   "package_instance_id": "…",
+  "order_id": "…",
+  "code_last4": "WXYZ",
   "package_name": "月付",
   "expires_at": 1799999999,
   "period_days": 30,
   "stacked": false
 }
 ```
+
+`order_id` / `code_last4` 为新增可选字段；原有字段保持不变。成功时写审计
+`redeem_code.redeem`：target = 订单 id，detail 含 `user_id`、`package_id`、
+`package_name`、`package_instance_id`、`order_id`、`code_last4`、`expires_at`、
+`period_days`、`stacked`；**禁止写入完整明文码**。失败兑换不写该审计，日志也
+不记录明文码。
 
 可选 `currency` 字段同下单接口：只接受缺省或 `CNY`。
 
@@ -443,15 +564,27 @@ Only the owner and only `pending` orders can be cancelled. The response is
 
 1. **币种**：订单与商店价格只支持 CNY；数据库 `orders.currency` 有
    `CHECK (currency = 'CNY')`，接口层拒绝其它币种。
-2. **金额服务端计算**：下单价格取 `packages.price_cents`，客户端字段被忽略。
+2. **金额服务端计算**：下单价格取 `packages.price_cents`，客户端金额字段被忽略；
+   可选的 `expected_price_cents` 只做事务内确认（不一致返回
+   `409 store.price_changed` 且不落单），不会成为订单金额。
+   The server computes the amount from `packages.price_cents`; the optional
+   `expected_price_cents` is only a transactional confirmation and never becomes
+   the order amount.
 3. **状态严格迁移**：`pending → paid → fulfilled`，或用户自助 `pending → cancelled`、
    管理员 `pending|paid → cancelled`；`cancelled` / `fulfilled` 都是终态。
    `mark-paid` 不接受非 pending，`fulfill` 不接受非 paid；取消已 cancelled 幂等，
-   fulfilled 取消返回 409（paid 可由管理员取消，用户自助仍只允许 pending）。
+   fulfilled 取消返回 409（paid 可由管理员取消且必须 `refund_confirmed: true`，
+   用户自助仍只允许 pending）。`fulfilled` 幂等路径要求实例仍存在，否则
+   `409 order.instance_missing`。同一用户同一套餐最多一条进行中（`pending` /
+   `paid`）订单，取消 / 完成后方可重下。
    Strict status machine: `pending → paid → fulfilled` or user-driven
    `pending → cancelled` / admin `pending|paid → cancelled`; both `cancelled` and
    `fulfilled` are terminal. Repeat cancel is idempotent; cancelling fulfilled
-   returns 409 (admins may cancel paid; users may only cancel pending).
+   returns 409 (admins may cancel paid only with `refund_confirmed: true`; users
+   may only cancel pending). Fulfilled idempotency requires the instance to still
+   exist, otherwise `409 order.instance_missing`. At most one in-progress
+   (`pending`/`paid`) order per user/package is allowed; re-order after cancel or
+   fulfillment.
 4. **fulfill 幂等**：`assigned_package_instance_id` 是唯一凭据，重复调用返回同一实例。
 5. **兑换码单次使用**：并发下只有一个事务能把 `used_at` 从 NULL 改成时间戳。
 6. **用户隔离**：所有 `/me/*` 端点只使用 `CurrentUser`，没有可指向别人的参数。
@@ -484,6 +617,8 @@ Only the owner and only `pending` orders can be cancelled. The response is
     `redeem_code.used`，不存在 404 `redeem_code.not_found`。`unused=true` 不再包含
     作废码，兑换时作废码与不存在/已用统一返回 `store.redeem_invalid`（防枚举）。
     `revoke` / `revoked_at` 由迁移 `0100_redeem_code_revoked_at.sql` 追加。
+    作废审计 `redeem_code.revoke` 不落明文码（target = `redeem_code:****{last4}`，
+    额外记录 `code_last4` 与 `code_hash`）。
     Redeem codes can be revoked with `POST /api/v1/redeem-codes/{code}/revoke`:
     only unused codes are revoked (`revoked_at`, rows kept, repeat calls
     idempotent); used codes return 400 `redeem_code.used`, unknown codes 404
@@ -499,6 +634,32 @@ Only the owner and only `pending` orders can be cancelled. The response is
     实例时，新实例到期 = 这些实例最晚到期与 now 的较晚者 + `period_days`；
     已过期实例不作基线；不同模板并行从 now 起算；`period_days = null` 永久、
     `0` 保持原语义。兑换码兑换、订单开通、管理员人工绑卡三条创建路径口径一致。
+13. **退款确认 / Refund confirmation**：`paid → cancelled` 必须由管理员显式
+    `refund_confirmed: true`；成功写入 `refunded_at` / `refund_note` /
+    `refunded_by`，保留 `paid_at`，不做自动在线退款。未确认返回 409 且订单不变。
+    Paid cancellation records the refund confirmation fields and keeps `paid_at`;
+    no online refund is issued.
+14. **节点可用性 / Node availability**：上架（`PATCH .../store` 且可见）与下单
+    都在各自写事务内要求套餐当前至少有一个可用节点，分别返回
+    `400 package.store_no_nodes` / `409 store.package_no_nodes`。
+    Listing and ordering both require at least one usable node inside their write
+    transactions.
+15. **订单引用实例 / Fulfilled order owns its instance**：`fulfilled` 订单引用的
+    实例不能解绑（`409 user_package.referenced_by_order`）；允许删除的实例必须
+    未被任何 `fulfilled` 订单引用。
+    A `fulfilled` order pins its instance; unbinding it returns 409.
+16. **用户删除 / User deletion**：存在 `pending` / `paid` 订单时拒绝删除
+    （`409 user.open_orders_exist`，不删除 / 不审计 / 不标脏）；允许删除时
+    历史订单随级联清理，但数量与金额写入 `user.delete` 审计。
+    Users with open orders cannot be deleted; cascaded historical orders are
+    summarised in the audit.
+17. **兑换码脱敏 / Redeem-code masking**：明文码只出现在管理端生成响应与
+    `GET /api/v1/redeem-codes` 列表；订单只存 `redeem_code_last4`，
+    `redeem_code.redeem` / `redeem_code.revoke` 审计只存 `code_last4`（作废另含
+    `code_hash`），target 用订单 id 或 `redeem_code:****{last4}`。日志不记录明文。
+    Plaintext codes appear only in admin generation responses and the admin list;
+    orders and audit entries store only the masked suffix (plus a stable hash for
+    revocations).
 
 ---
 
@@ -511,11 +672,18 @@ Only the owner and only `pending` orders can be cancelled. The response is
 | 400 | `store.note_too_long` | 备注超过 500 字符 / note exceeds 500 chars |
 | 400 | `store.redeem_invalid` | 兑换码无效或不可用（不区分原因）/ invalid or unavailable code |
 | 404 | `store.package_unavailable` | 套餐下架 / 不存在 / 未定价 / package not available |
-| 409 | `store.duplicate_pending` | 已有同套餐 pending 订单 / pending order already exists |
+| 409 | `store.duplicate_pending` | 已有同套餐进行中（pending 或 paid）订单 / an in-progress (pending or paid) order already exists |
+| 409 | `store.price_changed` | 确认价与当前价不一致（不落单）/ expected price differs from the current price |
+| 409 | `store.package_no_nodes` | 套餐当前没有可用节点，暂时无法下单 / package has no usable nodes |
+| 400 | `package.store_no_nodes` | 零节点套餐不能上架或保存上架设置 / package without usable nodes cannot be listed |
 | 404 | `order.not_found` | 订单不存在或不属于本人 / order not found or not owned by the caller |
 | 400 | `order.status_invalid` | 非法状态筛选值 / invalid status filter |
 | 409 | `order.status_conflict` | 当前状态不允许该迁移 / status transition not allowed |
 | 409 | `order.package_unavailable` | 履约时套餐已删除 / package deleted before fulfillment |
+| 409 | `order.refund_confirmation_required` | 取消 paid 订单前必须确认退款 / confirm refund before cancelling a paid order |
+| 409 | `order.instance_missing` | fulfilled 订单关联的套餐实例不存在 / fulfilled order's package instance is missing |
+| 409 | `user_package.referenced_by_order` | 实例由 fulfilled 订单开通，不能解绑 / instance is referenced by a fulfilled order |
+| 409 | `user.open_orders_exist` | 用户仍有 pending / paid 未完成订单 / user still has open orders |
 | 400 | `package.open_orders` | 删除套餐时还有 `pending` / `paid` 未完成订单 / package still has `pending` / `paid` open orders |
 | 400 | `redeem_code.count_invalid` | 数量不在 1–100 / count out of range |
 | 400 | `redeem_code.expires_at_invalid` | 有效期不晚于当前时间 / expiry not in the future |
@@ -575,3 +743,22 @@ Only the owner and only `pending` orders can be cancelled. The response is
   `routes::store::tests::renewal_uses_order_snapshot_period_after_template_change`、
   `routes::users::tests::admin_binding_renews_same_template_and_ignores_expired_instances`、
   `pierwave_domain::time::tests::renewal_extends_from_the_latest_active_expiry_or_now`
+- 下单价格确认 / expected price confirmation：
+  `routes::store::tests::create_order_requires_matching_expected_price`
+- paid 占用再次下单、取消 / fulfilled 后重下、`pending_orders` 含 pending + paid：
+  `routes::store::tests::paid_order_blocks_duplicate_until_cancelled_or_fulfilled`
+- paid 取消退款确认、备注入库、审计与幂等：
+  `routes::store::tests::admin_can_cancel_a_pending_order_with_member_semantics_and_audit`
+- fulfilled 订单阻止解绑、实例缺失 409、未完成订单不阻止解绑：
+  `routes::store::tests::fulfilled_order_blocks_unbinding_and_missing_instance_is_conflict`、
+  `routes::store::tests::pending_or_cancelled_orders_do_not_block_instance_deletion`
+- 用户删除：未完成订单 409、历史订单汇总审计：
+  `routes::store::tests::deleting_user_with_open_orders_is_rejected`、
+  `routes::store::tests::deleting_user_audits_cascaded_order_summary`
+- 兑换 / 作废审计脱敏与订单 `redeem_code_last4`：
+  `routes::store::tests::redeem_and_revoke_audits_never_store_plaintext_codes`
+- 零节点上架被拒、节点删除 / 范围清空后下单 409：
+  `routes::packages::tests::listing_requires_at_least_one_usable_node`、
+  `routes::store::tests::order_is_rejected_when_package_has_no_usable_nodes`
+- 管理端订单 `username` join（>200 用户与历史孤儿订单）：
+  `routes::store::tests::admin_order_list_joins_username_for_large_user_table_and_orphans`

@@ -51,6 +51,30 @@ pub fn normalize(raw: &str) -> Option<String> {
     Some(compact)
 }
 
+/// 脱敏后缀：取归一化后码的末尾 4 位，用于订单 / 审计追溯，不泄露完整码。
+///
+/// 输入可以带空白或小写；归一化失败（长度/字符集不合法）时按原样去空白后
+/// 取末尾 4 个字符，保证审计目标永远有值且永不包含完整明文。
+pub fn last4(raw: &str) -> String {
+    let normalized =
+        normalize(raw).unwrap_or_else(|| raw.chars().filter(|ch| !ch.is_whitespace()).collect());
+    let chars: Vec<char> = normalized.chars().collect();
+    let start = chars.len().saturating_sub(4);
+    chars[start..].iter().collect()
+}
+
+/// 稳定指纹：归一化码的 SHA-256 十六进制前 16 位。
+///
+/// 兑换码本身有 120 bit 随机熵，不可从该指纹反推；它与 `last4` 一起写入审计，
+/// 让同尾号的兑换码仍可被区分与追溯，同时不落明文。
+pub fn fingerprint(raw: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let normalized =
+        normalize(raw).unwrap_or_else(|| raw.chars().filter(|ch| !ch.is_whitespace()).collect());
+    let digest = hex::encode(Sha256::digest(normalized.as_bytes()));
+    digest[..16].to_string()
+}
+
 /// 15 字节 → 24 字符的 base32（无填充）。
 ///
 /// 120 bit 正好是 5 bit × 24，所以不存在尾部补零问题。
@@ -134,5 +158,25 @@ mod tests {
         assert_eq!(encode_base32(&[0u8; 15]), "A".repeat(24));
         // 15 个 0xFF 应得到 24 个 '7'。
         assert_eq!(encode_base32(&[0xFFu8; 15]), "7".repeat(24));
+    }
+
+    #[test]
+    fn last4_and_fingerprint_are_masked_and_deterministic() {
+        let code = generate();
+        let masked = last4(&code);
+        assert_eq!(masked.len(), 4);
+        assert!(code.ends_with(&masked));
+        // 小写 / 空白输入与规范化后的码得到相同后缀与指纹。
+        let spaced = format!(" {} {} ", &code[..12], &code[12..]).to_ascii_lowercase();
+        assert_eq!(last4(&spaced), masked);
+        assert_eq!(fingerprint(&spaced), fingerprint(&code));
+        // 指纹是 16 位十六进制、稳定且不包含完整码。
+        let fp = fingerprint(&code);
+        assert_eq!(fp.len(), 16);
+        assert!(fp.chars().all(|ch| ch.is_ascii_hexdigit()));
+        assert!(!fp.contains(&code));
+        assert_ne!(fingerprint(&generate()), fp);
+        // 短输入也不会 panic。
+        assert_eq!(last4("AB"), "AB");
     }
 }

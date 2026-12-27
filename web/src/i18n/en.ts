@@ -5679,9 +5679,11 @@ const en = {
     "user.cannot_demote_self": "You cannot demote yourself to a regular user",
     "user.cannot_disable_self": "You cannot disable your own account",
     "user.cannot_delete_self": "You cannot delete your own account",
+    "user.open_orders_exist": "This user still has open orders; cancel or fulfill them before deleting the user",
     "user.admin_quota_protected": "Admin accounts are not disabled by the bulk over-quota action; no ordinary over-quota users can be disabled safely",
     "user_package.not_found": "Package subscription not found",
     "user_package.expires_at_out_of_range": "Package expiry is outside the allowed range (at most 100 years)",
+    "user_package.referenced_by_order": "This package instance was provisioned by a fulfilled order and cannot be unbound or deleted",
     "server.not_found": "Server not found",
     "server.name_address_required": "Name and address are required",
     "server.name_required": "Server name is required",
@@ -5923,11 +5925,14 @@ const en = {
     "order.not_found": "Order not found",
     "order.package_unavailable":
       "The package referenced by this order no longer exists and cannot be provisioned",
+    "order.instance_missing":
+      "The order is marked fulfilled but its package instance no longer exists",
     "order.refund_confirmation_required":
       "Before cancelling a paid order, confirm that the refund was handled offline or is not needed",
     "order.status_conflict":
       "The order is {current_status}; this action requires {required_status}",
     "order.status_invalid": "Unsupported order status: {status} (allowed: {allowed})",
+    "package.store_no_nodes": "This package has no usable nodes and cannot be listed",
     "package.forward_servers_required":
       "A forward limit of {forward_limit} requires at least {min_servers} authorized server",
     "package.speed_limit_kbps_invalid":
@@ -5977,6 +5982,7 @@ const en = {
       "You already have an order for this package in progress; wait for an administrator to confirm or activate it, or cancel the old pending order",
     "store.note_too_long": "Note must be at most {max} characters",
     "store.package_unavailable": "This package is not available in the store",
+    "store.package_no_nodes": "This package currently has no usable nodes and cannot be ordered",
     "store.price_changed":
       "The package price has changed; review the new price and submit again",
     "store.price_invalid": "A listed package must have a price greater than 0",
