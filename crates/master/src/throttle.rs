@@ -973,6 +973,153 @@ impl PublicReadThrottle {
     }
 }
 
+/// 登录请求预算的默认阈值：每个 IP 每分钟 60 次。
+///
+/// 与 [`LoginThrottle`] 的失败计数**完全分开**：这里数的是「登录请求次数」，
+/// 包括成功登录和未知用户名尝试，用来封顶 Argon2 的总触发量；它不受
+/// `login_ip_lock_enabled` 开关影响，也不会因失败而延长锁定。阈值按 IP
+/// （IPv6 按 `/64` 聚合）计，固定 60 秒窗口从该 IP 的第一次请求开始。
+pub const LOGIN_REQUEST_LIMIT_PER_MIN: u32 = 60;
+/// 登录请求预算的固定窗口：60 秒（窗口结束立即恢复，不递延锁定）。
+pub const LOGIN_REQUEST_WINDOW: Duration = Duration::from_secs(60);
+
+/// 单个 IP 在登录请求预算窗口内的计数。
+#[derive(Debug, Clone)]
+struct LoginRequestEntry {
+    window_started: Instant,
+    count: u32,
+    last_seen: Instant,
+    warned: bool,
+}
+
+struct LoginRequestInner {
+    limit: u32,
+    entries: HashMap<ThrottleKey, LoginRequestEntry>,
+    last_purge: Instant,
+    last_capacity_warn: Option<Instant>,
+}
+
+impl LoginRequestInner {
+    fn purge(&mut self, now: Instant) {
+        let retain = LOGIN_REQUEST_WINDOW + Duration::from_secs(60);
+        self.entries
+            .retain(|_, entry| now.saturating_duration_since(entry.last_seen) <= retain);
+        self.last_purge = now;
+    }
+
+    fn maybe_purge(&mut self, now: Instant) {
+        if now.saturating_duration_since(self.last_purge) >= PURGE_INTERVAL {
+            self.purge(now);
+        }
+    }
+}
+
+/// 登录请求预算：每个 IP 每个固定 60 秒窗口最多 N 次登录请求。
+///
+/// 目的是给「同一 IP 轮换未知用户名」一个与 IP 锁开关无关的硬上限，避免
+/// 每次尝试都触发一次 Argon2。它数的是请求数而不是失败数：成功登录同样
+/// 消耗预算（正常登录频率远低于 60 次/分钟）；超限只返回 429 + 剩余窗口秒数，
+/// **不写失败锁、不延长窗口**，窗口一过自动恢复。
+///
+/// 键来自 [`ThrottleKey`]（IPv6 `/64` 聚合），与登录失败限流共用同一份地址
+/// 归一化口径。表满时淘汰最久未活动条目；真腾不出空间保守放行，避免把
+/// 正常登录挡在门外。进程内计数，重启清零。
+pub struct LoginRequestThrottle {
+    inner: Mutex<LoginRequestInner>,
+}
+
+impl Default for LoginRequestThrottle {
+    fn default() -> Self {
+        Self::new(LOGIN_REQUEST_LIMIT_PER_MIN)
+    }
+}
+
+impl LoginRequestThrottle {
+    pub fn new(limit: u32) -> Self {
+        Self {
+            inner: Mutex::new(LoginRequestInner {
+                // 0 会让第一个请求就 429；兜底成 1，至少还能用。
+                limit: limit.max(1),
+                entries: HashMap::new(),
+                last_purge: Instant::now(),
+                last_capacity_warn: None,
+            }),
+        }
+    }
+
+    /// 记一次登录请求；超预算时返回建议的重试秒数（>= 1）。
+    pub fn check(&self, ip: impl Into<ThrottleKey>) -> Result<(), u64> {
+        self.check_at(ip.into(), Instant::now())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.lock().entries.len()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, LoginRequestInner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn check_at(&self, ip: ThrottleKey, now: Instant) -> Result<(), u64> {
+        let mut inner = self.lock();
+        let limit = inner.limit;
+        inner.maybe_purge(now);
+
+        let missing = usize::from(!inner.entries.contains_key(&ip));
+        if !make_room(
+            &mut inner.entries,
+            missing,
+            |_entry| false,
+            |entry| entry.last_seen,
+        ) {
+            if should_warn(&mut inner.last_capacity_warn, now) {
+                tracing::warn!(
+                    entries = inner.entries.len(),
+                    "登录请求预算表已满且腾不出空间，本条请求保守放行"
+                );
+            }
+            return Ok(());
+        }
+
+        let entry = inner
+            .entries
+            .entry(ip)
+            .or_insert_with(|| LoginRequestEntry {
+                window_started: now,
+                count: 0,
+                last_seen: now,
+                warned: false,
+            });
+        entry.last_seen = now;
+        if now.saturating_duration_since(entry.window_started) >= LOGIN_REQUEST_WINDOW {
+            entry.window_started = now;
+            entry.count = 0;
+            entry.warned = false;
+        }
+
+        if entry.count >= limit {
+            let elapsed = now.saturating_duration_since(entry.window_started);
+            let remaining = LOGIN_REQUEST_WINDOW.saturating_sub(elapsed);
+            let retry_after = remaining.as_millis().div_ceil(1000).max(1) as u64;
+            if !entry.warned {
+                entry.warned = true;
+                tracing::warn!(
+                    ip = %ip,
+                    limit,
+                    retry_after,
+                    "同一 IP 登录请求超过每分钟预算，已返回 429"
+                );
+            }
+            return Err(retry_after);
+        }
+        entry.count = entry.count.saturating_add(1);
+        Ok(())
+    }
+}
+
 /// 按策略构造本次尝试的桶，返回 `(数组, 有效长度)`。
 ///
 /// 数组中第 2 个固定是 IP 桶、第 3 个是账号桶；[`LockoutScope::Source`]
@@ -1782,6 +1929,75 @@ mod tests {
     #[test]
     fn public_read_entry_map_stays_bounded_under_a_flood() {
         let throttle = PublicReadThrottle::new(1_000);
+        let now = Instant::now();
+        for index in 0..5000 {
+            let _ = throttle.check_at(ip(index), now);
+        }
+        assert!(
+            throttle.len() <= MAX_ENTRIES,
+            "5000 个不同 IP 后 map 仍有 {} 条，必须有硬上限",
+            throttle.len()
+        );
+    }
+
+    // ---- 登录请求预算（与登录失败锁分离） ----
+
+    /// 预算只数请求：达到阈值后 429；被拒绝的请求不延长窗口，窗口一过自动恢复。
+    #[test]
+    fn login_request_budget_allows_limit_then_recovers_without_extending() {
+        let throttle = LoginRequestThrottle::new(2);
+        let now = Instant::now();
+        let key = ThrottleKey::from("203.0.113.7");
+
+        assert_eq!(throttle.check_at(key, now), Ok(()));
+        assert_eq!(throttle.check_at(key, now), Ok(()));
+        for offset in 0..30 {
+            assert_eq!(
+                throttle.check_at(key, at(now, offset)),
+                Err(60 - offset),
+                "超限后必须持续 429，剩余秒数递减"
+            );
+        }
+        assert_eq!(
+            throttle.check_at(key, at(now, 59)),
+            Err(1),
+            "被拒绝的请求不能刷新/延长窗口"
+        );
+        assert_eq!(
+            throttle.check_at(key, at(now, 60)),
+            Ok(()),
+            "固定窗口到点立即恢复，不形成锁定"
+        );
+    }
+
+    #[test]
+    fn login_request_budget_aggregates_ipv6_by_64_prefix() {
+        let throttle = LoginRequestThrottle::new(2);
+        let now = Instant::now();
+        assert_eq!(
+            throttle.check_at(ThrottleKey::from("2001:db8:1:2::1"), now),
+            Ok(())
+        );
+        assert_eq!(
+            throttle.check_at(ThrottleKey::from("2001:db8:1:2::2"), now),
+            Ok(())
+        );
+        assert!(
+            throttle
+                .check_at(ThrottleKey::from("2001:db8:1:2::3"), now)
+                .is_err(),
+            "同一 /64 内轮换地址必须共享预算"
+        );
+        assert_eq!(
+            throttle.check_at(ThrottleKey::from("2001:db8:1:3::1"), now),
+            Ok(()),
+            "不同 /64 各自计数"
+        );
+    }
+
+    #[test]
+    fn login_request_budget_entry_map_stays_bounded_under_a_flood() {
+        let throttle = LoginRequestThrottle::new(1_000);
         let now = Instant::now();
         for index in 0..5000 {
             let _ = throttle.check_at(ip(index), now);

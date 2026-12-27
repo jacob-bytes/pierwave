@@ -70,8 +70,9 @@ pub(crate) struct LegacyTargetCleanup {
 /// 与成员写入路径同一口径：
 ///
 /// * 字面量 IP：只拒绝 [`forwards::is_forbidden_target_ip`]（loopback /
-///   unspecified / link-local / multicast，含云元数据 169.254.169.254）；
-///   RFC1918 / ULA 字面量仍是既有内网转发用法，保持不动；
+///   unspecified / link-local / multicast / 共享地址 100.64/10，含云元数据
+///   169.254.169.254 与 fd00:ec2::254）；RFC1918 / 普通 ULA 字面量仍是既有
+///   内网转发用法，保持不动；
 /// * 主机名：解析成功且命中禁止范围或私有/共享网段才视为违规；解析失败 /
 ///   超时按未知处理并保留规则（不能因为一次 DNS 抖动清掉正常规则）。
 ///

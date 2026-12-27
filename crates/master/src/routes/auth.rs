@@ -31,7 +31,8 @@ pub struct LoginRequest {
 /// 登录输入上限（UTF-8 字节数）。超限直接 400，不进入限流表、也不跑 Argon2。
 pub const MAX_USERNAME_BYTES: usize = 128;
 
-/// 未知用户也校验一次固定 Argon2 哈希，让两个分支的耗时接近。
+/// 未知用户（未被锁定/不限流时）也校验一次固定 Argon2 哈希，让两个分支的
+/// 耗时接近，不能靠响应时间枚举用户名。
 ///
 /// 哈希参数与 `Argon2::default()` 一致（Argon2id / m=19456 / t=2 / p=1）；
 /// 明文是固定占位值，永远不会与任何用户密码匹配。
@@ -58,17 +59,33 @@ fn verify_credentials_with(
     }
 }
 
-/// 把一次密码校验放到 blocking 线程池（Argon2 是 CPU + 内存敏感操作）。
-async fn verify_password_hash(password: &str, hash: &str) -> bool {
+/// 把一次密码校验放到 blocking 线程池（Argon2 是 CPU + 内存敏感操作），并
+/// 受全局并发名额约束。
+///
+/// 名额拿不到时返回 `Err(1)`（建议 1 秒后重试）：宁可让本次登录 429，也不能
+/// 让并发 Argon2 占满内存/线程池。已锁定分支不得调用本函数（见 `login`）。
+async fn verify_password_hash(state: &AppState, password: &str, hash: &str) -> Result<bool, u64> {
+    let permit = state
+        .login_verify_gate
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| 1u64)?;
+    #[cfg(test)]
+    state
+        .login_verify_attempts
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let password = password.to_string();
     let hash = hash.to_string();
-    match tokio::task::spawn_blocking(move || password::verify(&password, &hash)).await {
-        Ok(verified) => verified,
-        Err(error) => {
-            tracing::error!(error = %error, "登录密码校验的 blocking 任务失败");
-            false
-        }
-    }
+    let verified =
+        match tokio::task::spawn_blocking(move || password::verify(&password, &hash)).await {
+            Ok(verified) => verified,
+            Err(error) => {
+                tracing::error!(error = %error, "登录密码校验的 blocking 任务失败");
+                false
+            }
+        };
+    drop(permit);
+    Ok(verified)
 }
 
 /// 规范化后的客户端地址。
@@ -458,6 +475,39 @@ async fn maybe_alert_login_failure(state: &AppState, threshold: u32, username: &
     .await;
 }
 
+/// 登录 429 的统一收尾：已存在的账号写限流审计/告警（按 `(username, ip)` 去重），
+/// 未知用户名保持静默；最后返回统一的 `auth.too_many_attempts`。
+///
+/// 锁定分支、请求预算超限、Argon2 并发名额耗尽都走这里：未知与存在账号
+/// 在锁定后都是「不做密码校验、直接快速 429」，不会因是否跑过 Argon2 而
+/// 产生可枚举的耗时差异。
+async fn rate_limited_response(
+    state: &AppState,
+    known_user: bool,
+    username: &str,
+    ip_text: &str,
+    ip_key: ThrottleKey,
+    max_attempts: u32,
+    retry_after: u64,
+) -> AppError {
+    if known_user {
+        match state.login_audit.record_rate_limited(username, ip_key) {
+            RateLimitedAudit::Record => {
+                audit_login_failure(state, None, username, ip_text, "rate_limited").await;
+            }
+            RateLimitedAudit::Suppressed { attempts } => {
+                tracing::debug!(
+                    username,
+                    attempts,
+                    "限流登录审计已去重（5 分钟窗口内只写第一行）"
+                );
+            }
+        }
+        maybe_alert_login_failure(state, max_attempts, username, ip_text).await;
+    }
+    AppError::TooManyAttempts(retry_after)
+}
+
 pub async fn login(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -503,6 +553,23 @@ pub async fn login(
     let user = repo::users::find_by_username(&state.db.pool, username).await?;
     let is_admin = user.as_ref().is_some_and(|user| user.role == "admin");
 
+    // 登录请求预算：按 IP（IPv6 按 /64）的固定窗口硬上限，与 IP 锁开关和失败
+    // 桶完全独立。它数的是请求次数：同一 IP 轮换未知用户名也最多触发 N 次
+    // Argon2；超限直接 429，在密码校验之前挡住。失败不会延长窗口（固定窗口，
+    // 到点自动恢复）。
+    if let Err(retry_after) = state.login_request_throttle.check(ip_key) {
+        return Err(rate_limited_response(
+            &state,
+            user.is_some(),
+            username,
+            &ip_text,
+            ip_key,
+            max_attempts,
+            retry_after,
+        )
+        .await);
+    }
+
     // 所有用户名（存在、不存在、管理员）共享同一套失败桶，不再按身份另开
     // 独立 unknown 桶。否则「未知桶满 → 429，存在的错密码 → 401」本身就能
     // 枚举用户名；IP 桶是否生效只由设置开关决定，不因用户名存在性分支。
@@ -534,56 +601,59 @@ pub async fn login(
         )
     };
 
-    // 任何已被锁定的路径都在返回 429 前统一跑一次 dummy 哈希：未知、存在、
-    // 管理员三类用户耗时处于同一量级，不能靠 1ms vs 200ms 判断用户名是否存在。
+    // 已被锁定的路径直接 429：未知、存在、管理员三类用户都不再跑 Argon2，
+    // 都是同一条快速分支（状态码/响应体/耗时一致），锁定后无法靠重哈希
+    // 放大 CPU/内存消耗，也不能用耗时枚举用户名。
     if let Some(retry_after) = login_retry_after {
-        verify_password_hash(&req.password, DUMMY_PASSWORD_HASH).await;
-        // 429 是攻击者能无限触发的分支：同一 `(username, ip_key)` 的
-        // `rate_limited` 审计 5 分钟只写第一行。未知用户名不写审计 / 告警。
-        if user.is_some() {
-            match state.login_audit.record_rate_limited(username, ip_key) {
-                RateLimitedAudit::Record => {
-                    audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
-                }
-                RateLimitedAudit::Suppressed { attempts } => {
-                    tracing::debug!(
-                        username,
-                        attempts,
-                        "限流登录审计已去重（5 分钟窗口内只写第一行）"
-                    );
-                }
-            }
-            maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
-        }
-        return Err(AppError::TooManyAttempts(retry_after));
+        return Err(rate_limited_response(
+            &state,
+            user.is_some(),
+            username,
+            &ip_text,
+            ip_key,
+            max_attempts,
+            retry_after,
+        )
+        .await);
     }
 
     // Argon2 是 CPU + 内存敏感操作：放到 blocking 线程池，避免占着 tokio
     // worker 导致其它请求 / 心跳在暴力尝试期间卡顿。未知用户仍校验固定
-    // dummy 哈希，保持响应耗时接近，不能靠时间枚举用户名。
+    // dummy 哈希，保持响应耗时接近，不能靠时间枚举用户名；并发名额由
+    // `verify_password_hash` 的全局信号量限制，繁忙时 429 而不是排队堆内存。
     let password_hash = user
         .as_ref()
         .map(|user| user.password_hash.as_str())
         .unwrap_or(DUMMY_PASSWORD_HASH);
-    let verified = verify_password_hash(&req.password, password_hash).await;
+    let verified = match verify_password_hash(&state, &req.password, password_hash).await {
+        Ok(verified) => verified,
+        Err(retry_after) => {
+            return Err(rate_limited_response(
+                &state,
+                user.is_some(),
+                username,
+                &ip_text,
+                ip_key,
+                max_attempts,
+                retry_after,
+            )
+            .await);
+        }
+    };
     if !verified {
         // 管理员账号级桶已满时仍允许到密码校验这一步，但错误密码必须和
         // 其他用户名一样返回 429；正确密码（上面 verified=true）才放行。
         if let Some(retry_after) = admin_account_only_retry_after {
-            match state.login_audit.record_rate_limited(username, ip_key) {
-                RateLimitedAudit::Record => {
-                    audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
-                }
-                RateLimitedAudit::Suppressed { attempts } => {
-                    tracing::debug!(
-                        username,
-                        attempts,
-                        "限流登录审计已去重（5 分钟窗口内只写第一行）"
-                    );
-                }
-            }
-            maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
-            return Err(AppError::TooManyAttempts(retry_after));
+            return Err(rate_limited_response(
+                &state,
+                true,
+                username,
+                &ip_text,
+                ip_key,
+                max_attempts,
+                retry_after,
+            )
+            .await);
         }
         // 未知用户失败不再写审计 / 告警：否则换用户名就能无限刷管理员
         // 告警和审计（P1）。普通密码错误与禁用账号的语义不变。
@@ -768,7 +838,7 @@ mod tests {
 
     use pierwave_domain::Db;
 
-    async fn setup() -> (Router, AppState) {
+    async fn base_state() -> AppState {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
         repo::users::create(
@@ -784,7 +854,11 @@ mod tests {
         )
         .await
         .unwrap();
-        let state = AppState::new(db, "web/dist");
+        AppState::new(db, "web/dist")
+    }
+
+    async fn setup() -> (Router, AppState) {
+        let state = base_state().await;
         let app = crate::app::router(state.clone());
         (app, state)
     }
@@ -1701,31 +1775,246 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    /// 未知用户名桶耗尽后不能跳过 dummy 哈希（否则 2ms vs ~300ms 仍可枚举）。
-    /// 用与正常错误密码路径的耗时对比做粗粒度约束，避免精确时间断言 flake。
+    /// 已锁定分支（普通/未知）直接 429，不再做任何 Argon2 校验：用可注入的
+    /// 校验次数做确定性断言，避免依赖易抖动的精确毫秒；同时确认正常错误密码
+    /// 仍会真的跑一次 Argon2（耗时下限 + 计数）。
     #[tokio::test]
-    async fn exhausted_unknown_bucket_still_spends_dummy_hash_time() {
-        let (app, _state) = setup().await;
+    async fn locked_branch_returns_fast_429_without_rehashing() {
+        use std::sync::atomic::Ordering;
+
+        let (app, state) = setup().await;
         let ip = "203.0.113.151";
         for _ in 0..5 {
             let (status, _, body) = login(&app, "ghost-locked", "whatever", ip).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         }
+        let after_failures = state.login_verify_attempts.load(Ordering::SeqCst);
+        assert_eq!(
+            after_failures, 5,
+            "未锁定的未知用户名失败每次各跑一次 dummy 校验"
+        );
 
-        let started = std::time::Instant::now();
-        let (status, _, body) = login(&app, "ghost-locked", "whatever", ip).await;
-        let unknown_locked = started.elapsed();
-        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        for _ in 0..20 {
+            let (status, _, body) = login(&app, "ghost-locked", "whatever", ip).await;
+            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+            assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
+        }
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            after_failures,
+            "锁定分支不能再触发任何密码校验（dummy 或真实）"
+        );
 
+        // 存在的管理员锁在同一来源后同样不再重哈希（即使密码正确也直接 429）。
+        let known_ip = "203.0.113.152";
+        for _ in 0..5 {
+            let (status, _, body) = login(&app, "admin", "wrong-password", known_ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let before_locked_known = state.login_verify_attempts.load(Ordering::SeqCst);
+        for _ in 0..10 {
+            let (status, _, body) = login(&app, "admin", "devpass", known_ip).await;
+            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+            assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
+        }
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before_locked_known,
+            "已锁定的管理员分支也不能重哈希"
+        );
+
+        // 正常错误密码路径仍必须真的跑一次 Argon2（不能被限流改成提前返回）。
+        // 用普通成员验证（管理员账号桶此时已跨 IP 锁定，错误密码会按设计 429）。
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "member-bad".into(),
+                password: "memberpass123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let before_normal_bad = state.login_verify_attempts.load(Ordering::SeqCst);
         let started = std::time::Instant::now();
-        let (status, _, _) = login(&app, "admin", "wrong-password", "203.0.113.152").await;
+        let (status, _, _) = login(&app, "member-bad", "wrong-password", "203.0.113.153").await;
         let known_bad = started.elapsed();
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before_normal_bad + 1,
+            "正常错误密码必须进入一次真实 Argon2 校验"
+        );
         assert!(
-            unknown_locked >= known_bad / 4,
-            "未知用户超限分支仍在做 dummy 哈希，耗时不应远快于正常错误密码：\
-             unknown_locked={unknown_locked:?}, known_bad={known_bad:?}"
+            known_bad >= std::time::Duration::from_millis(5),
+            "正常错误密码必须真的花时间在 Argon2 上：{known_bad:?}"
+        );
+    }
+
+    /// 同一 IP 轮换未知用户名：请求预算在哈希前 429，未知/存在响应一致；
+    /// 换一个 IP 不受影响，管理员仍可登录。预算与 `login_ip_lock_enabled` 无关。
+    #[tokio::test]
+    async fn rotating_unknown_usernames_hit_the_ip_request_budget_before_hashing() {
+        use std::sync::atomic::Ordering;
+
+        let state = base_state().await.with_login_request_budget(3);
+        let app = crate::app::router(state.clone());
+        let ip = "203.0.113.181";
+
+        for index in 0..3 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let after_allowed = state.login_verify_attempts.load(Ordering::SeqCst);
+        assert_eq!(
+            after_allowed, 3,
+            "预算内的未知用户名每次各跑一次 dummy 校验"
+        );
+
+        for index in 3..10 {
+            let (status, _, body) = login(&app, &format!("ghost-{index}"), "whatever", ip).await;
+            assert_eq!(
+                status,
+                StatusCode::TOO_MANY_REQUESTS,
+                "第 {index} 次超过预算必须 429：{body}"
+            );
+            assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
+        }
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            after_allowed,
+            "超预算请求在 Argon2 之前就被拒绝，不能再触发哈希"
+        );
+
+        // 同 IP 的真实账号同样在预算处 429（未知/存在响应形状一致），且不再哈希。
+        let (unknown_status, _, unknown_body) = login(&app, "ghost-after", "whatever", ip).await;
+        let (known_status, _, known_body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(unknown_status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(known_status, StatusCode::TOO_MANY_REQUESTS, "{known_body}");
+        assert_eq!(unknown_body["code"], known_body["code"]);
+        assert_eq!(unknown_body["error"], known_body["error"]);
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            after_allowed,
+            "预算耗尽后即使密码正确也不能进入 Argon2"
+        );
+
+        // 换 IP 不受该 IP 的预算影响：正常管理员登录不回归。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.182").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 预算按 IPv6 /64 聚合：同一 /64 内轮换地址不能换出新预算。
+    #[tokio::test]
+    async fn login_request_budget_aggregates_ipv6_by_64_prefix() {
+        let state = base_state().await.with_login_request_budget(2);
+        let app = crate::app::router(state.clone());
+
+        for (index, ip) in ["2001:db8:1:2::1", "2001:db8:1:2::2"]
+            .into_iter()
+            .enumerate()
+        {
+            let (status, _, body) = login(&app, &format!("ghost-v6-{index}"), "whatever", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+        let (status, _, body) = login(&app, "ghost-v6-3", "whatever", "2001:db8:1:2::3").await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "同一 /64 内换地址不能绕过预算：{body}"
+        );
+        // 不同 /64 仍有自己的预算。
+        let (status, _, body) = login(&app, "ghost-v6-other", "whatever", "2001:db8:1:3::1").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    }
+
+    /// Argon2 并发名额耗尽时快速 429（不排队堆内存）；名额释放后正常登录。
+    #[tokio::test]
+    async fn argon2_concurrency_gate_returns_429_when_all_permits_are_busy() {
+        use std::sync::atomic::Ordering;
+
+        let state = base_state().await.with_login_verify_concurrency(1);
+        let app = crate::app::router(state.clone());
+        let ip = "203.0.113.191";
+
+        // 占满唯一名额，模拟同时有 8 个 Argon2 在跑的满载状态。
+        let held = state
+            .login_verify_gate
+            .clone()
+            .try_acquire_owned()
+            .expect("测试应能先占住唯一名额");
+        let before = state.login_verify_attempts.load(Ordering::SeqCst);
+        let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "并发名额耗尽必须 429 而不是排队：{body}"
+        );
+        assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before,
+            "拿不到名额时不能进入密码校验"
+        );
+
+        drop(held);
+        let (status, _, body) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "名额释放后正确密码应正常登录：{body}"
+        );
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before + 1,
+            "名额可用时仍走真实 Argon2 校验"
+        );
+    }
+
+    /// 管理员 AccountOnly（跨 IP 账号桶）锁住时仍做真实密码校验：错误密码 429，
+    /// 正确密码可自救；不会因为账号桶锁而跳过 Argon2 或直接拒绝正确密码。
+    #[tokio::test]
+    async fn admin_account_only_lock_still_verifies_real_password_for_self_rescue() {
+        use std::sync::atomic::Ordering;
+
+        let (app, state) = setup().await;
+        // 跨 IP 累计 5 次失败：账号级桶锁住，但每个来源的 pair/IP 桶都未满。
+        for ip in [
+            "203.0.113.201",
+            "203.0.113.201",
+            "203.0.113.201",
+            "203.0.113.202",
+            "203.0.113.202",
+        ] {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+
+        // 新来源 + 错误密码：仍进入真实校验，然后按 AccountOnly 锁返回 429。
+        let before = state.login_verify_attempts.load(Ordering::SeqCst);
+        let (status, _, body) = login(&app, "admin", "wrong-password", "203.0.113.203").await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before + 1,
+            "AccountOnly 锁定时错误密码仍必须经过真实 Argon2 校验"
+        );
+
+        // 另一个新来源 + 正确密码：正确密码绕过账号桶完成自救。
+        let before = state.login_verify_attempts.load(Ordering::SeqCst);
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.204").await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "正确密码必须能绕过 AccountOnly 账号桶自救：{body}"
+        );
+        assert_eq!(
+            state.login_verify_attempts.load(Ordering::SeqCst),
+            before + 1,
+            "AccountOnly 自救济路径仍做真实密码校验"
         );
     }
 

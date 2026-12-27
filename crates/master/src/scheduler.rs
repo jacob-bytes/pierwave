@@ -3540,6 +3540,16 @@ mod tests {
         let (server, _token) = repo::servers::create(&state.db.pool, "hk", "1.2.3.4", "external")
             .await
             .unwrap();
+        // 当前套餐规则：允许在该服务器上创建 1 条自助转发，基线期望态才会
+        // 下发这条规则（之后用尽额度才触发断流）。
+        repo::packages::set_forward_rules(
+            &state.db.pool,
+            &package.id,
+            1,
+            std::slice::from_ref(&server.id),
+        )
+        .await
+        .unwrap();
         let forward = repo::forwards::create_owned(
             &state.db.pool,
             &server.id,
@@ -3567,6 +3577,18 @@ mod tests {
         crate::routes::desired::apply(&state, &server_row, "http://127.0.0.1:8787")
             .await
             .unwrap();
+        let baseline = crate::routes::desired::render(&state, &server_row, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        assert!(
+            baseline
+                .forwards
+                .iter()
+                .any(|rule| rule.id == pierwave_domain::forwards::desired_id(&forward.id)),
+            "基线期望态必须包含成员转发：{:?} / warnings={:?}",
+            baseline.forwards,
+            baseline.warnings
+        );
         let mut subscription = state.hub.subscribe(&server.id);
 
         let save = |traffic_in: u64| {
@@ -3609,6 +3631,23 @@ mod tests {
         let _worker = crate::enforcement::spawn_worker(state.clone());
         let report = run_forward_traffic_round(&state).await.unwrap();
         assert_eq!(report.exhausted_users, vec![user.id.clone()]);
+        assert!(
+            state.enforcement.has_pending(&server.id),
+            "额度用尽必须标记服务器期望态为脏"
+        );
+        let suppressed =
+            crate::routes::desired::render(&state, &server_row, "http://127.0.0.1:8787")
+                .await
+                .unwrap();
+        assert!(
+            !suppressed
+                .forwards
+                .iter()
+                .any(|rule| rule.id == pierwave_domain::forwards::desired_id(&forward.id)),
+            "额度用尽后 render 必须剔除成员转发：{:?} / warnings={:?}",
+            suppressed.forwards,
+            suppressed.warnings
+        );
         let message = tokio::time::timeout(Duration::from_secs(3), subscription.receiver.recv())
             .await
             .expect("流量用尽后应尽快下发新的期望态，而不是等 5 分钟对账")

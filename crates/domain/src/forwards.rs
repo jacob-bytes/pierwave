@@ -80,7 +80,11 @@ pub fn ensure_port_not_reserved(port: i64) -> Result<(), DomainError> {
     Ok(())
 }
 
-/// 目标地址：去首尾空白后不能为空，且不超过 255 个字符。
+/// 目标地址：去首尾空白后不能为空、不能包含空白或控制字符，且不超过 255 个字符。
+///
+/// 目标地址会被写进 Agent 的 realm / TOML 配置，内部换行、制表符或其它
+/// 空白/控制字符可能破坏配置结构或注入额外字段，因此一律拒绝；首尾空白
+/// 仍按既有行为 trim 掉。
 pub fn normalize_target_host(raw: &str) -> Result<String, DomainError> {
     let host = raw.trim();
     if host.is_empty() {
@@ -94,6 +98,15 @@ pub fn normalize_target_host(raw: &str) -> Result<String, DomainError> {
             "forward.target_host_too_long",
             json!({ "max": TARGET_HOST_MAX_CHARS }),
             format!("目标地址最多 {TARGET_HOST_MAX_CHARS} 个字符"),
+        ));
+    }
+    if host
+        .chars()
+        .any(|character| character.is_whitespace() || character.is_control())
+    {
+        return Err(DomainError::new(
+            "forward.target_host_invalid",
+            "目标地址不能包含空白或控制字符 / Target host must not contain whitespace or control characters",
         ));
     }
     Ok(host.to_string())
@@ -222,12 +235,15 @@ pub fn is_loopback_host(host: &str) -> bool {
 /// * loopback：`127.0.0.0/8`、`::1`，以及 IPv4-mapped `::ffff:127.0.0.0/8`；
 /// * unspecified：`0.0.0.0`、`::`；
 /// * link-local：`169.254.0.0/16`（含云元数据 169.254.169.254）、`fe80::/10`；
-/// * multicast：`224.0.0.0/4`、`ff00::/8`。
+/// * multicast：`224.0.0.0/4`、`ff00::/8`；
+/// * shared：`100.64.0.0/10`（含阿里云元数据 `100.100.100.200`）；
+/// * IPv6 元数据：`fd00:ec2::254`（AWS IMDS IPv6）。
 ///
 /// IPv4-mapped IPv6 先还原成 IPv4 再判断，否则 `::ffff:127.0.0.1` 会绕过。
-/// 私有地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）**不在**禁止范围：
-/// 成员把流量转发到同内网目标是既有用法，本次只封「本机管理端口 / 云元数据 /
-/// 链路本地」这类不应由公网成员触达的地址。
+/// RFC1918（`10/8`、`172.16/12`、`192.168/16`）与普通 ULA（`fc00::/7`）**不在**
+/// 禁止范围：成员把流量转发到同内网目标是既有用法；这里只封「本机管理端口 /
+/// 云元数据 / 链路本地 / 共享地址（CGNAT）」这类不应由公网成员触达的地址。
+/// 已知的 IPv6 元数据地址（如 `fd00:ec2::254`）是 ULA 中的特例，单独拒绝。
 pub fn is_forbidden_target_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(ip) => is_forbidden_target_v4(ip),
@@ -239,13 +255,31 @@ pub fn is_forbidden_target_ip(ip: std::net::IpAddr) -> bool {
                     || ip.is_multicast()
                     // `fe80::/10`：前 10 位固定，第 2 个字节高 2 位为 10。
                     || (ip.segments()[0] & 0xffc0) == 0xfe80
+                    // AWS IMDS IPv6；普通 ULA 仍按既有内网转发用法放行。
+                    || is_metadata_ipv6(ip)
             }
         },
     }
 }
 
 fn is_forbidden_target_v4(ip: std::net::Ipv4Addr) -> bool {
-    ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() || ip.is_multicast()
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_link_local()
+        || ip.is_multicast()
+        || is_shared_address_v4(ip)
+}
+
+/// AWS IPv6 元数据地址（`fd00:ec2::254`）。普通 ULA 不能整体禁止，只能点名
+/// 已知的元数据端点。
+fn is_metadata_ipv6(ip: std::net::Ipv6Addr) -> bool {
+    ip == std::net::Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254)
+}
+
+/// 共享地址 `100.64.0.0/10`（运营商级 NAT / 部分云元数据）。
+fn is_shared_address_v4(ip: std::net::Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    octets[0] == 100 && (64..=127).contains(&octets[1])
 }
 
 /// 成员自助目标经**主机名解析**后不允许落到的私有/内部网段。
@@ -272,8 +306,7 @@ pub fn is_private_target_ip(ip: std::net::IpAddr) -> bool {
 fn is_private_target_v4(ip: std::net::Ipv4Addr) -> bool {
     // `is_private` 覆盖 10/8、172.16/12、192.168/16；`is_shared` 已弃用/不稳定，
     // 这里手写 100.64/10（运营商级 NAT，公网成员不应主动触达）。
-    let octets = ip.octets();
-    ip.is_private() || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+    ip.is_private() || is_shared_address_v4(ip)
 }
 
 /// 自助转发的生效额度快照（迁移 0044）。
@@ -467,6 +500,52 @@ mod tests {
     }
 
     #[test]
+    fn target_host_rejects_inner_whitespace_and_control_characters() {
+        // 合法域名 / IPv4 / IPv6（含方括号）仍通过。
+        for valid in [
+            "example.com",
+            "sub.example.com.",
+            "10.0.0.8",
+            "[2001:db8::1]",
+            "2001:db8::1",
+        ] {
+            assert_eq!(
+                normalize_target_host(valid).unwrap(),
+                valid,
+                "valid={valid}"
+            );
+        }
+
+        // 内部空白 / 控制字符会破坏 realm TOML，必须拒绝（不能只 trim 掉首尾）。
+        for bad in [
+            "10.0.0.1\nfoo",
+            "10.0.0.1\r\nfoo",
+            "exa\tmple.com",
+            "foo bar",
+            "example.com\u{0000}",
+            "example.com\u{00a0}tail",
+            "line1\nline2",
+        ] {
+            let error = normalize_target_host(bad).unwrap_err();
+            assert_eq!(
+                error.code, "forward.target_host_invalid",
+                "bad={bad:?} message={}",
+                error.message
+            );
+            assert!(
+                error.message.contains("空白") && error.message.contains("whitespace"),
+                "错误信息要中英双语：{}",
+                error.message
+            );
+        }
+        // 首尾空白仍按既有行为 trim 掉。
+        assert_eq!(
+            normalize_target_host("\t example.com \n").unwrap(),
+            "example.com"
+        );
+    }
+
+    #[test]
     fn desired_ids_are_prefixed_and_stable() {
         assert_eq!(desired_id("abc"), "fwd-abc");
         assert!(desired_id("abc").starts_with(DESIRED_ID_PREFIX));
@@ -585,6 +664,16 @@ mod tests {
             "ff02::1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
+            // 共享地址 / 云元数据：字面量也必须拒绝。
+            "100.64.0.1",
+            "100.64.0.0",
+            "100.100.100.200",
+            "100.127.255.254",
+            "::ffff:100.64.0.1",
+            "::ffff:100.100.100.200",
+            // AWS IMDS IPv6（普通 ULA 仍放行）。
+            "fd00:ec2::254",
+            "FD00:EC2::254",
         ];
         for host in forbidden {
             let ip: IpAddr = host.parse().unwrap();
@@ -595,11 +684,15 @@ mod tests {
             "10.0.0.1",
             "172.16.0.1",
             "192.168.1.1",
-            "100.64.0.1",
             "8.8.8.8",
+            // 100.128/10 不属于 100.64/10，不能被误伤。
+            "100.128.0.1",
             "2001:db8::1",
             "2606:4700:4700::1111",
             "fc00::1",
+            "fd12:3456::1",
+            // 普通元数据 IPv4 之外、非 fd00:ec2::254 的 ULA 仍放行。
+            "fd00:ec2::253",
         ];
         for host in allowed {
             let ip: IpAddr = host.parse().unwrap();

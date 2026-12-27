@@ -2283,11 +2283,34 @@ fn normalize_webhook_url(raw: &str) -> Result<String, String> {
         .chars()
         .any(|character| character.is_whitespace() || character.is_control())
     {
-        return Err("Webhook URL 不能包含空白或控制字符".to_string());
+        return Err(
+            "Webhook URL 不能包含空白或控制字符 / Webhook URL must not contain whitespace or control characters"
+                .to_string(),
+        );
     }
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() {
-        return Err("Webhook URL 缺少主机名".to_string());
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err("Webhook URL 缺少主机名 / Webhook URL is missing a host".to_string());
+    }
+    // 凭据不能出现在 URL 里：curl 的 stderr 会回显目标地址，且设置页/日志
+    // 打码稍有不慎就会泄露；https 以外的 scheme 已经在上面拒绝。
+    if authority.contains('@') {
+        return Err(
+            "Webhook URL 不能包含用户名或密码 / Webhook URL must not include a username or password"
+                .to_string(),
+        );
+    }
+    // 复用对外地址的 authority 校验：拒绝畸形 IPv6 / 非法端口 / 空主机等。
+    if let Err(error) = crate::routes::public_url::validate_authority(authority) {
+        let message = match error {
+            crate::routes::public_url::BaseUrlError::PortInvalid => {
+                "Webhook URL 端口必须是 1-65535 的整数 / Webhook URL port must be an integer from 1 to 65535"
+            }
+            _ => {
+                "Webhook URL 缺少有效主机名或格式非法 / Webhook URL is missing a valid host or is malformed"
+            }
+        };
+        return Err(message.to_string());
     }
     Ok(url.to_string())
 }
@@ -3997,6 +4020,21 @@ mod tests {
             json!({"webhook_url": "http://127.0.0.1:8787/hook"}),
             json!({"webhook_url": "http://"}),
             json!({"webhook_url": "https://exa mple.test/hook"}),
+            // Basic 凭据不能出现在 webhook URL 里（会进 curl stderr / 日志）。
+            json!({"webhook_url": "https://user:pass@hooks.example.test/hook"}),
+            json!({"webhook_url": "https://user@hooks.example.test/hook"}),
+            json!({"webhook_url": "https://hooks.example.test@evil.example/hook"}),
+            // 畸形 / 非法 authority：缺右括号、非法 IPv6、非法端口、空 host。
+            json!({"webhook_url": "https://[::1/hook"}),
+            json!({"webhook_url": "https://[zzzz::1]/hook"}),
+            json!({"webhook_url": "https://[::1]extra/hook"}),
+            json!({"webhook_url": "https://hooks.example.test:99999/hook"}),
+            json!({"webhook_url": "https://hooks.example.test:notaport/hook"}),
+            json!({"webhook_url": "https://hooks.example.test:0/hook"}),
+            json!({"webhook_url": "https://:8443/hook"}),
+            json!({"webhook_url": "https:///hook"}),
+            json!({"webhook_url": "https://hook\ns.example.test/x"}),
+            json!({"webhook_url": "https://hooks.example.test/\thook"}),
             json!({"webhook_url": "x".repeat(MAX_WEBHOOK_URL_CHARS + 1)}),
             json!({"alert_events": "server_offline,nope"}),
             json!({"alert_events": "x".repeat(MAX_ALERT_EVENTS_CHARS + 1)}),
@@ -4016,6 +4054,47 @@ mod tests {
             assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {bad}");
             assert!(!body["error"].as_str().unwrap().is_empty());
         }
+    }
+
+    /// 合法路径 / 查询 / 端口 / IPv6 字面量仍可保存；新校验只挡凭据与畸形 authority。
+    #[tokio::test]
+    async fn webhook_url_accepts_valid_path_query_ipv6_but_rejects_credentials() {
+        let (app, _state, admin, _bob) = setup().await;
+        let valid = [
+            "https://hooks.example.test/alert",
+            "https://hooks.example.test:8443/services/T0KEN?key=value",
+            "https://hooks.example.test/hook?email=a@b.example",
+            "https://[2001:db8::1]/hook",
+            "https://[2001:db8::1]:8443/hook?x=1",
+        ];
+        for url in valid {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "webhook_url": url })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "合法 URL 被拒：{url} / {body}");
+            assert_eq!(body["items"]["webhook_has_url"], true, "{body}");
+        }
+
+        // 带凭据的 URL 直接 400，且错误响应不能回显密码；库中值不被改写。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "webhook_url": "https://user:super-secret@hooks.example.test/hook" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "settings.webhook_url_invalid", "{body}");
+        assert!(
+            !body.to_string().contains("super-secret") && !body.to_string().contains("user:"),
+            "错误响应不能回显凭据：{body}"
+        );
     }
 
     #[tokio::test]

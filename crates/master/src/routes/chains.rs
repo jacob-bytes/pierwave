@@ -2475,13 +2475,36 @@ async fn load_chain_template_plan(
 /// 与自动分配 / 手工 groups 的既有错误码分开：这两种场景前端已经能处理
 /// `chain.port_conflict_hop` / `forward.port_conflict_*`，而「用户填的入口端口
 /// 被占」需要一个稳定的 409 让前端提示换端口且**不降级模板能力**。
+///
+/// `reveal_holder` 仅管理员路径为 `true`：管理端需要看到是哪一个节点 / 转发 /
+/// 链占用了端口用于排障；成员自助路径为 `false`，统一返回不含 holder 名称、
+/// id 或目标信息的通用 409（否则会员能借入口端口探测别人的链名 / 节点名 /
+/// 目标主机）。检查顺序与语义不变。
 async fn ensure_entry_port_available(
     state: &AppState,
     server: &Server,
     port: i64,
     exclude_chain_id: Option<&str>,
+    reveal_holder: bool,
 ) -> AppResult<()> {
+    let generic = |server: &Server| {
+        AppError::conflict(
+            "chain.entry_port_taken",
+            Some(json!({
+                "port": port,
+                "server_id": &server.id,
+                "server_name": &server.name,
+            })),
+            format!(
+                "入口端口 {} 已被占用，请换一个端口 / entry port {} is already in use; choose another port",
+                port, port
+            ),
+        )
+    };
     if let Some(node) = repo::nodes::find_by_port(&state.db.pool, &server.id, port).await? {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::conflict(
             "chain.entry_port_taken",
             Some(json!({
@@ -2501,6 +2524,9 @@ async fn ensure_entry_port_available(
     if let Some(forward) =
         repo::forwards::find_by_listen_port(&state.db.pool, &server.id, port, None).await?
     {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::conflict(
             "chain.entry_port_taken",
             Some(json!({
@@ -2521,6 +2547,9 @@ async fn ensure_entry_port_available(
         repo::chains::find_member_port_conflict(&state.db.pool, &server.id, port, exclude_chain_id)
             .await?
     {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::conflict(
             "chain.entry_port_taken",
             Some(json!({
@@ -2557,12 +2586,13 @@ async fn validate_explicit_entry_port(
     server: &Server,
     port: i64,
     exclude_chain_id: Option<&str>,
+    reveal_holder: bool,
 ) -> AppResult<()> {
     chains::validate_entry_port(port)?;
     forwards::ensure_port_not_reserved(port)?;
     let policy = PortPolicy::from_server(server);
     policy.ensure_allowed("chain.port_not_allowed", port, &server.name)?;
-    ensure_entry_port_available(state, server, port, exclude_chain_id).await
+    ensure_entry_port_available(state, server, port, exclude_chain_id, reveal_holder).await
 }
 
 /// 模板 → 链的组输入。
@@ -2577,6 +2607,7 @@ async fn template_chain_inputs(
     target_port: i64,
     entry_port: Option<i64>,
     exclude_chain_id: Option<&str>,
+    reveal_holder: bool,
 ) -> AppResult<Vec<CreateChainGroup>> {
     let mut inputs = Vec::with_capacity(template_groups.len());
     for group in template_groups {
@@ -2588,8 +2619,14 @@ async fn template_chain_inputs(
             } else if index == 0 {
                 match entry_port {
                     Some(port) => {
-                        validate_explicit_entry_port(state, &server, port, exclude_chain_id)
-                            .await?;
+                        validate_explicit_entry_port(
+                            state,
+                            &server,
+                            port,
+                            exclude_chain_id,
+                            reveal_holder,
+                        )
+                        .await?;
                         Some(port)
                     }
                     None => Some(
@@ -2783,6 +2820,7 @@ pub async fn create(
                 target_port,
                 entry_port,
                 None,
+                true,
             )
             .await?
         }
@@ -3505,6 +3543,7 @@ pub async fn me_create(
         req.target_port,
         req.entry_port,
         None,
+        false,
     )
     .await?;
 

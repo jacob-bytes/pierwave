@@ -2588,7 +2588,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
         assert_eq!(body["chain"]["entry_address"], "10.0.0.1:24331");
 
-        // 同端口再建一条：409，并带上是谁占用的。
+        // 同端口再建一条：409 通用冲突；成员路径不能看到 holder 名称 / id / 目标。
         let (status, body) = request(
             &app,
             Some(&alice_cookie),
@@ -2600,9 +2600,18 @@ mod tests {
         assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
         assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
         assert_eq!(body["params"]["port"], 24_331);
-        assert_eq!(body["params"]["holder"], "chain");
         assert_eq!(body["params"]["server_id"], a.as_str());
         assert_eq!(body["params"]["server_name"], "hk-a");
+        for field in ["holder", "holder_id", "holder_name"] {
+            assert!(
+                body["params"].get(field).is_none(),
+                "成员路径不能返回 {field}：{body}"
+            );
+        }
+        assert!(
+            !body.to_string().contains("港日") && !body.to_string().contains("10.9.9.9"),
+            "响应不能泄露占用链的名称或目标：{body}"
+        );
 
         // 节点占用同一端口 → 同一个 409。
         add_node(&state, &a, 24_332).await;
@@ -2616,7 +2625,14 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
         assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
-        assert_eq!(body["params"]["holder"], "node");
+        assert_eq!(body["params"]["port"], 24_332);
+        for field in ["holder", "holder_id", "holder_name"] {
+            assert!(body["params"].get(field).is_none(), "{body}");
+        }
+        assert!(
+            !body.to_string().contains("已有节点"),
+            "响应不能泄露占用节点名称：{body}"
+        );
 
         // 独立转发占用同一端口 → 同一个 409。
         add_forward(&state, &a, 24_333).await;
@@ -2630,7 +2646,14 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
         assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
-        assert_eq!(body["params"]["holder"], "forward");
+        assert_eq!(body["params"]["port"], 24_333);
+        for field in ["holder", "holder_id", "holder_name"] {
+            assert!(body["params"].get(field).is_none(), "{body}");
+        }
+        assert!(
+            !body.to_string().contains("已有转发"),
+            "响应不能泄露占用转发名称：{body}"
+        );
 
         // 只有第一条链存在：冲突请求都在写事务里回滚，没有留下残缺数据。
         assert_eq!(
@@ -2657,6 +2680,135 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(members, 1, "失败的请求不能留下任何链成员");
+    }
+
+    /// 成员探测别人占用的入口端口：只拿到通用 409（不含 holder 名称 / id /
+    /// 目标）；管理员从模板创建仍看到完整占用详情用于排障。
+    #[tokio::test]
+    async fn entry_port_conflict_is_redacted_for_members_but_detailed_for_admins() {
+        let Fixture {
+            app,
+            state,
+            admin_cookie,
+            a,
+            b,
+            ..
+        } = setup().await;
+        let template =
+            create_template(&state, "港日", "native", "tls", "tcp", &[&[&a], &[&b]]).await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let (bob_id, bob_cookie) = make_user(&state, "bob").await;
+        bind_package(
+            &state,
+            "Alice 套餐",
+            2,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+        bind_package(
+            &state,
+            "Bob 套餐",
+            2,
+            std::slice::from_ref(&template),
+            &bob_id,
+        )
+        .await;
+
+        // Alice 用入口端口 24341 建一条链，目标 10.9.9.9。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(user_chain_body(&template, "10.9.9.9", 443, Some(24_341))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let alice_chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        let alice_chain_name = body["chain"]["name"].as_str().unwrap().to_string();
+        assert!(alice_chain_name.contains("10.9.9.9"), "{alice_chain_name}");
+
+        // Alice 再放一条独立转发占住 24342。
+        add_forward(&state, &a, 24_342).await;
+
+        // Bob 探测：链占用 → 409 通用，不含 holder / 链名 / Alice 的目标。
+        let (status, body) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(user_chain_body(&template, "10.7.7.7", 8443, Some(24_341))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
+        assert_eq!(body["params"]["port"], 24_341);
+        assert_eq!(body["params"]["server_id"], a.as_str());
+        assert_eq!(body["params"]["server_name"], "hk-a");
+        for field in ["holder", "holder_id", "holder_name", "seq"] {
+            assert!(
+                body["params"].get(field).is_none(),
+                "成员探测不能拿到 {field}：{body}"
+            );
+        }
+        let rendered = body.to_string();
+        assert!(
+            !rendered.contains(&alice_chain_id)
+                && !rendered.contains(&alice_chain_name)
+                && !rendered.contains("10.9.9.9")
+                && !rendered.contains("港日"),
+            "成员探测不能泄露 Alice 的链 id / 名称 / 目标：{body}"
+        );
+
+        // Bob 探测独立转发占用 → 同样是通用 409，不含转发名称与目标。
+        let (status, body) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(user_chain_body(&template, "10.7.7.7", 8443, Some(24_342))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
+        for field in ["holder", "holder_id", "holder_name"] {
+            assert!(body["params"].get(field).is_none(), "{body}");
+        }
+        assert!(
+            !body.to_string().contains("已有转发") && !body.to_string().contains("10.9.9.1"),
+            "成员探测不能泄露转发名称 / 目标：{body}"
+        );
+
+        // 管理员从模板创建仍看到完整占用详情（holder / holder_id / holder_name）。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(json!({
+                "name": "管理员探测",
+                "template_id": &template,
+                "entry_port": 24_341,
+                "target_host": "1.1.1.1",
+                "target_port": 443,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.entry_port_taken", "{body}");
+        assert_eq!(body["params"]["holder"], "chain", "{body}");
+        assert_eq!(
+            body["params"]["holder_id"],
+            alice_chain_id.as_str(),
+            "{body}"
+        );
+        assert_eq!(
+            body["params"]["holder_name"],
+            alice_chain_name.as_str(),
+            "管理员诊断必须保留占用链名称：{body}"
+        );
+        assert_eq!(body["params"]["port"], 24_341);
     }
 
     /// 入口端口范围 / 保留端口 / 服务器允许集合：沿用链端口的既有规则。
@@ -2963,6 +3115,17 @@ mod tests {
         };
         assert_eq!(loser.0, StatusCode::CONFLICT, "unexpected: {}", loser.1);
         assert_eq!(loser.1["code"], "chain.entry_port_taken");
+        assert_eq!(loser.1["params"]["holder"], "chain", "{}", loser.1);
+        assert!(
+            loser.1["params"]["holder_id"].is_string(),
+            "管理员路径保留占用者 id：{}",
+            loser.1
+        );
+        assert!(
+            loser.1["params"]["holder_name"].is_string(),
+            "管理员路径保留占用者名称：{}",
+            loser.1
+        );
 
         // 唯一索引 / 事务检查的最终事实：同一 (server, port) 只有一行。
         let holders: i64 = sqlx::query_scalar(

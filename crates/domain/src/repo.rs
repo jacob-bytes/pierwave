@@ -17584,6 +17584,196 @@ pub mod authorization {
         .await?)
     }
 
+    /// 成员规则被当前套餐额度 / 白名单 / 链模板状态限制的原因。
+    ///
+    /// 只在「写路径创建时校验过、之后套餐降级/模板下架」时出现：规则本身仍留在
+    /// 库里，只是本次不下发（套餐恢复后自动回归）。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MemberRulePackageBlock {
+        /// 成员当前转发额度为 0，或该规则排在额度之外。
+        ForwardQuotaExceeded,
+        /// 成员当前套餐的服务器白名单不包含该规则所在服务器。
+        ForwardServerNotAllowed,
+        /// 成员当前建链额度为 0，或该链排在额度之外。
+        ChainQuotaExceeded,
+        /// 成员当前套餐的模板白名单不再包含该链使用的模板。
+        ChainTemplateNotAllowed,
+        /// 链模板已停用或已不存在。
+        ChainTemplateUnavailable,
+        /// 套餐限制查询失败：无法证明规则仍被允许，保守不下发。
+        PackageCheckUnavailable,
+    }
+
+    impl MemberRulePackageBlock {
+        /// 供给 desired warnings / 日志的简短原因（中文兜底，与现有警告一致）。
+        pub fn reason(self) -> &'static str {
+            match self {
+                Self::ForwardQuotaExceeded => "创建者当前套餐的转发额度不足",
+                Self::ForwardServerNotAllowed => "创建者当前套餐不允许在该服务器上转发",
+                Self::ChainQuotaExceeded => "创建者当前套餐的建链额度不足",
+                Self::ChainTemplateNotAllowed => "创建者当前套餐不允许使用该链模板",
+                Self::ChainTemplateUnavailable => "链模板已停用或不存在",
+                Self::PackageCheckUnavailable => "创建者套餐限制查询失败，稍后自动重试",
+            }
+        }
+    }
+
+    #[derive(Debug, sqlx::FromRow)]
+    struct OwnedForwardRule {
+        id: String,
+        owner_user_id: String,
+        server_id: String,
+    }
+
+    #[derive(Debug, sqlx::FromRow)]
+    struct OwnedChainRule {
+        id: String,
+        owner_user_id: String,
+        template_id: Option<String>,
+    }
+
+    /// 逐规则复核成员规则是否仍被当前套餐允许。
+    ///
+    /// 与 `desired::render` / [`member_rule_suppression`] 共用这一份判定：
+    /// * 转发：owner 当前 `forward_allowance` 必须允许该 `server_id`；按
+    ///   `created_at ASC, id ASC` 保留至 `limit` 条，超出 / `limit = 0` 全部抑制；
+    /// * 链：owner 当前 `chain_allowance` 必须仍允许该 `template_id`，且模板
+    ///   仍启用；同样按 `created_at ASC, id ASC` 保留至 `limit` 条；
+    /// * 管理员账号与无属主规则不参与（管理员不在返回的 blocks 里）。
+    ///
+    /// 只扫描**启用中**的成员规则：停用的规则本来就不进期望态，不占下发名额。
+    /// 返回 `规则键 (forward:<id> / chain:<id>) -> 限制原因`。
+    pub async fn member_rule_package_blocks(
+        pool: &SqlitePool,
+        owner_ids: &[String],
+        now: i64,
+    ) -> anyhow::Result<HashMap<String, MemberRulePackageBlock>> {
+        let mut owners: Vec<String> = owner_ids.to_vec();
+        owners.sort();
+        owners.dedup();
+        if owners.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // 管理员账号不受成员套餐限制（与 eligible_owner_ids 的豁免同一口径）。
+        let admins = super::users::admin_ids(pool, &owners).await?;
+        owners.retain(|owner| !admins.contains(owner));
+        if owners.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let mut forward_builder = {
+            let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+                "SELECT id, owner_user_id, server_id FROM forwards
+                 WHERE enabled = 1 AND owner_user_id IN (",
+            );
+            let mut separated = builder.separated(", ");
+            for owner in &owners {
+                separated.push_bind(owner.clone());
+            }
+            separated.push_unseparated(") ORDER BY created_at ASC, id ASC");
+            builder
+        };
+        let forward_rows = forward_builder
+            .build_query_as::<OwnedForwardRule>()
+            .fetch_all(pool)
+            .await?;
+
+        let mut chain_builder = {
+            let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+                "SELECT id, owner_user_id, template_id FROM chains
+                 WHERE enabled = 1 AND owner_user_id IN (",
+            );
+            let mut separated = builder.separated(", ");
+            for owner in &owners {
+                separated.push_bind(owner.clone());
+            }
+            separated.push_unseparated(") ORDER BY created_at ASC, id ASC");
+            builder
+        };
+        let chain_rows = chain_builder
+            .build_query_as::<OwnedChainRule>()
+            .fetch_all(pool)
+            .await?;
+
+        // 链模板当前是否启用：一次批量查询，不按链 N+1。
+        let mut template_ids: Vec<String> = chain_rows
+            .iter()
+            .filter_map(|rule| rule.template_id.clone())
+            .collect();
+        template_ids.sort();
+        template_ids.dedup();
+        let enabled_templates: HashSet<String> =
+            super::chain_templates::list_by_ids(pool, &template_ids)
+                .await?
+                .into_iter()
+                .filter(|template| template.enabled)
+                .map(|template| template.id)
+                .collect();
+
+        let mut forwards_by_owner: HashMap<String, Vec<OwnedForwardRule>> = HashMap::new();
+        for rule in forward_rows {
+            forwards_by_owner
+                .entry(rule.owner_user_id.clone())
+                .or_default()
+                .push(rule);
+        }
+        let mut chains_by_owner: HashMap<String, Vec<OwnedChainRule>> = HashMap::new();
+        for rule in chain_rows {
+            chains_by_owner
+                .entry(rule.owner_user_id.clone())
+                .or_default()
+                .push(rule);
+        }
+
+        let mut blocks: HashMap<String, MemberRulePackageBlock> = HashMap::new();
+        let mut owners_with_rules: Vec<String> = forwards_by_owner
+            .keys()
+            .chain(chains_by_owner.keys())
+            .cloned()
+            .collect();
+        owners_with_rules.sort();
+        owners_with_rules.dedup();
+        for owner in owners_with_rules {
+            if let Some(rules) = forwards_by_owner.remove(&owner) {
+                let allowance = super::packages::forward_allowance(pool, &owner, now).await?;
+                let mut kept = 0_i64;
+                for rule in rules {
+                    let key = member_rule_key("forward", &rule.id);
+                    if allowance.limit <= 0 || kept >= allowance.limit {
+                        blocks.insert(key, MemberRulePackageBlock::ForwardQuotaExceeded);
+                    } else if !allowance.allows_server(&rule.server_id) {
+                        blocks.insert(key, MemberRulePackageBlock::ForwardServerNotAllowed);
+                    } else {
+                        kept += 1;
+                    }
+                }
+            }
+            if let Some(rules) = chains_by_owner.remove(&owner) {
+                let allowance = super::chain_templates::chain_allowance(pool, &owner, now).await?;
+                let mut kept = 0_i64;
+                for rule in rules {
+                    let key = member_rule_key("chain", &rule.id);
+                    if allowance.limit <= 0 || kept >= allowance.limit {
+                        blocks.insert(key, MemberRulePackageBlock::ChainQuotaExceeded);
+                        continue;
+                    }
+                    let Some(template_id) = rule.template_id.as_deref() else {
+                        blocks.insert(key, MemberRulePackageBlock::ChainTemplateNotAllowed);
+                        continue;
+                    };
+                    if !allowance.allows_template(template_id) {
+                        blocks.insert(key, MemberRulePackageBlock::ChainTemplateNotAllowed);
+                    } else if !enabled_templates.contains(template_id) {
+                        blocks.insert(key, MemberRulePackageBlock::ChainTemplateUnavailable);
+                    } else {
+                        kept += 1;
+                    }
+                }
+            }
+        }
+        Ok(blocks)
+    }
+
     /// 规则在期望态快照里的稳定键（`forward:<id>` / `chain:<id>`）。
     ///
     /// 渲染与对账必须用同一个函数生成，否则「剔除集合」永远对不上、每次对账
@@ -17615,8 +17805,10 @@ pub mod authorization {
 
     /// 一次算出「哪些成员规则当前应被剔除、分别在哪台服务器上」。
     ///
-    /// 两条查询：全部启用成员规则的归属 + 全部候选 owner 的资格；不按规则/服务器
-    /// 循环查库。判定口径与 `desired::render` 的过滤完全一致。
+    /// 基础是两条查询：全部启用成员规则的归属 + 全部候选 owner 的资格；再叠加
+    /// [`member_rule_package_blocks`] 的逐规则套餐复核（转发额度/服务器白名单、
+    /// 链额度/模板白名单/模板启用状态）。判定口径与 `desired::render` 的过滤
+    /// 完全一致，保证对账/断流事件能发现套餐降级造成的剔除与恢复。
     pub async fn member_rule_suppression(
         pool: &SqlitePool,
     ) -> anyhow::Result<MemberRuleSuppression> {
@@ -17628,27 +17820,30 @@ pub mod authorization {
         owner_ids.sort();
         owner_ids.dedup();
         let eligible = eligible_owner_ids(pool, &owner_ids).await?;
+        let package_blocks = member_rule_package_blocks(pool, &owner_ids, super::now()).await?;
 
         let mut result = MemberRuleSuppression::default();
         for placement in placements {
+            let rule_key = member_rule_key(&placement.kind, &placement.rule_id);
             result.servers.insert(placement.server_id.clone());
             result
                 .all_owners_by_server
                 .entry(placement.server_id.clone())
                 .or_default()
                 .push(placement.owner_user_id.clone());
-            result.owner_by_rule.insert(
-                member_rule_key(&placement.kind, &placement.rule_id),
-                placement.owner_user_id.clone(),
-            );
-            if eligible.contains(&placement.owner_user_id) {
+            result
+                .owner_by_rule
+                .insert(rule_key.clone(), placement.owner_user_id.clone());
+            if eligible.contains(&placement.owner_user_id)
+                && !package_blocks.contains_key(&rule_key)
+            {
                 continue;
             }
             result
                 .suppressed_by_server
                 .entry(placement.server_id.clone())
                 .or_default()
-                .push(member_rule_key(&placement.kind, &placement.rule_id));
+                .push(rule_key);
             result
                 .owners_by_server
                 .entry(placement.server_id)
@@ -17824,7 +18019,7 @@ pub mod authorization {
             owner: &str,
             port: i64,
         ) -> String {
-            super::super::forwards::create_owned(
+            let forward = super::super::forwards::create_owned(
                 pool,
                 server_id,
                 super::super::forwards::NewForward {
@@ -17842,11 +18037,84 @@ pub mod authorization {
                 10,
             )
             .await
-            .unwrap()
-            .id
+            .unwrap();
+            grant_forward_allowance(pool, owner, server_id).await;
+            forward.id
+        }
+
+        /// 测试夹具：给 owner 现有套餐补上转发额度与服务器白名单，让「资格」
+        /// 用例聚焦账号/套餐状态，而不是套餐规则默认值为 0。
+        async fn grant_forward_allowance(pool: &SqlitePool, owner: &str, server_id: &str) {
+            for view in super::super::user_packages::list_views_by_user(pool, owner)
+                .await
+                .unwrap()
+            {
+                let Some(package) = super::super::packages::find_by_id(pool, &view.package_id)
+                    .await
+                    .unwrap()
+                else {
+                    continue;
+                };
+                let mut server_ids = package.forward_server_ids.clone();
+                if !server_ids.iter().any(|id| id == server_id) {
+                    server_ids.push(server_id.to_string());
+                    server_ids.sort();
+                }
+                super::super::packages::set_forward_rules(
+                    pool,
+                    &package.id,
+                    package.forward_limit.max(100),
+                    &server_ids,
+                )
+                .await
+                .unwrap();
+            }
+        }
+
+        async fn grant_chain_template_allowance(pool: &SqlitePool, owner: &str, template_id: &str) {
+            for view in super::super::user_packages::list_views_by_user(pool, owner)
+                .await
+                .unwrap()
+            {
+                let Some(package) = super::super::packages::find_by_id(pool, &view.package_id)
+                    .await
+                    .unwrap()
+                else {
+                    continue;
+                };
+                let mut template_ids = package.chain_template_ids.clone();
+                if !template_ids.iter().any(|id| id == template_id) {
+                    template_ids.push(template_id.to_string());
+                    template_ids.sort();
+                }
+                super::super::chain_templates::set_package_templates(
+                    pool,
+                    &package.id,
+                    package.chain_limit.max(100),
+                    &template_ids,
+                )
+                .await
+                .unwrap();
+            }
         }
 
         async fn add_owned_chain(pool: &SqlitePool, server_id: &str, owner: &str) {
+            let template = super::super::chain_templates::create(
+                pool,
+                super::super::chain_templates::NewChainTemplate {
+                    name: format!("{owner}-template"),
+                    engine: "native".into(),
+                    security: "tls".into(),
+                    transport: "none".into(),
+                    protocol: "tcp".into(),
+                    groups_json: format!(
+                        r#"[{{"seq":0,"strategy":"round_robin","server_ids":["{server_id}"]}}]"#
+                    ),
+                    enabled: true,
+                },
+            )
+            .await
+            .unwrap();
             super::super::chains::create_owned(
                 pool,
                 super::super::chains::NewChain {
@@ -17873,12 +18141,13 @@ pub mod authorization {
                     }],
                     proxy_protocol: false,
                 },
-                "tpl-test",
+                &template.id,
                 owner,
                 100,
             )
             .await
             .unwrap();
+            grant_chain_template_allowance(pool, owner, &template.id).await;
         }
 
         /// 资格口径：active + 至少一张未过期/未用尽的套餐；管理员豁免；

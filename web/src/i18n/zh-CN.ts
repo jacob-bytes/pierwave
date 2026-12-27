@@ -5184,7 +5184,7 @@ const zhCN = {
     "me.forward_quota_exceeded":
       "自助转发配额不足（已用 {used} / 上限 {limit}）；请删除不再使用的转发，或联系管理员调整套餐",
     "me.forward_server_not_allowed":
-      "当前套餐不允许在服务器「{server_name}」上创建转发",
+      "当前套餐不允许在该服务器上创建或启用转发，请选择一个已授权的服务器",
     "me.forward_not_found": "转发规则不存在或已被删除",
     "me.forward_count_traffic_required":
       "成员自助转发必须计入套餐流量，不能关闭计费",
@@ -5333,6 +5333,8 @@ const zhCN = {
     "forward.target_host_too_long": "目标地址最多 {max} 个字符",
     "forward.port_reserved": "端口 {port} 是保留端口（API 10085 / SSH 22），不能用于转发",
     "forward.port_not_allowed": "端口 {port} 不在服务器「{server}」允许的范围内",
+    "forward.port_conflict": "监听端口 {port} 已被占用，请更换端口",
+    "forward.target_host_invalid": "目标地址不合法（不能包含空白或控制字符）",
     "forward.port_conflict_node": "监听端口 {port} 与节点「{node}」的端口冲突",
     "forward.port_conflict_forward": "监听端口 {port} 已被转发规则「{name}」占用",
     "forward.self_loop": "目标指向本机同一端口 {port}，会形成自连回环",

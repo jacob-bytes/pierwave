@@ -248,6 +248,20 @@ pub(crate) fn redact_delivery_error(channel: Channel, url: &str, detail: &str) -
         Channel::Webhook => {
             let masked = masked_webhook_url(url);
             let mut detail = detail.replace(url, &masked);
+            // 历史遗留 URL 可能带 `user:pass@`：即使 curl 只回显了片段/凭据本身，
+            // 也必须把它们从错误里剥掉（新写入已拒绝 userinfo，但旧值仍可能
+            // 留在库里并走到投递失败路径）。
+            if let Some(info) = webhook_userinfo(url) {
+                detail = detail.replace(info, "***");
+                if let Some((username, password)) = info.split_once(':') {
+                    if !password.is_empty() {
+                        detail = detail.replace(password, "***");
+                    }
+                    if username.chars().count() >= 3 {
+                        detail = detail.replace(username, "***");
+                    }
+                }
+            }
             // curl 也可能只回显 path+query（例如 Location / 重定向提示）。
             if let Some((_, rest)) = url.split_once("://") {
                 let host_len = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -261,15 +275,37 @@ pub(crate) fn redact_delivery_error(channel: Channel, url: &str, detail: &str) -
     }
 }
 
+/// 取 webhook URL 的 `authority`（`host[:port]`，已剥离 userinfo）。
+fn webhook_host(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    (!host.is_empty()).then_some(host)
+}
+
+/// 取 webhook URL 的 userinfo（`user[:pass]`）；没有则返回 `None`。
+fn webhook_userinfo(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    authority
+        .rsplit_once('@')
+        .map(|(info, _)| info)
+        .filter(|info| !info.is_empty())
+}
+
 /// 把 webhook URL 收敛成 `scheme://host/***`；无法解析时整体打码。
+///
+/// 无论 URL 是否合法、是否带 `user:pass@`，host 只取 `@` 之后的部分：
+/// 用户名与密码永远不进入打码结果 / 日志 / `/alerts/test` 响应。
 pub(crate) fn masked_webhook_url(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
+    let Some((scheme, _)) = url.split_once("://") else {
         return "***".to_string();
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() {
+    let Some(host) = webhook_host(url) else {
         return "***".to_string();
-    }
+    };
     format!("{scheme}://{host}/***")
 }
 
@@ -1609,5 +1645,47 @@ mod tests {
             );
         }
         assert_eq!(masked_webhook_url("not a url"), "***", "无法解析时整体打码");
+    }
+
+    /// 历史 URL 带 Basic 凭据：打码与投递错误都不能泄露用户名/密码。
+    #[test]
+    fn webhook_userinfo_is_stripped_from_masked_urls_and_delivery_errors() {
+        let url = "https://alice:s3cr3t-pass@hooks.example.test/secret-path?token=t0ken";
+        let masked = masked_webhook_url(url);
+        assert_eq!(masked, "https://hooks.example.test/***", "{masked}");
+        for secret in ["alice", "s3cr3t-pass", "secret-path", "t0ken"] {
+            assert!(
+                !masked.contains(secret),
+                "打码结果泄露了 {secret}：{masked}"
+            );
+        }
+
+        // curl stderr 回显完整 URL、只回显 user:pass@host、或只回显密码。
+        let details = [
+            format!("curl: (22) The requested URL returned error: 401 for {url}"),
+            "curl: (6) Could not resolve host: alice:s3cr3t-pass@hooks.example.test".to_string(),
+            "curl: (22) auth failed for user alice with password s3cr3t-pass".to_string(),
+            format!("curl: (22) 404 for {url} (retry path /secret-path?token=t0ken)"),
+        ];
+        for detail in details {
+            let redacted = redact_delivery_error(Channel::Webhook, url, &detail);
+            for secret in ["alice", "s3cr3t-pass", "secret-path", "t0ken"] {
+                assert!(
+                    !redacted.contains(secret),
+                    "投递错误泄露了 {secret}：{redacted}（原始：{detail}）"
+                );
+            }
+            assert!(
+                redacted.contains("hooks.example.test") || redacted.contains("***"),
+                "仍应保留可排障的主机/打码标记：{redacted}"
+            );
+        }
+
+        // 无 userinfo 的普通 URL 行为不变。
+        assert_eq!(
+            masked_webhook_url("https://hooks.example.test/x"),
+            "https://hooks.example.test/***"
+        );
+        assert_eq!(masked_webhook_url("not a url"), "***");
     }
 }

@@ -108,14 +108,35 @@ fn ensure_nftables_supported(server: &Server, engine_name: &str) -> AppResult<()
 /// 3. 其它链的成员监听端口（链与转发共用同一台服务器的端口空间）。
 ///
 /// 保留端口在调用前已单独检查，所以这里不会把 22 / 10085 误报成「被节点占用」。
+///
+/// `reveal_holder` 仅管理员路径为 `true`（返回占用的节点 / 转发 / 链名称用于
+/// 排障）；成员自助路径为 `false`，统一返回不含 holder 名称 / id / 目标的
+/// 通用 409 `forward.port_conflict`，避免通过重新启用规则探测别人的规则名。
 async fn ensure_port_available(
     state: &AppState,
     server: &Server,
     listen_port: i64,
     exclude_forward_id: Option<&str>,
+    reveal_holder: bool,
 ) -> AppResult<()> {
     let server_id = server.id.as_str();
+    let generic = |server: &Server| {
+        AppError::conflict(
+            "forward.port_conflict",
+            Some(json!({
+                "port": listen_port,
+                "server_id": &server.id,
+                "server_name": &server.name,
+            })),
+            format!(
+                "监听端口 {listen_port} 已被占用，请换一个端口 / listen port {listen_port} is already in use; choose another port"
+            ),
+        )
+    };
     if let Some(node) = repo::nodes::find_by_port(&state.db.pool, server_id, listen_port).await? {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::coded(
             "forward.port_conflict_node",
             Some(json!({
@@ -138,6 +159,9 @@ async fn ensure_port_available(
     )
     .await?
     {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::coded(
             "forward.port_conflict_forward",
             Some(json!({
@@ -155,6 +179,9 @@ async fn ensure_port_available(
         repo::chains::find_member_port_conflict(&state.db.pool, server_id, listen_port, None)
             .await?
     {
+        if !reveal_holder {
+            return Err(generic(server));
+        }
         return Err(AppError::coded(
             "chain.port_conflict_hop",
             Some(json!({
@@ -461,7 +488,7 @@ pub async fn create(
     // 而不是两个请求都通过检查后被唯一索引打成 500。
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
-    ensure_port_available(&state, &server, req.listen_port, None).await?;
+    ensure_port_available(&state, &server, req.listen_port, None, true).await?;
     let engine = match req.engine.as_deref() {
         Some(raw) => engine::normalize(raw)?,
         None => engine::DEFAULT.to_string(),
@@ -689,13 +716,13 @@ pub async fn update(
         .ok_or_else(|| AppError::not_found("forward.not_found", None, "资源不存在"))?;
     if let Some(port) = requested_port {
         if port != current.listen_port {
-            ensure_port_available(&state, &server, port, Some(&id)).await?;
+            ensure_port_available(&state, &server, port, Some(&id), true).await?;
         }
     }
     // 启用一条停用规则时同样复核最终监听端口：停用期间端口可能被链成员占走，
     // 不能因为「端口没变」就跳过冲突检查。
     if requested_enabled == Some(true) && !current.enabled {
-        ensure_port_available(&state, &server, current.listen_port, Some(&id)).await?;
+        ensure_port_available(&state, &server, current.listen_port, Some(&id), true).await?;
     }
     let updated = repo::forwards::update_in(
         &mut write,
@@ -840,8 +867,9 @@ pub async fn delete(
 /// `127.0.0.1` / 内网地址，运维需要把本机管理端口挂出来。
 ///
 /// * 直接填写的 IP：拒绝 [`forwards::is_forbidden_target_ip`]（loopback /
-///   unspecified / link-local / multicast）。RFC1918 / ULA 字面量仍是既有的
-///   内网转发用法，保持放行。
+///   unspecified / link-local / multicast / 共享地址 `100.64/10` / 云元数据
+///   `169.254.169.254` 与 `fd00:ec2::254`）。RFC1918 与普通 ULA 字面量仍是
+///   既有的内网转发用法，保持放行。
 /// * 主机名：必须**当前**解析成功（[`TargetGuard`] 的 fresh 查询，3 秒超时），
 ///   且解析结果不能命中禁止范围或私有/共享网段。解析失败/超时不放行：
 ///   本机不能证明它安全，错误码 `forward.target_host_unresolvable`。
@@ -1106,29 +1134,32 @@ pub async fn me_create(
     // 先于服务器 / 配额校验：成员没有「不计费」这个选项，请求体一旦显式
     // 传 false 就是 400，不因为服务器不存在 / 配额已满变成别的错误。
     ensure_member_billing_enabled(req.count_traffic)?;
-    let server = load_server(&state, &req.server_id).await?;
     let allowance =
         repo::packages::forward_allowance(&state.db.pool, &user.0.id, repo::now()).await?;
     let used = repo::forwards::count_by_owner(&state.db.pool, &user.0.id).await?;
 
     // 顺序：完全没配额 → 400；有配额但服务器不在白名单 → 403；
     // 白名单通过但已满 → 400。两种失败原因不混在一条文案里。
+    //
+    // 白名单判断只用 `allowance` 快照，**不加载服务器**：隐藏服务器 UUID 与
+    // 不存在的 UUID 走完全相同的通用 403（不带 server_name / 服务器详情），
+    // 通过白名单后才 load_server。否则先 load 再判白名单会把「服务器存在但未
+    // 授权」与「服务器不存在」区分开，并顺带泄露名称。
     if allowance.limit <= 0 {
         return Err(quota_error(allowance.limit, used));
     }
-    if !allowance.allows_server(&server.id) {
+    if !allowance.allows_server(&req.server_id) {
         return Err(AppError::forbidden(
             "me.forward_server_not_allowed",
-            Some(json!({
-                "server_id": &server.id,
-                "server_name": &server.name,
-            })),
-            format!("当前套餐不允许在服务器「{}」上创建转发", server.name),
+            None,
+            "当前套餐不允许在该服务器上创建转发 / The current package does not allow forwards on this server",
         ));
     }
     if used >= allowance.limit {
         return Err(quota_error(allowance.limit, used));
     }
+    // 通过配额与白名单后才加载服务器；这里拿到的必是授权集合里的服务器。
+    let server = load_server(&state, &req.server_id).await?;
 
     let target_host = forwards::normalize_target_host(&req.target_host)?;
     forwards::validate_target_port(req.target_port)?;
@@ -1253,7 +1284,7 @@ pub async fn me_update(
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     let current = load_owned_forward(&state, &user.0.id, &id).await?;
     if req.enabled == Some(true) && !current.enabled {
-        ensure_port_available(&state, &server, current.listen_port, Some(&id)).await?;
+        ensure_port_available(&state, &server, current.listen_port, Some(&id), false).await?;
     }
     let updated = repo::forwards::update_in(
         &mut write,
@@ -1891,8 +1922,27 @@ mod tests {
             Some(json!({ "enabled": true })),
         )
         .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
-        assert_eq!(body["code"], "chain.port_conflict_hop", "{body}");
+        // 成员路径脱敏：只给通用 409，不泄露占用链的名称 / id / 服务器名。
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "forward.port_conflict", "{body}");
+        assert_eq!(body["params"]["port"], port);
+        for field in [
+            "holder",
+            "holder_id",
+            "holder_name",
+            "chain_id",
+            "name",
+            "target_host",
+        ] {
+            assert!(
+                body["params"].get(field).is_none(),
+                "成员路径不能返回 {field}：{body}"
+            );
+        }
+        assert!(
+            !body.to_string().contains("成员停用期间占端口"),
+            "响应不能泄露占用链的名称：{body}"
+        );
         assert!(
             !repo::forwards::find_by_id(&state.db.pool, &forward_id)
                 .await
@@ -1916,6 +1966,46 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "释放端口后应可启用：{body}");
         assert_eq!(body["forward"]["enabled"], true);
+
+        // 再次停用后端口被节点占用：同样返回通用 409，不泄露节点名称 / id。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "停用必须放行：{body}");
+        add_node(&state, &server_id, port).await;
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "unexpected: {body}");
+        assert_eq!(body["code"], "forward.port_conflict", "{body}");
+        assert_eq!(body["params"]["port"], port);
+        for field in [
+            "holder",
+            "holder_id",
+            "holder_name",
+            "node",
+            "node_id",
+            "node_tag",
+        ] {
+            assert!(
+                body["params"].get(field).is_none(),
+                "成员路径不能返回 {field}：{body}"
+            );
+        }
+        assert!(
+            !body.to_string().contains("已有节点"),
+            "响应不能泄露占用节点名称：{body}"
+        );
     }
 
     #[tokio::test]
@@ -2308,6 +2398,27 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {value}");
         assert_eq!(value["code"], "forward.target_host_too_long");
         assert_eq!(value["params"]["max"], 255);
+
+        // 内部空白 / 控制字符会破坏 realm TOML：一律 400，不能只 trim 首尾。
+        for bad in [
+            "10.0.0.1\nfoo",
+            "10.0.0.1\r\nfoo",
+            "exa\tmple.com",
+            "foo bar",
+            "10.0.0.1\u{0000}",
+        ] {
+            let mut bad_host = forward_body(8443);
+            bad_host["target_host"] = json!(bad);
+            let (status, value) =
+                request(&app, Some(&cookie), Method::POST, &uri, Some(bad_host)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "bad={bad:?} body={value}");
+            assert_eq!(value["code"], "forward.target_host_invalid", "{value}");
+            let message = value["error"].as_str().unwrap();
+            assert!(
+                message.contains("空白") && message.contains("whitespace"),
+                "目标地址错误信息要中英双语：{message}"
+            );
+        }
 
         // 名称必填。
         let mut no_name = forward_body(8443);
@@ -3105,7 +3216,14 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "unexpected: {body}");
         assert_eq!(body["code"], "me.forward_server_not_allowed");
-        assert_eq!(body["params"]["server_id"], server_b.as_str());
+        assert!(
+            body["params"].is_null(),
+            "未授权服务器不能回显 server_id / server_name：{body}"
+        );
+        assert!(
+            !body.to_string().contains("hk-2"),
+            "未授权服务器不能泄露名称：{body}"
+        );
 
         // 第一条：即使请求里带 listen_port 也必须被忽略，由服务端分配。
         let mut body = user_forward_body(&server_a, "10.0.0.8", 443);
@@ -3181,6 +3299,109 @@ mod tests {
             );
         }
         assert!(items.iter().any(|item| item["id"] == first_id.as_str()));
+    }
+
+    /// 成员创建转发：隐藏服务器 UUID 与随机 UUID 必须拿到完全一致的响应
+    /// （无配额 → 400 quota；有配额但未授权 → 403 通用错误），不加载、不泄露
+    /// server_name；授权服务器仍可正常创建。
+    #[tokio::test]
+    async fn member_forward_hidden_and_missing_servers_have_identical_responses() {
+        let (app, state, _admin_cookie, server_a) = setup().await;
+        let hidden = add_server(&state, "hidden-secret-name", "5.6.7.8").await;
+        let random_id = "11111111-1111-1111-1111-111111111111";
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+
+        // 无配额（没有套餐）：两类服务器都是同一个 400 quota_exceeded。
+        let (hidden_status, hidden_body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&hidden, "10.0.0.8", 443)),
+        )
+        .await;
+        let (random_status, random_body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(random_id, "10.0.0.8", 443)),
+        )
+        .await;
+        assert_eq!(hidden_status, StatusCode::BAD_REQUEST, "{hidden_body}");
+        assert_eq!(hidden_status, random_status);
+        assert_eq!(hidden_body, random_body, "无配额时隐藏/不存在必须完全一致");
+        assert_eq!(hidden_body["code"], "me.forward_quota_exceeded");
+        assert_eq!(hidden_body["params"], json!({"limit": 0, "used": 0}));
+        assert!(
+            !hidden_body.to_string().contains("hidden-secret-name"),
+            "不能泄露服务器名称：{hidden_body}"
+        );
+
+        // 有配额但白名单只含 server_a：hidden / 随机 UUID 都是通用 403，
+        // 响应完全一致（不含 server_id / server_name / 服务器名称）。
+        let package_id =
+            create_forward_package(&state, "只允许 hk-1", 1, std::slice::from_ref(&server_a)).await;
+        bind_user_to_package(&state, &alice_id, &package_id).await;
+        let (hidden_status, hidden_body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&hidden, "10.0.0.8", 443)),
+        )
+        .await;
+        let (random_status, random_body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(random_id, "10.0.0.8", 443)),
+        )
+        .await;
+        assert_eq!(hidden_status, StatusCode::FORBIDDEN, "{hidden_body}");
+        assert_eq!(hidden_status, random_status);
+        assert_eq!(hidden_body, random_body, "未授权与不存在必须完全一致");
+        assert_eq!(hidden_body["code"], "me.forward_server_not_allowed");
+        assert!(
+            hidden_body["params"].is_null(),
+            "未授权响应不能带 server_id / server_name：{hidden_body}"
+        );
+        let rendered = hidden_body.to_string();
+        assert!(
+            !rendered.contains("hidden-secret-name")
+                && !rendered.contains(&hidden)
+                && !rendered.contains(random_id)
+                && !rendered.contains("server_name"),
+            "未授权响应泄露服务器信息：{hidden_body}"
+        );
+
+        // 白名单通过的服务器仍可正常创建（分配、配额、计费规则不回归）。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_a, "10.0.0.9", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "合法允许服务器仍应可用：{body}");
+        assert_eq!(body["quota"], json!({"limit": 1, "used": 1}));
+        assert_eq!(body["forward"]["count_traffic"], true);
+
+        // 计费开关仍先于服务器校验：hidden 传 false 仍是计费错误，不变成 403/404。
+        let mut bad_billing = user_forward_body(&hidden, "10.0.0.9", 443);
+        bad_billing["count_traffic"] = json!(false);
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(bad_billing),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "me.forward_count_traffic_required");
     }
 
     /// 成员转发的自连校验：目标命中服务器 address / internal_address /
@@ -3350,6 +3571,12 @@ mod tests {
             "ff02::1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
+            // 共享地址 / 云元数据（IPv4 与 AWS IPv6）。
+            "100.64.0.1",
+            "100.100.100.200",
+            "::ffff:100.64.0.1",
+            "fd00:ec2::254",
+            "[fd00:ec2::254]",
             "localhost",
         ] {
             let (status, body) = request(
@@ -3391,6 +3618,16 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        // 普通 ULA 字面量仍按既有内网转发用法放行（只点名拒绝元数据端点）。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "fc00::1", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "普通 ULA 不应被误伤：{body}");
 
         // 管理员管理端接口不受影响：仍可把本机端口挂出去。
         let (status, body) = request(
@@ -3424,6 +3661,8 @@ mod tests {
             let result: std::io::Result<Vec<std::net::IpAddr>> = match host.as_str() {
                 "rebind.example" => Ok(vec!["10.9.9.9".parse().unwrap()]),
                 "metadata.example" => Ok(vec!["169.254.169.254".parse().unwrap()]),
+                "shared.example" => Ok(vec!["100.100.100.200".parse().unwrap()]),
+                "aws6.example" => Ok(vec!["fd00:ec2::254".parse().unwrap()]),
                 "loopback.example" => Ok(vec!["127.0.0.1".parse().unwrap()]),
                 "public.example" => Ok(vec!["1.1.1.1".parse().unwrap()]),
                 "broken.example" => Err(std::io::Error::other("nxdomain")),
@@ -3449,7 +3688,13 @@ mod tests {
         assert!(error.contains("could not be resolved"), "error={error}");
 
         // 解析到私有 / 链路本地元数据 / 回环：一律 forbidden。
-        for host in ["rebind.example", "metadata.example", "loopback.example"] {
+        for host in [
+            "rebind.example",
+            "metadata.example",
+            "shared.example",
+            "aws6.example",
+            "loopback.example",
+        ] {
             let (status, body) = request(
                 &app,
                 Some(&alice_cookie),

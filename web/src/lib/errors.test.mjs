@@ -273,7 +273,7 @@ test("self-service forward errors translate in both languages with backend param
     );
   const notAllowed = () =>
     new ApiError(
-      "当前套餐不允许在服务器「hk-1」上创建转发",
+      "当前套餐不允许在该服务器上创建或启用转发，请选择一个已授权的服务器",
       403,
       "me.forward_server_not_allowed",
       { server_id: "s1", server_name: "hk-1" },
@@ -288,7 +288,7 @@ test("self-service forward errors translate in both languages with backend param
     );
     assert.equal(
       errorText(notAllowed(), "fallback"),
-      "当前套餐不允许在服务器「hk-1」上创建转发",
+      "当前套餐不允许在该服务器上创建或启用转发，请选择一个已授权的服务器",
     );
     assert.equal(errorText(notFound(), "fallback"), "转发规则不存在或已被删除");
   });
@@ -300,7 +300,7 @@ test("self-service forward errors translate in both languages with backend param
     );
     assert.equal(
       errorText(notAllowed(), "fallback"),
-      'Your current package does not allow forwards on server "hk-1"',
+      "Your current package does not allow forwards on this server; choose an authorized server",
     );
     assert.equal(
       errorText(notFound(), "fallback"),

@@ -5450,7 +5450,7 @@ const en = {
     "me.forward_quota_exceeded":
       "Self-service forward quota exceeded ({used} used / {limit} allowed); delete an existing forward or ask an administrator to adjust your package",
     "me.forward_server_not_allowed":
-      "Your current package does not allow forwards on server \"{server_name}\"",
+      "Your current package does not allow forwards on this server; choose an authorized server",
     "me.forward_not_found": "The forward does not exist or has already been deleted",
     "me.forward_count_traffic_required":
       "Member-created forwards must keep traffic metering enabled",
@@ -5607,6 +5607,8 @@ const en = {
     "forward.port_reserved": "Port {port} is reserved (API 10085 / SSH 22) and cannot be used for forwarding",
     "forward.port_not_allowed":
       "Port {port} is outside the range allowed by server “{server}”",
+    "forward.port_conflict": "Listen port {port} is already in use; choose another port",
+    "forward.target_host_invalid": "Target host is invalid (it must not contain spaces or control characters)",
     "forward.port_conflict_node": 'Listen port {port} conflicts with node "{node}"',
     "forward.port_conflict_forward": 'Listen port {port} is already used by forward rule "{name}"',
     "forward.self_loop": "Target points at this host on the same port {port}, which would loop back to itself",

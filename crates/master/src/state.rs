@@ -22,7 +22,9 @@ use crate::login_watch::LoginWatch;
 use crate::public_rates::PublicRateService;
 use crate::session_touch::SessionTouch;
 use crate::tcping::Registry as TcpingRegistry;
-use crate::throttle::{sub_read_limit_from_env, IpThrottle, LoginThrottle, PublicReadThrottle};
+use crate::throttle::{
+    sub_read_limit_from_env, IpThrottle, LoginRequestThrottle, LoginThrottle, PublicReadThrottle,
+};
 use crate::updates::UpdateService;
 use crate::write_apply::WriteApplyQueue;
 
@@ -40,6 +42,13 @@ const AGENT_CHANNEL_CAPACITY: usize = 64;
 /// 不是「最多 2 个写请求」的限流：拿不到名额的请求在信号量上排队，
 /// 前一个事务提交后立刻继续。
 pub const MAX_CONCURRENT_WRITE_TX: usize = 2;
+
+/// 同时对密码做 Argon2 校验的请求上限。
+///
+/// 每次登录（含未知用户名的 dummy 校验）会占用约 19 MiB 内存与一个 blocking
+/// 线程；不设上限时并发撞库能把内存/线程池打满。上限按进程全局计，拿不到
+/// 名额的请求直接 429（可重试），不排队堆积。
+pub const MAX_CONCURRENT_LOGIN_VERIFY: usize = 8;
 
 /// 写路径「保存即下发」的默认合并窗口：2.5 秒。
 ///
@@ -1808,6 +1817,16 @@ pub struct AppState {
     pub apply_ack_timeout: Duration,
     /// 登录失败限流；阈值每次登录时从设置表刷新。
     pub login_throttle: Arc<LoginThrottle>,
+    /// 登录**请求**预算（每 IP 每分钟 N 次，固定窗口、不锁定）。
+    ///
+    /// 与 `login_throttle` 的失败锁完全分开，且不受 `login_ip_lock_enabled`
+    /// 影响：同一 IP 轮换未知用户名也最多触发 N 次 Argon2。
+    pub login_request_throttle: Arc<LoginRequestThrottle>,
+    /// 同时进入 Argon2 密码校验的名额；见 [`MAX_CONCURRENT_LOGIN_VERIFY`]。
+    pub login_verify_gate: Arc<tokio::sync::Semaphore>,
+    /// 测试专用：实际调用密码校验的次数（不依赖易抖动的耗时断言）。
+    #[cfg(test)]
+    pub login_verify_attempts: Arc<AtomicU64>,
     /// 不存在用户名的独立 **IP 级** 失败计数桶。
     ///
     /// 与 [`Self::login_throttle`] 隔离：未知用户名失败只递增这里（以及该
@@ -1897,6 +1916,10 @@ impl AppState {
             apply_events: broadcast::channel(128).0,
             apply_ack_timeout: apply_ack_timeout_from_env(),
             login_throttle: Arc::new(LoginThrottle::default()),
+            login_request_throttle: Arc::new(LoginRequestThrottle::default()),
+            login_verify_gate: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_LOGIN_VERIFY)),
+            #[cfg(test)]
+            login_verify_attempts: Arc::new(AtomicU64::new(0)),
             password_change_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),
@@ -1986,6 +2009,20 @@ impl AppState {
     #[cfg(test)]
     pub fn with_public_rate_limit(mut self, limit: u32) -> Self {
         self.public_read_throttle = Arc::new(PublicReadThrottle::new(limit));
+        self
+    }
+
+    /// 测试：把登录请求预算固定成指定阈值（每 60 秒）。
+    #[cfg(test)]
+    pub fn with_login_request_budget(mut self, limit: u32) -> Self {
+        self.login_request_throttle = Arc::new(LoginRequestThrottle::new(limit));
+        self
+    }
+
+    /// 测试：把 Argon2 并发名额固定成指定数量。
+    #[cfg(test)]
+    pub fn with_login_verify_concurrency(mut self, permits: usize) -> Self {
+        self.login_verify_gate = Arc::new(tokio::sync::Semaphore::new(permits));
         self
     }
 

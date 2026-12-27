@@ -42,7 +42,8 @@ pub struct DesiredConfig {
     pub nodes: Vec<DesiredNode>,
     /// 已启用的单跳 TCP 转发规则；Agent 按它收敛监听器。
     pub forwards: Vec<DesiredForward>,
-    /// 本次因 owner 资格不足被**临时剔除**的成员规则键（`forward:<id>` /
+    /// 本次因 owner 资格不足或当前套餐限制（额度 / 服务器白名单 / 链模板 /
+    /// 模板启用状态）被**临时剔除**的成员规则键（`forward:<id>` /
     /// `chain:<id>`，升序去重）。
     ///
     /// 规则仍留在数据库里；续费/恢复后下一次渲染就不再剔除。断流对账用它与
@@ -461,6 +462,50 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
         None => true,
         Some(owner) => admin_owners.contains(owner),
     };
+    let member_owner_ids: Vec<String> = owner_ids
+        .iter()
+        .filter(|owner| !admin_owners.contains(*owner))
+        .cloned()
+        .collect();
+    // 成员套餐逐规则复核：套餐降级 / 服务器白名单收紧 / 模板下架后，创建时
+    // 校验过的旧规则不能继续下发。与对账/断流事件共用同一份 domain helper；
+    // 查询失败时保守剔除全部成员规则（管理员 / 无属主规则不受影响）。
+    let package_blocks: Option<HashMap<String, repo::authorization::MemberRulePackageBlock>> =
+        if member_owner_ids.is_empty() {
+            Some(HashMap::new())
+        } else {
+            match repo::authorization::member_rule_package_blocks(
+                &state.db.pool,
+                &member_owner_ids,
+                time::now(),
+            )
+            .await
+            {
+                Ok(blocks) => Some(blocks),
+                Err(error) => {
+                    tracing::error!(
+                        server = %server.name,
+                        error = %error,
+                        "查询成员规则套餐限制失败，本次剔除全部成员规则"
+                    );
+                    None
+                }
+            }
+        };
+    // 返回该成员规则当前被套餐限制的原因；管理员 / 无属主规则恒为 None。
+    let package_block = |kind: &str,
+                         rule_id: &str,
+                         owner: Option<&str>|
+     -> Option<repo::authorization::MemberRulePackageBlock> {
+        if owner_is_admin(owner) {
+            return None;
+        }
+        let key = repo::authorization::member_rule_key(kind, rule_id);
+        match &package_blocks {
+            Some(blocks) => blocks.get(&key).copied(),
+            None => Some(repo::authorization::MemberRulePackageBlock::PackageCheckUnavailable),
+        }
+    };
     let mut suppressed_rule_ids: Vec<String> = Vec::new();
 
     let mut seen = HashSet::new();
@@ -580,6 +625,18 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
             ));
             continue;
         }
+        // 套餐降级 / 服务器白名单收紧后，规则仍留在库里但不再下发：按当前
+        // forward_allowance 逐条复核额度与 server_id（管理员规则豁免）。
+        if let Some(block) = package_block("forward", &forward.id, forward.owner_user_id.as_deref())
+        {
+            suppressed_rule_ids.push(repo::authorization::member_rule_key("forward", &forward.id));
+            warnings.push(format!(
+                "转发「{}」未下发：{}（调整套餐/清理超限规则后自动下发）",
+                forward.name,
+                block.reason()
+            ));
+            continue;
+        }
         // 成员规则在真正下发前复查目标：创建时解析安全、之后 DNS 改指内网时
         // 必须剔除；规则保留在库里，解析恢复后下一次 apply 自动回归。
         if !owner_is_admin(forward.owner_user_id.as_deref()) {
@@ -691,6 +748,33 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
                 warnings.push(format!(
                     "链「{}」未下发：创建者的套餐不可用或账号已停用（续费/恢复后自动下发）",
                     chain.chain.name
+                ));
+            }
+            continue;
+        }
+        // 套餐降级 / 模板下架：链仍留在库里，但当前 chain_allowance 不再允许
+        // 该模板（或模板已停用 / 超出建链额度）时整链不下发。与对账事件共用
+        // 同一份逐规则复核结果。
+        if let Some(block) = package_block(
+            "chain",
+            &chain.chain.id,
+            chain.chain.owner_user_id.as_deref(),
+        ) {
+            let touches_server = chain.groups.iter().any(|group| {
+                group
+                    .members
+                    .iter()
+                    .any(|member| member.server_id == server.id)
+            });
+            if touches_server {
+                suppressed_rule_ids.push(repo::authorization::member_rule_key(
+                    "chain",
+                    &chain.chain.id,
+                ));
+                warnings.push(format!(
+                    "链「{}」未下发：{}（调整套餐/清理超限规则后自动下发）",
+                    chain.chain.name,
+                    block.reason()
                 ));
             }
             continue;
@@ -2176,6 +2260,193 @@ mod tests {
         add_owned_forward_to(state, server_id, owner, port, "10.0.0.8").await
     }
 
+    /// 测试夹具：建一个**明确带转发/链规则**的生效套餐并绑定给用户。
+    /// 返回 package id（可直接用 set_forward_rules / set_package_templates
+    /// 模拟套餐降级、白名单收紧与模板下架）。
+    async fn bind_rules_package(
+        state: &AppState,
+        user_id: &str,
+        forward_limit: i64,
+        server_ids: &[String],
+        chain_limit: i64,
+        template_ids: &[String],
+    ) -> String {
+        let package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "规则套餐".into(),
+                quota_bytes: Some(100_000),
+                period_days: None,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::packages::set_forward_rules(&state.db.pool, &package.id, forward_limit, server_ids)
+            .await
+            .unwrap();
+        repo::chain_templates::set_package_templates(
+            &state.db.pool,
+            &package.id,
+            chain_limit,
+            template_ids,
+        )
+        .await
+        .unwrap();
+        let package = repo::packages::find_by_id(&state.db.pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        repo::user_packages::create(
+            &state.db.pool,
+            user_id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: None,
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        package.id
+    }
+
+    /// 测试夹具：直接建成员转发（不自动补套餐规则，供套餐降级/白名单测试用）。
+    async fn add_raw_owned_forward(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        port: i64,
+    ) -> String {
+        repo::forwards::create_owned(
+            &state.db.pool,
+            server_id,
+            repo::forwards::NewForward {
+                name: format!("{owner}-{port}"),
+                listen_port: port,
+                target_host: "10.0.0.8".into(),
+                target_port: 443,
+                enabled: true,
+                count_traffic: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+            owner,
+            10,
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    /// 测试夹具：直接建成员链（指定真实模板；不自动补套餐规则）。
+    async fn add_raw_owned_chain(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        port: i64,
+        template_id: &str,
+        target_host: &str,
+    ) -> String {
+        let mut input = chain_input(owner, server_id, port);
+        input.target_host = target_host.into();
+        repo::chains::create_owned(&state.db.pool, input, template_id, owner, 100)
+            .await
+            .unwrap()
+            .chain
+            .id
+    }
+
+    /// 测试夹具：给 owner 当前所有套餐实例补上「允许在该服务器转发」的额度，
+    /// 让旧用例（只关心 owner 资格 / DNS 复查）里的成员转发仍符合当前套餐。
+    /// 没有套餐的 owner 不创建任何放行（保持「无套餐 → 被剔除」语义）。
+    async fn grant_forward_allowance(state: &AppState, owner: &str, server_id: &str) {
+        for view in repo::user_packages::list_views_by_user(&state.db.pool, owner)
+            .await
+            .unwrap()
+        {
+            let Some(package) = repo::packages::find_by_id(&state.db.pool, &view.package_id)
+                .await
+                .unwrap()
+            else {
+                continue;
+            };
+            let mut server_ids = package.forward_server_ids.clone();
+            if !server_ids.iter().any(|id| id == server_id) {
+                server_ids.push(server_id.to_string());
+                server_ids.sort();
+            }
+            repo::packages::set_forward_rules(
+                &state.db.pool,
+                &package.id,
+                package.forward_limit.max(100),
+                &server_ids,
+            )
+            .await
+            .unwrap();
+        }
+    }
+
+    /// 测试夹具：给 owner 当前所有套餐实例补上某个链模板的额度与白名单。
+    async fn grant_chain_template_allowance(state: &AppState, owner: &str, template_id: &str) {
+        for view in repo::user_packages::list_views_by_user(&state.db.pool, owner)
+            .await
+            .unwrap()
+        {
+            let Some(package) = repo::packages::find_by_id(&state.db.pool, &view.package_id)
+                .await
+                .unwrap()
+            else {
+                continue;
+            };
+            let mut template_ids = package.chain_template_ids.clone();
+            if !template_ids.iter().any(|id| id == template_id) {
+                template_ids.push(template_id.to_string());
+                template_ids.sort();
+            }
+            repo::chain_templates::set_package_templates(
+                &state.db.pool,
+                &package.id,
+                package.chain_limit.max(100),
+                &template_ids,
+            )
+            .await
+            .unwrap();
+        }
+    }
+
+    /// 测试夹具：建一个真实的启用模板（当前套餐复核要求模板存在且启用）。
+    async fn create_test_chain_template(state: &AppState, server_id: &str) -> String {
+        let groups = json!([{
+            "seq": 0,
+            "strategy": "round_robin",
+            "server_ids": [server_id],
+        }]);
+        repo::chain_templates::create(
+            &state.db.pool,
+            repo::chain_templates::NewChainTemplate {
+                name: format!("测试模板-{server_id}"),
+                engine: "native".into(),
+                security: "tls".into(),
+                transport: "none".into(),
+                protocol: "tcp".into(),
+                groups_json: groups.to_string(),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
     async fn add_owned_forward_to(
         state: &AppState,
         server_id: &str,
@@ -2183,7 +2454,7 @@ mod tests {
         port: i64,
         target_host: &str,
     ) -> String {
-        repo::forwards::create_owned(
+        let forward = repo::forwards::create_owned(
             &state.db.pool,
             server_id,
             repo::forwards::NewForward {
@@ -2201,8 +2472,9 @@ mod tests {
             10,
         )
         .await
-        .unwrap()
-        .id
+        .unwrap();
+        grant_forward_allowance(state, owner, server_id).await;
+        forward.id
     }
 
     async fn add_admin_forward(state: &AppState, server_id: &str, port: i64) -> String {
@@ -2280,11 +2552,12 @@ mod tests {
     ) -> String {
         let mut input = chain_input(owner, server_id, listen_port);
         input.target_host = target_host.into();
-        repo::chains::create_owned(&state.db.pool, input, "tpl-test", owner, 100)
+        let template_id = create_test_chain_template(state, server_id).await;
+        let chain = repo::chains::create_owned(&state.db.pool, input, &template_id, owner, 100)
             .await
-            .unwrap()
-            .chain
-            .id
+            .unwrap();
+        grant_chain_template_allowance(state, owner, &template_id).await;
+        chain.chain.id
     }
 
     async fn add_admin_chain(state: &AppState, server_id: &str, listen_port: i64) -> String {
@@ -4231,6 +4504,435 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         assert!(saw_restored, "只有转发无节点的会员恢复也要产生恢复事件");
+    }
+
+    /// 套餐降级后逐条复核转发额度与服务器白名单：
+    /// * 额度 < 规则数：按 `created_at, id` 确定性保留至上限，其余抑制；
+    /// * 额度 = 0 / 白名单移除：全部该成员规则抑制；
+    /// * 恢复额度/白名单：规则自动回归；
+    /// * 管理员规则、别的成员规则不受影响。
+    #[tokio::test]
+    async fn forward_package_quota_and_server_whitelist_are_rechecked_at_render_time() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        let bob = add_member(&state, "bob").await;
+        let server_ids = vec![server.id.clone()];
+        let package = bind_rules_package(&state, &alice, 2, &server_ids, 0, &[]).await;
+        let bob_package = bind_rules_package(&state, &bob, 2, &server_ids, 0, &[]).await;
+        let admin_forward = add_admin_forward(&state, &server.id, 23010).await;
+        let bob_forward = add_raw_owned_forward(&state, &server.id, &bob, 23011).await;
+        for port in [23001, 23002, 23003] {
+            add_raw_owned_forward(&state, &server.id, &alice, port).await;
+        }
+
+        // 与实现同一口径：按 (created_at, id) 计算该保留 / 抑制的规则。
+        let rows = repo::forwards::list_by_server(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        let mut alice_rules: Vec<_> = rows
+            .into_iter()
+            .filter(|forward| forward.owner_user_id.as_deref() == Some(alice.as_str()))
+            .collect();
+        alice_rules.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        assert_eq!(alice_rules.len(), 3);
+        let kept: Vec<String> = alice_rules[..2]
+            .iter()
+            .map(|forward| forward_id(&forward.id))
+            .collect();
+        let suppressed_key = repo::authorization::member_rule_key("forward", &alice_rules[2].id);
+
+        // 额度 2 < 3 条：只下发前两条（确定性顺序），第三条进入 suppressed。
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(ids.contains(&kept[0]) && ids.contains(&kept[1]), "{ids:?}");
+        assert!(!ids.contains(&forward_id(&alice_rules[2].id)));
+        assert!(
+            ids.contains(&forward_id(&admin_forward)),
+            "管理员规则不受影响"
+        );
+        assert!(
+            ids.contains(&forward_id(&bob_forward)),
+            "别的成员规则不受影响"
+        );
+        assert_eq!(desired.suppressed_rule_ids, vec![suppressed_key.clone()]);
+        let warnings = desired.warnings.join("\n");
+        assert!(
+            warnings.contains("转发额度不足") && warnings.contains("未下发"),
+            "warnings={warnings}"
+        );
+
+        // 额度放宽到 10 > 规则数：全部回归，不再有 suppressed。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 10, &server_ids)
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        for rule in &alice_rules {
+            assert!(ids.contains(&forward_id(&rule.id)), "额度充足时规则应回归");
+        }
+        assert!(desired.suppressed_rule_ids.is_empty());
+
+        // 额度 = 0：该成员全部转发抑制，管理员 / 别的成员仍正常。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 0, &server_ids)
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        for rule in &alice_rules {
+            assert!(!ids.contains(&forward_id(&rule.id)), "额度 0 时全部抑制");
+        }
+        assert!(ids.contains(&forward_id(&admin_forward)));
+        assert!(ids.contains(&forward_id(&bob_forward)));
+        let mut expected: Vec<String> = alice_rules
+            .iter()
+            .map(|rule| repo::authorization::member_rule_key("forward", &rule.id))
+            .collect();
+        expected.sort();
+        assert_eq!(desired.suppressed_rule_ids, expected);
+        let warnings = desired.warnings.join("\n");
+        assert!(warnings.contains("转发额度不足"), "warnings={warnings}");
+
+        // 从白名单移除服务器（额度恢复 5）：该成员全部转发因服务器不允许被抑制。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 5, &[])
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        for rule in &alice_rules {
+            assert!(
+                !ids.contains(&forward_id(&rule.id)),
+                "白名单移除后该成员规则必须抑制"
+            );
+        }
+        assert!(ids.contains(&forward_id(&admin_forward)));
+        assert!(ids.contains(&forward_id(&bob_forward)));
+        let warnings = desired.warnings.join("\n");
+        assert!(
+            warnings.contains("不允许在该服务器上转发"),
+            "warnings={warnings}"
+        );
+
+        // 恢复白名单与额度 2：回到「保留前两条」的状态。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 2, &server_ids)
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(ids.contains(&kept[0]) && ids.contains(&kept[1]));
+        assert!(!ids.contains(&forward_id(&alice_rules[2].id)));
+        assert_eq!(desired.suppressed_rule_ids, vec![suppressed_key]);
+        assert!(ids.contains(&forward_id(&bob_forward)));
+        let _ = bob_package;
+    }
+
+    /// 套餐降级后逐条复核链额度 / 模板白名单 / 模板启用状态：
+    /// 下架模板或移出白名单 → 对应链抑制；额度 0 → 全部抑制；恢复后回归；
+    /// 管理员链与别的成员链不受影响。
+    #[tokio::test]
+    async fn chain_package_quota_and_template_state_are_rechecked_at_render_time() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        let bob = add_member(&state, "bob").await;
+        let server_ids = vec![server.id.clone()];
+        let template_a = create_test_chain_template(&state, &server.id).await;
+        let template_b = create_test_chain_template(&state, &server.id).await;
+        let templates = vec![template_a.clone(), template_b.clone()];
+        let package = bind_rules_package(&state, &alice, 0, &server_ids, 2, &templates).await;
+        let bob_package = bind_rules_package(
+            &state,
+            &bob,
+            0,
+            &server_ids,
+            1,
+            std::slice::from_ref(&template_b),
+        )
+        .await;
+        let admin_chain = add_admin_chain(&state, &server.id, 23110).await;
+        let bob_chain =
+            add_raw_owned_chain(&state, &server.id, &bob, 23111, &template_b, "1.1.1.2").await;
+        let alice_chain_a =
+            add_raw_owned_chain(&state, &server.id, &alice, 23101, &template_a, "1.1.1.3").await;
+        let alice_chain_b =
+            add_raw_owned_chain(&state, &server.id, &alice, 23102, &template_b, "1.1.1.4").await;
+
+        let ids_of = |value: &DesiredConfig| desired_forward_ids(value);
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(ids.contains(&chain_entry_id(&alice_chain_a)));
+        assert!(ids.contains(&chain_entry_id(&alice_chain_b)));
+        assert!(ids.contains(&chain_entry_id(&admin_chain)));
+        assert!(ids.contains(&chain_entry_id(&bob_chain)));
+        assert!(desired.suppressed_rule_ids.is_empty());
+
+        // 模板下架（enabled=false）：使用该模板的成员链抑制；其它链不受影响。
+        repo::chain_templates::update(
+            &state.db.pool,
+            &template_a,
+            repo::chain_templates::UpdateChainTemplate {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(!ids.contains(&chain_entry_id(&alice_chain_a)));
+        assert!(ids.contains(&chain_entry_id(&alice_chain_b)));
+        assert!(ids.contains(&chain_entry_id(&admin_chain)));
+        assert!(ids.contains(&chain_entry_id(&bob_chain)));
+        assert_eq!(
+            desired.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key(
+                "chain",
+                &alice_chain_a
+            )]
+        );
+        assert!(
+            desired.warnings.join("\n").contains("链模板已停用或不存在"),
+            "{:?}",
+            desired.warnings
+        );
+
+        // 重新上架：自动回归。
+        repo::chain_templates::update(
+            &state.db.pool,
+            &template_a,
+            repo::chain_templates::UpdateChainTemplate {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert!(ids_of(&desired).contains(&chain_entry_id(&alice_chain_a)));
+        assert!(desired.suppressed_rule_ids.is_empty());
+
+        // 从套餐模板白名单移除 template_a：该链抑制，template_b 仍放行。
+        repo::chain_templates::set_package_templates(
+            &state.db.pool,
+            &package,
+            2,
+            std::slice::from_ref(&template_b),
+        )
+        .await
+        .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(!ids.contains(&chain_entry_id(&alice_chain_a)));
+        assert!(ids.contains(&chain_entry_id(&alice_chain_b)));
+        assert!(ids.contains(&chain_entry_id(&admin_chain)));
+        assert!(ids.contains(&chain_entry_id(&bob_chain)));
+        assert_eq!(
+            desired.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key(
+                "chain",
+                &alice_chain_a
+            )]
+        );
+        assert!(
+            desired.warnings.join("\n").contains("不允许使用该链模板"),
+            "{:?}",
+            desired.warnings
+        );
+
+        // 恢复白名单；再按 (created_at, id) 把额度降到 1：只保留确定性第一条。
+        repo::chain_templates::set_package_templates(&state.db.pool, &package, 1, &templates)
+            .await
+            .unwrap();
+        let chain_rows = repo::chains::list(&state.db.pool).await.unwrap();
+        let mut alice_chains: Vec<_> = chain_rows
+            .into_iter()
+            .filter(|chain| chain.chain.owner_user_id.as_deref() == Some(alice.as_str()))
+            .collect();
+        alice_chains.sort_by(|a, b| {
+            (a.chain.created_at, &a.chain.id).cmp(&(b.chain.created_at, &b.chain.id))
+        });
+        assert_eq!(alice_chains.len(), 2);
+        let kept_chain = alice_chains[0].chain.id.clone();
+        let dropped_chain = alice_chains[1].chain.id.clone();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(ids.contains(&chain_entry_id(&kept_chain)));
+        assert!(!ids.contains(&chain_entry_id(&dropped_chain)));
+        assert_eq!(
+            desired.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key(
+                "chain",
+                &dropped_chain
+            )]
+        );
+        assert!(desired.warnings.join("\n").contains("建链额度不足"));
+
+        // 额度 0：全部成员链抑制；管理员链与别的成员链不受影响。
+        repo::chain_templates::set_package_templates(&state.db.pool, &package, 0, &templates)
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(!ids.contains(&chain_entry_id(&alice_chain_a)));
+        assert!(!ids.contains(&chain_entry_id(&alice_chain_b)));
+        assert!(ids.contains(&chain_entry_id(&admin_chain)));
+        assert!(ids.contains(&chain_entry_id(&bob_chain)));
+        let mut expected = vec![
+            repo::authorization::member_rule_key("chain", &alice_chain_a),
+            repo::authorization::member_rule_key("chain", &alice_chain_b),
+        ];
+        expected.sort();
+        assert_eq!(desired.suppressed_rule_ids, expected);
+
+        // 额度 5 > 规则数：全部回归。
+        repo::chain_templates::set_package_templates(&state.db.pool, &package, 5, &templates)
+            .await
+            .unwrap();
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = ids_of(&desired);
+        assert!(ids.contains(&chain_entry_id(&alice_chain_a)));
+        assert!(ids.contains(&chain_entry_id(&alice_chain_b)));
+        assert!(desired.suppressed_rule_ids.is_empty());
+        let _ = bob_package;
+    }
+
+    /// 套餐降级（额度 1 → 0）由对账触发 apply 并写 removed 事件；恢复后写 restored。
+    #[tokio::test]
+    async fn package_downgrade_suppression_triggers_reconcile_removed_and_restore() {
+        let (state, server) = fixture(false, "", None).await;
+        let state = state.with_enforcement(true, std::time::Duration::from_millis(40));
+        let alice = add_member(&state, "alice").await;
+        let server_ids = vec![server.id.clone()];
+        let package = bind_rules_package(&state, &alice, 1, &server_ids, 0, &[]).await;
+        let owned = add_raw_owned_forward(&state, &server.id, &alice, 23201).await;
+        let admin = add_admin_forward(&state, &server.id, 23202).await;
+
+        let outcome = apply(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+        assert!(render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap()
+            .forwards
+            .iter()
+            .any(|forward| forward.id == forward_id(&owned)));
+
+        let mut subscription = state.hub.subscribe(&server.id);
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+
+        // 降级：额度 1 → 0，规则仍在库里但不再下发。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 0, &server_ids)
+            .await
+            .unwrap();
+        let users = crate::enforcement::reconcile_once(&state).await.unwrap();
+        assert!(users >= 1, "套餐降级应被对账关注");
+
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("套餐降级后应触发 apply")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2, "套餐降级剔除成员规则必须 bump 版本");
+        let ids: HashSet<String> = desired
+            .forwards
+            .iter()
+            .map(|forward| forward.id.clone())
+            .collect();
+        assert!(!ids.contains(&forward_id(&owned)), "降级后成员转发应被移除");
+        assert!(ids.contains(&forward_id(&admin)), "管理员转发不受影响");
+
+        let mut saw_removed = false;
+        for _ in 0..100 {
+            let events = repo::enforcement::list_events_by_status(&state.db.pool, "pending", 20)
+                .await
+                .unwrap();
+            if events.iter().any(|event| {
+                event.user_id == alice && event.kind == "removed" && event.server_id == server.id
+            }) {
+                saw_removed = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(
+            saw_removed,
+            "套餐降级导致的成员规则剔除必须产生 removed 事件"
+        );
+        assert_eq!(
+            repo::enforcement::mark_applied_events(&state.db.pool, &server.id, 2)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // 恢复额度：下一轮对账重新下发并写 restored 事件。
+        repo::packages::set_forward_rules(&state.db.pool, &package, 1, &server_ids)
+            .await
+            .unwrap();
+        let users = crate::enforcement::reconcile_once(&state).await.unwrap();
+        assert!(users >= 1, "套餐恢复应被对账关注");
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("套餐恢复后应触发 apply")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 3, "恢复成员规则必须 bump 版本");
+        assert!(desired
+            .forwards
+            .iter()
+            .any(|forward| forward.id == forward_id(&owned)));
+
+        let mut saw_restored = false;
+        for _ in 0..100 {
+            let events = repo::enforcement::list_events_by_status(&state.db.pool, "pending", 20)
+                .await
+                .unwrap();
+            if events.iter().any(|event| {
+                event.user_id == alice && event.kind == "restored" && event.server_id == server.id
+            }) {
+                saw_restored = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(
+            saw_restored,
+            "套餐恢复导致的成员规则回归必须产生 restored 事件"
+        );
     }
 
     /// 期望态在最终定型前把 DNS 解析结果写进 resolved_ip：优先 IPv4，只有

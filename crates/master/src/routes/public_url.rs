@@ -119,7 +119,11 @@ pub fn parse_public_base_url(raw: &str) -> Result<String, BaseUrlError> {
     Ok(format!("{scheme}://{rest}"))
 }
 
-fn validate_authority(authority: &str) -> Result<(), BaseUrlError> {
+/// 校验 `host[:port]` / `[ipv6][:port]` authority（不含 userinfo）。
+///
+/// 对外地址与 Webhook URL 共用同一套严格解析，避免两处各写一份、其中一处
+/// 漏掉畸形 IPv6 或非法端口。
+pub(crate) fn validate_authority(authority: &str) -> Result<(), BaseUrlError> {
     if let Some(bracketed) = authority.strip_prefix('[') {
         let end = bracketed.find(']').ok_or(BaseUrlError::HostMissing)?;
         let host = &bracketed[..end];
