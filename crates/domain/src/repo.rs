@@ -49,6 +49,37 @@ impl WriteTx {
     }
 }
 
+/// 推进全局配置代次（迁移 0107 的 `config_revision` 单行表）。
+///
+/// 任何会影响订阅内容 / 期望态 / 授权的配置写入（含删除）都应调用它，
+/// 这样即使删掉的是「最新一条」配置行，`/me/summary` 的
+/// `subscription.content_updated_at` 也不会倒退到更早的时间。
+/// 时间只增不减：并发写入不会让代次回退。
+pub(crate) async fn touch_config_revision_in(
+    conn: &mut sqlx::SqliteConnection,
+    at: i64,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO config_revision (id, updated_at) VALUES (1, ?)
+         ON CONFLICT(id) DO UPDATE SET
+            updated_at = CASE
+                WHEN excluded.updated_at > config_revision.updated_at
+                THEN excluded.updated_at
+                ELSE config_revision.updated_at
+            END",
+    )
+    .bind(at)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// 池上版本：自动提交写路径（没有显式事务）用。失败不阻断主写操作。
+pub(crate) async fn touch_config_revision(pool: &SqlitePool, at: i64) -> anyhow::Result<()> {
+    let mut conn = pool.acquire().await?;
+    touch_config_revision_in(&mut conn, at).await
+}
+
 /// 数据库维护：WAL checkpoint 与一次性数据修复标记。
 pub mod maintenance {
     use super::*;
@@ -1336,8 +1367,9 @@ pub mod users {
         sqlx::query(
             "INSERT INTO users
                 (id, username, password_hash, role, status, short_code, short_code_updated_at,
-                 quota_bytes, rule_template_id, subscription_template_id, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)",
+                 quota_bytes, rule_template_id, subscription_template_id, created_at, updated_at,
+                 config_updated_at)
+             VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(&input.username)
@@ -1350,8 +1382,10 @@ pub mod users {
         .bind(input.subscription_template_id)
         .bind(ts)
         .bind(ts)
+        .bind(ts)
         .execute(pool)
         .await?;
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, &id).await
     }
 
@@ -1407,11 +1441,13 @@ pub mod users {
             let result = sqlx::query(
                 "UPDATE users
                  SET short_code = ?, short_code_updated_at = ?, updated_at = ?,
+                     config_updated_at = ?,
                      subscription_credential_version = subscription_credential_version + 1
                  WHERE id = ?
                    AND (subscription_credential_version = 0 OR short_code_updated_at <= ?)",
             )
             .bind(&short_code)
+            .bind(ts)
             .bind(ts)
             .bind(ts)
             .bind(id)
@@ -1421,6 +1457,7 @@ pub mod users {
 
             match result {
                 Ok(res) if res.rows_affected() > 0 => {
+                    let _ = touch_config_revision(pool, ts).await;
                     return Ok(ResetShortCodeOutcome::Reset {
                         short_code,
                         updated_at: ts,
@@ -1672,7 +1709,8 @@ pub mod users {
                 quota_bytes = CASE WHEN ? THEN ? ELSE quota_bytes END,
                 rule_template_id = CASE WHEN ? THEN ? ELSE rule_template_id END,
                 subscription_template_id = CASE WHEN ? THEN ? ELSE subscription_template_id END,
-                updated_at = ?
+                updated_at = ?,
+                config_updated_at = ?
              WHERE id = ?",
         )
         .bind(input.role)
@@ -1684,6 +1722,7 @@ pub mod users {
         .bind(sub_set)
         .bind(sub)
         .bind(ts)
+        .bind(ts)
         .bind(id)
         .execute(&mut *tx.conn())
         .await?;
@@ -1692,6 +1731,7 @@ pub mod users {
             tx.commit().await?;
             return Ok(None);
         }
+        touch_config_revision_in(tx.conn(), ts).await?;
         // 停用账号（status 变为非 active）时，同一事务里吊销它名下的 API Token：
         // 之后即使重新启用，旧 token 也不会复活。
         // 无属主旧 token 无法归属到账号：管理员被停用（或被降级）时保守地吊销
@@ -1915,11 +1955,16 @@ pub mod users {
         Ok(updated)
     }
 
-    /// 管理端「重置账户累计用量」：把 `users.used_bytes` 对齐为**当前仍可用的
-    /// 套餐实例**的已用流量之和，丢弃已过期 / 已用尽 / 停用实例留下的历史
-    /// 累计。这样账户总额度闸门与 `/me/summary` 页面上的 active 卡口径一致：
-    /// 旧用户不再因为多年以前的累计用量把新买的卡永久锁死，但当前有效卡的
-    /// 用量仍然计入，不能借此逃避额度。
+    /// 管理端「重置账户累计用量」：把 `users.used_bytes` 对齐为**当前仍在
+    /// 有效期内的 active 套餐实例**的已用流量之和，丢弃已过期 / 停用实例
+    /// 留下的历史累计。
+    ///
+    /// 口径必须与日重置的候选集合一致（`status = 'active'` 且未过期，包含
+    /// 已用尽的实例）：已用尽实例仍然是本计费周期的卡，`list_reset_candidates`
+    /// 命中它的 `reset_day` 时会把它的 `used_bytes` 从 `users.used_bytes` 里
+    /// 扣掉。若这里把它排除，手动重置后账户累计只剩其他卡的用量，随后日重置
+    /// 再按这张卡的旧用量扣减，就会把其他卡的用量一起吞掉。已过期 / 停用
+    /// 实例不会被日重置扣减，因此仍在这里丢弃。
     ///
     /// 返回新的 `used_bytes`；用户不存在返回 `None`。调用方负责审计与触发
     /// 期望态重新收敛。
@@ -1934,7 +1979,10 @@ pub mod users {
         let packages = super::user_packages::list_views_by_user_in(tx.conn(), id).await?;
         let active_used = packages
             .iter()
-            .filter(|item| item.status_at(now) == "active")
+            .filter(|item| {
+                item.raw_status == "active"
+                    && item.expires_at.is_none_or(|expires_at| expires_at > now)
+            })
             .map(|item| item.used_bytes.max(0))
             .fold(0i64, i64::saturating_add);
         let result = sqlx::query("UPDATE users SET used_bytes = ?, updated_at = ? WHERE id = ?")
@@ -2094,6 +2142,7 @@ pub mod users {
             if target_role.as_deref() == Some("admin") {
                 super::api_tokens::revoke_all_unowned_in(tx.conn(), ts).await?;
             }
+            touch_config_revision_in(tx.conn(), ts).await?;
         }
         tx.commit().await?;
 
@@ -2367,6 +2416,7 @@ pub mod rule_templates {
         .bind(ts)
         .execute(&mut *tx)
         .await?;
+        touch_config_revision_in(&mut tx, ts).await?;
         tx.commit().await?;
         find_by_id(pool, &id)
             .await?
@@ -2434,6 +2484,7 @@ pub mod rule_templates {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        touch_config_revision_in(&mut tx, now()).await?;
         tx.commit().await?;
         find_by_id(pool, id).await
     }
@@ -2455,6 +2506,9 @@ pub mod rule_templates {
                     .execute(&mut *tx)
                     .await?
                     .rows_affected();
+                if removed > 0 {
+                    touch_config_revision_in(&mut tx, now()).await?;
+                }
                 tx.commit().await?;
                 Ok(if removed > 0 {
                     DeleteOutcome::Deleted
@@ -2620,6 +2674,7 @@ pub mod subscription_templates {
         .bind(ts)
         .execute(pool)
         .await?;
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, &id)
             .await?
             .ok_or_else(|| anyhow::anyhow!("订阅模板创建后读取失败"))
@@ -2631,6 +2686,7 @@ pub mod subscription_templates {
         input: UpdateSubscriptionTemplate,
     ) -> anyhow::Result<Option<SubscriptionTemplate>> {
         let groups = input.groups.as_deref().map(encode_groups).transpose()?;
+        let ts = now();
         let res = sqlx::query(
             "UPDATE subscription_templates SET
                 name = COALESCE(?, name),
@@ -2640,13 +2696,14 @@ pub mod subscription_templates {
         )
         .bind(input.name)
         .bind(groups)
-        .bind(now())
+        .bind(ts)
         .bind(id)
         .execute(pool)
         .await?;
         if res.rows_affected() == 0 {
             return Ok(None);
         }
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, id).await
     }
 
@@ -2657,6 +2714,9 @@ pub mod subscription_templates {
             .execute(pool)
             .await?
             .rows_affected();
+        if removed > 0 {
+            let _ = touch_config_revision(pool, now()).await;
+        }
         Ok(removed > 0)
     }
 
@@ -4301,10 +4361,12 @@ pub mod servers {
         let token = new_token();
         let token_hash = crate::password::sha256_hex(&token);
         let id = Uuid::new_v4().to_string();
+        let ts = now();
         sqlx::query(
             "INSERT INTO servers
-                (id, name, address, token_hash, xray_mode, country_code, group_name, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (id, name, address, token_hash, xray_mode, country_code, group_name, created_at,
+                 updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(name)
@@ -4313,9 +4375,11 @@ pub mod servers {
         .bind(xray_mode)
         .bind(country_code)
         .bind(group_name)
-        .bind(now())
+        .bind(ts)
+        .bind(ts)
         .execute(pool)
         .await?;
+        touch_config_revision(pool, ts).await?;
         let server = find_by_id(pool, &id).await?;
         Ok((server, token))
     }
@@ -4334,15 +4398,19 @@ pub mod servers {
     ) -> anyhow::Result<Option<(Server, String)>> {
         let token = new_token();
         let token_hash = crate::password::sha256_hex(&token);
-        let affected = sqlx::query("UPDATE servers SET token_hash = ? WHERE id = ?")
-            .bind(&token_hash)
-            .bind(id)
-            .execute(pool)
-            .await?
-            .rows_affected();
+        let ts = now();
+        let affected =
+            sqlx::query("UPDATE servers SET token_hash = ?, updated_at = ? WHERE id = ?")
+                .bind(&token_hash)
+                .bind(ts)
+                .bind(id)
+                .execute(pool)
+                .await?
+                .rows_affected();
         if affected == 0 {
             return Ok(None);
         }
+        touch_config_revision(pool, ts).await?;
         let server = find_by_id(pool, id).await?;
         Ok(Some((server, token)))
     }
@@ -4397,27 +4465,32 @@ pub mod servers {
         xray_mode: Option<&str>,
         allow_agent_upgrade: Option<bool>,
     ) -> anyhow::Result<Option<Server>> {
+        let ts = now();
         sqlx::query(
             "UPDATE servers SET
                 name = COALESCE(?, name),
                 address = COALESCE(?, address),
                 xray_mode = COALESCE(?, xray_mode),
-                allow_agent_upgrade = COALESCE(?, allow_agent_upgrade)
+                allow_agent_upgrade = COALESCE(?, allow_agent_upgrade),
+                updated_at = ?
              WHERE id = ?",
         )
         .bind(name)
         .bind(address)
         .bind(xray_mode)
         .bind(allow_agent_upgrade)
+        .bind(ts)
         .bind(id)
         .execute(pool)
         .await?;
-        Ok(
-            sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = ?")
-                .bind(id)
-                .fetch_optional(pool)
-                .await?,
-        )
+        let updated = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+        if updated.is_some() {
+            touch_config_revision(pool, ts).await?;
+        }
+        Ok(updated)
     }
 
     /// 设置（或清空）国家/地区代码。`None` = 清空为 NULL，与「没传」区分开。
@@ -4426,11 +4499,14 @@ pub mod servers {
         id: &str,
         country_code: Option<&str>,
     ) -> anyhow::Result<()> {
-        sqlx::query("UPDATE servers SET country_code = ? WHERE id = ?")
+        let ts = now();
+        sqlx::query("UPDATE servers SET country_code = ?, updated_at = ? WHERE id = ?")
             .bind(country_code)
+            .bind(ts)
             .bind(id)
             .execute(pool)
             .await?;
+        touch_config_revision(pool, ts).await?;
         Ok(())
     }
 
@@ -4440,11 +4516,14 @@ pub mod servers {
         id: &str,
         group_name: Option<&str>,
     ) -> anyhow::Result<()> {
-        sqlx::query("UPDATE servers SET group_name = ? WHERE id = ?")
+        let ts = now();
+        sqlx::query("UPDATE servers SET group_name = ?, updated_at = ? WHERE id = ?")
             .bind(group_name)
+            .bind(ts)
             .bind(id)
             .execute(pool)
             .await?;
+        touch_config_revision(pool, ts).await?;
         Ok(())
     }
 
@@ -4456,11 +4535,14 @@ pub mod servers {
         id: &str,
         public_visible: bool,
     ) -> anyhow::Result<()> {
-        sqlx::query("UPDATE servers SET public_visible = ? WHERE id = ?")
+        let ts = now();
+        sqlx::query("UPDATE servers SET public_visible = ?, updated_at = ? WHERE id = ?")
             .bind(public_visible)
+            .bind(ts)
             .bind(id)
             .execute(pool)
             .await?;
+        touch_config_revision(pool, ts).await?;
         Ok(())
     }
 
@@ -4470,11 +4552,14 @@ pub mod servers {
         id: &str,
         public_billing_visible: bool,
     ) -> anyhow::Result<()> {
-        sqlx::query("UPDATE servers SET public_billing_visible = ? WHERE id = ?")
+        let ts = now();
+        sqlx::query("UPDATE servers SET public_billing_visible = ?, updated_at = ? WHERE id = ?")
             .bind(public_billing_visible)
+            .bind(ts)
             .bind(id)
             .execute(pool)
             .await?;
+        touch_config_revision(pool, ts).await?;
         Ok(())
     }
 
@@ -4662,6 +4747,9 @@ pub mod servers {
             .execute(pool)
             .await?
             .rows_affected();
+        if affected > 0 {
+            let _ = touch_config_revision(pool, now()).await;
+        }
         Ok(affected > 0)
     }
 
@@ -7613,7 +7701,7 @@ pub mod traffic_rollup {
 }
 
 pub mod nodes {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use serde::Serialize;
     use sqlx::QueryBuilder;
@@ -7688,11 +7776,13 @@ pub mod nodes {
         };
         // `@` 是 stats email 的用户/节点分隔符，含 `@` 的 tag 会让旧流量归因错位。
         validate_node_tag(&tag)?;
+        let ts = now();
         sqlx::query(
             "INSERT INTO nodes
                 (id, server_id, tag, name, protocol, transport, security, port, public_port,
-                 config_json, enabled, cert_id, bandwidth_kbps, tags, region, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 config_json, enabled, cert_id, bandwidth_kbps, tags, region, created_at,
+                 updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(server_id)
@@ -7709,9 +7799,11 @@ pub mod nodes {
         .bind(input.bandwidth_kbps)
         .bind(serde_json::to_string(&input.tags)?)
         .bind(input.region)
-        .bind(now())
+        .bind(ts)
+        .bind(ts)
         .execute(pool)
         .await?;
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, &id)
             .await?
             .ok_or_else(|| anyhow::anyhow!("节点创建后读取失败"))
@@ -7808,6 +7900,65 @@ pub mod nodes {
         Ok(sqlx::query_scalar("SELECT COUNT(*) FROM nodes")
             .fetch_one(pool)
             .await?)
+    }
+
+    /// 订阅内容相关配置的最后更新时间（`/me/summary` 的
+    /// `subscription.content_updated_at` 与 `nodes[].updated_at` 用）。
+    ///
+    /// 取以下来源的最大值：全局配置代次 `config_revision`（任何配置写入 /
+    /// 删除都会推进它）、节点 / 服务器 / 套餐 / 规则模板 / 订阅模板的
+    /// `updated_at`、该用户套餐实例的 `updated_at`、以及用户凭据/模板配置
+    /// 时间（`short_code_updated_at` / `config_updated_at`）。用户凭据重置
+    /// 与任意配置变化都会让这个时间前进；不会因为流量累计（`users.updated_at`）
+    /// 而抖动。
+    pub async fn content_updated_at(pool: &SqlitePool, user_id: &str) -> anyhow::Result<i64> {
+        let ts: i64 = sqlx::query_scalar(
+            "SELECT MAX(ts) FROM (
+                 SELECT COALESCE((SELECT updated_at FROM config_revision WHERE id = 1), 0) AS ts
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0) FROM nodes
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0) FROM servers
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0) FROM packages
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0) FROM rule_templates
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0) FROM subscription_templates
+                 UNION ALL SELECT COALESCE(MAX(updated_at), 0)
+                     FROM user_packages WHERE user_id = ?
+                 UNION ALL SELECT COALESCE(
+                     (SELECT short_code_updated_at FROM users WHERE id = ?), 0)
+                 UNION ALL SELECT COALESCE(
+                     (SELECT config_updated_at FROM users WHERE id = ?), 0)
+             )",
+        )
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
+        Ok(ts.max(0))
+    }
+
+    /// 这批节点自身的配置更新时间：节点与所属服务器 `updated_at` 的较大者
+    /// （节点地址 / 服务器地址 / 端口等配置变化都会推进）。
+    pub async fn config_updated_at_by_node(
+        pool: &SqlitePool,
+        node_ids: &[String],
+    ) -> anyhow::Result<HashMap<String, i64>> {
+        if node_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let mut builder = QueryBuilder::new(
+            "SELECT n.id, MAX(n.updated_at, COALESCE(s.updated_at, 0))
+             FROM nodes n JOIN servers s ON s.id = n.server_id WHERE n.id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for id in node_ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(") GROUP BY n.id");
+        let rows = builder
+            .build_query_as::<(String, i64)>()
+            .fetch_all(pool)
+            .await?;
+        Ok(rows.into_iter().collect())
     }
 
     /// 每台服务器上**启用**的入站数量（公开节点详情页 `inbound_count`）。
@@ -8068,6 +8219,7 @@ pub mod nodes {
         if let Some(tag) = input.tag.as_deref() {
             validate_node_tag(tag)?;
         }
+        let ts = now();
         let res = sqlx::query(
             "UPDATE nodes SET
                 tag = COALESCE(?, tag),
@@ -8082,7 +8234,8 @@ pub mod nodes {
                 cert_id = CASE WHEN ? THEN ? ELSE cert_id END,
                 bandwidth_kbps = COALESCE(?, bandwidth_kbps),
                 tags = COALESCE(?, tags),
-                region = CASE WHEN ? THEN ? ELSE region END
+                region = CASE WHEN ? THEN ? ELSE region END,
+                updated_at = ?
              WHERE id = ?",
         )
         .bind(input.tag)
@@ -8107,6 +8260,7 @@ pub mod nodes {
         )
         .bind(i64::from(input.region.is_set()))
         .bind(input.region.value())
+        .bind(ts)
         .bind(id)
         .execute(pool)
         .await?;
@@ -8114,6 +8268,7 @@ pub mod nodes {
         if res.rows_affected() == 0 {
             return Ok(None);
         }
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, id).await
     }
 
@@ -8167,6 +8322,9 @@ pub mod nodes {
             .execute(tx.conn())
             .await?;
         tx.commit().await?;
+        if res.rows_affected() > 0 {
+            let _ = touch_config_revision(pool, now()).await;
+        }
         Ok(res.rows_affected() > 0)
     }
 
@@ -11365,6 +11523,16 @@ mod legacy_forward_billing_migration_tests {
                 .await
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
+        // 当前仓储写函数会写迁移 0107 的配置时间戳列；该迁移只依赖 0090 之前
+        // 已存在的表/列，先应用它，测试仍可模拟「旧版本数据 + 新代码写入」。
+        let timestamps = crate::MIGRATOR
+            .iter()
+            .find(|migration| migration.version == 107)
+            .expect("必须存在 0107 配置时间戳迁移");
+        sqlx::raw_sql(&timestamps.sql)
+            .execute(&db.pool)
+            .await
+            .expect("执行迁移 107 失败");
         db.pool
     }
 
@@ -14604,8 +14772,10 @@ pub mod chain_templates {
         template_ids: &[String],
     ) -> anyhow::Result<bool> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-        let res = sqlx::query("UPDATE packages SET chain_limit = ? WHERE id = ?")
+        let ts = now();
+        let res = sqlx::query("UPDATE packages SET chain_limit = ?, updated_at = ? WHERE id = ?")
             .bind(chain_limit)
+            .bind(ts)
             .bind(package_id)
             .execute(&mut *tx)
             .await?;
@@ -14626,6 +14796,7 @@ pub mod chain_templates {
             .execute(&mut *tx)
             .await?;
         }
+        touch_config_revision_in(&mut tx, ts).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -15056,11 +15227,13 @@ pub mod packages {
         let id = Uuid::new_v4().to_string();
         // 配额/范围写入必须原子：先拿写锁，避免两个创建请求交错写 package_nodes。
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let ts = now();
         sqlx::query(
             "INSERT INTO packages
                 (id, name, quota_bytes, period_days, direction, node_ratio, speed_limit_kbps,
-                 rule_template_id, subscription_template_id, created_at, node_scope_explicit)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 rule_template_id, subscription_template_id, created_at, node_scope_explicit,
+                 updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(&input.name)
@@ -15071,13 +15244,15 @@ pub mod packages {
         .bind(input.speed_limit_kbps)
         .bind(input.rule_template_id)
         .bind(input.subscription_template_id)
-        .bind(now())
+        .bind(ts)
         .bind(i64::from(input.node_ids.is_some()))
+        .bind(ts)
         .execute(&mut *tx)
         .await?;
         if let Some(node_ids) = &input.node_ids {
             insert_scope(&mut tx, &id, node_ids).await?;
         }
+        touch_config_revision_in(&mut tx, ts).await?;
         tx.commit().await?;
         find_by_id(pool, &id)
             .await?
@@ -15204,8 +15379,10 @@ pub mod packages {
         server_ids: &[String],
     ) -> anyhow::Result<bool> {
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-        let res = sqlx::query("UPDATE packages SET forward_limit = ? WHERE id = ?")
+        let ts = now();
+        let res = sqlx::query("UPDATE packages SET forward_limit = ?, updated_at = ? WHERE id = ?")
             .bind(forward_limit)
+            .bind(ts)
             .bind(package_id)
             .execute(&mut *tx)
             .await?;
@@ -15225,6 +15402,7 @@ pub mod packages {
             .execute(&mut *tx)
             .await?;
         }
+        touch_config_revision_in(&mut tx, ts).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -15392,6 +15570,7 @@ pub mod packages {
             Patch::Value(_) => (true, 1),
         };
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let ts = now();
         let res = sqlx::query(
             "UPDATE packages SET
                 name = COALESCE(?, name),
@@ -15402,7 +15581,8 @@ pub mod packages {
                 speed_limit_kbps = CASE WHEN ? THEN ? ELSE speed_limit_kbps END,
                 rule_template_id = CASE WHEN ? THEN ? ELSE rule_template_id END,
                 subscription_template_id = CASE WHEN ? THEN ? ELSE subscription_template_id END,
-                node_scope_explicit = CASE WHEN ? THEN ? ELSE node_scope_explicit END
+                node_scope_explicit = CASE WHEN ? THEN ? ELSE node_scope_explicit END,
+                updated_at = ?
              WHERE id = ?",
         )
         .bind(input.name)
@@ -15420,6 +15600,7 @@ pub mod packages {
         .bind(sub)
         .bind(scope_set)
         .bind(scope_explicit)
+        .bind(ts)
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -15437,6 +15618,7 @@ pub mod packages {
             }
             Patch::Value(node_ids) => insert_scope(&mut tx, id, node_ids).await?,
         }
+        touch_config_revision_in(&mut tx, ts).await?;
         tx.commit().await?;
         find_by_id(pool, id).await
     }
@@ -15462,24 +15644,28 @@ pub mod packages {
         id: &str,
         input: StoreUpdate,
     ) -> anyhow::Result<Option<Package>> {
+        let ts = now();
         let res = sqlx::query(
             "UPDATE packages SET
                 store_visible = ?,
                 price_cents = ?,
                 store_sort = ?,
-                store_note = ?
+                store_note = ?,
+                updated_at = ?
              WHERE id = ?",
         )
         .bind(input.store_visible)
         .bind(input.price_cents)
         .bind(input.store_sort)
         .bind(input.store_note)
+        .bind(ts)
         .bind(id)
         .execute(pool)
         .await?;
         if res.rows_affected() == 0 {
             return Ok(None);
         }
+        touch_config_revision(pool, ts).await?;
         find_by_id(pool, id).await
     }
 
@@ -15608,6 +15794,7 @@ pub mod packages {
             .bind(id)
             .execute(tx.conn())
             .await?;
+        touch_config_revision_in(tx.conn(), now).await?;
         tx.commit().await?;
         Ok(DeleteOutcome::Deleted)
     }
@@ -15675,6 +15862,33 @@ pub mod user_packages {
         .await?)
     }
 
+    /// 同用户同模板「最近一个有效实例」的 `reset_day`：续费 / 兑换 / 人工绑卡
+    /// 未显式指定时继承它（管理员显式传入永远优先）。
+    ///
+    /// 「有效」= raw active 且未过期（与续期基线、计费实例同一口径）；
+    /// 「最近」按创建时间倒序，同秒用 rowid 兜底。没有旧卡返回 `None`。
+    pub(crate) async fn inherited_reset_day_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        package_id: &str,
+        now: i64,
+    ) -> anyhow::Result<Option<i64>> {
+        let row: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT reset_day FROM user_packages
+             WHERE user_id = ? AND package_id = ?
+               AND status = 'active'
+               AND (expires_at IS NULL OR expires_at > ?)
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(package_id)
+        .bind(now)
+        .fetch_optional(conn)
+        .await?;
+        Ok(row.flatten())
+    }
+
     /// 事务内计算新实例到期时间（兑换码 / 订单开通共用）。
     pub(crate) async fn new_instance_expiry_in(
         conn: &mut sqlx::SqliteConnection,
@@ -15724,6 +15938,72 @@ pub mod user_packages {
             .ok_or_else(|| anyhow::anyhow!("套餐实例创建后读取失败"))
     }
 
+    /// 管理员人工绑卡时的到期时间语义（三态与 HTTP API 一致）。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BindExpiry {
+        /// 显式到期时间；`None` = 永久。
+        Fixed(Option<i64>),
+        /// 按套餐周期计算：同模板未过期实例的最晚到期 + `period_days`。
+        ByPeriod,
+    }
+
+    /// 原子绑卡入参：到期时间与 `reset_day` 都在 `BEGIN IMMEDIATE` 事务内计算。
+    #[derive(Debug, Clone)]
+    pub struct NewBinding {
+        pub quota_override: Option<i64>,
+        pub expiry: BindExpiry,
+        /// 显式传入优先；`None` = 继承同用户同模板最近有效实例的 `reset_day`。
+        pub reset_day: Option<i64>,
+    }
+
+    /// 原子绑定一张套餐实例：在**同一个 `BEGIN IMMEDIATE` 写事务**里计算续期
+    /// 到期时间（`ByPeriod`）、继承 `reset_day` 并插入实例。
+    ///
+    /// 之前路由先 `new_instance_expiry`（池上读）再 `create`（另一次写），两个
+    /// 并发同模板绑卡会读到同一旧基线，得到相同 expiry（只续了一个周期）。
+    /// 这里把「读基线 → 计算 → 插入」串行化在写事务里，第二个请求拿到写锁后
+    /// 看到第一个已提交的新实例，到期时间相差一个周期。
+    pub async fn bind_atomic(
+        pool: &SqlitePool,
+        user_id: &str,
+        package: &Package,
+        input: NewBinding,
+    ) -> anyhow::Result<UserPackageView> {
+        let now = super::now();
+        let mut tx = WriteTx::begin(pool).await?;
+        let expires_at = match input.expiry {
+            BindExpiry::Fixed(expires_at) => expires_at,
+            BindExpiry::ByPeriod => {
+                new_instance_expiry_in(tx.conn(), user_id, &package.id, package.period_days, now)
+                    .await?
+            }
+        };
+        let reset_day = match input.reset_day {
+            Some(reset_day) => Some(reset_day),
+            None => inherited_reset_day_in(tx.conn(), user_id, &package.id, now).await?,
+        };
+        let id = Uuid::new_v4().to_string();
+        insert_instance(
+            tx.conn(),
+            &id,
+            user_id,
+            &NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: input.quota_override,
+                expires_at,
+                reset_day,
+            },
+            &package.direction,
+            package.node_ratio,
+            None,
+        )
+        .await?;
+        tx.commit().await?;
+        find_view_by_id(pool, &id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("套餐实例创建后读取失败"))
+    }
+
     /// 在给定连接/事务上插入一张套餐实例。
     ///
     /// 抽出来是为了让「兑换码兑换」「订单 fulfill」能在自己的 `BEGIN IMMEDIATE`
@@ -15738,12 +16018,13 @@ pub mod user_packages {
         node_ratio: f64,
         snapshot: Option<&InstanceTermSnapshot>,
     ) -> anyhow::Result<()> {
+        let ts = now();
         sqlx::query(
             "INSERT INTO user_packages
                 (id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
-                 expires_at, reset_day, status, created_at,
+                 expires_at, reset_day, status, created_at, updated_at,
                  quota_bytes_snapshot, speed_limit_kbps_snapshot, package_name_snapshot)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(user_id)
@@ -15753,12 +16034,74 @@ pub mod user_packages {
         .bind(node_ratio)
         .bind(input.expires_at)
         .bind(input.reset_day)
-        .bind(now())
+        .bind(ts)
+        .bind(ts)
         .bind(snapshot.and_then(|terms| terms.quota_bytes_snapshot))
         .bind(snapshot.and_then(|terms| terms.speed_limit_kbps_snapshot))
         .bind(snapshot.and_then(|terms| terms.package_name_snapshot.as_deref()))
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        // 同模板新实例落地后，旧实例即使仍 raw active 也不再是「当前到期
+        // 实例」：它们此前入队但尚未发送的续费提醒必须作废，否则续费后
+        // 用户还会收到旧卡「X 天后到期」的过期提醒。
+        cancel_superseded_renewal_notifications_in(conn, user_id, &input.package_id).await?;
+        touch_config_revision_in(conn, ts).await?;
+        Ok(())
+    }
+
+    /// 作废同用户同模板中被新实例取代的旧实例的待发续费提醒。
+    ///
+    /// 「当前实例」判定与 [`list_expiring`] 完全一致：永久实例（`expires_at
+    /// IS NULL`）优先，其次到期时间最晚者，同到期取最新创建（created_at,
+    /// rowid）。其余 raw active 实例的 `pending` 续费通知按 dedupe key
+    /// (`renewal:<user>:<instance>:<threshold>`) 前缀匹配后删除；已 sent /
+    /// failed 的历史行保留（审计与去重语义不变）。
+    async fn cancel_superseded_renewal_notifications_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        package_id: &str,
+    ) -> anyhow::Result<()> {
+        let rows: Vec<(String, Option<i64>, i64, i64)> = sqlx::query_as(
+            "SELECT id, expires_at, created_at, rowid FROM user_packages
+             WHERE user_id = ? AND package_id = ? AND status = 'active'",
+        )
+        .bind(user_id)
+        .bind(package_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let Some((authoritative, _, _, _)) = rows
+            .iter()
+            .max_by_key(|row| (row.1.is_none(), row.1.unwrap_or(i64::MIN), row.2, row.3))
+        else {
+            return Ok(());
+        };
+        let superseded: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.0 != *authoritative)
+            .map(|row| row.0.as_str())
+            .collect();
+        if superseded.is_empty() {
+            return Ok(());
+        }
+        let pending: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, dedupe_key FROM notification_outbox
+             WHERE user_id = ? AND kind = 'renewal' AND status = 'pending'",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let prefixes: Vec<String> = superseded
+            .iter()
+            .map(|instance_id| format!("renewal:{user_id}:{instance_id}:"))
+            .collect();
+        for (row_id, dedupe_key) in pending {
+            if prefixes.iter().any(|prefix| dedupe_key.starts_with(prefix)) {
+                sqlx::query("DELETE FROM notification_outbox WHERE id = ?")
+                    .bind(&row_id)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+        }
         Ok(())
     }
 
@@ -15988,6 +16331,7 @@ pub mod user_packages {
                 quota_override = CASE WHEN ? THEN ? ELSE quota_override END,
                 reset_day = CASE WHEN ? THEN ? ELSE reset_day END,
                 last_reset_at = CASE WHEN ? THEN ? ELSE last_reset_at END,
+                updated_at = ?,
                 status = COALESCE(?, status)
              WHERE id = ?",
         )
@@ -15999,6 +16343,7 @@ pub mod user_packages {
         .bind(reset)
         .bind(watermark.is_some())
         .bind(watermark.unwrap_or(0))
+        .bind(now)
         .bind(input.status)
         .bind(id)
         .execute(&mut *tx.conn())
@@ -16008,6 +16353,7 @@ pub mod user_packages {
             tx.commit().await?;
             return Ok(None);
         }
+        touch_config_revision_in(tx.conn(), now).await?;
         tx.commit().await?;
         find_view_by_id(pool, id).await
     }
@@ -16373,6 +16719,9 @@ pub mod user_packages {
             .bind(id)
             .execute(pool)
             .await?;
+        if res.rows_affected() > 0 {
+            let _ = touch_config_revision(pool, now()).await;
+        }
         Ok(res.rows_affected() > 0)
     }
 
@@ -16391,23 +16740,42 @@ pub mod user_packages {
     /// 只做「候选」：7/3/1 天阈值与去重由调用方（领域层纯函数 + outbox 唯一键）
     /// 决定。`expires_at > now` 排除已过期实例——过期后再提醒没有意义，而且
     /// 断流事件已经覆盖了「已不可用」。没有 `expires_at` 的实例永不到期，不参与。
+    ///
+    /// 每个 `(用户, 套餐模板)` 只返回**当前到期实例**：同模板续费/叠加后
+    /// 旧实例仍 raw active，但它已被到期更晚（或永久）的同模板实例取代，不能
+    /// 再按旧到期日提醒；同模板多张同到期实例（如重复绑定）也只提醒一次。
+    /// 当前实例判定：永久实例（`expires_at IS NULL`）优先 → 到期最晚 →
+    /// 创建最新（created_at, rowid）。若当前实例是永久或尚未进入窗口，该模板
+    /// 不产生提醒。
     pub async fn list_expiring(
         pool: &SqlitePool,
         now: i64,
         until: i64,
     ) -> anyhow::Result<Vec<ExpiringInstance>> {
         Ok(sqlx::query_as::<_, ExpiringInstance>(
-            "SELECT up.id AS instance_id, up.user_id, up.package_id,
-                    COALESCE(up.package_name_snapshot, p.name) AS package_name, up.expires_at
-             FROM user_packages up
-             JOIN packages p ON p.id = up.package_id
-             JOIN users u ON u.id = up.user_id
-             WHERE up.status = 'active'
-               AND u.status = 'active'
-               AND up.expires_at IS NOT NULL
-               AND up.expires_at > ?
-               AND up.expires_at <= ?
-             ORDER BY up.expires_at ASC, up.id ASC",
+            "SELECT instance_id, user_id, package_id, package_name, expires_at
+             FROM (
+                 SELECT up.id AS instance_id, up.user_id, up.package_id,
+                        COALESCE(up.package_name_snapshot, p.name) AS package_name,
+                        up.expires_at,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY up.user_id, up.package_id
+                            ORDER BY (up.expires_at IS NULL) DESC,
+                                     up.expires_at DESC,
+                                     up.created_at DESC,
+                                     up.rowid DESC
+                        ) AS rn
+                 FROM user_packages up
+                 JOIN packages p ON p.id = up.package_id
+                 JOIN users u ON u.id = up.user_id
+                 WHERE up.status = 'active'
+                   AND u.status = 'active'
+             )
+             WHERE rn = 1
+               AND expires_at IS NOT NULL
+               AND expires_at > ?
+               AND expires_at <= ?
+             ORDER BY expires_at ASC, instance_id ASC",
         )
         .bind(now)
         .bind(until)
@@ -16883,6 +17251,11 @@ pub mod store {
             at,
         )
         .await?;
+        // 同模板续费继承最近有效实例的 reset_day；新卡不会因为补跑扫描被
+        // 立即清零（补跑要求 created_at 早于错过的重置日，见 reset 模块）。
+        let reset_day =
+            user_packages::inherited_reset_day_in(&mut tx, &order.user_id, &order.package_id, at)
+                .await?;
         // 把订单快照里的额度和限速冻结到实例上：None = 不限，写成 0 以区别于
         // 历史实例（NULL = 继续跟随模板）。
         let snapshot = user_packages::InstanceTermSnapshot {
@@ -16898,7 +17271,7 @@ pub mod store {
                 package_id: order.package_id.clone(),
                 quota_override: None,
                 expires_at,
-                reset_day: None,
+                reset_day,
             },
             &terms.direction,
             terms.node_ratio,
@@ -17142,6 +17515,9 @@ pub mod store {
             at,
         )
         .await?;
+        // 同模板续费继承最近有效实例的 reset_day（与订单履约同一口径）。
+        let reset_day =
+            user_packages::inherited_reset_day_in(&mut tx, user_id, &row.package_id, at).await?;
         // 兑换成功即开通：把兑换时的条款冻结到实例和 provider=redeem 的订单
         // 记录里（之后改模板不影响这张卡）。
         let snapshot = user_packages::InstanceTermSnapshot {
@@ -17157,7 +17533,7 @@ pub mod store {
                 package_id: row.package_id.clone(),
                 quota_override: None,
                 expires_at,
-                reset_day: None,
+                reset_day,
             },
             &direction,
             node_ratio,
@@ -25863,17 +26239,35 @@ pub mod stats {
         let (month_start, month_end) = crate::time::business_month_bounds(now);
         // 与 `/api/v1/overview` 同一份读模型：`server` scope 的总和恒等于
         // `traffic_daily` 全表同日总和，但只扫「服务器数 × 天数」行。
+        // 另外合并转发与链入口日表的 `weighted`（三张日表分账存储、来源
+        // 互不重叠），使管理端概览与用户端一样包含三类流量。
         let today_bytes: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
-             WHERE scope = 'server' AND day = ?",
+            "SELECT
+                (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
+                  WHERE scope = 'server' AND day = ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                  WHERE day = ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                  WHERE day = ?)",
         )
+        .bind(&today)
+        .bind(&today)
         .bind(&today)
         .fetch_one(pool)
         .await?;
         let month_bytes: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
-             WHERE scope = 'server' AND day >= ? AND day <= ?",
+            "SELECT
+                (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
+                  WHERE scope = 'server' AND day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                  WHERE day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                  WHERE day >= ? AND day <= ?)",
         )
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
         .bind(&month_start)
         .bind(&month_end)
         .fetch_one(pool)
@@ -25958,6 +26352,11 @@ pub mod stats {
     }
 
     /// 单用户今日/本月计费流量（`weighted` 之和）。
+    ///
+    /// 合并三张日表：Xray（`traffic_daily.subject = user_id`）、普通转发
+    /// （`forward_traffic_daily.user_id`）与链入口（`chain_traffic_daily.user_id`）。
+    /// 三张表分账存储、记录的是互不重叠的流量来源，按同一用户归属相加不会重复
+    /// 计数；只 SUM `weighted`（计费口径），不能拿 `bytes` / uplink。
     pub async fn subject_totals(
         pool: &SqlitePool,
         subject: &str,
@@ -25966,10 +26365,39 @@ pub mod stats {
         let today = crate::time::business_date(now);
         let (month_start, month_end) = crate::time::business_month_bounds(now);
         let row: (i64, i64) = sqlx::query_as(
-            "SELECT COALESCE(SUM(CASE WHEN day = ? THEN weighted ELSE 0 END), 0),
-                    COALESCE(SUM(CASE WHEN day >= ? AND day <= ? THEN weighted ELSE 0 END), 0)
-             FROM traffic_daily WHERE subject = ?",
+            "WITH xray AS (
+                 SELECT
+                     COALESCE(SUM(CASE WHEN day = ? THEN weighted ELSE 0 END), 0) AS today,
+                     COALESCE(SUM(CASE WHEN day >= ? AND day <= ? THEN weighted ELSE 0 END), 0)
+                         AS month
+                 FROM traffic_daily WHERE subject = ?
+             ),
+             forward AS (
+                 SELECT
+                     COALESCE(SUM(CASE WHEN day = ? THEN weighted ELSE 0 END), 0) AS today,
+                     COALESCE(SUM(CASE WHEN day >= ? AND day <= ? THEN weighted ELSE 0 END), 0)
+                         AS month
+                 FROM forward_traffic_daily WHERE user_id = ?
+             ),
+             chain AS (
+                 SELECT
+                     COALESCE(SUM(CASE WHEN day = ? THEN weighted ELSE 0 END), 0) AS today,
+                     COALESCE(SUM(CASE WHEN day >= ? AND day <= ? THEN weighted ELSE 0 END), 0)
+                         AS month
+                 FROM chain_traffic_daily WHERE user_id = ?
+             )
+             SELECT xray.today + forward.today + chain.today,
+                    xray.month + forward.month + chain.month
+             FROM xray, forward, chain",
         )
+        .bind(&today)
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(subject)
+        .bind(&today)
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(subject)
         .bind(&today)
         .bind(&month_start)
         .bind(&month_end)
@@ -26185,7 +26613,65 @@ pub mod stats {
             query = query.bind(subject);
         }
         let rows = query.fetch_all(pool).await?;
+        let mut by_day: HashMap<String, (i64, i64, i64)> = rows
+            .into_iter()
+            .map(|row| (row.day, (row.uplink, row.downlink, row.weighted)))
+            .collect();
+
+        // 合并转发与链入口日表的 `weighted`（两个日表与 Xray 分账存储，按
+        // 用户归属字段过滤不会重复计数）。`uplink` / `downlink` 只有 Xray
+        // 有原始方向拆分；转发/链只落上下行合计 `bytes`，因此趋势里的
+        // 计费口径以 `weighted` 为准包含三类流量。
+        for (day, weighted) in
+            merged_forward_chain_weighted(pool, subject, &start_date, &end_date).await?
+        {
+            let entry = by_day.entry(day).or_insert((0, 0, 0));
+            entry.2 = entry.2.saturating_add(weighted);
+        }
+        let rows: Vec<DayRow> = by_day
+            .into_iter()
+            .map(|(day, (uplink, downlink, weighted))| DayRow {
+                day,
+                uplink,
+                downlink,
+                weighted,
+            })
+            .collect();
         Ok(fill_days(now, days, rows))
+    }
+
+    /// 按天汇总转发 + 链入口日表的 `weighted`；`subject = Some(user_id)` 时
+    /// 只算该用户（两张表都用 `user_id` 归属列），`None` 为全站。
+    pub(super) async fn merged_forward_chain_weighted(
+        pool: &SqlitePool,
+        subject: Option<&str>,
+        start_date: &str,
+        end_date: &str,
+    ) -> anyhow::Result<Vec<(String, i64)>> {
+        let mut totals: HashMap<String, i64> = HashMap::new();
+        for table in ["forward_traffic_daily", "chain_traffic_daily"] {
+            let sql = if subject.is_some() {
+                format!(
+                    "SELECT day, COALESCE(SUM(weighted), 0) FROM {table}
+                     WHERE user_id = ? AND day >= ? AND day <= ? GROUP BY day"
+                )
+            } else {
+                format!(
+                    "SELECT day, COALESCE(SUM(weighted), 0) FROM {table}
+                     WHERE day >= ? AND day <= ? GROUP BY day"
+                )
+            };
+            let mut query = sqlx::query_as::<_, (String, i64)>(&sql);
+            if let Some(subject) = subject {
+                query = query.bind(subject);
+            }
+            let query = query.bind(start_date).bind(end_date);
+            for (day, weighted) in query.fetch_all(pool).await? {
+                let entry = totals.entry(day).or_insert(0);
+                *entry = entry.saturating_add(weighted);
+            }
+        }
+        Ok(totals.into_iter().collect())
     }
 
     /// `days` 窗口的起止日期（UTC+8，闭区间）。
@@ -26262,8 +26748,8 @@ pub mod stats {
 
 #[cfg(test)]
 mod stats_rollup_tests {
-    use super::stats::{overview, traffic_trend, traffic_trend_for_subject};
-    use super::traffic;
+    use super::stats::{overview, subject_totals, traffic_trend, traffic_trend_for_subject};
+    use super::{chain_traffic, forward_traffic, traffic};
     use crate::Db;
 
     /// `/stats/overview` 与 `/stats/traffic` 改读日汇总后，三个字段必须与
@@ -26370,6 +26856,95 @@ mod stats_rollup_tests {
                 "{day} 的用户趋势与原始账本不一致"
             );
         }
+    }
+
+    /// 今日/本月/趋势/概览必须同时包含 Xray、普通转发与链入口三张日表的
+    /// `weighted`；单用户口径按 `user_id` 归属过滤，不把别人的流量算进来。
+    #[tokio::test]
+    async fn stats_merge_forward_and_chain_weighted_into_totals_trend_and_overview() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let pool = db.pool;
+        let now = crate::time::now();
+        let today = crate::time::business_date(now);
+        let (month_start, month_end) = crate::time::business_month_bounds(now);
+
+        // 用户 A：Xray 100 + 转发 200 + 链入口 300 = 600（今日加权）。
+        traffic::accumulate_daily(&pool, &today, "server-a", "user-a", 10, 20, 100)
+            .await
+            .unwrap();
+        forward_traffic::accumulate_daily(&pool, &today, "fwd-a", "user-a", 50, 200)
+            .await
+            .unwrap();
+        chain_traffic::accumulate_daily(&pool, &today, "chain-a", "user-a", 70, 300)
+            .await
+            .unwrap();
+        // 用户 B：转发 40 + 链 50，不能计入 A 的单用户统计，但必须计入全站。
+        forward_traffic::accumulate_daily(&pool, &today, "fwd-b", "user-b", 40, 40)
+            .await
+            .unwrap();
+        chain_traffic::accumulate_daily(&pool, &today, "chain-b", "user-b", 50, 50)
+            .await
+            .unwrap();
+
+        // 单用户今日/本月：只加 A 的三张日表。
+        let (subject_today, subject_month) = subject_totals(&pool, "user-a", now).await.unwrap();
+        assert_eq!(subject_today, 600, "今日 = 100 + 200 + 300");
+        let expected_subject_month: i64 = sqlx::query_scalar(
+            "SELECT
+                (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily
+                  WHERE subject = 'user-a' AND day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                  WHERE user_id = 'user-a' AND day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                  WHERE user_id = 'user-a' AND day >= ? AND day <= ?)",
+        )
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(subject_month, expected_subject_month);
+        assert!(subject_month >= 600);
+
+        // 单用户趋势：weighted 含三类；uplink/downlink 仍是 Xray 原始值。
+        let subject = traffic_trend_for_subject(&pool, now, 7, "user-a")
+            .await
+            .unwrap();
+        let today_point = subject.iter().find(|point| point.date == today).unwrap();
+        assert_eq!(today_point.weighted, 600, "单用户趋势 weighted 含三类");
+        assert_eq!((today_point.uplink, today_point.downlink), (10, 20));
+
+        // 全站趋势与概览：今日 = A(600) + B(90) = 690。
+        let trend = traffic_trend(&pool, now, 7).await.unwrap();
+        let today_point = trend.iter().find(|point| point.date == today).unwrap();
+        assert_eq!(today_point.weighted, 690, "全站趋势 weighted 含三类");
+        let overview = overview(&pool, now).await.unwrap();
+        assert_eq!(overview.traffic.today_bytes, 690);
+        let expected_month: i64 = sqlx::query_scalar(
+            "SELECT
+                (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily
+                  WHERE day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                  WHERE day >= ? AND day <= ?)
+              + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                  WHERE day >= ? AND day <= ?)",
+        )
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(overview.traffic.month_bytes, expected_month);
+        assert!(overview.traffic.month_bytes >= 690);
     }
 }
 
@@ -26722,14 +27297,29 @@ pub mod overview {
 
         // 今日/本月只读 `server` scope：它的总和恒等于 `traffic_daily` 全表
         // 同日总和（触发器与全量重建都保证这一点），但只有「服务器数 × 天数」行。
+        // 再合并转发与链入口日表的 `weighted`（与 /stats/overview 同一口径）。
         let (traffic_today, traffic_month): (i64, i64) = sqlx::query_as(
             "SELECT
                 (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
-                  WHERE scope = 'server' AND day = ?),
+                  WHERE scope = 'server' AND day = ?)
+                + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                    WHERE day = ?)
+                + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                    WHERE day = ?),
                 (SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily_rollup
-                  WHERE scope = 'server' AND day >= ? AND day <= ?)",
+                  WHERE scope = 'server' AND day >= ? AND day <= ?)
+                + (SELECT COALESCE(SUM(weighted), 0) FROM forward_traffic_daily
+                    WHERE day >= ? AND day <= ?)
+                + (SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+                    WHERE day >= ? AND day <= ?)",
         )
         .bind(&today)
+        .bind(&today)
+        .bind(&today)
+        .bind(&month_start)
+        .bind(&month_end)
+        .bind(&month_start)
+        .bind(&month_end)
         .bind(&month_start)
         .bind(&month_end)
         .fetch_one(pool)
@@ -26754,6 +27344,12 @@ pub mod overview {
             .into_iter()
             .map(|(day, uplink, downlink, weighted)| (day, (uplink, downlink, weighted)))
             .collect();
+        for (day, weighted) in
+            super::stats::merged_forward_chain_weighted(pool, None, &start_date, &end_date).await?
+        {
+            let entry = by_day.entry(day).or_insert((0, 0, 0));
+            entry.2 = entry.2.saturating_add(weighted);
+        }
         let series = window_days(now, days)
             .into_iter()
             .map(|day| {
@@ -30444,6 +31040,17 @@ mod schema_upgrade_confirmation_and_redeem_tests {
                 .await
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
+        // 当前仓储写函数会写迁移 0107 的配置时间戳列；旧版本 schema 测试先补上它。
+        if version < 107 {
+            let timestamps = crate::MIGRATOR
+                .iter()
+                .find(|migration| migration.version == 107)
+                .expect("必须存在 0107 配置时间戳迁移");
+            sqlx::raw_sql(&timestamps.sql)
+                .execute(&db.pool)
+                .await
+                .expect("执行迁移 107 失败");
+        }
         db.pool
     }
 
@@ -30857,5 +31464,169 @@ mod reset_short_code_cooldown_tests {
             users::reset_short_code(pool, &id).await.unwrap(),
             users::ResetShortCodeOutcome::Reset { .. }
         ));
+    }
+}
+
+/// Round3：管理员人工绑卡的并发续期与 reset_day 继承回归。
+#[cfg(test)]
+mod round3_user_packages_tests {
+    use super::*;
+    use crate::{time, Db};
+
+    async fn setup() -> (Db, String, String, Package) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let user = users::create(
+            &db.pool,
+            users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package = packages::create(
+            &db.pool,
+            packages::NewPackage {
+                name: "月卡".into(),
+                quota_bytes: Some(10_000),
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        let package_id = package.id.clone();
+        (db, user.id, package_id, package)
+    }
+
+    /// 两个并发同模板人工绑卡：BEGIN IMMEDIATE 串行化「读基线 → 算到期 → 插入」，
+    /// 两次到期必须相差一个周期，而不是都基于同一旧基线得到相同 expiry。
+    #[tokio::test]
+    async fn concurrent_bind_atomic_renews_two_periods() {
+        let (db, user_id, _package_id, package) = setup().await;
+        let (p1, p2) = (db.pool.clone(), db.pool.clone());
+        let (u1, u2) = (user_id.clone(), user_id.clone());
+        let (pkg1, pkg2) = (package.clone(), package.clone());
+        let binding = || user_packages::NewBinding {
+            quota_override: None,
+            expiry: user_packages::BindExpiry::ByPeriod,
+            reset_day: None,
+        };
+        let (first, second) = tokio::join!(
+            user_packages::bind_atomic(&p1, &u1, &pkg1, binding()),
+            user_packages::bind_atomic(&p2, &u2, &pkg2, binding()),
+        );
+        let first = first.expect("第一次绑卡必须成功");
+        let second = second.expect("第二次绑卡必须成功");
+        let mut expiries = [
+            first.expires_at.expect("30 天套餐必须有到期"),
+            second.expires_at.expect("30 天套餐必须有到期"),
+        ];
+        expiries.sort_unstable();
+        assert_eq!(
+            expiries[1] - expiries[0],
+            30 * 86_400,
+            "并发两次同模板绑卡必须得到 T+period 与 T+2*period：{expiries:?}"
+        );
+        let views = user_packages::list_views_by_user(&db.pool, &user_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 2);
+    }
+
+    /// 人工绑卡未指定 reset_day 时继承同用户同模板最近有效实例；显式值优先；
+    /// 无同模板旧卡保持 None。
+    #[tokio::test]
+    async fn bind_atomic_inherits_reset_day_and_explicit_overrides() {
+        let (db, user_id, package_id, package) = setup().await;
+        let now = now();
+        let old_expiry = time::end_of_business_day_after(now, 20);
+        let old = user_packages::create(
+            &db.pool,
+            &user_id,
+            user_packages::NewUserPackage {
+                package_id: package_id.clone(),
+                quota_override: None,
+                expires_at: Some(old_expiry),
+                reset_day: Some(5),
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        assert_eq!(old.expires_at, Some(old_expiry));
+        let inherited = user_packages::bind_atomic(
+            &db.pool,
+            &user_id,
+            &package,
+            user_packages::NewBinding {
+                quota_override: None,
+                expiry: user_packages::BindExpiry::ByPeriod,
+                reset_day: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(inherited.reset_day, Some(5), "未指定时继承旧卡 reset_day");
+        assert_eq!(
+            inherited.expires_at,
+            Some(old_expiry + 30 * 86_400),
+            "到期仍按旧卡最晚到期顺延"
+        );
+
+        let explicit = user_packages::bind_atomic(
+            &db.pool,
+            &user_id,
+            &package,
+            user_packages::NewBinding {
+                quota_override: None,
+                expiry: user_packages::BindExpiry::ByPeriod,
+                reset_day: Some(12),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(explicit.reset_day, Some(12), "显式 reset_day 必须优先");
+
+        // 无同模板旧卡：reset_day 为 None。
+        let other = packages::create(
+            &db.pool,
+            packages::NewPackage {
+                name: "新卡".into(),
+                quota_bytes: Some(1_000),
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        let fresh = user_packages::bind_atomic(
+            &db.pool,
+            &user_id,
+            &other,
+            user_packages::NewBinding {
+                quota_override: None,
+                expiry: user_packages::BindExpiry::ByPeriod,
+                reset_day: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(fresh.reset_day, None);
     }
 }

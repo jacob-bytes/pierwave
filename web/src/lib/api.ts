@@ -15,6 +15,7 @@ import {
 import { restorePath } from "@/lib/backup";
 import type { ChainStrategy } from "@/lib/chains";
 import type { ChainStatus } from "@/lib/chainHealth";
+import type { ApplyWriteResponseFields } from "@/lib/applyProgress";
 import {
   publicStatusMetricsPath,
   type PublicMetricRange,
@@ -2385,11 +2386,28 @@ export interface Order {
   fulfilled_at?: number | null;
   /** 用户取消时间（Unix 秒）；仅 cancelled 订单有值。 */
   cancelled_at?: number | null;
+  /** 管理员取消已支付订单时确认退款的时间（Unix 秒）；未退款为 null / 缺失。 */
+  refunded_at?: number | null;
+  /** 管理员取消已支付订单时填写的退款备注。 */
+  refund_note?: string | null;
 }
 
 /** `GET /api/v1/orders?status=`；`status` 省略 = 全部。 */
 export interface OrderListQuery {
   status?: OrderStatusKind | "";
+}
+
+/**
+ * 管理员取消订单请求体。
+ *
+ * `pending` 订单直接取消；`paid` 订单必须带 `refund_confirmed: true`
+ * （已线下退款或无需退款），可选退款备注；否则后端返回 409
+ * `order.refund_confirmation_required`。
+ */
+export interface CancelOrderInput {
+  id: string;
+  refund_confirmed?: boolean;
+  refund_note?: string;
 }
 
 /** 兑换码（明文只在管理端列表与生成响应里出现）。 */
@@ -2454,6 +2472,8 @@ export interface StoreOrder {
   package_name_snapshot?: string | null;
   amount_cents?: number | null;
   price_cents?: number | null;
+  /** `manual` = 用户下单；`redeem` = 兑换码开通记录（金额 0，不展示 ¥0）。 */
+  provider?: string | null;
   status: OrderStatusKind | string;
   note?: string | null;
   created_at?: number | null;
@@ -2461,6 +2481,10 @@ export interface StoreOrder {
   fulfilled_at?: number | null;
   /** 用户取消时间（Unix 秒）；仅 cancelled 订单有值。 */
   cancelled_at?: number | null;
+  /** 管理员取消已支付订单时确认退款的时间（Unix 秒）；未退款为 null / 缺失。 */
+  refunded_at?: number | null;
+  /** 管理员取消已支付订单时填写的退款备注。 */
+  refund_note?: string | null;
 }
 
 /** `GET /api/v1/me/store`。旧后端没有该端点时按「商店暂未开放」兜底。 */
@@ -2478,10 +2502,15 @@ export interface MeStoreResponse {
 export interface CreateStoreOrderInput {
   package_id: string;
   note?: string;
+  /**
+   * 用户确认的下单价格（分），即弹窗当前展示的价格；价格已变时后端返回
+   * 409 `store.price_changed`，前端刷新价格后要求二次确认，不静默按新价下单。
+   */
+  expected_price_cents?: number;
 }
 
 /** `POST /api/v1/me/store/redeem` 的响应。 */
-export interface RedeemResult {
+export interface RedeemResult extends ApplyWriteResponseFields {
   package_instance_id: string;
   package_name: string;
   expires_at: number | null;
@@ -3316,6 +3345,11 @@ export interface MeUsage {
   remaining_bytes: number | null;
   /** 已过期 = 0，永不过期 = null。 */
   days_left: number | null;
+  /**
+   * 最早有效到期时间（Unix 秒）：只看 active 实例；有永久卡或没有有效卡
+   * 时为 null。旧后端不返回该字段（undefined），前端回退 `packages` 计算。
+   */
+  next_expires_at?: number | null;
   status: UserPackageStatus | "none";
 }
 
@@ -3438,6 +3472,10 @@ export interface MeForward {
   enabled: boolean;
   /** 是否把这条转发的流量计入自己的套餐；旧后端可能不返回。 */
   count_traffic?: boolean;
+  /** 配置层面无法下发时的稳定错误码（与管理员转发列表同口径）。 */
+  blocked_code?: string | null;
+  /** 中文兜底说明；前端优先按 `blocked_code` 走 errors 词典翻译。 */
+  blocked_reason?: string | null;
   created_at: number;
 }
 
@@ -4711,10 +4749,13 @@ export const api = {
       `/api/v1/orders/${encodeURIComponent(id)}/mark-paid`,
       { method: "POST", body: JSON.stringify({}) },
     ),
-  cancelOrder: (id: string) =>
+  cancelOrder: (
+    id: string,
+    input: { refund_confirmed?: boolean; refund_note?: string } = {},
+  ) =>
     request<{ order: Order; already_cancelled?: boolean }>(
       `/api/v1/orders/${encodeURIComponent(id)}/cancel`,
-      { method: "POST", body: JSON.stringify({}) },
+      { method: "POST", body: JSON.stringify(input) },
     ),
   fulfillOrder: (id: string) =>
     request<{ order: Order }>(

@@ -2417,6 +2417,9 @@ const en = {
       createdAt: "Time",
       actions: "Actions",
     },
+    providerRedeem: "Redeem code",
+    refunded: "Refunded",
+    refundNote: "Refund note",
     markPaid: "Mark as paid",
     markPaidTitle: "Mark this order as paid?",
     markPaidDesc:
@@ -2426,13 +2429,19 @@ const en = {
     fulfill: "Activate package",
     fulfillTitle: "Activate “{package}” for “{user}”?",
     fulfillDesc:
-      "This immediately adds a package instance; the period starts now and the action cannot be undone.",
+      "Renewing the same template extends from the current expiry; a different template starts now; activation cannot be undone.",
     fulfillSuccess: "Package activated",
     fulfillError: "Could not activate the package. Try again.",
     cancel: "Cancel order",
     cancelTitle: "Cancel this order?",
     cancelDesc:
       "Cancelling is final and does not activate the package or change the subscription. Cancelling a paid order does not issue an automatic refund. The same package can be ordered again.",
+    cancelPaidTitle: "Cancel the paid order and confirm the refund?",
+    cancelPaidDesc:
+      "Cancelling is final and does not activate the package; paid orders are not refunded automatically. Complete the refund offline (or confirm none is needed) and add a refund note.",
+    refundConfirmLabel: "I have refunded offline or no refund is needed",
+    refundNoteLabel: "Refund note (optional)",
+    refundNotePlaceholder: "e.g. Refunded via WeChat",
     cancelSuccess: "Order cancelled",
     cancelError: "Could not cancel the order. Try again.",
     readonly: "Read-only",
@@ -4715,9 +4724,9 @@ const en = {
       perDays: "/ {n} days",
       longTerm: "Long-term",
       buy: "Buy",
-      pending: "Pending",
+      pending: "In progress",
       pendingHint:
-        "An order for this package is already pending; it activates after an administrator confirms payment.",
+        "An order for this package is in progress: wait for an administrator to confirm or activate it, or cancel the old pending order before reordering.",
       facts: {
         traffic: "Traffic",
         speed: "Speed limit",
@@ -4743,6 +4752,8 @@ const en = {
         submitting: "Submitting…",
         success: "Order submitted; it activates after an administrator confirms payment",
         error: "Could not place the order. Try again.",
+        priceChanged: "The price has changed; review the new price and submit again.",
+        refreshingPrice: "Refreshing price…",
       },
       redeem: {
         action: "I have a redeem code",
@@ -4757,6 +4768,8 @@ const en = {
         successStacked:
           "It coexists with your current packages; usage is counted against the package activated earliest.",
         successNotStacked: "This is your first active package.",
+        applyPending:
+          "Redeemed and saved; it applies automatically once the server applies it or the Agent comes online.",
         error: "Redeem failed. Check that the code is correct and unused.",
       },
       orders: {
@@ -4765,10 +4778,14 @@ const en = {
         refresh: "Refresh orders",
         note: "Note",
         orderNo: "Order ID",
+        refunded: "Refunded",
+        refundNote: "Refund note",
         viewPayment: "Payment details",
         hidePayment: "Hide",
         pendingDesc:
-          "Ask {contact} to confirm the payment; the package is activated after the administrator confirms.",
+          "Ask {contact} to confirm the payment; the package activates after confirmation. Pending orders can be cancelled on this page.",
+        paidPendingDesc:
+          "Payment confirmed; waiting for an administrator to activate the package. Contact {contact} if you need to cancel before activation.",
         loadFailed: "Orders failed to load",
         loadError: "Could not load orders. Check your network and try again.",
         cancel: "Cancel order",
@@ -4818,7 +4835,8 @@ const en = {
       exhausted: "Your available quota is used up; nodes are unavailable",
       expiringSoon: "Your package expires in {days} days",
       expiringSoonOne: "Your package expires in 1 day",
-      usageHigh: "You have used {percent}% of this month's traffic",
+      usageHigh: "You have used {percent}% of your package quota",
+      renewCta: "Renew in store",
       viewPackages: "View packages",
       dismiss: "Dismiss reminder",
     },
@@ -4992,14 +5010,19 @@ const en = {
       quota: "Quota",
       unlimited: "Unlimited",
       usage: "Usage",
+      goStore: "Go to store",
+      emptyStoreDesc:
+        "No active package yet; buy one in the store and wait for an administrator to activate it.",
     },
     traffic: {
       title: "Traffic usage",
       rangeAria: "Traffic range",
       range7: "Last 7 days",
       range30: "Last 30 days",
-      total: "Total",
-      chipTitle: "Counted by UTC+8 calendar day",
+      total: "Down + up total",
+      weightedTag: "metered",
+      chipTitle:
+        "UTC+8 calendar days; totals use metered (weighted) traffic, matching package usage; bar heights are raw down + up",
       loadFailed: "Usage trend failed to load",
       loadError: "Could not load the usage trend. Check your network and try again.",
     },
@@ -5130,6 +5153,7 @@ const en = {
       loadError: "Could not load forwards. Check your network and try again.",
       entry: "Entry address",
       target: "Target",
+      blocked: "Forward blocked",
       enabled: "Enabled",
       countTraffic: "Billing",
       columns: {
@@ -5240,6 +5264,7 @@ const en = {
       templatesLoadError:
         "Could not load the forward chain templates. Check your network and try again.",
       target: "Target",
+      blocked: "Chain blocked",
       copyAria: "Copy entry address {address}",
       copied: "Entry address copied",
       copyError: "Copy failed; select and copy the address manually",
@@ -5898,6 +5923,8 @@ const en = {
     "order.not_found": "Order not found",
     "order.package_unavailable":
       "The package referenced by this order no longer exists and cannot be provisioned",
+    "order.refund_confirmation_required":
+      "Before cancelling a paid order, confirm that the refund was handled offline or is not needed",
     "order.status_conflict":
       "The order is {current_status}; this action requires {required_status}",
     "order.status_invalid": "Unsupported order status: {status} (allowed: {allowed})",
@@ -5947,9 +5974,11 @@ const en = {
     "settings.webhook_url_invalid": "Webhook URL is invalid",
     "store.currency_unsupported": "Only CNY is supported; {currency} is not supported",
     "store.duplicate_pending":
-      "You already have a pending order for this package; wait for an administrator to confirm it, or cancel the current pending order",
+      "You already have an order for this package in progress; wait for an administrator to confirm or activate it, or cancel the old pending order",
     "store.note_too_long": "Note must be at most {max} characters",
     "store.package_unavailable": "This package is not available in the store",
+    "store.price_changed":
+      "The package price has changed; review the new price and submit again",
     "store.price_invalid": "A listed package must have a price greater than 0",
     "store.redeem_invalid": "Invalid or unavailable redeem code",
     "subscription_template.name_required": "Subscription template name is required",

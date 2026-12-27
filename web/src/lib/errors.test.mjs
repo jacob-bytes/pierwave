@@ -535,3 +535,38 @@ test("入口端口范围 / 模板冲突 / 手建带 entry_port / 停用模板四
     );
   });
 });
+
+test("价格变更与已支付订单退款确认错误码中英都有明确指引", () => {
+  const price = () =>
+    new ApiError("价格已更新", 409, "store.price_changed");
+  const refund = () =>
+    new ApiError("请先确认退款", 409, "order.refund_confirmation_required");
+
+  for (const locale of ["zh-CN", "en"]) {
+    withLocale(locale, () => {
+      assert.equal(hasErrorCode("store.price_changed"), true);
+      assert.equal(hasErrorCode("order.refund_confirmation_required"), true);
+    });
+  }
+
+  withLocale("zh-CN", () => {
+    assert.equal(
+      errorText(price(), "fallback"),
+      "套餐价格已更新，请确认新价格后重新提交",
+    );
+    assert.equal(
+      errorText(refund(), "fallback"),
+      "取消已支付订单前，请先确认已线下退款或无需退款",
+    );
+  });
+  withLocale("en", () => {
+    assert.equal(
+      errorText(price(), "fallback"),
+      "The package price has changed; review the new price and submit again",
+    );
+    assert.equal(
+      errorText(refund(), "fallback"),
+      "Before cancelling a paid order, confirm that the refund was handled offline or is not needed",
+    );
+  });
+});

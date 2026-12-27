@@ -113,10 +113,39 @@ export function ApplyPendingProvider({
         invalidateChainViews();
         return true;
       }
+      const failures = applyFailuresFromResponse(response);
+      const inlineFailure = applyInlineFailureFromResponse(response);
+      const pendingApply = isApplyPendingResponse(response);
+      /*
+       * 会员没有 `GET /servers` 权限（canPollServers=false）：不管写响应是
+       * pending、200 + apply_failures，还是带失败结论，写库都已经成功。
+       * 会员端只显示中性的「已保存 / 等待生效」，不暴露管理员侧的失败
+       * 服务器列表，也不轮询 / 跑 30 秒超时。
+       */
+      if (!canPollServers) {
+        if (!pendingApply && failures.length === 0 && !inlineFailure) return false;
+        const targets = applyWatchTargetsFromResponse(response, fallbackServerId);
+        const startedAt = Date.now();
+        const version = Math.max(
+          0,
+          ...targets.map((target) => target.version),
+          ...failures.map((failure) => failure.version ?? 0),
+          inlineFailure?.version ?? 0,
+        );
+        setFailure(null);
+        setWatch({
+          version,
+          startedAt,
+          targets: [],
+          offline: isApplyOfflineResponse(response),
+          passive: !canPollServers,
+        });
+        setNow(startedAt);
+        return true;
+      }
       // 会员资格写路径写库成功后即使全部服务器 apply 失败也是 200：
       // `applied=false` + `apply_failures`。管理员看到失败列表红框；
       // 失败服务器不再进入轮询目标，仍有 pending 的服务器才继续等。
-      const failures = applyFailuresFromResponse(response);
       if (failures.length > 0) {
         const allTargets = applyWatchTargetsFromResponse(
           response,
@@ -137,7 +166,7 @@ export function ApplyPendingProvider({
           error: failures[0]?.error ?? null,
           failures,
         });
-        if (isApplyPendingResponse(response) && targets.length > 0) {
+        if (pendingApply && targets.length > 0) {
           setWatch({
             version,
             startedAt,
@@ -150,7 +179,6 @@ export function ApplyPendingProvider({
         }
         return true;
       }
-      const inlineFailure = applyInlineFailureFromResponse(response);
       if (inlineFailure) {
         setWatch(null);
         setFailure({
@@ -160,7 +188,7 @@ export function ApplyPendingProvider({
         });
         return true;
       }
-      if (!isApplyPendingResponse(response)) return false;
+      if (!pendingApply) return false;
       const targets = applyWatchTargetsFromResponse(response, fallbackServerId);
       if (targets.length === 0) return false;
       const startedAt = Date.now();
@@ -171,9 +199,7 @@ export function ApplyPendingProvider({
         startedAt,
         targets,
         offline: isApplyOfflineResponse(response),
-        // 会员没有服务器列表权限（canPollServers=false）：不轮询，不跑
-        // 30 秒超时；立即给中性的「已保存，Agent 上线后自动生效」提示。
-        passive: !canPollServers,
+        passive: false,
       });
       setNow(startedAt);
       return true;
@@ -185,13 +211,28 @@ export function ApplyPendingProvider({
     (error: unknown) => {
       const snapshot = applyFailureFromError(error);
       if (!snapshot) return;
+      if (!canPollServers) {
+        // 会员：502 也代表写库已成功，只显示中性「已保存，等待生效」，
+        // 不把 apply_error 原文暴露给会员。
+        const startedAt = Date.now();
+        setFailure(null);
+        setWatch({
+          version: snapshot.version,
+          startedAt,
+          targets: [],
+          passive: !canPollServers,
+        });
+        setNow(startedAt);
+        void queryClient.invalidateQueries();
+        return;
+      }
       setWatch(null);
       setFailure(snapshot);
       // 502 apply.failed 代表「写库已成功、应用失败」：列表 / 服务器状态必须
       // 立即刷新，否则用户看到旧列表会重复创建同一对象。
       void queryClient.invalidateQueries();
     },
-    [queryClient],
+    [canPollServers, queryClient],
   );
 
   const dismiss = useCallback(() => {

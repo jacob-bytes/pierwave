@@ -9,7 +9,7 @@
 // - 管理端：套餐列表的「已上架 / 未上架」列、套餐表单商店区块（含空价格
 //   阻止提交）、订单页三态与状态筛选、兑换码生成 / 未使用码。
 // - 读数：门户容器宽度（1440 = 1200）、网格列数（1440 = 3 / 390 = 1）、
-//   卡片顺序 = store_sort、当前套餐徽章唯一、待处理 CTA 禁用、价格格式、
+//   卡片顺序 = store_sort、当前套餐徽章唯一、进行中 CTA 禁用、价格格式、
 //   无横向溢出、无内部字段泄漏。
 //
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
@@ -430,7 +430,8 @@ async function mockApi(page, rawOptions = {}) {
         packages: storePackages,
         current_package_ids: options.withPackage ? ["pkg-lite"] : [],
         pending_orders: myOrders
-          .filter((order) => order.status === "pending")
+          // 新契约：进行中订单（待支付 + 已支付待开通）都占用购买 CTA。
+          .filter((order) => order.status === "pending" || order.status === "paid")
           .map((order) => ({
             id: order.id,
             package_id: order.package_id,
@@ -755,9 +756,11 @@ function assertStorePage(label, metrics, width) {
     JSON.stringify(metrics.cards.map((card) => [card.id, card.currentBadges])),
   );
   check(
-    `${label}: 待处理套餐 CTA 禁用并显示「待处理」`,
+    `${label}: 进行中套餐（pending / paid）CTA 禁用并显示「进行中」`,
     metrics.cards.find((card) => card.id === "pkg-pro")?.buy.disabled === true &&
-      metrics.cards.find((card) => card.id === "pkg-pro")?.buy.text === "待处理",
+      metrics.cards.find((card) => card.id === "pkg-pro")?.buy.text === "进行中" &&
+      metrics.cards.find((card) => card.id === "pkg-lite")?.buy.disabled === true &&
+      metrics.cards.find((card) => card.id === "pkg-lite")?.buy.text === "进行中",
     JSON.stringify(
       metrics.cards.map((card) => [card.id, card.buy]),
     ),
@@ -765,7 +768,7 @@ function assertStorePage(label, metrics, width) {
   check(
     `${label}: 其余套餐 CTA 可购买`,
     metrics.cards
-      .filter((card) => card.id !== "pkg-pro")
+      .filter((card) => card.id !== "pkg-pro" && card.id !== "pkg-lite")
       .every((card) => card.buy.disabled === false && card.buy.text === "购买"),
     JSON.stringify(metrics.cards.map((card) => [card.id, card.buy])),
   );
@@ -895,17 +898,18 @@ async function runStoreViewport({ width, height, theme }) {
       );
     }
 
-    // 购买确认（点第一张可购买卡）：金额 / 周期 / 并存说明。
+    // 购买确认（pkg-lite 有已支付进行中订单、pkg-pro 有待支付订单，
+    // 点唯一可购买的 pkg-year）：金额 / 周期 / 并存说明。
     await page
-      .locator('[data-slot="me-store-card"][data-package-id="pkg-lite"] [data-slot="me-store-buy"]')
+      .locator('[data-slot="me-store-card"][data-package-id="pkg-year"] [data-slot="me-store-buy"]')
       .click();
     const dialog = page.locator('[role="dialog"]');
     await dialog.waitFor({ state: "visible" });
     const dialogText = (await dialog.innerText()).replace(/\s+/g, " ");
     check(
       `${label}: 购买确认写明金额 / 周期 / 并存规则`,
-      dialogText.includes("¥29") &&
-        dialogText.includes("30 天") &&
+      dialogText.includes("¥990") &&
+        dialogText.includes("365 天") &&
         dialogText.includes("新套餐与现有套餐并存，用量优先计入较早开通的套餐"),
       dialogText,
     );
@@ -914,7 +918,11 @@ async function runStoreViewport({ width, height, theme }) {
     await dialog.waitFor({ state: "hidden" });
 
     // 订单付款说明：订单号 + 联系管理员 + 管理员确认后开通。
-    await page.getByRole("button", { name: "付款说明" }).click();
+    // pending 与 paid 行现在都有说明入口；付款说明用例针对 pending 行。
+    await page
+      .locator('[data-slot="me-store-order"][data-order-status="pending"]')
+      .getByRole("button", { name: "付款说明" })
+      .click();
     const note = page.locator('[data-slot="me-store-payment-note"]');
     await note.waitFor({ state: "visible" });
     // 顶层商店没有 MeShell 的公告栏，公开联系方式在这里才首次请求；
@@ -999,8 +1007,8 @@ async function runStoreCancel({ width, theme }) {
       '[data-slot="me-store-card"][data-package-id="pkg-pro"] [data-slot="me-store-buy"]',
     );
     check(
-      `${label}: 取消前同套餐 CTA 为禁用的「待处理」`,
-      (await buy.isDisabled()) && (await buy.innerText()).trim() === "待处理",
+      `${label}: 取消前同套餐 CTA 为禁用的「进行中」`,
+      (await buy.isDisabled()) && (await buy.innerText()).trim() === "进行中",
       await buy.innerText(),
     );
     await shotLocator(pendingRow, `store-cancel-pending-${width}-${theme}.png`);

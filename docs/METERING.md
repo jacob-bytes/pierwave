@@ -185,7 +185,9 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
     为空（迁移前 / seed / 写入时节点还不存在）则回退按 `(server_id, node_tag)`
     查当前节点，查得到就以该节点 id 分组，因此同一节点有 id / 无 id 的行会合并；
     只有查不到时才按孤儿行展示；
-  - `users.used_bytes` 累加计费值；
+  - `users.used_bytes` 累加计费值；**没有任何生效套餐实例**（无 active 且未过期
+    的实例）时只写日账本与节点账本，不累加 `users.used_bytes`（转发 / 链入口
+    路径同口径）；只要还有生效实例（哪怕全部已用尽）仍按 1 倍双向计入溢出部分。
   - 实例层：**瀑布分配** —— 按 `created_at` 顺序，先填满第一个未用尽的 active 实例，再填下一个。
     多卡拼车的用户在「哪张卡先扣」上不需要公平，只需要确定性。
 - 幂等：`(server_id, boot_id, seq)` 已有一张 `traffic_reports` 表，重复上报直接丢；
@@ -197,6 +199,12 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
   才做断流候选标记，标记失败只记日志，不回滚也不否决已经入账的计费。
   同一报告里的多条 delta 必须用事务连接读 `used_bytes`，否则后一条看不到前一条
   刚写入的用量，瀑布分配会重复分配。
+
+English: `users.used_bytes` accumulates the billed value, except when the user
+has no active, unexpired package instance at all: in that case only the daily
+and node ledgers are written (the same rule as the forward / chain-entry
+samplers). As long as at least one active instance exists — even if all are
+exhausted — overflow is still accumulated once at 1× both directions.
 
 English: one `TrafficReport` commits its `traffic_reports` dedupe row, both daily
 ledgers, `users.used_bytes` and the package-instance charges in a single
@@ -294,6 +302,60 @@ the reset day (for example 15 → 5) therefore cannot clear usage immediately.
 The next new reset day still fires through the regular scan; edits to quota or
 expiry, or echoing the same `reset_day` value, leave the watermark untouched.
 
+### 手动重置账户用量与续费继承 / Account reset and renewal inheritance
+
+- 管理端「重置账户累计用量」把 `users.used_bytes` 对齐为**raw active 且未过期**
+  实例的已用之和（**包含已用尽的实例**），与日重置候选集合完全一致。已过期 /
+  停用实例的历史累计才会被丢弃。若把已用尽实例排除，随后它的日重置仍按旧
+  `used_bytes` 从用户总量扣减，就会把其它卡的用量一起吞掉。
+- 订单履约、兑换码兑换与管理员人工绑卡（未显式传 `reset_day`）都会继承
+  「同用户同模板最近一个 active 未过期实例」的 `reset_day`；管理员显式传入
+  时以显式值为准。新实例创建时间晚于错过的重置日，补跑扫描不会把它当成
+  「错过」而立即清零；下一次自然到来的重置日仍正常触发。
+- 同模板创建新实例（续费）后，旧实例即使仍 raw active 也不再是当前到期实例：
+  待发送的旧实例续费提醒在创建时作废；续费提醒扫描按 `(user, package)` 只取
+  永久优先、到期最晚、创建最新的那一张，同到期重复实例只提醒一次。
+
+English: the admin "reset account usage" action aligns `users.used_bytes` to the
+sum of **raw-active, unexpired** instances including exhausted ones — exactly
+the daily-reset candidate set; only expired/disabled history is dropped.
+Excluding exhausted instances made a later daily reset deduct their old usage
+from the smaller account total and swallow other cards' usage. Order
+fulfillment, redeem codes and manual admin binding (when `reset_day` is omitted)
+inherit `reset_day` from the latest active unexpired same-template instance;
+an explicit admin value wins. A new instance is created after any missed reset
+day, so catch-up will not clear it immediately; the next natural reset day
+still fires. Creating a same-template renewal invalidates pending renewal
+notifications for superseded old instances, and the renewal scan considers only
+the current instance per `(user, package)` (permanent first, then latest expiry,
+then newest; duplicate same-expiry bindings produce one reminder).
+
+### 统计口径 / Statistics scope
+
+`/me/summary.traffic`、`/me/traffic`、管理端 `/stats/overview`、`/stats/traffic`
+与管理端 `/overview` 的今日 / 本月 / 趋势（KPI 与 `series[].weighted`）都合并
+三张日表的 `weighted`：Xray `traffic_daily`（按 `subject = user_id` 或全站）、
+普通转发 `forward_traffic_daily` 与链入口 `chain_traffic_daily`（都按
+`user_id` 归属）。三张表分账存储、流量来源互不重叠，相加不会重复计数。
+趋势里的 `uplink` / `downlink` 只有 Xray 有原始方向拆分，转发/链只落上下行
+合计 `bytes`，因此原始方向字段保持 Xray 口径；计费口径以 `weighted` 为准。
+公开状态页 `/public/status` 的流量仍只算 Xray（见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)）；
+带 `server_ids` 筛选的 `/overview` 的 KPI / 趋势只统计选中服务器的 Xray 流量
+（转发 / 链入口没有服务器维度，无法可靠归属到单台服务器），不带筛选的全站
+概览包含三类流量。
+
+English: `/me/summary.traffic`, `/me/traffic`, admin `/stats/overview`,
+`/stats/traffic` and `/overview` merge `weighted` from all three daily tables:
+Xray `traffic_daily` (by `subject = user_id`, or site-wide), forwards
+`forward_traffic_daily` and chain entries `chain_traffic_daily` (both by
+`user_id`). The tables are separate ledgers with disjoint sources, so summing
+does not double count. Trend `uplink` / `downlink` remain Xray-only because
+forwards/chains store only the combined raw `bytes`; the billed `weighted` field
+is authoritative. The public status page still reports Xray-only traffic (see
+[PUBLIC-STATUS.md](PUBLIC-STATUS.md)); server-filtered `/overview` KPI/series
+stay scoped to the selected servers' Xray traffic (forwards/chains have no
+server dimension), while the unfiltered site overview includes all three.
+
 ## 5. 明确不做（本轮）
 
 - 实时速率（需要两次采样求导，先不做，探针页后面再说）；
@@ -331,6 +393,7 @@ delta = current                           // current < last：计数器重置
     用今天的套餐去回填只会张冠李戴。
 - 配额：`users.used_bytes` 与生效套餐的 `user_packages.used_bytes` 只累加
   **weighted**（瀑布分配，与 Xray 相同）；没有生效套餐时只写日表两列，不累加。
+  与 Xray 路径一致：判定「没有生效套餐」只看是否存在 active 且未过期的实例。
 - 「认领差值 + 日表 upsert + 用户/套餐累加」在同一个 `BEGIN IMMEDIATE` 事务内，
   `forwards.last_traffic_in/out` 作为上次采样基线、`forwards.last_sampled_at`
   作为窗口起点，并用旧值做条件更新（CAS），并发两轮采样不会重复计同一段增量。

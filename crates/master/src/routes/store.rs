@@ -3184,4 +3184,169 @@ mod tests {
             assert_eq!(codes, 0, "{kind}: 不能留下引用已删套餐的兑换码");
         }
     }
+
+    /// 同模板续费（订单履约 / 兑换码）继承最近有效实例的 reset_day，且新卡
+    /// 不会被日重置补跑立即清零；无同模板旧卡时保持 None。
+    #[tokio::test]
+    async fn fulfillment_and_redeem_inherit_reset_day_without_immediate_reset() {
+        let ctx = setup().await;
+        let now = repo::now();
+        let (_, _, today_of_month) = pierwave_domain::time::business_ymd(now);
+        // 选一个不是今天的 reset_day（避免常规日重置恰好今天命中）。
+        let reset_day = if today_of_month >= 25 {
+            1
+        } else {
+            i64::from(today_of_month) + 3
+        };
+        let package = make_package_terms(
+            &ctx.state,
+            "月卡",
+            Some(10_000),
+            Some(30),
+            None,
+            Some(1_000),
+        )
+        .await;
+        let full = packages::find_by_id(&ctx.state.db.pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let old_expiry = pierwave_domain::time::end_of_business_day_after(now, 20);
+        let old = user_packages::create(
+            &ctx.state.db.pool,
+            &ctx.alice_id,
+            user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(old_expiry),
+                reset_day: Some(reset_day),
+            },
+            &full,
+        )
+        .await
+        .unwrap();
+        assert_eq!(old.reset_day, Some(reset_day));
+
+        // 订单履约：新实例继承 reset_day，并按旧到期顺延 30 天。
+        let order_id = create_paid_order(&ctx, &package.id).await;
+        let body = fulfill_order(&ctx, &order_id).await;
+        let instance = &body["package_instance"];
+        assert_eq!(instance["reset_day"], reset_day, "{body}");
+        assert_eq!(
+            instance["expires_at"].as_i64().unwrap(),
+            old_expiry + 30 * 86_400,
+            "{body}"
+        );
+        let fulfilled_id = instance["id"].as_str().unwrap().to_string();
+        user_packages::set_used_bytes(&ctx.state.db.pool, &fulfilled_id, 50)
+            .await
+            .unwrap();
+        let now = repo::now();
+        assert_eq!(
+            pierwave_domain::reset::run_reset_catch_up(&ctx.state.db.pool, now)
+                .await
+                .unwrap()
+                .instances,
+            0
+        );
+        assert_eq!(
+            pierwave_domain::reset::run_daily_reset(&ctx.state.db.pool, now)
+                .await
+                .unwrap()
+                .instances,
+            0
+        );
+        let fulfilled = user_packages::find_view_by_id(&ctx.state.db.pool, &fulfilled_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fulfilled.used_bytes, 50, "新卡不能被日重置立即清零");
+        assert_eq!(fulfilled.reset_day, Some(reset_day));
+
+        // 兑换码：给 bob 也建一张同模板旧卡，兑换后同样继承 reset_day。
+        let bob_old = user_packages::create(
+            &ctx.state.db.pool,
+            &ctx.bob_id,
+            user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(old_expiry),
+                reset_day: Some(reset_day),
+            },
+            &full,
+        )
+        .await
+        .unwrap();
+        assert_eq!(bob_old.reset_day, Some(reset_day));
+        let code = generate_codes(&ctx, &package.id, 1).await.remove(0);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let redeemed_id = body["package_instance_id"].as_str().unwrap().to_string();
+        let redeemed = user_packages::find_view_by_id(&ctx.state.db.pool, &redeemed_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            redeemed.reset_day,
+            Some(reset_day),
+            "兑换必须继承 reset_day"
+        );
+        user_packages::set_used_bytes(&ctx.state.db.pool, &redeemed_id, 60)
+            .await
+            .unwrap();
+        let now = repo::now();
+        assert_eq!(
+            pierwave_domain::reset::run_reset_catch_up(&ctx.state.db.pool, now)
+                .await
+                .unwrap()
+                .instances,
+            0
+        );
+        assert_eq!(
+            pierwave_domain::reset::run_daily_reset(&ctx.state.db.pool, now)
+                .await
+                .unwrap()
+                .instances,
+            0
+        );
+        assert_eq!(
+            user_packages::find_view_by_id(&ctx.state.db.pool, &redeemed_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes,
+            60,
+            "兑换新卡不能被日重置立即清零"
+        );
+
+        // 不同模板（无同模板旧卡）：reset_day 保持 None。
+        let fresh_package =
+            make_package_terms(&ctx.state, "新卡", Some(5_000), Some(30), None, Some(1_000)).await;
+        let code = generate_codes(&ctx, &fresh_package.id, 1).await.remove(0);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let fresh_id = body["package_instance_id"].as_str().unwrap().to_string();
+        let fresh = user_packages::find_view_by_id(&ctx.state.db.pool, &fresh_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fresh.reset_day, None,
+            "无同模板旧卡时 reset_day 必须为 None"
+        );
+    }
 }

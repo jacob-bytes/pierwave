@@ -1048,4 +1048,57 @@ mod tests {
             "不能丢掉并发写者刚写入的 1000 字节"
         );
     }
+
+    /// 手动「重置账户用量」后紧接实例日重置，不能二次扣减把其它卡的用量吞掉。
+    ///
+    /// A 用尽（100/100，reset_day=今天）+ B 有效（20/200）：旧实现手动重置只
+    /// 汇总 active 卡（B=20）丢掉了 A 的 100，随后 A 的日重置再扣 100 把 B 的
+    /// 20 也扣成 0。手动重置与日重置候选必须同口径（raw active 且未过期）。
+    #[tokio::test]
+    async fn manual_account_reset_then_daily_reset_does_not_swallow_other_cards() {
+        let db = setup().await;
+        let now = at("2026-11-15T12:00:00+08:00");
+        let (user_id, package) = new_user(&db, "manual-reset", 0).await;
+        let (_, _, today_of_month) = time::business_ymd(now);
+        let exhausted = bind(
+            &db,
+            &user_id,
+            &package,
+            Some(i64::from(today_of_month)),
+            10_000,
+        )
+        .await;
+        let healthy = bind(&db, &user_id, &package, None, 20).await;
+        users::add_used_bytes(&db.pool, &user_id, 10_020)
+            .await
+            .unwrap();
+
+        // 手动重置：A 虽已用尽但仍是有效周期内的卡，它的用量不能从这里消失。
+        let after = users::reset_account_usage(&db.pool, &user_id, now)
+            .await
+            .unwrap();
+        assert_eq!(
+            after,
+            Some(10_020),
+            "手动重置必须与日重置候选同口径（含已用尽的 raw active 卡）"
+        );
+        assert_eq!(user_used(&db, &user_id).await, 10_020);
+
+        // 日重置只清零 A 的 10_000，B 的 20 必须保留。
+        let report = run_daily_reset(&db.pool, now).await.unwrap();
+        assert_eq!(
+            report,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 10_000
+            }
+        );
+        assert_eq!(instance_used(&db, &exhausted).await, 0);
+        assert_eq!(instance_used(&db, &healthy).await, 20);
+        assert_eq!(
+            user_used(&db, &user_id).await,
+            20,
+            "B 的 20 不能被 A 的二次扣减吞掉"
+        );
+    }
 }

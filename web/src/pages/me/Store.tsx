@@ -54,10 +54,13 @@ import { meErrorText } from "@/lib/meError";
 import {
   canCancelOrder,
   daysRemaining,
-  hasPendingOrder,
+  hasInProgressOrder,
   isCurrentPackage,
+  orderInProgress,
   orderAmountText,
   orderPackageName,
+  orderRefundNote,
+  orderRefunded,
   visibleStorePackages,
 } from "@/lib/store";
 import {
@@ -163,7 +166,11 @@ function StoreOrderRow({
   onToggle: () => void;
 }) {
   const { t } = useI18n();
+  // 进行中 = 待支付（pending）或已支付待开通（paid）；两者都占用购买 CTA。
+  const inProgress = orderInProgress(order.status);
   const pending = canCancelOrder(order.status);
+  const refunded = orderRefunded(order);
+  const refundNote = orderRefundNote(order);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const cancelOrder = useCancelStoreOrder();
   const cancelling = cancelOrder.isPending;
@@ -181,7 +188,23 @@ function StoreOrderRow({
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           {orderPackageName(order)}
         </span>
-        <OrderStatusBadge status={order.status} />
+        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          {refunded ? (
+            <Badge
+              data-slot="me-store-order-refunded"
+              variant="secondary"
+              className="font-normal"
+              title={
+                order.refunded_at
+                  ? formatAbsoluteTime(order.refunded_at)
+                  : undefined
+              }
+            >
+              {t("me.store.orders.refunded")}
+            </Badge>
+          ) : null}
+          <OrderStatusBadge status={order.status} />
+        </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="font-mono tabular-nums text-foreground/80">
@@ -198,7 +221,7 @@ function StoreOrderRow({
         >
           {formatDate(createdAt)}
         </time>
-        {pending ? (
+        {inProgress ? (
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <Button
               variant="link"
@@ -212,20 +235,31 @@ function StoreOrderRow({
                 ? t("me.store.orders.hidePayment")
                 : t("me.store.orders.viewPayment")}
             </Button>
-            {/* 危险动作与常驻的「付款说明」分开摆放，并二次确认。 */}
-            <Button
-              variant="outline"
-              size="xs"
-              className="text-destructive hover:text-destructive"
-              disabled={cancelling}
-              onClick={() => setConfirmOpen(true)}
-            >
-              {t("me.store.orders.cancel")}
-            </Button>
+            {/* 只有待支付订单可自助取消；已支付待开通需联系管理员处理退款。 */}
+            {pending ? (
+              <Button
+                variant="outline"
+                size="xs"
+                className="text-destructive hover:text-destructive"
+                disabled={cancelling}
+                onClick={() => setConfirmOpen(true)}
+              >
+                {t("me.store.orders.cancel")}
+              </Button>
+            ) : null}
           </span>
         ) : null}
       </div>
-      {pending && expanded ? (
+      {refundNote ? (
+        <p
+          data-slot="me-store-order-refund-note"
+          className="mt-1 break-words text-xs text-muted-foreground"
+        >
+          {t("me.store.orders.refundNote")}:{" "}
+          <span className="text-foreground/80">{refundNote}</span>
+        </p>
+      ) : null}
+      {inProgress && expanded ? (
         <div
           id={noteId}
           data-slot="me-store-payment-note"
@@ -238,7 +272,11 @@ function StoreOrderRow({
             </span>
           </p>
           <p>
-            <ContactAdminText text={t("me.store.orders.pendingDesc")} />
+            {order.status === "paid" ? (
+              <ContactAdminText text={t("me.store.orders.paidPendingDesc")} />
+            ) : (
+              <ContactAdminText text={t("me.store.orders.pendingDesc")} />
+            )}
           </p>
           {order.note ? (
             <p>
@@ -454,6 +492,11 @@ export default function MeStorePage() {
 
   const storeOpen = packages.length > 0;
   const orderList = orders.data ?? [];
+  // 价格变更后保持弹窗打开并刷新商店：弹窗始终拿最新列表里的价格，
+  // 列表里暂时找不到时才回退到打开时的快照（例如网络错误）。
+  const livePurchaseTarget = purchaseTarget
+    ? (packages.find((item) => item.id === purchaseTarget.id) ?? purchaseTarget)
+    : null;
   // 商店没开放、也没有任何订单时，「我的订单」不占用一屏的空卡片。
   const showOrders = storeOpen || orderList.length > 0;
 
@@ -494,7 +537,11 @@ export default function MeStorePage() {
                 key={item.id}
                 item={item}
                 current={isCurrentPackage(currentIds, item.id)}
-                pendingOrder={hasPendingOrder(data?.pending_orders, item.id)}
+                pendingOrder={hasInProgressOrder(
+                  data?.pending_orders,
+                  orderList,
+                  item.id,
+                )}
                 onBuy={() => setPurchaseTarget(item)}
               />
             ))}
@@ -540,10 +587,10 @@ export default function MeStorePage() {
           />
         ) : null}
 
-        {purchaseTarget ? (
+        {livePurchaseTarget ? (
           <StorePurchaseDialog
-            key={purchaseTarget.id}
-            packageItem={purchaseTarget}
+            key={livePurchaseTarget.id}
+            packageItem={livePurchaseTarget}
             onOpenChange={(open) => {
               if (!open) setPurchaseTarget(null);
             }}

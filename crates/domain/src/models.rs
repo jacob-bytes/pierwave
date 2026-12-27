@@ -1487,6 +1487,33 @@ impl From<(User, Vec<UserPackageView>)> for UserView {
         } else {
             packages.clone()
         };
+        let has_active = packages.iter().any(|item| item.status == "active");
+        let quota_exceeded = user
+            .quota_bytes
+            .is_some_and(|quota| user.used_bytes >= quota);
+        let active_used: i64 = basis
+            .iter()
+            .map(|item| item.used_bytes.max(0))
+            .fold(0i64, i64::saturating_add);
+        // 有 active 卡且账户总闸未满时走统一的 active_usage 口径：账户总闸
+        // 剩余额度同样约束套餐剩余，历史旧卡占用不会让 remaining 虚高。
+        // 账户总闸已满时保留既有行为（套餐列仍显示 active 卡自身用量，
+        // 超额状态由 quota_exceeded 单独表达）。
+        let (package_quota_bytes, package_used_bytes) = if has_active && !quota_exceeded {
+            let usage = active_usage(
+                active_used,
+                aggregate_quota(&basis),
+                user.used_bytes,
+                user.quota_bytes,
+            );
+            (usage.quota_bytes, usage.used_bytes)
+        } else {
+            (
+                crate::subscribe::clamped_total(aggregate_quota(&basis), user.quota_bytes)
+                    .and_then(|limit| i64::try_from(limit).ok()),
+                active_used,
+            )
+        };
         Self {
             id: user.id,
             username: user.username,
@@ -1499,17 +1526,11 @@ impl From<(User, Vec<UserPackageView>)> for UserView {
             subscription_template_id: user.subscription_template_id,
             created_at: user.created_at,
             package_count: packages.len() as i64,
-            quota_exceeded: user
-                .quota_bytes
-                .is_some_and(|quota| user.used_bytes >= quota),
+            quota_exceeded,
             // 与 /me/summary 同一条口径：套餐合计还要再受账户总额度总闸约束
             // （`clamped_total`），列表里的「套餐额度」不能显示成比账户可用额度更大。
-            package_quota_bytes: crate::subscribe::clamped_total(
-                aggregate_quota(&basis),
-                user.quota_bytes,
-            )
-            .and_then(|limit| i64::try_from(limit).ok()),
-            package_used_bytes: basis.iter().map(|p| p.used_bytes).sum(),
+            package_quota_bytes,
+            package_used_bytes,
             package_worst_status: worst_status(&packages).to_string(),
             packages,
         }
@@ -2010,6 +2031,73 @@ pub fn aggregate_quota(packages: &[UserPackageView]) -> Option<i64> {
         }
     }
     Some(total)
+}
+
+/// 生效套餐实例 + 账户总额度总闸的统一用量口径。
+///
+/// `/me/summary`、订阅 `Subscription-Userinfo` 与用户列表的
+/// `package_used_bytes` / `package_quota_bytes` 共用，避免三处各自推导导致
+/// 「账户总闸未满但历史已用占用额度」时剩余额度虚高。
+///
+/// * `active_used`：当前 `status_at(now) == "active"` 实例的已用合计；
+/// * `package_total`：同一批 active 实例的额度合计（`aggregate_quota`）；
+/// * `account_used` / `account_quota`：`users.used_bytes` / `users.quota_bytes`。
+///
+/// 口径：
+/// 1. 账户总闸已满（`account_quota` 非空且 `account_used >= account_quota`）：
+///    used = max(account_used, active_used)，limit = account_quota，remaining = 0；
+/// 2. 否则 limit = `clamped_total(package_total, account_quota)`；剩余额度同时
+///    受 active 卡余额与账户总闸余额约束：
+///    `remaining = min(limit - active_used, account_quota - account_used)`，
+///    `used = limit - remaining`。这样历史累计（旧卡过期/用尽）仍在账户总闸里
+///    占用额度时，不会把账户剩余夸大成整张总闸；
+/// 3. 没有任何额度上限（limit 为 `None` 或 `<= 0`）时 used = active_used，
+///    remaining 为 `None`（不限量）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActiveUsage {
+    pub used_bytes: i64,
+    pub quota_bytes: Option<i64>,
+    pub remaining_bytes: Option<i64>,
+}
+
+pub fn active_usage(
+    active_used: i64,
+    package_total: Option<i64>,
+    account_used: i64,
+    account_quota: Option<i64>,
+) -> ActiveUsage {
+    let active_used = active_used.max(0);
+    let account_used = account_used.max(0);
+    if let Some(quota) = account_quota {
+        if account_used >= quota {
+            return ActiveUsage {
+                used_bytes: account_used.max(active_used),
+                quota_bytes: Some(quota),
+                remaining_bytes: Some(0),
+            };
+        }
+    }
+    let limit = crate::subscribe::clamped_total(package_total, account_quota)
+        .and_then(|limit| i64::try_from(limit).ok());
+    match limit {
+        Some(limit) if limit > 0 => {
+            let active_remaining = limit.saturating_sub(active_used).max(0);
+            let remaining = match account_quota {
+                Some(quota) => active_remaining.min(quota.saturating_sub(account_used).max(0)),
+                None => active_remaining,
+            };
+            ActiveUsage {
+                used_bytes: limit.saturating_sub(remaining).max(0),
+                quota_bytes: Some(limit),
+                remaining_bytes: Some(remaining),
+            }
+        }
+        limit => ActiveUsage {
+            used_bytes: active_used,
+            quota_bytes: limit,
+            remaining_bytes: None,
+        },
+    }
 }
 
 /// 取最严重状态；顺序与「影响用户的程度」一致。

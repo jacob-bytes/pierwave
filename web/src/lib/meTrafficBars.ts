@@ -118,6 +118,25 @@ export function trafficDayTotal(
   return trafficBarParts(day).total;
 }
 
+/**
+ * 单日计费量（`weighted`）：配额 / 用量展示与顶部总量只认它。
+ *
+ * 旧数据缺少 `weighted`（undefined / NaN）时回落到原始上下行，避免把
+ * 整窗画成 0；`weighted` 显式为 0 时保留 0（真实的无计费量）。
+ */
+export function trafficWeightedDayTotal(
+  day:
+    | Pick<TrafficSampleDay, "downlink" | "uplink" | "weighted">
+    | null
+    | undefined,
+): number {
+  const weighted = day?.weighted;
+  if (typeof weighted === "number" && Number.isFinite(weighted) && weighted >= 0) {
+    return weighted;
+  }
+  return trafficDayTotal(day);
+}
+
 /** 柱状图只关心上下行两段；`weighted`（计费量）不参与画柱。 */
 type TrafficBarDay = Pick<TrafficSampleDay, "downlink" | "uplink">;
 
@@ -173,11 +192,32 @@ export function trafficCumulativePoints(
   slots: readonly (Pick<TrafficSampleDay, "downlink" | "uplink"> | null | undefined)[],
   bars: number = ME_TRAFFIC_BARS,
 ): TrafficCumulativePoint[] {
+  return cumulativePoints(slots, bars, trafficDayTotal);
+}
+
+/**
+ * 计费量累计点：与柱图共用槽位 / x 坐标，但累计值按 `weighted` 求和，
+ * 终点等于顶部 chip 的计费总量（与套餐卡、已用 / 配额同口径）。
+ *
+ * 原始上下行累计仍由 `trafficCumulativePoints` 提供（柱图语义不变）。
+ */
+export function trafficWeightedCumulativePoints(
+  slots: readonly (Pick<TrafficSampleDay, "downlink" | "uplink" | "weighted"> | null | undefined)[],
+  bars: number = ME_TRAFFIC_BARS,
+): TrafficCumulativePoint[] {
+  return cumulativePoints(slots, bars, trafficWeightedDayTotal);
+}
+
+function cumulativePoints(
+  slots: readonly (TrafficSampleDay | null | undefined)[],
+  bars: number,
+  valueOf: (day: TrafficSampleDay | null | undefined) => number,
+): TrafficCumulativePoint[] {
   if (slots.length === 0) return [];
   const columns = Number.isFinite(bars) && bars > 0 ? bars : ME_TRAFFIC_BARS;
   let running = 0;
   const runningTotals = slots.map((day) => {
-    running += trafficDayTotal(day);
+    running += valueOf(day);
     return running;
   });
   const total = running;

@@ -189,7 +189,7 @@ function positive(value: unknown): boolean {
 }
 
 export function hasTrafficSamples(
-  days: readonly TrafficSampleDay[] | null | undefined,
+  days: readonly (TrafficSampleDay | null | undefined)[] | null | undefined,
 ): boolean {
   if (!days || days.length === 0) return false;
   return days.some(
@@ -202,7 +202,7 @@ export function hasTrafficSamples(
  * 非有限值跳过，避免一行脏数据把整块指标变成 NaN。
  */
 export function trafficWindowTotal(
-  days: readonly TrafficSampleDay[] | null | undefined,
+  days: readonly (TrafficSampleDay | null | undefined)[] | null | undefined,
 ): number | null {
   if (!hasTrafficSamples(days)) return null;
 

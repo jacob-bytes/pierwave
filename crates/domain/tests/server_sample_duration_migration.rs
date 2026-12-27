@@ -46,6 +46,8 @@ async fn apply_version(db: &Db, version: i64) {
 async fn migration_0084_marks_legacy_samples_and_backfills_offline_seconds() {
     let db = Db::connect("sqlite::memory:").await.unwrap();
     apply_through(&db, LATEST_BEFORE_DURATIONS).await;
+    // 当前 `repo::servers::create` 会写迁移 0107 的配置时间戳列；先补上它。
+    apply_version(&db, 107).await;
 
     let (server, _) = repo::servers::create(&db.pool, "duration-legacy", "203.0.113.8", "external")
         .await

@@ -185,7 +185,9 @@ test("overview traffic card matches the demo: title + legend + 7/30 switch + tot
   assert.match(overview, /<MeTrafficLegend \/>/);
   assert.match(overview, /<MeTrafficRangeSwitch value=\{range\} onChange=\{setRange\} \/>/);
   assert.match(overview, /<MeTrafficTotalChip total=\{total\} range=\{range\} \/>/);
-  assert.match(overview, /trafficBarTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/);
+  // 总量用计费量（weighted），与套餐卡「7 天共」同一口径；原始上下行柱保留。
+  assert.match(overview, /trafficWindowTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/);
+  assert.doesNotMatch(overview, /trafficBarTotal\(/);
   assert.match(overview, /<MeTrafficBars days=\{traffic\.data\?\.days \?\? \[\]\} range=\{range\} \/>/);
   // 概览不再复用管理端的 recharts 流量图 / 图例。
   assert.doesNotMatch(overview, /components\/overview\/TrafficChart/);
@@ -197,6 +199,9 @@ test("overview traffic card matches the demo: title + legend + 7/30 switch + tot
   const bars = read("components/me/MeTrafficBars.tsx");
   assert.match(bars, /title=\{t\("me\.traffic\.chipTitle"\)\}/);
   assert.match(bars, /total === null \? "—"/);
+  // chip 顶部数字明确标注「计费」，与原始上下行柱区分开。
+  assert.match(bars, /t\("me\.traffic\.weightedTag"\)/);
+  assert.match(bars, /data-metering="weighted"/);
   // 卡片头 min-height 28px（demo）。
   assert.match(overview, /min-h-7/);
   // 4 条虚线网格含 0 基线；柱顶 4px 圆角。
@@ -235,10 +240,14 @@ test("new me i18n keys exist in both dictionaries and dead keys are gone", () =>
   assert.match(hasKey(en, "me.traffic.range30"), /last 30 days/i);
   assert.equal(hasKey(zh, "me.traffic.title"), "流量用量");
   assert.match(hasKey(en, "me.traffic.title"), /traffic usage/i);
-  assert.equal(hasKey(zh, "me.traffic.total"), "合计");
+  assert.equal(hasKey(zh, "me.traffic.total"), "上下行合计");
   assert.match(hasKey(en, "me.traffic.total"), /total/i);
-  assert.equal(hasKey(zh, "me.traffic.chipTitle"), "按 UTC+8 自然日统计");
+  assert.match(hasKey(zh, "me.traffic.chipTitle"), /UTC\+8/);
+  assert.match(hasKey(zh, "me.traffic.chipTitle"), /计费量/);
+  assert.match(hasKey(en, "me.traffic.chipTitle"), /weighted/i);
   assert.match(hasKey(en, "me.traffic.chipTitle"), /UTC\+8/);
+  assert.equal(hasKey(zh, "me.traffic.weightedTag"), "计费");
+  assert.match(hasKey(en, "me.traffic.weightedTag"), /metered/i);
   assert.equal(hasKey(zh, "me.traffic.desc"), undefined);
   assert.equal(hasKey(en, "me.traffic.desc"), undefined);
   // 套餐卡新增文案：两条都必须在两个词典里。

@@ -1236,7 +1236,7 @@ async fn record_delta(
         tracing::warn!(
             user = %user.id,
             email,
-            "用户没有可用的套餐实例，按 1 倍双向计费且不分配到实例"
+            "用户没有生效的套餐实例，按 1 倍双向只记日表、不累加用户总量"
         );
     }
     // 多张卡按各自的 (方向, 倍率) 依次拆分边界流量：不再拿第一张可扣费实例的
@@ -1269,7 +1269,13 @@ async fn record_delta(
         },
     )
     .await?;
-    repo::users::add_used_bytes_in(write.conn(), &user.id, saturating_i64(weighted)).await?;
+    // 文档口径（docs/METERING.md）：没有生效套餐实例时只写日账本，不累加
+    // users.used_bytes（转发 / 链入口路径同样如此）。有实例（即使全部已用尽）
+    // 时仍累加用户总量，保持旧「溢出仍累加」语义与 Xray / 转发 / 链一致。
+    let credited = if instances.is_empty() { 0 } else { weighted };
+    if !instances.is_empty() {
+        repo::users::add_used_bytes_in(write.conn(), &user.id, saturating_i64(credited)).await?;
+    }
 
     // 分发到实例：每张卡的扣除额已经按它自身的倍率/方向拆好。
     for (instance_id, amount) in &allocations {
@@ -1281,7 +1287,7 @@ async fn record_delta(
     // 与「某张卡被扣满」走同一套标脏/去抖路径。
     let quota_crossed = enforcement_rules::crosses_total_quota(
         user.used_bytes,
-        saturating_i64(weighted),
+        saturating_i64(credited),
         user.quota_bytes,
     );
 
@@ -1461,6 +1467,32 @@ mod tests {
             .await
             .unwrap()
             .used_bytes
+    }
+
+    /// 无生效套餐实例时与转发 / 链入口同口径：只写日账本（1 倍双向），
+    /// 不累加 `users.used_bytes`（也不能把用户总量推到账户总闸）。
+    #[tokio::test]
+    async fn traffic_without_active_package_records_daily_but_not_user_usage() {
+        let fixture = fixture().await;
+        let email = format!("{}@hk-1", fixture.user_id);
+        record_traffic(&fixture.state, "server-1", &report(1, &email, 1000, 500))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            0,
+            "无生效套餐时 users.used_bytes 不得累加（与转发/链入口一致）"
+        );
+        let day = time::business_date(time::now());
+        let daily =
+            repo::traffic::find_daily(&fixture.state.db.pool, &day, "server-1", &fixture.user_id)
+                .await
+                .unwrap()
+                .expect("日账本仍必须写入");
+        assert_eq!(daily.uplink, 1000);
+        assert_eq!(daily.downlink, 500);
+        assert_eq!(daily.weighted, 1500, "无实例时按 1 倍双向记 weighted");
     }
 
     #[tokio::test]

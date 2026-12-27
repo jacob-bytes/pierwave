@@ -118,8 +118,12 @@ pub fn allocate_billing(
     let mut rem_down = downlink;
     let mut total: u64 = 0;
     let mut allocations: Vec<(String, u64)> = Vec::new();
-    // 额度用尽后仍剩余的流量，按最后一张被扣满卡的 (方向, 倍率) 计入用户总量。
-    let mut overflow_terms: Option<(String, f64)> = None;
+    // 额度用尽后仍剩余的流量按**方向**分别记录覆盖它的卡条款：上行 / 下行
+    // 可能由不同方向的卡覆盖（例如上行卡 + 下行卡各扣满 100），只记最后
+    // 一张卡的单一方向会把另一个方向的溢出整个丢掉（或错乘另一张卡的倍率）。
+    // 下标 0 = 上行，1 = 下行；`None` 表示没有任何卡覆盖该方向（与旧口径
+    // 「最后一张卡不含该方向」一样不计该方向的溢出）。
+    let mut overflow_terms: [Option<f64>; 2] = [None, None];
 
     for instance in instances {
         if rem_up == 0 && rem_down == 0 {
@@ -155,15 +159,32 @@ pub fn allocate_billing(
             let consume = ((capacity as f64 / ratio).ceil() as u64).min(raw_billable);
             consume_billable(&mut rem_up, &mut rem_down, &direction, consume);
         }
-        overflow_terms = Some((direction, ratio));
+        if covers_direction(&direction, DIRECTION_UPLOAD) {
+            overflow_terms[0] = Some(ratio);
+        }
+        if covers_direction(&direction, DIRECTION_DOWNLOAD) {
+            overflow_terms[1] = Some(ratio);
+        }
     }
 
     if rem_up != 0 || rem_down != 0 {
-        if let Some((direction, ratio)) = overflow_terms {
-            total = total.saturating_add(weighted_bytes(rem_up, rem_down, &direction, ratio));
+        if let Some(ratio) = overflow_terms[0] {
+            total = total.saturating_add(weighted_bytes(rem_up, 0, DIRECTION_UPLOAD, ratio));
+        }
+        if let Some(ratio) = overflow_terms[1] {
+            total = total.saturating_add(weighted_bytes(0, rem_down, DIRECTION_DOWNLOAD, ratio));
         }
     }
     (total, allocations)
+}
+
+/// 一张卡的计费方向是否覆盖给定的原始方向（`both` / 未知按双向兜底）。
+fn covers_direction(direction: &str, target: &str) -> bool {
+    match direction.trim().to_ascii_lowercase().as_str() {
+        DIRECTION_UPLOAD => target == DIRECTION_UPLOAD,
+        DIRECTION_DOWNLOAD => target == DIRECTION_DOWNLOAD,
+        _ => true,
+    }
 }
 
 /// 从上下行剩余字节中扣掉 `billable` 个「计费方向字节」。
@@ -401,5 +422,66 @@ mod tests {
             vec![("up".to_string(), 100), ("both".to_string(), 100)]
         );
         assert_eq!(weighted, 200);
+    }
+
+    #[test]
+    fn allocate_billing_keeps_overflow_terms_per_direction() {
+        // A 只计上行、B 只计下行，各 100 额度：A 吃 100 上行、B 吃 100 下行，
+        // 剩余 up=100 / down=100 应分别按 A / B 的条款（倍率 1）计 200，
+        // 而不是只按最后一张卡的方向计 100。
+        let upload_only = BillableInstance {
+            id: "up".into(),
+            used_bytes: 0,
+            quota_bytes: Some(100),
+            direction: "upload".into(),
+            node_ratio: 1.0,
+        };
+        let download_only = BillableInstance {
+            id: "down".into(),
+            used_bytes: 0,
+            quota_bytes: Some(100),
+            direction: "download".into(),
+            node_ratio: 1.0,
+        };
+        let (weighted, allocations) = allocate_billing(200, 200, &[upload_only, download_only]);
+        assert_eq!(
+            allocations,
+            vec![("up".to_string(), 100), ("down".to_string(), 100)]
+        );
+        assert_eq!(
+            weighted, 400,
+            "各卡已分配 200 + 剩余 up100/down100 各按覆盖它的卡计 200"
+        );
+    }
+
+    #[test]
+    fn allocate_billing_upload_only_followed_by_both_keeps_both_overflow() {
+        // A 上行专用（倍率 2、额度 100）先扣满 100 加权（50 原始上行），
+        // B 双向（倍率 1、额度 100）再扣满 100 加权（100 原始字节）；
+        // 溢出同时含上下行共 250 原始字节，必须分别按覆盖方向的最后一张卡
+        // （B 的双向 1 倍）计入，不能丢下行。
+        let upload_only = BillableInstance {
+            id: "up".into(),
+            used_bytes: 0,
+            quota_bytes: Some(100),
+            direction: "upload".into(),
+            node_ratio: 2.0,
+        };
+        let both = BillableInstance {
+            id: "both".into(),
+            used_bytes: 0,
+            quota_bytes: Some(100),
+            direction: "both".into(),
+            node_ratio: 1.0,
+        };
+        let (weighted, allocations) = allocate_billing(200, 200, &[upload_only, both]);
+        assert_eq!(
+            allocations,
+            vec![("up".to_string(), 100), ("both".to_string(), 100)]
+        );
+        assert_eq!(
+            weighted, 450,
+            "溢出的 up/down 都应按 B 的双向条款计入：A 100 + B 100 + 溢出 250"
+        );
     }
 }

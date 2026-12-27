@@ -98,6 +98,7 @@ test("all apply-returning mutation categories report through the shared hook", (
     "useBatchRenewUserPackages",
     "useBatchDisableOverQuotaUsers",
     "useFulfillOrder",
+    "useRedeemStoreCode",
     "useCreateMyForward",
     "useUpdateMyForward",
     "useDeleteMyForward",
@@ -182,12 +183,48 @@ test("member write failure list is shown to admins and 502 closes the dialog", (
     assert.match(source, /isApplySavedFailureError/, file);
     assert.match(source, /onOpenChange\(false\)/, file);
   }
-  // 会员兑换不接入 apply watcher：只显示「已开通」，细节留给管理员。
+  // 会员兑换也接入 apply watcher：写库成功但 Agent 尚未确认时只显示中性
+  // 「已保存 / 等待生效」，失败细节仅管理员可见（由 Provider 按角色区分）。
   const redeemStart = QUERIES.indexOf("export function useRedeemStoreCode()");
   const redeemEnd = QUERIES.indexOf("\nexport function ", redeemStart + 1);
   const redeemBlock = QUERIES.slice(redeemStart, redeemEnd);
-  assert.doesNotMatch(redeemBlock, /trackApplyRequest/);
+  assert.match(redeemBlock, /const applyWatch = useApplyPendingWatcher\(\);/);
+  assert.match(
+    redeemBlock,
+    /trackApplyRequest\(applyWatch, \(\) => api\.me\.store\.redeem\(code\)\)/,
+  );
   assert.match(redeemBlock, /api\.me\.store\.redeem\(code\)/);
+  const REDEEM_DIALOG = read("components/me/store/StoreRedeemDialog.tsx");
+  assert.match(REDEEM_DIALOG, /isApplyPendingResponse\(result\)/);
+  assert.match(REDEEM_DIALOG, /t\("me\.store\.redeem\.applyPending"\)/);
+  assert.match(REDEEM_DIALOG, /<ApplyPendingNotice watcher=\{applyWatch\} \/>/);
+});
+
+test("mock redeem response applied:false + apply_pending:true maps to member saved state", async () => {
+  const { isApplyPendingResponse, applyWatchTargetsFromResponse } = await import(
+    "../lib/applyProgress.ts"
+  );
+  const response = {
+    package_instance_id: "p1",
+    package_name: "月卡",
+    expires_at: 1_900_000_000,
+    period_days: 30,
+    stacked: true,
+    applied: false,
+    apply_pending: true,
+    config_version: 12,
+    apply_targets: [{ server_id: "s1", config_version: 12 }],
+  };
+  assert.equal(isApplyPendingResponse(response), true);
+  assert.deepEqual(applyWatchTargetsFromResponse(response), [
+    { serverId: "s1", version: 12 },
+  ]);
+  // 会员端不会进入管理员失败列表展示；Provider 对 canPollServers=false
+  // 的响应只设置 passive saved。
+  const WATCHER = read("components/servers/ApplyPendingWatcher.tsx");
+  assert.match(WATCHER, /if \(!canPollServers\) \{/);
+  assert.match(WATCHER, /passive: !canPollServers/);
+  assert.match(WATCHER, /if \(!pendingApply && failures\.length === 0 && !inlineFailure\) return false;/);
 });
 
 test("write requests have a longer timeout than the master apply wait", () => {

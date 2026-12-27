@@ -25,10 +25,10 @@ import {
   hasTrafficSamples,
   planResetDay,
   priorDaysAverage,
+  trafficWindowTotal,
 } from "@/lib/meOverview";
 import {
   meTrafficSlots,
-  trafficBarTotal,
   type MeTrafficRange,
 } from "@/lib/meTrafficBars";
 import { useMeTraffic } from "@/lib/queries";
@@ -50,11 +50,15 @@ function TrafficCard() {
   const [range, setRange] = useState<MeTrafficRange>(7);
   const traffic = useMeTraffic(range);
   const loading = traffic.isPending || traffic.isPlaceholderData;
-  // 堆叠柱与 chip 同口径：逐日「下行 + 上行」，只统计当前范围的槽位。
-  // 整窗没有采样时是 null（显示 —），不能把「没数据」画成 0 B。
+  /*
+   * 顶部总量与套餐卡、已用 / 配额百分比统一用计费量（weighted）：
+   * `trafficWindowTotal` 与套餐卡的「7 天共」是同一个函数。堆叠柱仍按
+   * 原始上下行画（保留逐日原始结构），chip 上明确标注「计费」。
+   * 整窗没有采样时是 null（显示 —），不能把「没数据」画成 0 B。
+   */
   const total = loading
     ? null
-    : trafficBarTotal(meTrafficSlots(traffic.data?.days, range));
+    : trafficWindowTotal(meTrafficSlots(traffic.data?.days, range));
 
   return (
     <Card data-slot="me-traffic-card" className="gap-4">
@@ -162,6 +166,9 @@ export default function MeOverviewPage() {
         key={summary.user.id}
         userId={summary.user.id}
         daysLeft={usage.days_left}
+        expired={usage.status === "expired"}
+        nextExpiresAt={usage.next_expires_at}
+        packages={summary.packages}
         remainingBytes={usage.remaining_bytes}
         usedBytes={usage.used_bytes}
         limitBytes={limit}

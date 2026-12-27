@@ -243,6 +243,14 @@ idempotent.
 `period_days = 0` 保持原有「今天日末」语义。订单快照里的 `period_days` 参与
 续期计算，模板在下单后改周期不影响这张订单。
 
+续费还会继承「同用户同模板最近一个 active 未过期实例」的 `reset_day`（迁移后
+新实例与旧卡保持同一个每月重置日）；新实例创建时间晚于错过的重置日，停机补跑
+不会把它立即清零，下一次自然到来的重置日仍正常触发。管理员人工绑卡同样在
+`BEGIN IMMEDIATE` 写事务内计算到期与 `reset_day`（显式传入的 `reset_day`
+优先），并发两次绑卡不会读到同一旧基线而丢失一个周期。同模板新实例落地时，
+旧实例尚未发送的续费提醒立即作废；续费提醒扫描每个 `(用户, 模板)` 只看当前
+到期实例（永久优先、到期最晚、创建最新），旧卡与重复同到期卡不再单独提醒。
+
 Fulfillment reads only the order snapshot (`terms_snapshot`): `quota_bytes` /
 `period_days` / `speed_limit_kbps` / `direction` / `node_ratio`. It no longer
 reads live template values, so renaming, repricing or changing the quota, period
@@ -259,6 +267,17 @@ different template starts independently from `now`. `period_days = null` stays
 permanent and `period_days = 0` keeps the legacy end-of-today behaviour. The
 snapshot `period_days` drives renewal, so changing the template period after the
 order cannot affect it.
+
+Renewal also inherits `reset_day` from the latest active unexpired
+same-template instance, so the new card keeps the old card's monthly reset day.
+Because the new instance is created after any missed reset day, catch-up will
+not clear it immediately; the next natural reset day still fires. Manual admin
+binding computes expiry and `reset_day` inside the same `BEGIN IMMEDIATE` write
+transaction (an explicit `reset_day` wins), so two concurrent same-template
+bindings cannot read the same baseline and lose a period. Creating the new
+same-template instance invalidates pending renewal reminders for superseded old
+instances, and the renewal scan considers only the current instance per
+`(user, template)` (permanent first, latest expiry, newest creation).
 
 ### 2.6 `POST /api/v1/redeem-codes`
 

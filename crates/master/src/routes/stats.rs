@@ -894,4 +894,60 @@ mod tests {
         assert_eq!(users[0].username, "u1", "用户已删时用 id 兜底");
         assert_eq!(users[0].weighted, 30);
     }
+
+    /// 管理端统计与概览的今日/本月/趋势同样包含普通转发与链入口的 weighted。
+    #[tokio::test]
+    async fn stats_and_overview_include_forward_and_chain_weighted() {
+        let (app, state, admin) = setup().await;
+        let now = repo::now();
+        let today = time::business_date(now);
+        let last_month = time::business_date(now - 32 * 86_400);
+        repo::traffic::accumulate_daily(&state.db.pool, &today, "s1", "u1", 1, 2, 10)
+            .await
+            .unwrap();
+        repo::forward_traffic::accumulate_daily(&state.db.pool, &today, "f1", "u1", 0, 20)
+            .await
+            .unwrap();
+        repo::chain_traffic::accumulate_daily(&state.db.pool, &today, "c1", "u1", 0, 30)
+            .await
+            .unwrap();
+        // 上个月的流量不能计入 today/month。
+        repo::forward_traffic::accumulate_daily(&state.db.pool, &last_month, "f1", "u1", 0, 999)
+            .await
+            .unwrap();
+        repo::chain_traffic::accumulate_daily(&state.db.pool, &last_month, "c1", "u1", 0, 999)
+            .await
+            .unwrap();
+
+        let (status, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/stats/overview").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["traffic"]["today_bytes"], 60, "{body}");
+        assert_eq!(body["traffic"]["month_bytes"], 60, "{body}");
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/stats/traffic?days=7",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let points = body["days"].as_array().unwrap();
+        let today_point = points.iter().find(|point| point["date"] == today).unwrap();
+        assert_eq!(today_point["weighted"], 60, "{body}");
+
+        let (status, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/overview?days=7").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["kpi"]["traffic_today"], 60, "{body}");
+        assert_eq!(body["kpi"]["traffic_month"], 60, "{body}");
+        let series = body["series"].as_array().unwrap();
+        let today_point = series.iter().find(|point| point["day"] == today).unwrap();
+        assert_eq!(today_point["weighted"], 60, "{body}");
+        assert_eq!(
+            body["kpi"]["traffic_today"], body["kpi"]["traffic_month"],
+            "测试数据只在今天，today 与 month 应一致"
+        );
+    }
 }

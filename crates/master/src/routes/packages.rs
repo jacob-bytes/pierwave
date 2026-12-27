@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -160,17 +161,25 @@ async fn mark_dirty_if_scope_changed(
     before: Option<repo::packages::NodeScope>,
     after: Option<repo::packages::NodeScope>,
 ) {
-    let changed = match (before.as_ref(), after.as_ref()) {
-        // 新建：未设范围（全部）是默认态，不算变化；显式设了范围才触发。
-        (None, Some(after)) => after.explicit,
-        (Some(before), Some(after)) => before != after,
-        _ => false,
-    };
+    let changed = node_scope_changed(before.as_ref(), after.as_ref());
     if !changed {
         return;
     }
     if let Err(error) = crate::enforcement::mark_all_servers_dirty(state).await {
         tracing::error!(%package_id, error = %error, "改套餐节点范围后标记期望态失败");
+    }
+}
+
+/// 节点范围是否真的变化（新建时未设范围是默认态，不算变化）。
+fn node_scope_changed(
+    before: Option<&repo::packages::NodeScope>,
+    after: Option<&repo::packages::NodeScope>,
+) -> bool {
+    match (before, after) {
+        // 新建：未设范围（全部）是默认态，不算变化；显式设了范围才触发。
+        (None, Some(after)) => after.explicit,
+        (Some(before), Some(after)) => before != after,
+        _ => false,
     }
 }
 
@@ -545,6 +554,7 @@ pub struct UpdatePackage {
 
 pub async fn update(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Path(id): Path<String>,
     Json(req): Json<UpdatePackage>,
@@ -719,10 +729,24 @@ pub async fn update(
     }
 
     let after = repo::packages::node_scope(&state.db.pool, &id).await?;
-    mark_dirty_if_scope_changed(&state, &id, before_scope, after).await;
-    if speed_limit_changed {
+    let scope_changed = node_scope_changed(before_scope.as_ref(), after.as_ref());
+    // 影响授权 / 期望态 / 订阅内容的模板字段：配额（决定 eligible 与 client
+    // 资格）、规则模板（路由规则）、订阅模板（订阅内容）、自助转发/建链
+    // 额度与白名单（desired 里的转发 / 链规则）。任一变化都必须与限速 /
+    // 节点范围一样标脏并立即下发，不能等 5 分钟对账。
+    let template_fields_changed = before_package.as_ref().is_some_and(|before| {
+        before.quota_bytes != package.quota_bytes
+            || before.rule_template_id != package.rule_template_id
+            || before.subscription_template_id != package.subscription_template_id
+            || before.forward_limit != package.forward_limit
+            || before.forward_server_ids != package.forward_server_ids
+            || before.chain_limit != package.chain_limit
+            || before.chain_template_ids != package.chain_template_ids
+    });
+    let desired_changed = scope_changed || speed_limit_changed || template_fields_changed;
+    if desired_changed {
         if let Err(error) = crate::enforcement::mark_all_servers_dirty(&state).await {
-            tracing::error!(%id, error = %error, "改套餐限速后标记期望态失败");
+            tracing::error!(%id, error = %error, "改套餐影响授权/下发的字段后标记期望态失败");
         }
     }
 
@@ -842,7 +866,12 @@ pub async fn update(
     )
     .await;
 
-    Ok(Json(json!({ "package": package })))
+    let mut response = json!({ "package": package });
+    if desired_changed {
+        let confirmation = super::desired::write_apply_all_servers(&state, &headers).await?;
+        response = super::desired::with_write_fields(response, &confirmation);
+    }
+    Ok(Json(response))
 }
 
 /// 商店上架字段（迁移 0076）：一次提交四个值，不做部分更新。
@@ -2349,5 +2378,91 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["code"], "package.not_found");
+    }
+
+    /// 改套餐模板的资格/下发相关字段（配额、转发、规则模板、订阅模板）必须
+    /// 与限速/节点范围一样标脏并立即下发，而不是等 5 分钟对账。
+    #[tokio::test]
+    async fn changing_eligibility_and_delivery_fields_marks_dirty_and_applies() {
+        let (app, state, cookie, server_id, _nodes) =
+            setup_with(Some(Duration::from_millis(20))).await;
+        let package_id = create_package(
+            &app,
+            &cookie,
+            json!({"name": "模板卡", "quota_bytes": 10_000}),
+        )
+        .await;
+        let _user = bind_user(&state, &package_id).await;
+
+        // 先建立 v1 已下发快照。
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        let rule_template = repo::rule_templates::create(
+            &state.db.pool,
+            repo::rule_templates::NewRuleTemplate {
+                name: "模板规则".into(),
+                description: String::new(),
+                rules: vec!["MATCH,DIRECT".into()],
+                is_default: false,
+            },
+        )
+        .await
+        .unwrap();
+        let subscription_template = repo::subscription_templates::create(
+            &state.db.pool,
+            repo::subscription_templates::NewSubscriptionTemplate {
+                name: "模板订阅".into(),
+                groups: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+
+        let uri = format!("/api/v1/packages/{package_id}");
+        let patches = [
+            ("quota_bytes", json!({"quota_bytes": 5_000})),
+            (
+                "forward_limit",
+                json!({"forward_limit": 1, "forward_server_ids": [server_id.clone()]}),
+            ),
+            (
+                "rule_template_id",
+                json!({"rule_template_id": rule_template.id}),
+            ),
+            (
+                "subscription_template_id",
+                json!({"subscription_template_id": subscription_template.id}),
+            ),
+        ];
+        let mut expected_version = server.config_version;
+        for (field, patch) in patches {
+            let (status, body) =
+                request(&app, Some(&cookie), Method::PATCH, &uri, Some(patch)).await;
+            assert_eq!(status, StatusCode::OK, "{field}: {body}");
+            expected_version += 1;
+            let after = repo::servers::find_by_id(&state.db.pool, &server_id)
+                .await
+                .unwrap();
+            assert_eq!(
+                after.config_version, expected_version,
+                "{field} 变化必须立即下发并 bump 版本：{body}"
+            );
+            assert_eq!(
+                body["config_version"].as_i64(),
+                Some(expected_version),
+                "{field} 响应必须带下发确认：{body}"
+            );
+            assert!(
+                state.enforcement.has_pending(&server_id),
+                "{field} 变化后服务器必须保持待确认/待重试的脏标记"
+            );
+        }
     }
 }

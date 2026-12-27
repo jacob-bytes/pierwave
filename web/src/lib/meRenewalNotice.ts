@@ -11,6 +11,13 @@
  * 关闭状态写 localStorage 并在 24 小时后失效；记录里带 `kind`，所以
  * 「7 天后到期」被关掉后升级成「已过期」时仍会重新出现，不会被旧的
  * 关闭状态吞掉。纯函数不碰 DOM，便于 node:test 直接覆盖边界。
+ *
+ * 到期口径：优先用后端新字段 `usage.next_expires_at`（多张生效套餐里
+ * 最早的到期时间）。旧后端缺少该字段时从 `summary.packages` 计算：只看
+ * `active` 实例，有 active 永久实例或没有 active 实例都不提醒——与
+ * 后端「最早有效到期时间」的语义保持一致。全部套餐都已过期时
+ * `next_expires_at` 也是 null，此时由 `usage.status === "expired"`（
+ * 组件的 `expired` 入参）单独触发已过期提醒。
  */
 
 export type RenewalNoticeKind = "expired" | "exhausted" | "expiring" | "usage";
@@ -23,9 +30,32 @@ export type RenewalNotice =
   | { kind: "expiring"; tone: "warning"; daysLeft: number }
   | { kind: "usage"; tone: "warning"; percent: number };
 
+/** `/me/summary.packages` 里计算「最早有效到期时间」所需的最小字段。 */
+export interface RenewalExpiryPackage {
+  status?: string | null;
+  /** Unix 秒；null = 永久有效。 */
+  expires_at?: number | null;
+}
+
 export interface RenewalNoticeInput {
   /** 后端口径：已过期 = 0，永不过期 = null。 */
   daysLeft: number | null | undefined;
+  /**
+   * 账户 / 套餐整体已过期（`usage.status === "expired"`）。
+   *
+   * `next_expires_at` 只统计 active 实例，全部套餐都过期时它也是 null；
+   * 已过期提醒因此额外接这个显式状态，避免过期用户反而看不到续费提示。
+   */
+  expired?: boolean;
+  /**
+   * 后端新字段 `usage.next_expires_at`：最早有效到期时间；有永久卡或没有
+   * 有效卡时为 null。字段缺失（旧后端）时 `undefined`，由 `packages` 回退。
+   */
+  nextExpiresAt?: number | null;
+  /** `/me/summary.packages`：旧后端缺少 `next_expires_at` 时计算最早到期。 */
+  packages?: readonly RenewalExpiryPackage[] | null;
+  /** 计算剩余天数用的当前 Unix 秒；测试可注入，缺省用系统时间。 */
+  nowSeconds?: number;
   /** 后端口径：不限量 = null，用尽 = 0。 */
   remainingBytes: number | null | undefined;
   usedBytes: number | null | undefined;
@@ -66,6 +96,71 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+const SECONDS_PER_DAY = 86_400;
+
+/**
+ * Unix 秒 → 剩余天数（向上取整；已过期 / 恰好到期 = 0）。
+ *
+ * 与后端 `days_left` 同一算法；非有限值返回 null，避免把脏数据画成 0 天。
+ */
+export function daysLeftUntil(
+  expiresAt: number | null | undefined,
+  nowSeconds: number = Math.floor(Date.now() / 1_000),
+): number | null {
+  if (!isNumber(expiresAt) || !isNumber(nowSeconds)) return null;
+  const seconds = expiresAt - nowSeconds;
+  if (seconds <= 0) return 0;
+  return Math.ceil(seconds / SECONDS_PER_DAY);
+}
+
+/**
+ * 续费提醒使用的「最早有效到期天数」。
+ *
+ * 优先级：
+ * 1. `nextExpiresAt !== undefined`（新后端）：`null` = 有永久卡 / 没有有效卡
+ *    → 不提醒；有限时间 → 换算剩余天数（已过期 = 0）。
+ * 2. 旧后端缺少 `nextExpiresAt` 时从 `packages` 计算：只看 `status === "active"`
+ *    的实例；没有任何 active 实例 → null；任一 active 实例 `expires_at == null`
+ *    （永久卡）→ null；否则取最早到期时间。
+ * 3. 连 `packages` 也没有（更老的后端）→ 回退 `fallbackDaysLeft`（旧
+ *    `usage.days_left`），保持旧行为。
+ *
+ * 返回值 `null` 表示「不产生到期提醒」。
+ */
+export function renewalDaysLeft({
+  nextExpiresAt,
+  packages,
+  fallbackDaysLeft,
+  nowSeconds,
+}: {
+  nextExpiresAt?: number | null;
+  packages?: readonly RenewalExpiryPackage[] | null;
+  fallbackDaysLeft?: number | null;
+  nowSeconds?: number;
+}): number | null {
+  const now = isNumber(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1_000);
+
+  if (nextExpiresAt !== undefined) {
+    if (nextExpiresAt === null) return null;
+    return daysLeftUntil(nextExpiresAt, now);
+  }
+
+  if (Array.isArray(packages)) {
+    let earliest: number | null = null;
+    for (const item of packages) {
+      if (item?.status !== "active") continue;
+      const expiresAt = item.expires_at;
+      // 永久有效的 active 实例：没有「最近到期」，不提醒。
+      if (expiresAt === null || expiresAt === undefined) return null;
+      if (!isNumber(expiresAt)) continue;
+      earliest = earliest === null ? expiresAt : Math.min(earliest, expiresAt);
+    }
+    return earliest === null ? null : daysLeftUntil(earliest, now);
+  }
+
+  return isNumber(fallbackDaysLeft) ? fallbackDaysLeft : null;
+}
+
 /**
  * 按优先级返回唯一一条提醒；都不命中时返回 null。
  *
@@ -75,11 +170,29 @@ function isNumber(value: unknown): value is number {
  */
 export function renewalNotice({
   daysLeft,
+  expired,
+  nextExpiresAt,
+  packages,
+  nowSeconds,
   remainingBytes,
   usedBytes,
   limitBytes,
 }: RenewalNoticeInput): RenewalNotice | null {
-  if (isNumber(daysLeft) && daysLeft <= 0) {
+  if (expired === true) {
+    return { kind: "expired", tone: "destructive" };
+  }
+
+  const effectiveDaysLeft =
+    nextExpiresAt !== undefined || packages !== undefined
+      ? renewalDaysLeft({
+          nextExpiresAt,
+          packages,
+          fallbackDaysLeft: daysLeft,
+          nowSeconds,
+        })
+      : daysLeft;
+
+  if (isNumber(effectiveDaysLeft) && effectiveDaysLeft <= 0) {
     return { kind: "expired", tone: "destructive" };
   }
 
@@ -88,11 +201,15 @@ export function renewalNotice({
   }
 
   if (
-    isNumber(daysLeft) &&
-    daysLeft > 0 &&
-    daysLeft <= EXPIRING_SOON_DAYS
+    isNumber(effectiveDaysLeft) &&
+    effectiveDaysLeft > 0 &&
+    effectiveDaysLeft <= EXPIRING_SOON_DAYS
   ) {
-    return { kind: "expiring", tone: "warning", daysLeft };
+    return {
+      kind: "expiring",
+      tone: "warning",
+      daysLeft: effectiveDaysLeft,
+    };
   }
 
   if (

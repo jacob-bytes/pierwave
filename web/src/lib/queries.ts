@@ -25,6 +25,7 @@ import {
   type BatchDisableOverQuotaResponse,
   type BatchRenewExpiredResponse,
   type BindUserPackageInput,
+  type CancelOrderInput,
   type Certificate,
   type ChangePasswordInput,
   type Chain,
@@ -3394,12 +3395,23 @@ export function useMarkOrderPaid() {
   });
 }
 
-/** 管理端取消 pending 订单：与会员自助取消共用状态机语义。 */
+/**
+ * 管理端取消订单：
+ * - pending：与会员自助取消共用状态机语义；
+ * - paid：必须带 `refund_confirmed: true`（已线下退款或无需退款）与可选
+ *   `refund_note`，后端记录 `refunded_at` / `refund_note`；未确认 409。
+ */
 export function useCancelOrder() {
   const queryClient = useQueryClient();
 
-  return useMutation<Order, Error, string>({
-    mutationFn: async (id) => (await api.cancelOrder(id)).order,
+  return useMutation<Order, Error, CancelOrderInput>({
+    mutationFn: async ({ id, refund_confirmed, refund_note }) =>
+      (
+        await api.cancelOrder(id, {
+          ...(refund_confirmed !== undefined ? { refund_confirmed } : {}),
+          ...(refund_note !== undefined ? { refund_note } : {}),
+        })
+      ).order,
     onSuccess: () => invalidateOrderViews(queryClient),
   });
 }
@@ -3560,15 +3572,18 @@ export function useCancelStoreOrder() {
 /**
  * 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。
  *
- * 会员端只显示「已开通」：后端写库成功后的 apply 失败已改为 200 +
- * applied=false，不再 502；细节（失败服务器列表 / 红框）只在管理员侧展示，
- * 所以这里不接入 apply watcher，避免会员看到等待 / 失败提示。
+ * 兑换成功后同样要接 apply 结果：后端写库成功但 Agent 尚未确认时返回
+ * 200 + `applied=false` / `apply_pending=true`。接入统一 watcher 后，会员端
+ * 只看到中性「已保存，等待服务器生效 / Agent 上线后自动生效」提示，不暴露
+ * 管理员侧的失败服务器列表细节（由 ApplyPendingProvider 按角色区分）。
  */
 export function useRedeemStoreCode() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<RedeemResult, Error, string>({
-    mutationFn: (code) => api.me.store.redeem(code),
+    mutationFn: (code) =>
+      trackApplyRequest(applyWatch, () => api.me.store.redeem(code)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });

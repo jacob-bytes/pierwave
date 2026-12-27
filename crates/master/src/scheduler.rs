@@ -1663,25 +1663,26 @@ mod tests {
         repo::user_telegram::bind(&state.db.pool, &user.id, "chat-1", None, "zh-CN", 1)
             .await
             .unwrap();
-        let package: Package = repo::packages::create(
-            &state.db.pool,
-            repo::packages::NewPackage {
-                name: "月卡".into(),
-                quota_bytes: None,
-                period_days: Some(30),
-                direction: "both".into(),
-                node_ratio: 1.0,
-                speed_limit_kbps: None,
-                rule_template_id: None,
-                subscription_template_id: None,
-                node_ids: None,
-            },
-        )
-        .await
-        .unwrap();
-
         let now = 1_000_000_000_i64;
-        for days in [7_i64, 3, 2, 1] {
+        // 每个到期日各用一个独立套餐模板：同一模板只提醒「当前到期实例」，
+        // 若共用模板，最晚到期的 8 天实例会取代其它实例（见后续回归测试）。
+        for days in [7_i64, 3, 2, 1, 8] {
+            let package: Package = repo::packages::create(
+                &state.db.pool,
+                repo::packages::NewPackage {
+                    name: format!("月卡-{days}"),
+                    quota_bytes: None,
+                    period_days: Some(30),
+                    direction: "both".into(),
+                    node_ratio: 1.0,
+                    speed_limit_kbps: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                    node_ids: None,
+                },
+            )
+            .await
+            .unwrap();
             repo::user_packages::create(
                 &state.db.pool,
                 &user.id,
@@ -1696,23 +1697,9 @@ mod tests {
             .await
             .unwrap();
         }
-        // 8 天后到期：不在 7 天窗口内。
-        repo::user_packages::create(
-            &state.db.pool,
-            &user.id,
-            repo::user_packages::NewUserPackage {
-                package_id: package.id.clone(),
-                quota_override: None,
-                expires_at: Some(now + 8 * time::SECONDS_PER_DAY),
-                reset_day: None,
-            },
-            &package,
-        )
-        .await
-        .unwrap();
 
         // 7 天 → bucket 7，3 天 → 3，2 天 → 3（同一阈值只对该实例发一次），
-        // 1 天 → 1。
+        // 1 天 → 1；8 天后到期不在窗口内。
         assert_eq!(run_user_renewal_scan(&state, now).await.unwrap(), 4);
         let rows = repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
             .await
@@ -1733,6 +1720,215 @@ mod tests {
                 .unwrap()
                 .len(),
             4
+        );
+    }
+
+    /// 同模板续费后：旧实例不再触发提醒，续费前已入队的旧提醒在续费时失效，
+    /// 后续只在新的当前实例到期前提醒一次。
+    #[tokio::test]
+    async fn renewal_scan_tracks_only_latest_same_template_instance() {
+        use pierwave_domain::models::Package;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_telegram::bind(&state.db.pool, &user.id, "chat-1", None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let package: Package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "月卡".into(),
+                quota_bytes: None,
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let now = 1_000_000_000_i64;
+        let old = repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(now + 5 * time::SECONDS_PER_DAY),
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        assert_eq!(run_user_renewal_scan(&state, now).await.unwrap(), 1);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].dedupe_key.contains(&old.id));
+        assert_eq!(rows[0].status, "pending");
+
+        // 同模板续费：新实例到期 = 旧到期 + 30d（这里 now+5d+30d）。
+        let renewed = repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(now + 35 * time::SECONDS_PER_DAY),
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        // 续费落地时旧实例尚未发送的提醒必须作废。
+        assert!(
+            repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+                .await
+                .unwrap()
+                .is_empty(),
+            "续费后旧实例已入队的提醒不能继续发送"
+        );
+        // 原时间点扫描：旧实例被新实例取代，新实例还远，不该提醒。
+        assert_eq!(run_user_renewal_scan(&state, now).await.unwrap(), 0);
+
+        // 新实例到期前 5 天：只提醒新实例一次。
+        let later = now + 30 * time::SECONDS_PER_DAY;
+        assert_eq!(run_user_renewal_scan(&state, later).await.unwrap(), 1);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(
+            rows[0].dedupe_key.contains(&renewed.id),
+            "提醒必须针对当前到期实例：{rows:?}"
+        );
+    }
+
+    /// 同模板多张同到期实例只提醒一次；永久实例存在时该模板不再提醒。
+    #[tokio::test]
+    async fn renewal_scan_dedupes_same_expiry_and_suppresses_permanent_template() {
+        use pierwave_domain::models::Package;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "bob".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_telegram::bind(&state.db.pool, &user.id, "chat-1", None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let make_package = |name: &str| {
+            let pool = state.db.pool.clone();
+            let name = name.to_string();
+            async move {
+                repo::packages::create(
+                    &pool,
+                    repo::packages::NewPackage {
+                        name,
+                        quota_bytes: None,
+                        period_days: Some(30),
+                        direction: "both".into(),
+                        node_ratio: 1.0,
+                        speed_limit_kbps: None,
+                        rule_template_id: None,
+                        subscription_template_id: None,
+                        node_ids: None,
+                    },
+                )
+                .await
+                .unwrap()
+            }
+        };
+        let now = 1_000_000_000_i64;
+        let dup_package: Package = make_package("重复到期").await;
+        for _ in 0..2 {
+            repo::user_packages::create(
+                &state.db.pool,
+                &user.id,
+                repo::user_packages::NewUserPackage {
+                    package_id: dup_package.id.clone(),
+                    quota_override: None,
+                    expires_at: Some(now + 4 * time::SECONDS_PER_DAY),
+                    reset_day: None,
+                },
+                &dup_package,
+            )
+            .await
+            .unwrap();
+        }
+        // 永久实例 + 有限实例同模板：永久实例优先，整个模板都不该提醒。
+        let perm_package: Package = make_package("永久卡").await;
+        repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: perm_package.id.clone(),
+                quota_override: None,
+                expires_at: Some(now + 2 * time::SECONDS_PER_DAY),
+                reset_day: None,
+            },
+            &perm_package,
+        )
+        .await
+        .unwrap();
+        repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: perm_package.id.clone(),
+                quota_override: None,
+                expires_at: None,
+                reset_day: None,
+            },
+            &perm_package,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            run_user_renewal_scan(&state, now).await.unwrap(),
+            1,
+            "重复到期模板只提醒一次，永久模板不提醒"
+        );
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(
+            rows[0].payload_json.contains("重复到期"),
+            "只应为非永久的重复到期模板提醒：{rows:?}"
         );
     }
 

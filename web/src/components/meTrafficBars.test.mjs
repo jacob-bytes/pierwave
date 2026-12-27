@@ -63,7 +63,9 @@ test("bars: downlink and uplink are solid primary fills, no diagonal pattern", (
 });
 
 test("cumulative line: overlay, warning color, 3-tick right axis, tooltip row", () => {
-  assert.match(BARS, /trafficCumulativePoints\(slots, range\)/);
+  // 累计线按计费量（weighted）累加，与顶部 chip / 套餐卡同一口径。
+  assert.match(BARS, /trafficWeightedCumulativePoints\(slots, range\)/);
+  assert.match(BARS, /trafficWeightedDayTotal\(hovered\)/);
   assert.match(
     BARS,
     /trafficCumulativePath\(cumulativePoints, \{\s*fromOrigin: true,?\s*\}\)/,
@@ -99,6 +101,10 @@ test("y axis has 4 ticks / 4 dashed gridlines including the 0 baseline", () => {
 test("chip and tooltip carry the required demo copy", () => {
   assert.match(BARS, /data-slot="me-traffic-total-chip"/);
   assert.match(BARS, /data-range=\{range\}/);
+  // 顶部总量标注为计费量（weighted），与原始上下行柱区分。
+  assert.match(BARS, /data-metering="weighted"/);
+  assert.match(BARS, /data-slot="me-traffic-weighted-tag"/);
+  assert.match(BARS, /t\("me\.traffic\.weightedTag"\)/);
   assert.match(BARS, /title=\{t\("me\.traffic\.chipTitle"\)\}/);
   assert.match(BARS, /t\(range === 30 \? "me\.traffic\.range30" : "me\.traffic\.range7"\)/);
   assert.match(BARS, /\{total === null \? "—" : formatBytes\(total\)\}/);
@@ -106,6 +112,7 @@ test("chip and tooltip carry the required demo copy", () => {
   assert.match(BARS, /t\("trafficChart\.downlink"\)/);
   assert.match(BARS, /t\("trafficChart\.uplink"\)/);
   assert.match(BARS, /t\("me\.traffic\.total"\)/);
+  assert.match(BARS, /t\("trafficChart\.weighted"\)/);
   assert.match(BARS, /formatTrafficDayLabel\(hovered\.date\)/);
 });
 
@@ -144,4 +151,8 @@ test("readers still get the daily numbers through a sr-only table", () => {
   assert.match(BARS, /<caption>\{t\("trafficChart\.dataTableCaption"\)\}<\/caption>/);
   assert.match(BARS, /role="img"/);
   assert.match(BARS, /aria-label=\{t\("trafficChart\.aria"\)\}/);
+  // 读屏表同时给出原始上下行合计与计费量两列，避免两套口径混在一起。
+  assert.match(BARS, /<th scope="col">\{t\("me\.traffic\.total"\)\}<\/th>/);
+  assert.match(BARS, /<th scope="col">\{t\("trafficChart\.weighted"\)\}<\/th>/);
+  assert.match(BARS, /formatBytes\(trafficWeightedDayTotal\(day\)\)/);
 });

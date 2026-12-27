@@ -54,6 +54,7 @@ import type {
 } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
+import { blockedReasonText } from "@/lib/blockedReason";
 import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { formatForwardTarget } from "@/lib/forwards";
 import {
@@ -333,6 +334,33 @@ function DeleteForwardButton({
 }
 
 /**
+ * 阻断警示：优先把 `blocked_code` 走 errors 词典翻译，词典缺译文 / 模板
+ * 含占位符时回落到后端 `blocked_reason`，不直接只信可能仅中文的 reason。
+ */
+function ForwardBlockedNotice({ forward }: { forward: MeForward }) {
+  const { t } = useI18n();
+  const blocked = blockedReasonText(forward);
+  if (!blocked) return null;
+  return (
+    <p
+      data-slot="me-forward-blocked"
+      role="status"
+      className="mt-1 flex items-start gap-1 text-xs text-warning"
+    >
+      <TriangleAlertIcon
+        className="mt-0.5 size-3.5 shrink-0"
+        aria-hidden="true"
+      />
+      <span className="min-w-0 break-words">
+        <span className="font-medium">{t("me.forwards.blocked")}</span>
+        <span aria-hidden="true"> · </span>
+        {blocked}
+      </span>
+    </p>
+  );
+}
+
+/**
  * 桌面行：入口 / 目标 / 协议 / 计费 / 启用 / 操作。
  *
  * 五列都是单行内容，行高保持 40px 基线；入口的服务器名收进同一行的
@@ -366,6 +394,7 @@ function ForwardRow({
         <span className="block truncate" title={target}>
           {target}
         </span>
+        <ForwardBlockedNotice forward={forward} />
       </TableCell>
       <TableCell className={cn("px-4", forwardCellClass("protocol"))}>
         <ProtocolBadge protocol={forward.protocol} />
@@ -429,7 +458,9 @@ function ForwardCard({
           value: <EnabledSwitch forward={forward} />,
         },
       ]}
-    />
+    >
+      <ForwardBlockedNotice forward={forward} />
+    </MobileDataCard>
   );
 }
 

@@ -477,7 +477,8 @@ pub async fn update(
     Ok(Json(response))
 }
 
-/// 管理端重置账户累计用量：对齐当前仍可用套餐实例的已用量。
+/// 管理端重置账户累计用量：对齐当前有效周期内（raw active 且未过期，含已用尽）
+/// 套餐实例的已用量，与日重置候选同口径。
 ///
 /// 账户总额度 `users.quota_bytes` 是 `users.used_bytes` 的跨套餐总闸；旧用户
 /// 的历史累计（已过期 / 已用尽套餐的用量）可能把新购的卡永久锁死。本接口
@@ -610,38 +611,30 @@ pub async fn create_user_package(
     }
 
     let now = repo::now();
-    let expires_at = match req.expires_at {
+    // 到期时间与 reset_day 的继承都在仓储的 BEGIN IMMEDIATE 事务内计算：
+    // 并发同模板绑卡不会读到同一旧基线而丢失一个周期。
+    let expiry = match req.expires_at {
         Patch::Value(ts) => {
             // 显式到期时间必须有合理上界：否则 i64::MAX 这类值会进入日期换算，
             // 也容易把「100 年套餐」当成误操作。越界返回可翻译 400 错码。
             pierwave_domain::time::ensure_explicit_expiry_valid(ts, now)?;
-            Some(ts)
+            repo::user_packages::BindExpiry::Fixed(Some(ts))
         }
-        Patch::Null => None,
+        Patch::Null => repo::user_packages::BindExpiry::Fixed(None),
         // 按周期算的到期日落在 UTC+8 自然日的 23:59:59，而不是「绑定时刻 + N×86400」。
         // 同模板仍有未过期实例时从其最晚到期时间顺延（续期），过期实例不作基线。
-        Patch::Missing => {
-            repo::user_packages::new_instance_expiry(
-                &state.db.pool,
-                &user_id,
-                &req.package_id,
-                package.period_days,
-                now,
-            )
-            .await?
-        }
+        Patch::Missing => repo::user_packages::BindExpiry::ByPeriod,
     };
 
-    let item = repo::user_packages::create(
+    let item = repo::user_packages::bind_atomic(
         &state.db.pool,
         &user_id,
-        repo::user_packages::NewUserPackage {
-            package_id: req.package_id,
+        &package,
+        repo::user_packages::NewBinding {
             quota_override: req.quota_override,
-            expires_at,
+            expiry,
             reset_day: req.reset_day,
         },
-        &package,
     )
     .await?;
 

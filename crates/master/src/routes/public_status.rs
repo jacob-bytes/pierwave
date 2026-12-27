@@ -4866,7 +4866,8 @@ mod tests {
         // counts 列、在线速率列与离线秒数列。
         // 本测试的迁移脚本只修旧列，先把这些结构补上，否则
         // `repo::servers::create` 读不回行。
-        for version in [67, 78, 79, 80, 82, 83, 84] {
+        // 0107 配置时间戳表/列也是当前仓储写函数的必需结构。
+        for version in [67, 78, 79, 80, 82, 83, 84, 107] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)
@@ -5067,7 +5068,8 @@ mod tests {
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
         // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 / 0084 的 rollup 表、
         // counts 列、在线速率列与离线秒数列，创建行前必须先补上。
-        for version in [67, 78, 79, 80, 82, 83, 84] {
+        // 0107 配置时间戳表/列也是当前仓储写函数的必需结构。
+        for version in [67, 78, 79, 80, 82, 83, 84, 107] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)

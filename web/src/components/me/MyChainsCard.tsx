@@ -36,6 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { MeChain, MeChainQuota, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
+import { blockedReasonText } from "@/lib/blockedReason";
 import { isApplySavedFailureError } from "@/lib/useApplyPendingWatcher";
 import { chainEntryLabel, chainPath } from "@/lib/myChains";
 import { useFocusReturn } from "@/lib/focusReturn";
@@ -134,6 +135,7 @@ function ChainRow({
   const { t } = useI18n();
   const address = chainEntryLabel(chain);
   const path = chainPath(chain);
+  const blocked = blockedReasonText(chain);
 
   return (
     <li className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
@@ -177,8 +179,22 @@ function ChainRow({
             {path}
           </span>
         </div>
-        {chain.blocked_reason ? (
-          <p className="text-xs text-warning">{chain.blocked_reason}</p>
+        {blocked ? (
+          <p
+            data-slot="me-chain-blocked"
+            role="status"
+            className="flex items-start gap-1 text-xs text-warning"
+          >
+            <TriangleAlertIcon
+              className="mt-0.5 size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{t("me.chains.blocked")}</span>
+              <span aria-hidden="true"> · </span>
+              {blocked}
+            </span>
+          </p>
         ) : null}
       </div>
 

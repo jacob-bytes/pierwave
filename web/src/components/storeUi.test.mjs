@@ -127,7 +127,10 @@ test("store grid is 1 / 2 / 3 columns and every card is min-w-0", () => {
 
 test("store filtering and sorting go through the pure helper", () => {
   assert.match(STORE_PAGE, /visibleStorePackages\(data\?\.packages \?\? \[\]\)/);
-  assert.match(STORE_PAGE, /hasPendingOrder\(data\?\.pending_orders, item\.id\)/);
+  assert.match(
+    STORE_PAGE,
+    /hasInProgressOrder\(\s*data\?\.pending_orders,\s*orderList,\s*item\.id,?\s*\)/,
+  );
   assert.match(STORE_PAGE, /isCurrentPackage\(currentIds, item\.id\)/);
 });
 
@@ -441,4 +444,81 @@ test("orders page offers a combined todo filter while keeping the pending filter
   assert.match(zh.orders.filterTodo, /已支付/);
   assert.match(en.orders.filterTodo, /pending/i);
   assert.match(en.orders.filterTodo, /paid/i);
+});
+
+/* ------------------------------------------------------------------------- */
+/* Round 3：价格变更 / 会员进行中订单 / 兑换码 / 退款展示                     */
+/* ------------------------------------------------------------------------- */
+
+test("purchase dialog submits expected_price_cents and re-confirms on price change", () => {
+  assert.match(PURCHASE_DIALOG, /expected_price_cents: packageItem\.price_cents/);
+  assert.match(PURCHASE_DIALOG, /isStorePriceChangedError\(error\)/);
+  assert.match(PURCHASE_DIALOG, /t\("me\.store\.purchase\.priceChanged"\)/);
+  assert.match(PURCHASE_DIALOG, /data-slot="me-store-price-changed"/);
+  assert.match(PURCHASE_DIALOG, /role="alert"/);
+  // 价格变更时刷新商店 / 摘要，并且错误分支 return（不关闭弹窗）。
+  assert.match(PURCHASE_DIALOG, /queryKeys\.meStore/);
+  assert.match(PURCHASE_DIALOG, /queryKeys\.meSummary/);
+  assert.match(PURCHASE_DIALOG, /setRefreshingPrice\(true\)/);
+  // 弹窗拿刷新后的列表价格：旧快照只作找不到时的回退。
+  assert.match(
+    STORE_PAGE,
+    /packages\.find\(\(item\) => item\.id === purchaseTarget\.id\) \?\? purchaseTarget/,
+  );
+  assert.match(STORE_PAGE, /packageItem=\{livePurchaseTarget\}/);
+  // 词典里同时有后端 409 错误码与 UI 提示。
+  for (const locale of [zh, en]) {
+    assert.equal(typeof locale.errors["store.price_changed"], "string");
+    assert.equal(typeof locale.me.store.purchase.priceChanged, "string");
+    assert.equal(typeof locale.me.store.purchase.refreshingPrice, "string");
+  }
+  assert.match(zh.errors["store.price_changed"], /价格已更新/);
+  assert.match(en.errors["store.price_changed"], /price has changed/i);
+});
+
+test("paid member orders count as in progress and cannot be bought again", () => {
+  // Store CTA 同时看 pending_orders 与订单列表里的 paid。
+  assert.match(STORE_PAGE, /hasInProgressOrder\(/);
+  assert.match(STORE_PAGE, /orderInProgress\(order\.status\)/);
+  // paid 订单有展开说明，但没有自助取消按钮；只有 pending 有取消。
+  assert.match(STORE_PAGE, /order\.status === "paid" \?/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.paidPendingDesc"\)/);
+  assert.match(STORE_PAGE, /\{pending \? \(/);
+  assert.match(STORE_PAGE, /canCancelOrder\(order\.status\)/);
+  // 文案改成等待管理员确认/开通，不再写「待支付后再次购买」。
+  assert.match(zh.me.store.pending, /进行中/);
+  assert.match(zh.me.store.pendingHint, /等待管理员/);
+  assert.match(zh.me.store.pendingHint, /取消/);
+  assert.match(en.me.store.pending, /in progress/i);
+  assert.match(en.me.store.pendingHint, /in progress/i);
+  assert.match(zh.errors["store.duplicate_pending"], /确认\/开通/);
+  assert.match(zh.errors["store.duplicate_pending"], /取消/);
+  assert.match(en.errors["store.duplicate_pending"], /in progress/i);
+  assert.match(en.errors["store.duplicate_pending"], /cancel/i);
+});
+
+test("redeem-provider orders show Redeem code instead of ¥0 in both lists", () => {
+  // 纯函数覆盖在 lib/store.test.mjs；这里确认 UI 使用统一 helper。
+  assert.match(STORE_PAGE, /orderAmountText\(order\)/);
+  assert.match(ORDERS_PAGE, /orderAmountText\(order\)/);
+  for (const locale of [zh, en]) {
+    assert.equal(typeof locale.orders.providerRedeem, "string");
+  }
+  assert.equal(zh.orders.providerRedeem, "兑换码");
+  assert.match(en.orders.providerRedeem, /redeem code/i);
+});
+
+test("member order list shows refunded badge and refund note", () => {
+  assert.match(STORE_PAGE, /data-slot="me-store-order-refunded"/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.refunded"\)/);
+  assert.match(STORE_PAGE, /data-slot="me-store-order-refund-note"/);
+  assert.match(STORE_PAGE, /t\("me\.store\.orders\.refundNote"\)/);
+  assert.match(STORE_PAGE, /orderRefunded\(order\)/);
+  assert.match(STORE_PAGE, /orderRefundNote\(order\)/);
+  for (const locale of [zh, en]) {
+    assert.equal(typeof locale.me.store.orders.refunded, "string");
+    assert.equal(typeof locale.me.store.orders.refundNote, "string");
+  }
+  assert.equal(zh.me.store.orders.refunded, "已退款");
+  assert.equal(en.me.store.orders.refunded, "Refunded");
 });

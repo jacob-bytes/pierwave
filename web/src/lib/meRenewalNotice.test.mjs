@@ -7,9 +7,11 @@ import {
   HIGH_USAGE_RATIO,
   RENEWAL_NOTICE_STORAGE_KEY,
   RENEWAL_NOTICE_TTL_MS,
+  daysLeftUntil,
   dismissalActive,
   parseRenewalDismissal,
   readRenewalDismissal,
+  renewalDaysLeft,
   renewalNotice,
   renewalNoticeStorageKey,
   writeRenewalDismissal,
@@ -125,6 +127,139 @@ test("non-finite inputs never produce a notice", () => {
   assert.equal(notice({ remainingBytes: Number.NaN }), null);
   assert.equal(notice({ usedBytes: Number.NaN }), null);
   assert.equal(notice({ limitBytes: Number.POSITIVE_INFINITY }), null);
+});
+
+/* ------------------------------------------------------------------ */
+/* 多卡 / 永久卡 / 旧后端回退：到期提醒只看最早有效到期               */
+/* ------------------------------------------------------------------ */
+
+const NOW = 1_800_000_000;
+const DAY = 86_400;
+
+function healthy(overrides = {}) {
+  return {
+    daysLeft: 40,
+    remainingBytes: 20 * GB,
+    usedBytes: 30 * GB,
+    limitBytes: LIMIT,
+    nowSeconds: NOW,
+    ...overrides,
+  };
+}
+
+test("daysLeftUntil matches backend rounding and saturates expired at zero", () => {
+  assert.equal(daysLeftUntil(NOW + 30 * DAY, NOW), 30);
+  assert.equal(daysLeftUntil(NOW + 1, NOW), 1);
+  assert.equal(daysLeftUntil(NOW, NOW), 0);
+  assert.equal(daysLeftUntil(NOW - DAY, NOW), 0);
+  assert.equal(daysLeftUntil(null, NOW), null);
+  assert.equal(daysLeftUntil(undefined, NOW), null);
+  assert.equal(daysLeftUntil(Number.NaN, NOW), null);
+});
+
+test("old backend without next_expires_at uses the earliest active package", () => {
+  const packages = [
+    // 后端的「主套餐」可能是较晚到期的新卡；提醒必须落到最早到期的那张。
+    { status: "active", expires_at: NOW + 40 * DAY },
+    { status: "active", expires_at: NOW + 3 * DAY },
+    { status: "expired", expires_at: NOW - DAY },
+  ];
+  assert.equal(
+    renewalDaysLeft({ packages, nowSeconds: NOW }),
+    3,
+  );
+  assert.deepEqual(
+    renewalNotice(healthy({ packages })),
+    { kind: "expiring", tone: "warning", daysLeft: 3 },
+  );
+});
+
+test("an active permanent card suppresses the expiry reminder even with a finite card", () => {
+  const packages = [
+    { status: "active", expires_at: null },
+    { status: "active", expires_at: NOW + 2 * DAY },
+  ];
+  assert.equal(renewalDaysLeft({ packages, nowSeconds: NOW }), null);
+  // 旧后端 days_left 可能仍指向有限卡：有 active 永久卡时不再误报到期。
+  assert.equal(
+    renewalNotice(healthy({ daysLeft: 2, packages })),
+    null,
+  );
+});
+
+test("no active instance means no expiry reminder", () => {
+  const packages = [
+    { status: "expired", expires_at: NOW - DAY },
+    { status: "exhausted", expires_at: NOW + 2 * DAY },
+    { status: "disabled", expires_at: NOW + 2 * DAY },
+  ];
+  assert.equal(renewalDaysLeft({ packages, nowSeconds: NOW }), null);
+  // 没有 active 实例时不再拿 usage.days_left 误报。
+  assert.equal(renewalNotice(healthy({ daysLeft: 0, packages })), null);
+  assert.equal(renewalDaysLeft({ packages: [], nowSeconds: NOW }), null);
+});
+
+test("an explicitly expired account still gets the expired reminder", () => {
+  // next_expires_at 只统计 active 实例：全部过期时它为 null，但用户仍需
+  // 看到「套餐已过期」的续费提示；由 usage.status === "expired" 显式带入。
+  const packages = [{ status: "expired", expires_at: NOW - DAY }];
+  assert.equal(renewalDaysLeft({ packages, nowSeconds: NOW }), null);
+  assert.deepEqual(
+    renewalNotice(healthy({ daysLeft: 0, packages, expired: true })),
+    { kind: "expired", tone: "destructive" },
+  );
+  // expired=true 也优先于已用尽（与原优先级一致）。
+  assert.equal(
+    renewalNotice(
+      healthy({
+        daysLeft: 0,
+        remainingBytes: 0,
+        packages,
+        expired: true,
+      }),
+    ).kind,
+    "expired",
+  );
+});
+
+test("next_expires_at wins over packages and days_left for new backends", () => {
+  const packages = [{ status: "active", expires_at: NOW + 2 * DAY }];
+  assert.equal(
+    renewalDaysLeft({
+      nextExpiresAt: NOW + 40 * DAY,
+      packages,
+      fallbackDaysLeft: 2,
+      nowSeconds: NOW,
+    }),
+    40,
+  );
+  // 新后端显式 null = 有永久卡 / 无有效卡：即使 packages 有有限卡也不提醒。
+  assert.equal(
+    renewalNotice(
+      healthy({ daysLeft: 2, nextExpiresAt: null, packages }),
+    ),
+    null,
+  );
+  // 已过期 = 0，仍按 destructive 提醒。
+  assert.equal(
+    renewalNotice(
+      healthy({ nextExpiresAt: NOW - 1, packages: undefined }),
+    ).kind,
+    "expired",
+  );
+});
+
+test("legacy backends without packages still fall back to days_left", () => {
+  assert.equal(
+    renewalDaysLeft({ fallbackDaysLeft: 5, nowSeconds: NOW }),
+    5,
+  );
+  assert.equal(renewalDaysLeft({ fallbackDaysLeft: null, nowSeconds: NOW }), null);
+  assert.equal(renewalDaysLeft({ nowSeconds: NOW }), null);
+  assert.equal(
+    renewalNotice(healthy({ daysLeft: 5, packages: undefined })).kind,
+    "expiring",
+  );
 });
 
 test("dismissal parsing rejects junk and accepts a stored record", () => {
@@ -246,6 +381,17 @@ test("the notice component and overview wire the user id into storage", () => {
   );
   // 换账号时强制重挂载，关闭状态不会带着上一个账号的内存状态。
   assert.match(overview, /key=\{summary\.user\.id\}/);
+  // 到期判断优先接后端新字段，旧后端回退 packages 明细。
+  assert.match(overview, /nextExpiresAt=\{usage\.next_expires_at\}/);
+  assert.match(overview, /packages=\{summary\.packages\}/);
+  assert.match(overview, /expired=\{usage\.status === "expired"\}/);
+  // 续费 CTA 直接去商店（/store），不再指向只读的 /me/packages。
+  assert.match(
+    component,
+    /<Link to="\/store" data-renewal-cta="true">/,
+  );
+  assert.match(component, /t\("me\.renewal\.renewCta"\)/);
+  assert.doesNotMatch(component, /to="\/me\/packages"/);
 });
 
 test("bilingual copy matches the required wording and has every key", () => {
@@ -253,7 +399,8 @@ test("bilingual copy matches the required wording and has every key", () => {
   assert.equal(zh.me.renewal.exhausted, "可用额度已用尽，节点暂时不可用");
   assert.equal(zh.me.renewal.expiringSoon, "套餐将在 {days} 天后到期");
   assert.equal(zh.me.renewal.expiringSoonOne, "套餐将在 1 天后到期");
-  assert.equal(zh.me.renewal.usageHigh, "本月流量已用 {percent}%");
+  assert.equal(zh.me.renewal.usageHigh, "套餐额度已用 {percent}%");
+  assert.equal(zh.me.renewal.renewCta, "前往商店续费");
   assert.equal(zh.me.renewal.viewPackages, "查看套餐");
   assert.equal(zh.me.renewal.dismiss, "关闭提醒");
 
@@ -269,8 +416,9 @@ test("bilingual copy matches the required wording and has every key", () => {
   assert.equal(en.me.renewal.expiringSoonOne, "Your package expires in 1 day");
   assert.equal(
     en.me.renewal.usageHigh,
-    "You have used {percent}% of this month's traffic",
+    "You have used {percent}% of your package quota",
   );
+  assert.equal(en.me.renewal.renewCta, "Renew in store");
   assert.equal(en.me.renewal.viewPackages, "View packages");
   assert.equal(en.me.renewal.dismiss, "Dismiss reminder");
 

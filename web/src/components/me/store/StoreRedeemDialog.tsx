@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckCircle2Icon, Loader2Icon, TicketIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,9 +14,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { RedeemResult } from "@/lib/api";
+import { isApplyPendingResponse } from "@/lib/applyProgress";
 import { errorText } from "@/lib/errors";
 import { normalizeRedeemCode } from "@/lib/store";
 import { useRedeemStoreCode } from "@/lib/queries";
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import { formatDate } from "@/lib/time";
 import { useI18n } from "@/i18n";
 
@@ -34,6 +37,7 @@ export function StoreRedeemDialog({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RedeemResult | null>(null);
+  const applyWatch = useApplyPendingWatcher();
   const redeem = useRedeemStoreCode();
   const pending = redeem.isPending;
 
@@ -117,6 +121,16 @@ export function StoreRedeemDialog({
                 ? t("me.store.redeem.successStacked")
                 : t("me.store.redeem.successNotStacked")}
             </p>
+            {isApplyPendingResponse(result) ? (
+              <p
+                data-slot="me-store-redeem-apply-pending"
+                className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground"
+              >
+                {t("me.store.redeem.applyPending")}
+              </p>
+            ) : null}
+            {/* 会员端只展示中性「已保存 / 等待生效」提示；失败细节只给管理员。 */}
+            <ApplyPendingNotice watcher={applyWatch} />
           </div>
         ) : (
           <div className="space-y-2">

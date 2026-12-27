@@ -29,6 +29,23 @@ export function hasErrorCode(code: string): boolean {
 }
 
 /**
+ * 按错误码取当前语言的无参文案。
+ *
+ * 与 `errorText` 不同：这里没有后端 `params` 可插值，所以模板里含
+ * `{name}` 占位符时返回 `undefined`（调用方回落到原始 `blocked_reason`），
+ * 绝不把未替换的占位符渲染给用户。
+ */
+export function errorCodeText(
+  code: string | null | undefined,
+): string | undefined {
+  const trimmed = typeof code === "string" ? code.trim() : "";
+  if (!trimmed) return undefined;
+  const template = translatedError(getLocale(), trimmed);
+  if (!template || /\{\w+\}/.test(template)) return undefined;
+  return template;
+}
+
+/**
  * 按 code 取当前语言文案；英文缺键时回落到中文（与 i18n 的兜底顺序一致）。
  */
 function translatedError(locale: Locale, code: string): string | undefined {

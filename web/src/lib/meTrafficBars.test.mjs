@@ -18,8 +18,11 @@ import {
   trafficCumulativePath,
   trafficCumulativePoints,
   trafficDayTotal,
+  trafficWeightedCumulativePoints,
+  trafficWeightedDayTotal,
   trafficXAxisTickIndices,
 } from "./meTrafficBars.ts";
+import { trafficWindowTotal } from "./meOverview.ts";
 
 const GB = 1024 ** 3;
 
@@ -168,6 +171,61 @@ test("trafficBarTotal: 整窗没采样是 null（显示 —），有采样才求
     ]),
     7 * GB,
     "chip 必须和堆叠柱同口径（下行 + 上行），不是 weighted",
+  );
+});
+
+test("weighted 合计与 raw 柱口径分离：UI 总量用 weighted，柱总量仍保留 raw", () => {
+  const slots = [
+    { downlink: 4 * GB, uplink: GB, weighted: 40 * GB },
+    { downlink: 2 * GB, uplink: 0, weighted: 20 * GB },
+  ];
+  // 堆叠柱仍是原始上下行（raw helper 语义不变）。
+  assert.equal(trafficBarTotal(slots), 7 * GB);
+  // 顶部 chip / 套餐卡统一用计费量 weighted。
+  assert.equal(trafficWindowTotal(slots), 60 * GB);
+  assert.equal(trafficWeightedDayTotal(slots[0]), 40 * GB);
+});
+
+test("weighted day total falls back to raw only when weighted is missing/invalid", () => {
+  // weighted 显式 0 是真实值（0 比率的节点），不能回落成 raw。
+  assert.equal(trafficWeightedDayTotal({ downlink: 2 * GB, uplink: GB, weighted: 0 }), 0);
+  assert.equal(trafficWeightedDayTotal({ downlink: 2 * GB, uplink: GB }), 3 * GB);
+  assert.equal(
+    trafficWeightedDayTotal({ downlink: 2 * GB, uplink: GB, weighted: Number.NaN }),
+    3 * GB,
+  );
+  assert.equal(
+    trafficWeightedDayTotal({ downlink: 2 * GB, uplink: GB, weighted: -1 }),
+    3 * GB,
+  );
+  assert.equal(trafficWeightedDayTotal(null), 0);
+});
+
+test("weighted cumulative points follow weighted totals, not raw bars", () => {
+  const slots = [
+    { downlink: 4 * GB, uplink: GB, weighted: 40 * GB },
+    { downlink: 0, uplink: 0, weighted: 0 },
+    null,
+    { downlink: 2 * GB, uplink: 0.5 * GB, weighted: 15 * GB },
+  ];
+  const raw = trafficCumulativePoints(slots);
+  const weighted = trafficWeightedCumulativePoints(slots);
+  assert.deepEqual(
+    raw.map((point) => point.cumulative),
+    [5 * GB, 5 * GB, 5 * GB, 7.5 * GB],
+  );
+  assert.deepEqual(
+    weighted.map((point) => point.cumulative),
+    [40 * GB, 40 * GB, 40 * GB, 55 * GB],
+  );
+  assert.equal(weighted.at(-1).cumulative, trafficWindowTotal(slots));
+  assert.equal(weighted.length, 4);
+  assert.equal(weighted.at(-1).y, 0);
+  // 空槽位 / 全 0 时仍然全部落在基线，组件据此不画线。
+  assert.ok(
+    trafficWeightedCumulativePoints([null, null]).every(
+      (point) => point.cumulative === 0 && point.y === 100,
+    ),
   );
 });
 

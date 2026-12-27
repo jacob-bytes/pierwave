@@ -174,20 +174,23 @@ pub async fn summary(
         .iter()
         .map(|item| item.used_bytes.max(0))
         .fold(0i64, i64::saturating_add);
-    let active_limit = pierwave_domain::subscribe::clamped_total(
-        pierwave_domain::models::aggregate_quota(&active_packages),
-        user.0.quota_bytes,
-    )
-    .and_then(|limit| i64::try_from(limit).ok());
-
-    let (used_bytes, effective_limit) = if account_exceeded {
+    // 统一口径见 `models::active_usage`：账户总闸未满时，剩余额度同时受
+    // 「active 卡余额」与「账户总闸余额」约束（历史旧卡已用仍占用总闸）。
+    let (used_bytes, effective_limit, computed_remaining) = if account_exceeded {
         // 总闸是当前实际束缚：已用 / 上限都按账户聚合展示（explains exhausted）。
         (
             user.0.used_bytes.max(0).max(active_used_bytes),
             user.0.quota_bytes,
+            Some(0),
         )
     } else if !active_packages.is_empty() {
-        (active_used_bytes, active_limit)
+        let usage = pierwave_domain::models::active_usage(
+            active_used_bytes,
+            pierwave_domain::models::aggregate_quota(&active_packages),
+            user.0.used_bytes,
+            user.0.quota_bytes,
+        );
+        (usage.used_bytes, usage.quota_bytes, usage.remaining_bytes)
     } else if !packages.is_empty() {
         // 全部实例已耗尽 / 过期 / 停用：仍把账号下各卡聚合展示，避免出现
         // 「已用 0 / 某张卡额度」的误导组合。
@@ -200,9 +203,9 @@ pub async fn summary(
             user.0.quota_bytes,
         )
         .and_then(|limit| i64::try_from(limit).ok());
-        (historical_used, historical_limit)
+        (historical_used, historical_limit, Some(0))
     } else {
-        (0, None)
+        (0, None, None)
     };
 
     let status = if user.0.status != "active" {
@@ -222,17 +225,33 @@ pub async fn summary(
     let remaining_bytes = if status == "exhausted" {
         Some(0)
     } else if !active_packages.is_empty() {
-        effective_limit.and_then(|limit| {
-            if limit > 0 {
-                Some((limit - used_bytes).max(0))
-            } else {
-                None
-            }
-        })
+        computed_remaining
     } else if packages.is_empty() {
         None
     } else {
         Some(0)
+    };
+
+    // 续费提醒用的「下一次到期」：所有 active 实例中最小的非空到期；任一
+    // active 实例永久（expires_at IS NULL）时返回 null，没有 active 也 null。
+    let next_expires_at = if active_packages.is_empty()
+        || active_packages.iter().any(|item| item.expires_at.is_none())
+    {
+        None
+    } else {
+        active_packages
+            .iter()
+            .filter_map(|item| item.expires_at)
+            .min()
+    };
+    // 账号到期语义：任一 active 永久实例存在时账号永不过期，`days_left`
+    // 必须为 null（不能拿另一张有限卡的到期当作账号到期）；否则保留原有
+    // 主套餐（primary）语义。
+    let has_active_permanent = active_packages.iter().any(|item| item.expires_at.is_none());
+    let effective_days_left = if has_active_permanent {
+        None
+    } else {
+        days_left(primary.and_then(|item| item.expires_at), now)
     };
 
     let package = primary.map(|item| {
@@ -242,7 +261,10 @@ pub async fn summary(
             // 同一个值；旧客户端只看这个字段也不会再拿「最新一张卡限额」
             // 去对比所有卡的已用量。
             "traffic_limit": effective_limit,
-            "expires_at": item.expires_at,
+            // 任一 active 永久实例存在时账号到期为 null（与 days_left /
+            // userinfo 的 expire 省略一致），不能把主套餐里有限卡的到期
+            // 当成账号到期。
+            "expires_at": if has_active_permanent { None } else { item.expires_at },
             // 主套餐档位：只取主套餐实例引用模板的 `packages.speed_limit_kbps`，
             // 不做跨套餐/跨节点收敛；`0` / `null` 都表示不限。
             // 这是 Xray bufferSize 换算出的近似限速，不是精确带宽。
@@ -261,6 +283,18 @@ pub async fn summary(
     let secret = super::settings::subscription_secret(&state).await?;
     let rendered =
         super::subscribe::subscription_nodes_report(&state.db.pool, &user.0.id, &secret).await?;
+    // 订阅内容最后更新时间：节点 / 服务器 / 套餐 / 规则模板 / 订阅模板 /
+    // 用户凭据与配置的变更都会推进（见 repo::nodes::content_updated_at）。
+    // 配置代次是全局的，因此任一相关配置变化都会反映到这里，不会永远停在
+    // 短码重置时间。
+    let content_updated_at = repo::nodes::content_updated_at(&state.db.pool, &user.0.id).await?;
+    let node_ids: Vec<String> = rendered
+        .sources
+        .iter()
+        .map(|row| row.node.id.clone())
+        .collect();
+    let node_local_updated =
+        repo::nodes::config_updated_at_by_node(&state.db.pool, &node_ids).await?;
     let servers = repo::servers::list(&state.db.pool).await?;
     let server_names: std::collections::HashMap<String, String> = servers
         .iter()
@@ -274,6 +308,8 @@ pub async fn summary(
         .zip(rendered.sources.iter())
         .map(|(node, row)| {
             let (address, port) = node_endpoint(node);
+            let node_updated_at =
+                content_updated_at.max(node_local_updated.get(&row.node.id).copied().unwrap_or(0));
             json!({
                 "id": row.node.id,
                 "name": row.node.name,
@@ -284,6 +320,9 @@ pub async fn summary(
                 // 空值保持 "" / 0，不编造、不回退到内网地址或 SNI。
                 "address": address,
                 "port": port,
+                // 该节点相关配置（节点 / 服务器 / 套餐 / 规则 / 订阅模板 /
+                // 凭据）的最后更新时间；旧前端没有此字段时回退到 content_updated_at。
+                "updated_at": node_updated_at,
             })
         })
         .collect();
@@ -345,7 +384,10 @@ pub async fn summary(
             // 生效总额度（多卡聚合 / 账户总闸 / 历史回退）；null = 不限或没有套餐。
             "quota_bytes": effective_limit,
             "remaining_bytes": remaining_bytes,
-            "days_left": days_left(primary.and_then(|item| item.expires_at), now),
+            "days_left": effective_days_left,
+            // 续费提醒口径：所有 active 实例中最早的非空到期；active 永久实例
+            // 存在、或没有 active 实例时为 null。前端改用它做续费提醒。
+            "next_expires_at": next_expires_at,
             "status": status,
         },
         "nodes": nodes,
@@ -368,6 +410,10 @@ pub async fn summary(
         "subscription": {
             "url": subscription_url,
             "updated_at": user.0.short_code_updated_at,
+            // 订阅内容最后一次变化的时间（配置变更 / 凭据轮换），前端
+            // `subscriptionContentUpdatedAt` 优先读取它；短码重置时间仍由
+            // `updated_at` 单独表达，不再混用。
+            "content_updated_at": content_updated_at,
         },
         // 兼容字段（P4 旧契约）；新页面只用上面的结构化字段。
         "packages": packages,
@@ -5777,5 +5823,387 @@ mod tests {
             page_bytes * 4 < full_bytes,
             "单页 100 个节点必须显著小于完整响应：full={full_bytes} page={page_bytes}"
         );
+    }
+
+    /// 账户总闸未满时，历史已用（旧卡过期/用尽）仍占用总闸：remaining 必须
+    /// 扣掉这部分，不能再显示整张总闸；用户列表与订阅流量头同口径。
+    #[tokio::test]
+    async fn summary_remaining_respects_unfilled_account_gate_history() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "gate-partial", "user").await;
+        let now = repo::now();
+        set_account_quota(&state, &user_id, 5_000).await;
+
+        // 旧卡用尽（1000/1000），账户累计 1000；新卡 100000/0 生效。
+        let old = give_package(
+            &state,
+            &user_id,
+            "旧卡",
+            Some(1_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        user_packages::set_used_bytes(&state.db.pool, &old.id, 1_000)
+            .await
+            .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user_id, 1_000)
+            .await
+            .unwrap();
+        give_package(
+            &state,
+            &user_id,
+            "新卡",
+            Some(100_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "active", "{body}");
+        assert_eq!(body["usage"]["used_bytes"], 1_000, "{body}");
+        assert_eq!(body["usage"]["quota_bytes"], 5_000, "{body}");
+        assert_eq!(
+            body["usage"]["remaining_bytes"], 4_000,
+            "总闸 5000 - 历史已用 1000 = 4000，不能显示 5000：{body}"
+        );
+        assert_eq!(body["package"]["traffic_limit"], 5_000, "{body}");
+
+        // 用户列表的套餐列同口径：已用包含历史占用，额度受总闸约束。
+        let view = repo::users::view_by_id(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(view.package_used_bytes, 1_000);
+        assert_eq!(view.package_quota_bytes, Some(5_000));
+
+        // 订阅流量头：download=used、total=limit，客户端剩余同样是 4000。
+        let code = body["user"]["short_code"].as_str().unwrap().to_string();
+        let (status, headers, sub_body) = sub_get(&app, &code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{sub_body}");
+        let userinfo = headers
+            .get("subscription-userinfo")
+            .and_then(|value| value.to_str().ok())
+            .expect("必须有流量头");
+        assert!(userinfo.contains("download=1000"), "{userinfo}");
+        assert!(userinfo.contains("total=5000"), "{userinfo}");
+        assert!(!userinfo.contains("total=100000"), "{userinfo}");
+    }
+
+    /// 永久实例：账号到期为 None（userinfo 无 expire=，days_left 为 null）；
+    /// 续费提醒字段 next_expires_at 取 active 实例最早非空到期，永久/无 active 为 null。
+    #[tokio::test]
+    async fn summary_permanent_instances_and_next_expires_at() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node) = make_server_node(&state, "hk", "n1").await;
+        let now = repo::now();
+        let app = crate::app::router(state.clone());
+
+        // 用户 1：永久卡先建、有限卡后建（primary 是有限卡），但账号永不过期。
+        let (perm_id, perm_cookie) = make_user(&state, "perm-user", "user").await;
+        give_package(
+            &state,
+            &perm_id,
+            "永久卡",
+            Some(1_000),
+            None,
+            Some(vec![node.clone()]),
+        )
+        .await;
+        give_package(
+            &state,
+            &perm_id,
+            "有限卡",
+            Some(1_000),
+            Some(now + 15 * 86_400),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        let (status, body) = get(&app, Some(&perm_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["status"], "active", "{body}");
+        assert!(
+            body["usage"]["days_left"].is_null(),
+            "任一 active 永久实例存在时 days_left 必须为 null：{body}"
+        );
+        assert!(
+            body["usage"]["next_expires_at"].is_null(),
+            "永久实例存在时 next_expires_at 必须为 null：{body}"
+        );
+        assert!(
+            body["package"]["expires_at"].is_null(),
+            "永久实例存在时 package.expires_at 也必须表达账号永不过期：{body}"
+        );
+        let code = body["user"]["short_code"].as_str().unwrap().to_string();
+        let (status, headers, sub_body) = sub_get(&app, &code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{sub_body}");
+        let userinfo = headers
+            .get("subscription-userinfo")
+            .and_then(|value| value.to_str().ok())
+            .expect("必须有流量头");
+        assert!(
+            !userinfo.contains("expire="),
+            "永久实例存在时 userinfo 不得带 expire=：{userinfo}"
+        );
+
+        // 用户 2：两张有限生效卡，next_expires_at 取最早到期；days_left 保留
+        // 主套餐（最新创建）语义；userinfo expire 取最晚到期。
+        let (finite_id, finite_cookie) = make_user(&state, "finite-user", "user").await;
+        let early = now + 10 * 86_400;
+        let late = now + 30 * 86_400;
+        give_package(
+            &state,
+            &finite_id,
+            "早卡",
+            Some(1_000),
+            Some(early),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        give_package(
+            &state,
+            &finite_id,
+            "晚卡",
+            Some(1_000),
+            Some(late),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        let (status, body) = get(&app, Some(&finite_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["usage"]["next_expires_at"], early, "{body}");
+        assert_eq!(body["usage"]["days_left"], 30, "{body}");
+        assert_eq!(body["usage"]["status"], "active", "{body}");
+        let code = body["user"]["short_code"].as_str().unwrap().to_string();
+        let (status, headers, sub_body) = sub_get(&app, &code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{sub_body}");
+        let userinfo = headers
+            .get("subscription-userinfo")
+            .and_then(|value| value.to_str().ok())
+            .expect("必须有流量头");
+        assert!(userinfo.contains(&format!("expire={late}")), "{userinfo}");
+
+        // 用户 3：只有过期卡（无 active）：next_expires_at 为 null，days_left 0。
+        let (expired_id, expired_cookie) = make_user(&state, "expired-user", "user").await;
+        give_package(
+            &state,
+            &expired_id,
+            "过期卡",
+            Some(1_000),
+            Some(now - 60),
+            Some(vec![node.clone()]),
+        )
+        .await;
+        let (status, body) = get(&app, Some(&expired_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["usage"]["next_expires_at"].is_null(), "{body}");
+        assert_eq!(body["usage"]["days_left"], 0, "{body}");
+    }
+
+    /// `/me/summary.traffic` 与 `/me/traffic` 合并 Xray、转发、链入口三张日表
+    /// 的 weighted，并只算当前用户。
+    #[tokio::test]
+    async fn me_traffic_includes_forward_and_chain_weighted() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        let day = time::business_date(now);
+        repo::traffic::accumulate_daily(&state.db.pool, &day, "s", &alice_id, 10, 20, 100)
+            .await
+            .unwrap();
+        repo::forward_traffic::accumulate_daily(&state.db.pool, &day, "fwd-a", &alice_id, 30, 200)
+            .await
+            .unwrap();
+        repo::chain_traffic::accumulate_daily(&state.db.pool, &day, "chain-a", &alice_id, 40, 300)
+            .await
+            .unwrap();
+        // 别人的转发流量不能算进 alice。
+        repo::forward_traffic::accumulate_daily(
+            &state.db.pool,
+            &day,
+            "fwd-b",
+            "someone-else",
+            50,
+            500,
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["traffic"]["today_bytes"], 600, "{body}");
+        assert_eq!(body["traffic"]["month_bytes"], 600, "{body}");
+
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/traffic?days=3").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let days = body["days"].as_array().unwrap();
+        let today = days
+            .iter()
+            .find(|day| day["date"] == time::business_date(now))
+            .unwrap();
+        assert_eq!(today["weighted"], 600, "趋势 weighted 含三类：{body}");
+        assert_eq!(today["uplink"], 10, "Xray 原始上行保持不变：{body}");
+        assert_eq!(today["downlink"], 20, "Xray 原始下行保持不变：{body}");
+    }
+
+    async fn backdate_config_timestamps(pool: &sqlx::SqlitePool) {
+        for sql in [
+            "UPDATE config_revision SET updated_at = 1",
+            "UPDATE nodes SET updated_at = 1",
+            "UPDATE servers SET updated_at = 1",
+            "UPDATE packages SET updated_at = 1",
+            "UPDATE rule_templates SET updated_at = 1",
+            "UPDATE subscription_templates SET updated_at = 1",
+            "UPDATE user_packages SET updated_at = 1",
+            "UPDATE users SET config_updated_at = 1, short_code_updated_at = 1",
+        ] {
+            sqlx::query(sql).execute(pool).await.unwrap();
+        }
+    }
+
+    /// `/me/summary` 返回 nodes[].updated_at 与 subscription.content_updated_at，
+    /// 并随节点 / 套餐 / 规则模板 / 订阅模板 / 凭据配置变化而推进。
+    #[tokio::test]
+    async fn summary_content_updated_at_tracks_config_changes() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (_, node_id) = make_server_node(&state, "hk", "n1").await;
+        let (user_id, cookie) = make_user(&state, "cfg-user", "user").await;
+        let now = repo::now();
+        let package = give_package(
+            &state,
+            &user_id,
+            "配置卡",
+            Some(10_000),
+            Some(now + 30 * 86_400),
+            Some(vec![node_id.clone()]),
+        )
+        .await;
+        let app = crate::app::router(state.clone());
+
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let initial = body["subscription"]["content_updated_at"]
+            .as_i64()
+            .expect("必须返回 content_updated_at");
+        assert!(initial > 0, "{body}");
+        assert!(
+            body["subscription"]["updated_at"].is_number(),
+            "旧字段 updated_at 保持存在：{body}"
+        );
+        let node_updated = body["nodes"][0]["updated_at"]
+            .as_i64()
+            .expect("nodes[].updated_at 必须存在");
+        assert!(node_updated > 0, "{body}");
+
+        let assert_bumped = |label: &str, body: &Value| {
+            let ts = body["subscription"]["content_updated_at"]
+                .as_i64()
+                .unwrap_or(0);
+            assert!(ts > 1, "{label} 后 content_updated_at 必须推进：{body}");
+            assert!(
+                body["nodes"][0]["updated_at"].as_i64().unwrap_or(0) > 1,
+                "{label} 后 nodes[].updated_at 必须推进：{body}"
+            );
+        };
+
+        // 节点配置变化。
+        backdate_config_timestamps(&state.db.pool).await;
+        repo::nodes::update(
+            &state.db.pool,
+            &node_id,
+            repo::nodes::UpdateNode {
+                name: Some("改名节点".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["nodes"][0]["name"], "改名节点", "{body}");
+        assert_bumped("改节点", &body);
+
+        // 套餐模板变化。
+        backdate_config_timestamps(&state.db.pool).await;
+        repo::packages::update(
+            &state.db.pool,
+            &package.package_id,
+            repo::packages::UpdatePackage {
+                quota_bytes: pierwave_domain::models::Patch::Value(20_000),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_bumped("改套餐", &body);
+
+        // 规则模板变化。
+        let default_template = repo::rule_templates::find_default(&state.db.pool)
+            .await
+            .unwrap()
+            .expect("迁移内置默认规则模板");
+        backdate_config_timestamps(&state.db.pool).await;
+        repo::rule_templates::update(
+            &state.db.pool,
+            &default_template.id,
+            repo::rule_templates::UpdateRuleTemplate {
+                description: Some("规则模板更新".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_bumped("改规则模板", &body);
+
+        // 订阅模板变化。
+        let template = repo::subscription_templates::create(
+            &state.db.pool,
+            repo::subscription_templates::NewSubscriptionTemplate {
+                name: "订阅模板".into(),
+                groups: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        backdate_config_timestamps(&state.db.pool).await;
+        repo::subscription_templates::update(
+            &state.db.pool,
+            &template.id,
+            repo::subscription_templates::UpdateSubscriptionTemplate {
+                name: Some("订阅模板2".into()),
+                groups: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_bumped("改订阅模板", &body);
+
+        // 凭据轮换（重置订阅短码）。
+        backdate_config_timestamps(&state.db.pool).await;
+        assert!(matches!(
+            repo::users::reset_short_code(&state.db.pool, &user_id)
+                .await
+                .unwrap(),
+            repo::users::ResetShortCodeOutcome::Reset { .. }
+        ));
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_bumped("轮换凭据", &body);
+        assert!(body["subscription"]["updated_at"].as_i64().unwrap() > 1);
     }
 }

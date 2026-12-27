@@ -44,6 +44,8 @@ async fn apply_version(db: &Db, version: i64) {
 async fn legacy_db() -> (Db, pierwave_domain::models::User) {
     let db = Db::connect("sqlite::memory:").await.unwrap();
     apply_through(&db, LATEST_BEFORE_HISTORY).await;
+    // 当前仓储写函数会写迁移 0107 的配置时间戳列/表；旧版本 schema 测试先补上它。
+    apply_version(&db, 107).await;
     let user = repo::users::create(
         &db.pool,
         repo::users::NewUser {

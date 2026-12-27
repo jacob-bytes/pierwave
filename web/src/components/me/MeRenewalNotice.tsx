@@ -9,6 +9,7 @@ import {
   renewalNotice,
   writeRenewalDismissal,
   type RenewalDismissal,
+  type RenewalExpiryPackage,
   type RenewalNotice,
 } from "@/lib/meRenewalNotice";
 import { cn } from "@/lib/utils";
@@ -63,11 +64,16 @@ function messageFor(t: TFunction, notice: RenewalNotice): string {
  * - 渲染时才有高度，没有提醒 / 已关闭时不占空间；
  * - `role="status"` + `aria-live="polite"`，读屏会在提醒出现时播报；
  * - 关闭记录带 `kind`，24 小时内隐藏同一种提醒，条件升级会重新出现。
+ * - 到期判断优先用 `usage.next_expires_at`，旧后端回退 `summary.packages`。
  */
 export function MeRenewalNotice(props: {
   /** 当前登录用户：关闭状态按账号隔离，避免同浏览器换号后串用。 */
   userId: string;
   daysLeft: number | null | undefined;
+  /** 套餐整体已过期（`usage.status === "expired"`）。 */
+  expired?: boolean;
+  nextExpiresAt?: number | null;
+  packages?: readonly RenewalExpiryPackage[] | null;
   remainingBytes: number | null | undefined;
   usedBytes: number | null | undefined;
   limitBytes: number | null | undefined;
@@ -141,8 +147,8 @@ export function MeRenewalNotice(props: {
         {messageFor(t, notice)}
       </p>
       <Button asChild size="sm" variant="secondary" className="shrink-0">
-        <Link to="/me/packages" data-renewal-cta="true">
-          {t("me.renewal.viewPackages")}
+        <Link to="/store" data-renewal-cta="true">
+          {t("me.renewal.renewCta")}
         </Link>
       </Button>
       <Button

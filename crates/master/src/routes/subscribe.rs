@@ -501,7 +501,8 @@ pub(crate) async fn rules_for_package(
 ///   否则「旧卡用尽再买新卡」会让新卡一上来就显示 100%；
 /// * `total` = 同一批实例的额度合计（与用户列表的 `package_quota_bytes` 同口径），
 ///   再与账户级 `quota_bytes` 总闸取较小值；
-/// * `expire` = 同一批实例里最晚的 `expires_at`；
+/// * `expire` = 同一批实例里最晚的 `expires_at`；任一 active 实例永久
+///   （`expires_at IS NULL`）时账号永不过期，省略 `expire`；
 /// * 没有生效套餐时明确返回 `total = 0`、used = 0，并省略 `expire`——不能拿账户级
 ///   `quota_bytes` 冒充套餐额度（否则客户端会显示「不限量」而页面显示具体额度）。
 async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
@@ -520,35 +521,33 @@ async fn traffic_for(pool: &SqlitePool, user: &User) -> AppResult<TrafficInfo> {
         });
     }
 
-    let used = active
+    let active_used = active
         .iter()
-        .map(|item| u64::try_from(item.used_bytes.max(0)).unwrap_or(0))
-        .fold(0u64, u64::saturating_add);
-    let expire = active.iter().filter_map(|item| item.expires_at).max();
-    // 账户总额度是覆盖所有卡的硬闸（与 eligible_pairs / /me/summary 同一判定：
-    // users.used_bytes >= users.quota_bytes）。闸已用满时订阅实际 0 节点，
-    // 流量头不能再显示「新卡还剩 100G」：改用账户口径的已用 / 总额度，
-    // 与门户的 exhausted / remaining=0 一致。账户闸未用满时仍按生效实例聚合，
-    // 保留「旧卡用尽、新卡重新计」的历史口径。
-    if user
+        .map(|item| item.used_bytes.max(0))
+        .fold(0i64, i64::saturating_add);
+    // 任一 active 永久实例 => 账号永不过期（忽略有限卡的到期）；否则取最晚到期。
+    let expire = if active.iter().any(|item| item.expires_at.is_none()) {
+        None
+    } else {
+        active.iter().filter_map(|item| item.expires_at).max()
+    };
+    // 账户总额度是覆盖所有卡的硬闸，与 /me/summary / 用户列表共用同一份
+    // `active_usage`：总闸未满时剩余额度也受账户余额约束（历史旧卡占用不会
+    // 让 userinfo 显示「新卡还剩整张总闸」）；闸已用满时改用账户口径。
+    let usage = pierwave_domain::models::active_usage(
+        active_used,
+        aggregate_quota(&active),
+        user.used_bytes,
+        user.quota_bytes,
+    );
+    let total = usage
         .quota_bytes
-        .is_some_and(|quota| user.used_bytes >= quota)
-    {
-        let account_used = u64::try_from(user.used_bytes.max(0))
-            .unwrap_or(u64::MAX)
-            .max(used);
-        return Ok(TrafficInfo {
-            upload: 0,
-            download: account_used,
-            total: user.quota_bytes.and_then(|quota| u64::try_from(quota).ok()),
-            expire,
-        });
-    }
-    let total = subscribe::clamped_total(aggregate_quota(&active), user.quota_bytes);
+        .and_then(|quota| u64::try_from(quota).ok());
+    let download = u64::try_from(usage.used_bytes.max(0)).unwrap_or(u64::MAX);
 
     Ok(TrafficInfo {
         upload: 0,
-        download: used,
+        download,
         total,
         expire,
     })

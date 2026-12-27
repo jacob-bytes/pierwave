@@ -88,11 +88,13 @@ test("MeShell drops the page-level refresh and wraps tabs in ScrollFade", () => 
 test("/me overview gates today, daily average and total on real samples", () => {
   const source = read("pages/me/Overview.tsx");
   assert.match(source, /hasTrafficSamples\(traffic\.data\?\.days\)/);
-  // 柱图和 chip 同口径；整窗无采样时 trafficBarTotal 返回 null，界面显示 —。
+  // 顶部总量与套餐卡 / 已用 / 配额统一为 weighted（计费量）口径；
+  // 整窗无采样时 trafficWindowTotal 返回 null，界面显示 —。
   assert.match(
     source,
-    /trafficBarTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/,
+    /trafficWindowTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/,
   );
+  assert.doesNotMatch(source, /trafficBarTotal\(/);
   const bars = read("components/me/MeTrafficBars.tsx");
   assert.match(bars, /total === null \? "—" : formatBytes\(total\)/);
   assert.match(bars, /ME_TRAFFIC_EMPTY_HEIGHT/);

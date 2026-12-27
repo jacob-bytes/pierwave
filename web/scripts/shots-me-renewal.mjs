@@ -3,7 +3,7 @@
 // 覆盖：
 // - 四种条件（已过期 / 已用尽 / 7 天内到期 / 用量 ≥90%）在 1440、390、
 //   亮色与暗色下各一张截图；
-// - 优先级 1>2>3>4、文案与数值、CTA `href=/me/packages`、`role=status`、
+// - 优先级 1>2>3>4、文案与数值、CTA `href=/store`、`role=status`、
 //   关闭按钮 aria-label；
 // - 关闭后 write localStorage、刷新仍隐藏、注入 25 小时前的时间戳后重现；
 // - 条件升级（expiring → expired）不被旧的关闭记录吞掉；
@@ -145,7 +145,11 @@ const SCENARIOS = {
     usedBytes: LIMIT,
     status: "exhausted",
     expiresAt: NOW + 20 * 86400,
-    expect: { kind: "exhausted", tone: "destructive", text: "套餐流量已用尽" },
+    expect: {
+      kind: "exhausted",
+      tone: "destructive",
+      text: "可用额度已用尽，节点暂时不可用",
+    },
   },
   expiring: {
     daysLeft: 3,
@@ -164,7 +168,7 @@ const SCENARIOS = {
     expect: {
       kind: "usage",
       tone: "warning",
-      text: "本月流量已用 90%",
+      text: "套餐额度已用 90%",
     },
   },
   // 优先级断言（不截图）：
@@ -186,7 +190,11 @@ const SCENARIOS = {
     usedBytes: LIMIT,
     status: "exhausted",
     expiresAt: NOW + 3 * 86400,
-    expect: { kind: "exhausted", tone: "destructive", text: "套餐流量已用尽" },
+    expect: {
+      kind: "exhausted",
+      tone: "destructive",
+      text: "可用额度已用尽，节点暂时不可用",
+    },
   },
   expiringNotUsage: {
     daysLeft: 3,
@@ -235,6 +243,8 @@ function meSummary(scenario) {
       used_bytes: scenario.usedBytes,
       remaining_bytes: scenario.remainingBytes,
       days_left: scenario.daysLeft,
+      // 新后端契约：只统计 active 实例的最早到期；无 active / 永久卡为 null。
+      next_expires_at: scenario.status === "active" ? scenario.expiresAt : null,
       status: scenario.status,
     },
     nodes: [],
@@ -598,10 +608,10 @@ async function runScenarioMatrix() {
             }),
           );
           check(
-            `${label}: CTA 文案「查看套餐」且 href=/me/packages`,
+            `${label}: CTA 文案「前往商店续费」且 href=/store`,
             metrics.cta.count === 1 &&
-              metrics.cta.text === "查看套餐" &&
-              metrics.cta.href === "/me/packages",
+              metrics.cta.text === "前往商店续费" &&
+              metrics.cta.href === "/store",
             JSON.stringify(metrics.cta),
           );
           check(
@@ -898,8 +908,9 @@ async function runShellAlertPersistence() {
       JSON.stringify({ notice: overview.notice, shellAlerts: overview.shellAlerts }),
     );
 
-    await page.locator("[data-renewal-cta]").click();
-    await page.waitForURL("**/me/packages", { timeout: 10_000 });
+    // 续费提醒 CTA 现在去商店；套餐分页仍保留壳层告警，这里直接访问验证。
+    await page.goto(`${BASE}/me/packages`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-slot="me-tabs"]', { timeout: 10_000 });
     await page.waitForTimeout(400);
     const packages = await measure(page);
     check(
@@ -914,7 +925,7 @@ async function runShellAlertPersistence() {
   }
 }
 
-/** CTA 真跳转：点击后到 /me/packages。 */
+/** CTA 真跳转：点击后到商店 /store。 */
 async function runCtaNavigation() {
   const label = "cta-nav";
   const { context, page, errors } = await newPage({
@@ -927,12 +938,12 @@ async function runCtaNavigation() {
     await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
     await settle(page);
     await page.locator("[data-renewal-cta]").click();
-    await page.waitForURL("**/me/packages", { timeout: 10_000 });
+    await page.waitForURL("**/store", { timeout: 10_000 });
     await page.waitForTimeout(300);
     const metrics = await measure(page);
     check(
-      `${label}: 点击 CTA 跳到 /me/packages`,
-      metrics.url === "/me/packages",
+      `${label}: 点击 CTA 跳到 /store`,
+      metrics.url === "/store",
       metrics.url,
     );
     check(`${label}: 无 console / page 错误`, errors.length === 0, errors.join(" | ") || "none");

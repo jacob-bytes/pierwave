@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -42,6 +43,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -56,9 +59,12 @@ import { errorText } from "@/lib/errors";
 import { orderNeedsAdminAction } from "@/lib/navBadge";
 import {
   ORDER_STATUSES,
+  isRefundConfirmationRequiredError,
   orderAction,
   orderAmountText,
   orderPackageName,
+  orderRefundNote,
+  orderRefunded,
   orderStatusLabel,
   orderUsername,
   type OrderStatus,
@@ -95,7 +101,8 @@ export default function OrdersPage() {
   const status =
     statusFilter === "all" || statusFilter === "todo" ? "" : statusFilter;
   const orders = useOrders(status);
-  // 订单只带 user_id：用同一页的用户列表补全用户名，查不到时退回 id 前 8 位。
+  // 订单优先带 `username`；旧后端缺失时用同一页的用户列表补全（最多 200 条），
+  // 仍查不到时显示完整 user_id（不截断，避免不同用户看起来一样）。
   const users = useUsers("");
   const usernames = useMemo(
     () => new Map((users.data ?? []).map((user) => [user.id, user.username])),
@@ -108,6 +115,18 @@ export default function OrdersPage() {
     order: Order;
     action: "mark-paid" | "fulfill" | "cancel";
   } | null>(null);
+  // 取消已支付订单必须确认已线下退款或无需退款，可选退款备注。
+  const [refundConfirmed, setRefundConfirmed] = useState(false);
+  const [refundNote, setRefundNote] = useState("");
+
+  function openConfirm(
+    order: Order,
+    action: "mark-paid" | "fulfill" | "cancel",
+  ) {
+    setRefundConfirmed(false);
+    setRefundNote("");
+    setConfirm({ order, action });
+  }
 
   const rawItems = orders.data ?? [];
   const items =
@@ -120,6 +139,9 @@ export default function OrdersPage() {
   const filtered = statusFilter !== "all";
   const pending =
     markPaid.isPending || fulfill.isPending || cancelOrder.isPending;
+  const paidCancel =
+    confirm?.action === "cancel" && confirm.order.status === "paid";
+  const cancelBlocked = paidCancel && !refundConfirmed;
   const errorMessage = errorText(orders.error, t("orders.loadError"));
 
   const actionFor = (order: Order) => orderAction(order.status);
@@ -142,15 +164,28 @@ export default function OrdersPage() {
     }
 
     if (action === "cancel") {
-      cancelOrder.mutate(order.id, {
-        onSuccess: () => {
-          toast.success(t("orders.cancelSuccess"));
-          setConfirm(null);
+      const paid = order.status === "paid";
+      if (paid && !refundConfirmed) return;
+      const note = refundNote.trim();
+      cancelOrder.mutate(
+        {
+          id: order.id,
+          ...(paid ? { refund_confirmed: true } : {}),
+          ...(paid && note ? { refund_note: note } : {}),
         },
-        onError: (error) => {
-          toast.error(errorText(error, t("orders.cancelError")));
+        {
+          onSuccess: () => {
+            toast.success(t("orders.cancelSuccess"));
+            setConfirm(null);
+          },
+          onError: (error) => {
+            if (isRefundConfirmationRequiredError(error)) {
+              setRefundConfirmed(false);
+            }
+            toast.error(errorText(error, t("orders.cancelError")));
+          },
         },
-      });
+      );
       return;
     }
 
@@ -180,7 +215,7 @@ export default function OrdersPage() {
             variant="outline"
             size="xs"
             disabled={pending}
-            onClick={() => setConfirm({ order, action })}
+            onClick={() => openConfirm(order, action)}
           >
             {t("orders.markPaid")}
           </Button>
@@ -188,7 +223,7 @@ export default function OrdersPage() {
             variant="ghost"
             size="xs"
             disabled={pending}
-            onClick={() => setConfirm({ order, action: "cancel" })}
+            onClick={() => openConfirm(order, "cancel")}
           >
             {t("orders.cancel")}
           </Button>
@@ -201,7 +236,7 @@ export default function OrdersPage() {
           <Button
             size="xs"
             disabled={pending}
-            onClick={() => setConfirm({ order, action })}
+            onClick={() => openConfirm(order, action)}
           >
             {t("orders.fulfill")}
           </Button>
@@ -209,7 +244,7 @@ export default function OrdersPage() {
             variant="ghost"
             size="xs"
             disabled={pending}
-            onClick={() => setConfirm({ order, action: "cancel" })}
+            onClick={() => openConfirm(order, "cancel")}
           >
             {t("orders.cancel")}
           </Button>
@@ -247,7 +282,7 @@ export default function OrdersPage() {
     return (
       <span
         className="block max-w-[180px] truncate text-[13px] font-medium"
-        title={order.user_id ?? undefined}
+        title={order.username ?? order.user_id ?? undefined}
       >
         {orderUsername(order, usernames)}
       </span>
@@ -300,7 +335,33 @@ export default function OrdersPage() {
           {orderAmountText(order)}
         </TableCell>
         <TableCell className="px-4">
-          <OrderStatusBadge status={order.status} />
+          <div className="flex flex-col items-start gap-1">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <OrderStatusBadge status={order.status} />
+              {orderRefunded(order) ? (
+                <Badge
+                  data-slot="order-refunded"
+                  variant="secondary"
+                  className="font-normal"
+                  title={
+                    order.refunded_at
+                      ? formatAbsoluteTime(order.refunded_at)
+                      : undefined
+                  }
+                >
+                  {t("orders.refunded")}
+                </Badge>
+              ) : null}
+            </span>
+            {orderRefundNote(order) ? (
+              <span
+                data-slot="order-refund-note"
+                className="block max-w-[180px] break-words text-[11px] leading-4 text-muted-foreground"
+              >
+                {t("orders.refundNote")}: {orderRefundNote(order)}
+              </span>
+            ) : null}
+          </div>
         </TableCell>
         <TableCell className="hidden px-4 xl:table-cell">
           {renderNote(order)}
@@ -314,12 +375,26 @@ export default function OrdersPage() {
   }
 
   function renderCard(order: Order) {
+    const refundNote = orderRefundNote(order);
     return (
       <MobileDataCard
         key={order.id}
         className="admin-order-card"
         title={orderUsername(order, usernames)}
-        badge={<OrderStatusBadge status={order.status} />}
+        badge={
+          <span className="flex flex-wrap items-center justify-end gap-1.5">
+            {orderRefunded(order) ? (
+              <Badge
+                data-slot="order-refunded"
+                variant="secondary"
+                className="font-normal"
+              >
+                {t("orders.refunded")}
+              </Badge>
+            ) : null}
+            <OrderStatusBadge status={order.status} />
+          </span>
+        }
         // 终态没有操作：卡片里不渲染一个没有含义的「—」。
         actions={actionFor(order) ? renderActions(order) : undefined}
         fields={[
@@ -346,6 +421,21 @@ export default function OrdersPage() {
             label: t("orders.columns.note"),
             value: renderNote(order),
           },
+          ...(refundNote
+            ? [
+                {
+                  label: t("orders.refundNote"),
+                  value: (
+                    <span
+                      data-slot="order-refund-note"
+                      className="block max-w-[220px] break-words"
+                    >
+                      {refundNote}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           {
             label: t("orders.columns.amount"),
             value: (
@@ -569,23 +659,56 @@ export default function OrdersPage() {
                       : "—",
                   })
                 : confirm?.action === "cancel"
-                  ? t("orders.cancelTitle")
+                  ? paidCancel
+                    ? t("orders.cancelPaidTitle")
+                    : t("orders.cancelTitle")
                   : t("orders.markPaidTitle")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.action === "fulfill"
                 ? t("orders.fulfillDesc")
                 : confirm?.action === "cancel"
-                  ? t("orders.cancelDesc")
+                  ? paidCancel
+                    ? t("orders.cancelPaidDesc")
+                    : t("orders.cancelDesc")
                   : t("orders.markPaidDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {paidCancel ? (
+            <div data-slot="order-refund-confirm" className="space-y-3">
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  data-slot="order-refund-confirmed"
+                  checked={refundConfirmed}
+                  disabled={pending}
+                  onCheckedChange={(checked) =>
+                    setRefundConfirmed(checked === true)
+                  }
+                />
+                <span>{t("orders.refundConfirmLabel")}</span>
+              </label>
+              <div className="space-y-2">
+                <Label htmlFor="order-refund-note">
+                  {t("orders.refundNoteLabel")}
+                </Label>
+                <Input
+                  id="order-refund-note"
+                  autoComplete="off"
+                  maxLength={500}
+                  placeholder={t("orders.refundNotePlaceholder")}
+                  value={refundNote}
+                  disabled={pending}
+                  onChange={(event) => setRefundNote(event.target.value)}
+                />
+              </div>
+            </div>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>
               {t("common.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              disabled={pending}
+              disabled={pending || cancelBlocked}
               aria-busy={pending}
               onClick={(event) => {
                 event.preventDefault();

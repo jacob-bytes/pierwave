@@ -8,6 +8,7 @@
  * 只 import 相对路径：`node --test` 不解析 tsconfig 的 `@/*` 别名。
  */
 import { t } from "../i18n/index.ts";
+import { ApiError } from "./apiError.ts";
 import { formatByteValue } from "./bytes.ts";
 import { formatMbps, isSpeedLimited } from "./speed.ts";
 
@@ -139,6 +140,21 @@ export function isCurrentPackage(
   return Boolean(currentPackageIds?.includes(packageId));
 }
 
+/**
+ * 套餐页空态的下一步指引：
+ * - 商店里有可购买（已上架且价格有效）的套餐 → 引导去 `/store`；
+ * - 否则（商店未开放 / 全部下架 / 无价格 / 404）→ 联系管理员。
+ *
+ * 纯函数便于覆盖「有 / 无上架商品」两个分支；页面再据此选择文案与按钮。
+ */
+export type PackagePurchaseCta = "store" | "contact";
+
+export function packagePurchaseCta(
+  packages: readonly StoreListable[] | null | undefined,
+): PackagePurchaseCta {
+  return visibleStorePackages(packages ?? []).length > 0 ? "store" : "contact";
+}
+
 /* ------------------------------------------------------------------ */
 /* 待处理订单                                                          */
 /* ------------------------------------------------------------------ */
@@ -169,12 +185,81 @@ export function pendingPackageIds(
   return ids;
 }
 
-/** 同套餐已有未完成订单 → CTA 显示「待处理」并禁用。 */
+/** 同套餐已有未完成订单 → CTA 显示「进行中」并禁用。 */
 export function hasPendingOrder(
   pendingOrders: readonly PendingOrderLike[] | null | undefined,
   packageId: string,
 ): boolean {
   return pendingPackageIds(pendingOrders).has(packageId);
+}
+
+interface PackageOrderLike {
+  package_id?: string | null;
+  package?: { id?: string | null } | null;
+  status?: string | null;
+}
+
+/**
+ * 会员端「进行中」订单：待确认收款（pending）或已支付待开通（paid）。
+ *
+ * 与管理员待处理口径（`orderNeedsAdminAction`）一致；已开通 / 已取消是
+ * 终态，不再占用购买 CTA。
+ */
+export function orderInProgress(status: string | null | undefined): boolean {
+  return status === "pending" || status === "paid";
+}
+
+/**
+ * 占用套餐购买 CTA 的套餐 id 集合。
+ *
+ * 新后端的 `pending_orders` 已同时包含 pending 与 paid；这里再合并订单列表
+ * 里处于进行中的订单，旧后端（`pending_orders` 只返回 pending）也不会把
+ * 「已支付未开通」的套餐显示成可再次购买。
+ */
+export function inProgressPackageIds(
+  pendingOrders:
+    | readonly PendingOrderLike[]
+    | null
+    | undefined,
+  orders: readonly PackageOrderLike[] | null | undefined,
+): Set<string> {
+  const ids = pendingPackageIds(pendingOrders);
+  for (const order of orders ?? []) {
+    if (!orderInProgress(order?.status)) continue;
+    const id = order.package_id ?? order.package?.id ?? null;
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+/** 同套餐是否存在进行中订单（待支付或已支付未开通）→ CTA 禁用。 */
+export function hasInProgressOrder(
+  pendingOrders:
+    | readonly PendingOrderLike[]
+    | null
+    | undefined,
+  orders: readonly PackageOrderLike[] | null | undefined,
+  packageId: string,
+): boolean {
+  return inProgressPackageIds(pendingOrders, orders).has(packageId);
+}
+
+/** 后端错误码：下单时套餐价格已变（409）。 */
+export const STORE_PRICE_CHANGED_CODE = "store.price_changed";
+
+export function isStorePriceChangedError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === STORE_PRICE_CHANGED_CODE;
+}
+
+/** 后端错误码：取消已支付订单未确认退款（409）。 */
+export const ORDER_REFUND_CONFIRMATION_REQUIRED_CODE =
+  "order.refund_confirmation_required";
+
+export function isRefundConfirmationRequiredError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === ORDER_REFUND_CONFIRMATION_REQUIRED_CODE
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -245,6 +330,8 @@ export function canCancelOrder(status: string): boolean {
 interface OrderLike {
   amount_cents?: number | null;
   price_cents?: number | null;
+  /** `manual` = 用户下单；`redeem` = 兑换码开通记录。 */
+  provider?: string | null;
   user_id?: string | null;
   username?: string | null;
   user?: { id?: string | null; username?: string | null } | null;
@@ -252,6 +339,8 @@ interface OrderLike {
   package_name_snapshot?: string | null;
   package?: { name?: string | null } | null;
   created_at?: number | null;
+  refunded_at?: number | null;
+  refund_note?: string | null;
 }
 
 export function orderAmountCents(order: OrderLike): number | null {
@@ -260,15 +349,35 @@ export function orderAmountCents(order: OrderLike): number | null {
 }
 
 export function orderAmountText(order: OrderLike): string {
+  // 兑换码开通记录金额是 0：展示「兑换码 / Redeem code」，不写 ¥0。
+  if (order.provider === "redeem") return t("orders.providerRedeem");
   return formatPriceCents(orderAmountCents(order));
+}
+
+/** 是否已标记退款（`refunded_at` 有值）。 */
+export function orderRefunded(
+  order: Pick<OrderLike, "refunded_at"> | null | undefined,
+): boolean {
+  const at = order?.refunded_at;
+  return typeof at === "number" && Number.isFinite(at) && at > 0;
+}
+
+/** 退款备注（去首尾空白；空串 / 缺失返回 null）。 */
+export function orderRefundNote(
+  order: Pick<OrderLike, "refund_note"> | null | undefined,
+): string | null {
+  const note =
+    typeof order?.refund_note === "string" ? order.refund_note.trim() : "";
+  return note || null;
 }
 
 /**
  * 订单用户名。
  *
- * 后端 `Order` 只带 `user_id`，没有用户名：管理端用同一页加载的
- * 用户列表（id → username）补全；查不到时显示完整 `user_id`（不截 8 位，
- * 避免用户超过一页后不同订单看起来像同一个人），由调用方截断 / 悬停显示。
+ * 优先使用订单接口直接返回的 `username`（后端会带，用户超过 200 人也不受
+ * 分页限制）；缺失时再用同一页加载的用户列表（id → username）补全；都
+ * 查不到时显示完整 `user_id`（不截 8 位，避免用户超过一页后不同订单看
+ * 起来像同一个人），由调用方截断 / 悬停显示。
  */
 export function orderUsername(
   order: OrderLike,

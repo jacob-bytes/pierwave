@@ -3,6 +3,7 @@ import test from "node:test";
 import zh from "../i18n/zh-CN.ts";
 import en from "../i18n/en.ts";
 import { setCurrentLocale } from "../i18n/locale.ts";
+import { ApiError } from "./apiError.ts";
 import {
   ORDER_STATUSES,
   REDEEM_CODE_COUNT_MAX,
@@ -11,18 +12,26 @@ import {
   centsToPriceYuanInput,
   daysRemaining,
   formatPriceCents,
+  hasInProgressOrder,
   hasPendingOrder,
+  inProgressPackageIds,
   isCurrentPackage,
   isOrderStatus,
+  isRefundConfirmationRequiredError,
+  isStorePriceChangedError,
   isValidPriceYuanInput,
   isValidRedeemCount,
   normalizeRedeemCode,
   orderAction,
   orderAmountText,
+  orderInProgress,
   orderPackageName,
+  orderRefundNote,
+  orderRefunded,
   orderStatusLabel,
   orderStatusTone,
   orderUsername,
+  packagePurchaseCta,
   pendingPackageIds,
   priceYuanToCents,
   storeForwardChainText,
@@ -187,6 +196,59 @@ test("pending_orders accepts both id lists and order objects", () => {
   assert.equal(hasPendingOrder(undefined, "pkg-1"), false);
 });
 
+test("paid orders count as in-progress for the member purchase CTA", () => {
+  for (const status of ["pending", "paid"]) {
+    assert.equal(orderInProgress(status), true, status);
+  }
+  for (const status of ["fulfilled", "cancelled", "mystery", "", null, undefined]) {
+    assert.equal(orderInProgress(status), false, String(status));
+  }
+  const orders = [
+    { package_id: "pkg-paid", status: "paid" },
+    { package_id: "pkg-pending", status: "pending" },
+    { package_id: "pkg-done", status: "fulfilled" },
+    { package_id: "pkg-cancelled", status: "cancelled" },
+    // 嵌套形状也接住。
+    { package: { id: "pkg-nested" }, status: "paid" },
+  ];
+  // 旧后端 pending_orders 只有 pending 时，订单列表里的 paid 也要占住 CTA。
+  assert.equal(hasInProgressOrder(["pkg-x"], orders, "pkg-x"), true);
+  assert.equal(hasInProgressOrder([], orders, "pkg-paid"), true);
+  assert.equal(hasInProgressOrder([], orders, "pkg-nested"), true);
+  assert.equal(hasInProgressOrder([], orders, "pkg-done"), false);
+  assert.equal(hasInProgressOrder([], orders, "pkg-cancelled"), false);
+  assert.equal(hasInProgressOrder(null, null, "pkg-paid"), false);
+  assert.deepEqual(
+    [...inProgressPackageIds(["pkg-x"], orders)].sort(),
+    ["pkg-nested", "pkg-paid", "pkg-pending", "pkg-x"],
+  );
+});
+
+test("packagePurchaseCta guides to the store only when a listed package exists", () => {
+  assert.equal(packagePurchaseCta([storePackage()]), "store");
+  assert.equal(
+    packagePurchaseCta([
+      storePackage({ id: "hidden", store_visible: false }),
+      storePackage({ id: "shown", store_visible: true }),
+    ]),
+    "store",
+  );
+  // 旧后端不返回 store_visible：不当作未上架。
+  assert.equal(
+    packagePurchaseCta([{ id: "legacy", name: "Legacy", price_cents: 100 }]),
+    "store",
+  );
+  // 全部未上架 / 空 / 缺失 → 联系管理员。
+  for (const value of [
+    [],
+    null,
+    undefined,
+    [storePackage({ store_visible: false })],
+  ]) {
+    assert.equal(packagePurchaseCta(value), "contact", JSON.stringify(value));
+  }
+});
+
 /* ------------------------------------------------------------------ */
 /* 订单状态                                                            */
 /* ------------------------------------------------------------------ */
@@ -268,6 +330,76 @@ test("order display fields tolerate flat and nested backend shapes", () => {
   // 兼容只返回 price_cents 的旧形状。
   assert.equal(orderAmountText({ price_cents: 9_950 }), "¥99.50");
   assert.equal(orderAmountText({}), "—");
+});
+
+test("redeem-provider orders display Redeem code instead of ¥0 in both languages", () => {
+  const redeemOrder = { provider: "redeem", amount_cents: 0 };
+  withLocale("zh-CN", () => {
+    assert.equal(orderAmountText(redeemOrder), "兑换码");
+    assert.equal(orderAmountText({ provider: "manual", amount_cents: 0 }), "¥0");
+  });
+  withLocale("en", () => {
+    assert.equal(orderAmountText(redeemOrder), "Redeem code");
+    assert.equal(orderAmountText({ provider: "manual", amount_cents: 2_900 }), "¥29");
+  });
+  // 有金额但 provider=redeem 也不展示金额。
+  withLocale("en", () => {
+    assert.equal(
+      orderAmountText({ provider: "redeem", amount_cents: 2_900 }),
+      "Redeem code",
+    );
+  });
+});
+
+test("order username prefers the order's username even beyond the first 200 users", () => {
+  // 前 200 个用户（useUsers("") 的返回）里没有 u-249。
+  const first200 = new Map(
+    Array.from({ length: 200 }, (_, index) => [`u-${index}`, `user-${index}`]),
+  );
+  // 后端订单直接带 username：用户超过 200 也能显示正确用户名。
+  assert.equal(
+    orderUsername({ user_id: "u-249", username: "kenji-249" }, first200),
+    "kenji-249",
+  );
+  // 订单的 username 优先于用户列表里可能过期的同名映射。
+  assert.equal(
+    orderUsername({ user_id: "u-1", username: "renamed" }, first200),
+    "renamed",
+  );
+  // 缺 username 时回退到用户列表（前 200 内）。
+  assert.equal(orderUsername({ user_id: "u-199" }, first200), "user-199");
+  // 缺 username 且不在前 200：显示完整 user_id，不截断、不丢信息。
+  assert.equal(orderUsername({ user_id: "u-249" }, first200), "u-249");
+  // 嵌套 user.username 也兼容。
+  assert.equal(orderUsername({ user: { username: "mio" } }), "mio");
+});
+
+test("refund markers and price/refund error codes are parsed consistently", () => {
+  assert.equal(orderRefunded({ refunded_at: 1_800_000_000 }), true);
+  assert.equal(orderRefunded({ refunded_at: null }), false);
+  assert.equal(orderRefundNote({ refund_note: " 已退款 " }), "已退款");
+  assert.equal(orderRefundNote({ refund_note: "   " }), null);
+
+  const priceChanged = new ApiError("价格变了", 409, "store.price_changed");
+  assert.equal(isStorePriceChangedError(priceChanged), true);
+  assert.equal(
+    isStorePriceChangedError(new ApiError("x", 409, "store.duplicate_pending")),
+    false,
+  );
+  assert.equal(isStorePriceChangedError(new Error("x")), false);
+
+  const refundRequired = new ApiError(
+    "需要确认退款",
+    409,
+    "order.refund_confirmation_required",
+  );
+  assert.equal(isRefundConfirmationRequiredError(refundRequired), true);
+  assert.equal(
+    isRefundConfirmationRequiredError(
+      new ApiError("x", 409, "order.status_conflict"),
+    ),
+    false,
+  );
 });
 
 /* ------------------------------------------------------------------ */

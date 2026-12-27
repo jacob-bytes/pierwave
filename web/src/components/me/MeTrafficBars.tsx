@@ -23,8 +23,9 @@ import {
   trafficBarPercent,
   trafficCumulativeAxisTicks,
   trafficCumulativePath,
-  trafficCumulativePoints,
   trafficDayTotal,
+  trafficWeightedCumulativePoints,
+  trafficWeightedDayTotal,
   trafficXAxisTickIndices,
   type MeTrafficRange,
 } from "@/lib/meTrafficBars";
@@ -88,10 +89,18 @@ export function MeTrafficTotalChip({
     <span
       data-slot="me-traffic-total-chip"
       data-range={range}
+      data-metering="weighted"
       title={t("me.traffic.chipTitle")}
       className="inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 text-xs text-muted-foreground"
     >
       {t(range === 30 ? "me.traffic.range30" : "me.traffic.range7")}
+      {/* 顶部数字是计费量（weighted），与下面原始上下行柱区分开。 */}
+      <span
+        data-slot="me-traffic-weighted-tag"
+        className="text-[11px] leading-none text-muted-foreground"
+      >
+        {t("me.traffic.weightedTag")}
+      </span>
       <MeNumber
         slot="me-traffic-total"
         text={total === null ? "—" : formatBytes(total)}
@@ -155,8 +164,9 @@ function clamp(value: number, min: number, max: number): number {
  * - y 轴固定 4 个标签 + 4 条虚线网格（含 0 基线），步长随窗口日峰值自适应；
  * - 柱高按「下行 + 上行」占轴顶的比例，宽屏 420ms 从底部生长；30 根时
  *   单根更窄、入场延迟压缩，整组仍在 360ms 内长完；
- * - 累计曲线按当前范围累计 `down + up`，从 0 到窗口总量；右轴 3 个刻度
- *   （0 / 中点 / 总量），用 `--warning` 与蓝色柱子区分；空数据不画；
+ * - 累计曲线按计费量（`weighted`）累加，从 0 到窗口计费总量（与顶部
+ *   chip、套餐卡同口径）；右轴 3 个刻度（0 / 中点 / 总量），用 `--warning`
+ *   与蓝色柱子区分；空数据不画；
  * - 悬停某天给 tooltip（日期 / 下行 / 上行 / 合计 / 当天累计）；
  * - 7 天窗口每个日期都有 x 轴刻度；30 天只保留 6 个（首尾必选），避免拥挤；
  * - 整窗没有采样时画满 `range` 根 2px 空柱，chip 显示 `—`；
@@ -174,7 +184,7 @@ export function MeTrafficBars({
   const [hover, setHover] = useState<HoverState | null>(null);
 
   // 30 天窗口固定 30 个槽位；空态（整窗全 0）也保留日期标签，只是每根柱
-  // 只剩 2px 的基线；chip 的 — 由上层用 trafficBarTotal 决定。
+  // 只剩 2px 的基线；chip 的 — 由上层用 weighted 的 trafficWindowTotal 决定。
   const slots = meTrafficSlots(days, range);
   const tickIndices = trafficXAxisTickIndices(slots.length);
   const dataMax = slots.reduce(
@@ -182,8 +192,9 @@ export function MeTrafficBars({
     0,
   );
   const axis = meTrafficAxis(dataMax);
-  // 累计线跨整个范围：30 天时仍是 30 个点、30 根柱的中心。
-  const cumulativePoints = trafficCumulativePoints(slots, range);
+  // 累计线按计费量（weighted）累加，终点与顶部 chip、套餐卡口径一致；
+  // 30 天时仍是 30 个点、30 根柱的中心（柱本身仍是原始上下行）。
+  const cumulativePoints = trafficWeightedCumulativePoints(slots, range);
   const cumulativeTotal = cumulativePoints.at(-1)?.cumulative ?? 0;
   const cumulativeTicks = trafficCumulativeAxisTicks(cumulativeTotal);
   const cumulativePath = trafficCumulativePath(cumulativePoints, {
@@ -429,6 +440,10 @@ export function MeTrafficBars({
                 label={t("me.traffic.total")}
                 value={formatBytes(hoveredParts?.total)}
               />
+              <ChartTooltipRow
+                label={t("trafficChart.weighted")}
+                value={formatBytes(trafficWeightedDayTotal(hovered))}
+              />
               {cumulativeTotal > 0 ? (
                 <ChartTooltipRow
                   label={t("trafficChart.cumulative")}
@@ -455,6 +470,7 @@ export function MeTrafficBars({
               <th scope="col">{t("trafficChart.downlink")}</th>
               <th scope="col">{t("trafficChart.uplink")}</th>
               <th scope="col">{t("me.traffic.total")}</th>
+              <th scope="col">{t("trafficChart.weighted")}</th>
             </tr>
           </thead>
           <tbody>
@@ -465,10 +481,12 @@ export function MeTrafficBars({
                   <td>{formatBytes(day.downlink)}</td>
                   <td>{formatBytes(day.uplink)}</td>
                   <td>{formatBytes(trafficDayTotal(day))}</td>
+                  <td>{formatBytes(trafficWeightedDayTotal(day))}</td>
                 </tr>
               ) : (
                 <tr key={`empty-${index}`}>
                   <th scope="row">—</th>
+                  <td>—</td>
                   <td>—</td>
                   <td>—</td>
                   <td>—</td>

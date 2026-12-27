@@ -1,11 +1,13 @@
 import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   HistoryIcon,
   PackageIcon,
   ShieldCheckIcon,
+  ShoppingBagIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { UsageBar } from "@/components/UsageBar";
@@ -16,6 +18,7 @@ import { MeStatusBadge } from "@/components/me/MeStatus";
 import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { EmptyState, ListError } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -27,7 +30,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { EnforcementEvent, UserPackageView } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { eventReasonLabels } from "@/lib/meEvents";
-import { useMeEvents } from "@/lib/queries";
+import { useMeEvents, useMeStore } from "@/lib/queries";
+import { packagePurchaseCta } from "@/lib/store";
 import {
   formatAbsoluteTime,
   formatDate,
@@ -334,6 +338,22 @@ export default function MePackagesPage() {
   useI18n();
   const applyWatch = useApplyPendingWatcher();
   const summary = useMeShellSummary();
+  // 空态下一步：商店有可购套餐时引导去 /store，否则联系管理员。
+  const store = useMeStore();
+  const storeCta = packagePurchaseCta(store.data?.packages) === "store";
+  const emptyDescription = storeCta ? (
+    t("me.packagesPage.emptyStoreDesc")
+  ) : (
+    <ContactAdminText text={t("me.emptyPackagesDesc")} />
+  );
+  const emptyAction = storeCta ? (
+    <Button asChild variant="outline" size="sm">
+      <Link to="/store">
+        <ShoppingBagIcon className="size-3.5" aria-hidden="true" />
+        {t("me.packagesPage.goStore")}
+      </Link>
+    </Button>
+  ) : undefined;
 
   // 后端 `packages` 含生效中与已结束的实例；过期才算历史。
   const instances = summary.packages ?? [];
@@ -346,6 +366,18 @@ export default function MePackagesPage() {
   return (
     <>
       <ApplyPendingNotice watcher={applyWatch} />
+      {/* 移动端底部导航没有商店入口：在套餐页放一个常驻可见的商店入口。 */}
+      <div
+        data-slot="me-packages-store-entry"
+        className="flex items-center justify-end"
+      >
+        <Button asChild variant="outline" size="sm">
+          <Link to="/store">
+            <ShoppingBagIcon className="size-3.5" aria-hidden="true" />
+            {t("me.packagesPage.goStore")}
+          </Link>
+        </Button>
+      </div>
       <div
         data-slot="me-packages-grid"
         className={cn(
@@ -364,6 +396,8 @@ export default function MePackagesPage() {
                 <EmptyState
                   icon={PackageIcon}
                   title={t("me.packagesPage.currentEmpty")}
+                  description={emptyDescription}
+                  action={emptyAction}
                 />
               }
               row={(instance) => <PackageRow instance={instance} />}
@@ -407,7 +441,8 @@ export default function MePackagesPage() {
               <EmptyState
                 icon={PackageIcon}
                 title={t("me.emptyPackages")}
-                description={<ContactAdminText text={t("me.emptyPackagesDesc")} />}
+                description={emptyDescription}
+                action={emptyAction}
               />
             </CardContent>
           </Card>
