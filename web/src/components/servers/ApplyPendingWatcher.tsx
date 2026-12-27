@@ -23,6 +23,7 @@ import {
   applyWatchTargetsError,
   applyWatchTargetsFromResponse,
   applyWatchTargetsPhase,
+  applyWarningsFromResponse,
   isApplyConfirmedResponse,
   isApplyOfflineResponse,
   isApplyPendingResponse,
@@ -54,6 +55,9 @@ export function ApplyPendingProvider({
   const queryClient = useQueryClient();
   const [watch, setWatch] = useState<ApplyWatch | null>(null);
   const [failure, setFailure] = useState<ApplyFailureSnapshot | null>(null);
+  // 写响应里的非致命 warnings（配置已保存但部分内容未下发等）：中性 warning，
+  // 不当作失败；下一次写成功响应会替换它，用户也可以单独关闭。
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const withinDeadline =
     watch !== null && now - watch.startedAt < APPLY_FOLLOW_TIMEOUT_MS;
@@ -107,6 +111,9 @@ export function ApplyPendingProvider({
 
   const track = useCallback(
     (response: unknown, fallbackServerId?: string) => {
+      // warnings 与 apply 状态互不依赖：即使响应没有 apply 字段，非空 warnings
+      // 也要交给全局提示展示；空 warnings 会清掉上一次的提示。
+      setWarnings(applyWarningsFromResponse(response));
       if (isApplyConfirmedResponse(response)) {
         setWatch(null);
         setFailure(null);
@@ -209,6 +216,8 @@ export function ApplyPendingProvider({
 
   const trackError = useCallback(
     (error: unknown) => {
+      // 新一次写请求失败：上一次成功响应遗留的 warnings 不再对应当前操作。
+      setWarnings([]);
       const snapshot = applyFailureFromError(error);
       if (!snapshot) return;
       if (!canPollServers) {
@@ -238,6 +247,11 @@ export function ApplyPendingProvider({
   const dismiss = useCallback(() => {
     setWatch(null);
     setFailure(null);
+    setWarnings([]);
+  }, []);
+
+  const dismissWarnings = useCallback(() => {
+    setWarnings([]);
   }, []);
 
   const value = useMemo<ApplyPendingController>(
@@ -249,11 +263,23 @@ export function ApplyPendingProvider({
           ? applyWatchTargetsError(watch, servers)
           : (failure?.error ?? null),
       failure,
+      warnings,
       track,
       trackError,
       dismiss,
+      dismissWarnings,
     }),
-    [watch, phase, failure, servers, track, trackError, dismiss],
+    [
+      watch,
+      phase,
+      failure,
+      warnings,
+      servers,
+      track,
+      trackError,
+      dismiss,
+      dismissWarnings,
+    ],
   );
 
   return (
@@ -275,7 +301,7 @@ export function ApplyPendingNotice({
   const { t } = useI18n();
   const context = useApplyPendingWatcher();
   const current = watcher ?? context;
-  const { watch, phase, failure, dismiss } = current;
+  const { watch, phase, failure, dismiss, warnings, dismissWarnings } = current;
 
   const failed = failure ?? null;
   const failedFromWatch =
@@ -284,8 +310,10 @@ export function ApplyPendingNotice({
       : null;
   const failedState = failed ?? failedFromWatch;
 
+  let watchNotice: ReactNode = null;
+
   if (failedState) {
-    return (
+    watchNotice = (
       <Alert
         data-slot="apply-watch"
         data-phase="failed"
@@ -346,10 +374,8 @@ export function ApplyPendingNotice({
         </AlertAction>
       </Alert>
     );
-  }
-
-  if (watch && phase === "saved") {
-    return (
+  } else if (watch && phase === "saved") {
+    watchNotice = (
       <Alert data-slot="apply-watch" data-phase="saved" variant="default">
         <CircleCheckIcon aria-hidden="true" />
         <AlertTitle>{t("applyWatch.memberSavedTitle")}</AlertTitle>
@@ -368,13 +394,11 @@ export function ApplyPendingNotice({
         </AlertAction>
       </Alert>
     );
-  }
+  } else if (watch && (phase === "pending" || phase === "timeout")) {
+    const timedOut = phase === "timeout";
+    const offline = watch.offline === true;
 
-  if (!watch || (phase !== "pending" && phase !== "timeout")) return null;
-  const timedOut = phase === "timeout";
-  const offline = watch.offline === true;
-
-  return (
+    watchNotice = (
     <Alert
       data-slot="apply-watch"
       data-phase={phase}
@@ -418,5 +442,53 @@ export function ApplyPendingNotice({
         </Button>
       </AlertAction>
     </Alert>
+    );
+  }
+
+  const warningList = warnings ?? [];
+  const warningsNotice =
+    warningList.length > 0 ? (
+      <Alert
+        data-slot="apply-warnings"
+        data-count={warningList.length}
+        variant="default"
+        className="border-warning/40 bg-warning/5 text-warning"
+      >
+        <TriangleAlertIcon aria-hidden="true" />
+        <AlertTitle>
+          {t("applyWatch.warningsTitle", { n: warningList.length })}
+        </AlertTitle>
+        <AlertDescription className="text-warning/90">
+          <ul
+            data-slot="apply-warning-list"
+            className="max-h-40 space-y-1 overflow-auto whitespace-pre-wrap break-words rounded-md bg-warning/5 p-2 text-xs leading-relaxed"
+          >
+            {warningList.map((warning, index) => (
+              <li key={`${index}-${warning}`} data-slot="apply-warning-row">
+                {warning}
+              </li>
+            ))}
+          </ul>
+        </AlertDescription>
+        <AlertAction>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t("applyWatch.closeWarning")}
+            onClick={dismissWarnings}
+          >
+            <XIcon />
+          </Button>
+        </AlertAction>
+      </Alert>
+    ) : null;
+
+  if (!watchNotice && !warningsNotice) return null;
+
+  return (
+    <div data-slot="apply-notices" className="space-y-3">
+      {warningsNotice}
+      {watchNotice}
+    </div>
   );
 }

@@ -127,3 +127,35 @@ export function shouldLoadLegacyStatusList(
 ): boolean {
   return publicStatusFailureKind(input) === "unsupported";
 }
+
+export interface StatusHealthGateInput {
+  /** 详情接口可选的页头字段；新后端会直接带上来。 */
+  detailPanelName?: string | null;
+  /** 旧后端列表兜底响应里的页头字段。 */
+  legacyPanelName?: string | null;
+  /** 详情（或旧列表兜底）还在首次加载：先等数据，避免多发一次 health。 */
+  detailPending?: boolean;
+  legacyPending?: boolean;
+}
+
+/**
+ * 公开详情页是否需要请求 `/api/health` 取面板名。
+ *
+ * 详情或旧列表数据已经带 `panel_name` 时不再发多余的 health 请求；只有两处
+ * 都缺失、且相关查询已经不是首次加载时才启用（加载完成后若仍缺失，错误态
+ * 也需要 health 兜底页头名称）。
+ */
+export function shouldLoadStatusHealth(
+  input: StatusHealthGateInput,
+): boolean {
+  const detailName =
+    typeof input.detailPanelName === "string"
+      ? input.detailPanelName.trim()
+      : "";
+  const legacyName =
+    typeof input.legacyPanelName === "string"
+      ? input.legacyPanelName.trim()
+      : "";
+  if (detailName.length > 0 || legacyName.length > 0) return false;
+  return !(input.detailPending || input.legacyPending);
+}

@@ -1217,6 +1217,8 @@ pub struct Order {
 ///
 /// `name` / `price_cents` / `currency` 与订单既有列重复，但放在同一份 JSON
 /// 里便于审计与未来扩展；开通与续期都只读这一份快照，不再读模板现值。
+/// `entitlements`（迁移 0110）冻结自助转发/建链额度与白名单、节点范围与
+/// 规则/订阅模板绑定；历史订单缺字段为 `None`，读取时回退到套餐模板现值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrderTerms {
     pub name: String,
@@ -1227,6 +1229,58 @@ pub struct OrderTerms {
     pub speed_limit_kbps: Option<i64>,
     pub direction: String,
     pub node_ratio: f64,
+    /// 购买 / 兑换时冻结的其余套餐权益；`None` = 历史订单，继续跟随模板。
+    #[serde(default)]
+    pub entitlements: Option<OrderEntitlements>,
+}
+
+/// 套餐权益快照（迁移 0110）：下单 / 兑换码兑换时从套餐模板冻结，开通时
+/// 写入 `user_packages.entitlements_snapshot`。
+///
+/// 这些字段此前都实时读模板，管理员改模板会静默改变已购实例的权益。
+/// 字段与 `packages` / 关联表一一对应，但**不**随模板后续修改而变化。
+/// `rule_template_id` / `subscription_template_id` 显式为 `None` 表示「购买时
+/// 就没有绑定」，与「历史实例没有快照」是两回事：前者不回退 live。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderEntitlements {
+    /// 每个用户最多能创建多少条自助转发；0 = 不允许。
+    pub forward_limit: i64,
+    /// 允许自助转发落地的服务器 id（升序）；空 = 一台都不允许。
+    #[serde(default)]
+    pub forward_server_ids: Vec<String>,
+    /// 每个用户最多能创建多少条自助链；0 = 不允许。
+    pub chain_limit: i64,
+    /// 允许用户自助使用的链模板 id（升序）；空 = 一个都不允许。
+    #[serde(default)]
+    pub chain_template_ids: Vec<String>,
+    /// `false` = 未设范围（全部节点）；`true` = 只允许 `node_ids`。
+    pub node_scope_explicit: bool,
+    /// 显式节点范围（升序）；`node_scope_explicit = false` 时为空。
+    #[serde(default)]
+    pub node_ids: Vec<String>,
+    /// 套餐级规则模板绑定；`None` = 购买时未绑定（不回落 live）。
+    #[serde(default)]
+    pub rule_template_id: Option<String>,
+    /// 套餐级订阅模板绑定；`None` = 购买时未绑定（不回落 live）。
+    #[serde(default)]
+    pub subscription_template_id: Option<String>,
+}
+
+impl OrderEntitlements {
+    /// 用套餐模板当前值构造权益快照（调用方需保证 `Package` 已由
+    /// `packages::find_by_id` / `list` 补全节点范围与白名单）。
+    pub fn from_package(package: &Package) -> Self {
+        Self {
+            forward_limit: package.forward_limit,
+            forward_server_ids: package.forward_server_ids.clone(),
+            chain_limit: package.chain_limit,
+            chain_template_ids: package.chain_template_ids.clone(),
+            node_scope_explicit: package.node_scope == "custom",
+            node_ids: package.node_ids.clone(),
+            rule_template_id: package.rule_template_id.clone(),
+            subscription_template_id: package.subscription_template_id.clone(),
+        }
+    }
 }
 
 impl OrderTerms {
@@ -1241,6 +1295,7 @@ impl OrderTerms {
             speed_limit_kbps: package.speed_limit_kbps,
             direction: package.direction.clone(),
             node_ratio: package.node_ratio,
+            entitlements: Some(OrderEntitlements::from_package(package)),
         }
     }
 }

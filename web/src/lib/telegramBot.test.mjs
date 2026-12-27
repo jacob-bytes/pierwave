@@ -44,6 +44,43 @@ test("flipping one kind never mutates the previous prefs", () => {
   assert.deepEqual(rollback, PREFS, "rollback restores the previous snapshot");
 });
 
+test("per-kind optimistic rollback keeps other concurrent toggles intact", () => {
+  // 同时切换 renewal=false 与 leak=true；两类请求各自失败 / 成功时只回滚
+  // 或合并自己那一类，不能被整份旧快照覆盖掉对方的改动。
+  let prefs = { renewal: true, login_new_ip: true, enforcement: true, leak: false };
+  const renewalPrevious = prefs.renewal;
+  prefs = nextTelegramPrefs(prefs, "renewal", false); // A 乐观
+  const leakPrevious = prefs.leak;
+  prefs = nextTelegramPrefs(prefs, "leak", true); // B 乐观
+
+  // A 失败：只恢复 renewal，B 的 leak=true 保留。
+  prefs = nextTelegramPrefs(prefs, "renewal", renewalPrevious);
+  assert.deepEqual(prefs, {
+    renewal: true,
+    login_new_ip: true,
+    enforcement: true,
+    leak: true,
+  });
+
+  // B 成功：只合并 leak 的权威值；renewal 保持 A 回滚后的值。
+  prefs = nextTelegramPrefs(prefs, "leak", true);
+  assert.equal(prefs.leak, true);
+  assert.equal(prefs.renewal, true);
+
+  // 反向：A 成功、B 失败，只恢复 B 的 leak=false，保留 A 的 renewal=false。
+  let second = { renewal: true, login_new_ip: true, enforcement: true, leak: false };
+  second = nextTelegramPrefs(second, "renewal", false);
+  second = nextTelegramPrefs(second, "leak", true);
+  second = nextTelegramPrefs(second, "renewal", false); // A 成功合并权威值
+  second = nextTelegramPrefs(second, "leak", leakPrevious); // B 回滚
+  assert.deepEqual(second, {
+    renewal: false,
+    login_new_ip: true,
+    enforcement: true,
+    leak: false,
+  });
+});
+
 test("503 means the admin has not opened notifications", () => {
   assert.equal(
     isTelegramBindUnavailable(new ApiError("unavailable", 503)),

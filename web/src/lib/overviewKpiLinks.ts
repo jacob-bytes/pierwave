@@ -36,13 +36,37 @@ export function kpiToneIconClass(tone: KpiTone): string {
 }
 
 /**
+ * 把概览当前的 `?servers=` 范围带到 KPI 目标链接上。
+ *
+ * `scope` 是 `?servers=` 的原始参数值（可能为空串 = 明确空选）；`null` /
+ * `undefined` 表示当前是全选、链接保持干净。保留 `servers` 后，从筛选过的
+ * 概览点 KPI 不会悄悄跳回全站口径。
+ */
+export function withOverviewScope(
+  link: string,
+  scope: string | null | undefined,
+): string {
+  if (scope === null || scope === undefined) return link;
+  const separator = link.includes("?") ? "&" : "?";
+  return `${link}${separator}servers=${encodeURIComponent(scope)}`;
+}
+
+/**
  * 「在线服务器」卡：
  * - 有离线 → 去服务器列表并只看异常（`/servers?only=abnormal`，该口径是
  *   「离线或 Xray 停止」，所以离线服务器一定会被筛出来）；
  * - 全部在线 → 留在概览的服务器状态视图。
+ * 传入 `scope` 时保留概览的服务器范围：服务器列表按同一范围过滤，概览内
+ * 视图则带着 `servers` 继续显示同一批服务器。
  */
-export function onlineServersKpiLink(offline: number): string {
-  return offline > 0 ? "/servers?only=abnormal" : "?view=server";
+export function onlineServersKpiLink(
+  offline: number,
+  scope?: string | null,
+): string {
+  return withOverviewScope(
+    offline > 0 ? "/servers?only=abnormal" : "?view=server",
+    scope,
+  );
 }
 
 /** 「在线服务器」卡的状态色：只有离线数 > 0 才是错误色。 */
@@ -54,10 +78,18 @@ export function onlineServersKpiTone(offline: number): KpiTone {
  * 「转发链」卡：阻断优先于降级，两者都为 0 时只打开转发链列表。
  * 用 `section=chains` 明确落在「转发链」子页，避免默认子页变化后跳到别处。
  */
-export function forwardChainsKpiLink(blocked: number, degraded: number): string {
-  if (blocked > 0) return "?view=chain&section=chains&status=blocked";
-  if (degraded > 0) return "?view=chain&section=chains&status=degraded";
-  return "?view=chain&section=chains";
+export function forwardChainsKpiLink(
+  blocked: number,
+  degraded: number,
+  scope?: string | null,
+): string {
+  if (blocked > 0) {
+    return withOverviewScope("?view=chain&section=chains&status=blocked", scope);
+  }
+  if (degraded > 0) {
+    return withOverviewScope("?view=chain&section=chains&status=degraded", scope);
+  }
+  return withOverviewScope("?view=chain&section=chains", scope);
 }
 
 /** 「转发链」卡的状态色：阻断 destructive，仅降级 warning，都为 0 中性。 */
@@ -71,8 +103,8 @@ export function forwardChainsKpiTone(
 }
 
 /** 「今日流量」卡：切到概览的流量视图。 */
-export function todayTrafficKpiLink(): string {
-  return "?view=traffic";
+export function todayTrafficKpiLink(scope?: string | null): string {
+  return withOverviewScope("?view=traffic", scope);
 }
 
 /** 「用户与套餐」卡：这是全局口径，直接去用户列表。 */

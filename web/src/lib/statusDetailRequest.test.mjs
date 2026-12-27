@@ -7,6 +7,7 @@ import {
   publicStatusFailureKind,
   publicStatusTerminalKind,
   shouldLoadLegacyStatusList,
+  shouldLoadStatusHealth,
   TERMINAL_DETAIL_RECHECK_MS,
 } from "./statusDetailRequest.ts";
 import { PUBLIC_STATUS_POLL_MS } from "./publicStatus.ts";
@@ -32,6 +33,58 @@ test("legacy list is only requested when the detail endpoint is unavailable", ()
       code: "http_404",
     }),
     true,
+  );
+});
+
+test("status health is only requested when both detail and legacy lack panel_name", () => {
+  // 详情已带面板名：不请求 /health（旧实现会无条件再发一次）。
+  assert.equal(
+    shouldLoadStatusHealth({
+      detailPanelName: "Pierwave",
+      legacyPanelName: null,
+    }),
+    false,
+  );
+  // 旧列表兜底带了面板名：同样不请求。
+  assert.equal(
+    shouldLoadStatusHealth({
+      detailPanelName: undefined,
+      legacyPanelName: "旧面板",
+    }),
+    false,
+  );
+  // 只有空白不算有名字。
+  assert.equal(
+    shouldLoadStatusHealth({
+      detailPanelName: "   ",
+      legacyPanelName: " ",
+      detailPending: false,
+      legacyPending: false,
+    }),
+    true,
+  );
+  // 两处都缺、且不再首次加载：请求 health 兜底页头名称。
+  assert.equal(shouldLoadStatusHealth({}), true);
+  assert.equal(
+    shouldLoadStatusHealth({ detailPending: false, legacyPending: false }),
+    true,
+  );
+  // 首次加载期间先等详情 / 旧列表数据，避免数据马上到达时白打一次 health。
+  assert.equal(
+    shouldLoadStatusHealth({ detailPending: true, legacyPending: false }),
+    false,
+  );
+  assert.equal(
+    shouldLoadStatusHealth({ detailPending: false, legacyPending: true }),
+    false,
+  );
+  // 即使仍在加载，只要手里的数据已经带 panel_name 也不请求。
+  assert.equal(
+    shouldLoadStatusHealth({
+      detailPanelName: "Pierwave",
+      detailPending: true,
+    }),
+    false,
   );
 });
 
@@ -232,7 +285,12 @@ test("the detail page reads the single-server endpoint and gates the list", () =
   assert.match(page, /shouldLoadLegacyStatusList\(/);
   assert.match(page, /usePublicStatus\(\{\s*enabled:/);
   // 页头不再从列表快照取 panel_name；改用详情可选字段 / health 兜底。
-  assert.match(page, /useHealth\(\)/);
+  // health 仍无条件调用 hook，但只有两处数据都缺 panel_name 时才真正请求。
+  assert.match(page, /useHealth\(\{\s*enabled: shouldLoadStatusHealth\(/);
+  assert.match(page, /detailPanelName: detailData\?\.panel_name/);
+  assert.match(page, /legacyPanelName: legacyData\?\.panel_name/);
+  assert.match(queries, /export function useHealth\(options: \{ enabled\?: boolean \} = \{\}\)/);
+  assert.match(queries, /enabled: options\.enabled \?\? true/);
   assert.match(api, /panel_name\?: string/);
   // 查询层必须真正尊重 enabled；否则 hook 仍会发请求。
   assert.match(queries, /export function usePublicStatus\(options: \{ enabled\?: boolean \} = \{\}\)/);

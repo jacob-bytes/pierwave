@@ -27,6 +27,7 @@ import {
 import { ChainTemplateMultiSelectField } from "@/components/chains/ChainTemplateMultiSelectField";
 import { PackageNodeScopeField } from "@/components/packages/PackageNodeScopeField";
 import { ServerMultiSelectField } from "@/components/servers/ServerMultiSelectField";
+import { ApiError } from "@/lib/api";
 import type {
   CreatePackageInput,
   Package,
@@ -42,7 +43,6 @@ import {
   useRuleTemplates,
   useSubscriptionTemplates,
   useUpdatePackage,
-  useUpdatePackageStore,
 } from "@/lib/queries";
 import { ruleTemplateErrorText } from "@/lib/ruleTemplates";
 import {
@@ -76,19 +76,6 @@ function packageNodeScope(item: Package): PackageNodeScope {
   return item.node_ids.length > 0 ? "selected" : "none";
 }
 
-/** 商店字段是否与载入时一致：没改就不发第二次 PATCH（旧后端会 404）。 */
-function sameStoreInput(
-  a: UpdatePackageStoreInput,
-  b: UpdatePackageStoreInput,
-): boolean {
-  return (
-    a.store_visible === b.store_visible &&
-    a.price_cents === b.price_cents &&
-    a.store_sort === b.store_sort &&
-    (a.store_note ?? "") === (b.store_note ?? "")
-  );
-}
-
 export function PackageFormDialog({
   open,
   onOpenChange,
@@ -97,7 +84,6 @@ export function PackageFormDialog({
   const { t: translate } = useI18n();
   const createPackage = useCreatePackage();
   const updatePackage = useUpdatePackage();
-  const updatePackageStore = useUpdatePackageStore();
   const ruleTemplates = useRuleTemplates();
   const templates = ruleTemplates.data ?? [];
   const ruleTemplateError =
@@ -114,18 +100,9 @@ export function PackageFormDialog({
         )
       : null;
   const editing = Boolean(packageItem);
-  // 载入时的商店值：只有真的改动过才调用商店端点。
-  const originalStore: UpdatePackageStoreInput | null = packageItem
-    ? {
-        store_visible: packageItem.store_visible === true,
-        price_cents: packageItem.price_cents ?? null,
-        store_sort: packageItem.store_sort ?? 0,
-        store_note: packageItem.store_note ?? null,
-      }
-    : null;
   const pending = editing
-    ? updatePackage.isPending || updatePackageStore.isPending
-    : createPackage.isPending || updatePackageStore.isPending;
+    ? updatePackage.isPending
+    : createPackage.isPending;
 
   const schema = useMemo(() => packageFormSchema(translate), [translate]);
   const form = useForm<PackageFormValues>({
@@ -204,6 +181,15 @@ export function PackageFormDialog({
           ? { node_ids: [] }
           : {};
 
+    // 商店字段与套餐本体同一个请求、同一个事务保存（5B 契约）：不再单独
+    // 调 `PATCH /packages/{id}/store`，避免套餐已保存但商店字段失败的部分成功。
+    const storeInput: UpdatePackageStoreInput = {
+      store_visible: values.store_visible,
+      price_cents: priceYuanToCents(values.store_price_yuan),
+      store_sort: values.store_sort.trim() ? Number(values.store_sort) : 0,
+      store_note: values.store_note.trim() ? values.store_note.trim() : null,
+    };
+
     const input: CreatePackageInput = {
       name: values.name,
       quota_bytes: parseGbInput(values.quota_gb),
@@ -229,19 +215,16 @@ export function PackageFormDialog({
       chain_limit: values.chain_limit.trim() ? Number(values.chain_limit) : 0,
       chain_template_ids: values.chain_template_ids,
       ...scopeFields,
+      // 四个商店字段随主请求一起发送（字段名固定，见 5B 契约）。
+      store_visible: storeInput.store_visible,
+      price_cents: storeInput.price_cents,
+      store_sort: storeInput.store_sort,
+      store_note: storeInput.store_note,
     };
 
-    const storeInput: UpdatePackageStoreInput = {
-      store_visible: values.store_visible,
-      price_cents: priceYuanToCents(values.store_price_yuan),
-      store_sort: values.store_sort.trim() ? Number(values.store_sort) : 0,
-      store_note: values.store_note.trim() ? values.store_note.trim() : null,
-    };
-
-    let saved: Package;
     try {
       if (packageItem) {
-        saved = await updatePackage.mutateAsync({
+        await updatePackage.mutateAsync({
           id: packageItem.id,
           input:
             values.node_scope === "all"
@@ -249,46 +232,47 @@ export function PackageFormDialog({
               : input,
         });
       } else {
-        saved = await createPackage.mutateAsync(input);
+        await createPackage.mutateAsync(input);
       }
     } catch (error) {
       const message = errorText(error, t("packages.form.error"));
-      form.setError("root", { message });
+      // 保存失败（含上架无价 / 零节点 / 备注过长等后端校验）必须留在表单里：
+      // 不关窗、不报成功；能对应到字段的错误放回字段，其余放表单根错误。
+      const storeField: "store_price_yuan" | "store_note" | null =
+        error instanceof ApiError
+          ? error.code === "store.price_invalid"
+            ? "store_price_yuan"
+            : error.code === "store.note_too_long"
+              ? "store_note"
+              : null
+          : null;
+      if (storeField) {
+        form.setError(storeField, { message });
+        document
+          .getElementById(
+            storeField === "store_price_yuan"
+              ? "package-store-price"
+              : "package-store-note",
+          )
+          ?.scrollIntoView({ block: "center" });
+      } else {
+        form.setError("root", { message });
+        if (error instanceof ApiError && error.code === "package.store_no_nodes") {
+          document
+            .getElementById("package-store-visible")
+            ?.scrollIntoView({ block: "center" });
+        }
+      }
       toast.error(message);
       return;
     }
 
-    /*
-     * 商店字段走独立端点。两种失败要分开处理：
-     * - 套餐本身已保存成功，不能再把表单留成「保存失败」让人重复创建；
-     * - 但商店信息没落库也不能假装成功，所以给一条明确的 warning。
-     * 未改动商店字段时不发这个请求：旧后端没有该端点，编辑额度不该报错。
-     */
-    const storeChanged = originalStore
-      ? !sameStoreInput(originalStore, storeInput)
-      : storeInput.store_visible ||
-        storeInput.price_cents !== null ||
-        storeInput.store_sort !== 0 ||
-        storeInput.store_note !== null;
-    let storeFailed = false;
-    if (storeChanged) {
-      try {
-        await updatePackageStore.mutateAsync({ id: saved.id, input: storeInput });
-      } catch {
-        storeFailed = true;
-      }
-    }
-
-    // 商店保存失败时只说一条 warning（套餐本身已保存），不叠一条成功 toast。
-    if (storeFailed) {
-      toast.warning(t("packages.store.saveFailed"));
-    } else {
-      toast.success(
-        packageItem
-          ? t("packages.form.updated")
-          : t("packages.form.created", { name: values.name }),
-      );
-    }
+    // 单请求成功才关窗；失败路径已在上面 return，弹窗保持打开。
+    toast.success(
+      packageItem
+        ? t("packages.form.updated")
+        : t("packages.form.created", { name: values.name }),
+    );
     onOpenChange(false);
   }, (errors) => {
     // 商店区块在表单最底部：价格校验失败时把字段滚进视野，

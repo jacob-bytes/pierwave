@@ -262,10 +262,49 @@ test("package form has a store block that blocks listing without a price", () =>
     /values\.store_visible && !values\.store_price_yuan\.trim\(\)/,
   );
   assert.match(SCHEMAS, /t\("packages\.store\.priceRequired"\)/);
-  // 商店字段走独立端点，且未改动时不发请求（旧后端没有该端点）。
-  assert.match(PACKAGE_FORM, /updatePackageStore\.mutateAsync/);
-  assert.match(PACKAGE_FORM, /sameStoreInput\(originalStore, storeInput\)/);
-  assert.match(PACKAGE_FORM, /t\("packages\.store\.saveFailed"\)/);
+  // 5B：商店字段随套餐创建 / 更新同一个请求原子保存，不再单独调 /store。
+  assert.doesNotMatch(PACKAGE_FORM, /updatePackageStore/);
+  assert.doesNotMatch(PACKAGE_FORM, /sameStoreInput|originalStore/);
+  assert.doesNotMatch(PACKAGE_FORM, /packages\.store\.saveFailed/);
+  assert.match(PACKAGE_FORM, /const storeInput: UpdatePackageStoreInput = \{/);
+  for (const field of [
+    "store_visible: storeInput.store_visible,",
+    "price_cents: storeInput.price_cents,",
+    "store_sort: storeInput.store_sort,",
+    "store_note: storeInput.store_note,",
+  ]) {
+    assert.ok(PACKAGE_FORM.includes(field), `payload missing ${field}`);
+  }
+  // 主请求仍只有 createPackage / updatePackage 两个入口，且都只调用一次。
+  assert.equal((PACKAGE_FORM.match(/createPackage\.mutateAsync\(/g) ?? []).length, 1);
+  assert.equal((PACKAGE_FORM.match(/updatePackage\.mutateAsync\(/g) ?? []).length, 1);
+  // 失败留在弹窗里：catch 里 setError + toast.error + return，不关闭弹窗。
+  const catchBlock = PACKAGE_FORM.slice(
+    PACKAGE_FORM.indexOf("} catch (error) {"),
+    PACKAGE_FORM.indexOf("toast.success("),
+  );
+  assert.match(catchBlock, /form\.setError\("root", \{ message \}\)|form\.setError\("store_price_yuan", \{ message \}\)/);
+  assert.match(catchBlock, /toast\.error\(message\)/);
+  assert.match(catchBlock, /return;/);
+  assert.doesNotMatch(catchBlock, /onOpenChange\(false\)/);
+  // 成功路径：先 toast.success，再关窗。
+  const successAt = PACKAGE_FORM.indexOf("toast.success(");
+  const closeAt = PACKAGE_FORM.indexOf("onOpenChange(false);", successAt);
+  assert.ok(successAt >= 0 && closeAt > successAt);
+  // API 输入类型包含四个商店字段，且更新仍走同一个 PATCH /packages/{id}。
+  const API = read("lib/api.ts");
+  for (const field of [
+    "store_visible?: boolean;",
+    "price_cents?: number | null;",
+    "store_sort?: number;",
+    "store_note?: string | null;",
+  ]) {
+    assert.match(API, new RegExp(field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  // 失败路径里针对后端校验码定位到表单字段，其余落 root。
+  assert.match(PACKAGE_FORM, /error\.code === "store\.price_invalid"/);
+  assert.match(PACKAGE_FORM, /error\.code === "store\.note_too_long"/);
+  assert.match(PACKAGE_FORM, /error\.code === "package\.store_no_nodes"/);
 });
 
 test("package list shows listed price / not listed and a redeem action", () => {

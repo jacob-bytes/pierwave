@@ -10,6 +10,7 @@ import {
   applyWatchTargetsError,
   applyWatchTargetsFromResponse,
   applyWatchTargetsPhase,
+  applyWarningsFromResponse,
   isApplyConfirmedResponse,
   isApplyOfflineResponse,
   isApplyPendingResponse,
@@ -22,6 +23,21 @@ test("an old apply_version is still pending for the requested version", () => {
   assert.equal(applyConclusion({ apply_version: null, apply_status: null }, 4), "pending");
   assert.equal(applyConclusion(undefined, 4), "pending");
   assert.equal(applyWatchPhase(watch, { apply_version: 3, apply_status: "ok" }, 2_000), "pending");
+});
+
+test("warnings are read from write responses, trimmed, deduped and tolerant", () => {
+  assert.deepEqual(
+    applyWarningsFromResponse({
+      warnings: ["  转发「a」未下发  ", "", "转发「a」未下发", 42, null, "链「b」未下发"],
+    }),
+    ["转发「a」未下发", "链「b」未下发"],
+  );
+  // 旧后端 / 空值 / 非数组：视为没有警告，不抛错。
+  assert.deepEqual(applyWarningsFromResponse({ applied: true }), []);
+  assert.deepEqual(applyWarningsFromResponse({ warnings: null }), []);
+  assert.deepEqual(applyWarningsFromResponse({ warnings: "oops" }), []);
+  assert.deepEqual(applyWarningsFromResponse(null), []);
+  assert.deepEqual(applyWarningsFromResponse("warnings"), []);
 });
 
 test("a matching ok / failed / partial result is a conclusion", () => {

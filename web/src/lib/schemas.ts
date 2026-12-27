@@ -327,7 +327,11 @@ export function settingsSecuritySchema(t: TFunction) {
       t("validation.attemptsRange"),
     ),
     login_lock_secs: requiredIntField(60, 86400, t("validation.lockRange")),
-    login_ip_lock_enabled: z.boolean(),
+    /**
+     * 旧后端不返回该键；仅当已加载的设置包含它时才会编辑 / 提交，
+     * 因此表单值允许缺省（隐藏的开关不参与保存）。
+     */
+    login_ip_lock_enabled: z.boolean().optional(),
     session_ttl_hours: requiredIntField(
       1,
       720,

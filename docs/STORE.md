@@ -6,6 +6,7 @@
 与 [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
 与 [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql)，
 与 [`0108_store_round3.sql`](../crates/domain/migrations/0108_store_round3.sql)，
+与 [`0110_instance_entitlements_snapshot.sql`](../crates/domain/migrations/0110_instance_entitlements_snapshot.sql)，
 本文是接口与业务规则的唯一契约。
 
 Self-service package purchase and redeem-code activation. The schema lives in migration
@@ -14,9 +15,10 @@ Self-service package purchase and redeem-code activation. The schema lives in mi
 and [`0097_redeem_code_creator_not_null.sql`](../crates/domain/migrations/0097_redeem_code_creator_not_null.sql)
 and [`0099_order_terms_snapshot.sql`](../crates/domain/migrations/0099_order_terms_snapshot.sql);
 and [`0108_store_round3.sql`](../crates/domain/migrations/0108_store_round3.sql);
+and [`0110_instance_entitlements_snapshot.sql`](../crates/domain/migrations/0110_instance_entitlements_snapshot.sql);
 this document is the contract for the APIs and business rules.
 
-- 版本 / Version: 迁移 0076 + 0092 + 0097 + 0099 + 0108（只追加）/ migrations 0076 + 0092 + 0097 + 0099 + 0108 (append-only)
+- 版本 / Version: 迁移 0076 + 0092 + 0097 + 0099 + 0108 + 0110（只追加）/ migrations 0076 + 0092 + 0097 + 0099 + 0108 + 0110 (append-only)
 - 币种 / Currency: 仅人民币 `CNY` / CNY only
 - 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
 
@@ -57,7 +59,7 @@ placing an order re-checks inside the transaction and returns
 | `package_name_snapshot` | 下单时的套餐名快照 / package name frozen at creation |
 | `amount_cents` | 下单时的价格快照（整数分）；兑换码订单为 0 / frozen price in cents; 0 for redeem orders |
 | `currency` | 恒为 `CNY`（CHECK 约束）/ always `CNY` (CHECK constraint) |
-| `terms_snapshot` | 迁移 0099 追加；下单（兑换码为兑换时）冻结的条款 JSON：`quota_bytes` / `period_days` / `speed_limit_kbps` / `direction` / `node_ratio` / `name` / `price_cents` / `currency`。`NULL` = 历史订单，开通时回退当前模板值 / appended by 0099: JSON terms frozen at creation (redemption for redeem records); `NULL` means a legacy order that falls back to the current template at fulfillment |
+| `terms_snapshot` | 迁移 0099 追加、0110 扩展；下单（兑换码为兑换时）冻结的条款 JSON：`quota_bytes` / `period_days` / `speed_limit_kbps` / `direction` / `node_ratio` / `name` / `price_cents` / `currency`，以及 0110 新增的 `entitlements`（见 1.5：转发/建链额度与白名单、节点范围、规则/订阅模板绑定）。`NULL` = 历史订单，开通时回退当前模板值；有 JSON 但缺 `entitlements` 字段（0110 之前的订单）= 权益继续跟随模板 / appended by 0099 and extended by 0110: JSON terms frozen at creation (redemption for redeem records); `entitlements` (see 1.5) freezes forward/chain quotas and allowlists, node scope and rule/subscription template bindings. `NULL` means a legacy order that falls back to the current template at fulfillment; a snapshot JSON without `entitlements` (pre-0110 orders) keeps following the template for those entitlements |
 | `status` | `pending` \| `paid` \| `fulfilled` \| `cancelled` |
 | `note` | 用户备注（≤ 500 字符）/ user note (max 500 chars) |
 | `provider` | `manual`（自助下单）\| `redeem`（兑换码开通记录）/ manual order or redeem record |
@@ -136,6 +138,61 @@ quota_bytes_snapshot > template quota_bytes`; effective speed and name prefer
 the snapshot and otherwise read the template. An admin `quota_override` still
 wins; clearing it falls back to the frozen snapshot, not the live template.
 
+### 1.5 `user_packages.entitlements_snapshot`（迁移 0110） / Instance entitlement snapshot
+
+迁移 0110 追加 `user_packages.entitlements_snapshot TEXT NULL`（JSON，结构为
+`OrderEntitlements`）。它冻结购买 / 兑换时套餐的全部「其余权益」，此后管理员
+修改套餐模板不会静默改变已购实例：
+
+* `forward_limit` + `forward_server_ids`：自助转发条数上限与服务器白名单；
+* `chain_limit` + `chain_template_ids`：自助建链条数上限与模板白名单；
+* `node_scope_explicit` + `node_ids`：节点范围（`false` = 全部节点）；
+* `rule_template_id` + `subscription_template_id`：套餐级规则 / 订阅模板绑定。
+
+写入路径：`create_pending_order` 在同一个 `BEGIN IMMEDIATE` 事务里读取模板并
+写入 `orders.terms_snapshot.entitlements`；兑换码 `redeem` 在同一事务里按兑换
+时模板值写入订单条款与实例快照；`fulfill_order` 把订单快照里的 `entitlements`
+原样落到实例；兑换直接写入实例。管理员人工绑卡（`bind_atomic` / `create`）与
+历史无快照订单 / 实例保持 `NULL`，继续跟随模板现值。
+
+解析口径（实例快照优先，缺失回退 live）：
+
+* 实例 `entitlements_snapshot IS NULL`：沿用旧逻辑读模板 / 关联表现值；
+* 快照存在：`forward_allowance` / `chain_allowance` 用快照里的额度与白名单，
+  `eligible_pairs_matching`（授权 / 下发 / 订阅节点范围）用快照里的
+  `node_scope_explicit` / `node_ids`，`current_rule_template_ids` /
+  `current_subscription_template_ids` 用 `json_extract` 取快照绑定。
+  **快照里的模板绑定为 null 表示「购买时未绑定」，不回退 live**；只有历史 /
+  人工绑定（无快照）才读模板。
+* 多实例合并沿用现有 `from_grants` 语义：额度取最大值，白名单取并集；
+  停用 / 过期 / 用尽的实例不发放；账户总额度总闸与节点资格口径不变。
+* **损坏快照 fail-closed**：快照列非 NULL 但 JSON 非法、不是对象或缺少必需字段
+  时，不发放转发 / 建链额度、不放行任何节点、规则 / 订阅模板视为未绑定，
+  **绝不回退到可能已被管理员放宽的模板现值**（服务端记录 warning 日志）。
+  历史 `orders.terms_snapshot` 整份 JSON 损坏仍沿用 0099 的回退当前模板口径。
+
+Migration 0110 appends `user_packages.entitlements_snapshot TEXT NULL` (JSON,
+`OrderEntitlements`). It freezes the remaining package entitlements at purchase
+or redemption so later template edits cannot silently change already-purchased
+instances: forward quota/allowlist, chain quota/template allowlist, node scope,
+and rule/subscription template bindings. `create_pending_order` writes
+`orders.terms_snapshot.entitlements` inside its `BEGIN IMMEDIATE` transaction;
+`redeem` captures the template values at redemption time into both the order and
+the instance; `fulfill_order` copies the order snapshot onto the instance.
+Manual admin binds and legacy orders/instances keep `NULL` and follow the live
+template.
+
+Resolution is snapshot-first with live fallback only when the instance has no
+snapshot. A snapshot whose template binding is null means "unbound at purchase"
+and never falls back to the live template. Multiple instances keep the existing
+`from_grants` merge semantics (max quota, union allowlist), and
+disabled/expired/exhausted instances still grant nothing. A non-NULL snapshot
+that is invalid JSON, not an object, or missing required fields is handled
+fail-closed: no forward/chain quota, no node eligibility, and no template
+binding (the template live value is never used as a fallback); server logs a
+warning. A corrupt `orders.terms_snapshot` as a whole keeps the 0099 behavior of
+falling back to the current template.
+
 ---
 
 ## 2. 管理端 API / Admin API
@@ -178,6 +235,60 @@ are JSON.
 - 套餐不存在 → `404 package.not_found`。
 - 管理员 Cookie 或 admin scope API Token 均可；无属主旧 token → `400
   redeem_code.creator_missing`（不返回 500）。
+
+#### 与套餐创建 / 更新同批保存（原子）/ Atomic save with package create/update
+
+`POST /api/v1/packages` 与 `PATCH /api/v1/packages/{id}` 额外接受可选的商店
+字段，字段名与上面的独立 store 端点一致：
+
+```json
+{
+  "store_visible": true,
+  "price_cents": 1999,
+  "store_sort": 10,
+  "store_note": "限时优惠"
+}
+```
+
+前端可以一次提交套餐本体字段 + 这四个商店字段（推荐；四个字段同时传即可）。
+JSON 形态：`store_visible` 为布尔；`price_cents` 为整数分或 `null`；`store_sort`
+为整数；`store_note` 为字符串或 `null`。
+
+- 三态语义（与套餐的 `node_ids` / `quota_bytes` 相同）：字段**缺失** = 不修改
+  （创建时取默认值：隐藏、无价格、排序 0、无备注）；`price_cents: null` /
+  `store_note: null` = 清空；具体值 = 写入。
+- 只要请求里出现任一个商店字段，就与套餐本体、节点范围、转发 / 建链规则在
+  **同一个 `BEGIN IMMEDIATE` 事务**里校验并写入；任一校验或写入失败，整个
+  创建 / 更新回滚，不会留下「套餐已改、商店未改」的半成功。
+- 商店校验复用 2.1 语义：`store_visible = true` 要求 `price_cents > 0` 且按
+  **本次写入后的节点范围**至少有一个可用节点；`store_visible = false` 允许
+  清空价格；显式 `price_cents <= 0` 仍拒绝；`store_note` 去首尾空白、空串归一
+  为 `null`、超 500 字符拒绝。错误码复用 `store.price_invalid`、
+  `package.store_no_nodes`、`store.note_too_long`、`package.not_found`、
+  `request.no_update_fields`。
+- 仅商店字段变化**不**标记期望态脏、不触发立即下发；若同一次请求还改了模板
+  字段（配额、规则 / 订阅模板、转发 / 建链额度与白名单、节点范围、限速），
+  仍按现有更新语义标脏并立即下发。
+- 返回 `{ "package": { ...含最新 store_visible/price_cents/store_sort/store_note... } }`；
+  `package.update` 审计的 `changes` 包含商店字段变化，`package.create` 审计
+  记录创建时的商店字段。权限、审计与响应形状与独立 store 端点保持一致；
+  独立 `PATCH /api/v1/packages/{id}/store` 继续可用并保持兼容。
+
+`POST /api/v1/packages` and `PATCH /api/v1/packages/{id}` also accept the
+optional store fields above (same names as the standalone endpoint). The JSON
+shape is `{store_visible: boolean, price_cents: number|null, store_sort: number,
+store_note: string|null}`; the frontend can send all four in one request. Missing
+fields are unchanged (create uses defaults: hidden, no price, sort 0, no note);
+explicit `null` clears price/note. When any store field is present it is
+validated and written in the **same `BEGIN IMMEDIATE` transaction** as the
+package body, node scope and forward/chain rules; any failure rolls back the
+whole create/update, so there is no half-saved state. Validation reuses 2.1
+(listing needs a positive price and at least one usable node under the
+resulting scope; hiding may clear the price; notes are trimmed/limited to 500
+chars) with the same error codes. Store-only changes do not mark desired state
+dirty or trigger apply; combined template + store changes keep the existing
+dirty/immediate-apply semantics. The response `package` carries the latest store
+fields and audit records them; the standalone store endpoint stays compatible.
 
 ### 2.2 `GET /api/v1/orders?status=`
 
@@ -469,6 +580,9 @@ no way to address another user.
 - 客户端传入的金额、套餐名一律忽略；`amount_cents` 与
   `package_name_snapshot` 均取服务端当前套餐（`expected_price_cents` 只用于
   确认，不会成为订单金额）。
+- 下单事务同时把套餐当前全部权益（转发 / 建链额度与白名单、节点范围、规则 /
+  订阅模板绑定）冻结进 `terms_snapshot.entitlements`（见 1.5）；之后改模板
+  不影响这张订单及开通后的实例。
 - `note` 去首尾空白，空串归一成 `null`，超 500 字符 `400 store.note_too_long`。
 - 可选 `currency`：缺省或 `CNY`；其它值 `400 store.currency_unsupported`。
 - 成功返回 `{ "order": Order }`，状态 `pending`，`provider = "manual"`。
@@ -529,7 +643,12 @@ Only the owner and only `pending` orders can be cancelled. The response is
   `provider = "redeem"`、`amount_cents = 0`、`status = "fulfilled"` 的订单，
   并把兑换码末尾 4 位写入订单 `redeem_code_last4`（脱敏，不落明文）。
   兑换码不锁定生成时的模板条款；兑换时按当时套餐值开通，并把该时刻的条款写入
-  实例冻结列与订单的 `terms_snapshot`。
+  实例冻结列与订单的 `terms_snapshot`（含 0110 的 `entitlements` 全部权益快照；
+  之后撤销 / 过期该码或修改模板都不影响已兑换实例）。Redeem codes do not lock
+  template terms at generation; redemption freezes the values at redemption time
+  into the instance snapshots and order `terms_snapshot` (including the 0110
+  entitlement snapshot), so revoking/expiring the code or editing the template
+  afterwards cannot change the redeemed instance.
   同模板续期规则与订单一致：从同模板有效实例的最晚到期与 now 的较晚者起算
   `period_days`，已过期实例不作基线。
 - `BEGIN IMMEDIATE` + 条件 UPDATE 保证同一码并发只成功一次；失败方收到
@@ -592,8 +711,21 @@ Only the owner and only `pending` orders can be cancelled. The response is
    订阅与用量逻辑沿用现有多实例口径。
 8. **订单快照**：下单时把名称 / 价格 / 币种与全部开通条款（`quota_bytes` /
    `period_days` / `speed_limit_kbps` / `direction` / `node_ratio`）冻结到
-   `terms_snapshot`。套餐改名 / 改价 / 改模板条款不影响历史订单，也不影响
-   未开通订单的开通内容；历史无快照订单回退当前模板值。
+   `terms_snapshot`，并在 `entitlements` 里冻结全部权益（迁移 0110：转发 /
+   建链额度与白名单、节点范围、规则 / 订阅模板绑定）。套餐改名 / 改价 / 改模板
+   条款与权益不影响历史订单，也不影响未开通订单的开通内容；开通后的实例按
+   `entitlements_snapshot` 解析权益，历史无快照订单 / 实例回退当前模板值。
+   实例快照 JSON 损坏时 fail-closed（不发放额度 / 不放行节点 / 模板视为未绑定），
+   不回退可能已被放宽的模板。
+   **Order snapshots:** at order creation the name, price, currency and all
+   fulfillment terms (`quota_bytes` / `period_days` / `speed_limit_kbps` /
+   `direction` / `node_ratio`) plus `entitlements` (migration 0110: forward and
+   chain quotas/allowlists, node scope, rule/subscription template bindings) are
+   frozen into `terms_snapshot`. Later template edits cannot change historical
+   orders, pending orders or fulfilled instances; legacy orders/instances without
+   a snapshot follow the live template. A corrupt instance entitlement snapshot
+   fails closed (no quota, no nodes, no template binding) instead of falling back
+   to a possibly widened template.
 9. **套餐删除**：订单与兑换码不对 `packages` 建外键；历史（fulfilled / cancelled）
    订单保留。但删除前在同一个写事务里检查**当前有效（active）**用户实例、
    `pending` / `paid` 未完成订单与仍可兑换的未用码：有则 400
@@ -762,3 +894,11 @@ Only the owner and only `pending` orders can be cancelled. The response is
   `routes::store::tests::order_is_rejected_when_package_has_no_usable_nodes`
 - 管理端订单 `username` join（>200 用户与历史孤儿订单）：
   `routes::store::tests::admin_order_list_joins_username_for_large_user_table_and_orphans`
+- 套餐权益快照冻结、新订单 / 人工绑卡 / 历史订单回退、多实例 max/union 合并与
+  过期 / 停用 / 用尽 / 账户总闸过滤、损坏快照 fail-closed、快照 null 不回退 live：
+  `pierwave_domain::repo::entitlements_snapshot_tests::*`
+- 套餐与商店字段原子保存（PATCH 同时改套餐字段 + 上架零节点整体回滚、合法保存
+  一次生效、POST 携带商店字段成功 / 失败回滚、仅商店变化不标脏）：
+  `routes::packages::tests::patch_package_with_store_fields_is_atomic`、
+  `routes::packages::tests::create_package_with_store_fields_is_atomic`、
+  `routes::packages::tests::store_only_patch_does_not_mark_desired_dirty_but_template_change_still_does`

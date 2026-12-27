@@ -190,6 +190,7 @@ import {
   withBillingVisibility,
 } from "@/lib/publicStatusSettings";
 import { invalidateQueryKeys } from "@/lib/queryInvalidation";
+import { publishAuthSync } from "@/lib/authSync";
 import {
   CHAIN_HEALTH_POLL_MS,
   isChainHealthUnsupported,
@@ -428,10 +429,11 @@ export function usePanelName(): string {
   return name && name.length > 0 ? name : "pierwave";
 }
 
-export function useHealth() {
+export function useHealth(options: { enabled?: boolean } = {}) {
   return useQuery<Health>({
     queryKey: queryKeys.health,
     queryFn: api.health,
+    enabled: options.enabled ?? true,
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -1153,14 +1155,19 @@ export function useUnbindTelegram() {
 }
 
 interface TelegramPrefsContext {
-  previous?: MeTelegram;
+  /** 本次切换的类型。 */
+  kind: TelegramPrefKind;
+  /** 本次切换前该类型的值；回滚只恢复这一类。 */
+  previous: boolean;
 }
 
 /**
  * 切换一类通知。
  *
- * 乐观更新缓存让开关立刻响应；失败时用 `onMutate` 的快照回滚，并用 toast
- * 告诉用户「已恢复原状态」。后端返回的 prefs 是权威值，成功后覆盖缓存。
+ * 乐观更新缓存让开关立刻响应；失败时**只回滚本次切换的那一类**，成功后也只
+ * 合并本次类型的权威值。不同通知类型并发切换时（即使 onMutate 先于串行的
+ * mutationFn 执行）不会互相覆盖或把已成功 / 失败的其它类型回滚到旧快照。
+ * 同一组 PATCH 通过 `scope` 串行执行（也覆盖同一类型的快速连点）。
  */
 export function useUpdateTelegramPrefs() {
   const queryClient = useQueryClient();
@@ -1170,6 +1177,9 @@ export function useUpdateTelegramPrefs() {
     { kind: TelegramPrefKind; enabled: boolean },
     TelegramPrefsContext
   >({
+    // 同一组 PATCH 串行执行，避免响应乱序；乐观值 / 回滚按 kind 隔离，
+    // 即使多个 onMutate 在第一个请求完成前就先后执行也不会互相覆盖。
+    scope: { id: "me-telegram-prefs" },
     mutationFn: ({ kind, enabled }) =>
       api.me.telegram.updatePrefs(kind, enabled),
     onMutate: async ({ kind, enabled }) => {
@@ -1177,22 +1187,44 @@ export function useUpdateTelegramPrefs() {
       const previous = queryClient.getQueryData<MeTelegram>(
         queryKeys.meTelegram,
       );
+      const previousValue = previous?.prefs[kind] === true;
       if (previous) {
         queryClient.setQueryData<MeTelegram>(queryKeys.meTelegram, {
           ...previous,
           prefs: nextTelegramPrefs(previous.prefs, kind, enabled),
         });
       }
-      return { previous };
+      return { kind, previous: previousValue };
     },
     onError: (_error, _variables, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(queryKeys.meTelegram, context.previous);
-      }
-    },
-    onSuccess: (payload) => {
+      if (!context) return;
+      // 只回滚本类：其它类型的乐观更新或已成功结果保持不变。
       queryClient.setQueryData<MeTelegram>(queryKeys.meTelegram, (current) =>
-        current ? { ...current, prefs: payload.prefs } : current,
+        current
+          ? {
+              ...current,
+              prefs: nextTelegramPrefs(
+                current.prefs,
+                context.kind,
+                context.previous,
+              ),
+            }
+          : current,
+      );
+    },
+    onSuccess: (payload, { kind }) => {
+      // 只合并本类的服务端权威值，不能整份覆盖（会抹掉其它在途切换的乐观值）。
+      queryClient.setQueryData<MeTelegram>(queryKeys.meTelegram, (current) =>
+        current
+          ? {
+              ...current,
+              prefs: nextTelegramPrefs(
+                current.prefs,
+                kind,
+                payload.prefs[kind] === true,
+              ),
+            }
+          : current,
       );
     },
   });
@@ -1592,10 +1624,15 @@ export function useCheckUpdates() {
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Settings, Error, UpdateSettingsInput>({
     mutationFn: async (input) => {
-      const response = await api.settings.patch(input);
+      // 设置写响应目前不带 apply 字段；仍统一走 track 以接收未来 / 后端的
+      // warnings（非空时由全局 ApplyPendingNotice 展示，不当作失败）。
+      const response = await trackApplyRequest(applyWatch, () =>
+        api.settings.patch(input),
+      );
       return { ...response.items, secret_errors: response.secret_errors };
     },
     onSuccess: (items) => {
@@ -3275,9 +3312,11 @@ function invalidateSubscriptionViews(
 
 export function useCreateUser() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<UserView, Error, CreateUserInput>({
-    mutationFn: async (input) => (await api.createUser(input)).user,
+    mutationFn: async (input) =>
+      (await trackApplyRequest(applyWatch, () => api.createUser(input))).user,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["users"] });
       invalidateSubscriptionViews(queryClient);
@@ -3359,9 +3398,11 @@ export function usePackages() {
 
 export function useCreatePackage() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<Package, Error, CreatePackageInput>({
-    mutationFn: async (input) => (await api.createPackage(input)).package,
+    mutationFn: async (input) =>
+      (await trackApplyRequest(applyWatch, () => api.createPackage(input))).package,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["packages"] });
       invalidateSubscriptionViews(queryClient);
@@ -3371,6 +3412,7 @@ export function useCreatePackage() {
 
 export function useUpdatePackage() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     Package,
@@ -3378,7 +3420,8 @@ export function useUpdatePackage() {
     { id: string; input: UpdatePackageInput }
   >({
     mutationFn: async ({ id, input }) =>
-      (await api.updatePackage(id, input)).package,
+      (await trackApplyRequest(applyWatch, () => api.updatePackage(id, input)))
+        .package,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["packages"] });
       void queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -3392,9 +3435,10 @@ export function useUpdatePackage() {
 
 export function useDeletePackage() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<{ ok: true }, Error, string>({
-    mutationFn: (id) => api.deletePackage(id),
+    mutationFn: (id) => trackApplyRequest(applyWatch, () => api.deletePackage(id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["packages"] });
       invalidateSubscriptionViews(queryClient);
@@ -3410,6 +3454,7 @@ export function useDeletePackage() {
  */
 export function useUpdatePackageStore() {
   const queryClient = useQueryClient();
+  const applyWatch = useApplyPendingWatcher();
 
   return useMutation<
     Package,
@@ -3417,7 +3462,11 @@ export function useUpdatePackageStore() {
     { id: string; input: UpdatePackageStoreInput }
   >({
     mutationFn: async ({ id, input }) =>
-      (await api.updatePackageStore(id, input)).package,
+      (
+        await trackApplyRequest(applyWatch, () =>
+          api.updatePackageStore(id, input),
+        )
+      ).package,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["packages"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
@@ -3762,8 +3811,13 @@ export function useLogin() {
       mutationFn: async ({ username, password }) =>
         (await api.login(username, password)).user,
       onSuccess: (user) => {
+        // 同一标签页退出后换账号登录时，QueryClient 里可能还留着上一个会话的
+        // 用户 / 服务器 / 订单 / 设置缓存。先整体清空，再写入当前用户。
+        queryClient.clear();
         queryClient.setQueryData(queryKeys.me, user);
         void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
+        // 通知其它标签页：清缓存并按新会话重新加载，不能继续展示旧账号数据。
+        publishAuthSync("login");
       },
     },
   );
@@ -3776,6 +3830,8 @@ export function useLogout() {
     mutationFn: api.logout,
     onSettled: () => {
       queryClient.clear();
+      // 请求失败也清本地缓存并通知其它标签页回登录页（onSettled 语义）。
+      publishAuthSync("logout");
     },
   });
 }

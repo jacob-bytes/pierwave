@@ -54,6 +54,7 @@ import {
   type KpiTone,
 } from "@/lib/overviewKpiLinks";
 import { statsErrorText } from "@/lib/overviewErrors";
+import { serverIdsSelectionParam } from "@/lib/overviewScope";
 import { OVERVIEW_TRAFFIC_DAYS } from "@/lib/overviewViews";
 import { trafficDayOverDay } from "@/lib/trafficDelta";
 import { cn } from "@/lib/utils";
@@ -496,6 +497,12 @@ export default function OverviewPage() {
 
   const stats = statsQuery.data;
   const trafficDelta = trafficDayOverDay(traffic.data?.days);
+  // 当前概览是否缩窄了服务器范围：KPI 跳转要带上同一个 `servers` 参数，
+  // 不能从筛选过的数字点进去却看到全站列表。
+  const scopeParam = serverIdsSelectionParam(
+    scope.servers,
+    scope.selectedIds,
+  );
   const scopeReady = scope.ready && scope.servers.length > 0;
   const emptyScope = scopeReady && scope.selectedIds.length === 0;
   const scopedOnline = scopeReady
@@ -620,7 +627,7 @@ export default function OverviewPage() {
             data-overview-kpis
           >
             <KpiCard
-              to={onlineServersKpiLink(scopedOffline)}
+              to={onlineServersKpiLink(scopedOffline, scopeParam)}
               tone={onlineServersKpiTone(scopedOffline)}
               label={t("overview.onlineServers")}
               icon={ServerIcon}
@@ -687,7 +694,7 @@ export default function OverviewPage() {
               global
             />
             <KpiCard
-              to={forwardChainsKpiLink(chainBlocked, chainDegraded)}
+              to={forwardChainsKpiLink(chainBlocked, chainDegraded, scopeParam)}
               tone={forwardChainsKpiTone(chainBlocked, chainDegraded)}
               label={t("overview.forwardChains")}
               icon={WaypointsIcon}
@@ -719,7 +726,7 @@ export default function OverviewPage() {
               global
             />
             <KpiCard
-              to={todayTrafficKpiLink()}
+              to={todayTrafficKpiLink(scopeParam)}
               label={t("overview.todayTraffic")}
               icon={ActivityIcon}
               settleKey={`${todayBytes ?? "—"}`}

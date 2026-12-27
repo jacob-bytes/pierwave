@@ -13,6 +13,7 @@ import {
   onlineServersKpiTone,
   todayTrafficKpiLink,
   usersKpiLink,
+  withOverviewScope,
 } from "./overviewKpiLinks.ts";
 import { applyServerListFilters } from "./serverListFilters.ts";
 
@@ -102,6 +103,55 @@ test("今日流量 / 用户与套餐卡：相对搜索与绝对路径", () => {
 
   assert.equal(usersKpiLink(), "/users");
   assertAbsolutePath(usersKpiLink());
+});
+
+test("KPI links keep the overview's servers scope when one is active", () => {
+  // 默认（全选）不附加 servers，链接保持干净。
+  assert.equal(withOverviewScope("?view=traffic", null), "?view=traffic");
+  assert.equal(withOverviewScope("/servers?only=abnormal", undefined), "/servers?only=abnormal");
+  // 筛选后的概览：留在概览的链接带着 servers 继续看同一批服务器。
+  assert.equal(
+    forwardChainsKpiLink(0, 0, "s1,s2"),
+    "?view=chain&section=chains&servers=s1%2Cs2",
+  );
+  assert.equal(todayTrafficKpiLink("s1,s2"), "?view=traffic&servers=s1%2Cs2");
+  // 有离线时钻取到服务器列表也保留范围（列表页按 ?servers= 过滤）；
+  // 全选时仍是不带多余参数的旧链接。
+  assert.equal(onlineServersKpiLink(0, "s1,s2"), "?view=server&servers=s1%2Cs2");
+  assert.equal(
+    onlineServersKpiLink(2, "s1,s2"),
+    "/servers?only=abnormal&servers=s1%2Cs2",
+  );
+  assert.equal(onlineServersKpiLink(2), "/servers?only=abnormal");
+  // 空选（`?servers=` 的空串）必须保留为空参数，不能当成全选。
+  assert.equal(todayTrafficKpiLink(""), "?view=traffic&servers=");
+  // 解析回来与原始 id 列表一致。
+  const parsed = new URL(
+    todayTrafficKpiLink("s1,s2"),
+    "http://panel.example.com",
+  ).searchParams.get("servers");
+  assert.equal(parsed, "s1,s2");
+});
+
+test("Overview passes the active scope into KPI links and Servers honors it", () => {
+  assert.match(OVERVIEW, /serverIdsSelectionParam\(/);
+  assert.match(OVERVIEW, /onlineServersKpiLink\(scopedOffline, scopeParam\)/);
+  assert.match(
+    OVERVIEW,
+    /forwardChainsKpiLink\(chainBlocked, chainDegraded, scopeParam\)/,
+  );
+  assert.match(OVERVIEW, /todayTrafficKpiLink\(scopeParam\)/);
+  const servers = readFileSync(
+    path.resolve(HERE, "../pages/Servers.tsx"),
+    "utf8",
+  );
+  assert.match(servers, /const scopeParam = searchParams\.get\("servers"\)/);
+  assert.match(servers, /parseServerIdsParam\(scopeParam\)/);
+  assert.match(servers, /data-slot="server-scope-filter"/);
+  assert.match(servers, /onClick=\{clearScopeFilter\}/);
+  assert.match(servers, /next\.delete\("servers"\)/);
+  assert.match(ZH, /scopeFilter: "概览范围 \{n\} 台"/);
+  assert.match(EN, /scopeFilter: "Overview scope · \{n\} servers"/);
 });
 
 test("在线服务器卡：0 台离线保持中性，有离线才是 destructive", () => {

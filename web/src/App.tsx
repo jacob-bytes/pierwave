@@ -21,6 +21,7 @@ import {
 import { safeNextPath } from "@/lib/auth";
 import { errorText } from "@/lib/errors";
 import { useInputModality } from "@/lib/inputModality";
+import { useAuthSync } from "@/lib/useAuthSync";
 import { useI18n } from "@/i18n";
 import NotFoundPage from "@/pages/NotFound";
 import { LoginSkeleton } from "@/pages/LoginSkeleton";
@@ -110,6 +111,8 @@ function StatusDetailRoute() {
 export default function App() {
   // 全站只注册一次：登录页 / 公开状态页不挂 AppShell，统一挂在路由根上。
   useInputModality();
+  // 跨标签页会话同步同样只注册一次：登录 / 登出事件到达时清空本标签页缓存。
+  useAuthSync();
   const { t } = useI18n();
   const { pathname } = useLocation();
   // 已知公开路由 + 它们的未知子路径；`/statuses` 这类别的路径仍走登录守卫。

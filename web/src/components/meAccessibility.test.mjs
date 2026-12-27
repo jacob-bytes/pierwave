@@ -502,6 +502,16 @@ test("lists use real list semantics and tables keep a caption", () => {
   assert.match(packages, /<ol data-slot="event-timeline">/);
   const subscription = read("pages/me/Subscription.tsx");
   assert.match(subscription, /<ul\n\s+data-slot="me-nodes-grid"/);
-  // 节点磁贴保持可聚焦（上一轮验收的行为）：键盘焦点可见，不改变交互。
-  assert.match(subscription, /tabIndex=\{0\}/);
+  // 节点磁贴是纯展示的列表项，不能为了 focus-visible 样式假装可交互地进入
+  // Tab 序列（读屏 / 键盘会停在一个没有任何操作的元素上）。
+  const tile = subscription.slice(
+    subscription.indexOf('data-slot="me-node-tile"'),
+  );
+  assert.doesNotMatch(tile.slice(0, 1000), /tabIndex=/);
+  assert.doesNotMatch(subscription, /tabIndex=\{0\}/);
+  // 仅剩「已全部加载」状态文本保留程序化聚焦（-1），用于加载完成后的焦点安置。
+  assert.match(
+    subscription,
+    /data-slot="me-nodes-all-loaded"[\s\S]{0,200}tabIndex=\{-1\}/,
+  );
 });

@@ -749,8 +749,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                   <li
                     key={node.id}
                     data-slot="me-node-tile"
-                    tabIndex={0}
-                    className="group min-w-0 rounded-lg border border-border bg-muted/20 p-3 transition-colors duration-150 hover:border-primary/30 hover:bg-muted/40 focus-visible:border-primary/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="group min-w-0 rounded-lg border border-border bg-muted/20 p-3 transition-colors duration-150 hover:border-primary/30 hover:bg-muted/40"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span

@@ -36,12 +36,6 @@ import { SsMethodBadge } from "@/components/nodes/SsMethodBadge";
 import { ApplyStatusSection } from "@/components/servers/ApplyStatus";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
 import { SpeedLimitBadge } from "@/components/SpeedLimitBadge";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -345,7 +339,6 @@ export default function NodesPage() {
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Node | null>(null);
   const [trafficTarget, setTrafficTarget] = useState<Node | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
   // TCPing 结果不落库、不轮询；按节点 id 保留到下次刷新页面。
   const [tcpingStates, setTcpingStates] = useState<Record<string, TcpingState>>(
     {},
@@ -457,7 +450,6 @@ export default function NodesPage() {
         const nextWarnings = Array.isArray(result.warnings)
           ? result.warnings.filter((warning) => warning.trim().length > 0)
           : [];
-        setWarnings(nextWarnings);
         // 排队批次已被手动 apply 消费但 Agent 还没确认：由全局 apply
         // watcher 显示等待状态，不能在这里误报「已成功应用」。
         if (result.applied === false) return;
@@ -699,32 +691,6 @@ export default function NodesPage() {
           }
         />
       </div>
-
-      {warnings.length > 0 ? (
-        <Alert className="border-warning/40 bg-warning/5 text-warning">
-          <TriangleAlertIcon />
-          <AlertTitle>
-            {t("nodes.warningsTitle", { n: warnings.length })}
-          </AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc space-y-1 pl-4 text-warning/90">
-              {warnings.map((warning, index) => (
-                <li key={`${index}-${warning}`}>{warning}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-          <AlertAction>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("nodes.closeWarning")}
-              onClick={() => setWarnings([])}
-            >
-              <XIcon />
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
 
       <ApplyPendingNotice watcher={applyWatch} />
 

@@ -15449,20 +15449,38 @@ pub mod chain_templates {
         chain_limit: i64,
         template_ids: &[String],
     ) -> anyhow::Result<bool> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let ts = now();
+        if !write_package_templates_in(tx.conn(), package_id, chain_limit, template_ids, ts).await?
+        {
+            return Ok(false);
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// 事务内版本：只写 `packages.chain_limit` 与 `package_chain_templates`，
+    /// 不触碰配置代次 / 提交。返回套餐是否存在。
+    pub(super) async fn write_package_templates_in(
+        conn: &mut sqlx::SqliteConnection,
+        package_id: &str,
+        chain_limit: i64,
+        template_ids: &[String],
+        ts: i64,
+    ) -> anyhow::Result<bool> {
         let res = sqlx::query("UPDATE packages SET chain_limit = ?, updated_at = ? WHERE id = ?")
             .bind(chain_limit)
             .bind(ts)
             .bind(package_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         if res.rows_affected() == 0 {
             return Ok(false);
         }
         sqlx::query("DELETE FROM package_chain_templates WHERE package_id = ?")
             .bind(package_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         for template_id in template_ids {
             sqlx::query(
@@ -15471,55 +15489,81 @@ pub mod chain_templates {
             )
             .bind(package_id)
             .bind(template_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         }
-        touch_config_revision_in(&mut tx, ts).await?;
-        tx.commit().await?;
         Ok(true)
     }
 
     /// 用户当前生效的自助建链额度与模板白名单。
     ///
-    /// 每次写入都现查，**不缓存**；状态判定复用
+    /// 每个生效实例优先使用购买 / 兑换时冻结的 `entitlements_snapshot`；历史 /
+    /// 人工绑定实例没有快照时继续读取模板现值。状态判定复用
     /// [`crate::models::package_status_at`]，停用 / 过期 / 用尽的套餐都不发放。
+    /// 快照 JSON 损坏时按 fail-closed 处理（不发放额度、不放行模板）。
     /// 语义与 [`super::packages::forward_allowance`] 完全一致。
     pub async fn chain_allowance(
         pool: &SqlitePool,
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::chain_templates::ChainTemplateAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
-            "SELECT p.id, p.chain_limit, up.expires_at,
+        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64, Option<String>)>(
+            &format!(
+                "SELECT p.id, p.chain_limit, up.expires_at,
                     COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
-                    up.used_bytes
+                    up.used_bytes, up.entitlements_snapshot
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
              WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
-        ))
+            ),
+        )
         .bind(user_id)
         .bind(now)
         .fetch_all(pool)
         .await?;
 
         let mut grants: Vec<(i64, Vec<String>)> = Vec::new();
-        for (package_id, chain_limit, expires_at, quota_bytes, used_bytes) in rows {
+        for (
+            package_id,
+            live_chain_limit,
+            expires_at,
+            quota_bytes,
+            used_bytes,
+            entitlements_snapshot,
+        ) in rows
+        {
             if crate::models::package_status_at("active", expires_at, quota_bytes, used_bytes, now)
                 != "active"
             {
                 continue;
             }
-            // 不发放条数的套餐不需要白名单，省一次查询也避免误放行。
-            let template_ids: Vec<String> = if chain_limit > 0 {
-                sqlx::query_scalar(
-                    "SELECT template_id FROM package_chain_templates
-                     WHERE package_id = ? ORDER BY template_id ASC",
-                )
-                .bind(&package_id)
-                .fetch_all(pool)
-                .await?
-            } else {
-                Vec::new()
+            let (chain_limit, template_ids) = match entitlements_snapshot.as_deref() {
+                Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
+                    Ok(entitlements) => (entitlements.chain_limit, entitlements.chain_template_ids),
+                    Err(error) => {
+                        tracing::warn!(
+                            %package_id,
+                            %error,
+                            "套餐实例权益快照损坏，按 fail-closed 不发放自助建链额度"
+                        );
+                        continue;
+                    }
+                },
+                None => {
+                    // 不发放条数的套餐不需要白名单，省一次查询也避免误放行。
+                    let template_ids: Vec<String> = if live_chain_limit > 0 {
+                        sqlx::query_scalar(
+                            "SELECT template_id FROM package_chain_templates
+                             WHERE package_id = ? ORDER BY template_id ASC",
+                        )
+                        .bind(&package_id)
+                        .fetch_all(pool)
+                        .await?
+                    } else {
+                        Vec::new()
+                    };
+                    (live_chain_limit, template_ids)
+                }
             };
             grants.push((chain_limit, template_ids));
         }
@@ -15901,10 +15945,75 @@ pub mod packages {
         pub node_ids: Patch<Vec<String>>,
     }
 
+    /// 新建套餐时一并写入的自助转发 / 建链规则（迁移 0044 / 0046）。
+    #[derive(Debug, Clone, Default)]
+    pub struct NewPackageRules {
+        pub forward_limit: i64,
+        pub forward_server_ids: Vec<String>,
+        pub chain_limit: i64,
+        pub chain_template_ids: Vec<String>,
+    }
+
+    /// PATCH 时随套餐本体一起提交的规则补丁；`None` = 对应项不修改。
+    #[derive(Debug, Clone, Default)]
+    pub struct PackageRulesPatch {
+        pub forward_limit: Option<i64>,
+        pub forward_server_ids: Option<Vec<String>>,
+        pub chain_limit: Option<i64>,
+        pub chain_template_ids: Option<Vec<String>>,
+    }
+
+    /// 创建 / 更新套餐（含节点范围、转发 / 建链规则与可选商店字段）的
+    /// 原子保存结果。任何校验失败时整个 `BEGIN IMMEDIATE` 事务都已回滚。
+    #[derive(Debug)]
+    pub enum SavePackageOutcome {
+        Saved(Box<Package>),
+        NotFound,
+        /// 想上架但套餐当前没有可用节点；整个事务回滚。
+        StoreNoNodes,
+        /// 想上架但价格缺失 / 非正；整个事务回滚。
+        StorePriceInvalid,
+    }
+
     pub async fn create(pool: &SqlitePool, input: NewPackage) -> anyhow::Result<Package> {
+        match create_atomic(pool, input, NewPackageRules::default(), None).await? {
+            SavePackageOutcome::Saved(package) => Ok(*package),
+            other => Err(anyhow::anyhow!("套餐创建后读取失败：{other:?}")),
+        }
+    }
+
+    /// 原子创建套餐：套餐本体、节点范围、自助转发 / 建链规则与可选商店字段
+    /// 在**同一个 `BEGIN IMMEDIATE` 事务**里校验并写入。
+    ///
+    /// `store` 为 `Some` 时按现有 [`set_store_checked`] 语义校验：上架要求
+    /// 正价格且至少一个可用节点（按本次写入后的节点范围计算）；任一失败整个
+    /// 事务回滚，不会留下「套餐已建、商店未保存」的半成功。
+    pub async fn create_atomic(
+        pool: &SqlitePool,
+        input: NewPackage,
+        rules: NewPackageRules,
+        store: Option<StoreUpdate>,
+    ) -> anyhow::Result<SavePackageOutcome> {
         let id = Uuid::new_v4().to_string();
+        if let Some(store) = &store {
+            if store.store_visible && !store.price_cents.is_some_and(|price| price > 0) {
+                return Ok(SavePackageOutcome::StorePriceInvalid);
+            }
+        }
+        let NewPackage {
+            name,
+            quota_bytes,
+            period_days,
+            direction,
+            node_ratio,
+            speed_limit_kbps,
+            rule_template_id,
+            subscription_template_id,
+            node_ids,
+        } = input;
+        let node_scope_explicit = node_ids.is_some();
         // 配额/范围写入必须原子：先拿写锁，避免两个创建请求交错写 package_nodes。
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let ts = now();
         sqlx::query(
             "INSERT INTO packages
@@ -15914,44 +16023,76 @@ pub mod packages {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
-        .bind(&input.name)
-        .bind(input.quota_bytes)
-        .bind(input.period_days)
-        .bind(&input.direction)
-        .bind(input.node_ratio)
-        .bind(input.speed_limit_kbps)
-        .bind(input.rule_template_id)
-        .bind(input.subscription_template_id)
+        .bind(&name)
+        .bind(quota_bytes)
+        .bind(period_days)
+        .bind(&direction)
+        .bind(node_ratio)
+        .bind(speed_limit_kbps)
+        .bind(rule_template_id)
+        .bind(subscription_template_id)
         .bind(ts)
-        .bind(i64::from(input.node_ids.is_some()))
+        .bind(i64::from(node_scope_explicit))
         .bind(ts)
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
-        if let Some(node_ids) = &input.node_ids {
-            insert_scope(&mut tx, &id, node_ids).await?;
+        if let Some(node_ids) = &node_ids {
+            insert_scope(tx.conn(), &id, node_ids).await?;
         }
-        touch_config_revision_in(&mut tx, ts).await?;
+        if !write_forward_rules_in(
+            tx.conn(),
+            &id,
+            rules.forward_limit,
+            &rules.forward_server_ids,
+            ts,
+        )
+        .await?
+        {
+            anyhow::bail!("套餐创建后写入自助转发规则失败：{id}");
+        }
+        if !super::chain_templates::write_package_templates_in(
+            tx.conn(),
+            &id,
+            rules.chain_limit,
+            &rules.chain_template_ids,
+            ts,
+        )
+        .await?
+        {
+            anyhow::bail!("套餐创建后写入自助建链规则失败：{id}");
+        }
+        if let Some(store) = &store {
+            if store.store_visible {
+                let usable = usable_node_count_in(tx.conn(), &id, node_scope_explicit).await?;
+                if usable <= 0 {
+                    return Ok(SavePackageOutcome::StoreNoNodes);
+                }
+            }
+            apply_store_update(tx.conn(), &id, store, ts).await?;
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
         tx.commit().await?;
-        find_by_id(pool, &id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("套餐创建后读取失败"))
+        match find_by_id(pool, &id).await? {
+            Some(package) => Ok(SavePackageOutcome::Saved(Box::new(package))),
+            None => Err(anyhow::anyhow!("套餐创建后读取失败")),
+        }
     }
 
     /// 覆盖写 `package_nodes`；调用方负责先用 [`super::nodes::missing_ids`] 校验。
     async fn insert_scope(
-        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        conn: &mut sqlx::SqliteConnection,
         package_id: &str,
         node_ids: &[String],
     ) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM package_nodes WHERE package_id = ?")
             .bind(package_id)
-            .execute(&mut **tx)
+            .execute(&mut *conn)
             .await?;
         for node_id in node_ids {
             sqlx::query("INSERT INTO package_nodes (package_id, node_id) VALUES (?, ?)")
                 .bind(package_id)
                 .bind(node_id)
-                .execute(&mut **tx)
+                .execute(&mut *conn)
                 .await?;
         }
         Ok(())
@@ -16015,6 +16156,66 @@ pub mod packages {
         super::chain_templates::fill_package_templates(pool, packages).await
     }
 
+    /// 在给定连接 / 事务上读取套餐当前的全部权益，构造可冻结的快照。
+    ///
+    /// 下单（`store::create_pending_order`）与兑换（`store::redeem`）在各自的
+    /// `BEGIN IMMEDIATE` 事务里调用，保证快照与订单 / 实例、模板修改串行化。
+    /// 套餐不存在返回 `None`。
+    pub(crate) async fn load_entitlements_in(
+        conn: &mut sqlx::SqliteConnection,
+        package_id: &str,
+    ) -> anyhow::Result<Option<OrderEntitlements>> {
+        let row = sqlx::query_as::<_, (i64, i64, bool, Option<String>, Option<String>)>(
+            "SELECT forward_limit, chain_limit, node_scope_explicit,
+                    rule_template_id, subscription_template_id
+             FROM packages WHERE id = ?",
+        )
+        .bind(package_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some((
+            forward_limit,
+            chain_limit,
+            node_scope_explicit,
+            rule_template_id,
+            subscription_template_id,
+        )) = row
+        else {
+            return Ok(None);
+        };
+        let forward_server_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT server_id FROM package_forward_servers
+             WHERE package_id = ? ORDER BY server_id ASC",
+        )
+        .bind(package_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let chain_template_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT template_id FROM package_chain_templates
+             WHERE package_id = ? ORDER BY template_id ASC",
+        )
+        .bind(package_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let node_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT node_id FROM package_nodes
+             WHERE package_id = ? ORDER BY node_id ASC",
+        )
+        .bind(package_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(Some(OrderEntitlements {
+            forward_limit,
+            forward_server_ids,
+            chain_limit,
+            chain_template_ids,
+            node_scope_explicit,
+            node_ids,
+            rule_template_id,
+            subscription_template_id,
+        }))
+    }
+
     /// 批量补齐自助转发服务器白名单；与节点范围分开查，避免 JOIN 放大行数。
     async fn fill_forward_servers(
         pool: &SqlitePool,
@@ -16056,20 +16257,37 @@ pub mod packages {
         forward_limit: i64,
         server_ids: &[String],
     ) -> anyhow::Result<bool> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let ts = now();
+        if !write_forward_rules_in(tx.conn(), package_id, forward_limit, server_ids, ts).await? {
+            return Ok(false);
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// 事务内版本：只写 `packages.forward_limit` 与 `package_forward_servers`，
+    /// 不触碰配置代次 / 提交。返回套餐是否存在。
+    pub(super) async fn write_forward_rules_in(
+        conn: &mut sqlx::SqliteConnection,
+        package_id: &str,
+        forward_limit: i64,
+        server_ids: &[String],
+        ts: i64,
+    ) -> anyhow::Result<bool> {
         let res = sqlx::query("UPDATE packages SET forward_limit = ?, updated_at = ? WHERE id = ?")
             .bind(forward_limit)
             .bind(ts)
             .bind(package_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         if res.rows_affected() == 0 {
             return Ok(false);
         }
         sqlx::query("DELETE FROM package_forward_servers WHERE package_id = ?")
             .bind(package_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         for server_id in server_ids {
             sqlx::query(
@@ -16077,55 +16295,85 @@ pub mod packages {
             )
             .bind(package_id)
             .bind(server_id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         }
-        touch_config_revision_in(&mut tx, ts).await?;
-        tx.commit().await?;
         Ok(true)
     }
 
     /// 用户当前生效的自助转发额度与服务器白名单。
     ///
-    /// 每次写入都现查，**不缓存**：管理员改套餐后下一条请求立即按新值判定。
-    /// 状态判定复用 [`crate::models::package_status_at`]：停用 / 过期 / 用尽
-    /// 的套餐都不发条数，也不放行服务器。
+    /// 每个生效实例优先使用购买时冻结的 `entitlements_snapshot`；历史 / 人工
+    /// 绑定实例没有快照时继续读取模板现值。状态判定复用
+    /// [`crate::models::package_status_at`]：停用 / 过期 / 用尽的套餐都不发
+    /// 条数，也不放行服务器。
+    ///
+    /// 快照 JSON 损坏时按 fail-closed 处理：该实例不发放额度、也不放行服务器
+    /// （绝不回退到可能已被管理员放宽的模板现值）。
     pub async fn forward_allowance(
         pool: &SqlitePool,
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::forwards::ForwardAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
-            "SELECT p.id, p.forward_limit, up.expires_at,
+        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64, Option<String>)>(
+            &format!(
+                "SELECT p.id, p.forward_limit, up.expires_at,
                     COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
-                    up.used_bytes
+                    up.used_bytes, up.entitlements_snapshot
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
              WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
-        ))
+            ),
+        )
         .bind(user_id)
         .bind(now)
         .fetch_all(pool)
         .await?;
 
         let mut grants: Vec<(i64, Vec<String>)> = Vec::new();
-        for (package_id, forward_limit, expires_at, quota_bytes, used_bytes) in rows {
+        for (
+            package_id,
+            live_forward_limit,
+            expires_at,
+            quota_bytes,
+            used_bytes,
+            entitlements_snapshot,
+        ) in rows
+        {
             if crate::models::package_status_at("active", expires_at, quota_bytes, used_bytes, now)
                 != "active"
             {
                 continue;
             }
-            // 只在确实发放条数时才需要白名单，省一次查询也避免误放行。
-            let server_ids: Vec<String> = if forward_limit > 0 {
-                sqlx::query_scalar(
-                    "SELECT server_id FROM package_forward_servers
-                     WHERE package_id = ? ORDER BY server_id ASC",
-                )
-                .bind(&package_id)
-                .fetch_all(pool)
-                .await?
-            } else {
-                Vec::new()
+            let (forward_limit, server_ids) = match entitlements_snapshot.as_deref() {
+                Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
+                    Ok(entitlements) => {
+                        (entitlements.forward_limit, entitlements.forward_server_ids)
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            %package_id,
+                            %error,
+                            "套餐实例权益快照损坏，按 fail-closed 不发放自助转发额度"
+                        );
+                        continue;
+                    }
+                },
+                None => {
+                    // 只在确实发放条数时才需要白名单，省一次查询也避免误放行。
+                    let server_ids: Vec<String> = if live_forward_limit > 0 {
+                        sqlx::query_scalar(
+                            "SELECT server_id FROM package_forward_servers
+                             WHERE package_id = ? ORDER BY server_id ASC",
+                        )
+                        .bind(&package_id)
+                        .fetch_all(pool)
+                        .await?
+                    } else {
+                        Vec::new()
+                    };
+                    (live_forward_limit, server_ids)
+                }
             };
             grants.push((forward_limit, server_ids));
         }
@@ -16231,23 +16479,59 @@ pub mod packages {
         id: &str,
         input: UpdatePackage,
     ) -> anyhow::Result<Option<Package>> {
-        let quota_set = input.quota_bytes.is_set();
-        let quota = input.quota_bytes.value();
-        let period_set = input.period_days.is_set();
-        let period = input.period_days.value();
-        let speed_limit_set = input.speed_limit_kbps.is_set();
-        let speed_limit = input.speed_limit_kbps.value();
-        let rule_set = input.rule_template_id.is_set();
-        let rule = input.rule_template_id.value();
-        let sub_set = input.subscription_template_id.is_set();
-        let sub = input.subscription_template_id.value();
+        match update_atomic(pool, id, input, PackageRulesPatch::default(), None).await? {
+            SavePackageOutcome::Saved(package) => Ok(Some(*package)),
+            SavePackageOutcome::NotFound => Ok(None),
+            other => Err(anyhow::anyhow!("套餐更新出现意外结果：{other:?}")),
+        }
+    }
+
+    /// 原子更新套餐：套餐本体、节点范围、自助转发 / 建链规则与可选商店字段
+    /// 在**同一个 `BEGIN IMMEDIATE` 事务**里校验并写入。
+    ///
+    /// `rules` 里未提供的项保持原值；`store` 为 `Some` 时按现有
+    /// [`set_store_checked`] 语义校验（上架需正价格且至少一个可用节点，按本次
+    /// 更新后的节点范围计算），任一失败整个事务回滚，不留下半成功。
+    pub async fn update_atomic(
+        pool: &SqlitePool,
+        id: &str,
+        input: UpdatePackage,
+        rules: PackageRulesPatch,
+        store: Option<StoreUpdate>,
+    ) -> anyhow::Result<SavePackageOutcome> {
+        if let Some(store) = &store {
+            if store.store_visible && !store.price_cents.is_some_and(|price| price > 0) {
+                return Ok(SavePackageOutcome::StorePriceInvalid);
+            }
+        }
+        let UpdatePackage {
+            name,
+            quota_bytes,
+            period_days,
+            direction,
+            node_ratio,
+            speed_limit_kbps,
+            rule_template_id,
+            subscription_template_id,
+            node_ids,
+        } = input;
+        let quota_set = quota_bytes.is_set();
+        let quota = quota_bytes.value();
+        let period_set = period_days.is_set();
+        let period = period_days.value();
+        let speed_limit_set = speed_limit_kbps.is_set();
+        let speed_limit = speed_limit_kbps.value();
+        let rule_set = rule_template_id.is_set();
+        let rule = rule_template_id.value();
+        let sub_set = subscription_template_id.is_set();
+        let sub = subscription_template_id.value();
         // Missing = 不动；Null = 恢复全部（explicit=0，清行）；Value = 显式范围（explicit=1）。
-        let (scope_set, scope_explicit) = match &input.node_ids {
+        let (scope_set, scope_explicit) = match &node_ids {
             Patch::Missing => (false, 0),
             Patch::Null => (true, 0),
             Patch::Value(_) => (true, 1),
         };
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = WriteTx::begin(pool).await?;
         let ts = now();
         let res = sqlx::query(
             "UPDATE packages SET
@@ -16263,13 +16547,13 @@ pub mod packages {
                 updated_at = ?
              WHERE id = ?",
         )
-        .bind(input.name)
+        .bind(name)
         .bind(quota_set)
         .bind(quota)
         .bind(period_set)
         .bind(period)
-        .bind(input.direction)
-        .bind(input.node_ratio)
+        .bind(direction)
+        .bind(node_ratio)
         .bind(speed_limit_set)
         .bind(speed_limit)
         .bind(rule_set)
@@ -16280,25 +16564,94 @@ pub mod packages {
         .bind(scope_explicit)
         .bind(ts)
         .bind(id)
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
 
         if res.rows_affected() == 0 {
-            return Ok(None);
+            return Ok(SavePackageOutcome::NotFound);
         }
-        match &input.node_ids {
+        match &node_ids {
             Patch::Missing => {}
             Patch::Null => {
                 sqlx::query("DELETE FROM package_nodes WHERE package_id = ?")
                     .bind(id)
-                    .execute(&mut *tx)
+                    .execute(tx.conn())
                     .await?;
             }
-            Patch::Value(node_ids) => insert_scope(&mut tx, id, node_ids).await?,
+            Patch::Value(node_ids) => insert_scope(tx.conn(), id, node_ids).await?,
         }
-        touch_config_revision_in(&mut tx, ts).await?;
+        // 自助转发规则（迁移 0044）：只更新本次提供的项，未提供的沿用当前值。
+        if rules.forward_limit.is_some() || rules.forward_server_ids.is_some() {
+            let Some(current_limit) =
+                sqlx::query_scalar::<_, i64>("SELECT forward_limit FROM packages WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(tx.conn())
+                    .await?
+            else {
+                return Ok(SavePackageOutcome::NotFound);
+            };
+            let current_ids: Vec<String> = sqlx::query_scalar(
+                "SELECT server_id FROM package_forward_servers
+                 WHERE package_id = ? ORDER BY server_id ASC",
+            )
+            .bind(id)
+            .fetch_all(tx.conn())
+            .await?;
+            let limit = rules.forward_limit.unwrap_or(current_limit);
+            let server_ids = rules.forward_server_ids.unwrap_or(current_ids);
+            write_forward_rules_in(tx.conn(), id, limit, &server_ids, ts).await?;
+        }
+        // 自助建链规则（迁移 0046）：同样只更新本次提供的项。
+        if rules.chain_limit.is_some() || rules.chain_template_ids.is_some() {
+            let Some(current_limit) =
+                sqlx::query_scalar::<_, i64>("SELECT chain_limit FROM packages WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(tx.conn())
+                    .await?
+            else {
+                return Ok(SavePackageOutcome::NotFound);
+            };
+            let current_ids: Vec<String> = sqlx::query_scalar(
+                "SELECT template_id FROM package_chain_templates
+                 WHERE package_id = ? ORDER BY template_id ASC",
+            )
+            .bind(id)
+            .fetch_all(tx.conn())
+            .await?;
+            let limit = rules.chain_limit.unwrap_or(current_limit);
+            let template_ids = rules.chain_template_ids.unwrap_or(current_ids);
+            super::chain_templates::write_package_templates_in(
+                tx.conn(),
+                id,
+                limit,
+                &template_ids,
+                ts,
+            )
+            .await?;
+        }
+        if let Some(store) = &store {
+            if store.store_visible {
+                let scope: Option<(i64,)> =
+                    sqlx::query_as("SELECT node_scope_explicit FROM packages WHERE id = ?")
+                        .bind(id)
+                        .fetch_optional(tx.conn())
+                        .await?;
+                let Some((explicit,)) = scope else {
+                    return Ok(SavePackageOutcome::NotFound);
+                };
+                let usable = usable_node_count_in(tx.conn(), id, explicit != 0).await?;
+                if usable <= 0 {
+                    return Ok(SavePackageOutcome::StoreNoNodes);
+                }
+            }
+            apply_store_update(tx.conn(), id, store, ts).await?;
+        }
+        touch_config_revision_in(tx.conn(), ts).await?;
         tx.commit().await?;
-        find_by_id(pool, id).await
+        match find_by_id(pool, id).await? {
+            Some(package) => Ok(SavePackageOutcome::Saved(Box::new(package))),
+            None => Ok(SavePackageOutcome::NotFound),
+        }
     }
 
     /// 商店上架字段的完整替换（迁移 0076）。
@@ -16566,11 +16919,15 @@ pub mod user_packages {
 
     /// 订单快照冻结到套餐实例上的额度 / 限速（迁移 0099）。`None` = 历史或
     /// 人工绑定的实例，继续跟随套餐模板。
+    ///
+    /// `entitlements_snapshot`（迁移 0110）是购买 / 兑换时冻结的其余套餐权益
+    /// JSON；`None` = 历史 / 人工绑定实例，继续跟随模板现值。
     #[derive(Debug, Clone, Default)]
     pub(crate) struct InstanceTermSnapshot {
         pub quota_bytes_snapshot: Option<i64>,
         pub speed_limit_kbps_snapshot: Option<i64>,
         pub package_name_snapshot: Option<String>,
+        pub entitlements_snapshot: Option<String>,
     }
 
     /// 新实例的到期时间：同用户同模板还有未过期实例时，从这些实例的最晚
@@ -16765,8 +17122,9 @@ pub mod user_packages {
             "INSERT INTO user_packages
                 (id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
                  expires_at, reset_day, status, created_at, updated_at,
-                 quota_bytes_snapshot, speed_limit_kbps_snapshot, package_name_snapshot)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)",
+                 quota_bytes_snapshot, speed_limit_kbps_snapshot, package_name_snapshot,
+                 entitlements_snapshot)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(user_id)
@@ -16781,6 +17139,7 @@ pub mod user_packages {
         .bind(snapshot.and_then(|terms| terms.quota_bytes_snapshot))
         .bind(snapshot.and_then(|terms| terms.speed_limit_kbps_snapshot))
         .bind(snapshot.and_then(|terms| terms.package_name_snapshot.as_deref()))
+        .bind(snapshot.and_then(|terms| terms.entitlements_snapshot.as_deref()))
         .execute(&mut *conn)
         .await?;
         // 同模板新实例落地后，旧实例即使仍 raw active 也不再是「当前到期
@@ -16922,7 +17281,15 @@ pub mod user_packages {
         let mut builder = QueryBuilder::new(
             "SELECT user_id, rule_template_id FROM (
                 SELECT up.user_id AS user_id,
-                       p.rule_template_id AS rule_template_id,
+                       -- 实例快照优先：快照存在但为 null 表示「购买时未绑定」，
+                       -- 绝不回退到模板现值；只有无快照（历史/人工绑卡）才读 live。
+                       CASE
+                           WHEN up.entitlements_snapshot IS NULL THEN p.rule_template_id
+                           WHEN json_valid(up.entitlements_snapshot)
+                                AND json_type(up.entitlements_snapshot) = 'object'
+                             THEN CAST(json_extract(up.entitlements_snapshot, '$.rule_template_id') AS TEXT)
+                           ELSE NULL
+                       END AS rule_template_id,
                        ROW_NUMBER() OVER (
                            PARTITION BY up.user_id
                            ORDER BY up.created_at DESC, up.rowid DESC
@@ -16963,7 +17330,14 @@ pub mod user_packages {
         let mut builder = QueryBuilder::new(
             "SELECT user_id, subscription_template_id FROM (
                 SELECT up.user_id AS user_id,
-                       p.subscription_template_id AS subscription_template_id,
+                       -- 快照优先；快照里的 null / 缺省 / 损坏都表示未绑定，不回退 live。
+                       CASE
+                           WHEN up.entitlements_snapshot IS NULL THEN p.subscription_template_id
+                           WHEN json_valid(up.entitlements_snapshot)
+                                AND json_type(up.entitlements_snapshot) = 'object'
+                             THEN CAST(json_extract(up.entitlements_snapshot, '$.subscription_template_id') AS TEXT)
+                           ELSE NULL
+                       END AS subscription_template_id,
                        ROW_NUMBER() OVER (
                            PARTITION BY up.user_id
                            ORDER BY up.created_at DESC, up.rowid DESC
@@ -16974,7 +17348,15 @@ pub mod user_packages {
                   AND (up.expires_at IS NULL OR up.expires_at > ",
         );
         builder.push_bind(now);
-        builder.push(") AND p.subscription_template_id IS NOT NULL AND up.user_id IN (");
+        builder.push(
+            ") AND (CASE
+                       WHEN up.entitlements_snapshot IS NULL THEN p.subscription_template_id
+                       WHEN json_valid(up.entitlements_snapshot)
+                            AND json_type(up.entitlements_snapshot) = 'object'
+                         THEN CAST(json_extract(up.entitlements_snapshot, '$.subscription_template_id') AS TEXT)
+                       ELSE NULL
+                   END) IS NOT NULL AND up.user_id IN (",
+        );
         let mut separated = builder.separated(", ");
         for user_id in user_ids {
             separated.push_bind(user_id.clone());
@@ -17870,6 +18252,11 @@ pub mod store {
         if usable <= 0 {
             return Ok(CreateOrderOutcome::NoUsableNodes);
         }
+        // 套餐当前全部权益在同一事务里冻结：之后管理员改转发/建链额度与
+        // 白名单、节点范围、规则/订阅模板绑定，都不影响这张已下订单及开通结果。
+        let entitlements = super::packages::load_entitlements_in(&mut tx, package_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("套餐在下单事务内消失：{package_id}"))?;
         let terms = OrderTerms {
             name: template.name,
             price_cents: amount_cents,
@@ -17879,6 +18266,7 @@ pub mod store {
             speed_limit_kbps: template.speed_limit_kbps,
             direction: template.direction,
             node_ratio: template.node_ratio,
+            entitlements: Some(entitlements),
         };
         anyhow::ensure!(terms.price_cents > 0, "订单金额必须为正");
         let terms_json = serde_json::to_string(&terms)?;
@@ -18137,6 +18525,8 @@ pub mod store {
                     speed_limit_kbps,
                     direction,
                     node_ratio,
+                    // 历史订单没有权益快照：实例也保持 NULL，继续跟随模板现值。
+                    entitlements: None,
                 }
             }
         };
@@ -18162,6 +18552,11 @@ pub mod store {
             quota_bytes_snapshot: Some(terms.quota_bytes.unwrap_or(0)),
             speed_limit_kbps_snapshot: Some(terms.speed_limit_kbps.unwrap_or(0)),
             package_name_snapshot: Some(terms.name.clone()),
+            entitlements_snapshot: terms
+                .entitlements
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?,
         };
         user_packages::insert_instance(
             &mut tx,
@@ -18380,6 +18775,12 @@ pub mod store {
         else {
             return Ok(RedeemOutcome::Invalid("package_missing"));
         };
+        // 兑换时冻结套餐当前全部权益：之后管理员改模板不影响已兑换实例。
+        let Some(entitlements) =
+            super::packages::load_entitlements_in(&mut tx, &row.package_id).await?
+        else {
+            return Ok(RedeemOutcome::Invalid("package_missing"));
+        };
 
         // 兑换前是否已有可用套餐：只看「active 且未过期且未用尽」，与订阅
         // 授权口径一致。有则返回 stacked=true，前端提示用量瀑布扣减。
@@ -18426,6 +18827,7 @@ pub mod store {
             quota_bytes_snapshot: Some(quota_bytes.unwrap_or(0)),
             speed_limit_kbps_snapshot: Some(speed_limit_kbps.unwrap_or(0)),
             package_name_snapshot: Some(package_name.clone()),
+            entitlements_snapshot: Some(serde_json::to_string(&entitlements)?),
         };
         user_packages::insert_instance(
             &mut tx,
@@ -18468,6 +18870,7 @@ pub mod store {
             speed_limit_kbps,
             direction,
             node_ratio,
+            entitlements: Some(entitlements),
         };
         let redeem_terms_json = serde_json::to_string(&redeem_terms)?;
         let order_id = Uuid::new_v4().to_string();
@@ -18648,6 +19051,11 @@ pub mod authorization {
         quota_bytes: Option<i64>,
         used_bytes: i64,
         speed_limit_kbps: Option<i64>,
+        /// 模板节点范围（仅当实例没有权益快照时使用）。
+        template_node_scope_explicit: bool,
+        template_allows_node: bool,
+        /// 购买 / 兑换时冻结的权益快照 JSON；`None` = 历史 / 人工绑定，读模板。
+        entitlements_snapshot: Option<String>,
     }
 
     /// 给定服务器：enabled 节点 × 有资格用户的笛卡尔集，顺序稳定。
@@ -18684,7 +19092,11 @@ pub mod authorization {
                     up.expires_at,
                     COALESCE(up.quota_override, up.quota_bytes_snapshot, p.quota_bytes) AS quota_bytes,
                     up.used_bytes,
-                    COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps
+                    COALESCE(up.speed_limit_kbps_snapshot, p.speed_limit_kbps) AS speed_limit_kbps,
+                    p.node_scope_explicit AS template_node_scope_explicit,
+                    EXISTS (SELECT 1 FROM package_nodes pn
+                            WHERE pn.package_id = p.id AND pn.node_id = n.id) AS template_allows_node,
+                    up.entitlements_snapshot
              FROM users u
              CROSS JOIN nodes n
              JOIN user_packages up ON up.user_id = u.id
@@ -18694,9 +19106,6 @@ pub mod authorization {
                -- 账户总额度：NULL = 不限；达到或超过即全站失去资格
                AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)
                AND (? IS NULL OR u.id = ?)
-               AND (p.node_scope_explicit = 0
-                    OR EXISTS (SELECT 1 FROM package_nodes pn
-                               WHERE pn.package_id = p.id AND pn.node_id = n.id))
              ORDER BY u.created_at ASC, u.rowid ASC,
                       n.created_at ASC, n.rowid ASC,
                       up.created_at ASC, up.rowid ASC",
@@ -18719,6 +19128,32 @@ pub mod authorization {
                 row.used_bytes,
                 now,
             ) {
+                continue;
+            }
+            // 节点范围：实例快照优先；只有历史 / 人工绑定的无快照实例才读模板。
+            // 快照损坏时 fail-closed（不放行任何节点），不回退到可能已被放宽的模板。
+            let node_allowed = match row.entitlements_snapshot.as_deref() {
+                None => !row.template_node_scope_explicit || row.template_allows_node,
+                Some(raw) => match serde_json::from_str::<OrderEntitlements>(raw) {
+                    Ok(entitlements) => {
+                        !entitlements.node_scope_explicit
+                            || entitlements
+                                .node_ids
+                                .iter()
+                                .any(|node_id| node_id == &row.node_id)
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            user_id = %row.user_id,
+                            node_id = %row.node_id,
+                            %error,
+                            "套餐实例权益快照损坏，按 fail-closed 拒绝该节点的授权"
+                        );
+                        false
+                    }
+                },
+            };
+            if !node_allowed {
                 continue;
             }
             let key = (row.user_id.clone(), row.node_id.clone());
@@ -32608,5 +33043,1119 @@ mod round3_user_packages_tests {
         .await
         .unwrap();
         assert_eq!(fresh.reset_day, None);
+    }
+}
+
+#[cfg(test)]
+mod entitlements_snapshot_tests {
+    use super::*;
+    use crate::Db;
+
+    async fn setup() -> SqlitePool {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        db.pool
+    }
+
+    async fn add_user(pool: &SqlitePool, username: &str, role: &str) -> String {
+        users::create(
+            pool,
+            users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: role.into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_server_node(
+        pool: &SqlitePool,
+        server_name: &str,
+        address: &str,
+        port: i64,
+    ) -> (String, String) {
+        let (server, _token) = servers::create(pool, server_name, address, "external")
+            .await
+            .unwrap();
+        let node = nodes::create(
+            pool,
+            &server.id,
+            nodes::NewNode {
+                tag: None,
+                name: format!("{server_name}-node"),
+                protocol: "trojan".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port,
+                public_port: None,
+                config_json: "{}".into(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        (server.id, node.id)
+    }
+
+    async fn add_rule_template(pool: &SqlitePool, name: &str) -> String {
+        rule_templates::create(
+            pool,
+            rule_templates::NewRuleTemplate {
+                name: name.into(),
+                description: String::new(),
+                rules: vec!["MATCH,DIRECT".into()],
+                is_default: false,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_subscription_template(pool: &SqlitePool, name: &str) -> String {
+        subscription_templates::create(
+            pool,
+            subscription_templates::NewSubscriptionTemplate {
+                name: name.into(),
+                groups: Vec::new(),
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_chain_template(pool: &SqlitePool, name: &str, server_id: &str) -> String {
+        chain_templates::create(
+            pool,
+            chain_templates::NewChainTemplate {
+                name: name.into(),
+                engine: "native".into(),
+                security: "tls".into(),
+                transport: "none".into(),
+                protocol: "tcp".into(),
+                groups_json: format!(
+                    r#"[{{"seq":0,"strategy":"round_robin","server_ids":["{server_id}"]}}]"#
+                ),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    #[derive(Default)]
+    struct PackageSpec {
+        name: String,
+        node_ids: Option<Vec<String>>,
+        rule_template_id: Option<String>,
+        subscription_template_id: Option<String>,
+        forward_limit: i64,
+        forward_server_ids: Vec<String>,
+        chain_limit: i64,
+        chain_template_ids: Vec<String>,
+    }
+
+    async fn make_package(pool: &SqlitePool, spec: PackageSpec) -> Package {
+        let package = packages::create(
+            pool,
+            packages::NewPackage {
+                name: spec.name,
+                quota_bytes: Some(10_000),
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: spec.rule_template_id,
+                subscription_template_id: spec.subscription_template_id,
+                node_ids: spec.node_ids,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(packages::set_forward_rules(
+            pool,
+            &package.id,
+            spec.forward_limit,
+            &spec.forward_server_ids,
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            pool,
+            &package.id,
+            spec.chain_limit,
+            &spec.chain_template_ids,
+        )
+        .await
+        .unwrap());
+        packages::set_store(
+            pool,
+            &package.id,
+            packages::StoreUpdate {
+                store_visible: true,
+                price_cents: Some(1_000),
+                store_sort: 0,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    }
+
+    async fn order_and_fulfill(pool: &SqlitePool, user_id: &str, package_id: &str) -> String {
+        let order = match store::create_pending_order(pool, user_id, package_id, None, None)
+            .await
+            .unwrap()
+        {
+            store::CreateOrderOutcome::Created(order) => order,
+            other => panic!("下单失败：{other:?}"),
+        };
+        match store::mark_paid(pool, &order.id, now()).await.unwrap() {
+            store::MarkPaidOutcome::Paid(_) => {}
+            other => panic!("标记支付失败：{other:?}"),
+        }
+        match store::fulfill_order(pool, &order.id, now()).await.unwrap() {
+            store::FulfillOutcome::Fulfilled {
+                package_instance_id,
+                ..
+            } => package_instance_id,
+            other => panic!("履约失败：{other:?}"),
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    struct ExpectedEntitlements<'a> {
+        forward_limit: i64,
+        forward_server_ids: &'a [&'a str],
+        chain_limit: i64,
+        chain_template_ids: &'a [&'a str],
+        node_ids: &'a [&'a str],
+        rule_template_id: Option<&'a str>,
+        subscription_template_id: Option<&'a str>,
+    }
+
+    async fn assert_entitlements(
+        pool: &SqlitePool,
+        user_id: &str,
+        expected: ExpectedEntitlements<'_>,
+    ) {
+        let forward = packages::forward_allowance(pool, user_id, now())
+            .await
+            .unwrap();
+        assert_eq!(
+            forward.limit, expected.forward_limit,
+            "forward limit: {user_id}"
+        );
+        let mut servers: Vec<String> = expected
+            .forward_server_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        servers.sort();
+        assert_eq!(forward.server_ids, servers, "forward servers: {user_id}");
+
+        let chain = chain_templates::chain_allowance(pool, user_id, now())
+            .await
+            .unwrap();
+        assert_eq!(chain.limit, expected.chain_limit, "chain limit: {user_id}");
+        let mut templates: Vec<String> = expected
+            .chain_template_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        templates.sort();
+        assert_eq!(chain.template_ids, templates, "chain templates: {user_id}");
+
+        let nodes: std::collections::HashSet<String> =
+            authorization::eligible_node_ids_for_user(pool, user_id)
+                .await
+                .unwrap();
+        let expected_nodes: std::collections::HashSet<String> =
+            expected.node_ids.iter().map(|id| id.to_string()).collect();
+        assert_eq!(nodes, expected_nodes, "eligible nodes: {user_id}");
+
+        let rules = user_packages::current_rule_template_ids(pool, &[user_id.to_string()])
+            .await
+            .unwrap();
+        assert_eq!(
+            rules.get(user_id).map(String::as_str),
+            expected.rule_template_id,
+            "rule template binding: {user_id}"
+        );
+        let subscriptions =
+            user_packages::current_subscription_template_ids(pool, &[user_id.to_string()])
+                .await
+                .unwrap();
+        assert_eq!(
+            subscriptions.get(user_id).map(String::as_str),
+            expected.subscription_template_id,
+            "subscription template binding: {user_id}"
+        );
+    }
+
+    /// 下单 → 履约冻结全部权益；之后改转发/建链额度与白名单、节点范围、
+    /// 规则/订阅模板绑定，已购实例仍按快照；新订单 / 人工绑卡跟随新模板；
+    /// 历史（缺 entitlements）订单与实例继续跟随 live。
+    #[tokio::test]
+    async fn order_and_fulfill_freeze_all_entitlements_across_template_changes() {
+        let pool = setup().await;
+        let (server_a, node_a) = add_server_node(&pool, "srv-a", "203.0.113.1", 10001).await;
+        let (server_b, node_b) = add_server_node(&pool, "srv-b", "203.0.113.2", 10002).await;
+        let rule_a = add_rule_template(&pool, "rule-a").await;
+        let rule_b = add_rule_template(&pool, "rule-b").await;
+        let sub_a = add_subscription_template(&pool, "sub-a").await;
+        let sub_b = add_subscription_template(&pool, "sub-b").await;
+        let chain_a = add_chain_template(&pool, "chain-a", &server_a).await;
+        let chain_b = add_chain_template(&pool, "chain-b", &server_b).await;
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "订单快照套餐".into(),
+                node_ids: Some(vec![node_a.clone()]),
+                rule_template_id: Some(rule_a.clone()),
+                subscription_template_id: Some(sub_a.clone()),
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain_a.clone()],
+            },
+        )
+        .await;
+
+        let alice = add_user(&pool, "alice", "user").await;
+        // 订单先停在 pending：下单时就把全部权益冻结进条款快照。
+        let alice_order = match store::create_pending_order(&pool, &alice, &package.id, None, None)
+            .await
+            .unwrap()
+        {
+            store::CreateOrderOutcome::Created(order) => order,
+            other => panic!("下单失败：{other:?}"),
+        };
+        assert_eq!(
+            alice_order
+                .snapshot_terms()
+                .expect("下单必须写条款快照")
+                .entitlements,
+            Some(OrderEntitlements {
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain_a.clone()],
+                node_scope_explicit: true,
+                node_ids: vec![node_a.clone()],
+                rule_template_id: Some(rule_a.clone()),
+                subscription_template_id: Some(sub_a.clone()),
+            }),
+            "pending 订单必须在下单时冻结全部权益"
+        );
+
+        // 管理员改模板：额度、白名单、节点范围与模板绑定全部换掉。
+        let scope_update = packages::UpdatePackage {
+            rule_template_id: Patch::Value(rule_b.clone()),
+            subscription_template_id: Patch::Value(sub_b.clone()),
+            node_ids: Patch::Value(vec![node_b.clone()]),
+            ..Default::default()
+        };
+        packages::update(&pool, &package.id, scope_update)
+            .await
+            .unwrap();
+        assert!(packages::set_forward_rules(
+            &pool,
+            &package.id,
+            9,
+            std::slice::from_ref(&server_b)
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            &pool,
+            &package.id,
+            9,
+            std::slice::from_ref(&chain_b)
+        )
+        .await
+        .unwrap());
+
+        // 订单在改模板前创建：改模板后再支付 / 开通，实例仍按购买时快照。
+        match store::mark_paid(&pool, &alice_order.id, now())
+            .await
+            .unwrap()
+        {
+            store::MarkPaidOutcome::Paid(_) => {}
+            other => panic!("标记支付失败：{other:?}"),
+        }
+        match store::fulfill_order(&pool, &alice_order.id, now())
+            .await
+            .unwrap()
+        {
+            store::FulfillOutcome::Fulfilled { .. } => {}
+            other => panic!("履约失败：{other:?}"),
+        }
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 2,
+                forward_server_ids: &[server_a.as_str()],
+                chain_limit: 2,
+                chain_template_ids: &[chain_a.as_str()],
+                node_ids: &[node_a.as_str()],
+                rule_template_id: Some(&rule_a),
+                subscription_template_id: Some(&sub_a),
+            },
+        )
+        .await;
+
+        // 新订单按新模板冻结。
+        let bob = add_user(&pool, "bob", "user").await;
+        order_and_fulfill(&pool, &bob, &package.id).await;
+        assert_entitlements(
+            &pool,
+            &bob,
+            ExpectedEntitlements {
+                forward_limit: 9,
+                forward_server_ids: &[server_b.as_str()],
+                chain_limit: 9,
+                chain_template_ids: &[chain_b.as_str()],
+                node_ids: &[node_b.as_str()],
+                rule_template_id: Some(&rule_b),
+                subscription_template_id: Some(&sub_b),
+            },
+        )
+        .await;
+
+        // 人工绑卡没有快照，继续跟随 live 模板。
+        let charlie = add_user(&pool, "charlie", "user").await;
+        let live_package = packages::find_by_id(&pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        user_packages::bind_atomic(
+            &pool,
+            &charlie,
+            &live_package,
+            user_packages::NewBinding {
+                quota_override: None,
+                expiry: user_packages::BindExpiry::ByPeriod,
+                reset_day: None,
+            },
+        )
+        .await
+        .unwrap();
+        let manual_snapshot: Option<String> =
+            sqlx::query_scalar("SELECT entitlements_snapshot FROM user_packages WHERE user_id = ?")
+                .bind(&charlie)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            manual_snapshot, None,
+            "管理员人工绑卡不得写权益快照，必须继续跟随 live"
+        );
+        assert_entitlements(
+            &pool,
+            &charlie,
+            ExpectedEntitlements {
+                forward_limit: 9,
+                forward_server_ids: &[server_b.as_str()],
+                chain_limit: 9,
+                chain_template_ids: &[chain_b.as_str()],
+                node_ids: &[node_b.as_str()],
+                rule_template_id: Some(&rule_b),
+                subscription_template_id: Some(&sub_b),
+            },
+        )
+        .await;
+
+        // 历史订单（terms_snapshot 缺 entitlements 字段）回退 live，实例快照保持 NULL。
+        let dave = add_user(&pool, "dave", "user").await;
+        let legacy_order = match store::create_pending_order(&pool, &dave, &package.id, None, None)
+            .await
+            .unwrap()
+        {
+            store::CreateOrderOutcome::Created(order) => order,
+            other => panic!("历史订单夹具下单失败：{other:?}"),
+        };
+        let mut terms: serde_json::Value =
+            serde_json::from_str(legacy_order.terms_snapshot.as_deref().unwrap()).unwrap();
+        assert!(
+            terms.get("entitlements").is_some(),
+            "新订单必须带权益快照：{terms}"
+        );
+        terms.as_object_mut().unwrap().remove("entitlements");
+        sqlx::query("UPDATE orders SET terms_snapshot = ? WHERE id = ?")
+            .bind(serde_json::to_string(&terms).unwrap())
+            .bind(&legacy_order.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let reloaded = store::find_order(&pool, &legacy_order.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            reloaded.snapshot_terms().unwrap().entitlements.is_none(),
+            "缺字段的历史订单解析为 None"
+        );
+        match store::mark_paid(&pool, &legacy_order.id, now())
+            .await
+            .unwrap()
+        {
+            store::MarkPaidOutcome::Paid(_) => {}
+            other => panic!("历史订单标记支付失败：{other:?}"),
+        }
+        let legacy_instance = match store::fulfill_order(&pool, &legacy_order.id, now())
+            .await
+            .unwrap()
+        {
+            store::FulfillOutcome::Fulfilled {
+                package_instance_id,
+                ..
+            } => package_instance_id,
+            other => panic!("历史订单履约失败：{other:?}"),
+        };
+        let legacy_snapshot: Option<String> =
+            sqlx::query_scalar("SELECT entitlements_snapshot FROM user_packages WHERE id = ?")
+                .bind(&legacy_instance)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            legacy_snapshot, None,
+            "历史订单不得凭空写权益快照，实例应继续跟随 live"
+        );
+        assert_entitlements(
+            &pool,
+            &dave,
+            ExpectedEntitlements {
+                forward_limit: 9,
+                forward_server_ids: &[server_b.as_str()],
+                chain_limit: 9,
+                chain_template_ids: &[chain_b.as_str()],
+                node_ids: &[node_b.as_str()],
+                rule_template_id: Some(&rule_b),
+                subscription_template_id: Some(&sub_b),
+            },
+        )
+        .await;
+
+        // 再改一次模板：历史/人工实例跟随新 live，已购快照实例不受影响。
+        packages::update(
+            &pool,
+            &package.id,
+            packages::UpdatePackage {
+                rule_template_id: Patch::Value(rule_a.clone()),
+                subscription_template_id: Patch::Value(sub_a.clone()),
+                node_ids: Patch::Value(vec![node_a.clone()]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(packages::set_forward_rules(
+            &pool,
+            &package.id,
+            3,
+            std::slice::from_ref(&server_a)
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            &pool,
+            &package.id,
+            3,
+            std::slice::from_ref(&chain_a)
+        )
+        .await
+        .unwrap());
+        assert_entitlements(
+            &pool,
+            &dave,
+            ExpectedEntitlements {
+                forward_limit: 3,
+                forward_server_ids: &[server_a.as_str()],
+                chain_limit: 3,
+                chain_template_ids: &[chain_a.as_str()],
+                node_ids: &[node_a.as_str()],
+                rule_template_id: Some(&rule_a),
+                subscription_template_id: Some(&sub_a),
+            },
+        )
+        .await;
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 2,
+                forward_server_ids: &[server_a.as_str()],
+                chain_limit: 2,
+                chain_template_ids: &[chain_a.as_str()],
+                node_ids: &[node_a.as_str()],
+                rule_template_id: Some(&rule_a),
+                subscription_template_id: Some(&sub_a),
+            },
+        )
+        .await;
+        assert_entitlements(
+            &pool,
+            &bob,
+            ExpectedEntitlements {
+                forward_limit: 9,
+                forward_server_ids: &[server_b.as_str()],
+                chain_limit: 9,
+                chain_template_ids: &[chain_b.as_str()],
+                node_ids: &[node_b.as_str()],
+                rule_template_id: Some(&rule_b),
+                subscription_template_id: Some(&sub_b),
+            },
+        )
+        .await;
+    }
+
+    /// 兑换码兑换同样冻结全部权益；码在兑换后被作废 / 过期不影响已开通实例；
+    /// 未兑换的作废码 / 过期码仍按原语义拒绝。
+    #[tokio::test]
+    async fn redeem_freezes_entitlements_and_code_changes_do_not_affect_instance() {
+        let pool = setup().await;
+        let (server_a, node_a) = add_server_node(&pool, "srv-a", "203.0.113.1", 10001).await;
+        let (server_b, node_b) = add_server_node(&pool, "srv-b", "203.0.113.2", 10002).await;
+        let rule_a = add_rule_template(&pool, "rule-a").await;
+        let rule_b = add_rule_template(&pool, "rule-b").await;
+        let sub_a = add_subscription_template(&pool, "sub-a").await;
+        let sub_b = add_subscription_template(&pool, "sub-b").await;
+        let chain_a = add_chain_template(&pool, "chain-a", &server_a).await;
+        let chain_b = add_chain_template(&pool, "chain-b", &server_b).await;
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "兑换快照套餐".into(),
+                node_ids: Some(vec![node_a.clone()]),
+                rule_template_id: Some(rule_a.clone()),
+                subscription_template_id: Some(sub_a.clone()),
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain_a.clone()],
+            },
+        )
+        .await;
+        let admin = add_user(&pool, "admin", "admin").await;
+        let alice = add_user(&pool, "alice", "user").await;
+        let codes = match store::create_redeem_codes(&pool, &package.id, &admin, 2, None, now())
+            .await
+            .unwrap()
+        {
+            store::CreateRedeemCodesOutcome::Created { codes, .. } => codes,
+            other => panic!("生成兑换码失败：{other:?}"),
+        };
+
+        let redeemed = match store::redeem(&pool, &alice, &codes[0], now())
+            .await
+            .unwrap()
+        {
+            store::RedeemOutcome::Redeemed(redeemed) => redeemed,
+            other => panic!("兑换失败：{other:?}"),
+        };
+        let order = store::find_order(&pool, &redeemed.order_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let terms = order.snapshot_terms().expect("兑换订单必须带条款快照");
+        assert_eq!(
+            terms.entitlements,
+            Some(OrderEntitlements {
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain_a.clone()],
+                node_scope_explicit: true,
+                node_ids: vec![node_a.clone()],
+                rule_template_id: Some(rule_a.clone()),
+                subscription_template_id: Some(sub_a.clone()),
+            }),
+            "兑换订单 terms_snapshot 必须冻结全部权益"
+        );
+
+        // 改模板。
+        packages::update(
+            &pool,
+            &package.id,
+            packages::UpdatePackage {
+                rule_template_id: Patch::Value(rule_b.clone()),
+                subscription_template_id: Patch::Value(sub_b.clone()),
+                node_ids: Patch::Value(vec![node_b.clone()]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(packages::set_forward_rules(
+            &pool,
+            &package.id,
+            9,
+            std::slice::from_ref(&server_b)
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            &pool,
+            &package.id,
+            9,
+            std::slice::from_ref(&chain_b)
+        )
+        .await
+        .unwrap());
+        let expected = ExpectedEntitlements {
+            forward_limit: 2,
+            forward_server_ids: &[server_a.as_str()],
+            chain_limit: 2,
+            chain_template_ids: &[chain_a.as_str()],
+            node_ids: &[node_a.as_str()],
+            rule_template_id: Some(&rule_a),
+            subscription_template_id: Some(&sub_a),
+        };
+        assert_entitlements(&pool, &alice, expected).await;
+
+        // 已使用的码不能作废；把它标成过期（模拟历史变化）也不影响已开通实例。
+        assert!(matches!(
+            store::revoke_redeem_code(&pool, &codes[0], now())
+                .await
+                .unwrap(),
+            store::RevokeRedeemOutcome::Used
+        ));
+        sqlx::query("UPDATE redeem_codes SET expires_at = 1 WHERE code = ?")
+            .bind(&codes[0])
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_entitlements(&pool, &alice, expected).await;
+
+        // 未兑换的码被作废 / 过期仍不能兑换。
+        assert!(matches!(
+            store::revoke_redeem_code(&pool, &codes[1], now())
+                .await
+                .unwrap(),
+            store::RevokeRedeemOutcome::Revoked
+        ));
+        let bob = add_user(&pool, "bob", "user").await;
+        assert!(matches!(
+            store::redeem(&pool, &bob, &codes[1], now()).await.unwrap(),
+            store::RedeemOutcome::Invalid("revoked")
+        ));
+        let expired_codes =
+            match store::create_redeem_codes(&pool, &package.id, &admin, 1, Some(now() - 1), now())
+                .await
+                .unwrap()
+            {
+                store::CreateRedeemCodesOutcome::Created { codes, .. } => codes,
+                other => panic!("生成过期兑换码失败：{other:?}"),
+            };
+        assert!(matches!(
+            store::redeem(&pool, &bob, &expired_codes[0], now())
+                .await
+                .unwrap(),
+            store::RedeemOutcome::Invalid("expired")
+        ));
+    }
+
+    /// 一个旧快照实例 + 一个新模板实例：额度 / 白名单按现有 max/union 合并；
+    /// 过期 / 停用 / 用尽与账户总闸过滤不回归。
+    #[tokio::test]
+    async fn multi_instance_snapshots_merge_and_filters_still_apply() {
+        let pool = setup().await;
+        let (server_a, node_a) = add_server_node(&pool, "srv-a", "203.0.113.1", 10001).await;
+        let (server_b, node_b) = add_server_node(&pool, "srv-b", "203.0.113.2", 10002).await;
+        let chain_a = add_chain_template(&pool, "chain-a", &server_a).await;
+        let chain_b = add_chain_template(&pool, "chain-b", &server_b).await;
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "多实例套餐".into(),
+                node_ids: Some(vec![node_a.clone()]),
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain_a.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let alice = add_user(&pool, "alice", "user").await;
+        let old_instance = order_and_fulfill(&pool, &alice, &package.id).await;
+
+        // 改模板后同用户再下一单：新实例按新模板快照。
+        packages::update(
+            &pool,
+            &package.id,
+            packages::UpdatePackage {
+                node_ids: Patch::Value(vec![node_b.clone()]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(packages::set_forward_rules(
+            &pool,
+            &package.id,
+            5,
+            std::slice::from_ref(&server_b)
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            &pool,
+            &package.id,
+            3,
+            std::slice::from_ref(&chain_b)
+        )
+        .await
+        .unwrap());
+        let new_instance = order_and_fulfill(&pool, &alice, &package.id).await;
+
+        // 再改一次模板为更大的值：两张已购实例都不受 live 影响。
+        packages::update(
+            &pool,
+            &package.id,
+            packages::UpdatePackage {
+                node_ids: Patch::Value(vec![node_a.clone()]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(packages::set_forward_rules(
+            &pool,
+            &package.id,
+            99,
+            std::slice::from_ref(&server_a)
+        )
+        .await
+        .unwrap());
+        assert!(chain_templates::set_package_templates(
+            &pool,
+            &package.id,
+            99,
+            std::slice::from_ref(&chain_a)
+        )
+        .await
+        .unwrap());
+
+        // max/union 合并：forward limit = max(2,5)=5，服务器并集；chain 同理；节点并集。
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 5,
+                forward_server_ids: &[server_a.as_str(), server_b.as_str()],
+                chain_limit: 3,
+                chain_template_ids: &[chain_a.as_str(), chain_b.as_str()],
+                node_ids: &[node_a.as_str(), node_b.as_str()],
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await;
+
+        // 旧实例过期：只剩新实例快照的授予。
+        sqlx::query("UPDATE user_packages SET expires_at = ? WHERE id = ?")
+            .bind(now() - 10)
+            .bind(&old_instance)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 5,
+                forward_server_ids: &[server_b.as_str()],
+                chain_limit: 3,
+                chain_template_ids: &[chain_b.as_str()],
+                node_ids: &[node_b.as_str()],
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await;
+
+        // 新实例停用：没有任何权益。
+        user_packages::update(
+            &pool,
+            &new_instance,
+            user_packages::UpdateUserPackage {
+                status: Some("disabled".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 0,
+                forward_server_ids: &[],
+                chain_limit: 0,
+                chain_template_ids: &[],
+                node_ids: &[],
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await;
+
+        // 重新启用但额度用尽：同样不发放。
+        user_packages::update(
+            &pool,
+            &new_instance,
+            user_packages::UpdateUserPackage {
+                status: Some("active".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        user_packages::set_used_bytes(&pool, &new_instance, 20_000)
+            .await
+            .unwrap();
+        assert_entitlements(
+            &pool,
+            &alice,
+            ExpectedEntitlements {
+                forward_limit: 0,
+                forward_server_ids: &[],
+                chain_limit: 0,
+                chain_template_ids: &[],
+                node_ids: &[],
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await;
+
+        // 恢复额度但账户总闸超限：节点资格清空（账户总闸行为不回归）。
+        user_packages::set_used_bytes(&pool, &new_instance, 0)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET quota_bytes = 100, used_bytes = 100 WHERE id = ?")
+            .bind(&alice)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let pairs = authorization::eligible_pairs_for_user(&pool, &server_b, &alice)
+            .await
+            .unwrap();
+        assert!(pairs.is_empty(), "账户总额度用尽后节点资格必须为空");
+        let forward = packages::forward_allowance(&pool, &alice, now())
+            .await
+            .unwrap();
+        assert_eq!(
+            forward.limit, 5,
+            "forward_allowance 沿用既有口径（只看实例状态），不因账户总闸改变"
+        );
+    }
+
+    /// 实例权益快照 JSON 损坏 / 结构不完整时 fail-closed：不发放额度、不放行
+    /// 节点、模板绑定视为未绑定，绝不回退到可能已被放宽的模板现值。
+    #[tokio::test]
+    async fn corrupt_entitlements_snapshot_fails_closed() {
+        let pool = setup().await;
+        let (server_a, _node_a) = add_server_node(&pool, "srv-a", "203.0.113.1", 10001).await;
+        let rule = add_rule_template(&pool, "rule-a").await;
+        let sub = add_subscription_template(&pool, "sub-a").await;
+        let chain = add_chain_template(&pool, "chain-a", &server_a).await;
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "损坏快照套餐".into(),
+                node_ids: None,
+                rule_template_id: Some(rule.clone()),
+                subscription_template_id: Some(sub.clone()),
+                forward_limit: 2,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 2,
+                chain_template_ids: vec![chain.clone()],
+            },
+        )
+        .await;
+        let alice = add_user(&pool, "alice", "user").await;
+        order_and_fulfill(&pool, &alice, &package.id).await;
+        assert!(
+            !authorization::eligible_pairs_for_user(&pool, &server_a, &alice)
+                .await
+                .unwrap()
+                .is_empty(),
+            "损坏前应可用（模板范围为全部节点）"
+        );
+
+        for corrupt in [
+            "not-json",
+            // 合法 JSON 但缺少必需字段：结构不完整同样按损坏处理。
+            r#"{"forward_limit": 5}"#,
+            // 合法 JSON 但不是对象。
+            "[]",
+        ] {
+            sqlx::query("UPDATE user_packages SET entitlements_snapshot = ? WHERE user_id = ?")
+                .bind(corrupt)
+                .bind(&alice)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let forward = packages::forward_allowance(&pool, &alice, now())
+                .await
+                .unwrap();
+            assert_eq!(forward.limit, 0, "损坏快照 [{corrupt}] 不发放转发额度");
+            assert!(
+                forward.server_ids.is_empty(),
+                "损坏快照 [{corrupt}] 不放行转发服务器"
+            );
+            let chain_allowance = chain_templates::chain_allowance(&pool, &alice, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                chain_allowance.limit, 0,
+                "损坏快照 [{corrupt}] 不发放建链额度"
+            );
+            assert!(
+                chain_allowance.template_ids.is_empty(),
+                "损坏快照 [{corrupt}] 不放行链模板"
+            );
+            assert!(
+                authorization::eligible_pairs_for_user(&pool, &server_a, &alice)
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                "损坏快照 [{corrupt}] 必须 fail-closed 拒绝节点"
+            );
+            assert!(
+                user_packages::current_rule_template_ids(&pool, std::slice::from_ref(&alice))
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                "损坏快照 [{corrupt}] 不得回退 live 规则模板"
+            );
+            assert!(
+                user_packages::current_subscription_template_ids(
+                    &pool,
+                    std::slice::from_ref(&alice)
+                )
+                .await
+                .unwrap()
+                .is_empty(),
+                "损坏快照 [{corrupt}] 不得回退 live 订阅模板"
+            );
+        }
+        // 模板现值本身仍保留绑定，证明上面的空结果来自快照 fail-closed 而不是夹具缺失。
+        let live_package = packages::find_by_id(&pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            live_package.rule_template_id.as_deref(),
+            Some(rule.as_str())
+        );
+        assert_eq!(
+            live_package.subscription_template_id.as_deref(),
+            Some(sub.as_str())
+        );
+    }
+
+    /// 购买时快照里的模板绑定为 null（未绑定）时，之后管理员绑定模板也不应
+    /// 回退 live；同时人工绑卡（无快照）仍跟随 live。
+    #[tokio::test]
+    async fn null_template_binding_in_snapshot_does_not_fall_back_to_live() {
+        let pool = setup().await;
+        let (server_a, _node_a) = add_server_node(&pool, "srv-a", "203.0.113.1", 10001).await;
+        let rule = add_rule_template(&pool, "rule-a").await;
+        let sub = add_subscription_template(&pool, "sub-a").await;
+        let package = make_package(
+            &pool,
+            PackageSpec {
+                name: "未绑定模板套餐".into(),
+                node_ids: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                forward_limit: 1,
+                forward_server_ids: vec![server_a.clone()],
+                chain_limit: 0,
+                chain_template_ids: Vec::new(),
+            },
+        )
+        .await;
+        let alice = add_user(&pool, "alice", "user").await;
+        order_and_fulfill(&pool, &alice, &package.id).await;
+
+        // 购买后给模板绑定规则 / 订阅模板。
+        packages::update(
+            &pool,
+            &package.id,
+            packages::UpdatePackage {
+                rule_template_id: Patch::Value(rule.clone()),
+                subscription_template_id: Patch::Value(sub.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // 已购实例的快照里是 null：保持未绑定，不回退 live。
+        assert!(
+            user_packages::current_rule_template_ids(&pool, std::slice::from_ref(&alice))
+                .await
+                .unwrap()
+                .is_empty(),
+            "快照 null 不得回退 live 规则模板"
+        );
+        assert!(
+            user_packages::current_subscription_template_ids(&pool, std::slice::from_ref(&alice))
+                .await
+                .unwrap()
+                .is_empty(),
+            "快照 null 不得回退 live 订阅模板"
+        );
+
+        // 人工绑卡没有快照：跟随 live。
+        let bob = add_user(&pool, "bob", "user").await;
+        let live_package = packages::find_by_id(&pool, &package.id)
+            .await
+            .unwrap()
+            .unwrap();
+        user_packages::bind_atomic(
+            &pool,
+            &bob,
+            &live_package,
+            user_packages::NewBinding {
+                quota_override: None,
+                expiry: user_packages::BindExpiry::ByPeriod,
+                reset_day: None,
+            },
+        )
+        .await
+        .unwrap();
+        let rules = user_packages::current_rule_template_ids(&pool, std::slice::from_ref(&bob))
+            .await
+            .unwrap();
+        assert_eq!(rules.get(&bob).map(String::as_str), Some(rule.as_str()));
+        let subscriptions =
+            user_packages::current_subscription_template_ids(&pool, std::slice::from_ref(&bob))
+                .await
+                .unwrap();
+        assert_eq!(
+            subscriptions.get(&bob).map(String::as_str),
+            Some(sub.as_str())
+        );
     }
 }

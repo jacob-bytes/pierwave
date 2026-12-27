@@ -100,6 +100,7 @@ import {
 import {
   publicStatusFailureKind,
   shouldLoadLegacyStatusList,
+  shouldLoadStatusHealth,
 } from "@/lib/statusDetailRequest";
 import { cn } from "@/lib/utils";
 
@@ -1419,11 +1420,21 @@ export default function StatusDetailPage({ id }: { id: string }) {
       ? status.isError && status.data === undefined
       : detail.isError);
   // 页头仍要面板名与「更新于」：详情可选的页头字段优先，旧后端用公开
-  // `/health`（极小响应）与本机最近一次成功响应时间兜底。
-  const health = useHealth();
+  // `/health`（极小响应）与本机最近一次成功响应时间兜底。只有详情与旧列表
+  // 数据都缺失 `panel_name`、且首次加载已经结束时才真正请求 health；hook
+  // 仍无条件调用，仅按 enabled 关闭请求。
+  const panelNameFromData =
+    detailData?.panel_name?.trim() || legacyData?.panel_name?.trim() || "";
+  const health = useHealth({
+    enabled: shouldLoadStatusHealth({
+      detailPanelName: detailData?.panel_name,
+      legacyPanelName: legacyData?.panel_name,
+      detailPending: detail.isPending,
+      legacyPending: legacyFallback && status.isPending,
+    }),
+  });
   const panelName =
-    detailData?.panel_name?.trim() ||
-    legacyData?.panel_name?.trim() ||
+    panelNameFromData ||
     health.data?.panel_name?.trim() ||
     t("publicStatus.headingFallback");
   const generatedAt =

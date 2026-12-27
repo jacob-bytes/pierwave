@@ -2352,10 +2352,12 @@ export interface Package {
 }
 
 /**
- * 管理端商店上架字段：独立端点 `PATCH /api/v1/packages/{id}/store`。
+ * 管理端商店上架字段。
  *
- * 和套餐基础字段分开提交：改价格 / 排序 / 卖点时不会顺带改额度、周期等
- * 会影响已生效用户的内容。
+ * 5B 起随 `POST /api/v1/packages` / `PATCH /api/v1/packages/{id}` 与套餐本体
+ * 同一个事务提交（见 `CreatePackageInput` 上的四个字段）；独立端点
+ * `PATCH /api/v1/packages/{id}/store` 仍保留兼容，`useUpdatePackageStore`
+ * 只留给旧调用方 / 回滚兜底，套餐表单不再调用它。
  */
 export interface UpdatePackageStoreInput {
   store_visible: boolean;
@@ -2638,6 +2640,20 @@ export interface CreatePackageInput {
    * 编辑时总是发送数组，避免「不选」与「不改」混淆。
    */
   chain_template_ids?: string[];
+  /**
+   * 商店上架字段（5B 起随套餐本体同一个事务保存）：
+   * - 是否在用户商店上架；
+   * - 售价（分），`null` = 未定价；
+   * - 排序（数字越小越靠前）；
+   * - 卖点（`null` = 不显示）。
+   *
+   * 创建 / 更新套餐时与其它字段一次提交，不再单独调用
+   * `PATCH /packages/{id}/store`；旧后端不认识的字段会被忽略。
+   */
+  store_visible?: boolean;
+  price_cents?: number | null;
+  store_sort?: number;
+  store_note?: string | null;
 }
 
 export type UpdatePackageInput = Partial<CreatePackageInput>;
@@ -3633,8 +3649,11 @@ export interface Settings {
   login_max_attempts: number;
   /** 触发限流后的锁定时长（秒），60–86400。 */
   login_lock_secs: number;
-  /** 同一 IP 跨账号失败是否锁定整个 IP；关闭后仍保留单账号/(用户,IP) 限制。 */
-  login_ip_lock_enabled: boolean;
+  /**
+   * 同一 IP 跨账号失败是否锁定整个 IP；关闭后仍保留单账号/(用户,IP) 限制。
+   * 旧版后端完全不返回该键；设置页只有 GET 返回过它时才显示并提交。
+   */
+  login_ip_lock_enabled?: boolean | null;
   /** 登录会话有效期（小时），1–720。 */
   session_ttl_hours: number;
   /**

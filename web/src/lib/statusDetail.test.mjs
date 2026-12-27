@@ -242,8 +242,9 @@ test("the detail endpoint is primary; only a legacy 404 opens the list fallback"
   assert.match(page, /shouldLoadLegacyStatusList\(/);
   assert.match(page, /publicStatusFailureKind\(/);
   assert.match(page, /detailFailure === "disabled"/);
-  // 页头不再从列表快照取 panel_name：详情可选字段优先，旧后端用 health 兜底。
-  assert.match(page, /useHealth\(\)/);
+  // 页头不再从列表快照取 panel_name：详情可选字段优先，旧后端用 health 兜底；
+  // 详情 / 旧列表已带 panel_name 时 health 必须被 enabled=false 关掉。
+  assert.match(page, /useHealth\(\{\s*enabled: shouldLoadStatusHealth\(/);
   assert.match(page, /detailData\?\.panel_name/);
   assert.doesNotMatch(page, /status\.data\?\.panel_name/);
   assert.doesNotMatch(page, /status\.data\.generated_at/);

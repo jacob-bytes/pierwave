@@ -29,11 +29,15 @@ export interface ApplyPendingController {
   phase: ApplyProgressPhase | "saved" | null;
   error: string | null;
   failure: ApplyFailureSnapshot | null;
+  /** 最近一次写响应里的非致命 warnings；成功但部分内容未下发时展示。 */
+  warnings: string[];
   /** 收到写成功响应：pending 时开始等待，已确认时清掉旧提示。 */
   track: (response: unknown, fallbackServerId?: string) => boolean;
   /** 写请求本身返回非 2xx（如 502 apply.failed）时展示原始 apply_error。 */
   trackError: (error: unknown) => void;
   dismiss: () => void;
+  /** 只关闭 warnings 提示，不影响应用等待 / 失败状态。 */
+  dismissWarnings: () => void;
 }
 
 const NOOP_CONTROLLER: ApplyPendingController = {
@@ -41,9 +45,11 @@ const NOOP_CONTROLLER: ApplyPendingController = {
   phase: null,
   error: null,
   failure: null,
+  warnings: [],
   track: () => false,
   trackError: () => {},
   dismiss: () => {},
+  dismissWarnings: () => {},
 };
 
 export const ApplyPendingContext =

@@ -635,6 +635,8 @@ const en = {
     memberSavedTitle: "Saved — applies automatically once the Agent is online",
     memberSavedDesc:
       "The configuration is saved. The Agent will receive and apply it automatically once it comes online; no action is needed.",
+    warningsTitle: "{n} warnings",
+    closeWarning: "Dismiss warnings",
   },
   overview: {
     alertMore: "View all {n}",
@@ -1417,6 +1419,8 @@ const en = {
     filterAbnormalOff: "Clear the abnormal filter and show all servers",
     countryFilterChip: "Region {country}",
     countryFilterClear: "Clear the region filter: {country}",
+    scopeFilter: "Overview scope · {n} servers",
+    scopeFilterClear: "Clear the overview scope and show all servers",
     countryEmptyTitle: "No servers in this region",
     countryEmptyDesc: "No servers in {country} match the current filters.",
     countryEmptyClear: "Clear region filter",
@@ -1704,6 +1708,7 @@ const en = {
       notReady: "The controller has not provided commands yet. Refresh later.",
       emptyInstall:
         "The install command is shown only once, after creating or resetting the connection token.",
+      resetToken: "Reset token to get an install command",
     },
     tokenReset: {
       action: "Reset connection token",
@@ -5381,6 +5386,7 @@ const en = {
         success: "Telegram connected",
         close: "Close",
         error: "Could not create a bind code. Please try again.",
+        checkError: "Could not check the connection status. Please try again.",
       },
       unbind: {
         action: "Unbind",

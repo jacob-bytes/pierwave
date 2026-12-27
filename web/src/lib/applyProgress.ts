@@ -52,6 +52,11 @@ export interface ApplyWriteResponseFields {
   config_version?: number | null;
   /** 本次实际投递到的 Agent 订阅者数；0 表示 Agent 不在线。 */
   delivered?: number | null;
+  /**
+   * 写响应里的非致命警告（例如配置已保存，但部分转发 / 链因额度或模板
+   * 被跳过未下发）。旧后端可能没有该字段；旧字段 `warnings` 可能是 null。
+   */
+  warnings?: string[] | null;
   apply_targets?:
     | {
         server_id?: string | null;
@@ -70,6 +75,26 @@ export interface ApplyFailureEntry {
   config_version?: number | null;
   apply_status?: string | null;
   apply_error?: string | null;
+}
+
+/**
+ * 读取写响应里的 `warnings`：只保留非空字符串并去重，保持服务端顺序。
+ * 缺失 / 非数组 / 非法元素都不会抛错，旧后端返回空数组。
+ */
+export function applyWarningsFromResponse(value: unknown): string[] {
+  if (typeof value !== "object" || value === null) return [];
+  const fields = value as ApplyWriteResponseFields;
+  if (!Array.isArray(fields.warnings)) return [];
+  const seen = new Set<string>();
+  const warnings: string[] = [];
+  for (const item of fields.warnings) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    warnings.push(trimmed);
+  }
+  return warnings;
 }
 
 /** 归一化后的失败服务器条目（管理员失败列表 / 红框用）。 */

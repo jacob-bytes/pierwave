@@ -184,6 +184,7 @@ import {
   isServiceDown,
   resolveCountryFilter,
 } from "@/lib/serverListFilters";
+import { parseServerIdsParam } from "@/lib/overviewScope";
 import { isSpeedLimited } from "@/lib/speed";
 import { SERVER_TABLE_COLUMN_KEYS, serverTableColumns } from "@/lib/tableColumns";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
@@ -1063,6 +1064,9 @@ export default function ServersPage() {
   // 当未筛选。
   const onlyAbnormal = searchParams.get("only") === "abnormal";
   const countryFilter = resolveCountryFilter(searchParams.get("country"));
+  // 概览 KPI 钻取带来的服务器范围（`?servers=id1,id2`）；旧书签没有该参数
+  // 时保持完整列表。空串表示明确空选，不能回落到全部。
+  const scopeParam = searchParams.get("servers");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [tokenOpen, setTokenOpen] = useState(false);
@@ -1154,7 +1158,16 @@ export default function ServersPage() {
     };
   }, []);
 
-  const items = useMemo(() => servers.data ?? [], [servers.data]);
+  const allItems = useMemo(() => servers.data ?? [], [servers.data]);
+  const scopeIds = useMemo(
+    () => parseServerIdsParam(scopeParam),
+    [scopeParam],
+  );
+  const items = useMemo(() => {
+    if (scopeIds === null) return allItems;
+    const selected = new Set(scopeIds);
+    return allItems.filter((server) => selected.has(server.id));
+  }, [allItems, scopeIds]);
   const serverGroups = useMemo(() => groupServers(items), [items]);
   const groupOptions = useMemo(
     () => serverGroups.map((group) => group.name),
@@ -1179,7 +1192,7 @@ export default function ServersPage() {
    * 筛选键参与 state 对比：任一筛选变化（含浏览器前进后退改 URL）都在
    * render 期间把页码调回 1，避免 effect 里再触发一轮渲染。
    */
-  const filterKey = `${activeGroupFilter}\u0000${countryFilter ?? ""}\u0000${onlyAbnormal ? "1" : "0"}`;
+  const filterKey = `${activeGroupFilter}\u0000${countryFilter ?? ""}\u0000${onlyAbnormal ? "1" : "0"}\u0000${scopeParam === null ? "-" : `=${scopeParam}`}`;
   const [trackedFilterKey, setTrackedFilterKey] = useState(filterKey);
   const [page, setPage] = useState(1);
   const listTopRef = useRef<HTMLDivElement>(null);
@@ -1345,12 +1358,21 @@ export default function ServersPage() {
     setSearchParams(next, { replace: true });
   }
 
-  /** 清空列表筛选：分组回到全部，URL 里的 only / country 也一并去掉。 */
+  /** 清空列表筛选：分组回到全部，URL 里的 only / country / 概览范围一并去掉。 */
   function clearAllFilters() {
     setGroupFilter(GROUP_FILTER_ALL);
     const next = new URLSearchParams(searchParams);
     next.delete("only");
     next.delete("country");
+    next.delete("servers");
+    setSearchParams(next, { replace: true });
+  }
+
+  /** 只清除概览 KPI 带来的服务器范围，保留分组 / 地区 / 异常筛选。 */
+  function clearScopeFilter() {
+    if (!searchParams.has("servers")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("servers");
     setSearchParams(next, { replace: true });
   }
 
@@ -1373,7 +1395,8 @@ export default function ServersPage() {
     (server) => server.status === "online",
   ).length;
   const showError = servers.isError && !servers.data;
-  const isEmpty = servers.data !== undefined && !servers.isError && items.length === 0;
+  const isEmpty =
+    servers.data !== undefined && !servers.isError && allItems.length === 0;
   const errorMessage = errorText(
     servers.error,
     t("servers.loadError"),
@@ -2163,6 +2186,20 @@ export default function ServersPage() {
                   </SelectContent>
                 </Select>
               ) : null}
+              {scopeParam !== null ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-slot="server-scope-filter"
+                  aria-label={t("servers.scopeFilterClear")}
+                  title={t("servers.scopeFilterClear")}
+                  onClick={clearScopeFilter}
+                  className="gap-1 font-normal"
+                >
+                  <XIcon className="size-3" aria-hidden="true" />
+                  {t("servers.scopeFilter", { n: items.length })}
+                </Button>
+              ) : null}
               {abnormalCount > 0 ? (
                 <Button
                   variant="ghost"
@@ -2763,6 +2800,12 @@ export default function ServersPage() {
           server={commandsServer}
           onOpenChange={(open) => {
             if (!open) setCommandsServerId(null);
+          }}
+          onResetToken={() => {
+            // 没有 install_command 的服务器：直接切到重置令牌弹窗，由主控
+            // 返回新的真命令；不在这里伪造命令文本。
+            setCommandsServerId(null);
+            setResetTokenServerId(commandsServer.id);
           }}
         />
       ) : null}

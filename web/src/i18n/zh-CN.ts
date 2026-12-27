@@ -620,6 +620,8 @@ const zhCN = {
     memberSavedTitle: "已保存，Agent 上线后自动生效",
     memberSavedDesc:
       "配置已保存。Agent 上线后会自动收到并应用，无需手动操作。",
+    warningsTitle: "有 {n} 条警告",
+    closeWarning: "关闭警告",
   },
   overview: {
     alertMore: "查看全部 {n} 项",
@@ -1372,6 +1374,8 @@ const zhCN = {
     filterAbnormalOff: "取消异常筛选，显示全部服务器",
     countryFilterChip: "地区 {country}",
     countryFilterClear: "清除地区筛选：{country}",
+    scopeFilter: "概览范围 {n} 台",
+    scopeFilterClear: "清除概览范围，显示全部服务器",
     countryEmptyTitle: "该地区没有服务器",
     countryEmptyDesc: "当前筛选下没有位于{country}的服务器。",
     countryEmptyClear: "清除地区筛选",
@@ -1645,6 +1649,7 @@ const zhCN = {
       copyFailed: "复制失败，请手动选择文本复制",
       notReady: "主控尚未提供命令，请稍后刷新",
       emptyInstall: "安装命令只在创建或重置连接令牌后显示一次。",
+      resetToken: "重置令牌获取安装命令",
     },
     tokenReset: {
       action: "重置连接令牌",
@@ -5119,6 +5124,7 @@ const zhCN = {
         success: "Telegram 已连接",
         close: "关闭",
         error: "生成绑定码失败，请稍后重试",
+        checkError: "检查连接状态失败，请稍后重试",
       },
       unbind: {
         action: "解绑",

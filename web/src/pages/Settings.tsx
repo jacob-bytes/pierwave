@@ -59,6 +59,8 @@ import {
   exampleUrls,
   normalizePublicBaseUrl,
 } from "@/lib/publicBase";
+import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
+import { useApplyPendingWatcher } from "@/lib/useApplyPendingWatcher";
 import {
   flagSettingValue,
   settingsFlag,
@@ -76,6 +78,10 @@ import {
   type PublicContactErrorField,
 } from "@/lib/publicSite";
 import { secretRecoveryFromSettings } from "@/lib/settingsSecrets";
+import {
+  buildSecuritySettingsPatch,
+  supportsLoginIpLock,
+} from "@/lib/settingsCompat";
 import {
   settingsGeneralSchema,
   settingsSecuritySchema,
@@ -218,7 +224,8 @@ function toSecurityFormValues(items: Settings): SettingsSecurityValues {
       items.login_max_attempts == null ? "" : String(items.login_max_attempts),
     login_lock_secs:
       items.login_lock_secs == null ? "" : String(items.login_lock_secs),
-    login_ip_lock_enabled: items.login_ip_lock_enabled !== false,
+    // 键缺失（旧后端）时保持 false 且隐藏开关；只有后端真的返回 true 才开。
+    login_ip_lock_enabled: items.login_ip_lock_enabled === true,
     session_ttl_hours:
       items.session_ttl_hours == null ? "" : String(items.session_ttl_hours),
   };
@@ -734,6 +741,9 @@ function SecurityForm({
   const { t: translate } = useI18n();
   const updateSettings = useUpdateSettings();
   const schema = useMemo(() => settingsSecuritySchema(translate), [translate]);
+  // 旧后端不返回 `login_ip_lock_enabled`：不显示开关、提交时也省略该键，
+  // 避免 settings.unknown_key 让整次安全设置保存失败。
+  const loginIpLockSupported = supportsLoginIpLock(initial);
   const form = useForm<SettingsSecurityValues>({
     resolver: zodResolver(schema),
     defaultValues: toSecurityFormValues(initial),
@@ -757,12 +767,9 @@ function SecurityForm({
     form.clearErrors("root");
     try {
       // 只 PATCH 安全 tab 的键：不提交整份对象，避免覆盖常规 tab 刚存的值。
-      const items = await updateSettings.mutateAsync({
-        login_max_attempts: Number(values.login_max_attempts),
-        login_lock_secs: Number(values.login_lock_secs),
-        login_ip_lock_enabled: values.login_ip_lock_enabled,
-        session_ttl_hours: Number(values.session_ttl_hours),
-      });
+      const items = await updateSettings.mutateAsync(
+        buildSecuritySettingsPatch(values, { loginIpLockSupported }),
+      );
       // PATCH 返回的 items 是权威值：回填表单（同时清掉脏标记），缓存已由 hook 更新。
       form.reset(toSecurityFormValues(items));
       toast.success(t("settings.security.saved"));
@@ -845,22 +852,24 @@ function SecurityForm({
             />
           </FormField>
 
-          <FormField
-            label={t("settings.security.ipLock")}
-            htmlFor="settings-login-ip-lock-enabled"
-            hint={t("settings.security.ipLockHint")}
-          >
-            <Switch
-              id="settings-login-ip-lock-enabled"
-              checked={form.watch("login_ip_lock_enabled")}
-              disabled={updateSettings.isPending}
-              onCheckedChange={(checked) =>
-                form.setValue("login_ip_lock_enabled", checked, {
-                  shouldDirty: true,
-                })
-              }
-            />
-          </FormField>
+          {loginIpLockSupported ? (
+            <FormField
+              label={t("settings.security.ipLock")}
+              htmlFor="settings-login-ip-lock-enabled"
+              hint={t("settings.security.ipLockHint")}
+            >
+              <Switch
+                id="settings-login-ip-lock-enabled"
+                checked={form.watch("login_ip_lock_enabled") === true}
+                disabled={updateSettings.isPending}
+                onCheckedChange={(checked) =>
+                  form.setValue("login_ip_lock_enabled", checked, {
+                    shouldDirty: true,
+                  })
+                }
+              />
+            </FormField>
+          ) : null}
 
           {/* 会话有效期与登录限流是两件事：不并排，跨两列独占一整行。 */}
           <FormField
@@ -925,6 +934,7 @@ const SETTINGS_TABS = [
 
 export default function SettingsPage() {
   useI18n();
+  const applyWatch = useApplyPendingWatcher();
   const [searchParams, setSearchParams] = useSearchParams();
   // URL 是 tab 的唯一来源：刷新、前进/后退、外部链接都保持在同一个 tab。
   const tab = resolveSettingsTab(searchParams.get("tab"));
@@ -961,6 +971,8 @@ export default function SettingsPage() {
           {t("settings.title")}
         </h1>
       </div>
+
+      <ApplyPendingNotice watcher={applyWatch} />
 
       {secretFailure ? (
         <SettingsSecretRecovery

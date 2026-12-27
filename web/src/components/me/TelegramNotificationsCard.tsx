@@ -82,6 +82,8 @@ export function TelegramNotificationsCard() {
   const [bindError, setBindError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [checkHint, setCheckHint] = useState<string | null>(null);
+  /** 检查连接状态失败时用 alert 样式展示，与「还没检测到」的中性提示区分。 */
+  const [checkFailed, setCheckFailed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [unbindOpen, setUnbindOpen] = useState(false);
   const [unbindError, setUnbindError] = useState<string | null>(null);
@@ -91,10 +93,14 @@ export function TelegramNotificationsCard() {
   const bindFocus = useFocusReturn<HTMLButtonElement>();
   // 解绑确认关闭时同样要有焦点可回。
   const unbindRef = useRef<HTMLButtonElement>(null);
+  // 同步的在途闸门：开关在下次渲染置 disabled 之前，挡住同一 tick 的重复切换，
+  // 保证同一类型的并发 PATCH 不会乱序回滚。
+  const prefInFlight = useRef(false);
 
   async function startBind() {
     setBindError(null);
     setUnavailable(false);
+    setCheckFailed(false);
     try {
       const result = await bindCode.mutateAsync({ locale });
       setBindResult(result);
@@ -116,14 +122,25 @@ export function TelegramNotificationsCard() {
     setBindOpen(false);
     setBindResult(null);
     setCheckHint(null);
+    setCheckFailed(false);
     bindFocus.restore(connectRef.current);
   }
 
   async function confirmConnected() {
     setChecking(true);
     setCheckHint(null);
+    setCheckFailed(false);
     try {
       const result = await telegram.refetch();
+      // React Query 的 refetch 默认不抛错：网络 / 服务端失败会 resolve 成
+      // `{ error }`。必须显式识别，否则会被误报成「还没检测到连接」。
+      if (result.error) {
+        setCheckFailed(true);
+        setCheckHint(
+          meErrorText(result.error, t("me.telegram.bind.checkError")),
+        );
+        return;
+      }
       if (result.data?.bound) {
         closeBind();
         toast.success(t("me.telegram.bind.success"));
@@ -131,7 +148,8 @@ export function TelegramNotificationsCard() {
         setCheckHint(t("me.telegram.bind.notYet"));
       }
     } catch (error) {
-      const message = meErrorText(error, t("me.telegram.bind.error"));
+      setCheckFailed(true);
+      const message = meErrorText(error, t("me.telegram.bind.checkError"));
       setCheckHint(message);
     } finally {
       setChecking(false);
@@ -139,12 +157,17 @@ export function TelegramNotificationsCard() {
   }
 
   function togglePref(kind: TelegramPrefKind, next: boolean) {
+    if (prefInFlight.current) return;
+    prefInFlight.current = true;
     updatePrefs.mutate(
       { kind, enabled: next },
       {
         onError: () => {
           // 缓存已由 hook 回滚；文案只说结果，不暴露后端中文原文。
           toast.error(t("me.telegram.prefs.error"));
+        },
+        onSettled: () => {
+          prefInFlight.current = false;
         },
       },
     );
@@ -286,6 +309,7 @@ export function TelegramNotificationsCard() {
           result={bindResult}
           checking={checking}
           hint={checkHint}
+          failed={checkFailed}
           onOpenChange={(next) => {
             if (!next) closeBind();
           }}
@@ -353,8 +377,10 @@ export function TelegramNotificationsCard() {
           {TELEGRAM_PREF_KINDS.map((kind) => {
             const id = `me-telegram-pref-${kind}`;
             const checked = data.prefs[kind] === true;
-            const pending =
-              updatePrefs.isPending && updatePrefs.variables?.kind === kind;
+            // 偏好切换按 scope 串行：只要还有请求在途（含排队的切换），就禁用
+            // 整组开关，避免并发乐观更新互相覆盖 / 回滚到旧快照。
+            const prefBusy = updatePrefs.isPending;
+            const pending = prefBusy && updatePrefs.variables?.kind === kind;
             return (
               <div
                 key={kind}
@@ -375,7 +401,7 @@ export function TelegramNotificationsCard() {
                 <Switch
                   id={id}
                   checked={checked}
-                  disabled={pending}
+                  disabled={prefBusy}
                   aria-busy={pending}
                   onCheckedChange={(next) => togglePref(kind, next === true)}
                 />
@@ -452,6 +478,8 @@ interface BindDialogProps {
   result: TelegramBindCode | null;
   checking: boolean;
   hint: string | null;
+  /** `hint` 是检查失败（而不是「尚未检测到绑定」）。 */
+  failed: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }
@@ -462,6 +490,7 @@ function BindDialog({
   result,
   checking,
   hint,
+  failed,
   onOpenChange,
   onConfirm,
 }: BindDialogProps) {
@@ -532,8 +561,12 @@ function BindDialog({
           {hint ? (
             <p
               data-slot="me-telegram-check-hint"
-              role="status"
-              className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning"
+              role={failed ? "alert" : "status"}
+              className={
+                failed
+                  ? "rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  : "rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning"
+              }
             >
               {hint}
             </p>

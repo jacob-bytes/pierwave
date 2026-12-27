@@ -6,7 +6,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use pierwave_domain::models::Patch;
+use pierwave_domain::models::{Package, Patch};
 use pierwave_domain::repo;
 
 use crate::auth::CurrentUser;
@@ -357,6 +357,81 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult
     Ok(Json(json!({ "items": items })))
 }
 
+/// 把 `POST/PATCH /packages` 里可选的商店字段合并到当前值并校验。
+///
+/// 与独立 `PATCH /packages/{id}/store` 同一口径：
+/// * `store_visible = true` 时价格必须存在且 `> 0`；
+/// * 隐藏状态允许清空价格，但显式传入 `0` / 负数仍拒绝；
+/// * 备注去首尾空白、空串归一为 `None`、限制长度。
+///
+/// `price_cents` / `store_note` 用 [`Patch`] 三态：字段缺失 = 保持当前值，
+/// 显式 `null` = 清空，具体值 = 写入。新建时「当前值」取默认
+/// （隐藏、无价格、排序 0、无备注）。
+fn resolve_store_update(
+    before: Option<&Package>,
+    store_visible: Option<bool>,
+    price_cents: Patch<i64>,
+    store_sort: Option<i64>,
+    store_note: Patch<String>,
+) -> AppResult<repo::packages::StoreUpdate> {
+    let visible =
+        store_visible.unwrap_or_else(|| before.is_some_and(|package| package.store_visible));
+    let price = match price_cents {
+        Patch::Missing => before.and_then(|package| package.price_cents),
+        Patch::Null => None,
+        Patch::Value(price) => Some(price),
+    };
+    let sort = store_sort.unwrap_or_else(|| before.map_or(0, |package| package.store_sort));
+    let note = match store_note {
+        Patch::Missing => before.and_then(|package| package.store_note.clone()),
+        Patch::Null => None,
+        Patch::Value(note) => super::store::normalize_store_note(Some(note))?,
+    };
+    if visible && price.is_none() {
+        return Err(AppError::coded(
+            "store.price_invalid",
+            Some(json!({ "reason": "required" })),
+            "上架套餐必须设置大于 0 的价格 / A listed package requires a positive price",
+        ));
+    }
+    if price.is_some_and(|price| price <= 0) {
+        return Err(AppError::coded(
+            "store.price_invalid",
+            Some(json!({ "reason": "positive" })),
+            "价格必须是大于 0 的整数分 / The price must be a positive amount in cents",
+        ));
+    }
+    Ok(repo::packages::StoreUpdate {
+        store_visible: visible,
+        price_cents: price,
+        store_sort: sort,
+        store_note: note,
+    })
+}
+
+/// 原子保存失败结果 → HTTP 错误（与现有独立 store 端点保持一致）。
+fn save_package_error(outcome: repo::packages::SavePackageOutcome, id: &str) -> AppError {
+    match outcome {
+        repo::packages::SavePackageOutcome::Saved(_) => {
+            AppError::Internal(anyhow::anyhow!("原子保存成功但被当作失败处理"))
+        }
+        repo::packages::SavePackageOutcome::NotFound => {
+            AppError::not_found("package.not_found", None, "资源不存在")
+        }
+        repo::packages::SavePackageOutcome::StoreNoNodes => AppError::coded(
+            "package.store_no_nodes",
+            Some(json!({ "package_id": id })),
+            "套餐当前没有可用节点，不能上架或保存上架设置 / \
+             This package has no usable nodes and cannot be listed",
+        ),
+        repo::packages::SavePackageOutcome::StorePriceInvalid => AppError::coded(
+            "store.price_invalid",
+            Some(json!({ "reason": "required" })),
+            "上架套餐必须设置大于 0 的价格 / A listed package requires a positive price",
+        ),
+    }
+}
+
 #[derive(Deserialize)]
 pub struct CreatePackage {
     pub name: String,
@@ -392,6 +467,17 @@ pub struct CreatePackage {
     /// 允许用户自助使用的链模板；缺省 `[]` = 一个都不允许。
     #[serde(default)]
     pub chain_template_ids: Vec<String>,
+    /// 可选商店字段：任一提供时与套餐本体、节点范围、转发/建链规则在同一个
+    /// 事务里校验并写入。`price_cents` 三态：缺失 = 保持默认/当前值，`null`
+    /// = 清空，数值 = 写入；`store_note` 同理（缺失 = 不改，`null` = 清空）。
+    #[serde(default)]
+    pub store_visible: Option<bool>,
+    #[serde(default)]
+    pub price_cents: Patch<i64>,
+    #[serde(default)]
+    pub store_sort: Option<i64>,
+    #[serde(default)]
+    pub store_note: Patch<String>,
 }
 
 fn default_direction() -> String {
@@ -440,7 +526,25 @@ pub async fn create(
         validate_optional_subscription_template_id(&state, req.subscription_template_id.as_deref())
             .await?;
 
-    let package = repo::packages::create(
+    // 任一商店字段出现时，与套餐本体、节点范围、转发/建链规则在同一事务里
+    // 校验并写入：上架零节点 / 非法价格时整个创建回滚，不留半成功。
+    let store_requested = req.store_visible.is_some()
+        || req.price_cents.is_set()
+        || req.store_sort.is_some()
+        || req.store_note.is_set();
+    let store = if store_requested {
+        Some(resolve_store_update(
+            None,
+            req.store_visible,
+            req.price_cents,
+            req.store_sort,
+            req.store_note,
+        )?)
+    } else {
+        None
+    };
+
+    let package = match repo::packages::create_atomic(
         &state.db.pool,
         repo::packages::NewPackage {
             name: name.to_string(),
@@ -453,38 +557,19 @@ pub async fn create(
             subscription_template_id,
             node_ids,
         },
-    )
-    .await?;
-    // 迁移 0044 的两列单独写：`packages::create` 的既有调用方（其它模块的测试/
-    // 内部流程）不需要感知新字段，默认值 0 / 空表就是「不允许自助转发」。
-    if !repo::packages::set_forward_rules(
-        &state.db.pool,
-        &package.id,
-        req.forward_limit,
-        &forward_server_ids,
+        repo::packages::NewPackageRules {
+            forward_limit: req.forward_limit,
+            forward_server_ids,
+            chain_limit: req.chain_limit,
+            chain_template_ids,
+        },
+        store,
     )
     .await?
     {
-        return Err(AppError::Internal(anyhow::anyhow!(
-            "套餐创建后写入自助转发规则失败"
-        )));
-    }
-    // 迁移 0046 的自助建链规则同样单独写：默认 0 / 空表 = 「不允许自助建链」。
-    if !repo::chain_templates::set_package_templates(
-        &state.db.pool,
-        &package.id,
-        req.chain_limit,
-        &chain_template_ids,
-    )
-    .await?
-    {
-        return Err(AppError::Internal(anyhow::anyhow!(
-            "套餐创建后写入自助建链规则失败"
-        )));
-    }
-    let package = repo::packages::find_by_id(&state.db.pool, &package.id)
-        .await?
-        .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
+        repo::packages::SavePackageOutcome::Saved(package) => *package,
+        other => return Err(save_package_error(other, "new")),
+    };
 
     let scope = repo::packages::node_scope(&state.db.pool, &package.id).await?;
     mark_dirty_if_scope_changed(&state, &package.id, None, scope).await;
@@ -510,6 +595,10 @@ pub async fn create(
             "forward_server_ids": &package.forward_server_ids,
             "chain_limit": package.chain_limit,
             "chain_template_ids": &package.chain_template_ids,
+            "store_visible": package.store_visible,
+            "price_cents": package.price_cents,
+            "store_sort": package.store_sort,
+            "store_note": &package.store_note,
         }),
     )
     .await;
@@ -550,6 +639,17 @@ pub struct UpdatePackage {
     /// `None` = 不动；数组（含 `[]`）= 全量替换模板白名单。
     #[serde(default)]
     pub chain_template_ids: Option<Vec<String>>,
+    /// 可选商店字段：任一提供时与套餐本体、节点范围、转发/建链规则在同一个
+    /// 事务里校验并写入。未传的商店字段保持当前值；`price_cents` / `store_note`
+    /// 显式 `null` 表示清空。
+    #[serde(default)]
+    pub store_visible: Option<bool>,
+    #[serde(default)]
+    pub price_cents: Patch<i64>,
+    #[serde(default)]
+    pub store_sort: Option<i64>,
+    #[serde(default)]
+    pub store_note: Patch<String>,
 }
 
 pub async fn update(
@@ -574,6 +674,10 @@ pub async fn update(
         && req.forward_server_ids.is_none()
         && req.chain_limit.is_none()
         && req.chain_template_ids.is_none()
+        && req.store_visible.is_none()
+        && !req.price_cents.is_set()
+        && req.store_sort.is_none()
+        && !req.store_note.is_set()
     {
         return Err(AppError::coded(
             "request.no_update_fields",
@@ -663,7 +767,25 @@ pub async fn update(
             explicit: package.node_scope == "custom",
             node_ids: package.node_ids.clone(),
         });
-    let package = repo::packages::update(
+    // 任一商店字段出现时，与套餐本体、节点范围、转发/建链规则在同一事务里
+    // 校验并写入：例如「改套餐字段 + 上架零节点套餐」会整体 400 回滚，
+    // 不会留下「套餐已改、商店未改」的半成功。
+    let store_requested = req.store_visible.is_some()
+        || req.price_cents.is_set()
+        || req.store_sort.is_some()
+        || req.store_note.is_set();
+    let store = if store_requested {
+        Some(resolve_store_update(
+            before_package.as_ref(),
+            req.store_visible,
+            req.price_cents,
+            req.store_sort,
+            req.store_note,
+        )?)
+    } else {
+        None
+    };
+    let package = match repo::packages::update_atomic(
         &state.db.pool,
         &id,
         repo::packages::UpdatePackage {
@@ -677,9 +799,19 @@ pub async fn update(
             subscription_template_id,
             node_ids,
         },
+        repo::packages::PackageRulesPatch {
+            forward_limit: req.forward_limit,
+            forward_server_ids,
+            chain_limit: req.chain_limit,
+            chain_template_ids,
+        },
+        store,
     )
     .await?
-    .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
+    {
+        repo::packages::SavePackageOutcome::Saved(package) => *package,
+        other => return Err(save_package_error(other, &id)),
+    };
     // 套餐限速会写进每个节点的 Xray client level / bufferSize；改这一项后
     // 必须让**所有只有节点的服务器**也重新渲染。此前只在节点范围变化时标脏，
     // 导致改限速只对碰巧因其它写操作 apply 的服务器（例如带链的）生效。
@@ -689,44 +821,6 @@ pub async fn update(
         .filter(|kbps| *kbps > 0);
     let after_speed_limit = package.speed_limit_kbps.filter(|kbps| *kbps > 0);
     let speed_limit_changed = before_speed_limit != after_speed_limit;
-
-    // 自助转发规则单独写（迁移 0044），未传的两项保持原值。
-    let mut package = package;
-    if req.forward_limit.is_some() || forward_server_ids.is_some() {
-        let forward_limit = req.forward_limit.unwrap_or(package.forward_limit);
-        let server_ids = forward_server_ids
-            .as_deref()
-            .unwrap_or(package.forward_server_ids.as_slice());
-        if !repo::packages::set_forward_rules(&state.db.pool, &id, forward_limit, server_ids)
-            .await?
-        {
-            return Err(AppError::not_found("package.not_found", None, "资源不存在"));
-        }
-        package = repo::packages::find_by_id(&state.db.pool, &id)
-            .await?
-            .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
-    }
-
-    // 自助建链规则同样单独写（迁移 0046），未传的两项保持原值。
-    if req.chain_limit.is_some() || chain_template_ids.is_some() {
-        let chain_limit = req.chain_limit.unwrap_or(package.chain_limit);
-        let template_ids = chain_template_ids
-            .as_deref()
-            .unwrap_or(package.chain_template_ids.as_slice());
-        if !repo::chain_templates::set_package_templates(
-            &state.db.pool,
-            &id,
-            chain_limit,
-            template_ids,
-        )
-        .await?
-        {
-            return Err(AppError::not_found("package.not_found", None, "资源不存在"));
-        }
-        package = repo::packages::find_by_id(&state.db.pool, &id)
-            .await?
-            .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
-    }
 
     let after = repo::packages::node_scope(&state.db.pool, &id).await?;
     let scope_changed = node_scope_changed(before_scope.as_ref(), after.as_ref());
@@ -817,6 +911,31 @@ pub async fn update(
                 .as_ref()
                 .map(|package| package.chain_template_ids.clone())),
             json!(&package.chain_template_ids),
+        ),
+        // 商店字段随套餐更新一起变化时同样进变更审计；仅商店变化不会标脏下发。
+        (
+            "store_visible",
+            json!(before_package.as_ref().map(|package| package.store_visible)),
+            json!(package.store_visible),
+        ),
+        (
+            "price_cents",
+            json!(before_package
+                .as_ref()
+                .and_then(|package| package.price_cents)),
+            json!(package.price_cents),
+        ),
+        (
+            "store_sort",
+            json!(before_package.as_ref().map(|package| package.store_sort)),
+            json!(package.store_sort),
+        ),
+        (
+            "store_note",
+            json!(before_package
+                .as_ref()
+                .and_then(|package| package.store_note.clone())),
+            json!(&package.store_note),
         ),
     ]);
     crate::audit::record(
@@ -2597,5 +2716,476 @@ mod tests {
                 "{field} 变化后服务器必须保持待确认/待重试的脏标记"
             );
         }
+    }
+
+    /// `PATCH /packages/{id}` 同时提交套餐本体 / 节点范围 / 转发与建链规则 /
+    /// 商店字段：任一校验失败整个事务回滚；成功则一次提交全部生效。
+    #[tokio::test]
+    async fn patch_package_with_store_fields_is_atomic() {
+        let (app, state, cookie, server_id, nodes) = setup().await;
+        let chain_template = repo::chain_templates::create(
+            &state.db.pool,
+            repo::chain_templates::NewChainTemplate {
+                name: "原子链模板".into(),
+                engine: "native".into(),
+                security: "tls".into(),
+                transport: "none".into(),
+                protocol: "tcp".into(),
+                groups_json: format!(
+                    r#"[{{"seq":0,"strategy":"round_robin","server_ids":["{server_id}"]}}]"#
+                ),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap();
+        let empty_id = create_package(
+            &app,
+            &cookie,
+            json!({"name": "原子空范围", "quota_bytes": 1_000, "node_ids": []}),
+        )
+        .await;
+        let uri = format!("/api/v1/packages/{empty_id}");
+
+        // 1) 同时改套餐字段 + 上架零节点套餐 → 400，且套餐字段与商店都未变。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "name": "改名了",
+                "quota_bytes": 5_000,
+                "forward_limit": 2,
+                "forward_server_ids": [server_id.clone()],
+                "chain_limit": 1,
+                "chain_template_ids": [chain_template.id.clone()],
+                "store_visible": true,
+                "price_cents": 1_000,
+                "store_sort": 7,
+                "store_note": "不应保存",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let unchanged = package_item(&list_body, &empty_id);
+        assert_eq!(unchanged["name"], "原子空范围", "{unchanged}");
+        assert_eq!(unchanged["quota_bytes"], 1_000, "{unchanged}");
+        assert_eq!(unchanged["node_scope"], "custom", "{unchanged}");
+        assert_eq!(unchanged["node_ids"], json!([]), "{unchanged}");
+        assert_eq!(unchanged["forward_limit"], 0, "{unchanged}");
+        assert_eq!(unchanged["forward_server_ids"], json!([]), "{unchanged}");
+        assert_eq!(unchanged["chain_limit"], 0, "{unchanged}");
+        assert_eq!(unchanged["chain_template_ids"], json!([]), "{unchanged}");
+        assert_eq!(unchanged["store_visible"], false, "{unchanged}");
+        assert!(unchanged["price_cents"].is_null(), "{unchanged}");
+        assert_eq!(unchanged["store_sort"], 0, "{unchanged}");
+        assert!(unchanged["store_note"].is_null(), "{unchanged}");
+
+        // 独立 store 端点同样拒绝，错误码一致（保持兼容）。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &format!("/api/v1/packages/{empty_id}/store"),
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1_000,
+                "store_sort": 7,
+                "store_note": "不应保存",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+
+        // 2) 同一次 PATCH 把节点范围改成有节点并上架：全部字段原子生效。
+        let node_id = nodes[0].id.clone();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "name": "原子成功",
+                "quota_bytes": 8_000,
+                "node_ids": [node_id.clone()],
+                "forward_limit": 2,
+                "forward_server_ids": [server_id.clone()],
+                "chain_limit": 1,
+                "chain_template_ids": [chain_template.id.clone()],
+                "store_visible": true,
+                "price_cents": 1_999,
+                "store_sort": 5,
+                "store_note": "  限时  ",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package = &body["package"];
+        assert_eq!(package["name"], "原子成功");
+        assert_eq!(package["quota_bytes"], 8_000);
+        assert_eq!(package["node_scope"], "custom");
+        assert_eq!(package["node_count"], 1);
+        assert_eq!(package["node_ids"], json!([node_id.clone()]));
+        assert_eq!(package["forward_limit"], 2);
+        assert_eq!(package["forward_server_ids"], json!([server_id.clone()]));
+        assert_eq!(package["chain_limit"], 1);
+        assert_eq!(
+            package["chain_template_ids"],
+            json!([chain_template.id.clone()])
+        );
+        assert_eq!(package["store_visible"], true);
+        assert_eq!(package["price_cents"], 1_999);
+        assert_eq!(package["store_sort"], 5);
+        assert_eq!(package["store_note"], "限时");
+
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let saved = package_item(&list_body, &empty_id);
+        assert_eq!(saved["name"], "原子成功", "{saved}");
+        assert_eq!(saved["forward_limit"], 2, "{saved}");
+        assert_eq!(saved["chain_limit"], 1, "{saved}");
+        assert_eq!(saved["store_visible"], true, "{saved}");
+        assert_eq!(saved["price_cents"], 1_999, "{saved}");
+
+        // 已上架套餐把范围改成零节点（同时带商店字段）：整体 400 回滚，
+        // 名称 / 节点范围 / 商店字段都保持不变。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "name": "试图清空范围",
+                "node_ids": [],
+                "store_visible": true,
+                "price_cents": 2_500,
+                "store_sort": 8,
+                "store_note": "不应保存",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let still_saved = package_item(&list_body, &empty_id);
+        assert_eq!(still_saved["name"], "原子成功", "{still_saved}");
+        assert_eq!(
+            still_saved["node_ids"],
+            json!([node_id.clone()]),
+            "{still_saved}"
+        );
+        assert_eq!(still_saved["store_visible"], true, "{still_saved}");
+        assert_eq!(still_saved["price_cents"], 1_999, "{still_saved}");
+        assert_eq!(still_saved["store_sort"], 5, "{still_saved}");
+        assert_eq!(still_saved["store_note"], "限时", "{still_saved}");
+
+        // 3) 部分商店字段：未传项保持当前值；显式 null 清空备注。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"store_sort": 9})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], true);
+        assert_eq!(body["package"]["price_cents"], 1_999);
+        assert_eq!(body["package"]["store_sort"], 9);
+        assert_eq!(body["package"]["store_note"], "限时");
+
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"store_note": null})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["package"]["store_note"].is_null(), "{body}");
+        assert_eq!(body["package"]["store_visible"], true, "{body}");
+        assert_eq!(body["package"]["price_cents"], 1_999, "{body}");
+
+        // 已上架时清空价格 → 400，且价格保持。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"price_cents": null})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "store.price_invalid", "{body}");
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        assert_eq!(
+            package_item(&list_body, &empty_id)["price_cents"],
+            1_999,
+            "被拒绝的清价不得保存"
+        );
+
+        // 显式下架并清价。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"store_visible": false, "price_cents": null})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], false);
+        assert!(body["package"]["price_cents"].is_null());
+    }
+
+    /// `POST /packages` 携带商店字段时与套餐本体 / 节点范围 / 规则同一事务：
+    /// 上架零节点 / 缺价 / 备注超长都整体回滚，合法请求一次写入全部字段。
+    #[tokio::test]
+    async fn create_package_with_store_fields_is_atomic() {
+        let (app, state, cookie, server_id, nodes) = setup().await;
+
+        // 1) 显式零节点 + 上架 → 400，整个创建回滚。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({
+                "name": "失败创建-零节点",
+                "node_ids": [],
+                "store_visible": true,
+                "price_cents": 1_000,
+                "store_sort": 3,
+                "store_note": "不应存在",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "package.store_no_nodes", "{body}");
+
+        // 2) 上架但价格 null → 400 store.price_invalid，且不创建。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({
+                "name": "失败创建-缺价",
+                "store_visible": true,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "store.price_invalid", "{body}");
+
+        // 3) 备注超长 → 400 store.note_too_long，且不创建。
+        let long_note = "字".repeat(501);
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({
+                "name": "失败创建-长备注",
+                "store_visible": false,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": long_note,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "store.note_too_long", "{body}");
+
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let names: Vec<&str> = list_body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["name"].as_str())
+            .collect();
+        for rejected in ["失败创建-零节点", "失败创建-缺价", "失败创建-长备注"]
+        {
+            assert!(
+                !names.contains(&rejected),
+                "被拒绝的创建不得留下套餐：{rejected} / {list_body}"
+            );
+        }
+
+        // 4) 合法创建：商店字段 + 节点范围 + 转发/建链规则一次生效。
+        let chain_template = repo::chain_templates::create(
+            &state.db.pool,
+            repo::chain_templates::NewChainTemplate {
+                name: "创建链模板".into(),
+                engine: "native".into(),
+                security: "tls".into(),
+                transport: "none".into(),
+                protocol: "tcp".into(),
+                groups_json: format!(
+                    r#"[{{"seq":0,"strategy":"round_robin","server_ids":["{server_id}"]}}]"#
+                ),
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap();
+        let node_id = nodes[0].id.clone();
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({
+                "name": "原子创建成功",
+                "quota_bytes": 12_000,
+                "node_ids": [node_id.clone()],
+                "forward_limit": 3,
+                "forward_server_ids": [server_id.clone()],
+                "chain_limit": 2,
+                "chain_template_ids": [chain_template.id.clone()],
+                "store_visible": true,
+                "price_cents": 2_500,
+                "store_sort": 8,
+                "store_note": "  新套餐  ",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let package = &body["package"];
+        assert_eq!(package["name"], "原子创建成功");
+        assert_eq!(package["node_scope"], "custom");
+        assert_eq!(package["node_ids"], json!([node_id.clone()]));
+        assert_eq!(package["forward_limit"], 3);
+        assert_eq!(package["forward_server_ids"], json!([server_id.clone()]));
+        assert_eq!(package["chain_limit"], 2);
+        assert_eq!(
+            package["chain_template_ids"],
+            json!([chain_template.id.clone()])
+        );
+        assert_eq!(package["store_visible"], true);
+        assert_eq!(package["price_cents"], 2_500);
+        assert_eq!(package["store_sort"], 8);
+        assert_eq!(package["store_note"], "新套餐");
+
+        let created_id = package["id"].as_str().unwrap().to_string();
+        let (_, list_body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        let saved = package_item(&list_body, &created_id);
+        assert_eq!(saved["store_visible"], true, "{saved}");
+        assert_eq!(saved["price_cents"], 2_500, "{saved}");
+        assert_eq!(saved["forward_limit"], 3, "{saved}");
+        assert_eq!(saved["chain_limit"], 2, "{saved}");
+
+        // 5) 不带商店字段的旧客户端仍创建隐藏套餐（默认值兼容）。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/packages",
+            Some(json!({"name": "旧客户端创建"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], false);
+        assert!(body["package"]["price_cents"].is_null());
+        assert_eq!(body["package"]["store_sort"], 0);
+        assert!(body["package"]["store_note"].is_null());
+    }
+
+    /// 仅商店字段变化不应触发期望态标脏 / 下发；同一次 PATCH 若还改了模板
+    /// 字段则仍须标脏并立即下发。
+    #[tokio::test]
+    async fn store_only_patch_does_not_mark_desired_dirty_but_template_change_still_does() {
+        let (app, state, cookie, server_id, _nodes) =
+            setup_with(Some(Duration::from_millis(20))).await;
+        let package_id = create_package(
+            &app,
+            &cookie,
+            json!({"name": "商店脏标记", "quota_bytes": 10_000}),
+        )
+        .await;
+        let _user = bind_user(&state, &package_id).await;
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        crate::routes::desired::apply(&state, &server, "http://127.0.0.1:8787")
+            .await
+            .unwrap();
+        let before = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        let uri = format!("/api/v1/packages/{package_id}");
+
+        // 仅商店字段：上架成功，但不标脏、不 bump 配置版本。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1_500,
+                "store_sort": 2,
+                "store_note": "仅商店",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], true);
+        assert!(
+            body.get("config_version").is_none(),
+            "仅商店变化不应触发下发：{body}"
+        );
+        let after = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(
+            after.config_version, before.config_version,
+            "仅商店变化不得 bump 配置版本"
+        );
+        assert!(
+            !state.enforcement.has_pending(&server_id),
+            "仅商店变化不得标脏"
+        );
+
+        // 同时改模板字段 + 商店字段：仍需标脏并立即下发。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "quota_bytes": 5_000,
+                "store_visible": true,
+                "price_cents": 1_800,
+                "store_sort": 2,
+                "store_note": "模板+商店",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expected_version = before.config_version + 1;
+        assert_eq!(
+            body["config_version"].as_i64(),
+            Some(expected_version),
+            "模板字段变化必须立即下发：{body}"
+        );
+        let after = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(after.config_version, expected_version);
+        assert!(state.enforcement.has_pending(&server_id));
     }
 }

@@ -1,0 +1,30 @@
+-- 迁移 0110：套餐实例冻结购买 / 兑换时的全部权益快照。
+--
+-- 迁移 0099 只把额度、限速、套餐名冻结到实例上，但以下权益仍实时读
+-- `packages` / `package_forward_servers` / `package_chain_templates` /
+-- `package_nodes` 模板现值：
+--   * 自助转发额度与服务器白名单（`forward_limit` / `forward_server_ids`）
+--   * 自助建链额度与模板白名单（`chain_limit` / `chain_template_ids`）
+--   * 节点范围（`node_scope_explicit` / `node_ids`）
+--   * 套餐级规则模板 / 订阅模板绑定（`rule_template_id` / `subscription_template_id`）
+-- 管理员在用户购买后修改模板会静默改变已购实例的权益。这里新增
+-- `user_packages.entitlements_snapshot`（JSON，结构为 `OrderEntitlements`）：
+--   * 下单（`orders.terms_snapshot.entitlements`）与兑换码兑换时写入，开通
+--     订单时随订单快照落到实例上；
+--   * 历史订单 / 历史实例 / 管理员人工绑卡保持 NULL，继续跟随套餐模板现值；
+--   * 快照存在但 JSON 损坏时按 fail-closed 处理（不发放额度 / 不放行节点 /
+--     模板绑定视为未绑定），绝不回退到可能已被放宽的模板现值。
+--
+-- 只追加，不改 0001–0109。
+--
+-- English: migration 0110 freezes the remaining package entitlements on each
+-- fulfilled / redeemed package instance. Migration 0099 froze only quota, speed
+-- limit and package name; forward/chain quotas and allowlists, node scope and
+-- rule/subscription template bindings were still read live from the package
+-- template. `user_packages.entitlements_snapshot` stores the JSON
+-- `OrderEntitlements` captured at order creation or redemption; legacy
+-- instances and manually bound instances keep NULL and continue following the
+-- live template. A corrupt snapshot is handled fail-closed (no quota, no nodes,
+-- no template binding) rather than falling back to a possibly widened template.
+-- Append-only; 0001–0109 are unchanged.
+ALTER TABLE user_packages ADD COLUMN entitlements_snapshot TEXT NULL;
