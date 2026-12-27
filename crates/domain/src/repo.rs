@@ -8886,10 +8886,7 @@ pub mod forwards {
         .execute(&mut *conn)
         .await?;
 
-        if res.rows_affected() == 0 {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(res.rows_affected() != 0)
     }
 
     pub async fn delete(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
