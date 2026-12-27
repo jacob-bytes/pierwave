@@ -541,20 +541,23 @@ fn collapse_repeated_semicolons(line: &str) -> String {
 /// 展示，绝不回写。
 pub fn display_apply_error(error: &str) -> String {
     let mut text = error.to_string();
-    // 去掉 `[agent.*]` 内部标记；同时吞掉标记后面紧跟的横向空白，避免留下双空格。
-    while let Some(start) = text.find("[agent.") {
-        let Some(rel_end) = text[start..].find(']') else {
-            break;
-        };
-        let mut end = start + rel_end + 1;
-        let bytes = text.as_bytes();
-        while end < text.len() && (bytes[end] == b' ' || bytes[end] == b'\t') {
-            end += 1;
+    // 去掉 `[agent.*]` 与主控本地失败使用的 `[server.*]` 内部标记；同时吞掉
+    // 标记后面紧跟的横向空白，避免留下双空格。
+    for marker in ["[agent.", "[server."] {
+        while let Some(start) = text.find(marker) {
+            let Some(rel_end) = text[start..].find(']') else {
+                break;
+            };
+            let mut end = start + rel_end + 1;
+            let bytes = text.as_bytes();
+            while end < text.len() && (bytes[end] == b' ' || bytes[end] == b'\t') {
+                end += 1;
+            }
+            let mut next = String::with_capacity(text.len());
+            next.push_str(&text[..start]);
+            next.push_str(&text[end..]);
+            text = next;
         }
-        let mut next = String::with_capacity(text.len());
-        next.push_str(&text[..start]);
-        next.push_str(&text[end..]);
-        text = next;
     }
     for phrase in [
         "xray 应用失败，回滚前提前上报 / xray apply failed (reported early before rollback)",
@@ -1057,6 +1060,13 @@ mod tests {
         let shown = display_apply_error(final_only);
         assert!(!shown.contains("[agent."), "{shown}");
         assert!(shown.contains("端口 20050 已被占用"), "{shown}");
+
+        // 主控本地渲染失败带 `[server.*]` 标记：展示层同样剥掉，只留原因。
+        let nic = "[server.nic_address_unavailable] 服务器「hk-1」尚未上报网卡列表或上报为空，无法按网卡「eth0」下发 / Server \"hk-1\" has not reported any interfaces (or reported an empty list), so NIC \"eth0\" cannot be applied";
+        let shown = display_apply_error(nic);
+        assert!(!shown.contains("[server."), "{shown}");
+        assert!(shown.contains("尚未上报网卡列表"), "{shown}");
+        assert_eq!(display_apply_error(&shown), shown, "清理必须是幂等的");
 
         // 只剩「原因 / reason」标签（没有 stage 段）时同样去掉标签。
         assert_eq!(

@@ -30,8 +30,12 @@ use crate::state::AppState;
 /// 后台重试收敛瞬态失败，避免失败服务器把后续写入拖过 45s 前端超时。
 pub const MAX_RETRIES: u8 = 1;
 
-/// 同一批到期服务器并发下发的上限。两台坏节点不能把 30s ACK 超时串行叠加。
-pub const MAX_CONCURRENT_APPLIES: usize = 4;
+/// 同一批到期服务器并发下发的上限（16）。
+///
+/// 全服写路径在 20+ 台服务器且部分 ACK 慢时，旧上限 4 会把 30s ACK 超时
+/// 串行叠加成多波并超过前端 45s 超时；16 让绝大多数服务器在一波内完成，
+/// 剩余部分由 [`crate::routes::desired`] 的总等待上限收敛为 pending。
+pub const MAX_CONCURRENT_APPLIES: usize = 16;
 
 /// 一次失败：保留 HTTP 状态码 / 稳定错误码 / 参数，便于多个等待者共享。
 #[derive(Debug, Clone)]
@@ -54,11 +58,36 @@ pub fn is_deterministic_apply_error(error: &str) -> bool {
     if lower.contains("port_preflight") {
         return true;
     }
+    // 网卡不可用（未上报 / 网卡不存在 / 没有可用地址）是主控侧渲染阻断：
+    // 不是同一份配置能修好的瞬时错误，但接口到达 / 地址恢复后可以自愈，
+    // 交给周期自愈按退避重试；写队列自身不再立即重试。
+    if lower.contains("server.nic_address_unavailable") {
+        return true;
+    }
     lower.contains("address in use") || lower.contains("address already in use")
 }
 
 impl ApplyFailure {
+    /// 落库用的失败原文：保留稳定 code 标记，供周期自愈识别可恢复的渲染
+    /// 阻断（`server.nic_address_unavailable`）；展示层 `display_apply_error`
+    /// 会剥掉 `[server.*]` 标记。
+    pub fn record_error_text(&self) -> String {
+        if self.code == "server.nic_address_unavailable" {
+            format!("[{}] {}", self.code, self.message)
+        } else {
+            self.message.clone()
+        }
+    }
+
+    /// 只有可外部恢复的确定性失败（端口占用 / 网卡地址未就绪）才进入周期自愈。
+    pub fn is_retryable_render_block(&self) -> bool {
+        self.code == "server.nic_address_unavailable"
+    }
+
     pub fn is_deterministic(&self) -> bool {
+        if self.is_retryable_render_block() {
+            return true;
+        }
         let raw = self
             .target
             .as_deref()
@@ -462,7 +491,8 @@ async fn process_batch(
                     apply_status: None,
                     apply_error: failure.message.clone(),
                 }));
-                desired::record_local_apply_failure(state, &server, &failure.message).await;
+                desired::record_local_apply_failure(state, &server, &failure.record_error_text())
+                    .await;
                 return Err(failure);
             }
         };
@@ -528,6 +558,10 @@ mod tests {
                 "瞬时失败仍必须自动重试：{message}"
             );
         }
+        assert!(
+            is_deterministic_apply_error("[server.nic_address_unavailable] 服务器尚未上报网卡列表"),
+            "网卡地址未就绪属于可外部恢复的确定性阻断：交给周期自愈重试"
+        );
     }
 
     async fn state_with_servers(
@@ -911,5 +945,88 @@ mod tests {
                 .is_err(),
             "重试成功后不再有重复下发"
         );
+    }
+
+    /// 并发上限提升到 16：8 台服务器同时到期应并发等待 ACK，而不是按旧的 4
+    /// 台上限串行成两波。
+    #[tokio::test]
+    async fn eight_due_servers_apply_in_one_concurrent_wave() {
+        let (state, ids) =
+            state_with_servers(8, Duration::from_millis(20), Duration::from_millis(500)).await;
+        let _subscriptions: Vec<_> = ids.iter().map(|id| state.hub.subscribe(id)).collect();
+        let started = tokio::time::Instant::now();
+        let receivers: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                state
+                    .write_apply
+                    .enqueue(&state, id, "http://127.0.0.1:8787")
+            })
+            .collect();
+        let _ = futures_util::future::join_all(receivers).await;
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(850),
+            "8 台应在一波内并发等待（旧并发 4 会 >=1000ms），实际 {elapsed:?}"
+        );
+    }
+
+    /// 全服 / 批量写等待有总上限：ACK 迟到时不把请求拖过前端超时，未完成
+    /// 服务器按 pending 返回，后台批次继续发布并落库。
+    #[tokio::test]
+    async fn batch_wait_cap_returns_pending_while_background_continues() {
+        use pierwave_proto::MasterMessage;
+
+        let (state, ids) =
+            state_with_servers(2, Duration::from_millis(10), Duration::from_secs(5)).await;
+        let state = state.with_apply_batch_wait(Duration::from_millis(80));
+        let mut subscriptions: Vec<_> = ids.iter().map(|id| state.hub.subscribe(id)).collect();
+        let headers = axum::http::HeaderMap::new();
+        let started = tokio::time::Instant::now();
+        let confirmation = desired::write_apply_servers_lenient(&state, &headers, &ids)
+            .await
+            .expect("lenient 写路径不应返回 HTTP 错误");
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "总等待上限必须先于单台 ACK 超时生效：{:?}",
+            started.elapsed()
+        );
+        assert!(confirmation.pending, "未完成服务器必须返回 pending");
+        assert!(!confirmation.applied);
+        assert_eq!(
+            confirmation.targets.len(),
+            2,
+            "未完成服务器也必须出现在 apply_targets 里"
+        );
+        assert!(
+            confirmation
+                .targets
+                .iter()
+                .all(|target| target.apply_status.is_none()),
+            "pending 不能被伪装成失败或成功：{confirmation:?}"
+        );
+
+        // 后台批次仍在：每个服务器都收到 Desired 并推进 config_version。
+        for (id, subscription) in ids.iter().zip(subscriptions.iter_mut()) {
+            let message =
+                tokio::time::timeout(Duration::from_secs(2), subscription.receiver.recv())
+                    .await
+                    .expect("后台必须继续下发")
+                    .expect("hub 不应关闭");
+            let MasterMessage::Desired(desired) = message else {
+                panic!("expected Desired");
+            };
+            let row = pierwave_domain::repo::servers::find_by_id(&state.db.pool, id)
+                .await
+                .unwrap();
+            assert!(row.config_version >= 1);
+            assert_eq!(row.config_version, desired.version);
+            let _ = state.apply_events.send(crate::state::ApplyEvent {
+                server_id: id.clone(),
+                version: desired.version,
+                status: "ok".to_string(),
+                error: None,
+            });
+        }
     }
 }

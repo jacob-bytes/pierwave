@@ -302,6 +302,9 @@ pub fn spawn_user_renewal(state: AppState) -> tokio::task::JoinHandle<()> {
 const UPGRADE_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 /// 超过这个时间仍未确认的升级判失败（心跳默认 1 分钟一次，15 分钟足够完成一次升级 + 稳定窗口）。
 const UPGRADE_TIMEOUT_SECS: i64 = 900;
+/// 已确认（进入稳定窗口）后额外宽限的时间：稳定窗口 60s 之后再多给几个
+/// 心跳周期，避免刚写入 `confirmed_at` 的记录被旧的 `created_at` 误判超时。
+const UPGRADE_CONFIRMED_GRACE_SECS: i64 = 240;
 
 /// 把卡住的 pending 升级标成失败并清空目标版本。
 pub async fn run_upgrade_sweep(state: &AppState) -> anyhow::Result<Vec<String>> {
@@ -309,29 +312,11 @@ pub async fn run_upgrade_sweep(state: &AppState) -> anyhow::Result<Vec<String>> 
         &state.db.pool,
         pierwave_domain::time::now(),
         UPGRADE_TIMEOUT_SECS,
+        crate::routes::agent::UPGRADE_STABLE_SECS + UPGRADE_CONFIRMED_GRACE_SECS,
         "升级超时：Agent 在预期时间内没有上报新版本，已视为失败（本地看门狗会自动回滚）",
     )
     .await?;
-    let mut republished = std::collections::HashSet::new();
     for server_id in &expired {
-        tracing::warn!(server_id, "Agent 升级超时，已标记失败并清空目标版本");
-        // 告警是旁路；同一台机器短时间内重复超时由 alerts 的冷却窗口兜底。
-        crate::alerts::notify(
-            state,
-            crate::alerts::AlertKind::UpgradeFailed,
-            server_id,
-            "Agent 升级失败 / Agent upgrade failed",
-            &format!(
-                "服务器 {server_id} 的 Agent 升级超时，已标记失败 / Agent upgrade on server {server_id} timed out and was marked failed"
-            ),
-        )
-        .await;
-        if !republished.insert(server_id.clone()) {
-            continue;
-        }
-        // 只清 DB 目标不够：Agent 内存里仍是带旧 `agent_upgrade` plan 的
-        // 期望态，会每 5 分钟重试下载。按当前库重新下发一份（target 已是
-        // None）让它 `observe_desired(None)` 停止重试；不 bump 版本、不改快照。
         let server = match repo::servers::find_by_id(&state.db.pool, server_id).await {
             Ok(server) => server,
             Err(error)
@@ -339,18 +324,39 @@ pub async fn run_upgrade_sweep(state: &AppState) -> anyhow::Result<Vec<String>> 
                     .downcast_ref::<sqlx::Error>()
                     .is_some_and(|error| matches!(error, sqlx::Error::RowNotFound)) =>
             {
-                tracing::debug!(server_id, "升级超时的服务器已删除，跳过重发期望态");
+                tracing::debug!(server_id, "升级超时的服务器已删除，跳过告警与重发");
                 continue;
             }
             Err(error) => {
-                tracing::warn!(server_id, error = %error, "读取升级超时服务器失败，跳过重发");
+                tracing::warn!(server_id, error = %error, "读取升级超时服务器失败，跳过告警与重发");
                 continue;
             }
         };
+        tracing::warn!(
+            server = %server.name,
+            server_id,
+            "Agent 升级超时，已标记失败并清空目标版本"
+        );
+        // 告警是旁路；同一台机器短时间内重复超时由 alerts 的冷却窗口兜底。
+        // 告警正文使用服务器名（target 仍保留 server_id 作为去重键/告警目标）。
+        crate::alerts::notify(
+            state,
+            crate::alerts::AlertKind::UpgradeFailed,
+            &server.id,
+            "Agent 升级失败 / Agent upgrade failed",
+            &format!(
+                "服务器「{}」的 Agent 升级超时，已标记失败 / Agent upgrade on server \"{}\" timed out and was marked failed",
+                server.name, server.name
+            ),
+        )
+        .await;
         // 期间若又发起了新的升级，当前期望态里应保留新目标，交给新升级路径下发。
         if server.agent_target_version.is_some() {
             continue;
         }
+        // 只清 DB 目标不够：Agent 内存里仍是带旧 `agent_upgrade` plan 的
+        // 期望态，会每 5 分钟重试下载。按当前库重新下发一份（target 已是
+        // None）让它 `observe_desired(None)` 停止重试；不 bump 版本、不改快照。
         match crate::routes::desired::republish_current(state, &server).await {
             Ok(delivered) => {
                 tracing::info!(server_id, delivered, "已重新下发不含升级计划的当前期望态")
@@ -548,6 +554,16 @@ async fn process_batch(
                     "failed",
                     if upgrade.error.is_empty() {
                         "升级失败".to_string()
+                    } else {
+                        upgrade.error
+                    },
+                ),
+                // 管理员取消 / 关闭自升级会把 pending 标成 cancelled；批量条目
+                // 必须跟着终态，否则 runner 会永远等一个不会再前进的升级。
+                "cancelled" => (
+                    "cancelled",
+                    if upgrade.error.is_empty() {
+                        "升级已取消".to_string()
                     } else {
                         upgrade.error
                     },
@@ -1170,22 +1186,21 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
         {
             return Ok(RemoteBackupRound::ConfigInvalid);
         }
-        crate::remote_backup::record_failure(&state.db.pool, &message).await;
         tracing::warn!(
             "异地备份地址为旧版 http:// 或其它非法值；状态变化时记录一次失败并告警，后续巡检跳过"
         );
-        crate::alerts::notify(
-            state,
-            crate::alerts::AlertKind::BackupFailed,
-            "backup",
-            "异地备份无法启动 / Off-site backup cannot start",
-            &message,
-        )
-        .await;
+        record_and_alert_unstartable_backup(state, &message).await;
         return Ok(RemoteBackupRound::Failed(message));
     }
     // 地址合法（或已清空）即离开非法状态：下次再出现非法地址时应重新提示。
     state.remote_backup.clear_invalid_url_report();
+    // 先看是否到点：失败/缺少凭据写入 `last_attempt_at` 后，后续 60 秒巡检要按
+    // 退避间隔（1m → 5m → 15m → 1h → 6h，最长不超过备份间隔）静默跳过，
+    // 不能因为凭据仍为空就每 60 秒重写状态/重复告警。
+    let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+    if !crate::remote_backup::is_due(&meta, settings.backup_webdav_interval_hours, time::now()) {
+        return Ok(RemoteBackupRound::NotDue);
+    }
     // 开关开着但凭据为空 = 任务存在却跑不了，必须判 Failed 并告警。
     // 当成 Disabled 会让管理员以为备份被正常关闭，实际上一次都没上传。
     if settings.backup_webdav_url.is_empty() || settings.backup_webdav_password.is_empty() {
@@ -1200,19 +1215,8 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
              off-site backup off"
         );
         tracing::error!(missing, "异地备份缺少凭据，任务标记失败");
-        crate::alerts::notify(
-            state,
-            crate::alerts::AlertKind::BackupFailed,
-            "backup",
-            "异地备份无法启动 / Off-site backup cannot start",
-            &message,
-        )
-        .await;
+        record_and_alert_unstartable_backup(state, &message).await;
         return Ok(RemoteBackupRound::Failed(message));
-    }
-    let meta = crate::remote_backup::load_meta(&state.db.pool).await;
-    if !crate::remote_backup::is_due(&meta, settings.backup_webdav_interval_hours, time::now()) {
-        return Ok(RemoteBackupRound::NotDue);
     }
     match crate::remote_backup::run_now(state, crate::remote_backup::Trigger::Schedule).await {
         Ok(outcome) => Ok(RemoteBackupRound::Uploaded(outcome)),
@@ -1230,6 +1234,21 @@ pub async fn run_remote_backup_round(state: &AppState) -> anyhow::Result<RemoteB
             Ok(RemoteBackupRound::Failed(message))
         }
     }
+}
+
+/// 任务「已开启但无法启动」（缺凭据 / 非法地址）的统一失败收尾：
+/// 写 `last_failure_at` / `last_attempt_at` / `last_error` / `consecutive_failures`，
+/// 并走现有告警渠道。定时任务每轮是否再次进入由调用方的退避/去重决定。
+async fn record_and_alert_unstartable_backup(state: &AppState, message: &str) {
+    crate::remote_backup::record_failure(&state.db.pool, message).await;
+    crate::alerts::notify(
+        state,
+        crate::alerts::AlertKind::BackupFailed,
+        "backup",
+        "异地备份无法启动 / Off-site backup cannot start",
+        message,
+    )
+    .await;
 }
 
 /// 启动异地备份巡检；第一次 tick 立即执行，所以开启后最多等 60 秒。
@@ -2510,6 +2529,23 @@ mod tests {
             other => panic!("enabled=1 且凭据为空必须是 Failed，不是 Disabled：{other:?}"),
         }
 
+        // 第4轮：缺少凭据也必须写入任务失败状态，页面不能只看到日志。
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert!(
+            meta.last_failure_at.is_some(),
+            "缺凭据必须写 last_failure_at"
+        );
+        let first_attempt = meta.last_attempt_at.expect("缺凭据必须写 last_attempt_at");
+        assert!(
+            meta.last_error.contains("密码") || meta.last_error.contains("凭据"),
+            "last_error 要可读：{}",
+            meta.last_error
+        );
+        assert_eq!(meta.consecutive_failures, 1, "首次失败只计一次");
+        // 下一轮退避：60s 内为 NotDue，到 60s 才到期（1m 退避）。
+        assert!(!crate::remote_backup::is_due(&meta, 24, first_attempt + 59));
+        assert!(crate::remote_backup::is_due(&meta, 24, first_attempt + 60));
+
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "backup_failed");
         assert!(
@@ -2517,6 +2553,117 @@ mod tests {
             "{}",
             sent[0].body
         );
+
+        // 退避期内再次巡检：静默跳过，不刷新状态、不重复告警。
+        assert_eq!(
+            run_remote_backup_round(&state).await.unwrap(),
+            RemoteBackupRound::NotDue,
+            "缺凭据失败后下一轮应按退避进入 NotDue"
+        );
+        let after_backoff = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert_eq!(after_backoff, meta, "退避期内不能重写失败状态");
+        transport
+            .assert_no_more(1, Duration::from_millis(100))
+            .await;
+
+        // 让 1m 退避到期（把 last_attempt 拨到 61s 前）：再次失败后计数递增到 2，
+        // 下一次等待按 5m（300s）退避。
+        let now = pierwave_domain::time::now();
+        repo::settings::set(
+            &state.db.pool,
+            crate::remote_backup::LAST_ATTEMPT_KEY,
+            &(now - 61).to_string(),
+        )
+        .await
+        .unwrap();
+        match run_remote_backup_round(&state).await.unwrap() {
+            RemoteBackupRound::Failed(message) => {
+                assert!(
+                    message.contains("密码") || message.contains("凭据"),
+                    "失败原因要说明缺什么：{message}"
+                );
+            }
+            other => panic!("退避到期后仍缺凭据应为 Failed：{other:?}"),
+        }
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert_eq!(meta.consecutive_failures, 2, "第二次到期失败应递增失败计数");
+        let second_attempt = meta.last_attempt_at.expect("应更新 last_attempt_at");
+        assert!(
+            second_attempt >= first_attempt && second_attempt >= now - 1,
+            "第二次失败应把 last_attempt_at 从回拨值刷新回当前时间：first={first_attempt}, second={second_attempt}, now={now}"
+        );
+        assert!(!crate::remote_backup::is_due(
+            &meta,
+            24,
+            second_attempt + 299
+        ));
+        assert!(crate::remote_backup::is_due(
+            &meta,
+            24,
+            second_attempt + 300
+        ));
+        transport.wait_for(2).await;
+    }
+
+    /// 缺 URL（密码已填）同样写失败状态并按退避进入下一轮。
+    #[tokio::test]
+    async fn scheduled_backup_with_missing_url_records_failure_and_backs_off() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let transport = Arc::new(RecordingTransport::default());
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
+
+        for (key, value) in [
+            ("backup_webdav_enabled", "1".to_string()),
+            ("backup_webdav_password", "pass".to_string()),
+            ("backup_webdav_interval_hours", "24".to_string()),
+            (
+                "webhook_url",
+                "https://hooks.example.test/alert".to_string(),
+            ),
+            ("alert_events", "backup_failed".to_string()),
+            ("alert_cooldown_secs", "0".to_string()),
+        ] {
+            repo::settings::set(&state.db.pool, key, &value)
+                .await
+                .unwrap();
+        }
+        // URL 留空。
+
+        match run_remote_backup_round(&state).await.unwrap() {
+            RemoteBackupRound::Failed(message) => {
+                assert!(
+                    message.contains("地址") || message.contains("凭据"),
+                    "失败原因要说明缺什么：{message}"
+                );
+            }
+            other => panic!("enabled=1 且缺 URL 必须是 Failed：{other:?}"),
+        }
+        let meta = crate::remote_backup::load_meta(&state.db.pool).await;
+        assert!(
+            meta.last_failure_at.is_some(),
+            "缺 URL 必须写 last_failure_at"
+        );
+        let attempt = meta.last_attempt_at.expect("缺 URL 必须写 last_attempt_at");
+        assert!(
+            meta.last_error.contains("地址") || meta.last_error.contains("凭据"),
+            "last_error 要可读：{}",
+            meta.last_error
+        );
+        assert_eq!(meta.consecutive_failures, 1);
+        assert!(!crate::remote_backup::is_due(&meta, 24, attempt + 59));
+        assert!(crate::remote_backup::is_due(&meta, 24, attempt + 60));
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "backup_failed");
+        assert_eq!(
+            run_remote_backup_round(&state).await.unwrap(),
+            RemoteBackupRound::NotDue,
+            "缺 URL 失败后下一轮应按退避进入 NotDue"
+        );
+        transport
+            .assert_no_more(1, Duration::from_millis(100))
+            .await;
     }
 
     #[tokio::test]
@@ -3064,7 +3211,7 @@ mod tests {
             .await
             .unwrap();
 
-        let server_id = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let server_id = seed_upgrade_server(&state, "hk-timeout", "0.5.0").await;
         repo::servers::set_agent_target_version(&state.db.pool, &server_id, Some("0.6.0"))
             .await
             .unwrap();
@@ -3087,6 +3234,50 @@ mod tests {
         let sent = transport.wait_for(1).await;
         assert_eq!(sent[0].kind, "upgrade_failed");
         assert_eq!(sent[0].target, server_id);
+        assert!(
+            sent[0].body.contains("hk-timeout"),
+            "告警正文必须使用服务器名而不是 id：{}",
+            sent[0].body
+        );
+    }
+
+    /// 刚写入 confirmed_at（Agent 已上报新版本、还在稳定窗口）时，即使
+    /// created_at 已超过 900 秒也不能被巡检误判超时/清目标。
+    #[tokio::test]
+    async fn confirmed_pending_upgrade_is_not_expired_by_old_created_at() {
+        let state = setup_batch_state().await;
+        let server_id = seed_upgrade_server(&state, "hk-confirmed", "0.5.0").await;
+        repo::servers::set_agent_target_version(&state.db.pool, &server_id, Some("0.6.0"))
+            .await
+            .unwrap();
+        let upgrade = repo::agent_upgrades::create(&state.db.pool, &server_id, "0.5.0", "0.6.0")
+            .await
+            .unwrap();
+        // 创建时间很旧，但刚确认（稳定窗口内）。
+        sqlx::query(
+            "UPDATE agent_upgrades SET created_at = created_at - 2000, updated_at = updated_at - 2000 WHERE id = ?",
+        )
+        .bind(&upgrade.id)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+        repo::agent_upgrades::mark_confirmed(&state.db.pool, &upgrade.id, repo::now())
+            .await
+            .unwrap();
+
+        assert!(
+            run_upgrade_sweep(&state).await.unwrap().is_empty(),
+            "刚写入 confirmed_at 的 pending 不能被 900 秒超时误判"
+        );
+        let row = repo::agent_upgrades::find_by_id(&state.db.pool, &upgrade.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "pending");
+        let server = repo::servers::find_by_id(&state.db.pool, &server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.agent_target_version.as_deref(), Some("0.6.0"));
     }
 
     /// 升级超时除了清空目标，还必须重发一份不含 `agent_upgrade` 的当前
@@ -3388,6 +3579,43 @@ mod tests {
             0,
             "触发失败不应留下升级记录"
         );
+    }
+
+    /// 管理员取消 / 关闭自升级把 pending 标成 cancelled 后，批量 running item
+    /// 必须同步为终态，批次收敛为 cancelled（不能永远等一个不再前进的升级）。
+    #[tokio::test]
+    async fn cancelled_agent_upgrade_syncs_running_batch_item_to_cancelled() {
+        let state = setup_batch_state().await;
+        set_concurrency(&state, 1).await;
+        let first = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let batch = repo::upgrade_batches::create(
+            &state.db.pool,
+            std::slice::from_ref(&first),
+            "0.6.0",
+            true,
+            1,
+        )
+        .await
+        .unwrap();
+        run_batch_round(&state).await.unwrap();
+        let upgrade = repo::agent_upgrades::latest(&state.db.pool, &first)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(upgrade.status, "pending");
+        repo::agent_upgrades::mark(
+            &state.db.pool,
+            &upgrade.id,
+            "cancelled",
+            "管理员取消了进行中的升级",
+        )
+        .await
+        .unwrap();
+
+        run_batch_round(&state).await.unwrap();
+        let items = items_of(&state, &batch.id).await;
+        assert_eq!(items[0].0, "cancelled", "{items:?}");
+        assert_eq!(batch_status(&state, &batch.id).await, "cancelled");
     }
 
     // ---- 心跳超时巡检 ----

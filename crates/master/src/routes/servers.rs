@@ -1028,6 +1028,10 @@ pub async fn update(
             || previous.internal_address != server.internal_address
             || previous.nic_name != server.nic_name
             || previous.allow_agent_upgrade != server.allow_agent_upgrade
+            // 关闭自升级会清空目标版本；即使开关此前已是 false（仅清理遗留
+            // target），也必须重新下发一份不含升级计划的期望态。
+            || (previous.agent_target_version.is_some()
+                && server.agent_target_version.is_none())
     });
 
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
@@ -1350,28 +1354,47 @@ pub(crate) async fn resolve_upgrade_version(
     Ok(version)
 }
 
+fn upgrade_in_progress_error(upgrade: &AgentUpgrade) -> AppError {
+    AppError::coded(
+        "agent.upgrade.in_progress",
+        Some(json!({
+            "current": &upgrade.from_version,
+            "target": &upgrade.to_version,
+        })),
+        format!(
+            "该服务器已有进行中的升级（{} → {}），请等待心跳确认完成后再触发",
+            upgrade.from_version, upgrade.to_version
+        ),
+    )
+}
+
 /// 将仅由 HTTPS 请求头推导出的 Agent 对外地址固化到设置，供后台无请求头
 /// 的重新下发复用。已有显式 `agent_base_url` 不覆盖；非 https 不写。
-async fn persist_derived_agent_base(state: &AppState, base_url: &str) {
+///
+/// 返回 `Ok(())` 表示「无需写入」或「已成功固化」；数据库写入失败时返回错误，
+/// 批量升级用它保证 runner 不会拿到一个没有固化地址的批次。
+pub(crate) async fn persist_derived_agent_base(state: &AppState, base_url: &str) -> AppResult<()> {
     let base = base_url.trim().trim_end_matches('/').to_string();
     if !base.to_ascii_lowercase().starts_with("https://") {
-        return;
+        return Ok(());
     }
     let settings = state.settings.get_or_load(&state.db).await;
     if !settings.agent_base_url.trim().is_empty() {
-        return;
+        return Ok(());
     }
-    match repo::settings::set(&state.db.pool, "agent_base_url", &base).await {
-        Ok(()) => {
-            state.settings.invalidate();
-            tracing::info!(base = %base, "Agent 升级使用请求头推导的 HTTPS 地址；已固化 agent_base_url 供后台重发复用");
-        }
-        Err(error) => tracing::warn!(
-            base = %base,
-            error = %error,
-            "固化请求头推导的 agent_base_url 失败；后台重发可能丢失本次升级计划"
-        ),
-    }
+    repo::settings::set(&state.db.pool, "agent_base_url", &base)
+        .await
+        .map_err(|error| {
+            tracing::warn!(
+                base = %base,
+                error = %error,
+                "固化请求头推导的 agent_base_url 失败；后台重发可能丢失本次升级计划"
+            );
+            AppError::Internal(error)
+        })?;
+    state.settings.invalidate();
+    tracing::info!(base = %base, "Agent 升级使用请求头推导的 HTTPS 地址；已固化 agent_base_url 供后台重发复用");
+    Ok(())
 }
 
 /// 触发单台 Agent 自升级；HTTP 单台接口与批量 runner 共用这一份逻辑。
@@ -1443,17 +1466,7 @@ pub(crate) async fn trigger_single_upgrade_with_base(
 
     if let Some(latest) = repo::agent_upgrades::latest(&state.db.pool, server_id).await? {
         if latest.status == "pending" {
-            return Err(AppError::coded(
-                "agent.upgrade.in_progress",
-                Some(json!({
-                    "current": &latest.from_version,
-                    "target": &latest.to_version,
-                })),
-                format!(
-                    "该服务器已有进行中的升级（{} → {}），请等待心跳确认完成后再触发",
-                    latest.from_version, latest.to_version
-                ),
-            ));
+            return Err(upgrade_in_progress_error(&latest));
         }
     }
 
@@ -1473,8 +1486,29 @@ pub(crate) async fn trigger_single_upgrade_with_base(
         ));
     }
 
-    let upgrade = repo::agent_upgrades::create(&state.db.pool, server_id, current, version).await?;
-    repo::servers::set_agent_target_version(&state.db.pool, server_id, Some(version)).await?;
+    // 检查「有没有 pending」+ 创建 pending + 写目标版本在同一个
+    // `BEGIN IMMEDIATE` 事务里完成：并发触发只会有一条成功，另一条拿到
+    // `InProgress`（而不是产生两条 pending 并互相覆盖 target）。
+    let upgrade = match repo::agent_upgrades::create_pending_with_target(
+        &state.db.pool,
+        server_id,
+        current,
+        version,
+    )
+    .await?
+    {
+        repo::agent_upgrades::PendingUpgrade::Created(upgrade) => upgrade,
+        repo::agent_upgrades::PendingUpgrade::InProgress(existing) => {
+            return Err(upgrade_in_progress_error(&existing));
+        }
+        repo::agent_upgrades::PendingUpgrade::Disabled => {
+            return Err(AppError::coded(
+                "agent.upgrade.disabled",
+                None,
+                "该服务器未开启 Agent 自升级（allow_agent_upgrade = false），请先开启后再试",
+            ));
+        }
+    };
 
     // 标脏：断流 worker 下次 apply 会带上（或已完成的）升级计划。
     state.enforcement.mark_server_dirty(server_id);
@@ -1521,7 +1555,9 @@ pub async fn trigger_agent_upgrade(
     // 固化下来：后台重发/对账没有请求头，如果 agent_base_url 仍为空会回落到
     // http://127.0.0.1 之类并让 upgrade_plan 返回 None，把刚下发的升级计划
     // 清掉。仅在升级成功创建目标后才写，既有显式配置不覆盖。
-    persist_derived_agent_base(&state, &base).await;
+    if let Err(error) = persist_derived_agent_base(&state, &base).await {
+        tracing::warn!(%error, "固化请求头推导的 agent_base_url 失败；后台重发可能丢失本次升级计划");
+    }
 
     crate::audit::record(
         &state,
@@ -1537,6 +1573,56 @@ pub async fn trigger_agent_upgrade(
     .await;
 
     Ok(Json(json!({ "upgrade": upgrade })))
+}
+
+/// 取消某台服务器进行中的 Agent 自升级（`POST /api/v1/servers/{id}/upgrade/cancel`）。
+///
+/// 契约：无 pending 时幂等返回 `{cancelled:false}`；有 pending 时在同一事务里
+/// 清空 `agent_target_version` 并把记录标为 `cancelled`，返回 `{cancelled:true}`。
+/// 取消后立即重发当前期望态（版本号不变），让在线 Agent 收到
+/// `agent_upgrade = None` 停止重试；审计记录动作与目标版本。
+pub async fn cancel_agent_upgrade(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    let server = load_server(&state, &id).await?;
+    let had_target = server.agent_target_version.is_some();
+    let cancelled = repo::agent_upgrades::cancel_pending(
+        &state.db.pool,
+        &server.id,
+        repo::agent_upgrades::CANCELLED_BY_ADMIN_ERROR,
+    )
+    .await?;
+
+    let mut detail = json!({
+        "server_name": &server.name,
+        "cancelled": cancelled.is_some(),
+    });
+    if let Some(upgrade) = &cancelled {
+        detail["from"] = json!(&upgrade.from_version);
+        detail["to"] = json!(&upgrade.to_version);
+        detail["upgrade_id"] = json!(&upgrade.id);
+    }
+    crate::audit::record(&state, &user.0, "agent.upgrade.cancel", &id, detail).await;
+
+    if cancelled.is_some() || had_target {
+        // 目标版本已清空（或本来就不存在）：重发当前期望态，不清版本号。
+        // 失败只记日志，重连补发 / 对账兜底。
+        let refreshed = repo::servers::find_by_id(&state.db.pool, &id).await?;
+        if refreshed.agent_target_version.is_none() {
+            if let Err(error) = super::desired::republish_current(&state, &refreshed).await {
+                tracing::warn!(
+                    server = %refreshed.name,
+                    error = %error,
+                    "取消升级后重发期望态失败（等重连/对账补发）"
+                );
+            }
+        }
+    }
+
+    Ok(Json(json!({ "cancelled": cancelled.is_some() })))
 }
 
 /// 某台服务器的 Agent 升级历史，最新在前。
@@ -2743,6 +2829,305 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         let settings = state.settings.get_or_load(&state.db).await;
         assert_eq!(settings.agent_base_url, "https://configured.example.test");
+    }
+
+    /// 关闭 allow_agent_upgrade：同一写操作清目标并取消 pending；重新开启不得
+    /// 复活旧 pending，也不会触发升级超时告警。
+    #[tokio::test]
+    async fn disabling_allow_agent_upgrade_cancels_pending_and_never_revives_it() {
+        let (app, mut state, cookie) = setup().await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        state.settings.invalidate();
+        let transport = std::sync::Arc::new(crate::alerts::RecordingTransport::default());
+        state.alerts = crate::alerts::Alerts::new(transport.clone());
+        repo::settings::set(&state.db.pool, "webhook_url", "https://example.test/hook")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "alert_events", "upgrade_failed")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "alert_cooldown_secs", "0")
+            .await
+            .unwrap();
+        let id = seed_server(&state, true, "0.5.0").await;
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            serde_json::json!({"version": "0.6.0"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let old_upgrade_id = body["upgrade"]["id"].as_str().unwrap().to_string();
+
+        // 关闭自升级。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"allow_agent_upgrade": false}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert!(!server.allow_agent_upgrade);
+        assert_eq!(
+            server.agent_target_version, None,
+            "关闭自升级必须在同一写操作清掉目标版本"
+        );
+        let history = repo::agent_upgrades::list_by_server(&state.db.pool, &id)
+            .await
+            .unwrap();
+        let cancelled = history
+            .iter()
+            .find(|upgrade| upgrade.id == old_upgrade_id)
+            .unwrap();
+        assert_eq!(cancelled.status, "cancelled");
+        assert!(
+            cancelled.error.contains("allow_agent_upgrade")
+                || cancelled.error.contains("关闭")
+                || cancelled.error.contains("取消"),
+            "取消原因必须可读：{}",
+            cancelled.error
+        );
+        assert!(
+            repo::agent_upgrades::find_pending(&state.db.pool, &id)
+                .await
+                .unwrap()
+                .is_none(),
+            "关闭后不得残留 pending"
+        );
+        // 巡检不应对已取消记录发升级超时告警，也不得改回目标。
+        assert!(crate::scheduler::run_upgrade_sweep(&state)
+            .await
+            .unwrap()
+            .is_empty());
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        assert!(
+            transport
+                .sent()
+                .iter()
+                .all(|alert| alert.kind != "upgrade_failed"),
+            "关闭自升级后不能触发超时告警：{:?}",
+            transport.sent()
+        );
+
+        // 重新开启不得复活旧 pending / 旧目标。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{id}"),
+            serde_json::json!({"allow_agent_upgrade": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert!(server.allow_agent_upgrade);
+        assert_eq!(server.agent_target_version, None);
+        assert!(
+            repo::agent_upgrades::find_pending(&state.db.pool, &id)
+                .await
+                .unwrap()
+                .is_none(),
+            "重新开启不得复活旧 pending"
+        );
+        let cancelled = repo::agent_upgrades::find_by_id(&state.db.pool, &old_upgrade_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(cancelled.status, "cancelled");
+
+        // 重新开启后可以正常发起一次新的升级。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            serde_json::json!({"version": "0.6.0"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_ne!(body["upgrade"]["id"].as_str().unwrap(), old_upgrade_id);
+        assert_eq!(body["upgrade"]["status"], "pending");
+    }
+
+    /// 显式取消接口：有 pending 时清目标并标 cancelled、写审计、返回
+    /// `{cancelled:true}`；再次调用幂等返回 `{cancelled:false}`。
+    #[tokio::test]
+    async fn cancel_upgrade_endpoint_is_idempotent_and_audited() {
+        let (app, state, cookie) = setup().await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        state.settings.invalidate();
+        let id = seed_server(&state, true, "0.5.0").await;
+
+        // 无 pending 也幂等。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/upgrade/cancel"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["cancelled"], false, "{body}");
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            serde_json::json!({"version": "0.6.0"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let upgrade_id = body["upgrade"]["id"].as_str().unwrap().to_string();
+
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/upgrade/cancel"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["cancelled"], true, "{body}");
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(server.agent_target_version, None);
+        let upgrade = repo::agent_upgrades::find_by_id(&state.db.pool, &upgrade_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(upgrade.status, "cancelled");
+        assert!(
+            upgrade.error.contains("取消"),
+            "取消原因必须可读：{}",
+            upgrade.error
+        );
+        assert!(repo::agent_upgrades::find_pending(&state.db.pool, &id)
+            .await
+            .unwrap()
+            .is_none());
+
+        // 幂等：第二次返回 cancelled=false，状态不变。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/upgrade/cancel"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["cancelled"], false, "{body}");
+
+        // 审计记录。
+        let logs = repo::audit::list(&state.db.pool, 20).await.unwrap();
+        let entry = logs
+            .iter()
+            .find(|entry| {
+                entry.action == "agent.upgrade.cancel"
+                    && entry
+                        .detail
+                        .as_ref()
+                        .is_some_and(|detail| detail["cancelled"] == true)
+            })
+            .expect("取消升级必须写审计");
+        let detail = entry.detail.as_ref().expect("审计 detail 必须是 JSON");
+        assert_eq!(detail["cancelled"], true);
+        assert_eq!(detail["to"], "0.6.0");
+        assert_eq!(detail["upgrade_id"], upgrade_id);
+    }
+
+    /// 并发触发同一台服务器：只能产生一条 pending（一张 200，其余 400
+    /// in_progress），目标版本只被写入一次。
+    #[tokio::test]
+    async fn concurrent_upgrade_triggers_create_only_one_pending() {
+        use futures_util::future::join_all;
+
+        let (app, state, cookie) = setup().await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        state.settings.invalidate();
+        let id = seed_server(&state, true, "0.5.0").await;
+        let uri = format!("/api/v1/servers/{id}/agent-upgrade");
+
+        let requests = (0..4).map(|_| {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            let uri = uri.clone();
+            async move {
+                let request = Request::builder()
+                    .method(Method::POST)
+                    .uri(&uri)
+                    .header("cookie", &cookie)
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"version": "0.6.0"}).to_string(),
+                    ))
+                    .unwrap();
+                let response = app.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                (status, body)
+            }
+        });
+        let responses = join_all(requests).await;
+        let ok = responses
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::OK)
+            .count();
+        let in_progress = responses
+            .iter()
+            .filter(|(status, body)| {
+                *status == StatusCode::BAD_REQUEST && body["code"] == "agent.upgrade.in_progress"
+            })
+            .count();
+        assert_eq!(ok, 1, "并发触发只能成功一次：{responses:?}");
+        assert_eq!(in_progress, 3, "其余必须返回 in_progress：{responses:?}");
+        assert_eq!(
+            repo::agent_upgrades::list_by_server(&state.db.pool, &id)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "只能产生一条升级记录"
+        );
+        let server = repo::servers::find_by_id(&state.db.pool, &id)
+            .await
+            .unwrap();
+        assert_eq!(server.agent_target_version.as_deref(), Some("0.6.0"));
     }
 
     #[tokio::test]

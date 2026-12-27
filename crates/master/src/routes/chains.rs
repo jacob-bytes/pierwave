@@ -1369,6 +1369,90 @@ fn validate_tunnel_chain(
             ),
         ));
     }
+    // tunnel 端点始终监听 TCP（Agent 侧 tunnel supervisor 只 bind TCP），仅 UDP
+    // 的链无法按配置生效：保存 / 更新统一拒绝，绝不悄悄多开一个 TCP 端口。
+    if protocol::is_udp_only(protocol) {
+        return Err(AppError::coded(
+            "chain.tunnel_udp_not_supported",
+            Some(json!({
+                "protocol": protocol,
+                "engine": engine::TUNNEL,
+                "supported": [protocol::TCP, protocol::BOTH],
+            })),
+            "tunnel 引擎的链至少包含 TCP，不支持仅 UDP；请把链协议改为 tcp 或 both，或改用其他引擎 / tunnel chains always include TCP and cannot be UDP-only; use protocol tcp or both, or choose another engine",
+        ));
+    }
+    // Noise 安全封装从协议 20 开始；旧 Agent 不支持 tunnel 的 Noise 握手，
+    // 保存 / 更新直接拒绝（下发路径由 tunnel_blocked_reason 再挡一次）。
+    if tunnel_mode::is_noise(tunnel_security) {
+        let mut stale: Vec<&str> = groups
+            .iter()
+            .flat_map(|group| group.members.iter())
+            .filter(|member| {
+                !member
+                    .protocol_version
+                    .is_some_and(|version| version >= chains::TUNNEL_SECURITY_MIN_PROTOCOL_VERSION)
+            })
+            .map(|member| member.server_name.as_str())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if !stale.is_empty() {
+            stale.sort_unstable();
+            return Err(AppError::coded(
+                "chain.tunnel_security_requires_agent_upgrade",
+                Some(json!({
+                    "server": stale.join("、"),
+                    "servers": stale,
+                    "required": chains::TUNNEL_SECURITY_MIN_PROTOCOL_VERSION,
+                    "protocol": protocol,
+                    "tunnel_security": tunnel_mode::NOISE,
+                })),
+                format!(
+                    "tunnel 的 Noise 安全模式需要每台服务器的 Agent 协议版本 ≥ {}：{} / tunnel Noise security requires agent protocol >= {} on every server: {}",
+                    chains::TUNNEL_SECURITY_MIN_PROTOCOL_VERSION,
+                    stale.join("、"),
+                    chains::TUNNEL_SECURITY_MIN_PROTOCOL_VERSION,
+                    stale.join(", ")
+                ),
+            ));
+        }
+    }
+    // UDP 中继（protocol = both）从协议 21 开始；旧 Agent 会忽略
+    // TunnelSpec.udp，用户以为 UDP 已中继实际只有 TCP。仅 UDP 已在上面拒绝。
+    if protocol::allows_udp(protocol) {
+        let mut stale: Vec<&str> = groups
+            .iter()
+            .flat_map(|group| group.members.iter())
+            .filter(|member| {
+                !member
+                    .protocol_version
+                    .is_some_and(|version| version >= chains::TUNNEL_UDP_MIN_PROTOCOL_VERSION)
+            })
+            .map(|member| member.server_name.as_str())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if !stale.is_empty() {
+            stale.sort_unstable();
+            return Err(AppError::coded(
+                "chain.tunnel_udp_requires_agent_upgrade",
+                Some(json!({
+                    "server": stale.join("、"),
+                    "servers": stale,
+                    "required": chains::TUNNEL_UDP_MIN_PROTOCOL_VERSION,
+                    "protocol": protocol,
+                })),
+                format!(
+                    "tunnel 的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {}：{} / tunnel UDP relay requires agent protocol >= {} on every server: {}",
+                    chains::TUNNEL_UDP_MIN_PROTOCOL_VERSION,
+                    stale.join("、"),
+                    chains::TUNNEL_UDP_MIN_PROTOCOL_VERSION,
+                    stale.join(", ")
+                ),
+            ));
+        }
+    }
     // UDP 中继（P16.3）只在 2 跳链上实现：中间跳的 QUIC endpoint 会直接连
     // 链目标，3+ 跳会绕过后续跳。保存时直接拒绝，避免下发一条「少走几跳」
     // 的链（fail closed）。
@@ -8296,9 +8380,10 @@ mod tests {
         );
     }
 
-    /// UDP 隧道（`protocol = both / udp`）：两跳的 `TunnelSpec.udp` 都是 true，
+    /// UDP 隧道（`protocol = both`）：两跳的 `TunnelSpec.udp` 都是 true，
     /// 但 `DesiredForward.udp` 保持 false —— UDP 由隧道自己中继，不能让 native
-    /// 的 UDP 转发路径在同一个端口上再绑一次。
+    /// 的 UDP 转发路径在同一个端口上再绑一次。仅 UDP 的 tunnel 链必须拒绝
+    /// （Agent 的 tunnel 端点始终监听 TCP，不能假装 UDP-only）。
     #[tokio::test]
     async fn udp_tunnel_chain_dispatches_tunnel_spec_udp() {
         let fixture = setup().await;
@@ -8306,7 +8391,7 @@ mod tests {
             set_tunnel_capability(&fixture.state, server_id, Some(true)).await;
         }
 
-        for (protocol, entry_port, exit_port) in [("both", 19401, 19402), ("udp", 19501, 19502)] {
+        for (protocol, entry_port, exit_port) in [("both", 19401, 19402)] {
             let body = json!({
                 "name": format!("udp 隧道-{protocol}"),
                 "target_host": "1.1.1.1",
@@ -8396,10 +8481,37 @@ mod tests {
                 );
             }
         }
+
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(json!({
+                "name": "udp-only 隧道",
+                "target_host": "1.1.1.1",
+                "target_port": 443,
+                "engine": "tunnel",
+                "protocol": "udp",
+                "transport": "none",
+                "tunnel_security": "tls",
+                "groups": [
+                    group(None, None, &[group_member(&fixture.a, 19501, 0)]),
+                    group(None, None, &[group_member(&fixture.b, 19502, 0)]),
+                ],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "chain.tunnel_udp_not_supported", "{value}");
+        assert!(
+            value["error"].as_str().unwrap().contains("TCP"),
+            "错误必须说明 tunnel 至少包含 TCP：{value}"
+        );
     }
 
-    /// Noise + UDP（协议 25）：保存放行，下发仍然不带任何证书文件，
-    /// 两跳的 `TunnelSpec.udp` 都是 true、`security = noise`。
+    /// Noise + UDP（协议 25，`protocol = both`）：保存放行，下发仍然不带任何
+    /// 证书文件，两跳的 `TunnelSpec.udp` 都是 true、`security = noise`。
     #[tokio::test]
     async fn noise_tunnel_chain_can_enable_udp_and_dispatches_no_certificate_files() {
         let fixture = setup().await;
@@ -8407,7 +8519,7 @@ mod tests {
             set_tunnel_capability(&fixture.state, server_id, Some(true)).await;
         }
 
-        for (protocol, entry_port, exit_port) in [("both", 19601, 19602), ("udp", 19611, 19612)] {
+        for (protocol, entry_port, exit_port) in [("both", 19601, 19602)] {
             let body = json!({
                 "name": format!("noise udp 隧道-{protocol}"),
                 "target_host": "1.1.1.1",
@@ -8495,6 +8607,31 @@ mod tests {
             );
         }
 
+        // Noise + 仅 UDP：即使 Agent 支持 Noise + UDP，tunnel 仍至少监听 TCP，
+        // 仅 UDP 必须拒绝，不能悄悄多开 TCP。
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(json!({
+                "name": "noise udp-only 隧道",
+                "target_host": "1.1.1.1",
+                "target_port": 443,
+                "engine": "tunnel",
+                "protocol": "udp",
+                "transport": "none",
+                "tunnel_security": "noise",
+                "groups": [
+                    group(None, None, &[group_member(&fixture.a, 19611, 0)]),
+                    group(None, None, &[group_member(&fixture.b, 19612, 0)]),
+                ],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["code"], "chain.tunnel_udp_not_supported", "{value}");
+
         // 已存的 TLS + both 链 PATCH 成 noise：现在允许，且原协议不变。
         let ok_body = json!({
             "name": "tls udp 隧道",
@@ -8537,6 +8674,179 @@ mod tests {
             .unwrap();
         assert_eq!(stored.chain.tunnel_security, "noise");
         assert_eq!(stored.chain.protocol, "both");
+    }
+
+    /// v20/v21 协议门禁：19 + noise/tcp 保存拒绝且历史链 blocked；20 + tls/both
+    /// 被 UDP 门禁拒绝；21 + tls/both 放行。保存、视图与下发使用同一套判定。
+    #[tokio::test]
+    async fn tunnel_security_and_udp_protocol_gates_are_enforced_on_save_and_view() {
+        let fixture = setup().await;
+        for server_id in [&fixture.a, &fixture.b] {
+            set_tunnel_capability(&fixture.state, server_id, Some(true)).await;
+        }
+        async fn set_protocol(state: &AppState, server_id: &str, version: i64) {
+            repo::servers::update_health(
+                &state.db.pool,
+                server_id,
+                "0.9.6",
+                &repo::servers::HealthSnapshot {
+                    tunnel_available: Some(true),
+                    protocol_version: Some(version),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let body = |name: &str, protocol: &str, security: &str, entry: i64, exit: i64| {
+            json!({
+                "name": name,
+                "target_host": "1.1.1.1",
+                "target_port": 443,
+                "engine": "tunnel",
+                "protocol": protocol,
+                "transport": "none",
+                "tunnel_security": security,
+                "groups": [
+                    group(None, None, &[group_member(&fixture.a, entry, 0)]),
+                    group(None, None, &[group_member(&fixture.b, exit, 0)]),
+                ],
+            })
+        };
+
+        // 19 + noise/tcp：保存 400，点名旧服务器与最低版本 20。
+        set_protocol(&fixture.state, &fixture.b, 19).await;
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(body("noise 旧协议", "tcp", "noise", 19901, 19902)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(
+            value["code"], "chain.tunnel_security_requires_agent_upgrade",
+            "{value}"
+        );
+        assert_eq!(value["params"]["required"], 20, "{value}");
+        assert!(
+            value["params"]["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|server| server == "jp-b"),
+            "必须点名旧版本服务器：{value}"
+        );
+
+        // 历史数据（直接写库）：整链 blocked，视图给出同一 blocked_code。
+        let historical = repo::chains::create(
+            &fixture.state.db.pool,
+            repo::chains::NewChain {
+                name: "历史 noise 旧协议".into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "tunnel".into(),
+                protocol: "tcp".into(),
+                transport: "none".into(),
+                tunnel_security: "noise".into(),
+                groups: vec![
+                    repo::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![repo::chains::NewChainGroupMember {
+                            server_id: fixture.a.clone(),
+                            listen_port: 19911,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    },
+                    repo::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![repo::chains::NewChainGroupMember {
+                            server_id: fixture.b.clone(),
+                            listen_port: 19912,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    },
+                ],
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap();
+        let server_a = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.a)
+            .await
+            .unwrap();
+        let rendered =
+            crate::routes::desired::render(&fixture.state, &server_a, "https://panel.example.com")
+                .await
+                .unwrap();
+        assert!(
+            rendered.warnings.iter().any(|warning| {
+                warning.contains("历史 noise 旧协议")
+                    && warning.contains("Agent 协议版本")
+                    && warning.contains("jp-b")
+            }),
+            "下发必须是整链跳过并给出原因：{:?}",
+            rendered.warnings
+        );
+        let (status, list) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::GET,
+            "/api/v1/chains",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let item = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == historical.chain.id.as_str())
+            .expect("链仍在列表里");
+        assert_eq!(
+            item["blocked_code"], "chain.tunnel_security_requires_agent_upgrade",
+            "{item}"
+        );
+
+        // 20 + tls/both：UDP 中继（v21）拒绝；21 放行。
+        set_protocol(&fixture.state, &fixture.b, 20).await;
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(body("tls udp 旧协议", "both", "tls", 19921, 19922)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(
+            value["code"], "chain.tunnel_udp_requires_agent_upgrade",
+            "{value}"
+        );
+        assert_eq!(value["params"]["required"], 21, "{value}");
+        set_protocol(&fixture.state, &fixture.b, 21).await;
+        let (status, value) = request(
+            &fixture.app,
+            Some(&fixture.cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(body("tls udp 新协议", "both", "tls", 19931, 19932)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(value["chain"]["protocol"], "both", "{value}");
     }
 
     /// 旧 Agent（协议 < 25）不支持 Noise + UDP：保存拒绝、已存链整链不下发并
@@ -8797,8 +9107,9 @@ mod tests {
     }
 
     /// tunnel 链的保存门禁：旧 Agent（NULL）与明确不支持（false）都拒绝；
-    /// 跳数、成员数、transport 三类结构错误各有稳定 code；UDP 中继两种安全模式
-    /// 都支持（Noise + UDP 要求协议 >= 25）；3+ 跳要求每台 Agent 协议版本 >= 24。
+    /// 跳数、成员数、transport 三类结构错误各有稳定 code；tunnel 始终包含 TCP
+    /// （仅 UDP 拒绝）；Noise 要求协议 >= 20、UDP 中继（both）要求 >= 21、
+    /// Noise + UDP 要求 >= 25；3+ 跳要求每台 Agent 协议版本 >= 24。
     #[test]
     fn tunnel_chain_requires_capable_two_hop_single_member_tls_for_udp() {
         fn member(name: &str, tunnel: Option<bool>) -> ValidatedMember {
@@ -8843,21 +9154,63 @@ mod tests {
         // 非 tunnel 引擎完全不触发这些约束。
         assert!(validate_tunnel_chain("native", "both", "tls", "tls", &[]).is_ok());
 
-        // UDP 中继（udp / both）在 TLS 与 Noise 两种模式下都合法。
+        // tunnel 始终监听 TCP：仅 UDP 在两种安全模式下都拒绝，绝不悄悄开 TCP。
+        for security in ["tls", "noise"] {
+            let (code, message) =
+                coded(validate_tunnel_chain("tunnel", "udp", "none", security, &ok).unwrap_err());
+            assert_eq!(code, "chain.tunnel_udp_not_supported");
+            assert!(
+                message.contains("TCP") && message.contains("tcp") && message.contains("both"),
+                "{message}"
+            );
+        }
+
+        // UDP 中继（both）在 TLS 与 Noise 两种模式下都合法（成员协议为新版）。
         assert!(validate_tunnel_chain("tunnel", "both", "none", "tls", &ok).is_ok());
-        assert!(validate_tunnel_chain("tunnel", "udp", "none", "tls", &ok).is_ok());
         assert!(
             validate_tunnel_chain("tunnel", "both", "none", "noise", &ok).is_ok(),
             "协议 25 的 Agent 必须允许 Noise + UDP"
         );
         assert!(
-            validate_tunnel_chain("tunnel", "udp", "none", "noise", &ok).is_ok(),
-            "协议 25 的 Agent 必须允许 Noise + 仅 UDP"
-        );
-        assert!(
             validate_tunnel_chain("tunnel", "tcp", "none", "noise", &ok).is_ok(),
             "Noise + TCP 隧道必须继续可用"
         );
+
+        // 成员协议 19 + noise/tcp：Noise 安全封装（v20）拒绝。
+        let old_security = vec![
+            group(vec![member("a", Some(true))]),
+            group(vec![member_at("b", Some(true), 19)]),
+        ];
+        let (code, message) = coded(
+            validate_tunnel_chain("tunnel", "tcp", "none", "noise", &old_security).unwrap_err(),
+        );
+        assert_eq!(code, "chain.tunnel_security_requires_agent_upgrade");
+        assert!(
+            message.contains("20") && message.contains("b"),
+            "报错必须点名旧服务器与最低版本：{message}"
+        );
+        // TLS + TCP 不受 Noise 门禁影响（既有旧 Agent 行为保持不变）。
+        assert!(validate_tunnel_chain("tunnel", "tcp", "none", "tls", &old_security).is_ok());
+        // 协议 20 + noise/tcp 放行。
+        let twenty = vec![
+            group(vec![member("a", Some(true))]),
+            group(vec![member_at("b", Some(true), 20)]),
+        ];
+        assert!(validate_tunnel_chain("tunnel", "tcp", "none", "noise", &twenty).is_ok());
+
+        // 成员协议 20 + tls/both：UDP 中继（v21）拒绝；21 放行。
+        let (code, message) =
+            coded(validate_tunnel_chain("tunnel", "both", "none", "tls", &twenty).unwrap_err());
+        assert_eq!(code, "chain.tunnel_udp_requires_agent_upgrade");
+        assert!(
+            message.contains("21") && message.contains("b"),
+            "报错必须点名旧服务器与最低版本：{message}"
+        );
+        let twenty_one = vec![
+            group(vec![member("a", Some(true))]),
+            group(vec![member_at("b", Some(true), 21)]),
+        ];
+        assert!(validate_tunnel_chain("tunnel", "both", "none", "tls", &twenty_one).is_ok());
 
         // Noise + UDP 需要协议 25；旧 Agent 保存即拒绝，并点名服务器与最低版本。
         let old_noise_noise = vec![
@@ -8868,17 +9221,14 @@ mod tests {
                 i64::from(pierwave_proto::TUNNEL_NOISE_UDP_PROTOCOL_VERSION) - 1,
             )]),
         ];
-        for protocol in ["both", "udp"] {
-            let (code, message) = coded(
-                validate_tunnel_chain("tunnel", protocol, "none", "noise", &old_noise_noise)
-                    .unwrap_err(),
-            );
-            assert_eq!(code, "chain.tunnel_noise_udp_requires_upgrade");
-            assert!(
-                message.contains("Noise") && message.contains("25") && message.contains("b"),
-                "报错必须点名 Noise、最低版本与旧服务器：{message}"
-            );
-        }
+        let (code, message) = coded(
+            validate_tunnel_chain("tunnel", "both", "none", "noise", &old_noise_noise).unwrap_err(),
+        );
+        assert_eq!(code, "chain.tunnel_noise_udp_requires_upgrade");
+        assert!(
+            message.contains("Noise") && message.contains("25") && message.contains("b"),
+            "报错必须点名 Noise、最低版本与旧服务器：{message}"
+        );
         assert!(
             validate_tunnel_chain("tunnel", "tcp", "none", "noise", &old_noise_noise).is_ok(),
             "旧 Agent 的 Noise + TCP 必须继续可用"

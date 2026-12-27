@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -16,6 +17,7 @@ use pierwave_domain::repo;
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
+use crate::routes::public_url::{self, PublicBaseKind};
 use crate::state::AppState;
 
 /// 单个批次最多包含的服务器数。
@@ -104,6 +106,7 @@ fn normalize_server_ids(raw: &[String]) -> AppResult<Vec<String>> {
 /// 创建批次：校验 → 排队；不在请求里触发升级。
 pub async fn create(
     State(state): State<AppState>,
+    headers: HeaderMap,
     user: CurrentUser,
     Json(req): Json<CreateBatchRequest>,
 ) -> AppResult<Json<Value>> {
@@ -169,6 +172,23 @@ pub async fn create(
             format!("以下服务器已在进行中的批次里：{}", conflicts.join("、")),
         ));
     }
+
+    // 批量 runner 在后台执行，没有请求头：创建时就用与单台升级相同的规则
+    // 解析并固化 Agent 对外 base（请求头推导出的 HTTPS 地址写入
+    // `agent_base_url`）。没有可信 HTTPS base 时直接 400，不创建注定失败的
+    // 批次（否则 runner 会逐台触发失败）。
+    let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
+    if !base.trim().to_ascii_lowercase().starts_with("https://") {
+        return Err(AppError::coded(
+            "upgrade_batch.https_required",
+            Some(json!({ "base": &base })),
+            format!(
+                "批量升级的 Agent 下载地址必须是 https://（当前 {base}）；请在设置中配置 agent_base_url 为 https://，或通过 HTTPS 访问主控后重试 / Batch upgrades require an https:// agent download URL (got {base}); set agent_base_url to an https:// URL in Settings, or access the controller over HTTPS and retry"
+            ),
+        ));
+    }
+    // 固化失败直接报错：不创建 runner 无法解析出 HTTPS base 的批次。
+    super::servers::persist_derived_agent_base(&state, &base).await?;
 
     let version = super::servers::resolve_upgrade_version(&state, &req.version).await?;
     let settings = state.settings.get_or_load(&state.db).await;
@@ -353,12 +373,30 @@ mod tests {
         uri: &str,
         body: Value,
     ) -> (StatusCode, Value) {
+        send_with_headers(app, cookie, method, uri, body, None, None).await
+    }
+
+    async fn send_with_headers(
+        app: &Router,
+        cookie: Option<&str>,
+        method: Method,
+        uri: &str,
+        body: Value,
+        host: Option<&str>,
+        forwarded_proto: Option<&str>,
+    ) -> (StatusCode, Value) {
         let mut builder = Request::builder()
             .method(method)
             .uri(uri)
             .header("content-type", "application/json");
         if let Some(cookie) = cookie {
             builder = builder.header(header::COOKIE, cookie);
+        }
+        if let Some(host) = host {
+            builder = builder.header(header::HOST, host);
+        }
+        if let Some(proto) = forwarded_proto {
+            builder = builder.header("x-forwarded-proto", proto);
         }
         let response = app
             .clone()
@@ -373,6 +411,96 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    async fn clear_agent_base(state: &AppState) {
+        repo::settings::set(&state.db.pool, "agent_base_url", "")
+            .await
+            .unwrap();
+        state.settings.invalidate();
+    }
+
+    /// 只有反向代理 HTTPS 请求头（agent_base_url 为空）时，创建批次必须把
+    /// 推导出的 HTTPS 地址固化下来，后台 runner 无请求头也能成功触发升级。
+    #[tokio::test]
+    async fn header_only_https_base_is_persisted_for_the_runner() {
+        let (app, state, admin, _bob) = setup().await;
+        clear_agent_base(&state).await;
+        let hk = seed_server(&state, "hk-1", true, "0.5.0").await;
+
+        let (status, body) = send_with_headers(
+            &app,
+            Some(&admin),
+            Method::POST,
+            "/api/v1/agent-upgrades/batches",
+            json!({"server_ids": [hk.clone()], "version": "0.6.0"}),
+            Some("panel.example.test"),
+            Some("https"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let settings = state.settings.get_or_load(&state.db).await;
+        assert_eq!(
+            settings.agent_base_url, "https://panel.example.test",
+            "请求头推导的 HTTPS base 必须固化给后台 runner"
+        );
+
+        // runner 没有请求头：必须能按固化的 base 成功触发。
+        let report = crate::scheduler::run_batch_round(&state).await.unwrap();
+        assert_eq!(report.triggered, 1, "{report:?}");
+        let batch_id = body["batch"]["id"].as_str().unwrap();
+        let items = repo::upgrade_batches::items(&state.db.pool, batch_id)
+            .await
+            .unwrap();
+        assert_eq!(items[0].status, "running");
+        let upgrade = repo::agent_upgrades::latest(&state.db.pool, &hk)
+            .await
+            .unwrap()
+            .expect("runner 必须创建升级记录");
+        assert_eq!(upgrade.status, "pending");
+        assert_eq!(upgrade.to_version, "0.6.0");
+        let server = repo::servers::find_by_id(&state.db.pool, &hk)
+            .await
+            .unwrap();
+        assert_eq!(server.agent_target_version.as_deref(), Some("0.6.0"));
+    }
+
+    /// 没有可信 HTTPS base（空配置 + 明文 http / 缺 Host）时，创建阶段直接
+    /// 400，不创建注定失败的批次。
+    #[tokio::test]
+    async fn create_rejects_missing_or_plaintext_https_base() {
+        let (app, state, admin, _bob) = setup().await;
+        clear_agent_base(&state).await;
+        let hk = seed_server(&state, "hk-1", true, "0.5.0").await;
+
+        for (host, proto) in [
+            (Some("panel.example.test"), None),
+            (Some("panel.example.test"), Some("http")),
+        ] {
+            let (status, body) = send_with_headers(
+                &app,
+                Some(&admin),
+                Method::POST,
+                "/api/v1/agent-upgrades/batches",
+                json!({"server_ids": [hk.clone()], "version": "0.6.0"}),
+                host,
+                proto,
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(body["code"], "upgrade_batch.https_required", "{body}");
+            assert!(
+                body["error"].as_str().unwrap().contains("https://"),
+                "错误必须说清需要 HTTPS：{body}"
+            );
+        }
+        assert!(
+            repo::upgrade_batches::list(&state.db.pool, 10)
+                .await
+                .unwrap()
+                .is_empty(),
+            "无可信 HTTPS base 时不能创建批次"
+        );
     }
 
     #[tokio::test]

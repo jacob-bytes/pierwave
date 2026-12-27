@@ -223,9 +223,48 @@ async fn main() -> anyhow::Result<()> {
             // 恢复必须在建连接池之前完成，且必须用**当前**主密钥复核候选库：
             // 上传后换 key / 手工放 pending 都会在这里被拦下。
             let outcome = if backup::pending_path(path).exists() {
-                let key = pierwave_domain::secret_box::SecretKey::for_database(Some(path))?;
-                backup::apply_pending_restore_with_key_and_limit(path, &key, max_backup_bytes)
-                    .await?
+                // 启动应用恢复失败（I/O、旧库损坏/0 字节、落位/权限失败）绝不能让
+                // 主控起不来：领域层把预期失败转成 `Rejected`，这里再兜底捕获
+                // 任何意外 `Err`，保留 pending 与旧库后继续启动。
+                match pierwave_domain::secret_box::SecretKey::for_database(Some(path)) {
+                    Ok(key) => match backup::apply_pending_restore_with_key_and_limit(
+                        path,
+                        &key,
+                        max_backup_bytes,
+                    )
+                    .await
+                    {
+                        Ok(outcome) => outcome,
+                        Err(error) => {
+                            let reason = format!(
+                                "应用待恢复备份失败（{error:#}）；已保留 pending 与当前数据库，\
+                                 主控继续用旧库启动。 / Failed to apply the pending restore \
+                                 ({error:#}); the pending file and the current database were kept \
+                                 and the master continues with the old database.",
+                            );
+                            tracing::error!(
+                                path = %path.display(),
+                                error = %format!("{error:#}"),
+                                "应用待恢复备份失败，保留 pending 并继续启动"
+                            );
+                            RestoreOutcome::Rejected { reason }
+                        }
+                    },
+                    Err(error) => {
+                        let reason = format!(
+                            "无法读取主密钥复核待恢复备份（{error:#}）；已保留 pending，\
+                             主控继续启动。 / Failed to load the master key to re-check the pending \
+                             backup ({error:#}); the pending file was kept and the master continues \
+                             starting.",
+                        );
+                        tracing::error!(
+                            path = %path.display(),
+                            error = %format!("{error:#}"),
+                            "读取主密钥失败，保留 pending 并继续启动"
+                        );
+                        RestoreOutcome::Rejected { reason }
+                    }
+                }
             } else {
                 RestoreOutcome::NoPending
             };
@@ -263,6 +302,7 @@ async fn main() -> anyhow::Result<()> {
             previous,
             config_version,
             servers_bumped,
+            warnings,
         }) => {
             let previous_display = previous
                 .as_ref()
@@ -273,8 +313,12 @@ async fn main() -> anyhow::Result<()> {
                 previous = %previous_display,
                 config_version = config_version.unwrap_or(0),
                 servers_bumped,
+                warnings = warnings.len(),
                 "已应用待恢复的数据库备份；旧库已保留为 pre-restore 文件"
             );
+            for warning in &warnings {
+                tracing::warn!(warning = %warning, "恢复应用告警");
+            }
             audit::record_system(
                 &db.pool,
                 "backup.restore.apply",
@@ -285,6 +329,7 @@ async fn main() -> anyhow::Result<()> {
                     "previous": previous.map(|path| path.display().to_string()),
                     "config_version": config_version,
                     "servers_bumped": servers_bumped,
+                    "warnings": warnings,
                 }),
             )
             .await;

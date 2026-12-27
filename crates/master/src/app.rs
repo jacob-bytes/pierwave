@@ -391,6 +391,10 @@ pub fn router(state: AppState) -> Router {
             post(routes::servers::trigger_agent_upgrade),
         )
         .route(
+            "/api/v1/servers/{id}/upgrade/cancel",
+            post(routes::servers::cancel_agent_upgrade),
+        )
+        .route(
             "/api/v1/servers/{id}/agent-upgrades",
             get(routes::servers::list_agent_upgrades),
         )

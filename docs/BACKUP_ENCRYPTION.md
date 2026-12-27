@@ -132,6 +132,52 @@ off-site uploads then use plaintext `.db.gz`, and the settings page shows a
 persistent warning. Turning it off only affects newly created backups; it does
 not re-encrypt or delete existing files.
 
+### 2.1 WAL 模式裸 `.db` / 手工 `.db.gz` 备份 / WAL-mode raw `.db` and manual `.db.gz`
+
+SQLite 的 WAL 模式记录在数据库文件头里（读写版本字节为 `2`）。用
+`sqlite3 pierwave.db ".backup"` 生成的产物，或把已 checkpoint 的主库直接复制
+出来，可能**只包含主文件、没有 `-wal` / `-shm` 侧车**，但文件头仍是 WAL 模式。
+这类文件作为裸 `.db` 或 gzip 后的 `.db.gz` 上传/手工放入 pending 都是合法的。
+
+校验（`validate`）、秘密扫描、恢复预览与启动 pending 复核现在统一通过
+「候选库安全打开」：
+
+1. 没有非空 `-wal` / `-journal` 时，优先用 `immutable=1` 只读直读主文件——
+   不创建 `-shm`，不会触发 WAL 库只读打开的 `SQLITE_CANTOPEN`；
+2. 存在非空 `-wal` / `-journal`（需要 SQLite 恢复）或 immutable 打开失败时，
+   把主库与旁路文件复制到数据库同目录的私有临时文件
+   （`.pierwave-restore-open-<uuid>.db`，0600），再以普通可写连接打开副本让
+   SQLite 恢复/checkpoint；副本用完即删除，崩溃残留由启动清理按年龄回收。
+
+两种方式都**不会修改上传/候选原文件**，也不会在原文件旁创建 `-wal` / `-shm`。
+真正应用恢复时，落位后的主库仍用正常可写连接打开（WAL 正常工作）。`VACUUM
+INTO` 导出的快照本来就是 DELETE 模式，不受影响。
+
+SQLite stores WAL mode in the database header (read/write version bytes are
+`2`). A backup produced by `sqlite3 pierwave.db ".backup"`, or a copied main
+database after checkpointing, can contain **only the main file with no
+`-wal` / `-shm` sidecars** while still declaring WAL mode in the header. Such a
+file is a valid raw `.db` or gzipped `.db.gz` upload / manually placed pending
+database.
+
+Validation, secret scanning, restore preview and the startup re-check of
+pending now share one safe candidate opener:
+
+1. when there is no non-empty `-wal` / `-journal`, it reads the main file
+   directly with `immutable=1` — no `-shm` is created, avoiding the
+   `SQLITE_CANTOPEN` that a plain read-only open hits on WAL databases;
+2. when a non-empty `-wal` / `-journal` needs SQLite recovery, or the immutable
+   open fails, it copies the main file and sidecars into private temporary
+   files next to the database (`.pierwave-restore-open-<uuid>.db`, mode 0600)
+   and opens the copy with a normal writable connection so SQLite can
+   recover/checkpoint; the copy is deleted afterwards and stale copies are
+   removed by startup cleanup by age.
+
+Neither path modifies the uploaded/candidate original or creates `-wal` /
+`-shm` beside it. The actually applied database is still opened with a normal
+writable connection after the swap (WAL works normally). Snapshots created by
+`VACUUM INTO` are DELETE-mode anyway and are unaffected.
+
 ## 3. 设置项秘密 / Secret settings
 
 落库格式 / Stored format:
@@ -290,6 +336,74 @@ each one with the **current master key**:
 logs an **error** with the key name (never the value) instead of skipping
 silently.
 
+### 4.0 待恢复文件身份、并发互斥与覆盖 / Pending identity, concurrency and overwrite
+
+`POST /api/v1/backup/restore` 的上传/校验/预览/落位与 `DELETE
+/api/v1/backup/restore` 的取消共用同一把进程内互斥（`AppState.restore_lock`，
+guard 随请求/错误/panic 自动释放）：两个管理员并发恢复不同备份时串行执行，
+不会出现「A 的响应/审计对应 A，实际 pending 却是 B」。
+
+- **已有 pending 默认拒绝**：返回 **409 `backup.restore_pending_exists`**，
+  已有 pending 不被改动。确认覆盖时在查询串加 `?overwrite=true`（上传体是原始
+  字节，不能放 JSON）；`force` 与 `overwrite` 是独立参数。响应顶层带
+  `overwritten: bool`，审计 `backup.restore.schedule` 记录 `overwritten`、
+  `sha256`、`archive_sha256`。覆盖会先清理旧 pending 的 `-wal` / `-shm` /
+  `-journal` 与身份记录，再原子替换主文件。
+- **身份 sidecar**：落位时在 `<db>.restore-pending` 旁写
+  `<db>.restore-pending.meta`（0600，原子写入），内容为：
+  `sha256`（待恢复数据库文件的 SHA-256）、`bytes`、`archive_sha256`（上传归档
+  解密/解压前的 SHA-256；手工放 pending 时可省略）、`phase`
+  （`landed` / `preparing`）。取消或成功应用后会删除该 sidecar 与残留旁路。
+- **响应与 `/backup/info`**：恢复响应的 `pending` 和 `/backup/info` 的
+  `pending` 都包含 `sha256` 与 `archive_sha256`（旧 pending 没有 sidecar 时
+  为 `null`，其余字段不变；前端忽略额外字段即可）。`DELETE` 取消响应额外带
+  `sha256`，审计记录 `bytes` / `sha256`。
+- **启动应用前校验**：sidecar 存在且 `phase=landed` 时，启动先核对
+  `<db>.restore-pending` 的 SHA-256 与 `bytes`；不一致则返回 `Rejected`，
+  保留 pending 与旧库，不替换主库。`phase=preparing` 表示上次启动已开始提升
+  `config_version`（pending 被合法改写），或 sidecar 缺失（旧版本/手工放置的
+  pending）/无法解析，都跳过旧摘要核对并按正常校验流程处理（无法解析会记
+  `warn`）。手工放置/替换 `<db>.restore-pending` 时，如旁边残留旧的
+  `.restore-pending.meta`，请一并删除，否则会按摘要不一致拒绝。
+
+The upload/validation/preview/landing of `POST /api/v1/backup/restore` and
+the cancel operation of `DELETE /api/v1/backup/restore` share one in-process
+mutex (`AppState.restore_lock`, whose guard is released on request end, error
+or panic). Two administrators restoring different backups are serialized, so a
+response/audit for backup A can never coexist with a pending file for backup B.
+
+- **Existing pending is rejected by default** with **409
+  `backup.restore_pending_exists`** and the existing pending file is left
+  untouched. Append `?overwrite=true` to the query string to replace it (the
+  body is the raw file, so this cannot be JSON); `force` and `overwrite` are
+  independent. The response carries top-level `overwritten: bool`, and the
+  `backup.restore.schedule` audit records `overwritten`, `sha256` and
+  `archive_sha256`. Overwriting first removes the old pending's `-wal` /
+  `-shm` / `-journal` sidecars and identity record, then atomically replaces
+  the main file.
+- **Identity sidecar**: landing writes `<db>.restore-pending.meta` (0600,
+  written atomically) next to the pending file with `sha256` (SHA-256 of the
+  pending database file), `bytes`, `archive_sha256` (SHA-256 of the uploaded
+  archive before decryption/decompression; optional for manually placed
+  pending files) and `phase` (`landed` / `preparing`). Cancel and successful
+  apply remove the sidecar and any leftover sidecars.
+- **Response and `/backup/info`**: the restore response's `pending` and
+  `/backup/info`'s `pending` both include `sha256` and `archive_sha256`
+  (`null` for legacy pending without a sidecar; all other fields are
+  unchanged and the frontend can ignore the extra fields). The `DELETE` cancel
+  response also carries `sha256`, and its audit records `bytes` / `sha256`.
+- **Check before startup apply**: when the sidecar exists with
+  `phase=landed`, startup verifies the pending file's SHA-256 and `bytes`;
+  a mismatch returns `Rejected`, keeps both the pending file and the old
+  database, and does not replace the live database. `phase=preparing` means a
+  previous startup already began raising `config_version` (a legitimate
+  rewrite of pending), and a missing sidecar (old version / manually placed
+  pending) or an unparsable sidecar (logged as a `warn`) all skip the old
+  digest check and go through the normal validation flow. When manually
+  placing or replacing `<db>.restore-pending`, delete any stale
+  `.restore-pending.meta` next to it; otherwise startup rejects the digest
+  mismatch.
+
 ### 4.1 启动换库前复核 / Re-check immediately before swapping
 
 上传时的校验只代表**上传那一刻**。管理员可能在文件落成 `.restore-pending`
@@ -301,6 +415,17 @@ silently.
   审计 `backup.restore.apply`（`result=rejected`）都会带上键名与可读原因；
 - 扫描失败（文件损坏 / 打不开）：同样拒绝应用，保留现场；
 - 只有全部可读时才把旧库改名为 `.pre-restore-*` 并落位 pending。
+- **任何启动应用失败都不会让主控退出**：校验/扫描失败、摘要不一致、旧库不可读、
+  提升配置版本失败、移动旧库/替换 rename 失败、目录 `fsync` 失败、权限收紧失败
+  等预期 I/O 错误都会转成 `RestoreOutcome::Rejected`（写日志；主控启动后可用
+  审计库时写 `backup.restore.apply` `result=rejected`），保留 pending 与旧库，
+  主控继续用旧库启动。`crates/master/src/main.rs` 对领域层兜底捕获任何意外
+  `Err`，同样记为 `Rejected`。
+- **旧库损坏 / 0 字节**：读取旧库最大 `config_version` 失败不再阻断恢复；跳过
+  旧库读取，按 `max(备份库最大版本, 当前 Unix 秒) + 1` 作为安全高版本下限提升
+  备份库里的所有服务器（避免恢复到旧版本后 Agent 版本回退冲突），并把告警写入
+  日志与 `backup.restore.apply` 审计的 `warnings` 字段。旧库文件仍原样改名为
+  `.pre-restore-*` 保留用于诊断。
 
 The upload-time check only reflects the moment of upload. An operator can rotate
 `secret.key` / `PIERWAVE_SECRET_KEY` after the file becomes `.restore-pending`,
@@ -314,6 +439,22 @@ master key:
 - scan failure (corrupt/unreadable file): also reject and keep the file in place;
 - only when every secret is readable is the old database renamed to
   `.pre-restore-*` and the pending file moved into place.
+- **No startup failure can exit the master**: validation/scan failures, digest
+  mismatches, an unreadable old database, config-version bump failures,
+  move-aside/replace rename failures, directory `fsync` failures and
+  permission-tightening failures are all expected I/O outcomes converted to
+  `RestoreOutcome::Rejected` (logged, and recorded as `backup.restore.apply`
+  `result=rejected` once the audit database is available). Pending and the old
+  database are kept and the master starts on the old database.
+  `crates/master/src/main.rs` also catches any unexpected `Err` from the
+  domain layer and records it as `Rejected`.
+- **Corrupt / zero-byte old database**: failing to read the old database's
+  maximum `config_version` no longer blocks the restore. The old read is
+  skipped and every restored server is raised to
+  `max(max version in the backup, current Unix seconds) + 1`, a safe high
+  floor that avoids Agent config-version regression. The warning is logged and
+  included in the `warnings` field of the `backup.restore.apply` audit. The old
+  file is still renamed to `.pre-restore-*` for diagnosis.
 
 ### 4.2 导出与异地备份的大小上限 / Export & off-site size limit
 
@@ -511,6 +652,9 @@ max(恢复前主库的最大版本, 备份库的最大版本) + 1
 - Agent 重启后重连，握手 Ack 与紧接着补发的 `DesiredState` 都带新版本，
   会重新收敛一次（日志 `config_version` 与审计 `backup.restore.apply` 的
   `config_version` / `servers_bumped` 可核对）。
+- 若旧库损坏 / 0 字节 / 打不开，无法得知现场 Agent 已应用到哪一版：此时下限
+  额外取当前 Unix 秒，即 `max(备份库最大版本, 当前 Unix 秒) + 1`，并在日志与
+  审计 `warnings` 里记录旧库不可读告警；旧库仍被移为 `.pre-restore-*` 保留。
 
 The `servers` table has no `applied_version` column: the version an Agent has
 applied is the `config_version` of the last successful push (the master pushes,
@@ -530,6 +674,12 @@ bump every restored server's version is strictly greater than any pre-restore
 version, and a reconnecting Agent receives it in the handshake Ack and the
 immediately resent `DesiredState`, so it converges again. The audit entry
 `backup.restore.apply` records `config_version` / `servers_bumped`.
+
+If the old database is corrupt, zero-byte or otherwise unreadable, its current
+versions are unknown: the floor also includes the current Unix seconds, i.e.
+`max(max version in the backup, current Unix seconds) + 1`, and a warning is
+logged and included in the audit's `warnings` field. The old file is still
+kept as `.pre-restore-*` for diagnosis.
 
 ### 4.7 恢复后的 Agent token / Agent tokens after restore
 
@@ -597,6 +747,9 @@ reason on its next start.
 |---|---|
 | 旧 `.db.gz` 明文备份 / legacy plaintext backup | 继续可恢复 / restores normally |
 | 裸 `.db` 上传 / raw `.db` upload | 继续可恢复 / restores normally |
+| WAL 模式裸 `.db`（无 `-wal`/`-shm`，如 `.backup` 产物） / WAL-mode raw `.db` without sidecars | 校验、秘密扫描、预览与恢复均可用；不改原文件 / validates, scans, previews and restores; originals untouched |
+| 已存在 pending 再次恢复 / restore when pending exists | 默认 409 `backup.restore_pending_exists`；`?overwrite=true` 才覆盖 / 409 by default; only `?overwrite=true` replaces it |
+| 旧 pending 无 `.meta` sidecar / legacy pending without sidecar | 兼容启动应用，跳过摘要核对 / still applies; digest check is skipped |
 | 旧明文设置值 / legacy plaintext settings | 可直接读取；下次迁移加密 / readable; encrypted by migration |
 | 未设环境变量 / no env var | 自动生成 `data/secret.key`（0600）/ generated automatically |
 | 换机恢复加密备份 / restore on another host | 必须同时带上原 `secret.key` 或用同样的 `PIERWAVE_SECRET_KEY`；否则 400 `backup.key_mismatch` / must carry the same key, otherwise 400 `backup.key_mismatch` |
@@ -643,4 +796,3 @@ reason on its next start.
 - 会话有效期调短：`sessions.authenticate_with_ttl` 在每次鉴权时额外要求
   `created_at + 当前 session_ttl_secs > now`，已签发会话在下一次请求就按新 TTL
   失效；调长 TTL 不会延长旧会话的 `expires_at`。见 `docs/SESSIONS.md`。
-

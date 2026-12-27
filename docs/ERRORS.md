@@ -28,6 +28,20 @@ Backup errors have a fixed split: **an oversized database always uses
 (502) means a real transport, authentication or disk failure only** and must not
 be used for the size limit.
 
+恢复上传默认不覆盖已有 pending：`POST /api/v1/backup/restore` 在
+`<db>.restore-pending` 已存在时必须带 `?overwrite=true`，否则返回 409
+`backup.restore_pending_exists`（已有 pending 不被改动）。恢复响应与
+`GET /api/v1/backup/info` 的 `pending` 携带 `sha256` / `archive_sha256`
+（旧 pending 无 sidecar 时为 `null`）；`force` 与 `overwrite` 是两个独立参数。
+
+Restore uploads do not overwrite an existing pending file by default:
+`POST /api/v1/backup/restore` requires `?overwrite=true` when
+`<db>.restore-pending` already exists, otherwise it returns 409
+`backup.restore_pending_exists` and leaves the existing pending file untouched.
+The restore response and `pending` in `GET /api/v1/backup/info` carry `sha256`
+/ `archive_sha256` (`null` for legacy pending without a sidecar); `force` and
+`overwrite` are independent flags.
+
 `forward.target_host_forbidden` / `forward.target_host_unresolvable` 只用于
 **成员自助**的转发 / 链写入（管理员管理端接口不经过该校验）。直填 IP 时拒绝
 loopback（127/8、::1、::ffff:127/8）、unspecified（0.0.0.0、::）、link-local
@@ -145,6 +159,17 @@ makes startup fail before the admin is created.
 | `upgrade_batch.servers_disabled` | 以下服务器未开启 Agent 自升级：{servers} | servers |
 | `upgrade_batch.server_busy` | 以下服务器已在进行中的批次里：{servers} | servers |
 | `upgrade_batch.not_running` | 批次已结束（{status}），无法取消 | status |
+| `upgrade_batch.https_required` | 批量升级的 Agent 下载地址必须是 https://（当前 {base}）；请配置 agent_base_url 为 https:// 或通过 HTTPS 访问主控后重试 / Batch upgrades require an https:// agent download URL (got {base}); set agent_base_url to an https:// URL in Settings, or access the controller over HTTPS and retry | base |
+
+批量创建时按与单台升级相同的策略解析 Agent base，并把请求头（`X-Forwarded-Proto: https`）
+推导出的 HTTPS 地址固化到 `agent_base_url` 供后台 runner 复用；没有可信 HTTPS base 时
+创建阶段直接返回 400 `upgrade_batch.https_required`，不会创建注定失败的批次。
+
+关闭服务器的 `allow_agent_upgrade` 会在同一事务里清空 `agent_target_version` 并把
+pending 升级标为 `cancelled`（`cancelled` 也计入升级终态，批量 running item 会同步为
+cancelled）。显式取消接口：`POST /api/v1/servers/{id}/upgrade/cancel`（管理员）——
+无 pending 时幂等返回 `{ "cancelled": false }`；有 pending 时清目标并标 cancelled，
+返回 `{ "cancelled": true }`，并写 `agent.upgrade.cancel` 审计。
 | `node.not_found` | 节点不存在 | — |
 | `node.name_required` | 节点名称不能为空 | — |
 | `node.name_too_long` | 节点名称最多 {max} 个字符 | max |
@@ -234,6 +259,7 @@ makes startup fail before the admin is created.
 | `routing_rule.reorder_invalid_id` | 路由规则 id 不能为空 | — |
 | `routing_rule.reorder_invalid_sort_order` | sort_order 必须是非负整数 | id |
 | `backup.restore_no_pending` | 没有待恢复的备份 | — |
+| `backup.restore_pending_exists` | 已有一个待恢复的备份尚未应用；如确认覆盖请加 `?overwrite=true`（409，已有 pending 不被改动） | — |
 | `backup.in_memory_unsupported` | 当前数据库是内存库，不支持备份与恢复 | — |
 | `backup.key_mismatch` | 备份来自另一把主密钥，请提供原 secret.key 或设置相同的 PIERWAVE_SECRET_KEY（或 `?force=true` 显式覆盖） | keys |
 | `backup.restore_bad_header` | 备份文件不是有效的 SQLite 数据库 | — |
@@ -271,6 +297,24 @@ makes startup fail before the admin is created.
 | `install.signature_invalid` | Agent 安装包清单验签失败（目标 {target}），拒绝下发 / Signature verification failed for the agent manifest ({target}); refusing to serve it | target |
 | `install.checksum_missing` | 签名清单里没有 {asset}，拒绝下发 Agent 安装包 / The signed manifest does not list {asset}; refusing to serve the installer | asset |
 | `install.checksum_mismatch` | Agent 安装包 sha256 与签名清单不匹配（{asset}），拒绝下发 / The agent binary sha256 does not match the signed manifest ({asset}); refusing to serve it | asset |
+
+面板生成的 Agent install/upgrade 脚本（`/api/agent/install.sh`）在下载后若响应带
+`X-Checksum-Sha256` 头，会在本机再次校验 sha256；不匹配（或本机缺少
+`sha256sum` / `shasum` / `openssl`）时拒绝覆盖现有二进制。覆盖前现有二进制备份到
+`/usr/local/bin/pierwave-agent.bak`；`systemctl restart` 或 `is-active` 失败时自动恢复
+旧二进制并重启旧版本，脚本以非 0 退出。`upgrade` 只允许 `https://`；仅回环地址
+（`127.0.0.1` / `localhost` / `[::1]`）允许明文 `http://`，非回环 `http://` 在下载前
+直接失败（中英提示）。安装的 systemd unit 在 `[Service]` 段设置 `LimitNOFILE=65535`
+（与 Agent 自升级迁移模板一致）。
+
+> The panel-generated Agent install/upgrade script verifies `X-Checksum-Sha256` locally
+> when the response carries it (refusing to overwrite on mismatch or when no
+> `sha256sum` / `shasum` / `openssl` is available). The previous binary is backed up to
+> `/usr/local/bin/pierwave-agent.bak` before replacement; a failed `systemctl restart` or
+> `is-active` restores and restarts the old version and exits non-zero. `upgrade` accepts
+> only `https://`, with plaintext `http://` limited to loopback (`127.0.0.1` / `localhost` /
+> `[::1]`); non-loopback `http://` fails before downloading. The installed systemd unit
+> sets `LimitNOFILE=65535` inside `[Service]`.
 | `stats.days_invalid` | days 必须在 {min}-{max} 之间 | max, min |
 | `stats.top_invalid` | top 必须在 {min}-{max} 之间 | max, min |
 | `settings.body_not_object` | 请求体必须是 JSON 对象 | — |
@@ -752,28 +796,41 @@ lane; this backend change guarantees stable `code`/`params` plus the Chinese fal
 
 ### 隧道 UDP 中继（P16.3 / P16.5）/ Tunnel UDP relay
 
-`engine = tunnel` 且链的 `protocol = udp / both` 时，两端在同一个端口号上起
-QUIC datagram 中继（`TunnelSpec.udp = true`）。QUIC 固定走 TLS 1.3，两种安全
-模式的证书来源不同：
+`engine = tunnel` 且链的 `protocol = both` 时，两端在同一个端口号上起 QUIC
+datagram 中继（`TunnelSpec.udp = true`）。QUIC 固定走 TLS 1.3，两种安全模式的
+证书来源不同。**`protocol = udp`（仅 UDP）的 tunnel 链一律拒绝**：Agent 的 tunnel
+端点始终监听 TCP，仅 UDP 无法按配置生效（否则会悄悄多开一个 TCP 端口）。需要
+UDP 中继请用 `both`（至少包含 TCP），或改用其他引擎：
 
 * `tls`：主控 CA 签发的属证书，客户端用显式 CA 校验；
 * `noise`（协议 25 起）：两端由 `hop_secret` 确定性派生同一张 ed25519 自签
   证书，客户端固定其 SHA-256 指纹（无 CA、无额外材料交换、无 insecure 开关）。
 
-Noise + UDP 要求两端 Agent 协议版本 ≥ 25（旧 Agent 会拒绝该组合并让端点启动
-失败）。保存与下发两条路径都会检查，绝不悄悄关掉 UDP、降级成 TLS 或明文。
+协议门禁（保存 / 更新与下发 / 视图 blocked 共用同一套判定）：Noise 安全封装
+要求全成员 Agent 协议版本 ≥ 20；任何含 UDP 的 tunnel 链（`both`）要求全成员
+≥ 21（旧 Agent 会忽略 `TunnelSpec.udp`，用户以为 UDP 已中继实际只有 TCP）；
+Noise + UDP 继续要求 ≥ 25（旧 Agent 会拒绝该组合并让端点启动失败）。绝不悄悄
+关掉 UDP、降级成 TLS 或明文。
 `chain.tunnel_udp_requires_tls` 是历史错误码（§8.5 之前用于拒绝 noise + udp），
 现在不再产生，保留在此仅供旧日志/旧前端识别。
 
 | code | 中文 | English | params |
 |---|---|---|---|
+| `chain.tunnel_udp_not_supported` | tunnel 引擎的链至少包含 TCP，不支持仅 UDP；请把链协议改为 tcp 或 both，或改用其他引擎 | tunnel chains always include TCP and cannot be UDP-only; use protocol tcp or both, or choose another engine | engine, protocol, supported |
+| `chain.tunnel_security_requires_agent_upgrade` | tunnel 的 Noise 安全模式需要每台服务器的 Agent 协议版本 ≥ {required}：{server} | tunnel Noise security requires agent protocol >= {required} on every server: {server} | protocol, required, server, servers, tunnel_security |
+| `chain.tunnel_udp_requires_agent_upgrade` | tunnel 的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {required}：{server} | tunnel UDP relay requires agent protocol >= {required} on every server: {server} | protocol, required, server, servers |
 | `chain.tunnel_noise_udp_requires_upgrade` | Noise 模式的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {required}（旧 Agent 无法在 QUIC 上完成 PSK 认证）：{server} | The Noise-mode UDP relay requires agent protocol >= {required} (older agents cannot authenticate over QUIC): {server} | server, servers, required, protocol, tunnel_security |
 
 `POST/PATCH /api/v1/chains` 返回 400 + 该 code；已存在的链如果被手工改成
 noise + udp 且成员版本过旧，下发时整链跳过并给出同一个 `blocked_code`。
 
-> With `engine = tunnel` and `protocol = udp / both`, both hops run a QUIC
-> datagram relay on the same port number (`TunnelSpec.udp = true`). QUIC always
+> With `engine = tunnel` and `protocol = both`, both hops run a QUIC datagram
+> relay on the same port number (`TunnelSpec.udp = true`). `protocol = udp`
+> (UDP-only) tunnel chains are rejected because the Agent's tunnel endpoint
+> always listens on TCP; use `both` (which includes TCP) or another engine.
+> Protocol gates are shared by save/update and dispatch/view blocking: Noise
+> security requires every member agent to be protocol >= 20, any tunnel chain
+> with UDP (`both`) requires >= 21, and Noise + UDP requires >= 25. QUIC always
 > uses TLS 1.3; `tls` chains use the master-owned CA, while `noise` chains
 > (protocol 25+) derive a self-signed ed25519 certificate from `hop_secret` on
 > both ends and pin its SHA-256 fingerprint — no CA, no extra material, and no
@@ -1292,6 +1349,13 @@ bare IPs, no CIDR).
   换成网卡地址。网卡不存在或没有可用地址（只有 `0.0.0.0` / link-local）→
   400 `server.nic_address_unavailable`，**该服务器整台不下发**，绝不回退 `0.0.0.0`。
 - `nic_name` 为 `NULL` 时不下发任何新字段，Xray 配置与升级前逐字节一致。
+- **网卡变化 / 阻断恢复**：心跳在落库前比较旧 `interfaces_json` 与
+  `interfaces_reported_at`；仅当值实际变化且服务器选择了网卡或有启用的节点 /
+  转发 / 链成员时，标脏并立即重新渲染下发一次（版本号 +1，成功发出 `Desired`），
+  无变化的心跳不重复 bump。`server.nic_address_unavailable` 的失败会以
+  `[server.nic_address_unavailable]` 标记落库：后续心跳带来可用网卡时立即恢复；
+  周期自愈按退避重试；5 分钟对账也会复查 `nic_name` 服务器（node-only 同样覆盖），
+  渲染成功后标脏重发。心跳每次只处理真正变化的网卡列表，避免噪声版本。
 
 - `create` and `PATCH /api/v1/servers/{id}` accept `nic_name`; `null` / empty =
   unrestricted. Once the server has reported interfaces (including an empty list), the
@@ -1309,6 +1373,17 @@ bare IPs, no CIDR).
   dispatched**; there is no `0.0.0.0` fallback.
 - With `nic_name` NULL no new field is emitted: the Xray config is byte-identical
   to before this change (covered by a golden test).
+- **NIC change / blocked recovery.** Before persisting a heartbeat the master
+  compares the old `interfaces_json` / `interfaces_reported_at`; only when the
+  value actually changed and the server selects a NIC or has enabled nodes /
+  forwards / chain members does it mark the server dirty and immediately
+  re-render/publish once (config version +1, a `Desired` message is sent).
+  Unchanged heartbeats never bump the version. `server.nic_address_unavailable`
+  failures are stored with a `[server.nic_address_unavailable]` marker so the
+  periodic self-heal can retry them with backoff; a later heartbeat with usable
+  interfaces, or the 5-minute reconcile (which re-checks `nic_name` servers,
+  including node-only ones), marks and republishes the server once rendering
+  succeeds.
 
 | code | 中文 | English | params |
 |---|---|---|---|

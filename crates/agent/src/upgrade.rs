@@ -51,6 +51,12 @@ const NEW_SUFFIX: &str = ".new";
 
 pub const DEFAULT_RESTART_COMMAND: &str = "systemctl restart pierwave-agent";
 pub const DEFAULT_WATCHDOG_UNIT: &str = "pierwave-agent-rollback";
+/// 回滚 helper 执行 restart 命令的硬超时（它没有 UpgradeContext 的配置）。
+const ROLLBACK_RESTART_TIMEOUT: Duration = Duration::from_secs(60);
+/// 停止回滚 timer 的 systemctl 超时。
+const WATCHDOG_CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
+/// 注册回滚 timer（systemd-run）的硬超时。
+const WATCHDOG_REGISTER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 下载抽象：测试用假实现，生产用系统 `curl`（安装脚本本来就依赖它）。
 ///
@@ -946,7 +952,10 @@ fn register_watchdog(
     if wd.program.trim().is_empty() {
         bail!("systemd-run 程序名为空");
     }
-    let out = std::process::Command::new(&wd.program)
+    // systemd-run 也可能卡住（dbus / systemd 无响应）；带硬超时并整组终止，
+    // 不能让升级 worker 在注册看门狗时永久挂住。
+    let mut command = std::process::Command::new(&wd.program);
+    command
         .arg(format!("--on-active={}", wd.delay_secs))
         .arg(format!("--unit={}", wd.unit))
         .arg("--collect")
@@ -956,8 +965,50 @@ fn register_watchdog(
         .arg(backup)
         .arg(live)
         .arg(restart_command)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: pre_exec 只调用异步信号安全的 setpgid，不分配内存、不持锁。
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    let mut child = command
+        .spawn()
         .with_context(|| format!("无法执行 `{}`", wd.program))?;
+    let deadline = Instant::now() + WATCHDOG_REGISTER_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {}
+            Err(error) => {
+                crate::kill_child_tree(&mut child);
+                return Err(anyhow::Error::new(error)
+                    .context(format!("等待 `{}` 注册回滚任务失败", wd.program)));
+            }
+        }
+        if Instant::now() >= deadline {
+            crate::kill_child_tree(&mut child);
+            bail!(
+                "`{}` 注册回滚任务超时（{}ms），已终止子进程 / registering the rollback watchdog timed out after {}ms and the child was killed",
+                wd.program,
+                WATCHDOG_REGISTER_TIMEOUT.as_millis(),
+                WATCHDOG_REGISTER_TIMEOUT.as_millis()
+            );
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let out = child
+        .wait_with_output()
+        .with_context(|| format!("无法读取 `{}` 的输出", wd.program))?;
     if out.status.success() {
         return Ok(true);
     }
@@ -989,6 +1040,26 @@ pub fn startup_check(
     let ok = ok_marker(state_dir);
     let pending = pending_marker(state_dir);
     if ok.exists() {
+        // ok 已确认上次升级成功：匹配当前版本的遗留 pending 必须一并清掉，
+        // 否则下次 `run()` 会一直把它当成「上一次升级未完成」而拒绝新升级。
+        if pending.exists() {
+            let target = std::fs::read_to_string(&pending).unwrap_or_default();
+            let target = target.trim();
+            if !target.is_empty() && same_version(target, current_version) {
+                match std::fs::remove_file(&pending) {
+                    Ok(()) => tracing::info!(
+                        target,
+                        current = current_version,
+                        "检测到 upgrade-ok：清理同版本的遗留 pending 标记 / upgrade-ok present; removed the matching stale pending marker"
+                    ),
+                    Err(error) => tracing::warn!(
+                        target,
+                        %error,
+                        "清理同版本的遗留 pending 标记失败（继续启动）/ failed to remove the matching stale pending marker; continuing"
+                    ),
+                }
+            }
+        }
         // 这是上一次升级已成功确认的标记；即使之前同一版本失败过（冷却后重试
         // 成功），失败记录也结束了。
         if let Err(error) = clear_failed_target(state_dir) {
@@ -1055,17 +1126,37 @@ pub fn startup_check(
 
 /// 新版本连上主控并收到 Ack 后调用：写入 `upgrade-ok`。
 ///
-/// 只有存在 pending 时才写，避免正常启动也留下标记。返回 true 表示本次确实
-/// 确认了一次升级。
-pub fn confirm_upgrade(state_dir: &Path, watchdog_unit: Option<&str>) -> Result<bool> {
+/// 只有存在 pending 时才写，避免正常启动也留下标记。**必须**校验 pending 里
+/// 记录的目标版本与当前运行版本一致：旧版本进程收到 Ack 绝不能替新目标写
+/// `upgrade-ok`（否则看门狗会保留一个从未真正启动成功的新版本）。返回 true
+/// 表示本次确实确认了一次升级。
+pub fn confirm_upgrade(
+    state_dir: &Path,
+    watchdog_unit: Option<&str>,
+    current_version: &str,
+) -> Result<bool> {
     let pending = pending_marker(state_dir);
     if !pending.exists() {
         return Ok(false);
     }
-    let ok = ok_marker(state_dir);
-    std::fs::write(&ok, b"ok\n")
-        .with_context(|| format!("写入 upgrade-ok 失败: {}", ok.display()))?;
-    let _ = std::fs::remove_file(&pending);
+    let target = std::fs::read_to_string(&pending).unwrap_or_default();
+    let target = target.trim();
+    if target.is_empty() || !same_version(target, current_version) {
+        tracing::warn!(
+            target,
+            current = current_version,
+            "pending 升级目标与当前运行版本不一致，拒绝写 upgrade-ok / pending upgrade target does not match the running version; refusing to write upgrade-ok"
+        );
+        return Ok(false);
+    }
+    write_ok_marker(state_dir)?;
+    if let Err(error) = std::fs::remove_file(&pending) {
+        tracing::warn!(
+            path = %pending.display(),
+            %error,
+            "删除 pending 标记失败（upgrade-ok 已写入，继续）/ failed to remove the pending marker after writing upgrade-ok; continuing"
+        );
+    }
     if let Err(error) = clear_failed_target(state_dir) {
         tracing::warn!(%error, "确认升级成功后清除失败标记失败 / failed to clear the upgrade failure marker after confirmation");
     }
@@ -1076,17 +1167,35 @@ pub fn confirm_upgrade(state_dir: &Path, watchdog_unit: Option<&str>) -> Result<
     Ok(true)
 }
 
+/// 原子写入 `upgrade-ok`：同目录临时文件 `fsync` 后 rename，避免掉电 / 崩溃
+/// 留下半写标记让看门狗误判。
+fn write_ok_marker(state_dir: &Path) -> Result<()> {
+    let ok = ok_marker(state_dir);
+    let tmp = with_suffix(&ok, ".tmp");
+    pierwave_common::fs_security::write_private_file(&tmp, b"ok\n")
+        .with_context(|| format!("写入 upgrade-ok 临时文件失败: {}", tmp.display()))?;
+    if let Err(error) = std::fs::rename(&tmp, &ok) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(anyhow!("替换 upgrade-ok 失败（{}）: {error}", ok.display()));
+    }
+    if let Err(error) = pierwave_common::fs_security::sync_dir(state_dir) {
+        tracing::warn!(
+            path = %state_dir.display(),
+            %error,
+            "fsync 状态目录失败（upgrade-ok 已替换）/ failed to fsync the state directory after replacing upgrade-ok"
+        );
+    }
+    Ok(())
+}
+
 /// 确认成功后主动停掉还没到点的 timer：既避免它白跑一趟，
 /// 也避免「确认后很快重启，启动自检删了 ok，旧 timer 又回滚好版本」的竞态。
 fn stop_watchdog(unit: &str) {
     if !systemd_is_available() {
         return;
     }
-    let out = std::process::Command::new("systemctl")
-        .args(["--no-block", "stop"])
-        .arg(format!("{unit}.timer"))
-        .arg(format!("{unit}.service"))
-        .output();
+    let command = format!("systemctl --no-block stop {unit}.timer {unit}.service");
+    let out = crate::run_program_bounded(&command, None, WATCHDOG_CONTROL_TIMEOUT);
     match out {
         Ok(out) if out.status.success() => {
             tracing::info!(%unit, "rollback watchdog cancelled after confirmation")
@@ -1217,10 +1326,16 @@ fn rollback_installed(live: &Path, backup: &Path, state_dir: &Path) -> Result<()
 }
 
 fn run_restart(command: &str) -> Result<()> {
+    run_restart_with_timeout(command, ROLLBACK_RESTART_TIMEOUT)
+}
+
+/// 回滚 helper 的 restart；超时可注入以便单测验证「卡死的 restart 不会
+/// 把回滚 / 启动自检永久挂住」。
+fn run_restart_with_timeout(command: &str, timeout: Duration) -> Result<()> {
     if command.trim().is_empty() {
         bail!("升级重启命令为空");
     }
-    let out = crate::run_program(command, None)?;
+    let out = crate::run_program_bounded(command, None, timeout)?;
     if out.status.success() {
         return Ok(());
     }
@@ -1703,6 +1818,29 @@ mod tests {
         );
     }
 
+    /// 第 4 轮 P2：回滚 helper 的同步 `run_restart` 也必须有硬超时，
+    /// 不能因为 restart 命令挂住而让 `--rollback-check` / 启动自检永久等待。
+    #[cfg(unix)]
+    #[test]
+    fn rollback_restart_helper_times_out_and_is_killed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new();
+        let script = dir.path().join("hang-rollback-restart.sh");
+        std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let started = Instant::now();
+        let error =
+            run_restart_with_timeout(&script.display().to_string(), Duration::from_millis(150))
+                .unwrap_err();
+        assert!(error.to_string().contains("超时"), "{error}");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "回滚 restart 超时后必须尽快返回，实际 {:?}",
+            started.elapsed()
+        );
+    }
+
     /// 重启命令执行中收到 stop（等价于自升级 `systemctl restart` 向当前进程
     /// 发出的 SIGTERM）：替换已经提交，不能杀掉重启命令、不能清 pending /
     /// 删除备份，更不能把旧二进制换回来（否则重启后又是旧版本、可能循环升级）。
@@ -1986,15 +2124,57 @@ mod tests {
         // 没有 pending 时重复确认是幂等的，不写 ok。
         let empty = dir.path().join("empty");
         std::fs::create_dir_all(&empty).unwrap();
-        assert!(!confirm_upgrade(&empty, None).unwrap());
+        assert!(!confirm_upgrade(&empty, None, "0.6.0").unwrap());
         assert!(!empty.join(OK_MARKER_FILE).exists());
 
-        assert!(confirm_upgrade(&state, None).unwrap());
+        assert!(confirm_upgrade(&state, None, "0.6.0").unwrap());
         assert!(state.join(OK_MARKER_FILE).exists());
         assert!(!state.join(PENDING_MARKER_FILE).exists());
 
         startup_check(&state, "0.6.0", None, 0).unwrap();
         assert!(!state.join(OK_MARKER_FILE).exists(), "启动自检应删除 ok");
+    }
+
+    /// 旧版本进程收到 Ack 时，pending 记录的是新目标：绝不能写 upgrade-ok，
+    /// 也不能删 pending / 停看门狗；否则看门狗会把从未启动成功的新版本当成成功。
+    #[test]
+    fn old_version_must_not_confirm_a_newer_pending_target() {
+        let dir = TempDir::new();
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join(PENDING_MARKER_FILE), "0.6.0").unwrap();
+
+        assert!(
+            !confirm_upgrade(&state, Some("pierwave-agent-rollback"), "0.5.0").unwrap(),
+            "旧版本不能确认新目标"
+        );
+        assert!(
+            !state.join(OK_MARKER_FILE).exists(),
+            "旧版本确认不得写 upgrade-ok"
+        );
+        assert!(
+            state.join(PENDING_MARKER_FILE).exists(),
+            "pending 必须保留给真正的新版本确认"
+        );
+    }
+
+    /// ok 与 pending 共存（旧版本启动自检提前返回留下的状态）：启动自检必须
+    /// 清理匹配当前版本的 pending，否则后续升级会一直报「上一次升级未完成」。
+    #[test]
+    fn startup_clears_matching_pending_even_when_ok_exists() {
+        let dir = TempDir::new();
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join(OK_MARKER_FILE), b"ok\n").unwrap();
+        std::fs::write(state.join(PENDING_MARKER_FILE), "0.6.0").unwrap();
+
+        // 看门狗窗口内（120s）也要清掉同版本 pending，不能永久阻塞下一次升级。
+        startup_check(&state, "0.6.0", None, 120).unwrap();
+        assert!(state.join(OK_MARKER_FILE).exists(), "窗口内 ok 仍要保留");
+        assert!(
+            !state.join(PENDING_MARKER_FILE).exists(),
+            "同版本遗留 pending 必须被清理"
+        );
     }
 
     #[test]

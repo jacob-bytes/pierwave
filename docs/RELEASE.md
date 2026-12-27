@@ -99,9 +99,12 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > are reinstalled from a current release. Keep the two public-key copies identical:
 > `DEV_PUBLIC_KEY_B64` in `crates/common/src/release.rs` and `RELEASE_PUBKEY` in
 > `scripts/install.sh`; the private key never enters the repository.
-> Without the Secret the master workflow skips signing (the master self-installer warns and
-> falls back to the checksum; the agent install path never does), while the agent workflow
-> fails and refuses to publish unsigned artifacts.
+> Without the Secret the master workflow skips signing, but such a release **cannot be
+> installed or upgraded**: `scripts/install.sh` requires both the manifest and its `.sig` and
+> verifies the Ed25519 signature with OpenSSL 3+, failing closed instead of falling back to
+> checksum-only verification. A release must therefore be produced with the Secret
+> configured so the signed assets exist; the agent workflow likewise fails and refuses to
+> publish unsigned artifacts.
 > To rotate: update the Secret in both repositories, replace both constants, cut a new
 > `common-v*` tag and bump the agent's pinned dependency so the agent picks up the new key,
 > run `make check`, then release **both** repositories — only releasing one side leaves the

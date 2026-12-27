@@ -79,6 +79,22 @@ fn reset_apply_window_from_env() -> Duration {
 /// 写接口返回 `applied=false, apply_pending=true`，不会伪装成功。
 pub const DEFAULT_APPLY_ACK_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// 批量 / 全服写路径等待所有服务器确认的总上限。
+///
+/// 前端写请求约 45 秒超时；全服写路径在 20+ 台服务器且部分迟迟不回 ACK 时，
+/// 旧实现（全局并发 4 + 无总上限）会超过前端超时且把已提交的写库报成失败。
+/// 超过这个上限仍未完成的服务器先按 `pending=true` 返回，后台任务继续等待
+/// ACK 并照常落库 / 重试，前端可轮询服务器应用状态。
+pub const DEFAULT_APPLY_BATCH_WAIT: Duration = Duration::from_secs(40);
+
+fn apply_batch_wait_from_env() -> Duration {
+    std::env::var("PIERWAVE_APPLY_BATCH_WAIT_MS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map(|ms| Duration::from_millis(ms.clamp(1_000, 120_000)))
+        .unwrap_or(DEFAULT_APPLY_BATCH_WAIT)
+}
+
 /// 测试进程默认关闭去抖和等待（专门测试用 `with_write_apply_window` /
 /// `with_apply_ack_timeout` 显式打开），避免无关用例都等 2.5 秒 + ACK 超时。
 fn write_apply_window_from_env() -> Duration {
@@ -1815,6 +1831,12 @@ pub struct AppState {
     pub apply_events: broadcast::Sender<ApplyEvent>,
     /// 写路径等待 ApplyResult 的上限；0 = 不等待（只报 pending）。
     pub apply_ack_timeout: Duration,
+    /// 批量 / 全服写路径等待全部服务器完成的总上限；超时后未完成服务器先
+    /// 返回 pending，后台任务继续等待并落库。
+    pub apply_batch_wait: Duration,
+    /// 每台服务器一条「发布期望态」串行锁：版本号 bump、快照写入与 hub 广播
+    /// 在同一临界区里完成，避免并发发布时先 bump vN+1 却后广播 vN。
+    pub publish_locks: Arc<Mutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
     /// 登录失败限流；阈值每次登录时从设置表刷新。
     pub login_throttle: Arc<LoginThrottle>,
     /// 登录**请求**预算（每 IP 每分钟 N 次，固定窗口、不锁定）。
@@ -1899,6 +1921,12 @@ pub struct AppState {
     /// 生产固定是 [`pierwave_domain::fs_security::sync_dir`]；测试注入失败/计数
     /// 版本，验证「fsync 失败不能静默成功」以及成功路径恰好同步一次。
     pub restore_fsync: RestoreFsync,
+    /// 恢复上传落位 / 预览 / 取消的进程内互斥。
+    ///
+    /// 同一时刻只允许一个恢复管理动作修改 `<db>.restore-pending`；已存在的
+    /// pending 默认拒绝，必须显式 `overwrite=true` 才覆盖。持有者 panic 或
+    /// 返回错误时 tokio Mutex 的 guard 随 future 自动释放，不会永久卡死。
+    pub restore_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -1915,6 +1943,8 @@ impl AppState {
             failed_apply_retry: crate::enforcement::FailedApplyRetry::default(),
             apply_events: broadcast::channel(128).0,
             apply_ack_timeout: apply_ack_timeout_from_env(),
+            apply_batch_wait: apply_batch_wait_from_env(),
+            publish_locks: Arc::new(Mutex::new(HashMap::new())),
             login_throttle: Arc::new(LoginThrottle::default()),
             login_request_throttle: Arc::new(LoginRequestThrottle::default()),
             login_verify_gate: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_LOGIN_VERIFY)),
@@ -1950,6 +1980,7 @@ impl AppState {
             api_token_throttle: Arc::new(ApiTokenRateLimiter::default()),
             api_token_usage: Arc::new(ApiTokenUsage::default()),
             restore_fsync: Arc::new(pierwave_domain::fs_security::sync_dir),
+            restore_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -2003,6 +2034,31 @@ impl AppState {
     pub fn with_apply_ack_timeout(mut self, timeout: Duration) -> Self {
         self.apply_ack_timeout = timeout;
         self
+    }
+
+    /// 测试：显式设置批量 / 全服写路径的总等待上限。
+    #[cfg(test)]
+    pub fn with_apply_batch_wait(mut self, timeout: Duration) -> Self {
+        self.apply_batch_wait = timeout;
+        self
+    }
+
+    /// 获取某台服务器的「发布期望态」串行锁。
+    ///
+    /// 锁表只在进程内，按 server_id 懒创建；调用方只在渲染 / bump / 广播
+    /// 这一段持有，绝不跨 Agent ACK 等待，避免慢 Agent 把后续发布卡住。
+    pub async fn lock_server_publish(&self, server_id: &str) -> OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self
+                .publish_locks
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            locks
+                .entry(server_id.to_string())
+                .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+                .clone()
+        };
+        lock.lock_owned().await
     }
 
     /// 测试：把公开读取限流固定成指定阈值，不受环境变量影响。

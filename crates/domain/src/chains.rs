@@ -75,6 +75,19 @@ pub const TUNNEL_MULTIHOP_MIN_PROTOCOL_VERSION: i64 = 24;
 /// 与 `pierwave_proto::TUNNEL_NOISE_UDP_PROTOCOL_VERSION` 必须一致（master 有断言）。
 pub const TUNNEL_NOISE_UDP_MIN_PROTOCOL_VERSION: i64 = 25;
 
+/// 隧道安全封装（Noise）需要的最低 Agent 线协议版本。
+///
+/// 协议 20 起 Agent 才理解 tunnel 引擎的 TLS / Noise 安全封装；
+/// 与 `pierwave_proto::TUNNEL_SECURITY_PROTOCOL_VERSION` 必须一致（master 有断言）。
+pub const TUNNEL_SECURITY_MIN_PROTOCOL_VERSION: i64 = 20;
+
+/// 隧道 UDP 中继需要的最低 Agent 线协议版本。
+///
+/// 协议 21 起 Agent 才理解 `TunnelSpec.udp`；旧 Agent 会忽略 UDP 中继，
+/// 用户以为 UDP 已转发实际只有 TCP。与
+/// `pierwave_proto::TUNNEL_UDP_PROTOCOL_VERSION` 必须一致（master 有断言）。
+pub const TUNNEL_UDP_MIN_PROTOCOL_VERSION: i64 = 21;
+
 /// 组内选路策略的六个合法值（与 `PROTOCOL_VERSION = 27` 的线协议一致）。
 pub const STRATEGY_NAMES: [&str; 6] = [
     "round_robin",
@@ -1148,6 +1161,68 @@ pub fn tunnel_blocked_reason(
                 group.members.len()
             ),
         });
+    }
+    // tunnel 端点始终监听 TCP（Agent 侧 tunnel supervisor 只 bind TCP）。仅 UDP
+    // 的链无法按配置生效：保存与下发统一拒绝，绝不悄悄多开一个 TCP 端口。
+    if protocol::is_udp_only(&chain.protocol) {
+        return Some(BlockedReason {
+            code: "chain.tunnel_udp_not_supported".to_string(),
+            message: "tunnel 引擎的链至少包含 TCP，不支持仅 UDP；请把链协议改为 tcp 或 both，或改用其他引擎 / tunnel chains always include TCP and cannot be UDP-only; use protocol tcp or both, or choose another engine".to_string(),
+        });
+    }
+    // Noise 安全封装从协议 20 开始；旧 Agent 不支持 tunnel 的 Noise 握手，
+    // 保存路径已拒绝，下发路径再挡一次（手工改库 / 旧数据），绝不降级成 TLS。
+    if tunnel_security::is_noise(&chain.tunnel_security) {
+        let mut stale: Vec<&str> = groups
+            .iter()
+            .flat_map(|group| group.members.iter())
+            .filter(|member| {
+                !member
+                    .server_protocol_version
+                    .is_some_and(|version| version >= TUNNEL_SECURITY_MIN_PROTOCOL_VERSION)
+            })
+            .map(|member| member.server_name.as_str())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if !stale.is_empty() {
+            stale.sort_unstable();
+            return Some(BlockedReason {
+                code: "chain.tunnel_security_requires_agent_upgrade".to_string(),
+                message: format!(
+                    "tunnel 的 Noise 安全模式需要每台服务器的 Agent 协议版本 ≥ {TUNNEL_SECURITY_MIN_PROTOCOL_VERSION}：{} / tunnel Noise security requires agent protocol >= {TUNNEL_SECURITY_MIN_PROTOCOL_VERSION} on every server: {}",
+                    stale.join("、"),
+                    stale.join(", ")
+                ),
+            });
+        }
+    }
+    // UDP 中继（protocol = both）从协议 21 开始；旧 Agent 会忽略 TunnelSpec.udp，
+    // 用户以为 UDP 已中继实际只有 TCP。仅 UDP 已在上面直接拒绝。
+    if protocol::allows_udp(&chain.protocol) {
+        let mut stale: Vec<&str> = groups
+            .iter()
+            .flat_map(|group| group.members.iter())
+            .filter(|member| {
+                !member
+                    .server_protocol_version
+                    .is_some_and(|version| version >= TUNNEL_UDP_MIN_PROTOCOL_VERSION)
+            })
+            .map(|member| member.server_name.as_str())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if !stale.is_empty() {
+            stale.sort_unstable();
+            return Some(BlockedReason {
+                code: "chain.tunnel_udp_requires_agent_upgrade".to_string(),
+                message: format!(
+                    "tunnel 的 UDP 中继需要每台服务器的 Agent 协议版本 ≥ {TUNNEL_UDP_MIN_PROTOCOL_VERSION}：{} / tunnel UDP relay requires agent protocol >= {TUNNEL_UDP_MIN_PROTOCOL_VERSION} on every server: {}",
+                    stale.join("、"),
+                    stale.join(", ")
+                ),
+            });
+        }
     }
     // UDP 中继（P16.3）本轮只在 2 跳链上实现：中间跳的 QUIC endpoint 只会把
     // 数据报发给链目标，3+ 跳会绕过后续跳。整链拒绝，绝不静默截短。
@@ -2232,5 +2307,73 @@ mod tests {
             blocked_reason(&chain, &[], &HashMap::new(), 0).is_none(),
             "停用链不参与下发，任何 blocked 判定都应跳过"
         );
+    }
+
+    /// 隧道协议门禁：Noise 安全封装要求全成员 ≥ 20、UDP 中继（both）要求
+    /// ≥ 21、Noise+UDP 仍要求 ≥ 25；仅 UDP 的 tunnel 链一律拒绝（Agent 的
+    /// tunnel 端点始终监听 TCP）。
+    #[test]
+    fn tunnel_security_and_udp_protocol_gates_and_udp_only_rejection() {
+        fn tunnel_groups(version: Option<i64>) -> Vec<ChainGroupWithMembers> {
+            let mut groups = vec![server("tunnel-chain", 0), server("tunnel-chain", 1)];
+            for group in &mut groups {
+                let member = &mut group.members[0];
+                member.tunnel_available = Some(true);
+                member.server_protocol_version = version;
+            }
+            groups
+        }
+
+        // 19 + noise/tcp：Noise 安全封装（v20）被整链阻断。
+        let mut chain = engine_chain("tunnel-chain", "tunnel");
+        chain.tunnel_security = "noise".into();
+        let reason = blocked_reason(&chain, &tunnel_groups(Some(19)), &HashMap::new(), 0)
+            .expect("19 + noise/tcp 必须 blocked");
+        assert_eq!(reason.code, "chain.tunnel_security_requires_agent_upgrade");
+        assert!(
+            reason.message.contains("20") && reason.message.contains("srv-1"),
+            "{}",
+            reason.message
+        );
+        // 20 + noise/tcp 放行。
+        assert!(blocked_reason(&chain, &tunnel_groups(Some(20)), &HashMap::new(), 0).is_none());
+
+        // 20 + tls/both：UDP 中继（v21）被整链阻断。
+        let mut chain = engine_chain("tunnel-chain", "tunnel");
+        chain.protocol = "both".into();
+        let reason = blocked_reason(&chain, &tunnel_groups(Some(20)), &HashMap::new(), 0)
+            .expect("20 + tls/both 必须 blocked");
+        assert_eq!(reason.code, "chain.tunnel_udp_requires_agent_upgrade");
+        assert!(
+            reason.message.contains("21") && reason.message.contains("srv-0"),
+            "{}",
+            reason.message
+        );
+        // 21 + tls/both 放行。
+        assert!(blocked_reason(&chain, &tunnel_groups(Some(21)), &HashMap::new(), 0).is_none());
+
+        // 24 + noise/both：仍要求 Noise+UDP 的 v25。
+        let mut chain = engine_chain("tunnel-chain", "tunnel");
+        chain.protocol = "both".into();
+        chain.tunnel_security = "noise".into();
+        let reason = blocked_reason(&chain, &tunnel_groups(Some(24)), &HashMap::new(), 0)
+            .expect("24 + noise/both 必须 blocked");
+        assert_eq!(reason.code, "chain.tunnel_noise_udp_requires_upgrade");
+        assert!(reason.message.contains("25"), "{}", reason.message);
+        assert!(blocked_reason(&chain, &tunnel_groups(Some(25)), &HashMap::new(), 0).is_none());
+
+        // 仅 UDP 的 tunnel 链：无论 Agent 多新都拒绝（会静默监听 TCP）。
+        let mut chain = engine_chain("tunnel-chain", "tunnel");
+        chain.protocol = "udp".into();
+        for version in [Some(16), Some(21), Some(39)] {
+            let reason = blocked_reason(&chain, &tunnel_groups(version), &HashMap::new(), 0)
+                .expect("tunnel + udp 必须 blocked");
+            assert_eq!(reason.code, "chain.tunnel_udp_not_supported");
+            assert!(
+                reason.message.contains("TCP") && reason.message.contains("tcp"),
+                "{}",
+                reason.message
+            );
+        }
     }
 }

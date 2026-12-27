@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::http::HeaderMap;
 
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::Value;
 
 use pierwave_domain::apply::ApplyReport;
@@ -1201,8 +1202,35 @@ fn upgrade_plan(state: &AppState, server: &Server, base_url: &str) -> Option<Age
 
 /// 手动 apply 入口：渲染后立即推送（版本号每次 +1，保持既有语义）。
 pub async fn apply(state: &AppState, server: &Server, base_url: &str) -> AppResult<ApplyOutcome> {
-    let desired = render(state, server, base_url).await?;
-    publish(state, server, desired).await
+    apply_locked(state, server, base_url).await
+}
+
+/// 持有该服务器发布串行锁的 apply：渲染、bump、快照与广播在同一临界区。
+///
+/// 渲染前重新读取服务器行：调用方（手动 apply、写队列、升级触发）可能在
+/// 拿锁前读到旧行，若期间 `nic_name` / `allow_agent_upgrade` / 目标版本已变，
+/// 用旧行渲染会发布一份过期配置。读取失败时退回调用方传入的行（保持既有
+/// 测试 / 已删除行路径行为）。
+async fn apply_locked(
+    state: &AppState,
+    server: &Server,
+    base_url: &str,
+) -> AppResult<ApplyOutcome> {
+    let _guard = state.lock_server_publish(&server.id).await;
+    let fresh = match repo::servers::find_by_id_opt(&state.db.pool, &server.id).await {
+        Ok(Some(fresh)) => fresh,
+        Ok(None) => server.clone(),
+        Err(error) => {
+            tracing::warn!(
+                server = %server.name,
+                error = %error,
+                "apply 前读取服务器失败，使用调用方传入的服务器快照"
+            );
+            server.clone()
+        }
+    };
+    let desired = render(state, &fresh, base_url).await?;
+    publish_locked(state, &fresh, desired).await
 }
 
 /// 不推进 `config_version`、不改快照，按当前库状态重新下发一次期望态。
@@ -1214,6 +1242,7 @@ pub async fn apply(state: &AppState, server: &Server, base_url: &str) -> AppResu
 /// 因为一次超时收尾而污染配置版本；离线 Agent 重连时也会读到清空后的库。
 /// 返回实际投递到的订阅者数（0 = 当前没有在线 Agent，或还没有可下发版本）。
 pub async fn republish_current(state: &AppState, server: &Server) -> AppResult<usize> {
+    let _guard = state.lock_server_publish(&server.id).await;
     if server.config_version <= 0 {
         return Ok(0);
     }
@@ -1523,23 +1552,56 @@ async fn collect_write_apply_servers(
 
     let mut seen = HashSet::new();
     let mut receivers = Vec::new();
+    let mut enqueued_order = Vec::new();
     for server_id in server_ids {
         if !seen.insert(server_id.as_str()) {
             continue;
         }
         state.enforcement.mark_server_dirty(server_id);
         let receiver = state.write_apply.enqueue(state, server_id, &base);
+        enqueued_order.push(server_id.clone());
         receivers.push((server_id.clone(), receiver));
     }
 
-    let results = futures_util::future::join_all(
-        receivers
-            .into_iter()
-            .map(|(server_id, receiver)| async move { (server_id, receiver.await) }),
-    )
-    .await;
+    // 全服 / 多服务器写路径必须有总等待上限：单台 ACK 上限 30s，服务器较多
+    // 时串行叠加会超过前端 45s 超时，且写库已经提交却被报成失败。超过上限
+    // 只把未完成服务器按 pending 返回；后台批次任务仍继续等待 ACK / 落库 /
+    // 重试，前端可轮询服务器的 apply 状态。
+    let mut inflight = FuturesUnordered::new();
+    let mut outstanding: HashSet<String> = HashSet::new();
+    for (server_id, receiver) in receivers {
+        outstanding.insert(server_id.clone());
+        inflight.push(async move { (server_id, receiver.await) });
+    }
+    let deadline = tokio::time::Instant::now() + state.apply_batch_wait;
+    let mut results = Vec::new();
+    let mut timed_out = Vec::new();
+    while !inflight.is_empty() {
+        match tokio::time::timeout_at(deadline, inflight.next()).await {
+            Ok(Some((server_id, result))) => {
+                outstanding.remove(&server_id);
+                results.push((server_id, result));
+            }
+            Ok(None) => break,
+            Err(_) => {
+                timed_out = enqueued_order
+                    .iter()
+                    .filter(|server_id| outstanding.contains(*server_id))
+                    .cloned()
+                    .collect();
+                break;
+            }
+        }
+    }
+    if !timed_out.is_empty() {
+        tracing::warn!(
+            servers = timed_out.len(),
+            wait_ms = state.apply_batch_wait.as_millis(),
+            "批量下发等待达到总上限：未完成服务器先返回 pending，后台继续等待 Agent 确认"
+        );
+    }
 
-    let mut confirmations = Vec::with_capacity(results.len());
+    let mut confirmations = Vec::with_capacity(results.len() + timed_out.len());
     let mut failures = Vec::new();
     for (server_id, result) in results {
         match result {
@@ -1573,6 +1635,40 @@ async fn collect_write_apply_servers(
                 });
             }
         }
+    }
+    for server_id in timed_out {
+        let row = repo::servers::find_by_id_opt(&state.db.pool, &server_id)
+            .await
+            .ok()
+            .flatten();
+        let Some(server) = row else {
+            if tolerate_failures {
+                failures.push(ApplyTargetFailure {
+                    server_id,
+                    server_name: None,
+                    config_version: None,
+                    apply_status: Some("pending".to_string()),
+                    apply_error: "等待 Agent 确认达到总上限，服务器已不存在 / server no longer exists while waiting for Agent confirmation".to_string(),
+                });
+            }
+            continue;
+        };
+        confirmations.push(ApplyConfirmation {
+            version: server.config_version,
+            warnings: Vec::new(),
+            delivered: 0,
+            applied: false,
+            pending: true,
+            apply_status: None,
+            apply_error: None,
+            targets: vec![ApplyTargetConfirmation {
+                server_id,
+                config_version: server.config_version,
+                apply_status: None,
+                apply_error: None,
+            }],
+            failures: Vec::new(),
+        });
     }
     if tolerate_failures {
         Ok(failure_confirmation(confirmations, failures))
@@ -1788,17 +1884,31 @@ fn merge_confirmations(confirmations: Vec<ApplyConfirmation>) -> ApplyConfirmati
 /// 这是**唯一**的推送实现：手动 apply、写队列、断流 worker、超时重试都走它，
 /// 保证版本号、日志、快照与断流/恢复事件全部按同一条「旧快照 → 新状态」路径
 /// 记录，不再有某条发布路径漏写事件。
+#[cfg(test)]
 pub async fn publish(
     state: &AppState,
     server: &Server,
     desired: DesiredConfig,
 ) -> AppResult<ApplyOutcome> {
-    publish_with_candidates(state, server, desired, &HashMap::new()).await
+    let _guard = state.lock_server_publish(&server.id).await;
+    publish_locked(state, server, desired).await
 }
 
-/// [`publish`] 的断流 worker 版本：额外带上候选用户名/原因，用于给已被移除且
-/// 没有快照差集的旧路径生成准确的事件文案。其它发布路径传空 map 即可。
-pub(crate) async fn publish_with_candidates(
+/// 已持有该服务器发布串行锁时使用的发布入口（避免重复加锁死锁）。
+pub(crate) async fn publish_locked(
+    state: &AppState,
+    server: &Server,
+    desired: DesiredConfig,
+) -> AppResult<ApplyOutcome> {
+    publish_with_candidates_locked(state, server, desired, &HashMap::new()).await
+}
+
+/// 断流 worker 的发布版本：额外带上候选用户名/原因，用于给已被移除且没有
+/// 快照差集的旧路径生成准确的事件文案。其它发布路径传空 map 即可。
+///
+/// 调用方必须已持有该服务器的发布串行锁（`AppState::lock_server_publish`），
+/// 这样渲染、bump、快照与广播在同一临界区里，版本号与广播顺序一致。
+pub(crate) async fn publish_with_candidates_locked(
     state: &AppState,
     server: &Server,
     desired: DesiredConfig,
@@ -2133,6 +2243,26 @@ mod tests {
             pierwave_domain::chains::TUNNEL_NOISE_UDP_MIN_PROTOCOL_VERSION,
             i64::from(pierwave_proto::TUNNEL_NOISE_UDP_PROTOCOL_VERSION),
             "主控门禁与线协议的 Noise+UDP 常量必须一致"
+        );
+    }
+
+    /// 领域层的隧道安全封装（Noise）门禁与线协议 v20 常量必须一致。
+    #[test]
+    fn domain_tunnel_security_min_protocol_matches_wire_constant() {
+        assert_eq!(
+            pierwave_domain::chains::TUNNEL_SECURITY_MIN_PROTOCOL_VERSION,
+            i64::from(pierwave_proto::TUNNEL_SECURITY_PROTOCOL_VERSION),
+            "主控门禁与线协议的 tunnel 安全封装常量必须一致"
+        );
+    }
+
+    /// 领域层的隧道 UDP 中继门禁与线协议 v21 常量必须一致。
+    #[test]
+    fn domain_tunnel_udp_min_protocol_matches_wire_constant() {
+        assert_eq!(
+            pierwave_domain::chains::TUNNEL_UDP_MIN_PROTOCOL_VERSION,
+            i64::from(pierwave_proto::TUNNEL_UDP_PROTOCOL_VERSION),
+            "主控门禁与线协议的 tunnel UDP 常量必须一致"
         );
     }
 
@@ -5713,6 +5843,153 @@ mod tests {
             admin.resolved_ip.as_deref(),
             Some("10.0.0.7"),
             "管理员规则同样固定解析结果"
+        );
+    }
+
+    /// 同一服务器并发的 apply 必须串行发布：版本号只递增且广播顺序与版本号
+    /// 严格一致（不会出现先 bump vN+1 再广播 vN 的窗口）。
+    #[tokio::test]
+    async fn concurrent_applies_publish_versions_in_strict_order() {
+        use pierwave_proto::MasterMessage;
+
+        const BASE: &str = "http://127.0.0.1:8787";
+        const COUNT: i64 = 8;
+        let (state, server) = fixture(false, "0.9.5", None).await;
+        let mut subscription = state.hub.subscribe(&server.id);
+        let handles: Vec<_> = (0..COUNT)
+            .map(|_| {
+                let state = state.clone();
+                let server = server.clone();
+                tokio::spawn(async move { apply(&state, &server, BASE).await.unwrap() })
+            })
+            .collect();
+        let mut versions = Vec::new();
+        for handle in handles {
+            versions.push(handle.await.unwrap().version);
+        }
+        versions.sort_unstable();
+        assert_eq!(
+            versions,
+            (1..=COUNT).collect::<Vec<_>>(),
+            "每个并发 apply 必须拿到唯一递增版本"
+        );
+        let mut broadcast_versions = Vec::new();
+        for _ in 0..COUNT {
+            let message =
+                tokio::time::timeout(Duration::from_secs(2), subscription.receiver.recv())
+                    .await
+                    .expect("必须收到全部 Desired")
+                    .expect("hub 不应关闭");
+            match message {
+                MasterMessage::Desired(desired) => broadcast_versions.push(desired.version),
+                other => panic!("expected Desired, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            broadcast_versions,
+            (1..=COUNT).collect::<Vec<_>>(),
+            "广播顺序必须严格递增，不能被并发发布打乱"
+        );
+        let row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(row.config_version, COUNT);
+        let snapshot = repo::desired::get(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .expect("必须写入期望态快照");
+        assert_eq!(
+            snapshot.config_version, COUNT,
+            "快照版本必须与最后广播的版本一致"
+        );
+    }
+
+    /// 发布锁必须覆盖「渲染 + bump + 广播」整段；而等待 Agent ACK 不能持锁，
+    /// 否则慢 Agent 会把同一台服务器的后续发布全部卡住。
+    #[tokio::test]
+    async fn publish_lock_serializes_rendering_but_not_delayed_ack_waits() {
+        use pierwave_proto::MasterMessage;
+
+        const BASE: &str = "http://127.0.0.1:8787";
+        let (mut state, server) = fixture(false, "0.9.5", None).await;
+        state.apply_ack_timeout = Duration::from_millis(600);
+        state.write_apply = crate::write_apply::WriteApplyQueue::new(Duration::from_millis(10));
+        let mut subscription = state.hub.subscribe(&server.id);
+
+        // 1) 手动持有发布锁：apply 必须在拿锁前停住，不能提前 bump。
+        let guard = state.lock_server_publish(&server.id).await;
+        let locked_state = state.clone();
+        let locked_server = server.clone();
+        let waiting =
+            tokio::spawn(async move { apply(&locked_state, &locked_server, BASE).await.unwrap() });
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(row.config_version, 0, "持锁期间不得 bump 版本或广播");
+        assert!(subscription.receiver.try_recv().is_err());
+        drop(guard);
+        let first = waiting.await.unwrap();
+        assert_eq!(first.version, 1);
+        let message = tokio::time::timeout(Duration::from_secs(1), subscription.receiver.recv())
+            .await
+            .expect("拿锁后必须发布")
+            .unwrap();
+        assert!(matches!(message, MasterMessage::Desired(desired) if desired.version == 1));
+
+        // 2) 写队列等待 ACK（不持锁）：手动 apply 仍能立即发布下一版本。
+        let receiver = state.write_apply.enqueue(&state, &server.id, BASE);
+        let queued = tokio::time::timeout(Duration::from_secs(1), subscription.receiver.recv())
+            .await
+            .expect("写队列应发布 Desired")
+            .unwrap();
+        let MasterMessage::Desired(queued_desired) = queued else {
+            panic!("expected Desired");
+        };
+        assert_eq!(queued_desired.version, 2);
+        let started = std::time::Instant::now();
+        let manual = apply(&state, &server, BASE).await.unwrap();
+        assert_eq!(
+            manual.version, 3,
+            "等待 ACK 期间手动 apply 必须能发布新版本"
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "等待 ACK 不应持有发布锁：{:?}",
+            started.elapsed()
+        );
+        let next = tokio::time::timeout(Duration::from_secs(1), subscription.receiver.recv())
+            .await
+            .expect("手动 apply 应广播")
+            .unwrap();
+        assert!(
+            matches!(next, MasterMessage::Desired(desired) if desired.version == 3),
+            "广播顺序必须保持递增"
+        );
+
+        // 再给队列的 v2 与手动 v3 回执：队列结论仍是它自己那一版，不产生旧版本覆盖。
+        for version in [2, 3] {
+            let _ = state.apply_events.send(ApplyEvent {
+                server_id: server.id.clone(),
+                version,
+                status: "ok".to_string(),
+                error: None,
+            });
+        }
+        let confirmation = receiver.await.unwrap().unwrap();
+        assert!(confirmation.applied);
+        assert_eq!(confirmation.version, 2);
+        let row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(row.config_version, 3);
+        let snapshot = repo::desired::get(&state.db.pool, &server.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            snapshot.config_version, 3,
+            "最终快照必须是较新版本，不能被旧批次覆盖"
         );
     }
 }

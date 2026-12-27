@@ -349,6 +349,16 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
             "断流事件仍待 Agent 确认，已重新下发期望态"
         );
     }
+    // 网卡选择 / 上报地址恢复：5 分钟对账也复查一次 `nic_name` 服务器。心跳
+    // 检测到网卡列表变化会立刻重发；这里兜底「心跳没再变化 / 上次 render 被
+    // `server.nic_address_unavailable` 阻断」的情况，node-only 服务器同样覆盖。
+    let nic_changed = recheck_nic_servers(state).await?;
+    if nic_changed > 0 {
+        tracing::info!(
+            servers = nic_changed,
+            "网卡对账：期望态需要重新收敛，已标记服务器"
+        );
+    }
     let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     if server_ids.is_empty() {
         // 只有管理员转发/链的服务器不在上面的集合里（它没有节点、也不是成员
@@ -555,6 +565,59 @@ async fn recheck_forward_pins(state: &AppState) -> anyhow::Result<usize> {
             tracing::debug!(
                 server = %server.name,
                 "DNS pin / 转发目标变化，标记服务器重新收敛"
+            );
+            state.enforcement.mark_server_dirty(server_id);
+        }
+    }
+    Ok(changed)
+}
+
+/// 对账里的网卡复查：`nic_name` 服务器的渲染此前可能因
+/// `server.nic_address_unavailable` 被阻断（未上报 / 网卡不存在 / 无可用地址）。
+/// 心跳检测到网卡变化会立即重发；这轮 5 分钟对账负责兜底：接口已到达 /
+/// 地址已恢复但心跳不再变化时，也能重新标脏并走同一条 apply 路径。
+///
+/// 只处理 `nic_name` 非空且当前**渲染成功**的服务器；仍然阻断的只记 debug，
+/// 不把整轮对账拖失败。是否真的需要发布交给 apply_server 的快照比对。
+async fn recheck_nic_servers(state: &AppState) -> anyhow::Result<usize> {
+    let server_ids = repo::servers::list_ids_with_nic_name(&state.db.pool).await?;
+    if server_ids.is_empty() {
+        return Ok(0);
+    }
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let mut changed = 0usize;
+    for server_id in &server_ids {
+        let server = match repo::servers::find_by_id(&state.db.pool, server_id).await {
+            Ok(server) => server,
+            Err(error) => {
+                tracing::debug!(server_id, error = %error, "网卡对账：读取服务器失败，跳过");
+                continue;
+            }
+        };
+        let snapshot = repo::desired::get(&state.db.pool, server_id).await?;
+        let desired = match desired::render(state, &server, &base_url).await {
+            Ok(desired) => desired,
+            Err(error) => {
+                tracing::debug!(
+                    server = %server.name,
+                    error = %error,
+                    "网卡对账：渲染仍被阻断，等待下一次上报/心跳变化"
+                );
+                continue;
+            }
+        };
+        let fingerprint = desired.fingerprint();
+        let failed = matches!(server.apply_status.as_deref(), Some("failed" | "partial"));
+        let stale = snapshot.as_ref().is_none_or(|snapshot| {
+            snapshot.fingerprint != fingerprint || snapshot.config_version != server.config_version
+        });
+        if failed || stale {
+            changed += 1;
+            tracing::info!(
+                server = %server.name,
+                failed,
+                stale,
+                "网卡对账：期望态需重新收敛，标记服务器"
             );
             state.enforcement.mark_server_dirty(server_id);
         }
@@ -895,8 +958,9 @@ async fn retry_pending_events(state: &AppState) -> anyhow::Result<usize> {
 /// 返回本次发布的新配置版本（调用方据此推进失败重试退避状态）。
 async fn retry_apply_server(state: &AppState, server: &Server) -> anyhow::Result<i64> {
     let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    let _guard = state.lock_server_publish(&server.id).await;
     let desired = desired::render(state, server, &base_url).await?;
-    let outcome = desired::publish(state, server, desired).await?;
+    let outcome = desired::publish_locked(state, server, desired).await?;
     tracing::info!(
         server = %server.name,
         version = outcome.version,
@@ -1191,6 +1255,9 @@ async fn apply_server(
     server: &Server,
     candidates: HashMap<String, RemovalCandidate>,
 ) -> anyhow::Result<()> {
+    // 渲染 + 指纹比对 + 发布在同一把每服务器发布锁里：否则另一条写路径可能
+    // 在渲染与发布之间推进版本，导致这里发布一份基于旧库状态的配置。
+    let _guard = state.lock_server_publish(&server.id).await;
     let version_before = server.config_version;
     let snapshot = repo::desired::get(&state.db.pool, &server.id).await?;
 
@@ -1218,7 +1285,8 @@ async fn apply_server(
 
     // 断流/恢复事件由 publish 统一按旧快照与本次 granted/suppressed 差集写入；
     // 这里不再自己补写，避免与手动 apply / 写队列的发布路径重复。
-    let outcome = desired::publish_with_candidates(state, server, desired, &candidates).await?;
+    let outcome =
+        desired::publish_with_candidates_locked(state, server, desired, &candidates).await?;
 
     tracing::info!(
         server = %server.name,

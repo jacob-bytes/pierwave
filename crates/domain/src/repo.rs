@@ -4526,6 +4526,10 @@ pub mod servers {
     }
 
     /// 改名 / 改地址 / 改 xray 模式 / 开关 Agent 升级；其他字段一律不动。
+    ///
+    /// 关闭 `allow_agent_upgrade` 时在**同一个事务**里清空 `agent_target_version`
+    /// 并把仍为 pending 的升级记录标成 `cancelled`（带原因）：重新开启不得
+    /// 复活旧 pending，也不会留下「开关已关但目标版本还挂着」的半状态。
     pub async fn update(
         pool: &SqlitePool,
         id: &str,
@@ -4535,6 +4539,7 @@ pub mod servers {
         allow_agent_upgrade: Option<bool>,
     ) -> anyhow::Result<Option<Server>> {
         let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
         sqlx::query(
             "UPDATE servers SET
                 name = COALESCE(?, name),
@@ -4550,15 +4555,36 @@ pub mod servers {
         .bind(allow_agent_upgrade)
         .bind(ts)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx.conn())
         .await?;
+        if allow_agent_upgrade == Some(false) {
+            sqlx::query(
+                "UPDATE servers SET agent_target_version = NULL, updated_at = ?
+                 WHERE id = ? AND agent_target_version IS NOT NULL",
+            )
+            .bind(ts)
+            .bind(id)
+            .execute(&mut *tx.conn())
+            .await?;
+            sqlx::query(
+                "UPDATE agent_upgrades
+                 SET status = 'cancelled', error = ?, updated_at = ?
+                 WHERE server_id = ? AND status = 'pending'",
+            )
+            .bind(super::agent_upgrades::CANCELLED_BY_DISABLE_ERROR)
+            .bind(ts)
+            .bind(id)
+            .execute(&mut *tx.conn())
+            .await?;
+        }
         let updated = sqlx::query_as::<_, Server>("SELECT * FROM servers WHERE id = ?")
             .bind(id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *tx.conn())
             .await?;
         if updated.is_some() {
-            touch_config_revision(pool, ts).await?;
+            touch_config_revision_in(tx.conn(), ts).await?;
         }
+        tx.commit().await?;
         Ok(updated)
     }
 
@@ -4985,6 +5011,42 @@ pub mod servers {
                            JOIN chains c ON c.id = g.chain_id
                            WHERE m.server_id = s.id AND c.enabled = 1)
              ORDER BY s.created_at ASC, s.rowid ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 这台服务器当前是否有任何需要期望态下发的配置（启用的节点 / 转发 /
+    /// 链成员）。心跳检测到网卡列表变化时用它判断要不要触发重发；`nic_name`
+    /// 由调用方单独判断（选择网卡后即使暂时没有规则也要重新渲染一次）。
+    pub async fn has_desired_config(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+        let exists: i64 = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM nodes n WHERE n.server_id = ? AND n.enabled = 1
+             ) OR EXISTS (
+                SELECT 1 FROM forwards f WHERE f.server_id = ? AND f.enabled = 1
+             ) OR EXISTS (
+                SELECT 1 FROM chain_groups g
+                JOIN chain_group_members m ON m.group_id = g.id
+                JOIN chains c ON c.id = g.chain_id
+                WHERE m.server_id = ? AND c.enabled = 1
+             )",
+        )
+        .bind(id)
+        .bind(id)
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+        Ok(exists != 0)
+    }
+
+    /// 选择了网卡（`nic_name` 非空）的服务器。对账用它做 `nic_address_unavailable`
+    /// 的周期复查：网卡上报/地址恢复后即使心跳没再变化也能重新收敛。
+    pub async fn list_ids_with_nic_name(pool: &SqlitePool) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM servers
+             WHERE nic_name IS NOT NULL AND TRIM(nic_name) <> ''
+             ORDER BY created_at ASC, rowid ASC",
         )
         .fetch_all(pool)
         .await?)
@@ -5926,6 +5988,23 @@ pub mod servers {
 pub mod agent_upgrades {
     use super::*;
 
+    /// 管理员关闭 `allow_agent_upgrade` 时写入 pending 记录的原因。
+    pub const CANCELLED_BY_DISABLE_ERROR: &str = "管理员关闭了 Agent 自升级（allow_agent_upgrade = false），进行中的升级已取消 / Agent auto-upgrade was disabled by an administrator (allow_agent_upgrade = false); the pending upgrade was cancelled";
+    /// 管理员通过取消接口终止升级时写入 pending 记录的原因。
+    pub const CANCELLED_BY_ADMIN_ERROR: &str =
+        "管理员取消了进行中的升级 / the pending upgrade was cancelled by an administrator";
+
+    /// 原子创建升级的结果。
+    #[derive(Debug, Clone)]
+    pub enum PendingUpgrade {
+        /// 已创建 pending 记录并写入目标版本。
+        Created(AgentUpgrade),
+        /// 该服务器已有 pending 升级（并发触发只允许一条）。
+        InProgress(AgentUpgrade),
+        /// 服务器不存在或已关闭自升级。
+        Disabled,
+    }
+
     /// 两个升级目标版本是否等价：忽略首尾空白与可选的 `v` / `V` 前缀，
     /// 规范化后按发布版本规则比较（`1.2` 与 `1.2.0` 等价，预发布后缀仍区分）。
     ///
@@ -5970,6 +6049,184 @@ pub mod agent_upgrades {
             .ok_or_else(|| sqlx::Error::RowNotFound.into())
     }
 
+    /// 原子地「检查是否已有 pending + 创建 pending + 写入服务器目标版本」。
+    ///
+    /// 整个检查/插入/写 target 在同一个 `BEGIN IMMEDIATE` 事务里完成：
+    /// 两个并发触发只可能有一个 `Created`，其余拿到 `InProgress`；并发关闭
+    /// 自升级（`servers::update` 也在 `BEGIN IMMEDIATE` 里清 target / 取消
+    /// pending）时不会在关闭后又插回一条 pending 或把 target 写回来。
+    pub async fn create_pending_with_target(
+        pool: &SqlitePool,
+        server_id: &str,
+        from_version: &str,
+        to_version: &str,
+    ) -> anyhow::Result<PendingUpgrade> {
+        let id = Uuid::new_v4().to_string();
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
+        let allow: Option<bool> =
+            sqlx::query_scalar("SELECT allow_agent_upgrade FROM servers WHERE id = ?")
+                .bind(server_id)
+                .fetch_optional(&mut *tx.conn())
+                .await?;
+        let Some(allow) = allow else {
+            tx.commit().await?;
+            return Ok(PendingUpgrade::Disabled);
+        };
+        if !allow {
+            tx.commit().await?;
+            return Ok(PendingUpgrade::Disabled);
+        }
+        let existing: Option<AgentUpgrade> = sqlx::query_as(
+            "SELECT * FROM agent_upgrades
+             WHERE server_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 1",
+        )
+        .bind(server_id)
+        .fetch_optional(&mut *tx.conn())
+        .await?;
+        if let Some(existing) = existing {
+            tx.commit().await?;
+            return Ok(PendingUpgrade::InProgress(existing));
+        }
+        sqlx::query(
+            "INSERT INTO agent_upgrades
+                (id, server_id, from_version, to_version, status, error, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'pending', '', ?, ?)",
+        )
+        .bind(&id)
+        .bind(server_id)
+        .bind(from_version)
+        .bind(to_version)
+        .bind(ts)
+        .bind(ts)
+        .execute(&mut *tx.conn())
+        .await?;
+        sqlx::query("UPDATE servers SET agent_target_version = ?, updated_at = ? WHERE id = ?")
+            .bind(to_version)
+            .bind(ts)
+            .bind(server_id)
+            .execute(&mut *tx.conn())
+            .await?;
+        tx.commit().await?;
+        let created = find_by_id(pool, &id)
+            .await?
+            .ok_or_else(|| anyhow::Error::new(sqlx::Error::RowNotFound))?;
+        Ok(PendingUpgrade::Created(created))
+    }
+
+    /// 管理员显式取消：有 pending 时标 `cancelled` 并清空目标版本，返回被取消
+    /// 的记录；没有 pending 时幂等返回 `None`（顺带清掉遗留的孤立目标版本）。
+    ///
+    /// 标记与清目标在同一个 `BEGIN IMMEDIATE` 事务里，避免和心跳结算 / 新触发
+    /// 交错留下半状态。
+    pub async fn cancel_pending(
+        pool: &SqlitePool,
+        server_id: &str,
+        error: &str,
+    ) -> anyhow::Result<Option<AgentUpgrade>> {
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
+        let pending: Option<AgentUpgrade> = sqlx::query_as(
+            "SELECT * FROM agent_upgrades
+             WHERE server_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 1",
+        )
+        .bind(server_id)
+        .fetch_optional(&mut *tx.conn())
+        .await?;
+        if let Some(upgrade) = pending {
+            sqlx::query(
+                "UPDATE agent_upgrades SET status = 'cancelled', error = ?, updated_at = ?
+                 WHERE id = ? AND status = 'pending'",
+            )
+            .bind(error)
+            .bind(ts)
+            .bind(&upgrade.id)
+            .execute(&mut *tx.conn())
+            .await?;
+            sqlx::query(
+                "UPDATE servers SET agent_target_version = NULL, updated_at = ? WHERE id = ?",
+            )
+            .bind(ts)
+            .bind(server_id)
+            .execute(&mut *tx.conn())
+            .await?;
+            tx.commit().await?;
+            let cancelled = find_by_id(pool, &upgrade.id)
+                .await?
+                .ok_or_else(|| sqlx::Error::RowNotFound)?;
+            Ok(Some(cancelled))
+        } else {
+            sqlx::query(
+                "UPDATE servers SET agent_target_version = NULL, updated_at = ?
+                 WHERE id = ? AND agent_target_version IS NOT NULL",
+            )
+            .bind(ts)
+            .bind(server_id)
+            .execute(&mut *tx.conn())
+            .await?;
+            tx.commit().await?;
+            Ok(None)
+        }
+    }
+
+    /// 原子完成一次 pending 升级：仅当记录仍为 pending、且服务器当前目标版本
+    /// 仍与 `to_version` 匹配时，才把记录标为 `succeeded` 并清空目标版本。
+    /// 返回 `true` 表示本次完成；目标版本已被新升级改写时只完成记录、不清目标。
+    pub async fn complete_pending(
+        pool: &SqlitePool,
+        id: &str,
+        server_id: &str,
+        to_version: &str,
+    ) -> anyhow::Result<bool> {
+        let ts = now();
+        let mut tx = WriteTx::begin(pool).await?;
+        let row: Option<AgentUpgrade> =
+            sqlx::query_as("SELECT * FROM agent_upgrades WHERE id = ? AND status = 'pending'")
+                .bind(id)
+                .fetch_optional(&mut *tx.conn())
+                .await?;
+        let Some(row) = row else {
+            tx.commit().await?;
+            return Ok(false);
+        };
+        if !same_version(&row.to_version, to_version) {
+            tx.commit().await?;
+            return Ok(false);
+        }
+        sqlx::query(
+            "UPDATE agent_upgrades SET status = 'succeeded', error = '', updated_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(ts)
+        .bind(id)
+        .execute(&mut *tx.conn())
+        .await?;
+        let target: Option<String> =
+            sqlx::query_scalar("SELECT agent_target_version FROM servers WHERE id = ?")
+                .bind(server_id)
+                .fetch_optional(&mut *tx.conn())
+                .await?
+                .flatten();
+        if target
+            .as_deref()
+            .is_some_and(|target| same_version(target, to_version))
+        {
+            sqlx::query(
+                "UPDATE servers SET agent_target_version = NULL, updated_at = ? WHERE id = ?",
+            )
+            .bind(ts)
+            .bind(server_id)
+            .execute(&mut *tx.conn())
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
     pub async fn find_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<AgentUpgrade>> {
         Ok(
             sqlx::query_as::<_, AgentUpgrade>("SELECT * FROM agent_upgrades WHERE id = ?")
@@ -5996,10 +6253,11 @@ pub mod agent_upgrades {
     }
 
     /// 记录「第一次看到目标版本」的时刻，作为稳定窗口的起点。幂等：已有值不覆盖。
+    /// 已不是 pending（取消 / 已结束）的记录绝不写入。
     pub async fn mark_confirmed(pool: &SqlitePool, id: &str, ts: i64) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE agent_upgrades SET confirmed_at = ?
-             WHERE id = ? AND confirmed_at IS NULL",
+             WHERE id = ? AND status = 'pending' AND confirmed_at IS NULL",
         )
         .bind(ts)
         .bind(id)
@@ -6022,6 +6280,28 @@ pub mod agent_upgrades {
         .bind(server_id)
         .fetch_optional(pool)
         .await?)
+    }
+
+    /// 目标版本匹配的 pending 记录（按 `to_version` 规范化比较，忽略 `v` 前缀）。
+    ///
+    /// 正常只有一条 pending；仍逐条比较是为了兼容索引建立前的历史数据与
+    /// 手工改库，绝不把不同目标版本的记录误当成这次升级来结算。
+    pub async fn find_pending_for_target(
+        pool: &SqlitePool,
+        server_id: &str,
+        to_version: &str,
+    ) -> anyhow::Result<Option<AgentUpgrade>> {
+        let pending: Vec<AgentUpgrade> = sqlx::query_as(
+            "SELECT * FROM agent_upgrades
+             WHERE server_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC",
+        )
+        .bind(server_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(pending
+            .into_iter()
+            .find(|upgrade| same_version(&upgrade.to_version, to_version)))
     }
 
     /// 把 Agent 上报的**替换前升级失败**原因写入仍为 pending 且目标版本匹配
@@ -6067,32 +6347,127 @@ pub mod agent_upgrades {
         Ok((result.rows_affected() > 0).then_some(id))
     }
 
-    /// 把超时仍未完成的升级标成 failed，并清空对应服务器的目标版本。
+    /// 把超时仍未完成的升级标成 failed，并在安全时清空对应服务器的目标版本。
     ///
-    /// 没有这一步，Agent 起不来时 `agent_target_version` 会永远挂着，
-    /// 前端一直转圈、也无法重新发起升级。
+    /// 判定不再只看 `created_at`：
+    /// * 从未确认（`confirmed_at IS NULL`）→ 创建超过 `timeout_secs` 才算超时；
+    /// * 已确认（Agent 已上报新版本、处于稳定窗口）→ `confirmed_at` 超过
+    ///   `confirmed_timeout_secs`（稳定窗口 + 宽限）才算超时，刚写入的确认不会被
+    ///   旧的创建时间误判；
+    /// * 服务器存在且有当前 `agent_target_version` 时，只处理仍对应当前目标的
+    ///   pending；过期一条旧记录时若还有同目标的较新 pending，绝不清空目标
+    ///   版本，避免「双 pending 过期误清新升级」。服务器已删除或没有目标版本
+    ///   时没有可被误清的目标，过期记录可直接清理。
+    ///
+    /// 返回已处理并清空目标（或孤儿记录）的服务器 id，供调度器告警/重发。
     pub async fn expire_stale(
         pool: &SqlitePool,
         now: i64,
         timeout_secs: i64,
+        confirmed_timeout_secs: i64,
         error: &str,
     ) -> anyhow::Result<Vec<String>> {
         let cutoff = now - timeout_secs;
-        let stale: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, server_id FROM agent_upgrades
-             WHERE status = 'pending' AND created_at <= ?",
+        let confirmed_cutoff = now - confirmed_timeout_secs;
+        let is_stale = |upgrade: &AgentUpgrade| match upgrade.confirmed_at {
+            Some(confirmed_at) => confirmed_at <= confirmed_cutoff,
+            None => upgrade.created_at <= cutoff,
+        };
+        let candidates: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT server_id FROM agent_upgrades
+             WHERE status = 'pending'
+               AND (
+                   (confirmed_at IS NULL AND created_at <= ?)
+                   OR (confirmed_at IS NOT NULL AND confirmed_at <= ?)
+               )",
         )
         .bind(cutoff)
+        .bind(confirmed_cutoff)
         .fetch_all(pool)
         .await?;
-        if stale.is_empty() {
-            return Ok(Vec::new());
-        }
         let mut expired = Vec::new();
-        for (id, server_id) in stale {
-            mark(pool, &id, "failed", error).await?;
-            servers::set_agent_target_version(pool, &server_id, None).await?;
-            expired.push(server_id);
+        for server_id in candidates {
+            let mut tx = WriteTx::begin(pool).await?;
+            let server_target: Option<Option<String>> = sqlx::query_scalar::<_, Option<String>>(
+                "SELECT agent_target_version FROM servers WHERE id = ?",
+            )
+            .bind(&server_id)
+            .fetch_optional(&mut *tx.conn())
+            .await?;
+            let server_exists = server_target.is_some();
+            let current_target = server_target.flatten();
+            let pendings: Vec<AgentUpgrade> = sqlx::query_as(
+                "SELECT * FROM agent_upgrades
+                 WHERE server_id = ? AND status = 'pending'
+                 ORDER BY created_at DESC, rowid DESC",
+            )
+            .bind(&server_id)
+            .fetch_all(&mut *tx.conn())
+            .await?;
+            // 服务器已删除（孤儿）或当前没有目标版本时，没有可被误清的目标；
+            // 过期记录可以安全标 failed。服务器存在且有目标版本时，只处理仍
+            // 对应当前目标的那一条（或几条历史重复）。
+            let expire_ids: Vec<&str> = pendings
+                .iter()
+                .filter(|upgrade| {
+                    if !is_stale(upgrade) {
+                        return false;
+                    }
+                    if !server_exists || current_target.is_none() {
+                        return true;
+                    }
+                    current_target
+                        .as_deref()
+                        .is_some_and(|target| same_version(&upgrade.to_version, target))
+                })
+                .map(|upgrade| upgrade.id.as_str())
+                .collect();
+            if expire_ids.is_empty() {
+                tx.commit().await?;
+                continue;
+            }
+            for id in &expire_ids {
+                sqlx::query(
+                    "UPDATE agent_upgrades SET status = 'failed', error = ?, updated_at = ?
+                     WHERE id = ? AND status = 'pending'",
+                )
+                .bind(error)
+                .bind(now)
+                .bind(id)
+                .execute(&mut *tx.conn())
+                .await?;
+            }
+            let mut target_cleared = false;
+            if server_exists {
+                if let Some(target) = current_target.as_deref() {
+                    let matching_expired = pendings.iter().any(|upgrade| {
+                        expire_ids.contains(&upgrade.id.as_str())
+                            && same_version(&upgrade.to_version, target)
+                    });
+                    let matching_remaining = pendings.iter().any(|upgrade| {
+                        !expire_ids.contains(&upgrade.id.as_str())
+                            && same_version(&upgrade.to_version, target)
+                    });
+                    if matching_expired && !matching_remaining {
+                        sqlx::query(
+                            "UPDATE servers SET agent_target_version = NULL, updated_at = ?
+                             WHERE id = ? AND agent_target_version = ?",
+                        )
+                        .bind(now)
+                        .bind(&server_id)
+                        .bind(target)
+                        .execute(&mut *tx.conn())
+                        .await?;
+                        target_cleared = true;
+                    }
+                }
+            }
+            tx.commit().await?;
+            // 只有真正清掉目标（或孤儿/无目标记录）才上报，避免「旧重复记录
+            // 过期但新 pending 仍在」时误发升级失败告警并重发不含计划的期望态。
+            if target_cleared || current_target.is_none() {
+                expired.push(server_id);
+            }
         }
         Ok(expired)
     }
@@ -6225,24 +6600,258 @@ pub mod agent_upgrades {
             assert_eq!(row.error, "");
         }
 
-        /// 同一服务器可能存在多条不同目标的 pending：必须更新目标版本匹配的
-        /// 那一条，而不是只看最新一条。
+        /// 每台服务器最多一条 pending（部分唯一索引），并且报错只写入目标
+        /// 版本匹配的那一条。
         #[tokio::test]
-        async fn update_pending_error_finds_matching_target_among_multiple_pending() {
+        async fn update_pending_error_is_guarded_by_the_single_pending_index() {
             let (pool, server_id) = setup_server().await;
-            let older = create(&pool, &server_id, "0.5.0", "v0.6.0").await.unwrap();
-            let newer = create(&pool, &server_id, "0.5.0", "0.7.0").await.unwrap();
+            let pending = create(&pool, &server_id, "0.5.0", "v0.6.0").await.unwrap();
+            let duplicate = create(&pool, &server_id, "0.5.0", "0.7.0").await;
+            assert!(
+                duplicate.is_err(),
+                "同一服务器第二条 pending 必须被部分唯一索引拒绝"
+            );
+            assert_eq!(list_by_server(&pool, &server_id).await.unwrap().len(), 1);
+            assert_eq!(
+                update_pending_error(&pool, &server_id, "0.7.0", "错目标")
+                    .await
+                    .unwrap(),
+                None
+            );
             assert_eq!(
                 update_pending_error(&pool, &server_id, "0.6.0", "older failed")
                     .await
                     .unwrap(),
-                Some(older.id.clone())
+                Some(pending.id.clone())
             );
-            let older_row = find_by_id(&pool, &older.id).await.unwrap().unwrap();
-            assert_eq!(older_row.error, "older failed");
-            assert_eq!(older_row.status, "pending");
-            let newer_row = find_by_id(&pool, &newer.id).await.unwrap().unwrap();
-            assert_eq!(newer_row.error, "", "只更新目标版本匹配的 pending");
+            let row = find_by_id(&pool, &pending.id).await.unwrap().unwrap();
+            assert_eq!(row.error, "older failed");
+            assert_eq!(row.status, "pending");
+        }
+
+        async fn enable_upgrade(pool: &SqlitePool, server_id: &str) {
+            servers::update(pool, server_id, None, None, None, Some(true))
+                .await
+                .unwrap();
+        }
+
+        /// 并发触发只产生一条 pending，且目标版本只被写入一次。
+        #[tokio::test]
+        async fn create_pending_with_target_is_atomic_under_concurrency() {
+            let (pool, server_id) = setup_server().await;
+            enable_upgrade(&pool, &server_id).await;
+            let (a, b, c, d) = tokio::join!(
+                create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0"),
+                create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0"),
+                create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0"),
+                create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0"),
+            );
+            let results = [a.unwrap(), b.unwrap(), c.unwrap(), d.unwrap()];
+            let created = results
+                .iter()
+                .filter(|result| matches!(result, PendingUpgrade::Created(_)))
+                .count();
+            let in_progress = results
+                .iter()
+                .filter(|result| matches!(result, PendingUpgrade::InProgress(_)))
+                .count();
+            assert_eq!(created, 1, "并发触发只能成功创建一条");
+            assert_eq!(in_progress, 3, "其余并发触发必须得到 InProgress");
+            assert_eq!(list_by_server(&pool, &server_id).await.unwrap().len(), 1);
+            let row = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(row.agent_target_version.as_deref(), Some("0.6.0"));
+        }
+
+        /// 关闭自升级时原子创建返回 Disabled，不写 pending / target。
+        #[tokio::test]
+        async fn create_pending_with_target_respects_allow_switch() {
+            let (pool, server_id) = setup_server().await;
+            let outcome = create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0")
+                .await
+                .unwrap();
+            assert!(matches!(outcome, PendingUpgrade::Disabled));
+            assert!(list_by_server(&pool, &server_id).await.unwrap().is_empty());
+            let row = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(row.agent_target_version, None);
+        }
+
+        /// `confirmed_at` 刚写入（处于稳定窗口）时，即使 `created_at` 很旧也
+        /// 不能被 900 秒超时误判；确认时间超过稳定窗口 + 宽限后才过期并清目标。
+        #[tokio::test]
+        async fn expire_stale_honors_confirmed_at_and_current_target() {
+            let (pool, server_id) = setup_server().await;
+            enable_upgrade(&pool, &server_id).await;
+            let upgrade = match create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0")
+                .await
+                .unwrap()
+            {
+                PendingUpgrade::Created(upgrade) => upgrade,
+                other => panic!("expected Created, got {other:?}"),
+            };
+            let now = now();
+            sqlx::query("UPDATE agent_upgrades SET created_at = ? WHERE id = ?")
+                .bind(now - 2000)
+                .bind(&upgrade.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            mark_confirmed(&pool, &upgrade.id, now).await.unwrap();
+
+            let expired = expire_stale(&pool, now, 900, 300, "超时").await.unwrap();
+            assert!(expired.is_empty(), "刚确认的升级不能被误判超时");
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "pending");
+            let server = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(server.agent_target_version.as_deref(), Some("0.6.0"));
+
+            // confirmed_at 超出稳定窗口 + 宽限后才允许过期。
+            sqlx::query("UPDATE agent_upgrades SET confirmed_at = ? WHERE id = ?")
+                .bind(now - 301)
+                .bind(&upgrade.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let expired = expire_stale(&pool, now, 900, 300, "超时").await.unwrap();
+            assert_eq!(expired, vec![server_id.clone()]);
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "failed");
+            let server = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(server.agent_target_version, None);
+        }
+
+        /// 历史重复 pending（索引建立前 / 手工改库）：旧记录过期不能误清当前
+        /// 目标，也不能误处理不同目标的 pending；只有同目标的旧重复记录过期
+        /// 但仍有较新的同目标 pending 时，目标同样保留。
+        #[tokio::test]
+        async fn expire_stale_does_not_clear_target_for_other_or_fresh_pending() {
+            let (pool, server_id) = setup_server().await;
+            enable_upgrade(&pool, &server_id).await;
+            let now = now();
+            let current = match create_pending_with_target(&pool, &server_id, "0.5.0", "0.7.0")
+                .await
+                .unwrap()
+            {
+                PendingUpgrade::Created(upgrade) => upgrade,
+                other => panic!("expected Created, got {other:?}"),
+            };
+            // 模拟索引建立前的历史数据：暂时移除唯一索引，插入旧的其他目标
+            // pending 与同目标的旧重复 pending。
+            sqlx::query("DROP INDEX idx_agent_upgrades_one_pending")
+                .execute(&pool)
+                .await
+                .unwrap();
+            for (id, to_version, created_at) in [
+                ("legacy-other", "0.6.0", now - 5000),
+                ("legacy-same", "0.7.0", now - 4000),
+            ] {
+                sqlx::query(
+                    "INSERT INTO agent_upgrades
+                        (id, server_id, from_version, to_version, status, error, created_at, updated_at)
+                     VALUES (?, ?, '0.5.0', ?, 'pending', '', ?, ?)",
+                )
+                .bind(id)
+                .bind(&server_id)
+                .bind(to_version)
+                .bind(created_at)
+                .bind(created_at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            let expired = expire_stale(&pool, now, 900, 300, "超时").await.unwrap();
+            assert!(
+                expired.is_empty(),
+                "仍有较新的同目标 pending 时不能清目标 / 上报：{expired:?}"
+            );
+            let server = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(
+                server.agent_target_version.as_deref(),
+                Some("0.7.0"),
+                "旧记录过期不能误清当前目标"
+            );
+            let other = find_by_id(&pool, "legacy-other").await.unwrap().unwrap();
+            assert_eq!(other.status, "pending", "不对应当前目标的 pending 不处理");
+            let same = find_by_id(&pool, "legacy-same").await.unwrap().unwrap();
+            assert_eq!(same.status, "failed", "同目标的过期重复记录应清理");
+            let fresh = find_by_id(&pool, &current.id).await.unwrap().unwrap();
+            assert_eq!(fresh.status, "pending", "较新的同目标 pending 必须保留");
+        }
+
+        /// 取消接口：有 pending 时标 cancelled 并清目标；再次调用幂等返回 None。
+        #[tokio::test]
+        async fn cancel_pending_is_idempotent_and_clears_target() {
+            let (pool, server_id) = setup_server().await;
+            enable_upgrade(&pool, &server_id).await;
+            let upgrade = match create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0")
+                .await
+                .unwrap()
+            {
+                PendingUpgrade::Created(upgrade) => upgrade,
+                other => panic!("expected Created, got {other:?}"),
+            };
+            let cancelled = cancel_pending(&pool, &server_id, CANCELLED_BY_ADMIN_ERROR)
+                .await
+                .unwrap()
+                .expect("必须返回被取消的记录");
+            assert_eq!(cancelled.id, upgrade.id);
+            assert_eq!(cancelled.status, "cancelled");
+            assert_eq!(cancelled.error, CANCELLED_BY_ADMIN_ERROR);
+            let server = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(server.agent_target_version, None);
+            assert!(
+                cancel_pending(&pool, &server_id, CANCELLED_BY_ADMIN_ERROR)
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "无 pending 时幂等返回 None"
+            );
+        }
+
+        /// 结算按目标版本匹配：目标已被新升级改写时只完成旧记录，不清新目标；
+        /// 已取消 / 非 pending 的记录不结算。
+        #[tokio::test]
+        async fn complete_pending_matches_target_and_never_clears_a_newer_target() {
+            let (pool, server_id) = setup_server().await;
+            enable_upgrade(&pool, &server_id).await;
+            let upgrade = match create_pending_with_target(&pool, &server_id, "0.5.0", "0.6.0")
+                .await
+                .unwrap()
+            {
+                PendingUpgrade::Created(upgrade) => upgrade,
+                other => panic!("expected Created, got {other:?}"),
+            };
+            assert!(!complete_pending(&pool, &upgrade.id, &server_id, "0.6.1")
+                .await
+                .unwrap());
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "pending", "目标版本不匹配不得结算");
+
+            // 目标版本被改成新升级（模拟并发新目标）后，旧记录完成不能清掉新目标。
+            servers::set_agent_target_version(&pool, &server_id, Some("0.7.0"))
+                .await
+                .unwrap();
+            assert!(complete_pending(&pool, &upgrade.id, &server_id, "0.6.0")
+                .await
+                .unwrap());
+            let row = find_by_id(&pool, &upgrade.id).await.unwrap().unwrap();
+            assert_eq!(row.status, "succeeded");
+            let server = servers::find_by_id(&pool, &server_id).await.unwrap();
+            assert_eq!(
+                server.agent_target_version.as_deref(),
+                Some("0.7.0"),
+                "旧记录完成不得清掉新目标"
+            );
+
+            let cancelled = create(&pool, &server_id, "0.5.0", "0.8.0").await.unwrap();
+            mark(&pool, &cancelled.id, "cancelled", "管理员取消")
+                .await
+                .unwrap();
+            assert!(
+                !complete_pending(&pool, &cancelled.id, &server_id, "0.8.0")
+                    .await
+                    .unwrap(),
+                "已取消记录不得被结算"
+            );
         }
     }
 }
@@ -31695,6 +32304,79 @@ mod schema_upgrade_confirmation_and_redeem_tests {
             1,
             "拒绝删除必须回滚，兑换码不能丢"
         );
+    }
+
+    /// 迁移 0109：历史重复 pending 只保留最新一条（其余标 failed 且写原因），
+    /// 成功记录不动；随后建立部分唯一索引，新的第二条 pending 会被拒绝。
+    #[tokio::test]
+    async fn migration_0109_collapses_duplicate_pending_and_builds_unique_index() {
+        let pool = migrate_through(108).await;
+        let (server, _token) = servers::create(&pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        for (id, to_version, status, created_at, error) in [
+            ("old-pending", "0.6.0", "pending", 100, ""),
+            ("new-pending", "0.7.0", "pending", 200, ""),
+            ("done", "0.6.0", "succeeded", 50, ""),
+        ] {
+            sqlx::query(
+                "INSERT INTO agent_upgrades
+                    (id, server_id, from_version, to_version, status, error, created_at, updated_at)
+                 VALUES (?, ?, '0.5.0', ?, ?, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(&server.id)
+            .bind(to_version)
+            .bind(status)
+            .bind(error)
+            .bind(created_at)
+            .bind(created_at)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query("UPDATE servers SET agent_target_version = '0.7.0' WHERE id = ?")
+            .bind(&server.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        apply_migration(&pool, 109).await;
+
+        let old = agent_upgrades::find_by_id(&pool, "old-pending")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(old.status, "failed", "旧重复 pending 必须收敛为 failed");
+        assert!(old.error.contains("0109"), "{}", old.error);
+        let new = agent_upgrades::find_by_id(&pool, "new-pending")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(new.status, "pending", "最新 pending 保留");
+        let done = agent_upgrades::find_by_id(&pool, "done")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(done.status, "succeeded", "成功记录绝不能改动");
+        assert_eq!(done.error, "");
+        let server_row = servers::find_by_id(&pool, &server.id).await.unwrap();
+        assert_eq!(
+            server_row.agent_target_version.as_deref(),
+            Some("0.7.0"),
+            "迁移不改服务器目标版本"
+        );
+
+        // 部分唯一索引生效：同一服务器再来一条 pending 必须失败。
+        let duplicate = sqlx::query(
+            "INSERT INTO agent_upgrades
+                (id, server_id, from_version, to_version, status, error, created_at, updated_at)
+             VALUES ('another', ?, '0.5.0', '0.8.0', 'pending', '', 300, 300)",
+        )
+        .bind(&server.id)
+        .execute(&pool)
+        .await;
+        assert!(duplicate.is_err(), "0109 之后必须只允许一条 pending");
     }
 }
 

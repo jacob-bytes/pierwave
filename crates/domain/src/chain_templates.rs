@@ -203,6 +203,15 @@ pub fn validate_config(
                 ),
             ));
         }
+        // tunnel 端点始终监听 TCP；仅 UDP 的隧道模板永远无法按配置生效。
+        // 与链保存/下发路径共用错误码，模板创建阶段就拒绝。
+        if protocol::is_udp_only(&protocol) {
+            return Err(DomainError::with_params(
+                "chain.tunnel_udp_not_supported",
+                json!({ "protocol": &protocol, "engine": &engine }),
+                "tunnel 引擎的链至少包含 TCP，不支持仅 UDP；请把链协议改为 tcp 或 both，或改用其他引擎 / tunnel chains always include TCP and cannot be UDP-only; use protocol tcp or both, or choose another engine",
+            ));
+        }
         if protocol::allows_udp(&protocol) && groups.len() > chains::TUNNEL_MIN_HOPS {
             return Err(DomainError::with_params(
                 "chain.tunnel_udp_requires_two_hops",
@@ -443,6 +452,14 @@ mod tests {
                 .unwrap_err()
                 .code,
             "chain.tunnel_single_member"
+        );
+
+        // tunnel 始终包含 TCP：仅 UDP 的隧道模板直接拒绝，错误码与链保存一致。
+        assert_eq!(
+            validate_config("tunnel", "tls", "none", "udp", &two)
+                .unwrap_err()
+                .code,
+            "chain.tunnel_udp_not_supported"
         );
 
         // 3 跳 + UDP 不允许。

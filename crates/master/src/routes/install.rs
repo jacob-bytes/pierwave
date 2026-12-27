@@ -222,6 +222,67 @@ if [ "$(id -u)" != "0" ]; then
   exit 1
 fi
 
+# 若主控响应带 X-Checksum-Sha256 头，安装前在本地再校验一次（无该头时保持
+# 兼容，依赖传输层与主控验签）。sha256 不匹配直接拒绝，绝不覆盖现有二进制。
+verify_download_checksum() {{
+  CHECKSUM="$(sed -n 's/^[Xx]-[Cc]hecksum-[Ss]ha256:[[:space:]]*//p' "$1" | tr -d '\r' | sed 's/[[:space:]]*$//' | tail -n 1)"
+  if [ -z "$CHECKSUM" ]; then
+    return 0
+  fi
+  CHECKSUM="$(printf '%s' "$CHECKSUM" | tr 'A-F' 'a-f')"
+  ACTUAL=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL="$(sha256sum "$2" | awk '{{print $1}}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL="$(shasum -a 256 "$2" | awk '{{print $1}}')"
+  elif command -v openssl >/dev/null 2>&1; then
+    ACTUAL="$(openssl dgst -sha256 "$2" | awk '{{print $NF}}')"
+  fi
+  if [ -z "$ACTUAL" ]; then
+    echo "响应带 X-Checksum-Sha256，但本机找不到 sha256sum / shasum / openssl，无法校验，拒绝安装。" >&2
+    echo "The response includes X-Checksum-Sha256, but no sha256sum / shasum / openssl is available to verify it; refusing to install." >&2
+    return 1
+  fi
+  ACTUAL="$(printf '%s' "$ACTUAL" | tr 'A-F' 'a-f')"
+  if [ "$ACTUAL" != "$CHECKSUM" ]; then
+    echo "sha256 校验失败：期望 ${{CHECKSUM}}，实际 ${{ACTUAL}}，拒绝安装。" >&2
+    echo "sha256 mismatch: expected $CHECKSUM, got $ACTUAL; refusing to install." >&2
+    return 1
+  fi
+  echo "==> sha256 校验通过（X-Checksum-Sha256）"
+  return 0
+}}
+
+# 覆盖二进制前已把旧版本备份到 /usr/local/bin/pierwave-agent.bak；新版本
+# 重启 / is-active 失败时恢复旧版本并重启。fresh install 没有旧版本时只报错。
+rollback_agent_binary() {{
+  if [ "${{AGENT_BACKUP_READY:-0}}" != "1" ] || [ ! -f /usr/local/bin/pierwave-agent.bak ]; then
+    echo "没有可回滚的旧版 pierwave-agent 二进制；未执行回滚。" >&2
+    echo "No previous pierwave-agent binary is available for rollback." >&2
+    return 1
+  fi
+  echo "==> 尝试回滚到升级前的 pierwave-agent（旧版本）" >&2
+  echo "==> Rolling back to the previous pierwave-agent binary" >&2
+  if ! install -m 0755 /usr/local/bin/pierwave-agent.bak /usr/local/bin/pierwave-agent; then
+    echo "回滚失败：无法恢复旧二进制。" >&2
+    echo "Rollback failed: could not restore the previous binary." >&2
+    return 1
+  fi
+  if ! systemctl restart pierwave-agent; then
+    echo "回滚后的旧版本重启失败，请人工检查 systemctl status pierwave-agent。" >&2
+    echo "The rolled-back service failed to restart; check systemctl status pierwave-agent manually." >&2
+    return 1
+  fi
+  if ! systemctl is-active --quiet pierwave-agent; then
+    echo "回滚后的旧版本不是 active，请人工检查 systemctl status pierwave-agent。" >&2
+    echo "The rolled-back service is not active; check systemctl status pierwave-agent manually." >&2
+    return 1
+  fi
+  echo "==> 已回滚并重启旧版 pierwave-agent" >&2
+  echo "==> Rolled back and restarted the previous pierwave-agent" >&2
+  return 0
+}}
+
 CONFIG=/etc/pierwave-agent/config.toml
 UPGRADE_CURL_FLAGS=""
 if [ "$ACTION" = "upgrade" ] || [ "$ACTION" = "uninstall" ]; then
@@ -243,10 +304,25 @@ if [ "$ACTION" = "upgrade" ] || [ "$ACTION" = "uninstall" ]; then
   MASTER_URL="$CONFIG_MASTER"
   MASTER_URL=$(printf '%s' "$MASTER_URL" | sed 's#/*$##')
   INSTALL_BASE="$MASTER_URL/api/agent/install"
-  case "$MASTER_URL" in
-    https://*) UPGRADE_CURL_FLAGS="--proto =https --tlsv1.2" ;;
-    *) UPGRADE_CURL_FLAGS="--proto =http" ;;
-  esac
+  # 升级下载只允许 https://；仅回环地址（127.0.0.1 / localhost / [::1]）
+  # 允许明文 http。非回环 http 直接失败且不发起下载（卸载不下载，不受限）。
+  if [ "$ACTION" = "upgrade" ]; then
+    case "$MASTER_URL" in
+      https://*) UPGRADE_CURL_FLAGS="--proto =https --tlsv1.2" ;;
+      http://127.0.0.1|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost|http://localhost:*|http://localhost/*|http://\[::1\]|http://\[::1\]:*|http://\[::1\]/*)
+        UPGRADE_CURL_FLAGS="--proto =http" ;;
+      http://*)
+        echo "升级只允许 https:// 地址（回环 http://127.0.0.1 / localhost / [::1] 除外）；当前 master_url 是 ${{MASTER_URL}}，已中止且未下载任何内容。" >&2
+        echo "Upgrade only allows https:// URLs (plaintext http is accepted for loopback 127.0.0.1 / localhost / [::1] only); current master_url is $MASTER_URL; aborted without downloading anything." >&2
+        exit 1
+        ;;
+      *)
+        echo "不支持的 master_url：${{MASTER_URL}}；升级必须使用 https://（回环 http 除外）。" >&2
+        echo "Unsupported master_url: $MASTER_URL; upgrades must use https:// (loopback http excepted)." >&2
+        exit 1
+        ;;
+    esac
+  fi
 fi
 
 TARGET=""
@@ -281,14 +357,15 @@ case "$ACTION" in
     # 不会降级成明文下载。二进制先落临时文件，校验成功后才安装到 PATH。
     TMP_BIN="$(mktemp)"
     TMP_ERR="$(mktemp)"
-    trap 'rm -f "$TMP_BIN" "$TMP_ERR"' EXIT
+    TMP_HEADERS="$(mktemp)"
+    trap 'rm -f "$TMP_BIN" "$TMP_ERR" "$TMP_HEADERS"' EXIT
     CURL_RC=0
     # 不加 -f：失败时响应体（主控 JSON 错误）仍会写入 TMP_BIN，便于显示
     # HTTP 状态与 install.dist_unavailable 等错误码，而不是只剩 curl 的退出码。
     HTTP_CODE="$(curl {curl_flags} -sS --retry 3 --connect-timeout 15 \
       -H "Authorization: Bearer $TOKEN" \
       "$INSTALL_BASE/$TARGET" \
-      -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
+      -D "$TMP_HEADERS" -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
     case "$CURL_RC:$HTTP_CODE" in
       0:2??) ;;
       *)
@@ -313,10 +390,22 @@ case "$ACTION" in
       echo "Downloaded Agent binary is empty; install aborted." >&2
       exit 1
     fi
+    if ! verify_download_checksum "$TMP_HEADERS" "$TMP_BIN"; then
+      exit 1
+    fi
 
     install -d -m 0755 /usr/local/bin
+    AGENT_BACKUP_READY=0
+    if [ -f /usr/local/bin/pierwave-agent ]; then
+      if ! install -m 0755 /usr/local/bin/pierwave-agent /usr/local/bin/pierwave-agent.bak; then
+        echo "无法备份现有 pierwave-agent 二进制，安装中止（未覆盖旧版本）。" >&2
+        echo "Could not back up the existing pierwave-agent binary; install aborted before replacing it." >&2
+        exit 1
+      fi
+      AGENT_BACKUP_READY=1
+    fi
     install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
-    rm -f "$TMP_BIN" "$TMP_ERR"
+    rm -f "$TMP_BIN" "$TMP_ERR" "$TMP_HEADERS"
     trap - EXIT
 
     echo "==> 写入配置"
@@ -345,6 +434,9 @@ Type=simple
 ExecStart=/usr/local/bin/pierwave-agent -c /etc/pierwave-agent/config.toml
 Restart=always
 RestartSec=5
+# native TCP 转发 / 隧道 / UDP 需要较多 fd（默认全局连接上限 8192）；
+# 65535 给监听、UDP 会话与进程自身留出余量。
+LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
@@ -359,11 +451,25 @@ UNIT
     if ! systemctl restart pierwave-agent; then
       echo "无法重启 pierwave-agent，安装未完成；请检查 journalctl -u pierwave-agent。" >&2
       echo "Could not restart pierwave-agent; install is incomplete. Check journalctl -u pierwave-agent." >&2
+      if rollback_agent_binary; then
+        echo "已自动回滚到安装前的旧版本。" >&2
+        echo "Automatically rolled back to the previous version." >&2
+      else
+        echo "自动回滚未成功，请人工检查。" >&2
+        echo "Automatic rollback did not succeed; please check manually." >&2
+      fi
       exit 1
     fi
     if ! systemctl is-active --quiet pierwave-agent; then
       echo "pierwave-agent 重启后不是 active，安装未完成；请检查 journalctl -u pierwave-agent。" >&2
       echo "pierwave-agent is not active after the restart; install is incomplete. Check journalctl -u pierwave-agent." >&2
+      if rollback_agent_binary; then
+        echo "已自动回滚到安装前的旧版本。" >&2
+        echo "Automatically rolled back to the previous version." >&2
+      else
+        echo "自动回滚未成功，请人工检查。" >&2
+        echo "Automatic rollback did not succeed; please check manually." >&2
+      fi
       exit 1
     fi
     echo "==> 完成，查看状态：systemctl status pierwave-agent"
@@ -372,12 +478,13 @@ UNIT
     echo "==> 升级 pierwave-agent ($TARGET)"
     TMP_BIN="$(mktemp)"
     TMP_ERR="$(mktemp)"
-    trap 'rm -f "$TMP_BIN" "$TMP_ERR"' EXIT
+    TMP_HEADERS="$(mktemp)"
+    trap 'rm -f "$TMP_BIN" "$TMP_ERR" "$TMP_HEADERS"' EXIT
     CURL_RC=0
     HTTP_CODE="$(curl $UPGRADE_CURL_FLAGS -sS --retry 3 --connect-timeout 15 \
       -H "Authorization: Bearer $TOKEN" \
       "$INSTALL_BASE/$TARGET" \
-      -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
+      -D "$TMP_HEADERS" -o "$TMP_BIN" -w '%{{http_code}}' 2>"$TMP_ERR")" || CURL_RC=$?
     case "$CURL_RC:$HTTP_CODE" in
       0:2??) ;;
       *)
@@ -401,18 +508,44 @@ UNIT
       echo "Downloaded Agent binary is empty; upgrade aborted." >&2
       exit 1
     fi
+    if ! verify_download_checksum "$TMP_HEADERS" "$TMP_BIN"; then
+      exit 1
+    fi
     install -d -m 0755 /usr/local/bin
+    AGENT_BACKUP_READY=0
+    if [ -f /usr/local/bin/pierwave-agent ]; then
+      if ! install -m 0755 /usr/local/bin/pierwave-agent /usr/local/bin/pierwave-agent.bak; then
+        echo "无法备份现有 pierwave-agent 二进制，升级中止（未覆盖旧版本）。" >&2
+        echo "Could not back up the existing pierwave-agent binary; upgrade aborted before replacing it." >&2
+        exit 1
+      fi
+      AGENT_BACKUP_READY=1
+    fi
     install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
-    rm -f "$TMP_BIN" "$TMP_ERR"
+    rm -f "$TMP_BIN" "$TMP_ERR" "$TMP_HEADERS"
     trap - EXIT
     if ! systemctl restart pierwave-agent; then
       echo "无法重启 pierwave-agent，升级未完成；请检查 journalctl -u pierwave-agent。" >&2
       echo "Could not restart pierwave-agent; upgrade is incomplete. Check journalctl -u pierwave-agent." >&2
+      if rollback_agent_binary; then
+        echo "已自动回滚到升级前的旧版本。" >&2
+        echo "Automatically rolled back to the previous version." >&2
+      else
+        echo "自动回滚未成功，请人工检查。" >&2
+        echo "Automatic rollback did not succeed; please check manually." >&2
+      fi
       exit 1
     fi
     if ! systemctl is-active --quiet pierwave-agent; then
       echo "pierwave-agent 升级后不是 active，升级未完成；请检查 journalctl -u pierwave-agent。" >&2
       echo "pierwave-agent is not active after the upgrade; upgrade is incomplete. Check journalctl -u pierwave-agent." >&2
+      if rollback_agent_binary; then
+        echo "已自动回滚到升级前的旧版本。" >&2
+        echo "Automatically rolled back to the previous version." >&2
+      else
+        echo "自动回滚未成功，请人工检查。" >&2
+        echo "Automatic rollback did not succeed; please check manually." >&2
+      fi
       exit 1
     fi
     echo "==> 升级完成，查看状态：systemctl status pierwave-agent"
@@ -422,7 +555,7 @@ UNIT
     systemctl disable --now pierwave-agent >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/pierwave-agent.service
     systemctl daemon-reload
-    rm -f /usr/local/bin/pierwave-agent
+    rm -f /usr/local/bin/pierwave-agent /usr/local/bin/pierwave-agent.bak
     rm -f "$CONFIG"
     rmdir /etc/pierwave-agent 2>/dev/null || true
     echo "==> 已卸载 pierwave-agent（Xray 与 /var/lib/pierwave-agent 保留）"
@@ -1430,6 +1563,7 @@ mod tests {
         stub_bin: std::path::PathBuf,
         script: std::path::PathBuf,
         log: std::path::PathBuf,
+        curl_log: std::path::PathBuf,
     }
 
     impl AgentScriptSandbox {
@@ -1452,12 +1586,15 @@ mod tests {
             }
             let log = dir.join("systemctl.log");
             std::fs::write(&log, "").unwrap();
+            let curl_log = dir.join("curl.log");
+            std::fs::write(&curl_log, "").unwrap();
             let sandbox = Self {
                 dir: dir.clone(),
                 root: root.clone(),
                 stub_bin: stub_bin.clone(),
                 script: dir.join("agent-install.sh"),
                 log: log.clone(),
+                curl_log: curl_log.clone(),
             };
             shell_executable(&stub_bin.join("id"), "#!/bin/sh\nprintf '0\\n'\n");
             shell_executable(
@@ -1467,11 +1604,23 @@ mod tests {
             let systemctl = r#"#!/bin/sh
 printf '%s\n' "$*" >> "$SYSTEMCTL_LOG"
 case "$1" in
+  restart)
+    if [ -n "${STUB_RESTART_FAIL_MARKER:-}" ] && [ -f "${STUB_AGENT_BIN:-}" ] \
+      && grep -q "$STUB_RESTART_FAIL_MARKER" "$STUB_AGENT_BIN" 2>/dev/null; then
+      echo "stub: restart failed" >&2
+      exit 1
+    fi
+    ;;
   is-active)
     if [ "${2:-}" = "xray" ]; then
       printf '%s\n' "${STUB_XRAY_STATE:-active}"
       [ "${STUB_XRAY_STATE:-active}" = "active" ] || exit 3
     else
+      if [ -n "${STUB_FAIL_BINARY_MARKER:-}" ] && [ -f "${STUB_AGENT_BIN:-}" ] \
+        && grep -q "$STUB_FAIL_BINARY_MARKER" "$STUB_AGENT_BIN" 2>/dev/null; then
+        printf 'failed\n'
+        exit 3
+      fi
       printf '%s\n' "${STUB_AGENT_STATE:-active}"
       [ "${STUB_AGENT_STATE:-active}" = "active" ] || exit 3
     fi
@@ -1482,12 +1631,24 @@ exit 0
             shell_executable(&stub_bin.join("systemctl"), systemctl);
             let curl = r#"#!/bin/sh
 out=""
+hdr=""
+if [ -n "${CURL_LOG:-}" ]; then
+  printf '%s\n' "$*" >> "$CURL_LOG"
+fi
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    -D) hdr="$2"; shift 2 ;;
     -o) out="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
+if [ -n "$hdr" ]; then
+  if [ -n "${STUB_CURL_HEADERS:-}" ]; then
+    printf '%s' "$STUB_CURL_HEADERS" > "$hdr"
+  else
+    : > "$hdr"
+  fi
+fi
 if [ -n "${STUB_CURL_BODY:-}" ]; then
   printf '%s' "$STUB_CURL_BODY" > "$out"
 else
@@ -1525,6 +1686,11 @@ exit "${STUB_CURL_RC:-0}"
             );
             command.env("TMPDIR", self.dir.join("tmp"));
             command.env("SYSTEMCTL_LOG", &self.log);
+            command.env("CURL_LOG", &self.curl_log);
+            command.env(
+                "STUB_AGENT_BIN",
+                self.root.join("usr/local/bin/pierwave-agent"),
+            );
             for (key, value) in envs {
                 command.env(key, value);
             }
@@ -1533,6 +1699,10 @@ exit "${STUB_CURL_RC:-0}"
 
         fn systemctl_log(&self) -> String {
             std::fs::read_to_string(&self.log).unwrap_or_default()
+        }
+
+        fn curl_log(&self) -> String {
+            std::fs::read_to_string(&self.curl_log).unwrap_or_default()
         }
     }
 
@@ -1689,6 +1859,192 @@ exit "${STUB_CURL_RC:-0}"
         assert!(log.contains("is-active --quiet pierwave-agent"), "{log}");
         let replaced = std::fs::read_to_string(&binary).unwrap();
         assert!(replaced.contains("fake-agent-binary"), "{replaced}");
+    }
+
+    /// 覆盖前备份旧二进制；新二进制 restart / is-active 失败时自动恢复旧版并
+    /// 重启，返回非 0；install（已有旧版）与 upgrade 都覆盖。
+    #[test]
+    fn generated_script_rolls_back_when_new_binary_fails_to_start() {
+        for action in ["install", "upgrade"] {
+            for (env_key, failure_mode) in [
+                ("STUB_FAIL_BINARY_MARKER", "is-active"),
+                ("STUB_RESTART_FAIL_MARKER", "restart"),
+            ] {
+                let sandbox = AgentScriptSandbox::new(&format!("rollback-{action}-{failure_mode}"));
+                let binary = sandbox.root.join("usr/local/bin/pierwave-agent");
+                std::fs::write(&binary, "old-agent-binary\n").unwrap();
+                std::fs::write(
+                    sandbox.root.join("etc/pierwave-agent/config.toml"),
+                    "mode = \"remote\"\nmaster_url = \"https://panel.example.com\"\ntoken = \"tok\"\n",
+                )
+                .unwrap();
+                let output = sandbox.run(action, &[(env_key, "fake-agent-binary")]);
+                assert!(
+                    !output.status.success(),
+                    "{action}/{failure_mode}: 启动失败必须返回非 0"
+                );
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                assert!(
+                    stderr.contains("已回滚并重启旧版 pierwave-agent")
+                        && stderr.contains("Rolled back and restarted the previous pierwave-agent"),
+                    "{action}/{failure_mode}: 必须报告回滚成功：{stderr}"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(&binary).unwrap(),
+                    "old-agent-binary\n",
+                    "{action}/{failure_mode}: 必须恢复旧二进制"
+                );
+                assert!(
+                    sandbox
+                        .root
+                        .join("usr/local/bin/pierwave-agent.bak")
+                        .exists(),
+                    "{action}/{failure_mode}: 必须留下旧二进制备份"
+                );
+                let log = sandbox.systemctl_log();
+                assert!(
+                    log.matches("restart pierwave-agent").count() >= 2,
+                    "{action}/{failure_mode}: 回滚后必须重启旧版本：{log}"
+                );
+            }
+        }
+    }
+
+    /// 响应带 X-Checksum-Sha256 时本地校验：匹配才安装；不匹配拒绝且不覆盖
+    /// 现有二进制。无该头时保持兼容（其它用例已覆盖）。
+    #[test]
+    fn generated_script_verifies_checksum_header_and_rejects_mismatch() {
+        let body = "fake-agent-binary\n";
+        let good = pierwave_domain::password::sha256_hex(body);
+        let matching = format!("HTTP/1.1 200 OK\r\nX-Checksum-Sha256: {good}\r\n\r\n");
+        let sandbox = AgentScriptSandbox::new("checksum-ok");
+        let output = sandbox.run("install", &[("STUB_CURL_HEADERS", &matching)]);
+        assert!(
+            output.status.success(),
+            "匹配的校验和必须允许安装：{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(sandbox.curl_log().contains("/api/agent/install/"));
+        assert!(
+            std::fs::read_to_string(sandbox.root.join("usr/local/bin/pierwave-agent"))
+                .unwrap()
+                .contains("fake-agent-binary")
+        );
+
+        let sandbox = AgentScriptSandbox::new("checksum-bad");
+        let binary = sandbox.root.join("usr/local/bin/pierwave-agent");
+        std::fs::write(&binary, "old-agent-binary\n").unwrap();
+        std::fs::write(
+            sandbox.root.join("etc/pierwave-agent/config.toml"),
+            "mode = \"remote\"\nmaster_url = \"https://panel.example.com\"\ntoken = \"tok\"\n",
+        )
+        .unwrap();
+        let bad = format!(
+            "HTTP/1.1 200 OK\r\nX-Checksum-Sha256: {}\r\n\r\n",
+            "0".repeat(64)
+        );
+        let output = sandbox.run("upgrade", &[("STUB_CURL_HEADERS", &bad)]);
+        assert!(!output.status.success(), "校验和不匹配必须拒绝安装");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("sha256")
+                && (stderr.contains("校验失败") || stderr.contains("mismatch")),
+            "{stderr}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&binary).unwrap(),
+            "old-agent-binary\n",
+            "校验失败不能覆盖现有二进制"
+        );
+        assert!(sandbox.curl_log().contains("/api/agent/install/"));
+    }
+
+    /// 升级只允许 https://（回环 http 除外）：非回环 http 在下载前直接失败，
+    /// curl 不得被调用、旧二进制不得被替换。回环 http 仍然允许（本地开发）。
+    #[test]
+    fn generated_script_upgrade_rejects_non_loopback_http_before_download() {
+        for (url, allowed) in [
+            ("http://panel.example.com", false),
+            ("http://127.0.0.1.evil.test", false),
+            ("http://127.0.0.1:8787", true),
+            ("http://localhost:8787", true),
+        ] {
+            let sandbox = AgentScriptSandbox::new(&format!(
+                "upgrade-http-{}",
+                url.replace([':', '/', '.'], "-")
+            ));
+            let binary = sandbox.root.join("usr/local/bin/pierwave-agent");
+            std::fs::write(&binary, "old-agent-binary\n").unwrap();
+            std::fs::write(
+                sandbox.root.join("etc/pierwave-agent/config.toml"),
+                format!("mode = \"remote\"\nmaster_url = \"{url}\"\ntoken = \"tok\"\n"),
+            )
+            .unwrap();
+            let output = sandbox.run("upgrade", &[]);
+            if allowed {
+                assert!(
+                    output.status.success(),
+                    "回环 http 升级必须允许（{url}）：{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert!(std::fs::read_to_string(&binary)
+                    .unwrap()
+                    .contains("fake-agent-binary"));
+            } else {
+                assert!(!output.status.success(), "非回环 http 升级必须失败：{url}");
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                assert!(
+                    stderr.contains("https://") && stderr.contains("Upgrade only allows"),
+                    "{url}: 必须给出中英提示：{stderr}"
+                );
+                assert!(
+                    sandbox.curl_log().is_empty(),
+                    "{url}: 非回环 http 必须在下载前失败，不能调用 curl：{}",
+                    sandbox.curl_log()
+                );
+                assert_eq!(
+                    std::fs::read_to_string(&binary).unwrap(),
+                    "old-agent-binary\n",
+                    "{url}: 不得替换旧二进制"
+                );
+            }
+        }
+    }
+
+    /// 生成的 systemd unit 必须在 `[Service]` 段设置 LimitNOFILE=65535
+    /// （与 Agent 自升级迁移模板一致），并真正写入安装路径。
+    #[test]
+    fn generated_unit_sets_limit_nofile_inside_service_section() {
+        let script = render_script("https://panel.example.com", "tok");
+        let service = script.find("[Service]").expect("unit 必须有 [Service]");
+        let nofile = script
+            .find("LimitNOFILE=65535")
+            .expect("unit 必须设置 LimitNOFILE=65535");
+        let install = script.find("[Install]").expect("unit 必须有 [Install]");
+        assert!(
+            service < nofile && nofile < install,
+            "LimitNOFILE 必须位于 [Service] 段内：service={service} nofile={nofile} install={install}"
+        );
+
+        let sandbox = AgentScriptSandbox::new("unit-nofile");
+        let output = sandbox.run("install", &[]);
+        assert!(
+            output.status.success(),
+            "安装失败：{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let unit = std::fs::read_to_string(
+            sandbox
+                .root
+                .join("etc/systemd/system/pierwave-agent.service"),
+        )
+        .unwrap();
+        assert!(unit.contains("[Service]\n"), "{unit}");
+        assert!(unit.contains("LimitNOFILE=65535"), "{unit}");
+        assert!(
+            unit.find("[Service]").unwrap() < unit.find("LimitNOFILE=65535").unwrap(),
+            "{unit}"
+        );
     }
 
     #[tokio::test]

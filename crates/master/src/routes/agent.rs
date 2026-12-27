@@ -30,11 +30,18 @@ use crate::state::{
 /// 不设超时的话，一个只握手不发 Hello 的连接会长期占用 socket 与任务。
 const AGENT_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 单条 WS 消息的上限（1 MiB）。Agent 的心跳/上报远小于此。
-const AGENT_MAX_MESSAGE: usize = 1024 * 1024;
+/// 单条 WS 消息的上限（8 MiB）。
+///
+/// 4C 的 Agent 心跳预算为 7 MiB（超限先裁剪 targets / error，仍超则跳过本轮），
+/// 主控留 1 MiB 余量；旧值 1 MiB 会把带大量转发探测详情的心跳直接断连。
+/// 只放宽 Agent 反向 WS 入站，不放宽鉴权、HTTP 端点或公开 WS。
+const AGENT_MAX_MESSAGE: usize = 8 * 1024 * 1024;
 
-/// 单个 WS 帧的上限（1 MiB），避免用分片绕开消息上限。
-const AGENT_MAX_FRAME: usize = 1024 * 1024;
+/// 单个 WS 帧的上限（8 MiB），避免用分片绕开消息上限。
+///
+/// Agent 心跳以单个文本帧发送（最大 7 MiB），帧上限必须与消息上限一致，
+/// 否则 `max_message_size` 再大也会在 1 MiB 帧边界被拒绝。
+const AGENT_MAX_FRAME: usize = 8 * 1024 * 1024;
 
 /// Hello 字段长度上限（字节）。在查库之前拒绝，超长输入不进入查询与日志。
 const AGENT_TOKEN_MAX_LEN: usize = 128;
@@ -359,7 +366,14 @@ async fn handle_with_timeout(
     // 重连补发：Agent 按版本号幂等，只有比本地已应用版本新才会真正重启 xray。
     // 配置装配与 apply 共用 routes::desired，保证补发的 client 凭据和上次下发的完全一致。
     // 渲染失败（网卡未上报等）不主动断开：连接仍可收心跳，等修好后下一次 apply 再补发。
-    let _ = send_current_desired(&state, &server, &headers, &mut socket).await;
+    if send_current_desired(&state, &server, &headers, &mut socket).await == ResendOutcome::Failed {
+        // 典型原因是网卡尚未上报 / 地址不可用：连接不断开，心跳上报网卡变化会
+        // 触发重发，周期自愈与 5 分钟对账也会兜底。
+        tracing::warn!(
+            server = %server.name,
+            "重连补发期望态失败；保持连接，等待心跳上报/对账恢复"
+        );
+    }
 
     let mut hub_open = true;
     loop {
@@ -664,8 +678,30 @@ async fn handle_agent_message(
                 );
                 return None;
             }
+            // 网卡列表变化检测：必须在 update_health 覆盖之前读取旧值。只有
+            // 真正变化（从未上报 → 首次上报，或 JSON 内容不同）才触发重发，
+            // 避免每个心跳都 bump 配置版本。
+            let previous_interfaces = if hb.interfaces_reported {
+                match repo::servers::find_by_id_opt(&state.db.pool, server_id).await {
+                    Ok(previous) => previous
+                        .map(|server| (server.interfaces_json, server.interfaces_reported_at)),
+                    Err(error) => {
+                        tracing::warn!(
+                            server_id,
+                            error = %error,
+                            "读取旧网卡列表失败，跳过本次网卡变化检测"
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             // 先序列化网卡列表再逐个 move hb 的字段，避免部分移动。
             let interfaces_json = crate::nic::encode_interfaces(&hb.interfaces);
+            let interfaces_changed = previous_interfaces.is_some_and(|(old_json, old_reported)| {
+                old_reported.is_none() || old_json != interfaces_json
+            });
             let health = repo::servers::HealthSnapshot {
                 arch: hb.arch,
                 // 0 = 旧 Agent 未上报；仓储只在 > 0 时覆盖已有值。
@@ -701,11 +737,16 @@ async fn handle_agent_message(
             } else {
                 hb.agent_version.as_str()
             };
-            if let Err(e) =
-                repo::servers::update_health(&state.db.pool, server_id, version, &health).await
-            {
-                tracing::error!(error = %e, "heartbeat write failed");
-            }
+            let health_written =
+                match repo::servers::update_health(&state.db.pool, server_id, version, &health)
+                    .await
+                {
+                    Ok(()) => true,
+                    Err(e) => {
+                        tracing::error!(error = %e, "heartbeat write failed");
+                        false
+                    }
+                };
             // 心跳会改变节点健康 / 数据质量 / 探测窗口：链状态必须重新聚合。
             state.chain_health.invalidate();
             // 网卡累计计数 → 当前速率。三个字段缺一不可：没有 net_at 就没有
@@ -813,6 +854,9 @@ async fn handle_agent_message(
                     .await;
             }
             settle_agent_upgrade(state, server_id, version, time::now()).await;
+            if health_written && interfaces_changed {
+                republish_after_interface_change(state, server_id).await;
+            }
             tracing::debug!(seq = hb.seq, xray = hb.xray_running, "heartbeat");
         }
         Ok(AgentMessage::ApplyResult(result)) => {
@@ -1030,7 +1074,7 @@ async fn traffic_ack(
 /// 只由在线 Agent 的心跳触发。超时不算失败（本轮不做自动失败），前端看到
 /// 长期 pending 自行判断；Agent 重启后仍会带上新版本，下一次心跳即可翻转。
 /// 升级后需要稳定观察的秒数。心跳默认 60 秒一次，正好等于「至少再收到一次心跳」。
-const UPGRADE_STABLE_SECS: i64 = 60;
+pub(crate) const UPGRADE_STABLE_SECS: i64 = 60;
 async fn settle_agent_upgrade(state: &AppState, server_id: &str, version: &str, now: i64) {
     let version = version.trim();
     if version.is_empty() {
@@ -1048,11 +1092,19 @@ async fn settle_agent_upgrade(state: &AppState, server_id: &str, version: &str, 
     };
     // 版本号可能带 `v` 前缀（Release tag 风格）；Agent 心跳上报的是
     // `CARGO_PKG_VERSION`，没有前缀。比较时统一忽略前导 `v`。
-    if target.trim().trim_start_matches('v') != version.trim_start_matches('v') {
+    if !repo::agent_upgrades::same_version(target, version) {
         return;
     }
 
-    let pending = match repo::agent_upgrades::find_pending(&state.db.pool, server_id).await {
+    // 必须按目标版本匹配 pending：旧实现直接取最新 pending，若历史/手工数据
+    // 里存在另一目标版本的记录，会把它误确认甚至标成功并清掉当前目标。
+    let pending = match repo::agent_upgrades::find_pending_for_target(
+        &state.db.pool,
+        server_id,
+        target,
+    )
+    .await
+    {
         Ok(pending) => pending,
         Err(e) => {
             tracing::error!(server_id, error = %e, "读取升级记录失败");
@@ -1086,13 +1138,29 @@ async fn settle_agent_upgrade(state: &AppState, server_id: &str, version: &str, 
         return;
     }
 
-    if let Err(e) = repo::agent_upgrades::mark(&state.db.pool, &upgrade.id, "succeeded", "").await {
-        tracing::error!(server_id, upgrade = %upgrade.id, error = %e, "标记升级成功失败");
-        return;
-    }
-    if let Err(e) = repo::servers::set_agent_target_version(&state.db.pool, server_id, None).await {
-        tracing::error!(server_id, error = %e, "清空 Agent 目标版本失败");
-        return;
+    // 原子完成：仅当记录仍为 pending 且服务器目标版本仍指向本次升级时才
+    // 标 succeeded 并清目标；期间若已取消 / 已开启新升级，不会误改新目标。
+    match repo::agent_upgrades::complete_pending(
+        &state.db.pool,
+        &upgrade.id,
+        server_id,
+        &upgrade.to_version,
+    )
+    .await
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::info!(
+                server_id,
+                upgrade = %upgrade.id,
+                "升级记录已不是 pending 或目标版本已变化，跳过完成结算"
+            );
+            return;
+        }
+        Err(e) => {
+            tracing::error!(server_id, upgrade = %upgrade.id, error = %e, "标记升级成功失败");
+            return;
+        }
     }
     tracing::info!(
         server_id,
@@ -1100,6 +1168,75 @@ async fn settle_agent_upgrade(state: &AppState, server_id: &str, version: &str, 
         to = %upgrade.to_version,
         "Agent 自升级完成（心跳已带新版本）"
     );
+}
+
+/// 心跳上报的网卡列表发生变化后的期望态重发。
+///
+/// 仅当服务器选择了网卡（`nic_name`）或确有启用的节点 / 转发 / 链成员时才
+/// 触发；先标脏（周期自愈 / 对账兜底），再立即渲染并发布一次，让 node-only
+/// 服务器的监听地址立刻切到新网卡 IP。失败只记日志与本地 apply 失败结果，
+/// 不影响心跳落库与连接存活；后续心跳变化 / 周期自愈 / 5 分钟对账会恢复。
+async fn republish_after_interface_change(state: &AppState, server_id: &str) {
+    let server = match repo::servers::find_by_id_opt(&state.db.pool, server_id).await {
+        Ok(Some(server)) => server,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!(
+                server_id,
+                error = %error,
+                "读取服务器失败，跳过网卡变化后的期望态重发"
+            );
+            return;
+        }
+    };
+    let has_nic = server
+        .nic_name
+        .as_deref()
+        .is_some_and(|name| !name.trim().is_empty());
+    if !has_nic {
+        match repo::servers::has_desired_config(&state.db.pool, server_id).await {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => {
+                tracing::warn!(
+                    server = %server.name,
+                    error = %error,
+                    "检查期望态配置失败，跳过网卡变化后的重发"
+                );
+                return;
+            }
+        }
+    }
+    state.enforcement.mark_server_dirty(server_id);
+    let base_url = public_url::resolve(state, None, PublicBaseKind::Agent).await;
+    match super::desired::apply(state, &server, &base_url).await {
+        Ok(outcome) => {
+            tracing::info!(
+                server = %server.name,
+                version = outcome.version,
+                delivered = outcome.delivered,
+                "网卡列表变化，已重新下发期望态"
+            );
+        }
+        Err(error) => {
+            // 保留稳定 code 标记：周期自愈据此识别可恢复的网卡阻断（展示层
+            // 会剥掉 `[server.*]` 标记）。
+            let message = match &error {
+                crate::error::AppError::Coded { code, message, .. }
+                    if *code == "server.nic_address_unavailable" =>
+                {
+                    format!("[{code}] {message}")
+                }
+                other => other.to_string(),
+            };
+            tracing::warn!(
+                server = %server.name,
+                error = %message,
+                "网卡列表变化后重发期望态失败（已标脏，等待心跳/对账恢复）"
+            );
+            super::desired::record_local_apply_failure(state, &server, &message).await;
+        }
+    }
 }
 
 /// 流量上报落库：归因 → 加权 → 日账本 / 用户总量 / 实例瀑布分配。
@@ -5386,6 +5523,54 @@ mod upgrade_tests {
         assert_eq!(server.agent_target_version, None, "超时后要清空目标版本");
     }
 
+    /// 结算必须按 `to_version` 匹配 pending：目标版本一致但 pending 是另一个
+    /// 版本（历史 / 手工数据）时，绝不能把它确认或标成功，也不清当前目标。
+    #[tokio::test]
+    async fn settle_agent_upgrade_matches_pending_by_target_version() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let (server, _token) =
+            repo::servers::create(&db.pool, "hk-mismatch", "5.6.7.8", "external")
+                .await
+                .unwrap();
+        repo::servers::update(&db.pool, &server.id, None, None, None, Some(true))
+            .await
+            .unwrap();
+        repo::servers::update_health(
+            &db.pool,
+            &server.id,
+            "0.5.0",
+            &repo::servers::HealthSnapshot::default(),
+        )
+        .await
+        .unwrap();
+        repo::servers::set_agent_target_version(&db.pool, &server.id, Some("0.6.0"))
+            .await
+            .unwrap();
+        // 故意存一条目标版本不同的 pending（正常写路径不会产生）。
+        let mismatched = repo::agent_upgrades::create(&db.pool, &server.id, "0.5.0", "0.7.0")
+            .await
+            .unwrap();
+        let state = AppState::new(db, "web/dist");
+
+        // 心跳上报目标 0.6.0：目标版本一致，但 pending.to_version = 0.7.0。
+        settle_agent_upgrade(&state, &server.id, "0.6.0", time::now()).await;
+        let row = repo::agent_upgrades::find_by_id(&state.db.pool, &mismatched.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "pending", "不得结算目标版本不匹配的 pending");
+        assert_eq!(row.confirmed_at, None, "不得记录错误记录的确认时间");
+        let server = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(
+            server.agent_target_version.as_deref(),
+            Some("0.6.0"),
+            "不得清空当前目标版本"
+        );
+    }
+
     /// 刚创建的 pending 不能被误判超时。
     #[tokio::test]
     async fn fresh_pending_upgrade_is_not_expired() {
@@ -5737,6 +5922,319 @@ mod upgrade_tests {
     }
 }
 
+/// 心跳上报网卡列表变化 → 期望态重发 / 网卡阻断恢复。
+#[cfg(test)]
+mod nic_heartbeat_tests {
+    use super::*;
+    use serde_json::json;
+
+    use pierwave_domain::Db;
+    use pierwave_proto::MasterMessage;
+
+    struct Fixture {
+        state: AppState,
+        server_id: String,
+    }
+
+    async fn fixture() -> Fixture {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let (server, _token) = repo::servers::create(&db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        repo::nodes::create(
+            &db.pool,
+            &server.id,
+            repo::nodes::NewNode {
+                tag: Some("vless-1".into()),
+                name: "香港-1".into(),
+                protocol: "vless".into(),
+                transport: "tcp".into(),
+                security: "none".into(),
+                port: 443,
+                public_port: None,
+                config_json: json!({
+                    "settings": {"clients": [], "decryption": "none"},
+                    "stream": {"network": "tcp", "security": "none"}
+                })
+                .to_string(),
+                enabled: true,
+                cert_id: None,
+                bandwidth_kbps: None,
+                tags: Vec::new(),
+                region: None,
+            },
+        )
+        .await
+        .unwrap();
+        Fixture {
+            state: AppState::new(db, "web/dist").with_enforcement(true, Duration::ZERO),
+            server_id: server.id,
+        }
+    }
+
+    fn heartbeat_with_interfaces(seq: u64, interfaces: serde_json::Value) -> String {
+        json!({
+            "type": "heartbeat",
+            "seq": seq,
+            "agent_version": "0.9.5",
+            "protocol_version": 39,
+            "uptime_secs": 1,
+            "load1": 0.1,
+            "mem_used": 1,
+            "mem_total": 2,
+            "disk_used": 1,
+            "disk_total": 2,
+            "xray_running": true,
+            "nginx_running": true,
+            "interfaces": interfaces,
+            "interfaces_reported": true,
+        })
+        .to_string()
+    }
+
+    async fn next_desired(
+        receiver: &mut tokio::sync::broadcast::Receiver<MasterMessage>,
+    ) -> Option<pierwave_proto::DesiredState> {
+        let message = tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+            .await
+            .ok()?
+            .ok()?;
+        match message {
+            MasterMessage::Desired(desired) => Some(desired),
+            _ => None,
+        }
+    }
+
+    /// 先 PATCH `nic_name`（网卡尚未上报，写路径渲染被阻断）→ 心跳首次上报
+    /// 网卡 → 必须自动 bump 版本并发出 Desired（node-only 服务器同样覆盖）。
+    #[tokio::test]
+    async fn heartbeat_interface_report_after_nic_patch_republishes_node_only_server() {
+        let fixture = fixture().await;
+        repo::servers::set_nic_name(&fixture.state.db.pool, &fixture.server_id, Some("eth0"))
+            .await
+            .unwrap();
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server_id);
+
+        let heartbeat =
+            heartbeat_with_interfaces(1, json!([{"name": "eth0", "addresses": ["10.0.0.2"]}]));
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &heartbeat).await;
+
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(
+            server.config_version, 1,
+            "网卡首次上报后必须 bump 配置版本并重发"
+        );
+        let desired = next_desired(&mut subscription.receiver)
+            .await
+            .expect("必须发出 Desired");
+        assert_eq!(desired.version, 1);
+        let node = desired.xray["inbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|inbound| inbound["tag"] != "api")
+            .expect("必须生成节点入站");
+        assert_eq!(
+            node["listen"], "10.0.0.2",
+            "新上报的网卡地址必须进入监听地址"
+        );
+    }
+
+    /// 实时改网卡 IP 触发一次重发；无变化的心跳不重复 bump。
+    #[tokio::test]
+    async fn heartbeat_nic_ip_change_republishes_and_unchanged_does_not_bump() {
+        let fixture = fixture().await;
+        repo::servers::set_nic_name(&fixture.state.db.pool, &fixture.server_id, Some("eth0"))
+            .await
+            .unwrap();
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server_id);
+
+        let first =
+            heartbeat_with_interfaces(1, json!([{"name": "eth0", "addresses": ["10.0.0.2"]}]));
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &first).await;
+        let first_desired = next_desired(&mut subscription.receiver)
+            .await
+            .expect("首次上报应发出 Desired");
+        assert_eq!(first_desired.version, 1);
+
+        // 相同网卡列表的后续心跳：不得重复 bump / 广播。
+        let unchanged =
+            heartbeat_with_interfaces(2, json!([{"name": "eth0", "addresses": ["10.0.0.2"]}]));
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &unchanged).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, 1, "无变化心跳不得重复 bump");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(120), subscription.receiver.recv())
+                .await
+                .is_err(),
+            "无变化心跳不得重复广播 Desired"
+        );
+
+        // 实时改网卡 IP：必须再 bump 一次并下发新监听地址。
+        let changed =
+            heartbeat_with_interfaces(3, json!([{"name": "eth0", "addresses": ["10.0.0.9"]}]));
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &changed).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, 2, "网卡 IP 变化必须 bump");
+        let second = next_desired(&mut subscription.receiver)
+            .await
+            .expect("网卡 IP 变化应发出 Desired");
+        assert_eq!(second.version, 2);
+        let node = second.xray["inbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|inbound| inbound["tag"] != "api")
+            .unwrap();
+        assert_eq!(node["listen"], "10.0.0.9");
+    }
+
+    /// 渲染被 `server.nic_address_unavailable` 阻断后：失败落库（保留可识别
+    /// code），后续心跳带来可用网卡时自动恢复重发。
+    #[tokio::test]
+    async fn heartbeat_report_recovers_from_nic_address_unavailable() {
+        let fixture = fixture().await;
+        repo::servers::set_nic_name(&fixture.state.db.pool, &fixture.server_id, Some("eth1"))
+            .await
+            .unwrap();
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server_id);
+
+        // 只上报 eth0：网卡 eth1 不存在 → render 阻断，不 bump、不广播，失败落库。
+        let blocked =
+            heartbeat_with_interfaces(1, json!([{"name": "eth0", "addresses": ["10.0.0.2"]}]));
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &blocked).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, 0, "被阻断时不能发布");
+        assert_eq!(server.apply_status.as_deref(), Some("failed"));
+        assert!(
+            server
+                .apply_error
+                .as_deref()
+                .unwrap_or("")
+                .contains("server.nic_address_unavailable"),
+            "失败原文必须保留可识别的稳定 code：{:?}",
+            server.apply_error
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(120), subscription.receiver.recv())
+                .await
+                .is_err(),
+            "阻断期间不能广播 Desired"
+        );
+
+        // 心跳带来 eth1 后自动恢复。
+        let recovered = heartbeat_with_interfaces(
+            2,
+            json!([
+                {"name": "eth0", "addresses": ["10.0.0.2"]},
+                {"name": "eth1", "addresses": ["10.0.0.7"]}
+            ]),
+        );
+        handle_agent_message(&fixture.state, &fixture.server_id, "0.9.5", &recovered).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, 1, "网卡恢复后必须重发");
+        let desired = next_desired(&mut subscription.receiver)
+            .await
+            .expect("恢复后应发出 Desired");
+        assert_eq!(desired.version, 1);
+        let node = desired.xray["inbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|inbound| inbound["tag"] != "api")
+            .unwrap();
+        assert_eq!(node["listen"], "10.0.0.7");
+    }
+
+    /// 5 分钟对账兜底：网卡上报由其他路径写入（心跳不再变化）时，`nic_name`
+    /// 服务器渲染成功后标脏并由去抖 worker 重新发布；仍阻断时不标脏。
+    #[tokio::test]
+    async fn reconcile_recovers_nic_server_even_without_heartbeat_change() {
+        let fixture = fixture().await;
+        repo::servers::set_nic_name(&fixture.state.db.pool, &fixture.server_id, Some("eth1"))
+            .await
+            .unwrap();
+        let mut subscription = fixture.state.hub.subscribe(&fixture.server_id);
+
+        // 记录一次渲染阻断的本地失败（与写路径 / 心跳路径落库格式一致）。
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        crate::routes::desired::record_local_apply_failure(
+            &fixture.state,
+            &server,
+            "[server.nic_address_unavailable] 未上报网卡",
+        )
+        .await;
+        repo::servers::update_health(
+            &fixture.state.db.pool,
+            &fixture.server_id,
+            "0.9.5",
+            &repo::servers::HealthSnapshot {
+                interfaces_json: r#"[{"name":"eth0","addresses":["10.0.0.2"]}]"#.into(),
+                interfaces_reported: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let _worker = crate::enforcement::spawn_worker(fixture.state.clone());
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        let server = repo::servers::find_by_id(&fixture.state.db.pool, &fixture.server_id)
+            .await
+            .unwrap();
+        assert_eq!(server.config_version, 0, "仍被阻断时不得发布");
+
+        // 接口到达（没有新的心跳触发）：对账重新渲染成功 → 标脏 → worker 发布。
+        repo::servers::update_health(
+            &fixture.state.db.pool,
+            &fixture.server_id,
+            "0.9.5",
+            &repo::servers::HealthSnapshot {
+                interfaces_json: r#"[{"name":"eth1","addresses":["10.0.0.7"]}]"#.into(),
+                interfaces_reported: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        crate::enforcement::reconcile_once(&fixture.state)
+            .await
+            .unwrap();
+        let desired = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                if let Some(desired) = next_desired(&mut subscription.receiver).await {
+                    return desired;
+                }
+            }
+        })
+        .await
+        .expect("对账应触发重新发布");
+        assert_eq!(desired.version, 1);
+        let node = desired.xray["inbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|inbound| inbound["tag"] != "api")
+            .unwrap();
+        assert_eq!(node["listen"], "10.0.0.7");
+    }
+}
+
 /// 真实 WebSocket 集成测试：首帧超时、帧大小限制、断开语义。
 ///
 /// 不 mock socket：用 axum 起一个只挂 `/api/agent/ws` 的本地服务，客户端用
@@ -6046,6 +6544,69 @@ mod ws_tests {
         assert_eq!(row.status, "offline", "超大帧不能把服务器标成在线");
         assert_eq!(row.agent_version, None, "超大帧不能产生任何落库更新");
         assert!(row.last_seen_at.is_none());
+    }
+
+    /// 主控 Agent WS 入站上限提升到 8 MiB：大于旧上限 1 MiB、小于 8 MiB 的
+    /// 合法心跳（4C 的单帧预算为 7 MiB）必须被正常受理并落库，连接不能断。
+    #[tokio::test]
+    async fn heartbeat_larger_than_one_mib_is_accepted_and_connection_stays_alive() {
+        let (state, server_id, token) = state_with_server().await;
+        let server = TestServer::start(state.clone(), Duration::from_secs(5)).await;
+        let mut socket = server.connect().await;
+        socket
+            .send(ClientMessage::Text(hello_json(&token, "hk-big", "0.19.15")))
+            .await
+            .unwrap();
+        assert!(matches!(
+            next_message(&mut socket).await,
+            Some(MasterMessage::Ack(_))
+        ));
+
+        let big_interface = format!("eth-big-{}", "a".repeat(2 * 1024 * 1024));
+        let heartbeat = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 1,
+            "agent_version": "0.19.15",
+            "protocol_version": 39,
+            "uptime_secs": 1,
+            "load1": 42.5,
+            "mem_used": 1,
+            "mem_total": 2,
+            "disk_used": 1,
+            "disk_total": 2,
+            "xray_running": true,
+            "nginx_running": true,
+            "interfaces": [{"name": big_interface, "addresses": ["10.0.0.9"]}],
+            "interfaces_reported": true,
+        })
+        .to_string();
+        assert!(
+            heartbeat.len() > 1024 * 1024 && heartbeat.len() < AGENT_MAX_MESSAGE,
+            "测试心跳必须在旧上限与 8 MiB 新上限之间：{}",
+            heartbeat.len()
+        );
+        socket.send(ClientMessage::Text(heartbeat)).await.unwrap();
+
+        let mut persisted = false;
+        for _ in 0..300 {
+            if let Ok(row) = repo::servers::find_by_id(&state.db.pool, &server_id).await {
+                if row.load1 == Some(42.5) && row.interfaces_json.len() > 1024 * 1024 {
+                    persisted = true;
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(persisted, "2 MiB 心跳必须被受理并落库");
+
+        // 连接仍然存活且可收主控消息。
+        assert_eq!(state.hub.publish(&server_id, MasterMessage::Ping), 1);
+        assert!(
+            matches!(next_message(&mut socket).await, Some(MasterMessage::Ping)),
+            "大心跳之后连接仍必须可收发"
+        );
+        socket.close(None).await.unwrap();
+        wait_status(&state, &server_id, "offline").await;
     }
 
     /// 超长 Hello 字段在查库之前就被拒绝。

@@ -206,6 +206,11 @@ pub async fn export(State(state): State<AppState>, user: CurrentUser) -> AppResu
 pub struct RestoreOptions {
     #[serde(default)]
     pub force: bool,
+    /// 已有 `.restore-pending` 时是否允许覆盖。默认 `false`（返回 409
+    /// `backup.restore_pending_exists`），避免两个管理员并发恢复时后者静默
+    /// 替换前者排定的备份。
+    #[serde(default)]
+    pub overwrite: bool,
 }
 
 /// `POST /api/v1/backup/restore`：上传 `.db` / `.db.gz` / `.db.gz.enc`，落盘为待恢复文件。
@@ -216,10 +221,18 @@ pub async fn restore(
     body: Body,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
+    // 恢复预览、上传落位与取消共用同一把进程内互斥：两个管理员并发恢复
+    // 不同备份时串行执行，后者会看到前者落位的 pending（默认 409，显式
+    // overwrite=true 才覆盖），响应/审计与实际 pending 始终一致。
+    let _guard = state.restore_lock.clone().lock_owned().await;
     let db_path = backup_db_path(&state)?;
     let dir = parent_dir(&db_path);
     fs_security::create_private_dir(dir)?;
     let pending = backup::pending_path(&db_path);
+    let overwritten = pending.exists();
+    if overwritten && !options.overwrite {
+        return Err(restore_pending_exists_error());
+    }
     let token = uuid::Uuid::new_v4();
     // 恢复与导出 / `/backup/info` 使用同一个 state 上限（默认 2 GiB，可配置）。
     // 这里只读一次，上传、解压、结构校验三条路径都用同一个值。
@@ -229,6 +242,12 @@ pub async fn restore(
     let upload = dir.join(format!(".pierwave-restore-upload-{token}.tmp"));
     let _upload_guard = TempFile::new(upload.clone());
     save_body(body, &upload, max_bytes).await?;
+    // 上传归档（解密/解压前）的摘要也写进 sidecar，便于事后核对管理员上传的
+    // 到底是哪一份文件；待恢复数据库本身的摘要见下面的 `identity`。
+    let archive_sha256 = backup::sha256_file(&upload)
+        .await
+        .map_err(|error| AppError::Internal(error.context("计算上传归档摘要失败")))?
+        .0;
 
     // 按内容判断：加密信封 / gzip / 裸 SQLite。历史明文备份继续可用。
     let format = upload_format(&upload)?;
@@ -303,17 +322,29 @@ pub async fn restore(
     // 也会被旧库覆盖；现场 Agent 的 token 也可能与恢复后的哈希不一致。
     let preview = restore_preview(&state, &raw_path).await?;
 
+    // 待恢复文件的身份摘要：在落位前对（已解密/已解压/已按 force 丢弃旧秘密的）
+    // 候选数据库计算，随 sidecar 一起落位；响应把同一摘要返回给管理员。
+    // 启动应用前会再次核对 pending 文件的 SHA-256。
+    let (pending_sha256, pending_bytes) = backup::sha256_file(&raw_path)
+        .await
+        .map_err(|error| AppError::Internal(error.context("计算待恢复备份摘要失败")))?;
+    let identity = backup::PendingIdentity {
+        sha256: pending_sha256,
+        bytes: pending_bytes,
+        archive_sha256: Some(archive_sha256.clone()),
+        phase: backup::PendingPhase::Landed,
+    };
+
     // 原子写：校验通过的完整文件已经写盘并 sync，落位只做同目录 rename，
     // 随后 fsync 父目录；同步失败会撤销落位并返回可读错误。
-    backup::land_pending_restore_with_sync(&raw_path, &pending, &*state.restore_fsync).map_err(
-        |error| {
-            AppError::internal_coded(
-                "backup.restore_sync_failed",
-                Some(json!({ "path": dir.display().to_string() })),
-                format!("{error:#}"),
-            )
-        },
-    )?;
+    let identity = backup::land_pending_restore_checked(
+        &raw_path,
+        &pending,
+        options.overwrite,
+        Some(&identity),
+        &*state.restore_fsync,
+    )
+    .map_err(|error| restore_landing_error(error, dir))?;
     // 恢复要重启才真正替换数据库；先清掉概览/服务器态势短缓存，避免管理员在
     // 重启前看到旧流量数字与旧健康聚合。
     state.overview_traffic.clear();
@@ -331,6 +362,9 @@ pub async fn restore(
             "compressed": compressed,
             "encrypted": format == UploadFormat::Encrypted,
             "forced": options.force,
+            "overwritten": overwritten,
+            "sha256": identity.sha256.clone(),
+            "archive_sha256": identity.archive_sha256.clone(),
             "unreadable_secrets": unreadable,
             "settings_changed": preview.settings_diff.len(),
             "servers_needing_token_refresh": preview.servers_needing_token_refresh.len(),
@@ -343,8 +377,12 @@ pub async fn restore(
         "restart_required": true,
         "pending": {
             "uploaded_at": uploaded_at(&pending),
-            "bytes": raw_bytes,
+            "bytes": identity.bytes,
+            "sha256": identity.sha256,
+            "archive_sha256": identity.archive_sha256,
         },
+        // 本次是否覆盖了此前已经排定的待恢复备份。
+        "overwritten": overwritten,
         // 只列值不同（或秘密键名不同）的设置；无差异时是空数组。
         "settings_diff": preview.settings_diff,
         // 只给数量与名称，绝不返回 token_hash。
@@ -399,19 +437,21 @@ struct RemovedServerPreview {
 
 /// 在落位 pending 之前读取候选库，算出恢复后会变化的设置与需要刷新 token 的服务器。
 ///
-/// 只读打开候选库；任何失败都让恢复请求失败（此时还没落位，管理员可以重新上传），
+/// 只读候选库安全打开（WAL 裸库用 immutable 或私有副本，不改原文件）；
+/// 任何失败都让恢复请求失败（此时还没落位，管理员可以重新上传），
 /// 而不是先落位、再因为预览失败返回 500。
 async fn restore_preview(state: &AppState, raw_path: &Path) -> AppResult<RestorePreview> {
-    let restored = backup::open_readonly_pool(raw_path).await?;
+    let restored = backup::open_candidate_pool(raw_path).await?;
     let result = async {
         let before = state.settings.get_or_load(&state.db).await;
-        let after = crate::routes::settings::load_from_pool(&restored, state.db.secret_key()).await;
+        let after =
+            crate::routes::settings::load_from_pool(restored.pool(), state.db.secret_key()).await;
         let mut settings_diff = crate::routes::settings::restore_diff(&before, &after);
 
         // 公开状态白名单不是 settings 表里的键：只比数量，并用「公开 N 台」展示，
         // 不把服务器 id 列表塞进响应。
         let visible_before = repo::servers::public_visible_count(&state.db.pool).await?;
-        let visible_after = repo::servers::public_visible_count(&restored).await?;
+        let visible_after = repo::servers::public_visible_count(restored.pool()).await?;
         if visible_before != visible_after {
             settings_diff.push(json!({
                 "key": "public_status_servers",
@@ -424,7 +464,7 @@ async fn restore_preview(state: &AppState, raw_path: &Path) -> AppResult<Restore
         // （重置 token 会主动断开旧连接）。恢复后哈希变了，现场 Agent 就无法
         // 再注册；只报名称与数量，不报 hash。
         let current_servers = repo::servers::list(&state.db.pool).await?;
-        let restored_servers = repo::servers::list(&restored).await?;
+        let restored_servers = repo::servers::list(restored.pool()).await?;
         let current_hashes: HashMap<&str, &str> = current_servers
             .iter()
             .map(|server| (server.id.as_str(), server.token_hash.as_str()))
@@ -499,6 +539,8 @@ pub async fn cancel_restore(
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
+    // 与上传落位/恢复预览共用同一把锁：取消不会插进正在落位的上传中间。
+    let _guard = state.restore_lock.clone().lock_owned().await;
     let db_path = backup_db_path(&state)?;
     let pending = backup::pending_path(&db_path);
     if !pending.exists() {
@@ -511,16 +553,42 @@ pub async fn cancel_restore(
     let bytes = std::fs::metadata(&pending)
         .map(|meta| meta.len())
         .unwrap_or(0);
+    let identity = backup::load_pending_identity(&db_path);
     std::fs::remove_file(&pending)?;
+    // 主文件删除后，身份 sidecar 与可能存在的旁路文件一并清掉，避免下一次
+    // 落位或旧 pending 兼容逻辑读到过期记录。
+    let meta = backup::pending_identity_path(&db_path);
+    for sidecar in [
+        meta,
+        append_path_suffix(&pending, "-wal"),
+        append_path_suffix(&pending, "-shm"),
+        append_path_suffix(&pending, "-journal"),
+    ] {
+        if sidecar.exists() {
+            if let Err(error) = std::fs::remove_file(&sidecar) {
+                tracing::warn!(
+                    path = %sidecar.display(),
+                    %error,
+                    "清理待恢复备份的旁路/身份文件失败"
+                );
+            }
+        }
+    }
     audit::record(
         &state,
         &user.0,
         "backup.restore.cancel",
         "backup",
-        json!({ "bytes": bytes }),
+        json!({
+            "bytes": bytes,
+            "sha256": identity.as_ref().map(|identity| identity.sha256.clone()),
+        }),
     )
     .await;
-    Ok(Json(json!({ "cancelled": true })))
+    Ok(Json(json!({
+        "cancelled": true,
+        "sha256": identity.map(|identity| identity.sha256),
+    })))
 }
 
 /// `GET /api/v1/backup/remote`：异地备份状态与最近文件列表。
@@ -753,13 +821,63 @@ fn parent_dir(db_path: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
+fn append_path_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// 已有待恢复备份且未显式 `overwrite=true`：409，不覆盖已有 pending。
+fn restore_pending_exists_error() -> AppError {
+    AppError::conflict(
+        "backup.restore_pending_exists",
+        None,
+        "已有一个待恢复的备份尚未应用；如确认覆盖请加 ?overwrite=true / \
+         A restore is already pending; append ?overwrite=true to replace it",
+    )
+}
+
+/// 恢复落位错误：已有 pending 的竞争返回 409；同步失败保留 500
+/// `backup.restore_sync_failed`；其它落位/权限错误也带可读原因，不误报成功。
+fn restore_landing_error(error: anyhow::Error, parent: &Path) -> AppError {
+    if let Some(domain) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<DomainError>())
+    {
+        if domain.code == "backup.restore_pending_exists" {
+            return AppError::conflict(domain.code, domain.params_option(), domain.message.clone());
+        }
+        if domain.code == "backup.restore_sync_failed" {
+            return AppError::internal_coded(
+                domain.code,
+                domain.params_option(),
+                domain.message.clone(),
+            );
+        }
+    }
+    AppError::internal_coded(
+        "backup.restore_sync_failed",
+        Some(json!({ "path": parent.display().to_string() })),
+        format!("{error:#}"),
+    )
+}
+
 fn pending_info(db_path: &Path) -> Value {
     let pending = backup::pending_path(db_path);
     match std::fs::metadata(&pending) {
-        Ok(meta) if meta.is_file() => json!({
-            "uploaded_at": uploaded_at(&pending),
-            "bytes": meta.len(),
-        }),
+        Ok(meta) if meta.is_file() => {
+            // sidecar 缺失（旧版本落位的 pending / 手工放置）时摘要为 null，
+            // 但仍正常报告 pending 状态；启动应用阶段同样兼容这类旧 pending。
+            let identity = backup::load_pending_identity(db_path);
+            json!({
+                "uploaded_at": uploaded_at(&pending),
+                "bytes": meta.len(),
+                "sha256": identity.as_ref().map(|identity| identity.sha256.clone()),
+                "archive_sha256": identity
+                    .as_ref()
+                    .and_then(|identity| identity.archive_sha256.clone()),
+            })
+        }
         _ => Value::Null,
     }
 }
@@ -874,7 +992,7 @@ fn gunzip_file(source: &Path, target: &Path, max_bytes: u64) -> Result<u64, Stri
     result
 }
 
-/// 流式落盘，边写边计数，避免把整个上传体（最大 2 GiB）读进内存。
+/// 流式落盘，边写边计数并计算摘要，避免把整个上传体（最大 2 GiB）读进内存。
 async fn save_body(body: Body, target: &Path, max_bytes: u64) -> AppResult<u64> {
     let mut options = tokio::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -939,6 +1057,7 @@ mod tests {
     use pierwave_domain::repo;
     use pierwave_domain::repo::users::{self, NewUser};
     use pierwave_domain::Db;
+    use sha2::{Digest, Sha256};
 
     struct TestDir {
         path: PathBuf,
@@ -1626,17 +1745,27 @@ mod tests {
                 .cloned()
                 .collect::<Vec<_>>(),
             vec![
+                "archive_sha256",
                 "bytes",
                 "compressed",
                 "encrypted",
                 "forced",
+                "overwritten",
                 "servers_needing_token_refresh",
                 "servers_removed_by_restore",
                 "settings_changed",
+                "sha256",
                 "unreadable_secrets",
             ],
             "{detail}"
         );
+        assert_eq!(detail["overwritten"], false);
+        assert_eq!(
+            detail["sha256"].as_str().unwrap().len(),
+            64,
+            "待恢复数据库摘要应为 SHA-256 十六进制：{detail}"
+        );
+        assert_eq!(detail["archive_sha256"].as_str().unwrap().len(), 64);
         let rendered = detail.to_string();
         assert!(
             !rendered.contains(token_canary),
@@ -2402,6 +2531,10 @@ mod tests {
         bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b
     }
 
+    fn sha256_hex(bytes: &[u8]) -> String {
+        hex::encode(Sha256::digest(bytes))
+    }
+
     #[tokio::test]
     async fn remote_upload_puts_snapshot_and_only_prunes_same_prefix() {
         let fake = crate::webdav_fake::FakeDav::start(crate::webdav_fake::FakeState {
@@ -2860,5 +2993,430 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("没有待恢复"));
+    }
+
+    /// 第4轮：WAL journal_mode 的裸 `.db`（无 `-wal` / `-shm` 旁路）既能直接
+    /// 上传，也能 gzip 后上传：校验、秘密扫描、恢复预览与 `/backup/info` 摘要
+    /// 都必须可用。
+    #[tokio::test]
+    async fn wal_mode_raw_and_gzip_uploads_are_accepted_with_preview_and_digest() {
+        let (dir, app, state, cookie) = setup("wal-upload").await;
+        // 备份里有当前密钥加密的秘密设置，确保秘密扫描路径真的被执行。
+        repo::settings::set(
+            &state.db.pool,
+            "telegram_bot_token",
+            &secret_box::encrypt_setting(state.db.secret_key(), "123456:wal-route-token"),
+        )
+        .await
+        .unwrap();
+        repo::servers::create(&state.db.pool, "wal-srv", "4.4.4.4", "external")
+            .await
+            .unwrap();
+        // 让主库文件包含全部已提交数据，再只复制主文件（无旁路）。
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let raw_path = dir.file("wal-route-raw.db");
+        std::fs::copy(dir.db_path(), &raw_path).unwrap();
+        assert!(!dir.file("wal-route-raw.db-wal").exists());
+        assert!(!dir.file("wal-route-raw.db-shm").exists());
+        let raw_bytes = std::fs::read(&raw_path).unwrap();
+        assert_eq!(
+            &raw_bytes[18..20],
+            &[2, 2],
+            "上传体必须是 WAL journal_mode 的裸库"
+        );
+        let raw_sha = sha256_hex(&raw_bytes);
+
+        // 1) 裸 `.db` 上传。
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            raw_bytes.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "WAL 裸库上传不能因只读校验被拒：{}",
+            String::from_utf8_lossy(&body)
+        );
+        let payload = json(&body);
+        assert_eq!(payload["restart_required"], true);
+        assert_eq!(payload["pending"]["sha256"], raw_sha, "{payload}");
+        assert_eq!(payload["pending"]["archive_sha256"], raw_sha, "{payload}");
+        assert_eq!(
+            payload["pending"]["bytes"].as_u64(),
+            Some(raw_bytes.len() as u64),
+            "{payload}"
+        );
+        assert!(
+            payload["settings_diff"].is_array(),
+            "恢复预览必须成功：{payload}"
+        );
+        assert_eq!(payload["overwritten"], false);
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let info = json(&body);
+        assert_eq!(info["pending"]["sha256"], raw_sha, "{info}");
+        assert_eq!(info["pending"]["archive_sha256"], raw_sha, "{info}");
+
+        // 清掉 pending 后测试 gzip 上传。
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::DELETE,
+            "/api/v1/backup/restore",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&raw_bytes).unwrap();
+        let gz = encoder.finish().unwrap();
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            gz.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "WAL 裸库 gzip 上传不能因只读校验被拒：{}",
+            String::from_utf8_lossy(&body)
+        );
+        let payload = json(&body);
+        assert_eq!(payload["pending"]["sha256"], raw_sha, "{payload}");
+        assert_eq!(
+            payload["pending"]["archive_sha256"],
+            sha256_hex(&gz),
+            "归档摘要应记录上传的 gzip 字节：{payload}"
+        );
+        let pending = backup::pending_path(&dir.db_path());
+        assert!(std::fs::read(&pending)
+            .unwrap()
+            .starts_with(backup::SQLITE_MAGIC));
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let info = json(&body);
+        assert_eq!(info["pending"]["sha256"], raw_sha, "{info}");
+    }
+
+    /// 已有 pending 时默认 409，不覆盖；显式 `overwrite=true` 才覆盖，且响应、
+    /// `/backup/info`、审计与实际 pending 文件摘要一致。
+    #[tokio::test]
+    async fn restore_rejects_existing_pending_unless_overwrite_and_updates_digest() {
+        let (dir, app, state, cookie) = setup("restore-overwrite").await;
+
+        let backup1 = export_bytes(&app, &cookie).await;
+        let raw1 = gunzip(&secret_box::open(state.db.secret_key(), &backup1).unwrap());
+        // 让第二份备份包含不同的数据，确保两份待恢复文件摘要不同。
+        users::create(
+            &state.db.pool,
+            NewUser {
+                username: "second-admin".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let backup2 = export_bytes(&app, &cookie).await;
+        let raw2 = gunzip(&secret_box::open(state.db.secret_key(), &backup2).unwrap());
+        let sha1 = sha256_hex(&raw1);
+        let sha2 = sha256_hex(&raw2);
+        assert_ne!(sha1, sha2, "两份备份必须不同");
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            backup1.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let first = json(&body);
+        assert_eq!(first["pending"]["sha256"], sha1, "{first}");
+        assert_eq!(first["pending"]["archive_sha256"], sha256_hex(&backup1));
+        assert_eq!(first["overwritten"], false);
+
+        // 不改 overwrite：409，已有 pending 不能被静默覆盖。
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore",
+            backup2.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "已有 pending 默认必须 409：{}",
+            String::from_utf8_lossy(&body)
+        );
+        let payload = json(&body);
+        assert_eq!(
+            payload["code"], "backup.restore_pending_exists",
+            "{payload}"
+        );
+        let (_, _, info_body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        let info = json(&info_body);
+        assert_eq!(
+            info["pending"]["sha256"], sha1,
+            "拒绝覆盖后 pending 仍是第一份"
+        );
+
+        // 显式 overwrite=true：覆盖成功，响应/info/实际文件摘要一致。
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::POST,
+            "/api/v1/backup/restore?overwrite=true",
+            backup2.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let second = json(&body);
+        assert_eq!(second["overwritten"], true, "{second}");
+        assert_eq!(second["pending"]["sha256"], sha2, "{second}");
+        assert_eq!(
+            second["pending"]["archive_sha256"],
+            sha256_hex(&backup2),
+            "{second}"
+        );
+        let pending = backup::pending_path(&dir.db_path());
+        let (pending_sha, _) = backup::sha256_file(&pending).await.unwrap();
+        assert_eq!(pending_sha, sha2, "实际 pending 文件摘要必须与响应一致");
+        assert_eq!(std::fs::read(&pending).unwrap(), raw2);
+        let (_, _, info_body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        let info = json(&info_body);
+        assert_eq!(info["pending"]["sha256"], sha2, "{info}");
+        assert_eq!(info["pending"]["bytes"], raw2.len() as u64, "{info}");
+
+        let entry = repo::audit::list(&state.db.pool, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.action == "backup.restore.schedule")
+            .expect("恢复必须写审计");
+        let detail = entry.detail.expect("backup.restore.schedule 必须带 detail");
+        assert_eq!(detail["overwritten"], true, "{detail}");
+        assert_eq!(detail["sha256"], sha2, "{detail}");
+        assert_eq!(detail["archive_sha256"], sha256_hex(&backup2), "{detail}");
+    }
+
+    /// 两个并发恢复请求被进程内互斥串行化：先前一个持锁落位，后一个看到
+    /// pending 后返回 409，不会出现「响应 A 但 pending 是 B」。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn concurrent_restores_serialize_and_only_one_is_accepted() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let (dir, app, mut state, cookie) = setup("restore-concurrent").await;
+        let backup = export_bytes(&app, &cookie).await;
+        let entered = Arc::new(AtomicBool::new(false));
+        let entered_in_sync = entered.clone();
+        state.restore_fsync = Arc::new(move |path: &Path| {
+            entered_in_sync.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            fs_security::sync_dir(path)
+        });
+        let app = crate::app::router(state);
+
+        let first = {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            let body = backup.clone();
+            tokio::spawn(async move {
+                request(
+                    &app,
+                    Some(&cookie),
+                    Method::POST,
+                    "/api/v1/backup/restore",
+                    body,
+                )
+                .await
+            })
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !entered.load(Ordering::SeqCst) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "第一个恢复请求未进入落位 fsync 阶段"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let second = {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            let body = backup.clone();
+            tokio::spawn(async move {
+                request(
+                    &app,
+                    Some(&cookie),
+                    Method::POST,
+                    "/api/v1/backup/restore",
+                    body,
+                )
+                .await
+            })
+        };
+        let (first_status, _, first_body) = first.await.unwrap();
+        let (second_status, _, second_body) = second.await.unwrap();
+        assert_eq!(
+            first_status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&first_body)
+        );
+        assert_eq!(
+            second_status,
+            StatusCode::CONFLICT,
+            "并发第二个恢复必须 409：{}",
+            String::from_utf8_lossy(&second_body)
+        );
+        assert_eq!(json(&second_body)["code"], "backup.restore_pending_exists");
+        let pending = backup::pending_path(&dir.db_path());
+        assert!(pending.exists());
+        let (pending_sha, _) = backup::sha256_file(&pending).await.unwrap();
+        let payload = json(&first_body);
+        assert_eq!(
+            payload["pending"]["sha256"], pending_sha,
+            "成功响应的摘要必须与实际 pending 一致"
+        );
+        let (_, _, info_body) = request(
+            &app,
+            Some(&cookie.clone()),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(json(&info_body)["pending"]["sha256"], pending_sha);
+    }
+
+    /// 取消与上传落位共用同一把锁：上传还在 fsync 期间，取消必须等它释放锁
+    /// 后再执行，不会把刚落位的 pending 在恢复响应前删掉。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancel_waits_for_inflight_restore_landing_lock() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let (dir, app, mut state, cookie) = setup("restore-cancel-lock").await;
+        let backup = export_bytes(&app, &cookie).await;
+        let entered = Arc::new(AtomicBool::new(false));
+        let sync_finished = Arc::new(AtomicBool::new(false));
+        let entered_in_sync = entered.clone();
+        let finished = sync_finished.clone();
+        state.restore_fsync = Arc::new(move |path: &Path| {
+            entered_in_sync.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let result = fs_security::sync_dir(path);
+            finished.store(true, Ordering::SeqCst);
+            result
+        });
+        let app = crate::app::router(state);
+
+        let restore = {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            tokio::spawn(async move {
+                request(
+                    &app,
+                    Some(&cookie),
+                    Method::POST,
+                    "/api/v1/backup/restore",
+                    backup,
+                )
+                .await
+            })
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !entered.load(Ordering::SeqCst) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "恢复请求未进入落位 fsync 阶段"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let cancel = {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            let sync_finished = sync_finished.clone();
+            tokio::spawn(async move {
+                let response = request(
+                    &app,
+                    Some(&cookie),
+                    Method::DELETE,
+                    "/api/v1/backup/restore",
+                    Vec::new(),
+                )
+                .await;
+                (response, sync_finished.load(Ordering::SeqCst))
+            })
+        };
+        let (restore_status, _, restore_body) = restore.await.unwrap();
+        let ((cancel_status, _, cancel_body), cancel_saw_sync_finished) = cancel.await.unwrap();
+        assert_eq!(
+            restore_status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&restore_body)
+        );
+        assert_eq!(
+            cancel_status,
+            StatusCode::OK,
+            "取消应等落位完成后删除 pending：{}",
+            String::from_utf8_lossy(&cancel_body)
+        );
+        assert!(
+            cancel_saw_sync_finished,
+            "取消不能在恢复落位 fsync 完成前插进来（说明未共用同一把锁）"
+        );
+        assert!(
+            !backup::pending_path(&dir.db_path()).exists(),
+            "取消完成后 pending 应被删除"
+        );
     }
 }

@@ -95,6 +95,21 @@ pub const CHAIN_STRATEGY_PROTOCOL_VERSION: u32 = 27;
 /// 路径上拒绝把 3+ 跳隧道下发到旧 Agent，绝不降级。
 pub const TUNNEL_MULTIHOP_PROTOCOL_VERSION: u32 = 24;
 
+/// 主控开始支持 **隧道引擎的安全封装**（`engine = tunnel` 的 TLS / Noise
+/// 握手与帧中继）的最低 Agent 协议版本（协议 20）。
+///
+/// 仅常量：供主控 / 域层在下发或保存链时做能力门禁，不改动任何 wire 字段，
+/// 也不改变 [`PROTOCOL_VERSION`]。协议 20 之前的 Agent 不认识 tunnel 引擎。
+pub const TUNNEL_SECURITY_PROTOCOL_VERSION: u32 = 20;
+
+/// 主控开始支持 **隧道 UDP 中继**（QUIC 承载 UDP 数据报）的最低 Agent 协议
+/// 版本（协议 21）。
+///
+/// 仅常量：供主控 / 域层做能力门禁。后续的 Noise + UDP 需要协议 25
+/// （[`TUNNEL_NOISE_UDP_PROTOCOL_VERSION`]），3–6 跳需要协议 24
+/// （[`TUNNEL_MULTIHOP_PROTOCOL_VERSION`]），都严格晚于本常量。
+pub const TUNNEL_UDP_PROTOCOL_VERSION: u32 = 21;
+
 /// 主控开始支持 **Noise 模式 + UDP 中继**（QUIC 用 hop_secret 派生的自签证书 +
 /// 指纹固定）的最低 Agent 协议版本。
 ///
@@ -1399,10 +1414,29 @@ mod tests {
             "3–6 跳隧道从协议 24 开始支持"
         );
         assert_eq!(
+            TUNNEL_SECURITY_PROTOCOL_VERSION, 20,
+            "隧道安全封装从协议 20 开始支持"
+        );
+        assert_eq!(
+            TUNNEL_UDP_PROTOCOL_VERSION, 21,
+            "隧道 UDP 中继从协议 21 开始支持"
+        );
+        assert_eq!(
             TUNNEL_NOISE_UDP_PROTOCOL_VERSION, 25,
             "Noise + UDP 从协议 25 开始支持"
         );
         assert_eq!(UDP_PROTOCOL_VERSION, 16, "仅 UDP 从协议 16 开始支持");
+        // 能力版本映射必须随协议演进单调递增，且都已被当前协议覆盖：
+        // 隧道安全封装(20) < 隧道 UDP(21) < 多跳(24) < Noise+UDP(25) <= 当前协议。
+        const {
+            assert!(
+                TUNNEL_SECURITY_PROTOCOL_VERSION < TUNNEL_UDP_PROTOCOL_VERSION
+                    && TUNNEL_UDP_PROTOCOL_VERSION < TUNNEL_MULTIHOP_PROTOCOL_VERSION
+                    && TUNNEL_MULTIHOP_PROTOCOL_VERSION < TUNNEL_NOISE_UDP_PROTOCOL_VERSION
+                    && TUNNEL_NOISE_UDP_PROTOCOL_VERSION <= PROTOCOL_VERSION,
+                "隧道能力门禁版本必须单调递增且不高于当前 PROTOCOL_VERSION"
+            );
+        }
 
         // 旧主控的 JSON 没有 udp：必须解析成 false，也就是「只监听 TCP」，
         // 升级 Agent 不能因此凭空多开一个 UDP 端口。

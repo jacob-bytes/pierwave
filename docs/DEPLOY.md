@@ -810,6 +810,20 @@ only one request rebuilds it (single-flight); waiters share that result and get
 （如 `install.dist_unavailable` / `install.https_required`）和 curl 错误，而不是只报一个
 curl 退出码。
 
+**升级安全与回滚。** 覆盖 `/usr/local/bin/pierwave-agent` 前会把现有二进制备份为
+`/usr/local/bin/pierwave-agent.bak`（权限 0755）；新二进制 `systemctl restart` 或
+`is-active` 失败时自动恢复旧二进制并重启旧版本，脚本仍以非 0 退出并输出中英双语
+回滚结论。下载响应带 `X-Checksum-Sha256` 时脚本在本机再校验一次 sha256，不匹配
+（或本机没有 `sha256sum` / `shasum` / `openssl`）拒绝安装、不覆盖旧二进制；响应不带
+该头时保持兼容。`upgrade` 只允许 `https://`，仅回环地址（`127.0.0.1` / `localhost` /
+`[::1]`）允许明文 `http://`；非回环 `http://` 在下载前直接失败（中英提示），
+`uninstall` 不受此限制。安装的 unit 在 `[Service]` 段包含 `LimitNOFILE=65535`
+（与 Agent 自升级迁移模板一致），`uninstall` 同时删除 `.bak`。
+
+**心跳大小。** Agent 心跳发送预算为 7 MiB（超限先裁剪逐目标探测/错误详情）；
+主控 Agent 反向 WebSocket 入站上限为 8 MiB（消息与单帧同为 8 MiB），只放宽 Agent
+入站，不放宽鉴权或其它 HTTP 端点；鉴权失败、超长 Hello 字段等门禁不变。
+
 **目标主机需要 Xray-core。** Agent 默认执行 `xray run -test -config` 与
 `systemctl restart xray`，因此请先把 Xray-core 安装到 PATH 并让 `xray` 服务运行起来；
 安装/升级脚本会用 `systemctl is-active xray` 检查服务：缺少 `xray` 二进制或服务不是
@@ -838,6 +852,20 @@ curl 退出码。
 > / `geosite.dat` are not required (explicit CIDR rules are generated). `scripts/install.sh
 > --with-xray` only installs the official binary on the master host, does not create an xray
 > config or service, and still warns that an `xray` service must be enabled separately.
+> Before replacing `/usr/local/bin/pierwave-agent`, install/upgrade backs up the existing
+> binary as `/usr/local/bin/pierwave-agent.bak`; if `systemctl restart` or `is-active`
+> fails, the old binary is restored and restarted and the script exits non-zero with a
+> bilingual rollback result. When the download response carries `X-Checksum-Sha256`, the
+> script verifies sha256 locally and refuses to install/overwrite on mismatch (or when no
+> `sha256sum` / `shasum` / `openssl` is present); responses without the header stay
+> compatible. `upgrade` accepts only `https://`, with plaintext `http://` limited to
+> loopback (`127.0.0.1` / `localhost` / `[::1]`); non-loopback `http://` fails before
+> downloading (`uninstall` is not restricted). The installed unit sets
+> `LimitNOFILE=65535` inside `[Service]` (matching the Agent self-upgrade migration
+> template), and `uninstall` removes the `.bak` too. The Agent heartbeat budget is 7 MiB
+> (over-budget heartbeats trim per-target probes/errors); the master accepts Agent
+> reverse-WebSocket frames/messages up to 8 MiB, without loosening authentication or any
+> other HTTP endpoint.
 
 **自定义 xray systemd unit。** 如果 Xray 的 unit 不叫 `xray`（例如 `xray@node`），
 在 `/etc/pierwave-agent/config.toml` 里设置 `xray_unit = "xray@node"`，并**同时**
@@ -1259,7 +1287,22 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
   treated as unset. The Dockerfile and compose pass `PIERWAVE_LOG=info`
   explicitly, so a production container does not start with request-level debug
   logging.
-- 备份数据库与证书：SQLite 用 WAL，拷之前先 `sqlite3 pierwave.db ".backup"`，不要直接 cp 主库；
+- 备份数据库与证书：SQLite 用 WAL，拷之前先 `sqlite3 pierwave.db ".backup"`，不要直接 cp 主库
+  （直接 cp 主库会漏掉还在 `-wal` 里未 checkpoint 的已提交数据）。`.backup` 产物可能保留
+  WAL 文件头但没有 `-wal`/`-shm` 旁路；这种裸 `.db`（或 gzip 后的 `.db.gz`）可以直接通过
+  `POST /api/v1/backup/restore` 上传或在停服后手工放为 `<db>.restore-pending`，校验/秘密
+  扫描/预览会在不改原文件的前提下安全读取（`immutable=1` 或私有临时副本）。手工放/替换
+  pending 时如旁边有旧的 `<db>.restore-pending.meta`，请一并删除（否则启动会按摘要不一致
+  拒绝）；
+  / Back up the database and certificates: SQLite uses WAL, so run
+  `sqlite3 pierwave.db ".backup"` before copying instead of directly copying the main file
+  (a plain copy misses committed data still in `-wal`). A `.backup` artifact may keep the
+  WAL header without `-wal`/`-shm` sidecars; such a raw `.db` (or gzipped `.db.gz`) can be
+  uploaded through `POST /api/v1/backup/restore` or manually placed as
+  `<db>.restore-pending` while stopped. Validation, secret scanning and preview read it
+  safely without modifying the original (`immutable=1` or a private temporary copy). When
+  manually placing or replacing pending, delete any stale
+  `<db>.restore-pending.meta` next to it (otherwise startup rejects the digest mismatch).
 - 证书私钥在库里，备份即包含私钥，注意存放权限；
 - **不要把 `data/secret.key` 打进数据库备份包**：主密钥必须与数据分开保管，否则一份泄漏的
   备份包会同时带走密文和钥匙，加密备份/设置就失去意义；恢复时也容易把错误实例的密钥
@@ -1284,6 +1327,25 @@ Agent 本机配置，不依赖这个 base），`stop` / `restart` 不受影响�
   (including certificate private keys and password hashes); startup removes copies older
   than 7 days. Once rollback is no longer needed, stop the service and delete them with
   `rm -f data/pierwave.db.pre-restore-*`.
+
+- 恢复上传默认**拒绝覆盖**已存在的 `<db>.restore-pending`：返回 409
+  `backup.restore_pending_exists`。确认覆盖同一时间只保留新备份时，在请求上加
+  `?overwrite=true`；响应与 `GET /api/v1/backup/info` 的 `pending` 会给出
+  `sha256` / `archive_sha256` 摘要（旧 pending 无 sidecar 时为 `null`）。启动应用恢复时
+  会核对摘要；应用失败（旧库损坏/0 字节、权限、磁盘、rename/fsync 失败）会保留
+  pending 与旧库并继续用旧库启动，不会让主控无法启动。旧库不可读时恢复会把服务器
+  `config_version` 提升到 `max(备份版本, 当前 Unix 秒) + 1` 并记录告警，避免 Agent
+  版本回退冲突。详见 [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md)。
+  / A restore upload **refuses to overwrite** an existing `<db>.restore-pending` by
+  default (409 `backup.restore_pending_exists`). Append `?overwrite=true` when you
+  intentionally want to replace it. The restore response and `pending` in
+  `GET /api/v1/backup/info` include `sha256` / `archive_sha256` digests (`null` for legacy
+  pending files without a sidecar). Startup verifies the digest; restore-apply failures
+  (corrupt/zero-byte old database, permission, disk, rename/fsync failures) keep both the
+  pending file and the old database and let the master start on the old database instead of
+  exiting. When the old database is unreadable, restored servers are raised to
+  `max(backup version, current Unix seconds) + 1` with a warning, avoiding Agent
+  config-version regression. See [BACKUP_ENCRYPTION.md](BACKUP_ENCRYPTION.md).
 
 ## 已知边界
 
