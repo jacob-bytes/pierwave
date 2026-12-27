@@ -199,6 +199,54 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
   再排期，不要为凑数加。
   / More subscription formats only when real users need them.
 
+## 工程债（Round 1–6 留待后续）/ Engineering debt from rounds 1–6
+
+以下项来自 6 轮审计/修复中明确记录为“本轮未做或仅部分完成”的剩余风险，按影响排序。
+实施顺序与验收见 [PLAN-NEXT.md](PLAN-NEXT.md)。
+
+- **订单列表分页（S–M）**：`GET /api/v1/orders` 与 `/api/v1/me/store/orders` 仍一次返回全部
+  历史订单（含 `terms_snapshot`）；需要游标/`limit` 分页（默认 50、上限 200、保留 status
+  过滤），并同步前端“加载更多”。历史数据增长后响应会线性膨胀。
+  / Order lists still return the entire history (including `terms_snapshot`); add cursor/limit
+  pagination (50 default, 200 max, keep status filter) and incremental loading in the web UI.
+- **订阅拉取写事务降耦（M）**：`/api/v1/sub/{code}` 在返回响应前 await 拉取记录写入
+  （`BEGIN IMMEDIATE` + prune），公共订阅热路径与全局写锁耦合；需要延迟/批量写或对 60 秒
+  内重复拉取走只读快速路径，同时保留新客户端告警与每用户 200 条上限。
+  / Subscription fetches still await a `BEGIN IMMEDIATE` record/prune write before responding;
+  decouple with a bounded background batch or a read-only fast path for repeat fetches within
+  60 seconds, preserving new-client alerts and the per-user 200-row cap.
+- **写事务准入收尾（M）**：`WriteTx::begin` 已统一拿进程级写准入，但仍有少量 DEFERRED
+  `pool.begin()` 写路径（规则模板 CRUD、公开可见集合替换、升级批次建批、流量汇总重建、
+  forward/chain delete、样本轮次记录等）未接入；chains/forwards/chain-template 路由还存在
+  进程级准入与 `state.acquire_write_tx()` 的双重获取冗余，需清理并补并发回归。
+  / `WriteTx::begin` now takes the process-level write admission, but some DEFERRED
+  `pool.begin()` write paths still bypass it, and chain/forward/template routes double-acquire
+  the admission gate; close the remaining paths and remove the redundancy with concurrency
+  tests.
+- **写操作 warnings / `applied` 前端覆盖（S）**：节点、转发、链、套餐、用户、商店、设置等主流
+  写接口已通过全局 `ApplyPendingNotice` 展示 warnings/pending；仍有一批不会返回 apply 字段的
+  接口未逐一接入追踪，若未来后端为它们增加 warnings/`applied=false` 需补齐。
+  / Main write paths surface warnings/pending via the global notice; endpoints that currently
+  return no apply fields are not individually tracked yet and must be wired if they start
+  returning warnings or `applied=false`.
+- **权益节点范围规范化一致性（S）**：`user_package_nodes` 由实例插入路径维护；绕过仓储直接改
+  `entitlements_snapshot` 的旧数据可能留下陈旧规范化行（Rust 完整解析仍 fail-closed）。需要
+  一次性校验/回填工具或周期性一致性检查。
+  / `user_package_nodes` is maintained by the instance-insert path; direct edits to
+  `entitlements_snapshot` outside the repository can leave stale normalized rows (the full Rust
+  parser still fails closed). Add a one-off verification/backfill or periodic consistency check.
+- **初始管理员密码文件清理（S）**：随机生成的管理员密码写入 `<db-dir>/initial-admin-password`
+  （0600），不会自动删除；需要明确登录后修改并删除的操作提示，或首登后自动清理策略。
+  / The random initial admin password is written to `<db-dir>/initial-admin-password` (0600)
+  and is not auto-deleted; add clear first-login rotate/delete guidance or an auto-cleanup policy.
+- **真实环境验收清单（S–M）**：systemd 真机（回环默认、`--bind`、`/ready`、升级回滚与取消）、
+  公网 nginx/Caddy TLS 反代（WebSocket 升级、真实 IP、`X-Forwarded-Proto`、Agent `https://`
+  安装命令）、Docker 重建后数据保留、Telegram 真实送达、真实 DNAT 流量回归；CI 与本地
+  自测不能替代这些现场验收。
+  / Field acceptance still required: real systemd host, public nginx/Caddy TLS proxy
+  (WebSocket upgrade, client IP, `X-Forwarded-Proto`, `https://` install commands), Docker
+  data persistence across recreation, real Telegram delivery and real DNAT traffic.
+
 ## 已完成（归档）/ Done (archive)
 
 以下项已落地并从待办移除；详细契约见括号里的文档或代码入口。
