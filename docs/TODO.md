@@ -239,6 +239,17 @@ WebDAV 定时异地备份已实现并有失败告警（`backup_failed`）。S3 �
   / Field acceptance still required: real systemd host, public nginx/Caddy TLS proxy
   (WebSocket upgrade, client IP, `X-Forwarded-Proto`, `https://` install commands), Docker
   data persistence across recreation, real Telegram delivery and real DNAT traffic.
+- **升级稳定窗口残余（S–M）**：旧 Agent（≤0.20.7）仍在首次 Ack 后立即写 `upgrade-ok` 并停看门狗；
+  Agent 0.21.0 在稳定窗口内崩溃重启时，主控 `confirmed_at` 不会随进程重启重置，极端情况下
+  主控可能先标记 `succeeded`、随后看门狗回滚旧版本（状态与实际版本短暂不一致）。建议主控
+  按 Agent 进程/连接身份（如 boot_id/Hello 重连）重置确认时间，或让 Agent 在稳定窗口满后
+  再发显式确认信号；同时在真机 systemd 上验证窗口内崩溃/重启的完整回滚链路。
+  / Old Agents (≤0.20.7) still confirm immediately after the first Ack. With Agent 0.21.0, if
+  the new process crashes and restarts inside the stability window, the master keeps the old
+  `confirmed_at`, so it can mark `succeeded` and then the watchdog rolls back to the old
+  version (brief status/version mismatch). Reset the master confirmation time on an Agent
+  process/connection identity change (e.g. boot_id/Hello reconnect) or add an explicit
+  confirmation signal after the window; validate the crash/restart rollback path on real systemd.
 
 ## 已完成（归档）/ Done (archive)
 
