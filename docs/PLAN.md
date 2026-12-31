@@ -1217,18 +1217,6 @@ English: `webhook_url` is never echoed by `GET /settings` (only
   （`update_available`，默认勾选；勾选即通过已配置渠道发送，见 P17）。
 - 「发现新版本时通知」不在常规页的版本更新卡里：它只是这里的一个事件。
 
-### 截图（`docs/images/settings/`）
-
-- `notifications-{1440,390}-{light,dark}.png`：通知页（事件 5 项，默认勾选「发现新版本」）；
-- `general-{1440,390}-{light,dark}.png`：常规页（版本更新卡没有通知开关）；
-- `security-…` / `backup-…`：安全、备份 tab 的独立卡片布局。
-
-> **Screenshots (English)**: `docs/images/settings/` holds the notifications tab
-> (five events, "New release" checked by default), the general tab (no notify
-> switch in the updates card), and the security/backup tabs, each at 1440 and
-> 390 in both light and dark themes. Every group is its own card; the two-column
-> field grid stays inside each card.
-
 ### 接口
 
 ```
@@ -2649,22 +2637,6 @@ POST /api/v1/updates/check  -> 同 GET（立即请求一次 GitHub Releases）
 > with a hover/click popover that fits mobile widths, and the settings page
 > gains an updates card with the automatic-check and interval settings.
 
-截图（`docs/images/updates/`）：
-
-- `sidebar-update-{1440,390}-{light,dark}.png`：有新版（主色圆点 + 浮层）；
-- `sidebar-latest-{1440,390}-{light,dark}.png`：已是最新（无圆点）；
-- `sidebar-failed-{1440,390}-{light,dark}.png`：检测失败（圆点消失 + 原因 + 重新检测）；
-- `settings-card-{1440,390}-{light,dark}.png`：设置页「版本更新」卡。
-
-1440 的侧栏图是底部区域裁切（弹层比侧栏略宽）；390 是整屏截图，用来证明浮层不溢出屏幕。
-
-> **Screenshots**: `docs/images/updates/` holds the sidebar dot/popover in all
-> three states (update available / up to date / failed) at 1440 and 390 in both
-> light and dark themes, plus the settings "Updates" card at the same sizes.
-> The 1440 sidebar shots are cropped to the lower-left area (the popover is a
-> little wider than the sidebar); the 390 shots are full viewport captures that
-> show the popover never overflows the screen.
-
 ## P18：异地备份（WebDAV，第一期）
 
 把「备份与恢复」里手动下载的备份，按间隔自动上传到 WebDAV，并在远端按保留策略
@@ -2750,22 +2722,6 @@ S3/OSS/B2 等对象存储不在本期范围。
 > covered by tests against a local axum fake server. No migration was needed: the
 > status timestamps live in internal `settings` keys. S3-compatible object storage
 > is intentionally out of scope for this phase.
-
-### 截图
-
-`docs/images/remote-backup/`：
-
-- `remote-backup-{light,dark}-{1440,390}.png`：设置卡（已配置 + 已成功上传）；
-- `remote-backup-test-{light,dark}-1440.png`：点「测试连接」后的成功结果；
-- `remote-backup-run-{light,dark}-1440.png`：点「立即备份」后的上传结果（含保留策略删除条数）；
-- `remote-backup-run-light-390.png`：手机宽度下的上传结果。
-
-> **Screenshots**: `docs/images/remote-backup/` holds the off-site backup card in
-> light and dark at 1440 and 390 CSS pixels, plus the result of the real
-> "Test connection" PROPFIND and the real "Back up now" upload (which also shows
-> the retention deletion count). The 390 shots use a taller viewport (390 × 1500)
-> because the card itself is taller than a phone screen; the width and responsive
-> layout are still the 390 breakpoint.
 
 ## P19：自动汇率与服务器态势
 

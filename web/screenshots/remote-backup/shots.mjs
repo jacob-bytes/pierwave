@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "/Users/jlthzy/Documents/mmrust/.npm-cache/_npx/e78b33305587cb7c/node_modules/playwright/index.mjs";
 
 const BASE = "http://127.0.0.1:8797";
-const OUT = "docs/images/remote-backup";
+const OUT = "web/screenshots/remote-backup";
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 mkdirSync(OUT, { recursive: true });
