@@ -3,7 +3,7 @@
  *
  * 这些是「表格粘住哪一列」「提示条在不在可见区」「卡头哪些控件属于同一组」
  * 这类布局契约，纯函数测不到；这里读组件源码断言结构，等 DOM 尺寸的断言
- * 放在 screenshots/server-list-density 的浏览器脚本里（行高 / 卡片高度）。
+ * 由浏览器验收覆盖（历史截图脚本已清理；行高 / 卡片高度）。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

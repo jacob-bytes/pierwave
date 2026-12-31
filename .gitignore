@@ -3,6 +3,7 @@ target/
 /.npm-cache
 /data
 /web/node_modules
+/web/screenshots
 /web/dist
 *.db
 *.db-shm

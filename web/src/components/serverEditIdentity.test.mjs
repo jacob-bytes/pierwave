@@ -1,7 +1,7 @@
 /**
  * 服务器编辑弹窗的名称 / 地址：源码级契约。
  *
- * 真实浏览器行为由 web/screenshots/residual-ui/shots.mjs 覆盖；这里锁住
+ * 真实浏览器行为由浏览器验收覆盖（历史截图脚本已清理）；这里锁住
  * 字段存在、PATCH 载荷、前后端错误码映射与中英文案，防止回退成只读。
  */
 import assert from "node:assert/strict";

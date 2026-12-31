@@ -1,8 +1,8 @@
 /**
  * 服务器列表「负载 / 内存 / 当前速率」三列对齐的源码级回归。
  *
- * 几何（text-align、行高、元素宽度）由 screenshots/server-columns/shots.mjs
- * 在真实浏览器里量；这里锁住 DOM 结构与文案契约，避免后续把右对齐、
+ * 几何（text-align、行高、元素宽度）由真实浏览器验收覆盖（历史截图脚本已清理）；
+ * 这里锁住 DOM 结构与文案契约，避免后续把右对齐、
  * 进度条或单行速率改回去。
  */
 import assert from "node:assert/strict";

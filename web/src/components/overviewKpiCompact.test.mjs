@@ -2,8 +2,8 @@
  * 概览 KPI 收紧 + 顶部全局 KPI 合并的源码级回归。
  *
  * 这些是跨组件的视觉 / 数据契约（同一高度、同一文案、同一个数据来源），
- * 纯函数测不到，运行时几何在 `web/screenshots/overview-kpi-compact/shots.mjs`
- * 里用 Playwright 断言；这里锁住源码里的阈值与接线。
+ * 纯函数测不到，运行时几何由 Playwright 浏览器验收覆盖（历史截图脚本已清理）；
+ * 这里锁住源码里的阈值与接线。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

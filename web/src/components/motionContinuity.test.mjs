@@ -1,8 +1,8 @@
 /**
  * 选中指示器 / KPI 数值淡入 / 图表入场的源码级回归。
  *
- * 运行时的几何与读数由 `web/screenshots/motion-continuity/shots.mjs`
- * 用 Playwright 断言；这里锁住结构契约，防止下一次改版把动效又散回
+ * 运行时的几何与读数由 Playwright 浏览器验收覆盖（历史截图脚本已清理）；
+ * 这里锁住结构契约，防止下一次改版把动效又散回
  * 每个触发器自己的背景类里。
  */
 import assert from "node:assert/strict";

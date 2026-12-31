@@ -1,8 +1,8 @@
 /**
  * 成本 KPI「纯数字 + ? 单位说明」与币种构成 p1 交互的源码级契约。
  *
- * 运行时几何 / 悬停行为在 `web/screenshots/cost-kpi-pie/shots.mjs` 里用
- * Playwright 断言；这里锁住结构、文案键与阈值，避免后续改版把 `?`
+ * 运行时几何 / 悬停行为由 Playwright 浏览器验收覆盖（历史截图脚本已清理）；
+ * 这里锁住结构、文案键与阈值，避免后续改版把 `?`
  * 或悬停联动悄悄丢掉。
  */
 import assert from "node:assert/strict";

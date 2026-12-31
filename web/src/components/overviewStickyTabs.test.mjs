@@ -2,8 +2,8 @@
  * 概览视图 tab 行吸顶的源码级回归。
  *
  * 运行时几何（滚动后 top 恒定、分隔线只在吸顶时出现、切视图 scrollTop
- * 回到内容顶部）由 `web/screenshots/overview-sticky-tabs/shots.mjs`
- * 用 Playwright 断言；这里锁住不依赖浏览器的结构契约：
+ * 回到内容顶部）由浏览器验收覆盖（历史截图脚本已清理）；
+ * 这里锁住不依赖浏览器的结构契约：
  *
  * - sticky 只在 `md`（48rem）及以上生效，窄屏保持原样；
  * - 分隔线 / 背景由 `data-stuck` 驱动，未吸顶时不出现；

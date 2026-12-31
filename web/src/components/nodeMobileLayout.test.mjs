@@ -1,8 +1,8 @@
 /**
  * 390 节点卡片布局：SS 名称不被徽标挤窄、开关不被拉成长条。
  *
- * 真实像素（SS 标题 196px、开关 24×14px、1440 名称列 ≥96px）由
- * web/screenshots/residual-ui/shots.mjs 在浏览器里断言；这里锁住结构。
+ * 真实像素（SS 标题 196px、开关 24×14px、1440 名称列 ≥96px）由浏览器验收
+ * 覆盖（历史截图脚本已清理）；这里锁住结构。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
