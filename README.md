@@ -6,7 +6,7 @@ A Rust control plane for Xray: a master, an agent on every host, and a web UI. A
 master, so servers behind NAT never expose an inbound management port. Configuration is shipped as desired
 state and converged locally; master and agent are each a single binary.
 
-![Overview: servers, users, traffic and chain health](docs/images/readme/en/overview.png)
+![Overview: traffic trends, protocol mix and top servers](docs/images/readme/en/overview.png)
 
 ## What it solves
 
@@ -22,7 +22,8 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 ### Servers and agents
 - One-time token on create (only the hash is stored); rotate it to reissue the install command.
 - The agent dials out over WebSocket; heartbeats carry version, load, memory, disk, NICs and traffic counters.
-- NIC pinning, allowed port ranges and extra ports, internal addresses for hop dialing; batch upgrades verify Ed25519 + SHA256.
+- NIC pinning, allowed port ranges and extra ports, internal addresses for hop dialing.
+- Agent upgrades verify Ed25519 + SHA256; after the first Ack the new version must stay healthy through a stable window (`upgrade_confirm_stable_secs`, default 60 s, clamped below the rollback watchdog) before confirming, and a crash inside the window still rolls back. Upgrade history adds a derived `phase` (`waiting_ack`, `stabilizing`, `succeeded`, `failed`, `cancelled`).
 
 ### Nodes
 - Protocol × transport × security: vless/vmess/trojan/shadowsocks; tcp/ws/grpc/httpupgrade/xhttp; none/tls/reality. The 28 supported combinations are enforced by the form and the API: vless tcp (none/tls/reality), vless other transports (none/tls), vmess all five transports (none/tls), trojan tcp (none/tls), trojan other transports (tls), shadowsocks tcp+none. Transports removed by Xray 26 (http/h2/quic and mKCP) and the SOCKS/HTTP inbound protocols are no longer offered.
@@ -35,14 +36,17 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 - Subscription templates make proxy groups declarative (select/url-test/fallback/load-balance, filtered by tag/region/protocol); rule templates bind to users or packages.
 
 ### Users and packages
-- Several package instances per user, each with its own quota, expiry and reset day; billing is waterfall by creation order.
+- Several package instances per user, each with its own quota, expiry and reset day; billing is waterfall by creation order. A user-level quota still acts as an account-wide cap across packages.
 - Direction (both/upload/download) × node ratio, through one conversion path.
 - Exhausted or expired instances leave the server config and return after renewal; the overview renews expired instances and disables over-quota users in bulk.
+- Self-service store: listed packages carry a CNY price; members confirm the price when ordering, cancel pending orders and redeem codes. Admins may cancel a paid order only with refund confirmation, which records the refund note and time; refunds are not issued online. See [docs/STORE.md](docs/STORE.md).
+- Orders and redemptions snapshot their terms at that moment: quota, speed limit, package name, node scope, forward/chain quotas and allowlists, and rule/subscription template bindings. Later template edits do not silently change purchased instances; renewals inherit the reset day of the latest active same-template instance.
 
 ### Forwarding and chains
 - Four engines: native, realm (supervised subprocess), nftables (kernel DNAT), tunnel (our own TLS/Noise relay).
 - 1–6 hops, single hosts or groups; six strategies: round-robin, failover, lowest latency, IP hash, weighted, least-connections.
 - Ports are auto-allocated; chain templates plus user self-service chains. Single-hop forwards are metered and reconciled daily.
+- Chain health comes from per-hop TCP probes; only native TCP chains are measurable, while realm, nftables and tunnel show `unknown` instead of a false failure.
 
 ### Observability
 - Overview: online servers, today/month traffic, protocol mix and trend, top servers/users, chain health and alerts.
@@ -52,6 +56,8 @@ much each user consumed, and what happens when the quota runs out. PierWave puts
 
 ### Operations
 - Backups are one SQLite snapshot (`VACUUM INTO` + gzip), encrypted by default as AES-256-GCM `PWSB` envelope (`backup_encrypt=true`), optionally uploaded to WebDAV and pruned by retention. Keep the original `secret.key` / `PIERWAVE_SECRET_KEY` separately: an encrypted backup cannot be restored elsewhere without it. See [docs/BACKUP_ENCRYPTION.md](docs/BACKUP_ENCRYPTION.md).
+- Restores are explicit: replacing an existing pending restore requires `?overwrite=true`, the pending file's digest and free disk space are checked, and WAL-mode raw `.db` snapshots are supported.
+- `/api/v1/ready` is the readiness probe (read-only database check plus master-key decryption of the stored HMAC secret; 503 when not ready), while `/api/v1/health` stays liveness. Docker health checks, systemd install/upgrade and status probe `/ready`.
 - Update checks cover master and agent versions; audit log, read-only MCP stdio server and an admin Telegram bot.
 
 ## Architecture
@@ -105,13 +111,13 @@ the master.
 
 | Forward chains | Subscription templates |
 |---|---|
-| ![Forward chains](docs/images/readme/en/chains.png) | ![Subscription templates](docs/images/readme/en/subscription-templates.png) |
+| ![Forward chains: engines, status and availability](docs/images/readme/en/chains.png) | ![Subscription templates: proxy groups, usage and updates](docs/images/readme/en/subscription-templates.png) |
 
-The user view returns only the signed-in user's data: quota, subscription link, self-service forwards, packages and sign-in devices.
+The user view returns only the signed-in user's data: quota, usage, subscription link, self-service forwards, packages and sign-in devices.
 
 | User view | Sign-in |
 |---|---|
-| ![User view: quota, usage and sign-in devices](docs/images/readme/en/me.png) | ![Sign-in page](docs/images/readme/en/login.png) |
+| ![User view: quota, usage, resources and sign-in devices](docs/images/readme/en/me.png) | ![Sign-in page](docs/images/readme/en/login.png) |
 
 ## Quick start
 
@@ -236,7 +242,7 @@ certificates or capabilities are missing is rejected as a whole (fail closed), n
 ## Documentation
 
 - [Deployment](docs/DEPLOY.md) · [Backup encryption](docs/BACKUP_ENCRYPTION.md) · [Plan](docs/PLAN.md)
-- [Subscriptions](docs/SUBSCRIBE.md) · [Chain templates](docs/CHAIN-TEMPLATES.md) · [Telemetry](docs/TELEMETRY.md)
+- [Subscriptions](docs/SUBSCRIBE.md) · [Store](docs/STORE.md) · [Chain templates](docs/CHAIN-TEMPLATES.md) · [Telemetry](docs/TELEMETRY.md)
 - [Error codes](docs/ERRORS.md) · [MCP](docs/MCP.md) · [User forwards](docs/USER-FORWARDS.md)
 
 ## Development

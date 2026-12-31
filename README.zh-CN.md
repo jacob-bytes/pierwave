@@ -5,7 +5,7 @@
 用 Rust 写的 Xray 代理面板：主控（master）+ Agent + Web UI。Agent 反向连入主控，服务器不必开放管理端口，
 配置以期望态下发并由 Agent 收敛，NAT 后的机器也能管。主控与 Agent 都是单二进制。
 
-![概览：服务器、用户、流量与链路健康](docs/images/readme/zh/overview.png)
+![概览：流量趋势、协议分布与头部服务器](docs/images/readme/zh/overview.png)
 
 ## 它解决什么
 
@@ -20,7 +20,8 @@
 ### 服务器与 Agent
 - 建服务器时发一次性 token（只存哈希），安装命令只出现一次；丢失可重置令牌。
 - Agent 反向 WebSocket 连入，心跳上报版本、负载、内存、磁盘、网卡与流量计数。
-- 可绑定网卡、限定允许端口区间与额外端口、填写跳间内网地址；批量升级的产物走 Ed25519 签名与 SHA256 校验。
+- 可绑定网卡、限定允许端口区间与额外端口、填写跳间内网地址。
+- Agent 升级产物走 Ed25519 + SHA256 校验；新版本首次 Ack 后还要稳定运行一个窗口（`upgrade_confirm_stable_secs`，默认 60 秒；启用回滚看门狗时自动收窄到其超时之前）才确认升级，窗口内崩溃仍会回滚。升级历史额外返回派生 `phase`（`waiting_ack`、`stabilizing`、`succeeded`、`failed`、`cancelled`）。
 
 ### 节点
 - 协议 × 传输 × 安全层：vless / vmess / trojan / shadowsocks，tcp / ws / grpc / httpupgrade / xhttp，none / tls / reality。表单与 API 共同约束 28 种组合：vless tcp（none/tls/reality）、其它传输（none/tls），vmess 五种传输（none/tls），trojan tcp（none/tls）、其它传输（tls），shadowsocks tcp+none。Xray 26 已移除的 http/h2/quic 与 mKCP 传输、以及 SOCKS/HTTP 入站协议不再提供。
@@ -33,14 +34,17 @@
 - 订阅模板把代理组变成声明式数据（select / url-test / fallback / load-balance，按标签、地区、协议筛选），规则模板可绑到用户或套餐。
 
 ### 用户与套餐
-- 一个用户可挂多张套餐实例，各自额度、到期日、重置日；扣费按创建顺序瀑布分配。
+- 一个用户可挂多张套餐实例，各自额度、到期日、重置日；扣费按创建顺序瀑布分配。用户级额度仍是跨套餐的账户总闸。
 - 方向（双向 / 仅上行 / 仅下行）× 节点倍率，换算口径只有一处实现。
 - 额度用尽或到期会自动从服务器配置移除（断流），续费后对账恢复；过期实例可在概览批量续期，超额用户可批量停用。
+- 自助商店：上架套餐带人民币价格；会员下单时可确认价格、取消待处理订单、使用兑换码。管理员取消已付款订单必须确认退款，记录退款备注与时间；不执行在线退款。见 [docs/STORE.md](docs/STORE.md)。
+- 下单与兑换会冻结当时的条款：额度、限速、套餐名称、节点范围、转发/建链额度与白名单，以及规则/订阅模板绑定。之后修改模板不会静默改变已购实例；同模板续费继承最近有效实例的重置日。
 
 ### 转发与链
 - 四种引擎：native（Agent 自建转发）、realm（受管子进程）、nftables（内核 DNAT）、tunnel（自研 TLS/Noise 帧中继）。
 - 1–6 跳，每跳可单机或分组；六种选路：轮询、主备、最低延迟、IP 哈希、加权、最少连接。
 - 入口与中间端口自动分配，链模板 + 用户自助建链；单跳转发同样做流量计量与日表对账。
+- 链健康来自逐跳 TCP 探测：只有 native + TCP 链可测；realm / nftables / tunnel 显示「未知（不可测）」，不会误报失败。
 
 ### 可观测
 - 概览汇总在线率、今日/本月流量、协议分布与趋势、Top 服务器与用户、链路健康。
@@ -50,6 +54,8 @@
 
 ### 运维
 - 备份是 SQLite 单文件快照（VACUUM INTO + gzip），默认用 AES-256-GCM 的 `PWSB` 信封加密（`backup_encrypt=true`），可定时上传 WebDAV，并按保留份数清理自己的文件。原 `secret.key` / `PIERWAVE_SECRET_KEY` 必须单独保管：换机恢复加密备份时缺了它无法解密。见 [docs/BACKUP_ENCRYPTION.md](docs/BACKUP_ENCRYPTION.md)。
+- 恢复是显式动作：已有待恢复文件时必须带 `?overwrite=true` 才能覆盖，恢复前校验待恢复文件的摘要与可用磁盘空间，并支持 WAL 模式的裸 `.db` 备份。
+- `/api/v1/ready` 是就绪探针（只读数据库探测，并校验已保存的 HMAC 密钥能否用当前主密钥解密；未就绪返回 503），`/api/v1/health` 仍只表示进程存活；Docker 健康检查、systemd 安装/升级与状态检查均探测 `/ready`。
 - 版本更新检测覆盖主控与 Agent 版本分布，审计日志记录管理动作；另有只读 MCP stdio 服务与管理员 Telegram Bot（`/status`、`/servers`、`/user`、`/chain`）。
 
 ## 架构
@@ -100,13 +106,13 @@ Agent 不依赖 `pierwave-domain`：它只共享 `pierwave-common`，因此不�
 
 | 转发链 | 订阅模板 |
 |---|---|
-| ![转发链](docs/images/readme/zh/chains.png) | ![订阅模板](docs/images/readme/zh/subscription-templates.png) |
+| ![转发链：引擎、状态与可用率](docs/images/readme/zh/chains.png) | ![订阅模板：代理组、使用情况与更新时间](docs/images/readme/zh/subscription-templates.png) |
 
-用户端只返回当前登录用户的数据：额度、订阅链接、自助转发、套餐与登录设备。
+用户端只返回当前登录用户的数据：额度、用量、订阅链接、自助转发、套餐与登录设备。
 
 | 用户端 | 登录页 |
 |---|---|
-| ![用户端：额度、用量与登录设备](docs/images/readme/zh/me.png) | ![登录页](docs/images/readme/zh/login.png) |
+| ![用户端：额度、用量、资源与登录设备](docs/images/readme/zh/me.png) | ![登录页](docs/images/readme/zh/login.png) |
 
 ## 快速开始
 
@@ -224,6 +230,7 @@ bash / zsh 里都能直接粘贴执行（zsh 不会展开引号里的 `?`）。
 - [施工计划](docs/PLAN.md)
 - [流量计量](docs/METERING.md)
 - [订阅与客户端格式](docs/SUBSCRIBE.md)
+- [自助商店](docs/STORE.md)
 - [转发链模板与用户自助](docs/CHAIN-TEMPLATES.md)
 - [实时速率与可用率](docs/TELEMETRY.md)
 - [错误码](docs/ERRORS.md)
