@@ -22067,6 +22067,15 @@ pub mod server_samples {
     /// 采样保留 7 天；每轮写入时顺带清掉更早的行。
     pub const RETENTION_SECS: i64 = 7 * 86_400;
 
+    /// 建服后首次上线前的离线采样属于安装 / 纳管窗口（最多宽限 1 小时），
+    /// 不计入可用率、中断与异常窗口；从未上线的服务器保持原口径。
+    ///
+    /// 只追加在原始表回退查询的 WHERE 末尾（表名必须是未起别名的
+    /// `server_samples`）。新建服务器在 rollup 路径里会被覆盖不完整检测
+    /// 强制回退原始表，因此 24h / 7d / summary / per-server 都读到同一份
+    /// 「首次上线以来」的样本，不再出现 7d > 24h 或同一响应两套可用率。
+    const PRE_FIRST_ONLINE_FILTER: &str = " AND NOT (online = 0 AND ts >= COALESCE((SELECT created_at FROM servers WHERE id = server_samples.server_id), 0) - 60 AND ts < COALESCE((SELECT created_at FROM servers WHERE id = server_samples.server_id), 0) + 3600 AND ts < COALESCE((SELECT MIN(f.ts) FROM server_samples f WHERE f.server_id = server_samples.server_id AND f.online = 1), 0))";
+
     /// 一轮采样的结果，便于调度器记日志与测试断言。
     #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
     pub struct SampleRound {
@@ -22285,6 +22294,12 @@ pub mod server_samples {
     /// 没有任何**可用 counts** 的公开服务器 id；`step_secs` 选择 5m（300）或
     /// 60m（3600）rollup。
     ///
+    /// 建服时间落在窗口内的服务器也按「rollup 覆盖不完整」处理：新服务器的
+    /// 5m rollup 只到上一轮 tick、7d 又缺 60m 主体，若 24h 用 rollup 而 7d
+    /// 回退原始表，会出现 24h 比 7d 更旧、甚至 7d > 24h 的倒挂。让新服统一
+    /// 走原始表（原始表回退会剔除首次上线前的离线样本），两窗口与 summary
+    /// 才真正同源。
+    ///
     /// 迁移 0082 之前的 rollup 旧行 `samples = 0`，表示「有指标均值、但没有
     /// 可用率数据」；这些服务器必须回退到 1 分钟原始表，公开页升级后才不会
     /// 空白。`NOT EXISTS` 每台服务器命中一次 `(server_id, step_secs, ts)` 主键，
@@ -22299,23 +22314,25 @@ pub mod server_samples {
         let sql = if inclusive_until {
             "SELECT s.id FROM servers s
               WHERE s.public_visible = 1
-                AND NOT EXISTS (
+                AND ((s.created_at >= ? AND s.created_at <= ?) OR NOT EXISTS (
                     SELECT 1 FROM server_metric_rollups r
                      WHERE r.server_id = s.id AND r.step_secs = ?
                        AND r.samples > 0 AND r.ts >= ? AND r.ts <= ?
-                )
+                ))
               ORDER BY s.id"
         } else {
             "SELECT s.id FROM servers s
               WHERE s.public_visible = 1
-                AND NOT EXISTS (
+                AND ((s.created_at >= ? AND s.created_at <= ?) OR NOT EXISTS (
                     SELECT 1 FROM server_metric_rollups r
                      WHERE r.server_id = s.id AND r.step_secs = ?
                        AND r.samples > 0 AND r.ts >= ? AND r.ts < ?
-                )
+                ))
               ORDER BY s.id"
         };
         Ok(sqlx::query_scalar(sql)
+            .bind(since)
+            .bind(until.saturating_add(300))
             .bind(step_secs)
             .bind(since)
             .bind(until)
@@ -22379,6 +22396,7 @@ pub mod server_samples {
         builder.push(" AND ts <= ");
         builder.push_bind(until);
         push_server_ids(&mut builder, server_ids);
+        builder.push(PRE_FIRST_ONLINE_FILTER);
         builder.push(" GROUP BY server_id");
         Ok(builder.build_query_as().fetch_all(pool).await?)
     }
@@ -22820,6 +22838,7 @@ pub mod server_samples {
         if let Some(ids) = server_ids {
             push_server_ids(&mut builder, ids);
         }
+        builder.push(PRE_FIRST_ONLINE_FILTER);
         builder.push(" GROUP BY server_id");
         Ok(builder
             .build_query_as::<ServerUptimeMetrics>()
@@ -22904,6 +22923,7 @@ pub mod server_samples {
             builder.push(" AND ts < ");
             builder.push_bind(until);
             push_server_ids(&mut builder, &missing);
+            builder.push(PRE_FIRST_ONLINE_FILTER);
             builder.push(" GROUP BY server_id, (ts / 3600) * 3600");
             rows.extend(
                 builder
@@ -23002,6 +23022,23 @@ pub mod server_samples {
             );
         }
 
+        // 建服时间落在窗口内的服务器强制读原始表：它们的 rollup 只覆盖部分
+        // 窗口（5m 滞后 / 缺 60m 主体），继续用 rollup 会和 per-server、
+        // 公开页的原始表口径分裂。原始表回退会剔除首次上线前的离线样本。
+        let recent_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM servers WHERE created_at >= ? AND created_at <= ? ORDER BY id",
+        )
+        .bind(since)
+        .bind(until.saturating_add(300))
+        .fetch_all(pool)
+        .await?;
+        for server_id in recent_ids {
+            let in_scope = server_ids.is_none_or(|ids| ids.iter().any(|id| id == &server_id));
+            if in_scope && rows.remove(&server_id).is_some() {
+                fallback.push(server_id);
+            }
+        }
+
         // 没有 rollup 的服务器（通常只在升级首轮出现）回退原始表。
         let all_ids: Vec<String> = match server_ids {
             Some(ids) => ids.to_vec(),
@@ -23064,6 +23101,7 @@ pub mod server_samples {
         if let Some(ids) = server_ids {
             push_server_filter(&mut builder, ids);
         }
+        builder.push(PRE_FIRST_ONLINE_FILTER);
         builder.push(" GROUP BY server_id");
         Ok(builder
             .build_query_as::<ServerHealthSummaryRow>()
@@ -23178,6 +23216,22 @@ pub mod server_samples {
 
         // 只回退「窗口内没有任何可用 rollup counts」的服务器；已有的服务器
         // 不重扫原始表，升级后的稳态查询不再碰 server_samples。
+        // 建服时间落在窗口内的新服务器同样强制回退原始表（原始表会剔除
+        // 首次上线前的离线样本），避免 24h 桶与 summary / 公开页口径分裂。
+        let recent_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM servers WHERE created_at >= ? AND created_at <= ? ORDER BY id",
+        )
+        .bind(since)
+        .bind(until.saturating_add(300))
+        .fetch_all(pool)
+        .await?;
+        if !recent_ids.is_empty() {
+            let recent: std::collections::HashSet<String> = recent_ids
+                .into_iter()
+                .filter(|id| server_ids.is_none_or(|ids| ids.iter().any(|x| x == id)))
+                .collect();
+            rows.retain(|row| !recent.contains(&row.server_id));
+        }
         let covered: std::collections::HashSet<&str> =
             rows.iter().map(|row| row.server_id.as_str()).collect();
         let missing: Vec<String> = match server_ids {
@@ -23236,6 +23290,7 @@ pub mod server_samples {
         if let Some(ids) = server_ids {
             push_server_filter(&mut builder, ids);
         }
+        builder.push(PRE_FIRST_ONLINE_FILTER);
         builder.push(" GROUP BY server_id, (ts / ");
         builder.push_bind(bucket);
         builder.push(") * ");
@@ -23432,6 +23487,7 @@ pub mod server_samples {
             builder.push(" AND ts <= ");
             builder.push_bind(until);
             push_server_ids(&mut builder, server_ids);
+            builder.push(PRE_FIRST_ONLINE_FILTER);
             builder.push(" GROUP BY server_id, date(ts + 28800, 'unixepoch')");
             Ok(builder.build_query_as().fetch_all(pool).await?)
         }
@@ -23610,6 +23666,7 @@ pub mod server_samples {
             builder.push(" AND ts <= ");
             builder.push_bind(until);
             push_server_ids(&mut builder, server_ids);
+            builder.push(PRE_FIRST_ONLINE_FILTER);
             builder.push(" GROUP BY server_id, (ts + 28800) / 21600");
             Ok(builder.build_query_as().fetch_all(pool).await?)
         }
@@ -23769,6 +23826,17 @@ pub mod server_samples {
         let has_leading_partial = first_hour < since;
 
         let mut covered: BTreeSet<(String, i64)> = BTreeSet::new();
+        // 建服时间在窗口内的新服务器强制原始表：60m/5m rollup 会包含首次
+        // 上线前的离线分钟，且覆盖不完整；原始表回退会剔除这些安装窗口样本。
+        let fresh_servers: BTreeSet<String> = sqlx::query_scalar(
+            "SELECT id FROM servers WHERE public_visible = 1 AND created_at >= ? AND created_at <= ? ORDER BY id",
+        )
+        .bind(since)
+        .bind(until.saturating_add(300))
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
         for row in sqlx::query_as::<_, RollupRow>(
             "SELECT server_id, ts,
                     rx_bps_online AS rate_rx_bps,
@@ -23784,6 +23852,9 @@ pub mod server_samples {
         .fetch_all(pool)
         .await?
         {
+            if fresh_servers.contains(&row.server_id) {
+                continue;
+            }
             if row.metrics_version < 1
                 || row.samples <= 0
                 || has_unknown_offline_secs(row.samples, row.online_samples, row.offline_secs)
@@ -23872,6 +23943,9 @@ pub mod server_samples {
             .fetch_all(pool)
             .await?;
             for row in leading {
+                if fresh_servers.contains(&row.server_id) {
+                    continue;
+                }
                 if row.metrics_version < 1
                     || row.samples <= 0
                     || has_unknown_offline_secs(row.samples, row.online_samples, row.offline_secs)
@@ -23935,6 +24009,7 @@ pub mod server_samples {
             builder.push(" AND ts <= ");
             builder.push_bind(until);
             push_server_ids(&mut builder, &server_ids);
+            builder.push(PRE_FIRST_ONLINE_FILTER);
             builder.push(" GROUP BY server_id, (ts / 3600) * 3600");
             for row in builder.build_query_as::<RawRow>().fetch_all(pool).await? {
                 if fallback_keys.remove(&(row.server_id.clone(), row.ts)) {
@@ -25598,6 +25673,251 @@ pub mod server_samples {
             let steady = server_metrics::rollup_round(&pool, now).await.unwrap();
             assert!(steady.chunks <= 2, "回填完成后不能重扫 7 天：{steady:?}");
         }
+
+        async fn set_created_public(pool: &SqlitePool, server_id: &str, created_at: i64) {
+            sqlx::query("UPDATE servers SET created_at = ?, public_visible = 1 WHERE id = ?")
+                .bind(created_at)
+                .bind(server_id)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+
+        /// 一次核对 24h / 7d / summary / per-server / 趋势 / 会员指标：
+        /// 新建服务器的安装窗口离线样本不能进入任何一条可用率路径。
+        async fn assert_effective_availability(
+            pool: &SqlitePool,
+            server_id: &str,
+            now: i64,
+            expected_samples: i64,
+            expected_online: i64,
+            expected_outage_secs: i64,
+        ) {
+            let ids = vec![server_id.to_string()];
+            let since24 = now - 86_400;
+            let expected = expected_online as f64 / expected_samples as f64;
+
+            let health = health_summary_filtered(pool, since24, now, Some(&ids))
+                .await
+                .unwrap();
+            assert_eq!(health.len(), 1, "{health:?}");
+            assert_eq!(
+                (health[0].samples, health[0].online_samples),
+                (expected_samples, expected_online),
+                "summary 必须剔除首次上线前的离线样本：{health:?}"
+            );
+
+            let buckets = health_buckets_filtered(pool, since24, now, 3_600, Some(&ids))
+                .await
+                .unwrap();
+            let bucket_sums = buckets.iter().fold((0_i64, 0_i64), |acc, row| {
+                (acc.0 + row.samples, acc.1 + row.online_samples)
+            });
+            assert_eq!(
+                bucket_sums,
+                (expected_samples, expected_online),
+                "per-server 桶必须与 summary 同源：{buckets:?}"
+            );
+
+            let uptime = uptime_all(pool, now).await.unwrap();
+            let row = uptime
+                .iter()
+                .find(|row| row.server_id == server_id)
+                .expect("公开 uptime 行");
+            assert_eq!(row.uptime_24h, Some(expected), "public 24h");
+            assert_eq!(
+                row.uptime_7d,
+                Some(expected),
+                "7d 与 24h 同源；新节点 7d 不得高于 24h"
+            );
+
+            let metrics = uptime_metrics_filtered(pool, now, Some(&ids))
+                .await
+                .unwrap();
+            assert_eq!(
+                (metrics[0].samples, metrics[0].online_samples),
+                (expected_samples, expected_online),
+                "会员节点 24h 指标"
+            );
+
+            let daily: i64 = daily_buckets_all(pool, now - RETENTION_SECS, now)
+                .await
+                .unwrap()
+                .iter()
+                .filter(|row| row.server_id == server_id)
+                .map(|row| row.samples)
+                .sum();
+            let six_hour: i64 = six_hour_buckets_all(pool, now - RETENTION_SECS, now)
+                .await
+                .unwrap()
+                .iter()
+                .filter(|row| row.server_id == server_id)
+                .map(|row| row.samples)
+                .sum();
+            assert_eq!(
+                (daily, six_hour),
+                (expected_samples, expected_samples),
+                "7d 日桶 / 6h 段桶必须同样剔除安装窗口"
+            );
+
+            let outage: i64 = hourly_series_all(pool, since24, now)
+                .await
+                .unwrap()
+                .iter()
+                .filter(|row| row.server_id == server_id)
+                .map(|row| row.outage_secs)
+                .sum();
+            assert_eq!(outage, expected_outage_secs, "中断分钟只统计上线后的离线");
+        }
+
+        /// 建服 → 首次上线之间的离线样本（最多 1 小时）不计入可用率；
+        /// rollup 存在与否都走同一份生效样本，不能出现 7d > 24h 或
+        /// summary / per-server 两套值。
+        #[tokio::test]
+        async fn onboarding_offline_samples_are_excluded_from_every_availability_path() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_000_i64;
+            assert_eq!(now % 300, 0);
+            set_created_public(&pool, &server_id, now - 700).await;
+
+            // 建服后约 4 分钟离线（真实但属于安装窗口），随后 7 条在线采样。
+            // 全部采样都早于 `now`，避免在整点窗口边界上被 `< until` 的桶
+            // 排除（summary 用 `<= until`，桶用 `< until`）。
+            for offset in [660, 600, 540, 480] {
+                insert_sample(&pool, &server_id, now - offset, false).await;
+            }
+            for offset in [420, 360, 300, 240, 180, 120, 60] {
+                insert_sample(&pool, &server_id, now - offset, true).await;
+            }
+            let raw_total: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM server_samples WHERE server_id = ?")
+                    .bind(&server_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(raw_total, 11, "原始表保留全部历史，只是读路径剔除安装窗口");
+
+            assert_effective_availability(&pool, &server_id, now, 7, 7, 0).await;
+
+            // 写入 rollup 后仍必须回退原始表并得到相同结果（新建服务器不能
+            // 被滞后的 5m / 缺失的 60m rollup 污染）。
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            assert_effective_availability(&pool, &server_id, now, 7, 7, 0).await;
+        }
+
+        /// 首次上线之后的真实离线仍然计入；只有上线前的安装窗口被剔除。
+        #[tokio::test]
+        async fn offline_samples_after_first_online_are_still_counted() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_000_i64;
+            set_created_public(&pool, &server_id, now - 3_600).await;
+
+            // 建服 1 分钟后离线（安装窗口，且早于首次上线）→ 剔除。
+            insert_sample(&pool, &server_id, now - 3_540, false).await;
+            // 首次上线。
+            insert_sample(&pool, &server_id, now - 3_480, true).await;
+            // 上线后的真实离线 60s → 保留。
+            insert_sample(&pool, &server_id, now - 3_300, false).await;
+            insert_sample(&pool, &server_id, now - 3_200, true).await;
+
+            assert_effective_availability(&pool, &server_id, now, 3, 2, 60).await;
+        }
+
+        /// 从未上线的服务器维持旧口径：离线采样全部计入（0%），不因本修复
+        /// 被误当成「没有数据」或误剔除。
+        #[tokio::test]
+        async fn never_online_server_keeps_offline_samples() {
+            let (pool, server_id) = setup().await;
+            let now = 1_800_000_000_i64;
+            set_created_public(&pool, &server_id, now - 600).await;
+            insert_sample(&pool, &server_id, now - 500, false).await;
+            insert_sample(&pool, &server_id, now - 400, false).await;
+
+            let ids = vec![server_id.clone()];
+            let health = health_summary_filtered(&pool, now - 86_400, now, Some(&ids))
+                .await
+                .unwrap();
+            assert_eq!(
+                (health[0].samples, health[0].online_samples),
+                (2, 0),
+                "从未上线时没有首次上线锚点，离线样本仍按旧口径计数"
+            );
+            let uptime = uptime_all(&pool, now).await.unwrap();
+            let row = uptime
+                .iter()
+                .find(|row| row.server_id == server_id)
+                .unwrap();
+            assert_eq!(row.uptime_24h, Some(0.0));
+            assert_eq!(row.uptime_7d, Some(0.0));
+        }
+
+        /// 启动首帧的 `mem_total = 0 / disk_total = 0` 不能污染资源总量：
+        /// 原始聚合与 rollup 都只统计 total > 0 的样本，内存 / 硬盘不会随
+        /// 查询范围在 968MB / 742MB / 824MB 之间漂移。
+        #[tokio::test]
+        async fn zero_capacity_samples_do_not_dilute_resource_totals() {
+            let (pool, server_id) = setup().await;
+            let base = 1_800_000_000_i64;
+            for (ts, mem_used, mem_total, disk_used, disk_total) in [
+                (base, 0_i64, 0_i64, 0_i64, 0_i64),
+                (base + 60, 300, 1_000, 30, 2_000),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                         disk_used, disk_total, cpu_percent, rx_bps, tx_bps,
+                         conn_count, process_count)
+                     VALUES (?, ?, 60, 1, 1.0, ?, ?, ?, ?, 10.0, 100.0, 50.0, 2, 3)",
+                )
+                .bind(&server_id)
+                .bind(ts)
+                .bind(mem_used)
+                .bind(mem_total)
+                .bind(disk_used)
+                .bind(disk_total)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            // 原始表路径（1h / 6h / 1d 这类短范围）。
+            let raw = server_metrics::series_online(&pool, &server_id, base, base + 300, 300)
+                .await
+                .unwrap();
+            assert_eq!(raw.len(), 1);
+            assert_eq!(raw[0].mem_used, Some(300.0));
+            assert_eq!(raw[0].mem_total, Some(1_000.0));
+            assert_eq!(raw[0].disk_used, Some(30.0));
+            assert_eq!(raw[0].disk_total, Some(2_000.0));
+
+            // rollup 写入（7d / 30d 的 5m / 60m 来源）同样过滤 total = 0。
+            server_metrics::rollup_round(&pool, base + 600)
+                .await
+                .unwrap();
+            let row: (Option<f64>, Option<f64>, Option<f64>, Option<f64>) = sqlx::query_as(
+                "SELECT mem_used, mem_total, disk_used, disk_total
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(base)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                row,
+                (Some(300.0), Some(1_000.0), Some(30.0), Some(2_000.0)),
+                "5m rollup 不能把 total = 0 的启动样本平均进容量"
+            );
+
+            let rolled =
+                server_metrics::series_public(&pool, &server_id, base, base + 300, 300, 300)
+                    .await
+                    .unwrap();
+            assert_eq!(rolled.len(), 1);
+            assert_eq!(rolled[0].mem_total, Some(1_000.0));
+            assert_eq!(rolled[0].disk_total, Some(2_000.0));
+        }
     }
 }
 
@@ -25724,10 +26044,10 @@ pub mod server_metrics {
                AVG(CASE WHEN online = 1 THEN cpu_percent END),
                AVG(load1),
                AVG(CASE WHEN online = 1 THEN load1 END),
-               AVG(mem_used),
-               AVG(mem_total),
-               AVG(disk_used),
-               AVG(disk_total),
+               AVG(CASE WHEN mem_total > 0 THEN mem_used END),
+               AVG(CASE WHEN mem_total > 0 THEN mem_total END),
+               AVG(CASE WHEN disk_total > 0 THEN disk_used END),
+               AVG(CASE WHEN disk_total > 0 THEN disk_total END),
                MAX(CASE WHEN disk_total > 0
                         THEN CAST(disk_used AS REAL) / disk_total
                    END),
@@ -25799,10 +26119,10 @@ pub mod server_metrics {
                          / SUM(CASE WHEN load1_online IS NOT NULL
                                     THEN online_samples ELSE 0 END)
                END,
-               AVG(mem_used),
-               AVG(mem_total),
-               AVG(disk_used),
-               AVG(disk_total),
+               AVG(CASE WHEN mem_total > 0 THEN mem_used END),
+               AVG(CASE WHEN mem_total > 0 THEN mem_total END),
+               AVG(CASE WHEN disk_total > 0 THEN disk_used END),
+               AVG(CASE WHEN disk_total > 0 THEN disk_total END),
                MAX(disk_ratio_max),
                AVG(rx_bps),
                AVG(tx_bps),
@@ -26165,10 +26485,10 @@ pub mod server_metrics {
             SELECT ((ts + ?) / ?) * ? - ? AS ts,
                    AVG(CASE WHEN online = 1 THEN cpu_percent END) AS cpu_percent,
                    AVG(load1) AS load1,
-                   AVG(mem_used) AS mem_used,
-                   AVG(mem_total) AS mem_total,
-                   AVG(disk_used) AS disk_used,
-                   AVG(disk_total) AS disk_total,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_used END) AS mem_used,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_total END) AS mem_total,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_used END) AS disk_used,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_total END) AS disk_total,
                    AVG(rx_bps) AS rx_bps,
                    AVG(tx_bps) AS tx_bps,
                    AVG(CASE WHEN online = 1 THEN conn_count END) AS conn_count,
@@ -26183,10 +26503,10 @@ pub mod server_metrics {
             SELECT ((ts + ?) / ?) * ? - ? AS ts,
                    AVG(cpu_percent) AS cpu_percent,
                    AVG(load1) AS load1,
-                   AVG(mem_used) AS mem_used,
-                   AVG(mem_total) AS mem_total,
-                   AVG(disk_used) AS disk_used,
-                   AVG(disk_total) AS disk_total,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_used END) AS mem_used,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_total END) AS mem_total,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_used END) AS disk_used,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_total END) AS disk_total,
                    AVG(rx_bps) AS rx_bps,
                    AVG(tx_bps) AS tx_bps,
                    AVG(conn_count) AS conn_count,
@@ -26247,10 +26567,10 @@ pub mod server_metrics {
             SELECT ((ts + ?) / ?) * ? - ? AS ts,
                    AVG(CASE WHEN online = 1 THEN cpu_percent END) AS cpu_percent,
                    AVG(CASE WHEN online = 1 THEN load1 END) AS load1,
-                   AVG(mem_used) AS mem_used,
-                   AVG(mem_total) AS mem_total,
-                   AVG(disk_used) AS disk_used,
-                   AVG(disk_total) AS disk_total,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_used END) AS mem_used,
+                   AVG(CASE WHEN mem_total > 0 THEN mem_total END) AS mem_total,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_used END) AS disk_used,
+                   AVG(CASE WHEN disk_total > 0 THEN disk_total END) AS disk_total,
                    AVG(CASE WHEN online = 1 THEN rx_bps END) AS rx_bps,
                    AVG(CASE WHEN online = 1 THEN tx_bps END) AS tx_bps,
                    AVG(CASE WHEN online = 1 THEN conn_count END) AS conn_count,
@@ -26380,28 +26700,28 @@ pub mod server_metrics {
                              / SUM(CASE WHEN load1_online IS NOT NULL
                                         THEN online_samples ELSE 0 END)
                    END AS load1,
-                   CASE WHEN SUM(CASE WHEN mem_used IS NOT NULL
+                   CASE WHEN SUM(CASE WHEN mem_total > 0
                                        THEN samples ELSE 0 END) > 0
                         THEN SUM(mem_used * samples)
-                             / SUM(CASE WHEN mem_used IS NOT NULL
+                             / SUM(CASE WHEN mem_total > 0
                                         THEN samples ELSE 0 END)
                    END AS mem_used,
-                   CASE WHEN SUM(CASE WHEN mem_total IS NOT NULL
+                   CASE WHEN SUM(CASE WHEN mem_total > 0
                                        THEN samples ELSE 0 END) > 0
                         THEN SUM(mem_total * samples)
-                             / SUM(CASE WHEN mem_total IS NOT NULL
+                             / SUM(CASE WHEN mem_total > 0
                                         THEN samples ELSE 0 END)
                    END AS mem_total,
-                   CASE WHEN SUM(CASE WHEN disk_used IS NOT NULL
+                   CASE WHEN SUM(CASE WHEN disk_total > 0
                                        THEN samples ELSE 0 END) > 0
                         THEN SUM(disk_used * samples)
-                             / SUM(CASE WHEN disk_used IS NOT NULL
+                             / SUM(CASE WHEN disk_total > 0
                                         THEN samples ELSE 0 END)
                    END AS disk_used,
-                   CASE WHEN SUM(CASE WHEN disk_total IS NOT NULL
+                   CASE WHEN SUM(CASE WHEN disk_total > 0
                                        THEN samples ELSE 0 END) > 0
                         THEN SUM(disk_total * samples)
-                             / SUM(CASE WHEN disk_total IS NOT NULL
+                             / SUM(CASE WHEN disk_total > 0
                                         THEN samples ELSE 0 END)
                    END AS disk_total,
                    CASE WHEN SUM(CASE WHEN rx_bps_online IS NOT NULL

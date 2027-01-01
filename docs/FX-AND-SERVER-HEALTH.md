@@ -297,6 +297,11 @@ buckets.
   任何采样（没有汇总行或 `samples == 0`）的服务器台数；离线但 24h 内仍有采样
   的服务器不算无采样；空库 / 空筛选为 0；普通与 `summary_only` 两条路径一致。
   它与「采样覆盖」KPI 的分母相同，分母是筛选后仍在库里的服务器。
+- **首次上线窗口 / Onboarding window**：建服后首次 `online = 1` 之前、且建服
+  1 小时内的离线采样属于安装 / 纳管窗口，不计入可用率、中断与异常窗口；
+  从未上线的服务器保持原口径（离线采样仍全部计入）。建服时间落在查询窗口内的
+  服务器统一回退原始表，24h / 7d / `summary` / per-server / 公开桶同源，
+  不会出现 7d > 24h 或同一响应两套可用率；上线后的真实离线仍然计数。
 - `generated_at` 是本次聚合时间（缓存命中时是缓存生成时间）。
 
 English: fixed-length buckets (current partial bucket last), `null` for no data,
@@ -325,6 +330,15 @@ is the number of servers in the filtered set with no 24 h sample row (or
 `samples == 0`); a server that is offline but still sampled within 24 h does not
 count, empty databases / empty filters yield 0, and the regular and
 `summary_only` paths agree.
+
+**Onboarding window.** Offline samples after server creation but before the
+first `online = 1` sample (within the first hour after creation) belong to the
+installation / enrollment window and are excluded from uptime, outage and
+anomaly windows; servers that were never online keep the original semantics.
+Servers created inside the queried window always fall back to the raw table, so
+24 h / 7 d / `summary` / per-server / public buckets use the same effective
+samples — no 7 d > 24 h inversion and no two uptime values in one response.
+Real outages after the first online sample are still counted.
 
 ### 查询与索引 / Queries and index
 

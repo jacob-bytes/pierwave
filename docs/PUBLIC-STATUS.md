@@ -665,6 +665,10 @@ unknown/offline to 0.
   `outage_minutes_24h = Σ(sample_secs) / 60`，不会把旧行低估成 1 分钟。
 - **没有采样时是 `null`**：可能服务器刚建、Agent 从未连上，或采样任务还没跑。
   `null` 表示「未知」，`0` 表示「有采样且全程在线」，两者绝不混用。
+- **首次上线窗口**：建服后首次 `online = 1` 之前、且建服 1 小时内的离线采样
+  不计入 `uptime_24h` / `uptime_7d` / `outage_minutes_24h` 与异常窗口；
+  从未上线的服务器保持原口径。建服在窗口内的新服务器统一读原始表，避免
+  rollup 滞后造成 7d 高于 24h 或公开页与管理端数值不一致。
 - 中断计数优先读 **60 分钟 rollup** 的 `offline_secs`（迁移 `0084`）：
   5m 行按 `SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END)` 写入，
   60m 行再对 5m 的秒数求和；读取时 `outage_minutes_24h = Σ(offline_secs) / 60`。
@@ -686,6 +690,13 @@ so a first-day 24-hour window that mixes both uses
 `outage_minutes_24h = Σ(sample_secs) / 60` and never treats a legacy row as one
 minute. With no samples at all the field is `null` (unknown), never `0` — `0`
 means "samples exist and the server was online the whole time".
+
+**Onboarding window.** Offline samples after creation but before the first
+`online = 1` sample (within the first hour) are excluded from `uptime_24h`,
+`uptime_7d`, `outage_minutes_24h` and anomaly windows; never-online servers keep
+the original behaviour. New servers created inside the window are read from the
+raw table so rollup lag cannot produce 7 d > 24 h or disagree with the admin
+view.
 
 The outage count prefers the **60-minute rollup** `offline_secs` (migration
 `0084`): the 5-minute row stores
