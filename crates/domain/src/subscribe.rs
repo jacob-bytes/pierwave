@@ -626,7 +626,10 @@ pub fn select_exporter(
         } else if user_agent.contains("v2rayng") || user_agent.contains("v2rayn") {
             "v2ray"
         } else if user_agent.contains("sing-box") || user_agent.contains("singbox") {
-            "singbox"
+            // sing-box 1.12+ 已移除片段里的 legacy `geoip` 字段与 `block` 出站，
+            // UA 嗅探若继续交付旧片段，直接粘贴订阅 URL 的 sing-box 客户端会
+            // 无法加载。默认给完整配置；需要旧片段的客户端显式带 ?target=singbox。
+            "singbox-full"
         } else if user_agent.contains("stash") {
             "stash"
         } else if user_agent.contains("surfboard") {
@@ -1582,6 +1585,13 @@ fn render_vmess(node: &SubNode) -> String {
         if let Some(alpn) = node.param("alpn") {
             payload["alpn"] = json!(alpn);
         }
+        // 片段里显式允许不安全证书时，VMess URI 也要带上等价字段：与
+        // VLESS/Trojan 的 `allowInsecure=1`、Clash 的 `skip-cert-verify`、
+        // sing-box 的 `insecure` 保持一致。此前遗漏会让自签证书的
+        // VMess+TLS 节点经 URI 导入后校验失败（Wave 1-A-01）。
+        if node.param("allow_insecure") == Some("true") {
+            payload["allowInsecure"] = json!(true);
+        }
     }
     format!("vmess://{}", STANDARD.encode(payload.to_string()))
 }
@@ -1829,7 +1839,8 @@ fn region_groups<'a>(nodes: &[&'a SubNode]) -> Vec<(&'static str, Vec<&'a SubNod
 /// 这家客户端能不能表达这个节点。
 ///
 /// 规则偏保守：表达不了就跳过，绝不输出一条会被客户端整份拒收的配置。
-/// - REALITY：只有 Surge / Surfboard 支持（写 `reality=true`），必须带 public_key；
+/// - REALITY：只有 Surge / Surfboard / Egern 支持（写 `reality-public-key` +
+///   `reality-short-id`，Surge 以 public key 启用 REALITY），必须带 public_key；
 /// - 传输：INI 家族只支持 tcp / ws，gRPC / h2 / httpupgrade 一律跳过；
 /// - Shadowsocks：没有传输层与安全层的表达，只接受 `tcp + none`。
 fn ini_supported(flavor: IniFlavor, node: &SubNode) -> bool {
@@ -1893,21 +1904,27 @@ fn family_node_line(flavor: IniFlavor, node: &SubNode) -> Option<String> {
     };
 
     if matches!(node.protocol.as_str(), "vless" | "vmess") && is_tls(&node.security) {
-        parts.push("tls=true".into());
-        if let Some(sni) = node.param("sni") {
-            parts.push(format!("sni={sni}"));
-        }
-        if node.param("allow_insecure") == Some("true") {
-            parts.push("skip-cert-verify=true".into());
-        }
         if node.security == "reality" {
-            parts.push("reality=true".into());
+            // Surge / Surfboard 当前手册：REALITY 由 `reality-public-key` 启用
+            // （隐含 TLS，不需要 `tls=true`/`reality=true`），短 ID 用
+            // `reality-short-id`；sni 必须属于服务端 serverNames。
+            if let Some(sni) = node.param("sni") {
+                parts.push(format!("sni={sni}"));
+            }
             parts.push(format!(
-                "public-key={}",
+                "reality-public-key={}",
                 node.param("public_key").unwrap_or_default()
             ));
             if let Some(short_id) = node.param("short_id") {
-                parts.push(format!("short-id={short_id}"));
+                parts.push(format!("reality-short-id={short_id}"));
+            }
+        } else {
+            parts.push("tls=true".into());
+            if let Some(sni) = node.param("sni") {
+                parts.push(format!("sni={sni}"));
+            }
+            if node.param("allow_insecure") == Some("true") {
+                parts.push("skip-cert-verify=true".into());
             }
         }
         if let Some(flow) = node.param("flow") {
@@ -3094,6 +3111,18 @@ fn singbox_full_route(
             rule
         })
         .collect();
+    // sing-box 对 IP 类规则（`rule_set` / `ip_cidr`）默认不解析域名：规则模板里的
+    // `GEOIP,CN,DIRECT` 若没有先 resolve，域名请求永远匹配不到 geoip-cn，会全部
+    // 落进 proxy。这里在第一条 IP 类规则前插入一次显式 resolve（使用国内 DoH
+    // `dns-local`），域名规则在这个动作之前仍按原顺序先行匹配。
+    // 只使用 `dns-local`：裸 `resolve` 会走 dns-remote，把国内域名解析成海外
+    // CDN IP，GEOIP,CN 依然不命中。
+    let first_ip_rule = rules
+        .iter()
+        .position(|rule| rule.get("rule_set").is_some() || rule.get("ip_cidr").is_some());
+    if let Some(index) = first_ip_rule {
+        rules.insert(index, json!({ "action": "resolve", "server": "dns-local" }));
+    }
     if final_outbound == "blocker" {
         final_outbound = "selector".to_string();
         rules.push(json!({ "action": "reject" }));
@@ -3914,6 +3943,7 @@ mod tests {
                 ("alter_id", "0"),
                 ("path", "/vm"),
                 ("sni", "us.example.com"),
+                ("allow_insecure", "true"),
             ],
         );
         let ss = node(
@@ -3944,6 +3974,10 @@ mod tests {
         assert_eq!(payload["port"], "443");
         assert_eq!(payload["net"], "ws");
         assert_eq!(payload["tls"], "tls");
+        assert_eq!(
+            payload["allowInsecure"], true,
+            "VMess URI 不能漏掉片段里的 allowInsecure（W1-A-01）"
+        );
 
         let ss_payload = lines[1].strip_prefix("ss://").unwrap();
         let (userinfo, rest) = ss_payload.split_once('@').unwrap();
@@ -4516,8 +4550,8 @@ mod tests {
                 "surge" => {
                     assert!(body.contains("flow=xtls-rprx-vision"), "{body}");
                     assert!(body.contains("sni=www.example.com"), "{body}");
-                    assert!(body.contains("public-key="), "{body}");
-                    assert!(body.contains("short-id=abcd1234"), "{body}");
+                    assert!(body.contains("reality-public-key="), "{body}");
+                    assert!(body.contains("reality-short-id=abcd1234"), "{body}");
                 }
                 _ => {}
             }
@@ -4717,7 +4751,9 @@ mod tests {
         let ua_cases = [
             ("Shadowrocket/2.2.0", "shadowrocket"),
             ("v2rayNG/1.8.0", "v2ray"),
-            ("sing-box/1.8.0", "singbox"),
+            // 当前 sing-box UA 默认拿完整配置；旧片段只在显式 ?target=singbox 时提供。
+            ("sing-box/1.14.9", "singbox-full"),
+            ("SFA/1.14.9 (sing-box 1.14.9)", "singbox-full"),
             ("Stash/2.2.0", "stash"),
             ("Surfboard/2.0", "surfboard"),
             ("Quantumult%20X/1.4", "qx"),
@@ -4814,11 +4850,14 @@ mod tests {
         assert_eq!(proxy_lines, 2, "{proxy_section}");
 
         assert!(body.contains("香港-REALITY = vless, "));
-        assert!(body.contains("reality=true"));
-        assert!(body.contains("public-key=public-key-abc"));
-        assert!(body.contains("short-id=abcd1234"));
+        assert!(body.contains("reality-public-key=public-key-abc"));
+        assert!(body.contains("reality-short-id=abcd1234"));
+        assert!(!body.contains("reality=true"), "{body}");
         assert!(body.contains("flow=xtls-rprx-vision"));
-        assert!(body.contains("tls=true"));
+        assert!(
+            !body.contains("tls=true"),
+            "REALITY 由 public key 启用：{body}"
+        );
         assert!(body.contains("日本-WS-TLS = trojan, "));
         assert!(body.contains("ws=true"));
         assert!(body.contains("ws-path=/ws"));
@@ -4956,8 +4995,9 @@ mod tests {
 
         // 节点行与 Surge 的字段语义一致（REALITY / WS-TLS 都能表达）。
         assert!(body.contains("香港-REALITY = vless, "));
-        assert!(body.contains("reality=true"));
-        assert!(body.contains("public-key=public-key-abc"));
+        assert!(body.contains("reality-public-key=public-key-abc"));
+        assert!(body.contains("reality-short-id=abcd1234"));
+        assert!(!body.contains("reality=true"), "{body}");
         assert!(body.contains("flow=xtls-rprx-vision"));
         assert!(body.contains("日本-WS-TLS = trojan, "));
         assert!(body.contains("ws=true"));
@@ -5005,8 +5045,13 @@ mod tests {
 
         assert_eq!(output.skipped_nodes, 1);
         assert!(output.body.contains("香港-REALITY = vless, "));
-        assert!(output.body.contains("reality=true"));
-        assert!(output.body.contains("public-key=public-key-abc"));
+        assert!(output.body.contains("reality-public-key=public-key-abc"));
+        assert!(output.body.contains("reality-short-id=abcd1234"));
+        assert!(
+            !output.body.contains("reality=true"),
+            "旧 REALITY 字段不应再出现：{}",
+            output.body
+        );
         assert!(!output.body.contains("gRPC-节点"));
         assert_eq!(output.body.lines().last(), Some("FINAL,PROXY"));
     }
@@ -6026,11 +6071,16 @@ mod tests {
         let route_rules = parsed["route"]["rules"].as_array().unwrap();
         assert_eq!(
             route_rules.len(),
-            1,
-            "默认 GEOIP 规则必须仍有对应规则：{body}"
+            2,
+            "默认规则应为 resolve + GEOIP rule_set：{body}"
         );
-        assert_eq!(route_rules[0]["rule_set"], json!(["geoip-cn"]), "{body}");
-        assert_eq!(route_rules[0]["outbound"], "direct", "{body}");
+        assert_eq!(
+            route_rules[0],
+            json!({ "action": "resolve", "server": "dns-local" }),
+            "IP 类规则之前必须先解析域名，否则 GEOIP 不命中域名：{body}"
+        );
+        assert_eq!(route_rules[1]["rule_set"], json!(["geoip-cn"]), "{body}");
+        assert_eq!(route_rules[1]["outbound"], "direct", "{body}");
         assert_eq!(
             parsed["route"]["rule_set"][0],
             json!({
@@ -6042,6 +6092,66 @@ mod tests {
             "sing-box 1.12+ 用远程 sing-geoip rule-set 表达 GEOIP：{body}"
         );
         assert_singbox_references_resolve(&parsed);
+    }
+
+    #[test]
+    fn singbox_full_inserts_resolve_only_before_ip_rules() {
+        let nodes = fixtures();
+        let mixed_rules = vec![
+            "DOMAIN-SUFFIX,example.com,DIRECT".to_string(),
+            "IP-CIDR,1.1.1.1/32,DIRECT".to_string(),
+            "MATCH,PROXY".to_string(),
+        ];
+        let ctx = sub_context(&nodes, &mixed_rules);
+        let body = SingboxFullExporter.render(&ctx).unwrap();
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        let rules = parsed["route"]["rules"].as_array().unwrap();
+        let resolve_index = rules
+            .iter()
+            .position(|rule| rule["action"] == "resolve")
+            .unwrap_or_else(|| panic!("有 IP 规则时必须插入 resolve：{body}"));
+        assert_eq!(
+            rules[resolve_index],
+            json!({ "action": "resolve", "server": "dns-local" }),
+            "{body}"
+        );
+        let domain_index = rules
+            .iter()
+            .position(|rule| rule["domain_suffix"] == json!(["example.com"]))
+            .unwrap();
+        let ip_index = rules
+            .iter()
+            .position(|rule| rule["ip_cidr"] == json!(["1.1.1.1/32"]))
+            .unwrap();
+        assert!(
+            domain_index < resolve_index && resolve_index < ip_index,
+            "resolve 必须排在域名规则之后、IP 规则之前（domain={domain_index}, resolve={resolve_index}, ip={ip_index}）：{body}"
+        );
+        assert_eq!(
+            rules
+                .iter()
+                .filter(|rule| rule["action"] == "resolve")
+                .count(),
+            1,
+            "多个 IP 规则只需一次 resolve：{body}"
+        );
+
+        // 只有域名规则时不应插入无意义的 resolve。
+        let domain_only_rules = vec![
+            "DOMAIN-SUFFIX,ads.example,REJECT".to_string(),
+            "MATCH,DIRECT".to_string(),
+        ];
+        let ctx = sub_context(&nodes, &domain_only_rules);
+        let body = SingboxFullExporter.render(&ctx).unwrap();
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert!(
+            parsed["route"]["rules"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|rule| rule["action"] != "resolve"),
+            "没有 IP 规则时不应插入 resolve：{body}"
+        );
     }
 
     /// 防止 singbox-full 与 clash 各写一份节点表达后逐渐漂移：关键字段必须一致。
@@ -6454,11 +6564,11 @@ mod tests {
             1
         );
         assert!(output.body.contains("单节点-REALITY = vless, "));
-        assert!(output.body.contains("tls=true"));
+        assert!(!output.body.contains("tls=true"), "REALITY 不需要 tls=true");
         assert!(output.body.contains("sni=www.example.com"));
-        assert!(output.body.contains("reality=true"));
-        assert!(output.body.contains("public-key=public-key-abc"));
-        assert!(output.body.contains("short-id=abcd1234"));
+        assert!(output.body.contains("reality-public-key=public-key-abc"));
+        assert!(output.body.contains("reality-short-id=abcd1234"));
+        assert!(!output.body.contains("reality=true"));
         assert_eq!(output.body.lines().last(), Some("FINAL,PROXY"));
     }
 

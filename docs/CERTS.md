@@ -74,6 +74,14 @@ Agent 侧的 `apply_files` 已经是「写临时文件 → rename」，不需要
 `allowInsecure=1` / `skip-cert-verify` / `insecure` 参数。管理员在节点 JSON 里保留该
 字段即可控制订阅，服务端配置不会带它。
 
+**Xray 26 客户端已移除 `allowInsecure`。** 26.11.9 起，按 URI 生成的 Xray 客户端配置
+含 `tlsSettings.allowInsecure` 会在配置期被拒绝（`The feature "allowInsecure" has been
+removed and migrated to "pinnedPeerCertSha256"(pcs) and "verifyPeerCertByName"(vcn)`）。
+因此自签/私有 CA 的 TLS 节点在 Xray 26 客户端上需要证书 pin（`pinnedPeerCertSha256`）
+或直接换公网 CA；mihomo / sing-box 与仍兼容旧字段的客户端可继续使用 `allowInsecure`。
+面板仍会输出 `allowInsecure=1`（VMess URI 也带 `allowInsecure`）以兼容这些客户端；
+公网 CA 证书不需要跳过校验，不受影响。REALITY 不使用证书跳过字段。
+
 **自签证书的限制。** 自签证书不会被客户端默认信任。除了让客户端跳过校验
 （`allowInsecure`，会失去服务端身份认证，等于能被中间人劫持）之外，没有别的
 免配置路径：需要在每台客户端手动安装/信任该证书，或改用公网 CA 签发的证书。
@@ -95,6 +103,16 @@ inbound `tlsSettings`, so generated desired state strips it. Subscription export
 read the node fragment's `streamSettings.tlsSettings.allowInsecure` and emit
 `allowInsecure=1` / `skip-cert-verify` / `insecure` for clients. Admins control the
 subscription flag through the node JSON; the server config never carries it.
+
+**Xray 26 clients removed `allowInsecure`.** Since 26.11.9, an Xray client config created
+from a URI with `tlsSettings.allowInsecure` is rejected at config load (`The feature
+"allowInsecure" has been removed and migrated to "pinnedPeerCertSha256"(pcs) and
+"verifyPeerCertByName"(vcn)`). Self-signed / private-CA TLS nodes therefore need a
+certificate pin (`pinnedPeerCertSha256`) or a public CA on Xray 26 clients; mihomo,
+sing-box and clients that still accept the legacy field can keep using `allowInsecure`.
+PierWave still emits `allowInsecure=1` (and now includes `allowInsecure` in VMess URIs) for
+those clients; nodes with public CA certificates need no bypass and are unaffected.
+REALITY does not use the certificate-bypass fields.
 
 **Self-signed certificate limits.** Clients do not trust self-signed certificates by
 default. Either make clients install/trust the certificate manually, or use a publicly

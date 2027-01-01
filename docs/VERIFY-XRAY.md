@@ -145,19 +145,23 @@ REALITY 的真实握手也能完成。以前默认的 `www.microsoft.com:443` �
 - Shadowsocks 的服务器主密钥与每用户密钥都走领域层真实的 SS2022 派生
   （`credentials::ss2022_user_key_len`）。
 
-> **VLESS 明文 + 公网 IP 的矩阵盲区：** 矩阵里的 `vless tcp/ws/grpc/httpupgrade none`
-> 使用 `127.0.0.1`（helper 把 inbound `listen` 设为回环）。Xray 26 允许 VLESS 无 TLS
-> 连接私网 / 回环或域名，但**拒绝公网 IP 字面量**：`vless without TLS or other
-> encryption is prohibited unless the server address is a private IP or domain`。
-> 因此这些 PASS 不能证明公网 IP 部署可用；面板节点表单会在该组合上显示非阻断告警，
+> **VLESS / Trojan 明文 + 公网 IP 的矩阵盲区：** 矩阵里的 `vless tcp/ws/grpc/httpupgrade none`
+> 与 `trojan tcp none` 使用 `127.0.0.1`（helper 把 inbound `listen` 设为回环）。Xray 26 允许
+> 无 TLS 的 VLESS / Trojan 连接私网 / 回环或域名，但**拒绝公网 IP 字面量**：VLESS 的任意
+> 传输（含 WS）会报 `vless without TLS or other encryption is prohibited unless the server
+> address is a private IP or domain`，明文 Trojan 会报 `trojan without TLS is prohibited
+> unless the server address is a private IP or domain`。因此这些 PASS 不能证明公网 IP 部署
+> 可用；面板节点表单会在 VLESS/Trojan + `security=none` + 公网 IP 时显示非阻断告警，
 > 公网部署请使用 TLS / REALITY 或把服务器地址填成域名。
 >
-> **Loopback blind spot:** the matrix runs `vless … none` against `127.0.0.1`. Xray 26
-> permits plaintext VLESS only for private/loopback addresses or domains and rejects a
-> public IP literal (`vless without TLS or other encryption is prohibited unless the
-> server address is a private IP or domain`). Those PASS rows therefore do not cover
-> public-IP deployments; the node form shows a non-blocking warning for that combo, and
-> public deployments should use TLS/REALITY or a domain.
+> **Loopback blind spot:** the matrix runs `vless … none` and `trojan tcp none` against
+> `127.0.0.1`. Xray 26 permits plaintext VLESS / Trojan only for private/loopback addresses
+> or domains and rejects a public IP literal — VLESS on every transport (`vless without TLS
+> or other encryption is prohibited unless the server address is a private IP or domain`)
+> and plaintext Trojan (`trojan without TLS is prohibited unless the server address is a
+> private IP or domain`). Those PASS rows therefore do not cover public-IP deployments; the
+> node form shows a non-blocking warning for VLESS/Trojan + `security=none` on a public IP,
+> and public deployments should use TLS/REALITY or a domain.
 
 ### 本次实测结果（2026-12-16）
 

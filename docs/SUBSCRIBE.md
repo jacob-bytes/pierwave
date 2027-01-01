@@ -523,7 +523,12 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
   DNS `detour` 指向真实存在的出站；不会输出空文件或缺字段的骨架。
 - **转义**：节点名与组引用都走 `serde_json`，引号、反斜杠、换行不会破坏 JSON。
 - **内容协商**：`?target=singbox-full`，`Content-Type: application/json; charset=utf-8`；
-  UA 嗅探保持旧行为（`sing-box` UA 仍选 `singbox` 片段），要完整配置需显式带 `target`。
+  `sing-box` UA 默认选 `singbox-full` 完整配置；旧片段只在显式带 `?target=singbox` 时提供。
+- **IP 规则前自动 resolve**：sing-box 对 IP 类规则（`rule_set` / `ip_cidr`）默认不解析域名。
+  完整配置会在第一条 IP 类规则前插入一条 `{"action":"resolve","server":"dns-local"}`，
+  否则默认模板的 `GEOIP,CN,DIRECT` 对域名不生效、国内域名会全部走代理。只使用 `dns-local`
+  （国内 DoH），因为裸 `resolve` 会走远程 DNS 把国内域名解析到海外 CDN；只有存在 IP 类规则
+  时才插入，域名规则仍按原顺序先匹配。
 - 兼容性边界：`?target=singbox` 片段为了保持逐字节兼容，仍保留 legacy `block` 出站
   （sing-box 1.13+ 会拒绝该字段）；新版本客户端请用 `singbox-full`。
 - **sing-box 1.14 合法性**：`route.default_domain_resolver` 指向 `dns-local`。完整配置
@@ -557,10 +562,18 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > `direct`, `route.final` points at it and every DNS `detour` refers to an existing outbound
 > — never an empty file or a skeleton with missing fields. Names go through `serde_json`,
 > so quotes, backslashes and newlines cannot break the JSON. `Content-Type` is
-> `application/json; charset=utf-8`; UA sniffing keeps its previous behaviour (`sing-box`
-> UA → the `singbox` fragment), so request the full config explicitly. Compatibility
+> `application/json; charset=utf-8`. A `sing-box` UA now defaults to `singbox-full`;
+> the legacy `singbox` fragment is returned only for an explicit `?target=singbox`.
+> Compatibility
 > boundary: the `singbox` fragment keeps its legacy `block` outbound for byte-for-byte
 > compatibility (rejected by sing-box 1.13+); use `singbox-full` with newer clients.
+> **Automatic resolve before IP rules:** sing-box does not resolve domains for IP rules
+> (`rule_set` / `ip_cidr`) by default. The full config inserts
+> `{"action":"resolve","server":"dns-local"}` before the first IP rule, otherwise the
+> default `GEOIP,CN,DIRECT` never matches domain requests and domestic domains all go
+> through the proxy. It uses `dns-local` (domestic DoH) explicitly — a bare `resolve`
+> goes through the remote DNS and resolves domestic domains to overseas CDN IPs. The
+> action is added only when an IP rule exists, and domain rules still match first.
 >
 > **sing-box 1.14 validity:** `route.default_domain_resolver` points at `dns-local`.
 > The full config emits no removed legacy `geoip` field: `GEOIP,CN,DIRECT` becomes
