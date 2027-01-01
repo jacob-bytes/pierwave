@@ -17,7 +17,7 @@ serves plain HTTP and TLS terminates at the reverse proxy.
 | 转发目标与跳间 / Targets & hop ports | 最后一跳 → 目标端口；链成员之间 `20000–29999`（或显式端口） | 中间跳端口只放行上一跳出口 IP；目标端口由最后一跳访问。UDP 规则使用 `udp`/`both` 协议时需放行 UDP；realm 的加密端点仍是无客户端认证的开放中继，必须用防火墙限制来源。 |
 | Xray 统计 API / Stats API | `127.0.0.1:10085/tcp`（本机回环） | Agent 的健康检查、流量采样与 `statsquery` 使用；**不要**暴露到公网，也不要用作转发/节点端口（保留端口）。 |
 | realm 引擎 / realm engine | 可选；`/usr/lib/pierwave/bin/realm` | 规则显式选择 realm，或需要 native/nftables 不支持的能力（例如 UDP 转发、`least_conn` 选路）时需要；`install.sh` 会尝试从 GitHub 下载并校验内联 sha256，失败只跳过安装（面板仍可用）。 |
-| nftables 引擎 / nftables engine | Linux 内核 `nf_tables`、`nft` 命令、`CAP_NET_ADMIN`、conntrack | Agent 以 root 运行 systemd unit 时具备 `CAP_NET_ADMIN`；需要 `nf_conntrack`（用于清理随规则删除的连接跟踪项）。非 Linux 或没有 `nft` 时该引擎不可用，改用 native/realm/tunnel。 |
+| nftables 引擎 / nftables engine | Linux 内核 `nf_tables`、`nft` 命令、`CAP_NET_ADMIN`、conntrack | Agent 以 root 运行 systemd unit 时具备 `CAP_NET_ADMIN`；需要 `nf_conntrack`（用于清理随规则删除的连接跟踪项）。非 Linux 或没有 `nft` 时该引擎不可用，改用 native/realm/tunnel。**实测 nft 1.0.6（Debian 12 默认）无法解析生成的 `numgen/jhash … vmap { … dnat ip to … }` 语法**，`nftables_available` 会为 false；请使用支持该语法的较新 nft（Debian 13 / 1.1.x 已实测可用）或改用 native / realm / tunnel。 |
 | tunnel 引擎 / tunnel engine | 链成员之间所选端口（TCP，`both` 时同端口 QUIC/UDP） | 自研 TLS/Noise 帧中继；`tls` 模式需要每跳受信证书（或主控 CA），`noise` 模式无需 CA；按 `protocol` 放行 TCP/UDP。 |
 | 主控出站 GitHub / Master outbound GitHub | `https://github.com`、`https://api.github.com`、`https://objects.githubusercontent.com`（443） | `install.sh` 下载主控/Agent 发布与 realm、主控为中转下载 Agent、更新检查、国家探测默认走 `https://www.cloudflare.com/cdn-cgi/trace`。离线或受限网络：用 `PIERWAVE_RELEASE_BASE` / `PIERWAVE_AGENT_RELEASE_BASE` / `PIERWAVE_AGENT_DIST` 提供本地镜像；在「设置」关闭更新检查（`update_check_enabled`）或关闭国家自动探测（`master_geo_auto=false`，可另配 `master_geo_url`）。 |
 | 外部回调 / External callbacks | 主控 → Webhook（仅 `https://`）、Telegram API、WebDAV | 告警与异地备份的出站；不需要任何入站回调端口。Webhook 仅接受 https，旧的 http 值会被保留但标记无效且不投递。 |
@@ -419,6 +419,7 @@ x86_64 / aarch64），没有额外的平台分档。
 `pierwave.db` 与 `pierwave.db-wal` / `pierwave.db-shm`。备份目录 0700，数据库与 `meta.txt`
 （记录升级前后版本、备份方式与是否包含 WAL/SHM）均为 0600。**快照失败会直接拒绝升级**，
 现有安装与数据库保持不变；若已因无 `sqlite3` 停服，会先重新启动旧服务。
+生产主机建议预装 `sqlite3` CLI：否则升级 / 重装快照会退化为短暂停服复制，增加升级窗口。
 新版本健康检查失败或升级过程中出错时，先停服，回滚二进制、前端、Agent 分发目录与 unit，
 随后重启并确认旧版本重新通过健康检查；**数据库保留（包括快照之后的写入）**，不会自动恢复
 快照。快照仍保留作为灾难恢复；日志会明确说明“数据库保留，快照未自动恢复；如需恢复用
@@ -519,6 +520,13 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 修改 systemd 或 xray 配置**不会**自动进行。`install --with-xray` 会下载官方 Xray-core 资产，
 用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建 `xray.service`
 或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
+
+**Xray 26 的 VLESS 明文限制：** Xray 26 客户端拒绝「VLESS + 无 TLS/加密 + 公网 IP
+字面量」的出站（会报 `vless without TLS or other encryption is prohibited unless
+the server address is a private IP or domain`）。面板节点表单在命中该组合时会给出
+非阻断告警；建议优先使用 TLS / REALITY，或把服务器地址填成域名；VMess / Shadowsocks
+同条件可建立连接（但 Xray 26 已对它们发出弃用警告）。VLESS 回环地址的验证矩阵无法覆盖
+这条公网限制，见 [VERIFY-XRAY.md](VERIFY-XRAY.md)。
 
 **升级 / 卸载：** `upgrade` 新增版本目录 `releases/<version>` 并原子切换 `current`，同时更新
 `/opt/pierwave/agent-dist` 与 unit；`/opt/pierwave/web` 只在 `<0.20.5` 旧版本（含旧的显式前端包）时更新，
