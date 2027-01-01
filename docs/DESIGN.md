@@ -57,6 +57,7 @@ rather than naming a colour; dark keeps its brand-blue online/partial rings.
 
 - 圆角 `--radius: 0.75rem`；卡片 `rounded-xl`（由 token 派生），按钮 / 输入 `rounded-md`，徽章全圆。
 - 表格行高 40px，`text-sm`，表头 `text-xs uppercase tracking-wide text-muted-foreground`。
+- 宽屏核心表格按列优先级收纳，**1440 起 Servers（10 列）与 Forward chains（8 列）完整显示且不横向滚动**：1280–1439 收起 Servers 的最后心跳 / Agent 版本，以及 Forward chains 的策略徽标；Servers 的「模式 + 配置版本」推迟到 1680。链名与策略徽标只铺第一个，其余收成 `+N`（完整标签在 title）；Entry / Target 用 11px 等宽并截断进 title；状态详情在桌面行收进 title，移动卡片保持完整。气泡提示（“左右滑动查看更多”）只在真正溢出时出现。
 - 卡片用 1px ring（`ring-foreground/10`）+ 极轻落影 `shadow-card`；亮色下可交互卡片 hover 抬升到 `shadow-card-hover`，弹层使用 `shadow-pop`；暗色保持原有阴影，不跟随亮色加厚。
 - 亮色壳层：侧栏与顶栏纯白，内容画布用 `--background`，卡片纯白；暗色保持「侧栏同底、内容抬一档」的原分层。
 - 间距走 4 的倍数，页面内边距 24px，卡片内 16–20px。
@@ -67,6 +68,16 @@ rather than naming a colour; dark keeps its brand-blue online/partial rings.
 existing shadows. The light shell uses white sidebar and header over a cool
 `--background` canvas with white cards; dark keeps its original “sidebar on the
 page ground, content lifted” layers.
+
+Wide tables are prioritised by column so that at **1440** the Servers table (10
+columns) and Forward chains table (8 columns) fit without horizontal scrolling:
+at 1280–1439 the Servers heartbeat / agent-version columns and the Forward
+chains strategy chips are collapsed, and Servers’ mode + config-version columns
+wait until 1680. Chain names and strategy chips show the first badge plus `+N`
+(the full list lives in the title); Entry / Target use 11px monospace with
+ellipsis and a title; status details live in the row title on desktop while
+mobile cards stay complete. The “swipe to see more” hint only appears when a
+table genuinely overflows.
 
 ## 三、字号 / Typography
 

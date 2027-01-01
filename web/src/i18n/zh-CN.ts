@@ -1493,6 +1493,7 @@ const zhCN = {
       rateOffline: "服务器离线，最后一次速率不再当作实时数据",
       memory: "内存",
       lastHeartbeat: "最后心跳",
+      heartbeatShort: "心跳",
       lastSeen: "最后在线",
     },
     trend: {
@@ -4007,8 +4008,10 @@ const zhCN = {
         target: "目标",
         status: "状态",
         availability: "可用率",
+        uptime: "可用率",
         enabled: "启用",
       },
+      moreBadges: "另有 {n} 个徽标",
       groupCount: "{groups} 跳 · {members} 台",
       groupCountOneGroup: "1 跳 · {members} 台",
       groupCountOneMember: "{groups} 跳 · 1 台",

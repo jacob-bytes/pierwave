@@ -39,9 +39,17 @@ test("负载与内存合成一列，数值列一律左对齐", () => {
   // 真实表头与骨架都必须带同一套响应式类，否则 1440 下列数会不一致。
   assert.ok(byKey.address.headClassName.includes("hidden lg:table-cell"));
   assert.ok(byKey.address.skeletonClassName.includes("hidden lg:table-cell"));
-  assert.ok(byKey.mode.headClassName.includes("hidden 2xl:table-cell"));
-  assert.ok(byKey.mode.skeletonClassName.includes("hidden 2xl:table-cell"));
-  assert.ok(byKey.version.skeletonClassName.includes("hidden xl:table-cell"));
+  // 1536 宽内容区只有 1248px，放不下「模式 + 配置版本」；1680 起才有余量。
+  assert.ok(byKey.mode.headClassName.includes("hidden min-[1680px]:table-cell"));
+  assert.ok(byKey.mode.skeletonClassName.includes("hidden min-[1680px]:table-cell"));
+  // 1280–1439 收起最后心跳 / Agent 版本，1440 起恢复完整 10 列。
+  for (const key of ["heartbeat", "version"]) {
+    assert.ok(byKey[key].headClassName.includes("hidden min-[1440px]:table-cell"));
+    assert.ok(byKey[key].skeletonClassName.includes("hidden min-[1440px]:table-cell"));
+  }
+  // 英文 "Last heartbeat" 会把 1440 的表撑出滚动；表头用短名 + title 全文。
+  assert.equal(byKey.heartbeat.label, "servers.detail.heartbeatShort");
+  assert.equal(byKey.heartbeat.title, "servers.detail.lastHeartbeat");
 
   for (const key of ["loadMemory", "rate"]) {
     assert.ok(byKey[key].headClassName.includes("text-left"), `${key} 左对齐`);

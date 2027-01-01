@@ -125,8 +125,16 @@ import {
 import {
   chainEngineMissing,
   chainServersMissingRealm,
+  engineMeta,
   engineMissing,
 } from "@/lib/engines";
+import { normalizeProtocol, protocolLabelKey } from "@/lib/protocolMode";
+import { proxyProtocolBadgeVisible } from "@/lib/proxyProtocol";
+import {
+  normalizeTunnelSecurity,
+  securityBadgeKey,
+  securityVisible,
+} from "@/lib/tunnelSecurity";
 import { errorText } from "@/lib/errors";
 import { formatForwardTarget } from "@/lib/forwards";
 import { portPairLabel } from "@/lib/publicPort";
@@ -143,7 +151,7 @@ import { useIsDesktop } from "@/lib/useIsDesktop";
 
 const CHAIN_COLUMN_COUNT = 8;
 const HEAD_CLASS =
-  "h-9 px-4 text-xs font-medium tracking-wide text-muted-foreground";
+  "h-9 px-2 text-xs font-medium tracking-wide text-muted-foreground";
 
 /** 延迟三档 + 无数据的文字色；色值全部走 CSS 变量。 */
 const LATENCY_TONE_CLASS: Record<HopLatencyTone, string> = {
@@ -496,7 +504,14 @@ function AvailabilityCell({ chain }: { chain: Chain }) {
   );
 }
 
-function ChainStatusCell({ chain }: { chain: Chain }) {
+function ChainStatusCell({
+  chain,
+  dense = false,
+}: {
+  chain: Chain;
+  /** 桌面表格行：只留主标签（详情在 title / 悬停里），不重复“Degraded: …”。 */
+  dense?: boolean;
+}) {
   const { t } = useI18n();
   // 后端把 chain-health 的同一份 status 放进链列表（blocked / degraded /
   // unknown / ok）。旧后端没有该字段时才回退到 enabled + degraded 旧判定，
@@ -546,18 +561,29 @@ function ChainStatusCell({ chain }: { chain: Chain }) {
       : missingEngine
         ? t("chains.engine.missing")
         : null;
+  // 桌面行不铺详情文字，但完整原因（含降级详情 / 引擎缺失）必须进 title：
+  // 去重后拼成 "具体原因 · 状态解释"，悬停任意位置都能读到。
+  const denseTitle = [
+    ...new Set([detailTitle, compactDetail, title].filter(Boolean)),
+  ].join(" · ");
 
   return (
     <div
-      className="flex max-w-64 items-center gap-1.5"
-      title={detailTitle || title}
+      // 桌面行只显示主标签：旧版把 "Degraded: a member…" 接在 "Degraded"
+      // 后面，既重复又会被压成 "Degraded: a…"；完整原因在 title 里。
+      // 移动卡片仍有空间，维持完整 max-w-64 与详情。
+      className={cn(
+        "flex items-center gap-1.5",
+        dense ? "max-w-32 min-[1440px]:max-w-40" : "max-w-64",
+      )}
+      title={dense ? denseTitle : detailTitle || title}
     >
       <span
         className={cn(
           "inline-flex shrink-0 items-center gap-1.5 text-xs",
           main.text,
         )}
-        title={title}
+        title={dense ? denseTitle : title}
       >
         <StatusDot
           className={cn(
@@ -567,7 +593,7 @@ function ChainStatusCell({ chain }: { chain: Chain }) {
         />
         {t(main.labelKey)}
       </span>
-      {compactDetail ? (
+      {compactDetail && !dense ? (
         <span className="truncate type-micro text-warning">
           {compactDetail}
         </span>
@@ -925,13 +951,24 @@ function ChainGroupsDetail({ chain }: { chain: Chain }) {
   );
 }
 
-function ChainEnabledSwitch({ chain }: { chain: Chain }) {
+function ChainEnabledSwitch({
+  chain,
+  showLabel = true,
+}: {
+  chain: Chain;
+  /** 表格的「启用」列已有表头，列宽紧张时只留开关；读屏名称仍完整。 */
+  showLabel?: boolean;
+}) {
   const { t } = useI18n();
   const update = useUpdateChain();
   const enabled = Boolean(chain.enabled);
+  const label = enabled ? t("common.enabled") : t("common.disabled");
 
   return (
-    <div className="flex items-center gap-2">
+    <div
+      className="flex items-center gap-2"
+      title={showLabel ? undefined : label}
+    >
       <Switch
         size="sm"
         checked={enabled}
@@ -959,9 +996,9 @@ function ChainEnabledSwitch({ chain }: { chain: Chain }) {
           );
         }}
       />
-      <span className="text-xs text-muted-foreground">
-        {enabled ? t("common.enabled") : t("common.disabled")}
-      </span>
+      {showLabel ? (
+        <span className="text-xs text-muted-foreground">{label}</span>
+      ) : null}
     </div>
   );
 }
@@ -1067,6 +1104,110 @@ export default function ChainsPage() {
 
   function renderChainName(chain: Chain, compact = false) {
     const blockedReason = chain.blocked_reason?.trim();
+    const realmUnavailable = chainServersMissingRealm(
+      chain,
+      servers.data ?? [],
+    );
+    // 徽标统一收进数组：桌面窄列只铺第一个，其余收成 +N，title 里保留
+    // 完整标签清单（1440 英文列宽预算内必须放下全部 8 列）。
+    const badges: { key: string; label: string; node: ReactNode }[] = [];
+    if (chain.source === "user") {
+      badges.push({
+        key: "source",
+        label: t("chains.list.userSource"),
+        node: (
+          <Badge
+            variant="outline"
+            className="h-4 shrink-0 border-border/80 bg-muted/40 px-1.5 type-micro font-normal text-muted-foreground"
+            title={t("chains.list.userSourceTitle")}
+          >
+            {t("chains.list.userSource")}
+          </Badge>
+        ),
+      });
+    }
+    if (chain.path_mode === "single") {
+      badges.push({
+        key: "path-mode",
+        label: pathModeBadge("single", t) ?? "",
+        node: (
+          <Badge
+            variant="outline"
+            className="h-4 shrink-0 border-primary/40 bg-primary/10 px-1.5 type-micro font-normal text-primary"
+          >
+            {pathModeBadge("single", t)}
+          </Badge>
+        ),
+      });
+    }
+    if (blockedReason) {
+      badges.push({
+        key: "blocked",
+        label: blockedReason,
+        node: (
+          <span
+            role="img"
+            aria-label={blockedReason}
+            title={blockedReason}
+            data-blocked="true"
+            className="inline-flex shrink-0 text-warning"
+          >
+            <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
+          </span>
+        ),
+      });
+    }
+    badges.push({
+      key: "engine",
+      label: t(engineMeta(chain.engine).labelKey),
+      node: (
+        <EngineBadge
+          engine={chain.engine}
+          realmUnavailable={realmUnavailable}
+        />
+      ),
+    });
+    if (securityVisible(chain.engine)) {
+      badges.push({
+        key: "tunnel-security",
+        label: t(
+          securityBadgeKey(normalizeTunnelSecurity(chain.tunnel_security)),
+        ),
+        node: (
+          <TunnelSecurityBadge
+            engine={chain.engine}
+            security={chain.tunnel_security}
+          />
+        ),
+      });
+    }
+    badges.push({
+      key: "protocol",
+      label: t(protocolLabelKey(normalizeProtocol(chain.protocol, chain.udp))),
+      node: <ProtocolBadge protocol={chain.protocol} legacyUdp={chain.udp} />,
+    });
+    if (proxyProtocolBadgeVisible(chain.proxy_protocol)) {
+      badges.push({
+        key: "proxy-protocol",
+        label: t("common.proxyProtocol.badge"),
+        node: <ProxyProtocolBadge value={chain.proxy_protocol} />,
+      });
+    }
+    if (isTlsTransport(chain.transport)) {
+      badges.push({
+        key: "tls",
+        label: t("chains.tls.badge"),
+        node: <TlsBadge />,
+      });
+    }
+    const MAX_VISIBLE_BADGES = compact ? 1 : badges.length;
+    const visibleBadges = badges.slice(0, MAX_VISIBLE_BADGES);
+    const hiddenBadges = badges.slice(MAX_VISIBLE_BADGES);
+    const hiddenBadgeTitle = hiddenBadges
+      .map((badge) => badge.label)
+      .filter(Boolean)
+      .join(" · ");
+
     return (
       <div
         className={cn(
@@ -1079,7 +1220,8 @@ export default function ChainsPage() {
         <span
           className={cn(
             "truncate font-medium",
-            compact && "max-w-40 shrink-0",
+            // 1280–1439 收窄到 128px，1440 起 144px：给全部 8 列留出余量。
+            compact && "max-w-32 shrink-0 min-[1440px]:max-w-36",
           )}
           title={chain.name}
         >
@@ -1091,54 +1233,20 @@ export default function ChainsPage() {
             !compact && "flex-wrap",
           )}
         >
-            {chain.source === "user" ? (
-              <Badge
-                variant="outline"
-                className="h-4 shrink-0 border-border/80 bg-muted/40 px-1.5 type-micro font-normal text-muted-foreground"
-                title={t("chains.list.userSourceTitle")}
-              >
-                {t("chains.list.userSource")}
-              </Badge>
-            ) : null}
-            {chain.path_mode === "single" ? (
-              <Badge
-                variant="outline"
-                className="h-4 shrink-0 border-primary/40 bg-primary/10 px-1.5 type-micro font-normal text-primary"
-              >
-                {pathModeBadge("single", t)}
-              </Badge>
-            ) : null}
-            {blockedReason ? (
-              <span
-                role="img"
-                aria-label={blockedReason}
-                title={blockedReason}
-                data-blocked="true"
-                className="inline-flex shrink-0 text-warning"
-              >
-                <TriangleAlertIcon
-                  className="size-3.5"
-                  aria-hidden="true"
-                />
-              </span>
-            ) : null}
-            <EngineBadge
-              engine={chain.engine}
-              realmUnavailable={chainServersMissingRealm(
-                chain,
-                servers.data ?? [],
-              )}
-            />
-            <TunnelSecurityBadge
-              engine={chain.engine}
-              security={chain.tunnel_security}
-            />
-            <ProtocolBadge
-              protocol={chain.protocol}
-              legacyUdp={chain.udp}
-            />
-            <ProxyProtocolBadge value={chain.proxy_protocol} />
-          {isTlsTransport(chain.transport) ? <TlsBadge /> : null}
+          {visibleBadges.map((badge) => (
+            <Fragment key={badge.key}>{badge.node}</Fragment>
+          ))}
+          {hiddenBadges.length > 0 ? (
+            <span
+              title={
+                hiddenBadgeTitle ||
+                t("chains.list.moreBadges", { n: hiddenBadges.length })
+              }
+              className="shrink-0 type-micro text-muted-foreground"
+            >
+              +{hiddenBadges.length}
+            </span>
+          ) : null}
         </div>
       </div>
     );
@@ -1166,10 +1274,11 @@ export default function ChainsPage() {
     ));
 
     // 表格行：跳数 + 策略徽标同一行，行高不因组数增加而翻倍。
-    // 超过 2 组时只铺前两个徽标，其余收成 +N（完整策略在 title 里），
-    // 避免长链把「可用率 / 启用」列挤到横向滚动区外。
+    // 1440 列宽预算内只铺第一个策略徽标，其余收成 +N（完整策略在
+    // title / +N 的 title 里）；1280–1439 策略徽标整组收起，只留跳数，
+    // 让全部 8 列在 1280 也不出现横向滚动。
     if (compact) {
-      const MAX_VISIBLE_BADGES = 2;
+      const MAX_VISIBLE_BADGES = 1;
       const hiddenCount = Math.max(0, badges.length - MAX_VISIBLE_BADGES);
       const strategyTitle = ordered
         .map((group) =>
@@ -1188,15 +1297,15 @@ export default function ChainsPage() {
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
             {countLabel}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="hidden items-center gap-1 min-[1440px]:flex">
             {badges.slice(0, MAX_VISIBLE_BADGES)}
             {hiddenCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="h-5 px-1.5 type-micro font-normal text-muted-foreground"
+              <span
+                title={strategyTitle}
+                className="shrink-0 type-micro text-muted-foreground"
               >
                 +{hiddenCount}
-              </Badge>
+              </span>
             ) : null}
           </div>
         </div>
@@ -1225,35 +1334,49 @@ export default function ChainsPage() {
     );
   }
 
-  function renderChainEntry(chain: Chain) {
+  function renderChainEntry(chain: Chain, compact = false) {
     const entryGroup = orderGroups(chain.groups)[0];
     const entry = entryMember(chain.groups);
-    return entry ? (
+    if (!entry) {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {t("chains.list.noEntry")}
+        </span>
+      );
+    }
+    const endpoint = `${entry.server_name.trim()}:${portPairLabel(
+      entry.listen_port,
+      entryGroup?.public_port,
+    )}`;
+    const hint =
+      entryGroup?.public_port == null
+        ? t("chains.list.entryHint")
+        : `${t("chains.list.entryHint")} · ${t("chains.list.portPairHint")}`;
+    return (
       <span
-        className="break-all font-mono text-xs"
-        title={
-          entryGroup?.public_port == null
-            ? t("chains.list.entryHint")
-            : `${t("chains.list.entryHint")} · ${t(
-                "chains.list.portPairHint",
-              )}`
+        // 表格行用 11px 等宽 + 上限宽度：8 列在 1440 英文列宽下放得下；
+        // 超长主机名截断，title 同时给完整入口与口径说明。移动卡片保持原样。
+        className={
+          compact
+            ? "inline-block max-w-28 truncate align-bottom font-mono text-[11px]"
+            : "break-all font-mono text-xs"
         }
+        title={`${endpoint} · ${hint}`}
       >
-        {entry.server_name.trim()}:
-        {portPairLabel(entry.listen_port, entryGroup?.public_port)}
-      </span>
-    ) : (
-      <span className="text-xs text-muted-foreground">
-        {t("chains.list.noEntry")}
+        {endpoint}
       </span>
     );
   }
 
-  function renderChainTarget(chain: Chain) {
+  function renderChainTarget(chain: Chain, compact = false) {
     const target = formatForwardTarget(chain.target_host, chain.target_port);
     return (
       <span
-        className="break-all font-mono text-xs text-muted-foreground"
+        className={
+          compact
+            ? "inline-block max-w-32 truncate align-bottom font-mono text-[11px] text-muted-foreground"
+            : "break-all font-mono text-xs text-muted-foreground"
+        }
         title={target}
       >
         {target}
@@ -1309,28 +1432,31 @@ export default function ChainsPage() {
   function renderRow(chain: Chain) {
     return (
       <TableRow key={chain.id}>
-          <TableCell sticky="left" className="px-4">
+          {/* px-2 与 Servers 表一致：比原先 px-4 每行省 128px，8 列才能在
+              1440 英文界面上放进 1152px 的内容区。 */}
+          <TableCell sticky="left" className="px-2">
             {renderChainName(chain, true)}
           </TableCell>
-          <TableCell className="px-4">
+          <TableCell className="px-2">
             {renderChainGroups(chain, false, true)}
           </TableCell>
-          <TableCell className="px-4">
-            {renderChainEntry(chain)}
+          <TableCell className="px-2">
+            {renderChainEntry(chain, true)}
           </TableCell>
-          <TableCell className="px-4">
-            {renderChainTarget(chain)}
+          <TableCell className="px-2">
+            {renderChainTarget(chain, true)}
           </TableCell>
-          <TableCell className="px-4">
-            <ChainStatusCell chain={chain} />
+          <TableCell className="px-2">
+            <ChainStatusCell chain={chain} dense />
           </TableCell>
-          <TableCell className="px-4 text-right">
+          <TableCell className="px-2 text-right">
             <AvailabilityCell chain={chain} />
           </TableCell>
-          <TableCell className="px-4">
-            <ChainEnabledSwitch chain={chain} />
+          <TableCell className="px-2">
+            {/* 表头已经写「启用」，列里只留开关；移动卡片仍带文字标签。 */}
+            <ChainEnabledSwitch chain={chain} showLabel={false} />
           </TableCell>
-          <TableCell sticky="right" className="px-4">
+          <TableCell sticky="right" className="px-2">
             {renderChainActions(chain)}
           </TableCell>
       </TableRow>
@@ -1461,7 +1587,9 @@ export default function ChainsPage() {
                   t("chains.list.columns.entry"),
                   t("chains.list.columns.target"),
                   t("chains.list.columns.status"),
-                  t("chains.list.columns.availability"),
+                  // 英文 "Availability" 表头比 "Uptime" 宽 23px；1440 的列宽
+                  // 预算里这 23px 正好决定全表能否不横向滚动。中文仍为「可用率」。
+                  t("chains.list.columns.uptime"),
                   t("chains.list.columns.enabled"),
                   t("common.actions"),
                 ].map((label, index, columns) => (

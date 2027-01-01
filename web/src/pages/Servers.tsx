@@ -596,16 +596,16 @@ function VersionCell({ server }: { server: Server }) {
         ) : null}
       </div>
       {/*
-        1440 下英文列头更宽，第二行完整写「Config v0 · 42 ms latency」会把
-        整张表撑出横向滚动；<2xl 只保留延迟，配置版本在更宽屏或详情里看。
+        英文列头更宽，第二行完整写「Config v0 · 42 ms latency」会把整张表
+        撑出横向滚动；<1680px 只保留延迟，配置版本在更宽屏或详情里看。
       */}
       <span className="font-mono text-[13px] text-muted-foreground">
-        <span className="hidden 2xl:inline">
+        <span className="hidden min-[1680px]:inline">
           {t("servers.configVersion", { version: server.config_version })}
         </span>
         {latency !== null ? (
           <>
-            <span className="hidden 2xl:inline">{" · "}</span>
+            <span className="hidden min-[1680px]:inline">{" · "}</span>
             <span
               className="tnum"
               title={t("servers.detail.latencyHint")}
@@ -1476,16 +1476,21 @@ export default function ServersPage() {
   }
 
   /**
-   * 名称列：第一行名称 + 应用结果，第二行把分组 / 端口 / 网卡收成一条
+   * 名称列：第一行只放名称，第二行把应用结果 + 分组 / 端口 / 网卡收成一条
    * 13px 弱化文字（`香港 · 端口 30000-31000 · eth0`）。
    *
    * 端口和网卡是配置信息，不该各占一行把行高撑到 82px；只有网卡无法校验
    * （未上报 / 已不在最新列表）才保留一个 warning 徽章提醒用户。
+   *
+   * 应用结果徽标不再和名称抢第一行：`Partially applied` / `Apply failed`
+   * 这类长徽标曾把「曼谷-01」压成只剩一个字。徽标与 meta 同处第二行，
+   * 名称获得完整 208px，徽标完整保留；meta 仍可截断并通过 title 读全文。
    */
   function renderServerName(server: Server) {
     const serviceDown = isServiceDown(server);
     const groupName = normalizeGroupName(server.group_name);
     const portLabel = portPolicyLabel(server);
+    const apply = applySummary(server);
     const nicName = nicLabel(server.nic_name);
     const nicNeedsAttention =
       nicName !== null && nicState(server) !== "verified";
@@ -1526,10 +1531,8 @@ export default function ServersPage() {
             >
               {server.name}
             </span>
-            {/* 应用结果与在线/离线分列：它在身份列，不占状态列。ok / null 不渲染。 */}
-            <ApplyStatusBadge server={server} className="shrink-0" />
           </div>
-          {metaText || nicNeedsAttention ? (
+          {metaText || nicNeedsAttention || apply ? (
             <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
               {metaText ? (
                 <span
@@ -1543,6 +1546,8 @@ export default function ServersPage() {
               {nicNeedsAttention && nicName ? (
                 <NicBadge server={server} compact className="shrink-0" />
               ) : null}
+              {/* 应用结果与在线/离线分列：它在身份列，不占状态列。ok / null 不渲染。 */}
+              <ApplyStatusBadge server={server} className="shrink-0" />
             </div>
           ) : null}
         </div>
@@ -1593,7 +1598,9 @@ export default function ServersPage() {
 
   function renderServerActions(server: Server) {
     return (
-      <div className="flex items-center gap-1">
+      // 三个 28px 图标按钮紧排（gap-0）：比 gap-1 省 8px，给 1440 英文
+      // 列头下的整张表留出可靠余量。
+      <div className="flex items-center gap-0">
         <ServerDetailsPopover server={server} />
         <Tooltip>
           <TooltipTrigger asChild>
@@ -1778,7 +1785,7 @@ export default function ServersPage() {
         >
           {server.address}
         </TableCell>
-        <TableCell className="hidden px-2 text-[13px] text-muted-foreground 2xl:table-cell">
+        <TableCell className="hidden px-2 text-[13px] text-muted-foreground min-[1680px]:table-cell">
           {renderServerMode(server)}
         </TableCell>
         <TableCell className="px-2">
@@ -1787,10 +1794,10 @@ export default function ServersPage() {
         <TableCell className="px-2">
           <XrayStatus server={server} />
         </TableCell>
-        <TableCell className="hidden px-2 text-[13px] text-muted-foreground xl:table-cell">
+        <TableCell className="hidden px-2 text-[13px] text-muted-foreground min-[1440px]:table-cell">
           <HeartbeatText healthAt={server.health_at} />
         </TableCell>
-        <TableCell className="hidden px-2 xl:table-cell">
+        <TableCell className="hidden px-2 min-[1440px]:table-cell">
           <VersionCell server={server} />
         </TableCell>
         <TableCell className="hidden px-2 text-left xl:table-cell">
@@ -1803,7 +1810,7 @@ export default function ServersPage() {
           sticky="right"
           stickyShadow
           className={cn(
-            "px-2",
+            "pl-0.5 pr-1.5",
             highlighted && "border-r border-primary/40",
           )}
         >
@@ -2285,7 +2292,7 @@ export default function ServersPage() {
                 className: column.skeletonClassName,
                 widthClassName: column.skeletonWidth,
               }))}
-              tableClassName="min-w-0 xl:min-w-[1100px]"
+              tableClassName="min-w-0 min-[1440px]:min-w-[1100px]"
             />
           ) : null}
           {servers.isPending && !isDesktop ? (
@@ -2297,7 +2304,7 @@ export default function ServersPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(servers.isPending && "hidden")}>
-          <Table className="min-w-0 xl:min-w-[1100px]">
+          <Table className="min-w-0 min-[1440px]:min-w-[1100px]">
             <TableCaption className="sr-only">{t("servers.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>

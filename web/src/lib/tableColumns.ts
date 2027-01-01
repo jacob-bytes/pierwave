@@ -78,8 +78,11 @@ export function serverTableColumns(t: TFunction): ServerTableColumn[] {
     {
       key: "mode",
       label: t("servers.mode.column"),
-      headClassName: "hidden 2xl:table-cell",
-      skeletonClassName: "hidden 2xl:table-cell w-24",
+      // 1536–1679 出现「模式 + 配置版本」会让英文表超过内容区（整表约
+      // 1305px）；1680 起内容区 1392px 才真正有余量，所以 2xl 的 1536
+      // 不够，改用 1680 这个显式断点。
+      headClassName: "hidden min-[1680px]:table-cell",
+      skeletonClassName: "hidden min-[1680px]:table-cell w-24",
       skeletonWidth: "w-14",
     },
     {
@@ -98,19 +101,23 @@ export function serverTableColumns(t: TFunction): ServerTableColumn[] {
     },
     {
       key: "heartbeat",
-      label: t("servers.detail.lastHeartbeat"),
-      // 1024（lg）侧栏展开后只有约 736px：最后心跳是次要列，xl 起再显示，
-      // 让名称 / 地址 / 状态 / 操作在 1024 不出现卡片内横向滚动。
-      headClassName: "hidden xl:table-cell",
-      skeletonClassName: "hidden xl:table-cell w-28",
+      // 英文表头 "Last heartbeat" 比 "Heartbeat" 宽约 20px；1440 的列宽
+      // 预算里这 20px 是余量。完整文案仍在 title / 移动卡片里。
+      label: t("servers.detail.heartbeatShort"),
+      title: t("servers.detail.lastHeartbeat"),
+      // 1024（lg）侧栏展开后只有约 736px：最后心跳是次要列；1280–1439 也
+      // 暂不显示，保证 1280 宽下整表不横向滚动，1440 起再与 Agent 版本一起
+      // 回到完整的 10 列（1440 的实测余量见 Servers 表格高度回归）。
+      headClassName: "hidden min-[1440px]:table-cell",
+      skeletonClassName: "hidden min-[1440px]:table-cell w-28",
       skeletonWidth: "w-16",
     },
     {
       key: "version",
       label: t("servers.agentVersion"),
       title: t("servers.detail.configVersion"),
-      headClassName: "hidden xl:table-cell",
-      skeletonClassName: "hidden xl:table-cell w-40",
+      headClassName: "hidden min-[1440px]:table-cell",
+      skeletonClassName: "hidden min-[1440px]:table-cell w-40",
       skeletonWidth: "w-20",
     },
     {
@@ -133,7 +140,7 @@ export function serverTableColumns(t: TFunction): ServerTableColumn[] {
     {
       key: "actions",
       label: t("common.actions"),
-      headClassName: "",
+      headClassName: "pl-0.5 pr-1.5",
       skeletonClassName: "w-24",
       skeletonWidth: "w-10",
       sticky: "right",

@@ -1544,6 +1544,7 @@ const en = {
       rateOffline: "Server offline; the last rate is no longer live",
       memory: "Memory",
       lastHeartbeat: "Last heartbeat",
+      heartbeatShort: "Heartbeat",
       lastSeen: "Last seen",
     },
     trend: {
@@ -4217,8 +4218,11 @@ const en = {
         target: "Target",
         status: "Status",
         availability: "Availability",
+        // 表头专用短名：英文 "Availability" 会把 1440 的 8 列表格撑出横向滚动。
+        uptime: "Uptime",
         enabled: "Enabled",
       },
+      moreBadges: "{n} more badges",
       groupCount: "{groups} hops · {members} servers",
       groupCountOneGroup: "1 hop · {members} servers",
       groupCountOneMember: "{groups} hops · 1 server",
