@@ -234,14 +234,17 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**本次已确认版本组合**：master `0.21.1` + `proto-v0.9.0`（协议 39，未变）+ Agent
-`0.21.0`（0.21.0 之后 Agent 无产品代码变化，无需重复发版）。本次包含亮色主题精修、
-Servers / Forward chains 宽屏表格收纳、概览采样覆盖 KPI，以及含连字符的 Vite 哈希
-静态资源缓存修复；协议与数据库 schema 均未变化，旧 Agent 兼容窗口继续保留。
-发布顺序仍是 master → Agent（proto 无需新 tag）；schema 标记仍为 `compatible`
-（0.21.0 之后无新增迁移）。
+**本次已确认版本组合**：master `0.21.2` + `proto-v0.9.0`（协议 39，未变）+ Agent
+`0.21.0`（Agent 无产品代码变化，无需重复发版）。本次包含新服首次上线窗口与
+24h/7d/summary 可用率口径统一、资源容量 0 值过滤；Xray 26 订阅兼容（sing-box
+完整配置与 GEOIP 解析、VMess `allowInsecure`、Surge/Surfboard REALITY 字段、
+VLESS/Trojan 明文限制告警）；英文未知错误码兜底、JSON 400/415/422 统一错误信封、
+成员转发审计、CLI 误启动防护与备份临时文件权限；前端窄屏布局、弹窗焦点与可访问性
+修复；realm 协议文案与部署/客户端文档同步。协议与数据库 schema 均未变化，旧 Agent
+兼容窗口继续保留。发布顺序仍是 master → Agent（proto 无需新 tag）；schema 标记仍为
+`compatible`（0.21.0 之后无新增迁移）。
 
-> **English.** Confirmed for this release: master 0.21.1, proto-v0.9.0 (protocol 39, unchanged) and Agent 0.21.0 (no Agent product changes since 0.21.0, so no new Agent tag). This patch carries the light-theme polish, wide-table layout for Servers / Forward chains, the overview sampling-coverage KPI and a static-cache fix for Vite hashes containing hyphens; protocol and schema are unchanged and the old-Agent compatibility window remains. Release order is master → Agent (no new proto tag); schema is still `compatible` (no new migrations since 0.21.0). New master + old agent
+> **English.** Confirmed for this release: master 0.21.2, proto-v0.9.0 (protocol 39, unchanged) and Agent 0.21.0 (no Agent product changes, so no new Agent tag). This patch carries the onboarding-window and 24h/7d/summary availability alignment, zero-capacity sample filtering, Xray 26 subscription compatibility (complete sing-box config and GEOIP resolution, VMess `allowInsecure`, Surge/Surfboard REALITY fields, VLESS/Trojan plaintext warnings), English unknown-error fallback, unified JSON 400/415/422 error envelopes, member forward audit, CLI mis-start protection, backup temp-file permissions, narrow-screen/focus/accessibility fixes and realm/deployment/client docs. Protocol and schema are unchanged and the old-Agent compatibility window remains. Release order is still master → Agent (no new proto tag); schema is still `compatible` (no new migrations since 0.21.0). New master + old agent
 > can connect when no connection exists or the old one is stale, but by default cannot replace an active
 > connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
