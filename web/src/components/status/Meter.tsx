@@ -123,7 +123,7 @@ export function Meter({
         // 等高占位：没有进度条时，同一行另一块的条下原始值仍要对齐。
         <div
           data-slot="meter-bar-spacer"
-          className="mt-2 h-2 dark:h-1"
+          className="mt-2 h-1"
           aria-hidden="true"
         />
       ) : (
@@ -140,7 +140,7 @@ export function Meter({
                 "aria-valuenow": Math.round(filled),
                 "aria-valuetext": percentText,
               })}
-          className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted-foreground/20 dark:h-1"
+          className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted-foreground/20"
         >
           <div
             data-slot="meter-fill"

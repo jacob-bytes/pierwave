@@ -95,10 +95,15 @@ test("KPI keeps 28px values and gets stronger light weight + neutral light icons
   }
 });
 
-test("public status meters are 8px in light and stay 4px in dark", () => {
-  assert.match(meter, /mt-2 h-2 dark:h-1/);
-  assert.match(meter, /mt-2 h-2 w-full overflow-hidden rounded-full bg-muted-foreground\/20 dark:h-1/);
-  assert.match(skeleton, /mt-2 h-2 w-full rounded-full dark:h-1/);
+test("public status meters keep the original narrow 4px track in both themes", () => {
+  assert.match(meter, /mt-2 h-1/);
+  assert.match(
+    meter,
+    /mt-2 h-1 w-full overflow-hidden rounded-full bg-muted-foreground\/20/,
+  );
+  assert.match(skeleton, /mt-2 h-1 w-full rounded-full/);
+  assert.doesNotMatch(meter, /h-2/);
+  assert.doesNotMatch(skeleton, /h-2/);
 });
 
 test("online dots are green in light while dark keeps brand blue", () => {

@@ -30,7 +30,7 @@ function MeterSkeleton() {
         <SkeletonLine className="h-3 w-12" />
         <SkeletonLine className="h-3 w-8" />
       </div>
-      <Skeleton className="mt-2 h-2 w-full rounded-full dark:h-1" />
+      <Skeleton className="mt-2 h-1 w-full rounded-full" />
       <SkeletonLine className="mt-1.5 h-3 w-20" />
     </div>
   );
@@ -111,7 +111,7 @@ function HeroSkeleton() {
             <div key={index} className="min-w-0">
               <SkeletonLine className="h-3 w-12 max-w-full" />
               <SkeletonLine className="mt-1.5 h-7 w-16 max-w-full" />
-              <Skeleton className="mt-2 h-2 w-full rounded-full dark:h-1" />
+              <Skeleton className="mt-2 h-1 w-full rounded-full" />
             </div>
           ))}
         </div>
