@@ -143,7 +143,8 @@ successful fetch, so there is only one rule to reason about.
   "summary": {
     "online_ratio_24h": 0.964,
     "abnormal_servers": 3,
-    "worst_disk_ratio": 0.91
+    "worst_disk_ratio": 0.91,
+    "servers_without_samples": 2
   },
   "servers": [{
     "id": "…",
@@ -178,7 +179,8 @@ successful fetch, so there is only one rule to reason about.
 `server_ids` 与 `/api/v1/overview` **完全同语义**：
 
 - 不传 = 全部服务器；`?server_ids=`（空数组）= 筛选后没有任何服务器，返回
-  空结果（`servers: []`、`summary` 三个字段全 `null`/`0`），不会回落到全站；
+  空结果（`servers: []`、`summary` 四个字段全 `null`/`0`，其中
+  `servers_without_samples` 为 0），不会回落到全站；
 - 未知 id（格式合法、库里不存在）忽略并进 `warnings.unknown_ids`；全部未知时
   同样是空结果；
 - 非法 UUID → 400 `query.server_ids_invalid`；GET 查询串（legacy 或
@@ -211,41 +213,47 @@ successful fetch, so there is only one rule to reason about.
   "generated_at": 1763700000,
   "hours": 168,
   "bucket": 3600,
-  "summary": { "online_ratio_24h": 0.964, "abnormal_servers": 3, "worst_disk_ratio": 0.91 },
+  "summary": { "online_ratio_24h": 0.964, "abnormal_servers": 3, "worst_disk_ratio": 0.91, "servers_without_samples": 2 },
   "servers": [],
   "scope": { "server_ids": [], "servers_matched": 0, "filtered": false },
   "warnings": { "unknown_ids": [] }
 }
 ```
 
-- 只跑 `health_summary_filtered`（24h 汇总）这一条查询：不跑桶查询、不读
-  `servers` 表；`servers` 是空数组而不是省略，保证响应结构稳定；
-- 默认（不带参数）行为逐字节不变；`summary_only=0` / `false` 与默认等价；
-  显式空串或其它值 400；
+- 只跑 `health_summary_filtered`（24h 汇总）与一次服务器列表查询（异常「服务
+  异常」并集与无采样台数都用它）：不跑桶查询、不跑最近采样查询；`servers`
+  是空数组而不是省略，保证响应结构稳定；
+- 默认（不带参数）行为除新增 `summary.servers_without_samples` 外保持不变；
+  `summary_only=0` / `false` 与默认等价；显式空串或其它值 400；
 - 缓存 key 增加 `summary_only`（见下），否则「只要汇总」会命中带全量桶的
   旧响应；
 - **前端降级**：旧主控忽略该参数、照常返回非空 `servers`；前端把这份响应
   当作旧版全量快照，回退到「一次取全量、本地切片」的旧路径，KPI / 热力图 /
   异常列表行为不变（payload 仍是全量，这是旧主控的固有代价）。
 
-> 24h 汇总契约只有 `online_ratio_24h` / `abnormal_servers` / `worst_disk_ratio`。
-> 旧版前端从 buckets 派生的 7 天可用率、异常拆分、最大磁盘服务器名在
-> summary-only 响应里没有来源，UI 改用不依赖明细的文案；KPI 提示里的采样台数
-> 按筛选范围内的服务器数计（汇总没有「无采样台数」字段）。旧主控降级路径仍按
-> buckets 精确计算并显示原来的完整提示。这是「只跑 24h 汇总」的边界，不是
-> 数据缺失。
+> 24h 汇总契约是 `online_ratio_24h` / `abnormal_servers` / `worst_disk_ratio` /
+> `servers_without_samples`。旧版前端从 buckets 派生的 7 天可用率、异常拆分、
+> 最大磁盘服务器名在 summary-only 响应里没有来源，UI 改用不依赖明细的文案；
+> KPI 提示里的采样台数直接用 `servers_without_samples` 算。旧主控的 `summary`
+> 没有该字段，降级路径仍按 buckets 精确计算并显示原来的完整提示。这是「只跑
+> 24h 汇总」的边界，不是数据缺失。
 
 English: the overview “server status” first screen issues two requests — a
 `summary_only=1` call with **all** filtered ids for the full-scope 24 h summary
 (`servers` is always `[]`, never omitted), and a normal call with the **current
 page** of ids (25 per page, cumulative on “load more”) for the heatmap and
-current-resources chart. The default response is unchanged byte for byte;
-`summary_only=0` / `false` equals the default, other values are 400. The cache
+current-resources chart. The default response is unchanged apart from the added
+`summary.servers_without_samples`; `summary_only=0` / `false` equals the
+default, other values are 400. The cache
 key includes the flag. When an old master ignores the parameter and returns a
 non-empty `servers` array, the client treats it as the legacy full snapshot and
 falls back to client-side slicing (full payload, as before). The 24 h summary
-contract has no 7-day ratio / anomaly split / max-disk server name (those were
-derived from buckets), so the new UI uses breakdown-free copy for those hints.
+contract carries no 7-day ratio / anomaly split / max-disk server name (those
+were derived from buckets), so the new UI uses breakdown-free copy for those
+hints. The 24 h summary contract is `online_ratio_24h` / `abnormal_servers` /
+`worst_disk_ratio` / `servers_without_samples`; an old master without
+`servers_without_samples` falls back to deriving the no-sample count from
+buckets.
 
 ### 聚合口径 / Semantics
 
@@ -275,15 +283,20 @@ derived from buckets), so the new UI uses breakdown-free copy for those hints.
 - `online_ratio`（每台服务器）是请求窗口内 `SUM(online) / COUNT(*)`，按采样数
   加权；窗口内没有采样时为 `null`。
 - **`summary` 按筛选后的集合重算**：`online_ratio_24h` 按筛选集合的样本加权，
-  `abnormal_servers` 只数筛选集合，`worst_disk_ratio` 只取筛选集合的最坏值。
+  `abnormal_servers` 只数筛选集合，`worst_disk_ratio` 只取筛选集合的最坏值，
+  `servers_without_samples` 数筛选集合里最近 24h 没有任何采样的服务器。
   未筛选时才等于全站；空数组时 `online_ratio_24h` / `worst_disk_ratio` 为
-  `null`、`abnormal_servers` 为 0。
+  `null`、`abnormal_servers` / `servers_without_samples` 为 0。
 - `summary.online_ratio_24h` 独立于 `hours`：总是按最近 24 小时、按采样数加权；
   没有采样时为 `null`。
 - `summary.worst_disk_ratio` = 最近 24 小时单次采样的最大磁盘占用比；没有有效
   分母时为 `null`。
 - `summary.abnormal_servers`：最近 24 小时可用率 `< 90%`，或最坏磁盘 `>= 90%`
   的服务器数；窗口内完全没有采样的服务器不计（新机器不应先被标异常）。
+- `summary.servers_without_samples`：筛选后的服务器集合里，最近 24 小时没有
+  任何采样（没有汇总行或 `samples == 0`）的服务器台数；离线但 24h 内仍有采样
+  的服务器不算无采样；空库 / 空筛选为 0；普通与 `summary_only` 两条路径一致。
+  它与「采样覆盖」KPI 的分母相同，分母是筛选后仍在库里的服务器。
 - `generated_at` 是本次聚合时间（缓存命中时是缓存生成时间）。
 
 English: fixed-length buckets (current partial bucket last), `null` for no data,
@@ -307,7 +320,11 @@ tiebreaker), so paging by that order cannot duplicate or miss rows when
 `created_at` ties. `server_ids` follows the exact
 overview semantics (absent = all, empty = empty result, unknown ids reported in
 `warnings.unknown_ids`, invalid UUID = 400, at most 200 ids after dedupe), and
-`summary` is recomputed over the selected set.
+`summary` is recomputed over the selected set. `summary.servers_without_samples`
+is the number of servers in the filtered set with no 24 h sample row (or
+`samples == 0`); a server that is offline but still sampled within 24 h does not
+count, empty databases / empty filters yield 0, and the regular and
+`summary_only` paths agree.
 
 ### 查询与索引 / Queries and index
 
@@ -350,7 +367,8 @@ GROUP BY server_id, (ts / ?) * ?;
 未筛选时时间窗口走 `idx_server_samples_ts`，`GROUP BY` 用临时 B 树聚合；带
 筛选时走主键 `(server_id, ts)` 的前缀查找（`IN (...)` 每个 id 一次区间），
 两种都是索引查询，不会按服务器循环，也不会全表扫描。服务器列表只查一次再按
-筛选集合过滤，没有 N+1。域层测试 `health_queries_use_the_timestamp_index`
+筛选集合过滤，没有 N+1；`servers_without_samples` 复用同一份 24h 汇总行与
+服务器列表在内存里算，不新增查询。域层测试 `health_queries_use_the_timestamp_index`
 同时锁定未筛选与筛选两种计划，
 `health_queries_filter_by_server_ids_and_empty_filter_is_empty` 覆盖筛选与空集。
 

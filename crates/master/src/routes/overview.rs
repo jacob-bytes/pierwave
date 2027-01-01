@@ -472,6 +472,9 @@ struct ServerHealthSummary {
     abnormal_servers: i64,
     /// 24h 内单次采样的最坏磁盘占用比（筛选后集合内）；没有有效分母时是 null。
     worst_disk_ratio: Option<f64>,
+    /// 24h 内没有任何采样的服务器数（筛选后集合内）；空集 / 空库为 0。
+    /// 离线但 24h 内仍有采样的服务器不算「无采样」。
+    servers_without_samples: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -578,6 +581,9 @@ struct ServerHealthResponse {
 /// * 结果缓存 30 秒（key = `(hours, bucket, summary_only, 规范化后的请求
 ///   server_ids)`），避免多管理员/多筛选组合刷新时重复扫 7 天采样；
 ///   `summary_only` 必须进 key，否则「只要汇总」会命中带全量桶的旧响应。
+/// * `summary.servers_without_samples`：筛选后的服务器集合里，最近 24h 没有任何
+///   采样（没有汇总行或 `samples == 0`）的服务器台数；离线但仍有采样不计；
+///   空集 / 空库为 0；普通与 `summary_only` 两条路径一致。
 pub async fn server_health(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -636,10 +642,11 @@ pub async fn server_health(
 
 /// 构造服务器态势响应。
 ///
-/// `summary_only = true` 时**只跑 24h 汇总查询**（`health_summary_filtered`），
-/// 不跑请求窗口的桶查询、也不读 `servers` 表；`servers` 返回空数组，
-/// `summary` / `scope` 仍按完整的筛选 id 集合计算。默认 `false` 的路径
-/// （全量桶）逐字节保持原行为。
+/// `summary_only = true` 时**只跑 24h 汇总查询**（`health_summary_filtered`）与
+/// 一次服务器列表（异常「服务异常」并集与无采样台数都要它），不跑请求窗口的
+/// 桶查询、也不跑最近采样查询；`servers` 返回空数组，`summary` / `scope` 仍按
+/// 完整的筛选 id 集合计算。默认 `false` 的路径（全量桶）除新增
+/// `summary.servers_without_samples` 外保持原行为。
 async fn build_server_health(
     state: &AppState,
     now: i64,
@@ -700,6 +707,25 @@ async fn build_server_health(
         }
     }
     let abnormal_servers = abnormal_ids.len() as i64;
+
+    // 24h 内没有采样的服务器：筛选后的服务器集合，减去 `summary_rows` 里
+    // `samples > 0` 的 server_id。分母是「筛选后仍在库里的服务器」；离线但
+    // 窗口内仍有采样的机器不算无采样；空筛选 / 空库天然为 0。这里复用同一份
+    // `summary_rows` 与服务器列表，不新增查询。
+    let sampled_ids: HashSet<&str> = summary_rows
+        .iter()
+        .filter(|row| row.samples > 0)
+        .map(|row| row.server_id.as_str())
+        .collect();
+    let servers_without_samples = all_servers
+        .iter()
+        .filter(|server| {
+            scope_set
+                .as_ref()
+                .is_none_or(|set| set.contains(server.id.as_str()))
+        })
+        .filter(|server| !sampled_ids.contains(server.id.as_str()))
+        .count() as i64;
 
     // 每台服务器最近一条原始采样：当前资源的真实来源与采样时间。
     // 只取最近 24h，超过这个窗口的“当前值”已没有意义（返回 null）。
@@ -806,6 +832,7 @@ async fn build_server_health(
                 .then(|| total_online as f64 / total_samples as f64),
             abnormal_servers,
             worst_disk_ratio,
+            servers_without_samples,
         },
         servers,
         scope: ServerHealthScope {
@@ -3173,6 +3200,10 @@ mod tests {
         assert!(body["summary"]["online_ratio_24h"].is_null(), "{body}");
         assert!(body["summary"]["worst_disk_ratio"].is_null(), "{body}");
         assert_eq!(body["summary"]["abnormal_servers"], 0);
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "空库没有可筛选的服务器，无采样台数必须是 0：{body}"
+        );
         assert!(body["servers"].as_array().unwrap().is_empty());
         assert_eq!(body["scope"]["filtered"], false);
         assert_eq!(body["scope"]["server_ids"], json!([]));
@@ -3190,6 +3221,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "body: {body}");
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 1,
+            "有服务器但从未采样时必须计 1 台无采样：{body}"
+        );
         let rows = body["servers"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], server.id);
@@ -3646,6 +3681,10 @@ mod tests {
             body["summary"]["worst_disk_ratio"].as_f64().unwrap(),
             0.95
         ));
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "A、B 在 24h 内都有采样：{body}"
+        );
         // 每台服务器下发真实当前状态，不让前端从历史桶推断。
         let a_row = server_health_row(&body, &a.id);
         let b_row = server_health_row(&body, &b.id);
@@ -3681,6 +3720,10 @@ mod tests {
             body["summary"]["worst_disk_ratio"].as_f64().unwrap(),
             0.10
         ));
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "只筛 A：A 有采样：{body}"
+        );
 
         // 只筛 B：手动加权 = 5/10。
         let uri = format!(
@@ -3699,6 +3742,10 @@ mod tests {
             body["summary"]["worst_disk_ratio"].as_f64().unwrap(),
             0.95
         ));
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "只筛 B：B 离线但 24h 内有采样，不算无采样：{body}"
+        );
 
         // 两台都选 = 全站；scope 记录命中的两台（排序、去重）。
         let uri = format!(
@@ -3715,6 +3762,127 @@ mod tests {
             body["summary"]["online_ratio_24h"].as_f64().unwrap(),
             25.0 / 30.0
         ));
+        assert_eq!(body["summary"]["servers_without_samples"], 0);
+    }
+
+    /// `summary.servers_without_samples`：筛选后服务器集合里最近 24h 没有任何
+    /// 采样的台数。离线但 24h 内有采样不算；空集 / 空库为 0；普通与
+    /// `summary_only` 两条路径一致。
+    #[tokio::test]
+    async fn server_health_servers_without_samples_counted_over_filtered_scope() {
+        let (app, state, admin) = setup().await;
+        let pool = &state.db.pool;
+        let now = repo::now();
+
+        let (a, _) = servers::create(pool, "香港-01", "10.0.0.1", "external")
+            .await
+            .unwrap();
+        let (b, _) = servers::create(pool, "日本-01", "10.0.0.2", "external")
+            .await
+            .unwrap();
+        let hour = hour_before(now, 1);
+        // A 在线采样；B 离线但 24h 内仍有采样。
+        seed_health_sample(pool, &a.id, hour + 300, true, 1.0, (10, 100), (10, 100)).await;
+        seed_health_sample(pool, &b.id, hour + 600, false, 2.0, (20, 100), (20, 100)).await;
+        // `record_round` 会给库里每一台服务器写行，所以「无采样」的服务器必须
+        // 在最后一次采样之后再建。
+        let (c, _) = servers::create(pool, "新加坡-01", "10.0.0.3", "external")
+            .await
+            .unwrap();
+        let (_d, _) = servers::create(pool, "美国-01", "10.0.0.4", "external")
+            .await
+            .unwrap();
+
+        // 全站：A、B 有采样，C、D 没有 → 2。
+        let full_uri = "/api/v1/overview/server-health?hours=24&bucket=3600";
+        let (status, _, full) = request_full(&app, Some(&admin), full_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {full}");
+        assert_eq!(full["scope"]["filtered"], false);
+        assert_eq!(full["servers"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            full["summary"]["servers_without_samples"], 2,
+            "A、B 有采样，C、D 没有：{full}"
+        );
+        // 新字段不能改变原有汇总口径：A 的 2 条在线 + B 的 2 条离线 = 0.5。
+        assert!(approx(
+            full["summary"]["online_ratio_24h"].as_f64().unwrap(),
+            0.5
+        ));
+        assert_eq!(full["summary"]["abnormal_servers"], 1);
+
+        // summary_only 与全量路径的 summary 逐字段一致（含无采样台数）。
+        let summary_uri = format!("{full_uri}&summary_only=1");
+        let (status, _, summary) = request_full(&app, Some(&admin), &summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {summary}");
+        assert_eq!(summary["summary"], full["summary"]);
+        assert_eq!(summary["summary"]["servers_without_samples"], 2);
+        assert!(summary["servers"].as_array().unwrap().is_empty());
+
+        // A + C：A 有采样、C 没有 → 1（全站的 D 不能算进来）。
+        let ac_uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={},{}",
+            a.id, c.id
+        );
+        let (status, _, ac) = request_full(&app, Some(&admin), &ac_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {ac}");
+        assert_eq!(ac["scope"]["servers_matched"], 2);
+        assert_eq!(ac["summary"]["servers_without_samples"], 1, "{ac}");
+        assert!(approx(
+            ac["summary"]["online_ratio_24h"].as_f64().unwrap(),
+            1.0
+        ));
+        let ac_summary_uri = format!("{ac_uri}&summary_only=1");
+        let (status, _, ac_summary) = request_full(&app, Some(&admin), &ac_summary_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {ac_summary}");
+        assert_eq!(ac_summary["summary"], ac["summary"]);
+        assert_eq!(ac_summary["summary"]["servers_without_samples"], 1);
+
+        // 只筛有采样的服务器：A 在线，B 离线但 24h 内有采样 → 都是 0。
+        for id in [&a.id, &b.id] {
+            let uri =
+                format!("/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={id}");
+            let (status, _, body) = request_full(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::OK, "body: {body}");
+            assert_eq!(
+                body["summary"]["servers_without_samples"], 0,
+                "离线但 24h 内仍有采样的服务器不算无采样：{body}"
+            );
+        }
+
+        // 只筛无采样的 C：1 台，24h 可用率是 null 而不是 0。
+        let c_uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={}",
+            c.id
+        );
+        let (status, _, c_body) = request_full(&app, Some(&admin), &c_uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {c_body}");
+        assert_eq!(c_body["summary"]["servers_without_samples"], 1, "{c_body}");
+        assert!(c_body["summary"]["online_ratio_24h"].is_null(), "{c_body}");
+
+        // 空数组 = 空筛选 → 0，不是全站的 2。
+        let (status, _, empty) = request_full(
+            &app,
+            Some(&admin),
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids=",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "body: {empty}");
+        assert_eq!(empty["scope"]["servers_matched"], 0);
+        assert_eq!(empty["summary"]["servers_without_samples"], 0, "{empty}");
+
+        // 已知 A + 未知 id：未知 id 不进分母，筛选集合只有 A → 0。
+        let unknown = uuid::Uuid::new_v4().to_string();
+        let uri = format!(
+            "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids={},{}",
+            a.id, unknown
+        );
+        let (status, _, body) = request_full(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::OK, "body: {body}");
+        assert_eq!(body["scope"]["servers_matched"], 1);
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "未知 id 不算筛选集合里的服务器：{body}"
+        );
     }
 
     /// 空数组 / 未知 / 非法 / 上限：语义与概览接口逐条对齐。
@@ -3754,6 +3922,10 @@ mod tests {
         assert!(body["summary"]["online_ratio_24h"].is_null(), "{body}");
         assert!(body["summary"]["worst_disk_ratio"].is_null(), "{body}");
         assert_eq!(body["summary"]["abnormal_servers"], 0);
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "空数组筛选到空集，无采样台数必须是 0：{body}"
+        );
 
         // 未知 id：忽略并进 warnings；命中的那台照常返回。
         let uri = format!(
@@ -3769,6 +3941,10 @@ mod tests {
             body["summary"]["online_ratio_24h"].as_f64().unwrap(),
             1.0
         ));
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "未知 id 被忽略，筛选集合只有有采样的 hk：{body}"
+        );
 
         // 全部未知 = 空结果，但 warnings 保留请求里的未知 id。
         let uri =
@@ -3779,6 +3955,10 @@ mod tests {
         assert_eq!(body["scope"]["servers_matched"], 0);
         assert!(body["servers"].as_array().unwrap().is_empty());
         assert!(body["summary"]["online_ratio_24h"].is_null(), "{body}");
+        assert_eq!(
+            body["summary"]["servers_without_samples"], 0,
+            "全部未知 = 空集，无采样台数必须是 0：{body}"
+        );
         assert_eq!(body["warnings"]["unknown_ids"], json!([unknown]));
 
         // 非法 id → 400。
@@ -4030,6 +4210,10 @@ mod tests {
             summary_a["summary"]["online_ratio_24h"].as_f64().unwrap(),
             1.0
         ));
+        assert_eq!(
+            summary_a["summary"]["servers_without_samples"], 0,
+            "只筛 A 时 A 有采样：{summary_a}"
+        );
 
         // 空集：summary 是 null / 0，不是全站数字。
         let empty_uri = "/api/v1/overview/server-health?hours=24&bucket=3600&server_ids=";
@@ -4052,6 +4236,10 @@ mod tests {
             "{summary_empty}"
         );
         assert_eq!(summary_empty["summary"]["abnormal_servers"], 0);
+        assert_eq!(
+            summary_empty["summary"]["servers_without_samples"], 0,
+            "空集时无采样台数必须是 0：{summary_empty}"
+        );
 
         // 未知 id：忽略并进 warnings，与普通请求一致。
         let unknown = uuid::Uuid::new_v4().to_string();

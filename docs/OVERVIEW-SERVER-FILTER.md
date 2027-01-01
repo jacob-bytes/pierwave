@@ -202,9 +202,9 @@ enum OverviewTrafficKey {
 的解析、归一化、未知 id / 非法 id，以及 GET 128 / POST 500（去重后）上限语义，并且：
 
 - `servers` 只返回选中的服务器；
-- `summary` 按筛选集合**重算**（24h 在线率按样本加权、异常台数、最坏磁盘），
-  不需要前端再算一遍；
-- 空数组 = 空结果（`servers: []`，`summary` 三个字段 `null`/`0`），不是全站；
+- `summary` 按筛选集合**重算**（24h 在线率按样本加权、异常台数、最坏磁盘、
+  24h 无采样台数 `servers_without_samples`），不需要前端再算一遍；
+- 空数组 = 空结果（`servers: []`，`summary` 四个字段 `null`/`0`），不是全站；
 - 缓存 key = `(hours, bucket, summary_only, 规范化后的请求 server_ids)`，未知
   id 也在 key 里，因为 `scope` / `warnings` 与 body 一起缓存；`summary_only`
   区分「全量桶」与「只要 24h 汇总」两份不同的 body（见
@@ -249,6 +249,9 @@ enum OverviewTrafficKey {
 服务器态势（同文件 `routes::overview::tests`）：
 `server_health_bucket_exposes_sample_weight_and_online_ratio`（7/12 → 0.5833）、
 `server_health_server_ids_filter_recomputes_summary`（单台/多台/筛选后 summary）、
+`server_health_servers_without_samples_counted_over_filtered_scope`（无采样台数：
+采样/无采样混合、离线但仍有采样、按 `server_ids` 筛选、空集、未知 id、
+`summary_only` 与全量一致）、
 `server_health_server_ids_edge_cases_match_overview_semantics`（空/未知/非法/
 GET 128 / POST 500 去重后上限）、`server_health_cache_is_keyed_by_server_ids`（None 与 Some([])
 隔离、未知 id 不串 warnings）；恢复备份清缓存见
@@ -420,9 +423,10 @@ The health aggregate accepts `?hours=&bucket=&server_ids=` with exactly the same
 parsing, normalization, unknown/invalid ID and GET 128 / POST 500 (after dedupe)
 cap semantics. It returns only the
 selected servers, and its `summary` is recomputed over the selected set
-(sample-weighted 24 h uptime, abnormal count, worst disk), so the frontend does
-not have to recompute it. An empty array means an empty result, not the global
-numbers. Its cache key is `(hours, bucket, summary_only, normalized request server_ids)`,
+(sample-weighted 24 h uptime, abnormal count, worst disk, and
+`servers_without_samples`, the number of selected servers with no 24 h sample),
+so the frontend does not have to recompute it. An empty array means an empty
+result, not the global numbers. Its cache key is `(hours, bucket, summary_only, normalized request server_ids)`,
 with unknown ids included because `scope` / `warnings` are cached with the body;
 `summary_only` separates the full-bucket body from the 24 h summary-only one. Each
 bucket also exposes `online_ratio` / `samples` (and each server its current
