@@ -234,12 +234,14 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 | breaking 升级 | 必须 `--maintenance`；失败默认停服并 `systemctl disable` unit、保留新库/`migrated.db`/快照，`--restore-db` 显式恢复、重新 enable 并重启旧版本 |
 | realm per_rule | Agent 本地默认 `realm_process_mode = per_rule`，显式 `legacy` 可回退；不改变主控协议 |
 
-**本次已确认版本组合**：master `0.21.0` + `proto-v0.9.0`（协议 39，未变）+ Agent
-`0.21.0`。本轮包含 Round 1–6 产品/安全/计费/Agent/备份/运维/性能修复与 Agent 升级稳定确认窗口；
-协议线未新增 wire 字段，旧 Agent 兼容窗口至少保留一版。发布顺序仍是 master → Agent
-（proto 无需新 tag）；schema 标记为 `compatible`（0107–0111 只追加列/表/索引并回填默认值）。
+**本次已确认版本组合**：master `0.21.1` + `proto-v0.9.0`（协议 39，未变）+ Agent
+`0.21.0`（0.21.0 之后 Agent 无产品代码变化，无需重复发版）。本次包含亮色主题精修、
+Servers / Forward chains 宽屏表格收纳、概览采样覆盖 KPI，以及含连字符的 Vite 哈希
+静态资源缓存修复；协议与数据库 schema 均未变化，旧 Agent 兼容窗口继续保留。
+发布顺序仍是 master → Agent（proto 无需新 tag）；schema 标记仍为 `compatible`
+（0.21.0 之后无新增迁移）。
 
-> **English.** Confirmed for this release: master 0.21.0, proto-v0.9.0 (protocol 39, unchanged) and Agent 0.21.0. It contains the round 1–6 product/security/billing/agent/backup/ops/performance fixes plus the Agent upgrade stability confirmation window; no wire fields changed, so the old-Agent compatibility window remains at least one release. Release order is master → Agent (no new proto tag); schema is `compatible` (migrations 0107–0111 only append columns/tables/indexes with backfills). New master + old agent
+> **English.** Confirmed for this release: master 0.21.1, proto-v0.9.0 (protocol 39, unchanged) and Agent 0.21.0 (no Agent product changes since 0.21.0, so no new Agent tag). This patch carries the light-theme polish, wide-table layout for Servers / Forward chains, the overview sampling-coverage KPI and a static-cache fix for Vite hashes containing hyphens; protocol and schema are unchanged and the old-Agent compatibility window remains. Release order is master → Agent (no new proto tag); schema is still `compatible` (no new migrations since 0.21.0). New master + old agent
 > can connect when no connection exists or the old one is stale, but by default cannot replace an active
 > connection (1008); `PIERWAVE_ALLOW_LEGACY_AGENT_TAKEOVER=1` restores the emergency hostname-only fallback. New master + new agent (protocol 38) uses a
 > persistent instance id and a per-process boot id with a 2s active-connection probe. Old
