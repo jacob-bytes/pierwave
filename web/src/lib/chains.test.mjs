@@ -9,6 +9,7 @@ import {
   DEFAULT_CHAIN_WEIGHT,
   GROUP_MAX_MEMBERS,
   GROUP_MIN_MEMBERS,
+  chainDisplayStatus,
   chainGroupSummary,
   chainPathNames,
   chainStatus,
@@ -63,6 +64,68 @@ test("chainStatus distinguishes degraded from ok", () => {
   assert.equal(chainStatus(true, false), "ok");
   assert.equal(chainStatus(1, 0), "ok");
   assert.equal(chainStatus(true, undefined), "ok");
+});
+
+test("chainDisplayStatus marks an ok chain with a failed target probe as target_degraded", () => {
+  // 新契约：节点 / 选路 / 数据质量均正常（kind=ok），但最后一跳目标探测 degraded。
+  assert.equal(
+    chainDisplayStatus({
+      enabled: true,
+      degraded: true,
+      status: { kind: "ok" },
+    }),
+    "target_degraded",
+  );
+  assert.equal(
+    chainDisplayStatus({
+      enabled: true,
+      degraded: false,
+      status: { kind: "ok" },
+    }),
+    "ok",
+  );
+  // 既有状态保持原样：目标降级不能覆盖 blocked / degraded / unknown。
+  assert.equal(
+    chainDisplayStatus({
+      enabled: true,
+      degraded: true,
+      status: { kind: "blocked" },
+    }),
+    "blocked",
+  );
+  assert.equal(
+    chainDisplayStatus({
+      enabled: true,
+      degraded: true,
+      status: { kind: "degraded" },
+    }),
+    "degraded",
+  );
+  assert.equal(
+    chainDisplayStatus({
+      enabled: true,
+      degraded: true,
+      status: { kind: "unknown" },
+    }),
+    "unknown",
+  );
+  // 停用优先于一切；旧后端没有 status 时仍回退到 enabled + degraded。
+  assert.equal(
+    chainDisplayStatus({
+      enabled: false,
+      degraded: true,
+      status: { kind: "ok" },
+    }),
+    "disabled",
+  );
+  assert.equal(
+    chainDisplayStatus({ enabled: true, degraded: true }),
+    "degraded",
+  );
+  assert.equal(
+    chainDisplayStatus({ enabled: true, degraded: false }),
+    "ok",
+  );
 });
 
 test("hopListeningState treats null as unreported, not failed", () => {

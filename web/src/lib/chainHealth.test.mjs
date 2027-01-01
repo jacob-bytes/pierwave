@@ -2298,6 +2298,67 @@ test("route preview keeps real nodes and uses an ellipsis for missing middles", 
   assert.deepEqual(chainRoutePreview(empty), []);
 });
 
+test("route preview ignores the synthetic 链目标 node in the chain-health contract", () => {
+  const nodes = (...names) => [
+    ...names.map((name, index) => ({
+      seq: index,
+      name,
+      role: index === 0 ? "source" : "hop",
+      status: "online",
+    })),
+    { seq: names.length, name: "链目标", role: "target", status: null },
+  ];
+  const segments = (...names) =>
+    names.slice(1).map((to, index) => ({
+      seq: index + 1,
+      from: names[index],
+      to,
+      p50: index === names.length - 2 ? 1 : 20,
+      delta_ms: 0,
+      contribution_pct: 0,
+    }));
+  const shape = ({ hops, names }) =>
+    normalizeChainHealth(
+      payload([
+        chain({
+          hops,
+          nodes: nodes(...names),
+          segments: segments(...names, "链目标"),
+          entry: { server_name: names[0] },
+          exit: { server_name: names[names.length - 1] },
+        }),
+      ]),
+    ).snapshot.chains[0];
+
+  // 2 跳 HK→LA：API 末段是 `{from: 洛杉矶-01, to: 链目标}`，不能再把出口
+  // 重复追加成 `香港-01 → 洛杉矶-01 → … → 洛杉矶-01`。
+  const twoHop = shape({ hops: 2, names: ["香港-01", "洛杉矶-01"] });
+  assert.deepEqual(chainRoutePreview(twoHop), ["香港-01", "洛杉矶-01"]);
+
+  // 3 跳（4 个路径节点含目标）：过滤目标后正好 3 个真实服务器，不省略。
+  const threeHop = shape({
+    hops: 3,
+    names: ["香港-01", "东京-01", "洛杉矶-01"],
+  });
+  assert.deepEqual(chainRoutePreview(threeHop), [
+    "香港-01",
+    "东京-01",
+    "洛杉矶-01",
+  ]);
+
+  // 4 跳：真实节点仍超过 3 个，保留前两个 + 省略号 + 出口（只出现一次）。
+  const fourHop = shape({
+    hops: 4,
+    names: ["香港-01", "东京-01", "新加坡-01", "洛杉矶-01"],
+  });
+  assert.deepEqual(chainRoutePreview(fourHop), [
+    "香港-01",
+    "东京-01",
+    CHAIN_ROUTE_ELLIPSIS,
+    "洛杉矶-01",
+  ]);
+});
+
 test("chainLegendGroups: 无样本链从图例主行折叠出去，下标仍指向完整列表", () => {
   const chains = [
     chain({ id: "empty", name: "无样本", series: [] }),

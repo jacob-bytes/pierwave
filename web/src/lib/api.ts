@@ -929,6 +929,14 @@ export interface Server {
   allow_agent_upgrade: boolean;
   /** P4：期望的 Agent 版本；null 表示当前没有待执行的升级。 */
   agent_target_version: string | null;
+  /**
+   * 最近一次待处理升级的错误原文（例如 Agent 校验升级包失败）；无待升级、
+   * 尚无失败或旧后端未提供时为 null。与 `agent_upgrade_phase` 一起用于
+   * 待升级行的失败提示；缺失时按「无错误」处理。
+   */
+  agent_upgrade_error?: string | null;
+  /** 最近一次待处理升级的阶段（如 waiting_ack / stabilizing）；无则为 null。 */
+  agent_upgrade_phase?: string | null;
   xray_running: boolean | null;
   nginx_running: boolean | null;
   /** 1 分钟平均负载。 */

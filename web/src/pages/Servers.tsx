@@ -125,6 +125,8 @@ import { nodeSummary, protocolChips } from "@/lib/nodeServerCards";
 import {
   displayAgentVersion,
   hasPendingAgentUpgrade,
+  pendingAgentUpgradeError,
+  summarizeAgentUpgradeError,
 } from "@/lib/agentUpgrade";
 import {
   batchSelectionState,
@@ -563,6 +565,7 @@ function RateCell({
 function VersionCell({ server }: { server: Server }) {
   const version = server.agent_version;
   const pending = hasPendingAgentUpgrade(server);
+  const pendingError = pendingAgentUpgradeError(server);
   const latency = server.latency_ms;
 
   return (
@@ -592,6 +595,18 @@ function VersionCell({ server }: { server: Server }) {
               className="size-1.5 rounded-full bg-warning motion-safe:animate-pulse"
             />
             {t("servers.agentUpgrade.pendingBadge")}
+          </Badge>
+        ) : null}
+        {pendingError ? (
+          <Badge
+            variant="outline"
+            className="gap-1 border-transparent bg-destructive/10 px-1.5 py-0 type-micro font-normal text-destructive"
+            title={t("servers.agentUpgrade.lastFailedTitle", {
+              error: pendingError,
+            })}
+          >
+            <TriangleAlertIcon className="size-3" aria-hidden="true" />
+            {t("servers.agentUpgrade.lastFailedBadge")}
           </Badge>
         ) : null}
       </div>
@@ -822,6 +837,18 @@ function ServerDetailsPopover({ server }: { server: Server }) {
               label={t("servers.upgradeDialog.target")}
               value={targetVersionLabel(server)}
               tone="warning"
+            />
+          ) : null}
+          {hasPendingAgentUpgrade(server) &&
+          pendingAgentUpgradeError(server) ? (
+            <DetailRow
+              label={t("servers.agentUpgrade.lastFailedBadge")}
+              value={summarizeAgentUpgradeError(
+                pendingAgentUpgradeError(server),
+                80,
+              )}
+              title={pendingAgentUpgradeError(server)}
+              tone="destructive"
             />
           ) : null}
           <DetailRow

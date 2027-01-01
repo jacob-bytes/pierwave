@@ -1740,6 +1740,8 @@ const en = {
       action: "Upgrade Agent",
       pendingBadge: "Pending",
       pendingTitle: "Target version {version}; waiting for the Agent to finish upgrading",
+      lastFailedBadge: "Last failed",
+      lastFailedTitle: "Last upgrade attempt failed: {error}",
       disabledHint:
         "Turn on “Allow upgrades” before pushing an upgrade to this server",
       history: "Upgrade history",
@@ -2184,7 +2186,7 @@ const en = {
       surfboard: "Surfboard",
       loon: "Loon",
       qx: "Quantumult X",
-      singbox: "sing-box (fragment, legacy only)",
+      singbox: "sing-box (fragment)",
       uri: "Generic URI",
       shadowrocket: "Shadowrocket",
       v2ray: "V2Ray",
@@ -2197,11 +2199,11 @@ const en = {
       mihomo:
         "Complete config with DNS, IPv6 and selector + auto proxy groups",
       singbox:
-        "Legacy fragment with a block outbound that sing-box 1.13+ refuses to load; choose sing-box (full config) for current clients",
+        "Fragment: outbounds plus route rules (GEOIP as rule_set, REJECT as action: reject) for sing-box 1.12+; it has no DNS or inbounds, so sing-box (full config) is recommended",
       singboxFull:
-        "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c on 1.13+",
+        "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c on 1.12+ and recommended for current clients",
       singboxLegacyNotice:
-        "sing-box 1.13 and newer reject the block outbound in this legacy fragment. Use sing-box (full config) instead; the fragment is kept only for older clients.",
+        "This fragment now uses sing-box 1.12+ rule_set entries and action: reject instead of the removed legacy block outbound. It has no DNS or inbounds; sing-box (full config) is recommended for everyday use.",
       surgeFull:
         "Complete profile with [General] / [Proxy] / [Proxy Group] / [Rule]",
     },
@@ -2653,6 +2655,7 @@ const en = {
       ruleTemplateCreate: "Create rule template",
       agent_upgrade_batch: "Batch upgrade agents",
       agent_upgrade: "Trigger agent upgrade",
+      agent_upgrade_cancel: "Cancel agent upgrade",
       backup_export: "Export backup",
       backup_restore_schedule: "Schedule restore",
       backup_restore_cancel: "Cancel restore",
@@ -2959,7 +2962,7 @@ const en = {
         stash: "Stash (Clash-compatible)",
         surge: "Surge (fragment)",
         "surge-full": "Surge (full profile)",
-        singbox: "sing-box (fragment, legacy only)",
+        singbox: "sing-box (fragment)",
         "singbox-full": "sing-box (full config)",
         surfboard: "Surfboard (Surge-compatible)",
         loon: "Loon (INI)",
@@ -4249,6 +4252,8 @@ const en = {
       degradedGroup: "Hop {seq} {name}",
       degradedHint:
         "Degraded: a member of this hop reported an unreachable target twice in a row",
+      targetDegradedHint:
+        "Target degraded: a member of the last hop reported an unreachable target",
       loadFailed: "Forward chains failed to load",
       emptyTitle: "No forward chains yet",
       emptyAction: "Create first chain",
@@ -4335,6 +4340,7 @@ const en = {
     status: {
       ok: "Healthy",
       degraded: "Degraded",
+      targetDegraded: "Target degraded",
       blocked: "Blocked",
       unknown: "Unknown",
       disabled: "Disabled",
@@ -4342,6 +4348,8 @@ const en = {
         "The chain is enabled and no group or member is currently degraded",
       degradedTitle:
         "Chain health is degraded (member offline / unhealthy / no samples / slow)",
+      targetDegradedTitle:
+        "Nodes and routing are healthy, but the last hop recently reported an unreachable target; the chain may still forward traffic, so check target reachability",
       blockedTitle:
         "The chain cannot be applied or a required hop has no online member; the whole chain is unavailable",
       unknownTitle:

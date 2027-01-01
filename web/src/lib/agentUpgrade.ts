@@ -23,6 +23,12 @@ export interface AgentVersionSource {
   agent_target_version?: string | null;
 }
 
+/** 待升级行的失败信息字段（NEW-5）；旧后端不返回时按「无错误」处理。 */
+export interface AgentUpgradeFailureSource extends AgentVersionSource {
+  agent_upgrade_error?: string | null;
+  agent_upgrade_phase?: string | null;
+}
+
 /** 归一化版本号用于比较；空值返回空串。 */
 export function normalizeAgentVersion(
   version: string | null | undefined,
@@ -49,6 +55,32 @@ export function hasPendingAgentUpgrade(server: AgentVersionSource): boolean {
   const target = normalizeAgentVersion(server.agent_target_version);
   if (!target) return false;
   return target !== normalizeAgentVersion(server.agent_version);
+}
+
+/**
+ * 待升级行最近一次升级失败的错误原文。
+ *
+ * 只在该服务器确实有待升级目标时返回：升级取消 / 成功后遗留的错误字段不能
+ * 继续显示。空串、空白或旧后端缺字段都表示「没有可展示的失败」。
+ */
+export function pendingAgentUpgradeError(
+  server: AgentUpgradeFailureSource,
+): string {
+  if (!hasPendingAgentUpgrade(server)) return "";
+  return (server.agent_upgrade_error ?? "").trim();
+}
+
+/**
+ * 压缩错误里的换行与连续空白，并截断到 `maxLength`（默认 120 字符），
+ * 供行内徽标 / 弹窗摘要使用；完整错误放在 title 或升级记录里。
+ */
+export function summarizeAgentUpgradeError(
+  error: string,
+  maxLength = 120,
+): string {
+  const compact = error.trim().replace(/\s+/g, " ");
+  if (compact.length <= maxLength) return compact;
+  return `${compact.slice(0, Math.max(1, maxLength - 1))}…`;
 }
 
 /** 后端未来新增状态时不要让列表崩掉，统一落到 unknown。 */

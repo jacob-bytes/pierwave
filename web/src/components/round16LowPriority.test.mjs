@@ -89,15 +89,36 @@ test("session TTL shortening applies to already issued sessions on the next chec
   );
 });
 
-test("sing-box client shortcut defaults to the full config and flags the legacy fragment", () => {
+test("sing-box shortcut defaults to the full config and the fragment copy reflects 1.12+ support", () => {
   const clients = read("lib/subscriptionClients.ts");
   assert.match(clients, /\{ id: "singbox", format: "singbox-full" \}/);
+  // 片段已适配 sing-box 1.12+（rule_set / action: reject），不再标成「仅兼容旧版」，
+  // 也不再提示 1.13+ 会拒绝加载；推荐项仍是完整配置。
+  assert.match(clients, /片段已适配 1\.12\+/);
   for (const dictionary of [zh, en]) {
-    assert.match(dictionary.subscriptions.formats.singbox, /旧版|legacy/i);
-    assert.match(
-      dictionary.subscriptions.formatDescriptions.singboxLegacyNotice,
-      /1\.13/,
+    assert.match(dictionary.subscriptions.formats.singbox, /片段|fragment/i);
+    assert.doesNotMatch(
+      dictionary.subscriptions.formats.singbox,
+      /仅兼容旧版|legacy only/i,
     );
+    assert.match(
+      dictionary.subscriptions.formatDescriptions.singbox,
+      /1\.12\+/,
+    );
+    assert.match(
+      dictionary.subscriptions.formatDescriptions.singbox,
+      /完整配置|full config/i,
+    );
+    assert.match(
+      dictionary.subscriptions.formatDescriptions.singboxFull,
+      /1\.12\+/,
+    );
+    const notice =
+      dictionary.subscriptions.formatDescriptions.singboxLegacyNotice;
+    assert.match(notice, /1\.12\+/);
+    assert.match(notice, /完整配置|full config/i);
+    assert.doesNotMatch(notice, /1\.13/);
+    assert.doesNotMatch(notice, /会拒绝|refuses|rejects/i);
   }
   const mePage = read("pages/me/Subscription.tsx");
   assert.match(mePage, /format === "singbox"[\s\S]{0,400}singboxLegacyNotice/);

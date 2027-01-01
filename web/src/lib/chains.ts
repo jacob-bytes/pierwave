@@ -13,7 +13,13 @@
  * `groups`，不再自己把多成员组压平成一条 hop。
  */
 
-export type ChainStatus = "disabled" | "degraded" | "ok" | "blocked" | "unknown";
+export type ChainStatus =
+  | "disabled"
+  | "degraded"
+  | "target_degraded"
+  | "ok"
+  | "blocked"
+  | "unknown";
 
 /** 与后端 `pierwave_domain::chains::STRATEGY_NAMES` 保持一致。 */
 export const CHAIN_STRATEGIES = [
@@ -141,6 +147,31 @@ export function chainStatus(
 ): ChainStatus {
   if (!enabled) return "disabled";
   return degraded ? "degraded" : "ok";
+}
+
+/**
+ * 列表展示用状态。
+ *
+ * 新契约的 `status.kind` 只表达节点 / 选路 / 数据质量（见 docs/CHAIN-HEALTH.md），
+ * 不含最后一跳的目标探测；`degraded` 才是目标探测降级。因此当 kind=ok 但
+ * degraded=true 时，不能只显示「正常」，返回 `target_degraded` 让列表展示
+ * 「目标降级」。其余状态与旧后端回退逻辑保持不变。
+ */
+export function chainDisplayStatus(chain: {
+  enabled?: boolean | number;
+  degraded?: boolean | number;
+  status?: { kind?: string | null } | null;
+}): ChainStatus {
+  if (!chain.enabled) return "disabled";
+  const kind = chain.status?.kind;
+  if (kind === "blocked" || kind === "degraded" || kind === "unknown") {
+    return kind;
+  }
+  if (kind === "ok") {
+    return chain.degraded ? "target_degraded" : "ok";
+  }
+  // 旧后端没有 status：保留原有 enabled + degraded 回退。
+  return chain.degraded ? "degraded" : "ok";
 }
 
 export type HopListeningState = "listening" | "failed" | "unreported";

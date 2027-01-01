@@ -81,8 +81,8 @@ import {
 } from "@/components/ui/table";
 import type { Chain, ChainGroup, ChainGroupMember } from "@/lib/api";
 import {
+  chainDisplayStatus,
   chainGroupSummary,
-  chainStatus,
   degradedGroups,
   entryMember,
   groupIsDegraded,
@@ -212,6 +212,12 @@ const CHAIN_STATUS_META: Record<
   degraded: {
     labelKey: "chains.status.degraded",
     titleKey: "chains.status.degradedTitle",
+    dot: "bg-warning",
+    text: "text-warning",
+  },
+  target_degraded: {
+    labelKey: "chains.status.targetDegraded",
+    titleKey: "chains.status.targetDegradedTitle",
     dot: "bg-warning",
     text: "text-warning",
   },
@@ -516,16 +522,14 @@ function ChainStatusCell({
   // 后端把 chain-health 的同一份 status 放进链列表（blocked / degraded /
   // unknown / ok）。旧后端没有该字段时才回退到 enabled + degraded 旧判定，
   // 不能再出现「入口离线但列表显示正常、总览算阻断」。
-  const status: ChainStatus = !chain.enabled
-    ? "disabled"
-    : (chain.status?.kind ?? chainStatus(chain.enabled, chain.degraded));
+  const status: ChainStatus = chainDisplayStatus(chain);
   const meta = CHAIN_STATUS_META[status];
   const failing = degradedGroups(chain.groups);
   // 停用的链 Agent 本来就不会监听，不提示引擎缺失。
   const missingEngine = status !== "disabled" && chainEngineMissing(chain);
   // 还没降级但引擎缺失时，主标签用「引擎缺失」代替会误导的「正常」。
   const main =
-    missingEngine && status === "ok"
+    missingEngine && (status === "ok" || status === "target_degraded")
       ? {
           labelKey: "chains.engine.missing",
           dot: "bg-warning",
@@ -533,7 +537,7 @@ function ChainStatusCell({
         }
       : meta;
   const title =
-    missingEngine && status === "ok"
+    missingEngine && (status === "ok" || status === "target_degraded")
       ? t("chains.engine.missingTitle")
       : t(meta.titleKey);
 
@@ -545,7 +549,11 @@ function ChainStatusCell({
           name:
             failing[0].name?.trim() || t("chains.detail.unnamedGroup"),
         })
-      : t("chains.list.degradedHint");
+      : t(
+          status === "target_degraded"
+            ? "chains.list.targetDegradedHint"
+            : "chains.list.degradedHint",
+        );
   const detailTitle = [
     ...failing.map((group) =>
       t("chains.list.degradedGroup", {
@@ -556,7 +564,7 @@ function ChainStatusCell({
     ...(missingEngine ? [t("chains.engine.missingTitle")] : []),
   ].join(" · ");
   const compactDetail =
-    status === "degraded"
+    status === "degraded" || status === "target_degraded"
       ? degradedText
       : missingEngine
         ? t("chains.engine.missing")
@@ -588,7 +596,8 @@ function ChainStatusCell({
         <StatusDot
           className={cn(
             main.dot,
-            status === "degraded" && "motion-safe:animate-pulse",
+            (status === "degraded" || status === "target_degraded") &&
+              "motion-safe:animate-pulse",
           )}
         />
         {t(main.labelKey)}

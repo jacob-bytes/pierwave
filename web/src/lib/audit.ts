@@ -23,6 +23,7 @@ export type AuditTone = "primary" | "destructive" | "warning" | "muted";
 export const AUDIT_ACTION_KEYS: Record<string, string> = {
   "agent.upgrade.batch": "audit.action.agent_upgrade_batch",
   "agent.upgrade": "audit.action.agent_upgrade",
+  "agent.upgrade.cancel": "audit.action.agent_upgrade_cancel",
   "backup.export": "audit.action.backup_export",
   "backup.remote.upload": "audit.action.backupRemoteUpload",
   "backup.restore.schedule": "audit.action.backup_restore_schedule",

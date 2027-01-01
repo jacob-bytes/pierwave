@@ -28,6 +28,7 @@ const UUID = "80b918f8-6a7c-4b1d-9f02-3c5e8d7a1b64";
 const BACKEND_ACTIONS = [
   "agent.upgrade",
   "agent.upgrade.batch",
+  "agent.upgrade.cancel",
   "api_token.create",
   "api_token.revoke",
   "auth.login",
@@ -138,12 +139,26 @@ test("known codes translate to readable labels", () => {
     assert.equal(auditActionLabel("chain_template.create"), "创建链模板");
     assert.equal(auditActionLabel("api_token.revoke"), "吊销 API Token");
     assert.equal(auditActionLabel("node.tcping"), "探测节点");
+    assert.equal(
+      auditActionLabel("agent.upgrade.cancel"),
+      "取消 Agent 升级",
+    );
   });
   withLocale("en", () => {
     assert.equal(auditActionLabel("chain.create"), "Create forward chain");
     assert.equal(auditActionLabel("chain_template.create"), "Created chain template");
     assert.equal(auditActionLabel("api_token.revoke"), "Revoked API token");
+    assert.equal(
+      auditActionLabel("agent.upgrade.cancel"),
+      "Cancel agent upgrade",
+    );
   });
+});
+
+test("cancel agent upgrade is classified as a server action in the system group", () => {
+  assert.equal(auditTargetKind("agent.upgrade.cancel"), "server");
+  assert.equal(auditCategoryForAction("agent.upgrade.cancel"), "system");
+  assert.notEqual(auditActionTone("agent.upgrade.cancel"), "warning");
 });
 
 test("unknown codes keep the raw action behind an explicit unknown tag", () => {

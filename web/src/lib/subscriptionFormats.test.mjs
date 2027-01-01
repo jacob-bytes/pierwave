@@ -56,7 +56,7 @@ test("registry has 14 unique ids and egern builds a target URL", () => {
     SUBSCRIPTION_FORMAT_DESCRIPTIONS["surge-full"],
     "subscriptions.formatDescriptions.surgeFull",
   );
-  // 片段格式仍保留（不破坏既有导出），但必须有「仅兼容旧版」的说明。
+  // 片段格式仍保留（不破坏既有导出）；文案如实说明已适配 1.12+ 并推荐完整配置。
   assert.equal(
     SUBSCRIPTION_FORMAT_DESCRIPTIONS.singbox,
     "subscriptions.formatDescriptions.singbox",

@@ -6,6 +6,8 @@ import {
   hasPendingAgentUpgrade,
   normalizeAgentUpgradeStatus,
   normalizeAgentVersion,
+  pendingAgentUpgradeError,
+  summarizeAgentUpgradeError,
 } from "./agentUpgrade.ts";
 
 test("normalizeAgentVersion trims, drops the v prefix and lowercases", () => {
@@ -59,6 +61,64 @@ test("hasPendingAgentUpgrade only reports a real target mismatch", () => {
   );
   // 旧后端不返回 agent_target_version 时不能崩。
   assert.equal(hasPendingAgentUpgrade({ agent_version: "0.2.0" }), false);
+});
+
+test("pendingAgentUpgradeError only surfaces errors while a target is pending", () => {
+  const error = "升级包 sha256 校验失败，拒绝升级（线上二进制未被修改）";
+  assert.equal(
+    pendingAgentUpgradeError({
+      agent_version: "0.20.7",
+      agent_target_version: "0.21.0",
+      agent_upgrade_error: error,
+      agent_upgrade_phase: "waiting_ack",
+    }),
+    error,
+  );
+  // 没有目标 / 目标已达成（取消、成功）时，旧的错误字段不再展示。
+  assert.equal(
+    pendingAgentUpgradeError({
+      agent_version: "0.21.0",
+      agent_target_version: null,
+      agent_upgrade_error: error,
+    }),
+    "",
+  );
+  assert.equal(
+    pendingAgentUpgradeError({
+      agent_version: "0.21.0",
+      agent_target_version: "0.21.0",
+      agent_upgrade_error: error,
+    }),
+    "",
+  );
+  // 旧后端缺字段 / 空串 / 纯空白：没有可展示的错误。
+  assert.equal(
+    pendingAgentUpgradeError({
+      agent_version: "0.20.7",
+      agent_target_version: "0.21.0",
+    }),
+    "",
+  );
+  assert.equal(
+    pendingAgentUpgradeError({
+      agent_version: "0.20.7",
+      agent_target_version: "0.21.0",
+      agent_upgrade_error: "  \n ",
+    }),
+    "",
+  );
+});
+
+test("summarizeAgentUpgradeError compacts whitespace and truncates long errors", () => {
+  assert.equal(
+    summarizeAgentUpgradeError("  校验失败：\n 清单里没有文件  "),
+    "校验失败： 清单里没有文件",
+  );
+  const long = "x".repeat(200);
+  const summary = summarizeAgentUpgradeError(long, 20);
+  assert.equal(summary.length, 20);
+  assert.ok(summary.endsWith("…"));
+  assert.equal(summarizeAgentUpgradeError("short", 20), "short");
 });
 
 test("normalizeAgentUpgradeStatus falls back to unknown", () => {

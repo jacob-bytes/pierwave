@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import {
   displayAgentVersion,
   hasPendingAgentUpgrade,
+  pendingAgentUpgradeError,
 } from "@/lib/agentUpgrade";
 import type { Server } from "@/lib/api";
 import { errorText, isNotFound } from "@/lib/errors";
@@ -59,6 +60,7 @@ export function AgentUpgradeDialog({
   const pendingTarget = hasPendingAgentUpgrade(server)
     ? displayAgentVersion(server.agent_target_version)
     : "";
+  const pendingError = pendingAgentUpgradeError(server);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,6 +155,16 @@ export function AgentUpgradeDialog({
                   version: pendingTarget,
                 })}
               </p>
+            ) : null}
+            {pendingError ? (
+              <Alert className="border-destructive/30 bg-destructive/10 text-destructive">
+                <TriangleAlertIcon aria-hidden="true" />
+                <AlertDescription className="text-xs text-destructive">
+                  {t("servers.agentUpgrade.lastFailedTitle", {
+                    error: pendingError,
+                  })}
+                </AlertDescription>
+              </Alert>
             ) : null}
           </div>
 

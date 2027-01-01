@@ -1767,6 +1767,24 @@ export function chainTopologyGraph(chain: ChainHealthChain): ChainTopologyGraph 
 export const CHAIN_ROUTE_ELLIPSIS = "…";
 
 /**
+ * 链目标在逐段数据里的合成节点名。chain-health 契约的 `nodes[]` 末项与
+ * 最后一跳段的 `to` 都是它，而不是真实服务器；路由预览只展示真实服务器，
+ * 因此在 `chainTopology()` 结果上再过滤一次目标合成节点。
+ *
+ * 固定名 `链目标` 是后端契约常量；同时读取 `nodes[]` 里 role=target 的
+ * 名称，方便后端以后改成本地化名称时仍然生效。
+ */
+function chainTargetNodeNames(chain: Pick<ChainHealthChain, "nodes">): Set<string> {
+  const names = new Set<string>(["链目标"]);
+  for (const node of chain.nodes) {
+    if (node.role === "target" && node.name.trim() !== "") {
+      names.add(node.name.trim());
+    }
+  }
+  return names;
+}
+
+/**
  * 列表第二行的服务器路由预览：只用真实节点名，不补假中转。
  *
  * - 正常 3 跳以内：`A → B → C`；
@@ -1778,9 +1796,11 @@ export const CHAIN_ROUTE_ELLIPSIS = "…";
  * 返回值是 label 数组（含 `…`），UI 自己决定分隔符。
  */
 export function chainRoutePreview(chain: ChainHealthChain): string[] {
-  const topology = chainTopology(chain).nodes.filter(
-    (node) => node.trim() !== "",
-  );
+  const targetNames = chainTargetNodeNames(chain);
+  const topology = chainTopology(chain).nodes.filter((node) => {
+    const name = node.trim();
+    return name !== "" && !targetNames.has(name);
+  });
   const entry = chain.entry?.serverName ?? null;
   const exit = chain.exit?.serverName ?? null;
 
