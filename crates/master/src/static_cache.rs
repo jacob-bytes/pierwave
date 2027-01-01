@@ -30,6 +30,10 @@ pub const HTML_CACHE_CONTROL: &str = "no-cache";
 
 /// Vite 默认的哈希段长度是 8（base64url），这里要求至少 8 个
 /// `[A-Za-z0-9_-]`，避免把 `/assets/app.js` 这类手写文件误判成 immutable。
+///
+/// base64url 哈希本身可以包含 `-`（例如 `AppShell-4D-0ovS_.js`），所以不能
+/// 只取最后一个 `-` 之后的片段；要从右往左找第一个满足长度与字符集的
+/// `-` 后缀。
 pub(crate) fn is_hashed_asset(path: &str) -> bool {
     let Some(rest) = path.strip_prefix("/assets/") else {
         return false;
@@ -37,17 +41,16 @@ pub(crate) fn is_hashed_asset(path: &str) -> bool {
     let Some(file_name) = rest.rsplit('/').next() else {
         return false;
     };
-    // 去掉扩展名后，取最后一个 `-` 之后的部分作为候选哈希。
     let Some((stem, _extension)) = file_name.rsplit_once('.') else {
         return false;
     };
-    let Some((_, hash)) = stem.rsplit_once('-') else {
-        return false;
-    };
-    hash.len() >= 8
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    stem.match_indices('-').rev().any(|(index, _)| {
+        let hash = &stem[index + 1..];
+        hash.len() >= 8
+            && hash
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    })
 }
 
 /// 请求路径对应的静态文件；带 `..` / `.` 段的路径不参与 ETag（安全交给
@@ -287,8 +290,16 @@ mod tests {
         assert!(is_hashed_asset("/assets/index-DiwrgTda.js"));
         assert!(is_hashed_asset("/assets/vendor-react-C0a1b2c3.js"));
         assert!(is_hashed_asset("/assets/style-abcdefgh.css"));
+        // Vite 的 base64url 哈希可含 `-` / `_`：必须按整段 8 字符哈希识别，
+        // 不能只取最后一个 `-` 之后的部分。
+        assert!(is_hashed_asset("/assets/AppShell-4D-0ovS_.js"));
+        assert!(is_hashed_asset("/assets/chunk-aB_cD-eF.js"));
         assert!(!is_hashed_asset("/assets/app.js"), "没有哈希段");
         assert!(!is_hashed_asset("/assets/index-abc.js"), "哈希段太短");
+        assert!(
+            !is_hashed_asset("/assets/foo-bar-baz.js"),
+            "最后一个连字符段太短"
+        );
         assert!(!is_hashed_asset("/favicon.svg"), "不在 /assets/ 下");
         assert!(!is_hashed_asset("/assets/icons/logo.svg"), "没有哈希段");
     }
