@@ -299,8 +299,8 @@ curl -s -b cookie.txt -X POST http://127.0.0.1:8787/api/v1/api-tokens \
   -H 'Content-Type: application/json' \
   -d '{"name":"CI","scope":"read"}'
 
-# Read via Bearer
-curl -s -H "Authorization: Bearer pwt_..." http://127.0.0.1:8787/api/v1/settings
+# Read via Bearer（read scope 只放行 health / ready / public status）
+curl -s -H "Authorization: Bearer pwt_..." http://127.0.0.1:8787/api/v1/health
 
 # Write with a read-scoped token → 403 api_token.read_only
 curl -s -X PATCH -H "Authorization: Bearer pwt_..." \

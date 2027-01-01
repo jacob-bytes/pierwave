@@ -5,7 +5,7 @@
 //!
 //! * [`normalize_forward`] / [`normalize_chain`]：写路径严格校验，错误码分别是
 //!   `forward.protocol_invalid` / `chain.protocol_invalid`；
-//! * [`ensure_realm_supported`]：realm 固定双开，不接受「仅 UDP」；
+//! * [`ensure_realm_supported`]：realm 不支持「仅 UDP」（`tcp` 仅 TCP，`both` 双开）；
 //! * [`ensure_tls_compatible`]：加密链只走 TCP，不接受「仅 UDP」。
 //!
 //! 读路径用 [`from_db`] 兜底：非法值回落 `tcp`，保证一条脏数据不会让整份
@@ -114,7 +114,8 @@ pub fn is_both(raw: &str) -> bool {
     from_db(raw) == BOTH
 }
 
-/// realm 固定双开（`no_tcp = false` + `use_udp = true`），没有「仅 UDP」的配置形态。
+/// realm 不支持「仅 UDP」：`tcp` 只转发 TCP（`use_udp = false`），`both` 同时
+/// 转发 TCP 与 UDP（`use_udp = true`）。没有「仅 UDP」的配置形态。
 ///
 /// 错误码固定为 `forward.protocol_udp_requires_native`：转发与链共用同一个
 /// 错误码，前端只需要翻译一条文案；具体是哪条规则由 `params.feature` 区分。
@@ -125,7 +126,7 @@ pub fn ensure_realm_supported(protocol: &str, engine_name: &str) -> Result<(), D
     Err(DomainError::with_params(
         "forward.protocol_udp_requires_native",
         json!({ "protocol": UDP, "engine": engine::REALM, "feature": "realm" }),
-        "realm 引擎固定同时转发 TCP 与 UDP，不支持仅 UDP；请改用 native 或 nftables 引擎",
+        "realm 引擎不支持仅 UDP：protocol=tcp 只转发 TCP，protocol=both 同时转发 TCP 与 UDP；仅 UDP 请改用 native 或 nftables 引擎",
     ))
 }
 

@@ -1112,7 +1112,9 @@ pub async fn delete(
             return Err(AppError::coded(
                 "package.in_use",
                 Some(json!({ "references": references })),
-                format!("该套餐还有 {references} 个用户在用，无法删除"),
+                format!(
+                    "该套餐还有 {references} 个有效实例在用，无法删除（过期、停用或用尽的实例不算）"
+                ),
             ));
         }
         repo::packages::DeleteOutcome::OpenOrders(count) => {
@@ -1621,6 +1623,10 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["code"], "package.in_use", "{body}");
         assert_eq!(body["params"]["references"], 2, "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("2 个有效实例"),
+            "references 是有效实例数，不是用户数：{body}"
+        );
 
         // 把两张有效实例过期化：只剩过期 / 停用 / 用尽的历史实例。
         let active_ids: Vec<String> = user_packages::list_views_by_user(&state.db.pool, &user.id)

@@ -327,23 +327,31 @@ pub type AppResult<T> = Result<T, AppError>;
 /// 请求体 JSON 解析失败时的固定文案（中英双语，可直接展示）。
 const INVALID_JSON_MESSAGE: &str = "请求体不是合法的 JSON，或某个字段类型不匹配（例如整数 / 数字字段不能传空串；清空请发 null） / Request body is not valid JSON, or a field has the wrong type (e.g. an integer field cannot receive an empty string; send null to clear it)";
 
-/// 把 axum `Json` 提取器产生的 422 纯文本改写成统一错误信封。
+/// 把 axum `Json` 提取器产生的纯文本拒绝改写成统一错误信封。
 ///
 /// 这是**全局通用**的一层（在 `app::router` 上以中间件注册），不是给某个端点
-/// 打的补丁：任何路由的请求体反序列化失败都会得到
+/// 打的补丁：任何路由的请求体反序列化失败（422 字段类型错 / 400 JSON 语法错 /
+/// 415 缺少或错误的 Content-Type）都会得到
 /// `{ error, code: "request.invalid_json", params.detail }`，前端可以按 code
-/// 翻译。HTTP 状态保持 422（axum 对「JSON 合法但类型不匹配」的既有语义），
-/// 已有客户端不需要改判断。
+/// 翻译。HTTP 状态保持 axum 的原始语义（422 / 400 / 415），已有客户端可按原
+/// 状态判断；body 统一为 JSON，不再出现裸 text/plain。
 ///
-/// 只改写 `text/plain` 的 422：正常业务错误即使碰巧返回 422 也已经有自己的
-/// JSON body，不能被覆盖。
+/// 只改写 `text/plain` 且正文确实是 `Json` 提取器拒绝的响应：正常业务错误即使
+/// 碰巧返回 400/415/422 也已经有自己的 JSON body，不能被覆盖；query 提取失败的
+/// 400 由 [`map_query_rejections`] 负责，不会被这里吞掉。
 pub async fn map_json_rejections(request: Request, next: Next) -> Response {
     let response = next.run(request).await;
     rewrite_json_rejection(response).await
 }
 
 async fn rewrite_json_rejection(response: Response) -> Response {
-    if response.status() != StatusCode::UNPROCESSABLE_ENTITY {
+    let status = response.status();
+    if !matches!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY
+            | StatusCode::BAD_REQUEST
+            | StatusCode::UNSUPPORTED_MEDIA_TYPE
+    ) {
         return response;
     }
     let is_plain_text = response
@@ -361,6 +369,27 @@ async fn rewrite_json_rejection(response: Response) -> Response {
         .await
         .unwrap_or_default();
     let detail = String::from_utf8_lossy(&bytes).trim().to_string();
+    // `Json<T>` 提取器在不同失败形态下的状态与 body：
+    // - 400 `Failed to parse the request body as JSON: …`（JSON 语法错误 / 空 body）；
+    // - 415 `Expected request with `Content-Type: application/json``（缺 / 错 Content-Type）；
+    // - 422 `Failed to deserialize the JSON body into the target type: …`（字段类型错）。
+    // 只改写这三类框架拒绝，其它 text/plain 的 400/415 原样透传；query 提取失败
+    // 的 400 固定以 `Failed to deserialize query string` 开头，不会在这里被误抓。
+    let is_json_rejection = match status {
+        StatusCode::UNPROCESSABLE_ENTITY => true,
+        StatusCode::BAD_REQUEST => {
+            detail.starts_with("Failed to parse the request body as JSON")
+                || detail.starts_with("Failed to deserialize the JSON body into the target type")
+        }
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => {
+            detail.starts_with("Expected request with `Content-Type: application/json`")
+        }
+        _ => false,
+    };
+    if !is_json_rejection {
+        // 非 JSON 提取失败：原样还原响应（包括原始 body），不能吞掉业务/框架文本。
+        return Response::from_parts(parts, Body::from(bytes));
+    }
     let mut params = serde_json::Map::new();
     if !detail.is_empty() {
         params.insert("detail".to_string(), Value::String(detail));
@@ -616,6 +645,30 @@ mod tests {
         let bad_request = (StatusCode::BAD_REQUEST, "bad request").into_response();
         let response = rewrite_json_rejection(bad_request).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(&bytes[..], b"bad request", "非 JSON 拒绝必须原样保留");
+
+        // query 反序列化失败同样是 400 text/plain，不能被 JSON 中间件吞掉。
+        let query_bad = (
+            StatusCode::BAD_REQUEST,
+            [(
+                header::CONTENT_TYPE,
+                "text/plain; charset=utf-8".to_string(),
+            )],
+            "Failed to deserialize query string: unused: invalid type: string \"x\", expected a boolean",
+        )
+            .into_response();
+        let response = rewrite_json_rejection(query_bad).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("text/plain"));
 
         let json_422 = (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -629,5 +682,50 @@ mod tests {
             .unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["code"], "custom.422", "已有 JSON 不能被覆盖：{body}");
+    }
+
+    /// JSON 语法错误（400）与缺/错 Content-Type（415）同样走统一信封，状态码保留。
+    #[tokio::test]
+    async fn json_syntax_and_content_type_rejections_are_rewritten() {
+        for (status, detail) in [
+            (
+                StatusCode::BAD_REQUEST,
+                "Failed to parse the request body as JSON: key must be a string at line 1 column 2",
+            ),
+            (
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "Expected request with `Content-Type: application/json`",
+            ),
+        ] {
+            let response = (
+                status,
+                [(
+                    header::CONTENT_TYPE,
+                    "text/plain; charset=utf-8".to_string(),
+                )],
+                detail,
+            )
+                .into_response();
+            let response = rewrite_json_rejection(response).await;
+            assert_eq!(response.status(), status, "HTTP 状态必须保持不变");
+            assert!(response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("application/json"));
+            let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["code"], "request.invalid_json", "{body}");
+            assert!(
+                body["error"].as_str().unwrap().contains("请求体")
+                    && body["error"].as_str().unwrap().contains("Request body"),
+                "错误文案必须中英双语：{body}"
+            );
+            assert_eq!(body["params"]["detail"], detail, "{body}");
+        }
     }
 }

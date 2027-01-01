@@ -173,7 +173,7 @@ HTTP 入口**没有**另写一套查询：
     "protocolVersion": "2024-11-05",
     "serverInfo": {
       "name": "pierwave-mcp",
-      "version": "0.5.10"
+      "version": "0.21.1"
     }
   }
 }
@@ -657,7 +657,7 @@ Real `initialize` response (pretty-printed here; the wire format is one line):
     "protocolVersion": "2024-11-05",
     "serverInfo": {
       "name": "pierwave-mcp",
-      "version": "0.5.10"
+      "version": "0.21.1"
     }
   }
 }

@@ -83,8 +83,55 @@ where
     default_log_filter(debug_build).to_string()
 }
 
+/// `pierwave-master` 只有启动服务与少量显式子命令；位置参数写错时应拒绝启动。
+///
+/// 旧行为会忽略未知参数直接启动：误敲 `pierwave-master status` 会在当前目录
+/// 初始化一套新 DB / `secret.key` / 初始管理员口令（Wave 0-D-07 实测误触）。
+/// 返回 `Some(message)` 表示应报错退出；不带参数返回 `None`（正常启动）。
+fn reject_unknown_cli_args(args: &[String]) -> Option<String> {
+    if args.len() <= 1 {
+        return None;
+    }
+    let extra = args[1..].join(" ");
+    if args[1..].iter().any(|arg| arg == "status") {
+        return Some(
+            "`pierwave-master status` 不是子命令；本命令不会启动主控。查看服务状态请用 \
+             `systemctl status pierwave-master` 或安装脚本的 `status`。 / \
+             `status` is not a subcommand; the master was not started. Use \
+             `systemctl status pierwave-master` or the installer's `status`."
+                .to_string(),
+        );
+    }
+    Some(format!(
+        "未知参数：{extra}。本命令不会启动主控。可用入口：--version、--schema-compat、\
+         verify-xray、sign-release、verify-release、--derive-reality-key；不带参数才启动服务。 / \
+         Unknown arguments: {extra}. The master was not started. Supported entry points: \
+         --version, --schema-compat, verify-xray, sign-release, verify-release, \
+         --derive-reality-key; start the service with no arguments."
+    ))
+}
+
+/// 进程级 umask 收紧到 0077：主控自己创建的所有文件默认只有属主可读写。
+///
+/// 之前 SQLite 的 `VACUUM INTO` 备份快照、`-journal` 旁路文件以及恢复临时文件
+/// 按默认 umask 可能先以 0644 落盘，再由 `fs_security` 收紧——中间存在一个
+/// 虽短但真实的可读窗口（Wave 0-D-06 / Wave 1-D-01）。在 `main` 最开头设置
+/// umask 后，内核在 `open(2)` 时就按 0600 创建，`fs_security` 的显式 chmod 继续
+/// 保留作为兜底（并覆盖已有宽权限文件）。只在 Unix 生效；其它平台保持原行为。
+#[cfg(unix)]
+fn restrict_process_umask() {
+    // SAFETY: `umask(2)` 只修改当前进程的文件创建掩码，无指针/并发内存安全前提。
+    unsafe {
+        libc::umask(0o077);
+    }
+}
+
+#[cfg(not(unix))]
+fn restrict_process_umask() {}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    restrict_process_umask();
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("{}", env!("CARGO_PKG_VERSION"));
@@ -161,6 +208,14 @@ async fn main() -> anyhow::Result<()> {
         pierwave_domain::release::verify_manifest(&manifest, &signature, &public)?;
         println!("ok");
         return Ok(());
+    }
+
+    // 主控没有 `status` 之类的子命令：未知位置参数必须在启动前拒绝。
+    // 旧行为会忽略参数并直接启动主控——误敲 `pierwave-master status` 时会在
+    // 当前目录初始化一份全新 DB/secret.key/admin 口令，既造成困惑也存在安全
+    // 风险（Wave 0-D-07 实测误触）。这里明确报错并给出正确查看状态的方式。
+    if let Some(message) = reject_unknown_cli_args(&args) {
+        anyhow::bail!("{message}");
     }
 
     let debug_build = cfg!(debug_assertions);
@@ -557,6 +612,38 @@ mod tests {
             "info"
         );
         assert_eq!(log_filter_from(true, |_| None), DEBUG_LOG_FILTER);
+    }
+
+    #[test]
+    fn unknown_cli_arguments_are_rejected_before_starting() {
+        let argv = |rest: &[&str]| -> Vec<String> {
+            std::iter::once("pierwave-master")
+                .chain(rest.iter().copied())
+                .map(str::to_string)
+                .collect()
+        };
+        assert!(
+            reject_unknown_cli_args(&argv(&[])).is_none(),
+            "无参数应正常启动"
+        );
+        // `status` 是最容易误敲的：必须提示正确命令，且绝不能启动主控/建库。
+        let status = reject_unknown_cli_args(&argv(&["status"])).expect("status 必须被拒绝");
+        assert!(status.contains("不是子命令"), "{status}");
+        assert!(
+            status.contains("systemctl status pierwave-master"),
+            "{status}"
+        );
+        assert!(status.contains("not a subcommand"), "{status}");
+        // 其它未知参数同样拒绝，并列出可用入口。
+        let unknown =
+            reject_unknown_cli_args(&argv(&["--serve", "typo"])).expect("未知参数必须被拒绝");
+        assert!(unknown.contains("未知参数"), "{unknown}");
+        assert!(unknown.contains("--serve typo"), "{unknown}");
+        assert!(unknown.contains("--schema-compat"), "{unknown}");
+        assert!(
+            unknown.contains("start the service with no arguments"),
+            "{unknown}"
+        );
     }
 
     /// Round6 P2-8：随机初始管理员密码只写入 0600 文件（日志只给路径），

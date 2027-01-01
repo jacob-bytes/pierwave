@@ -2121,7 +2121,8 @@ mod tests {
                 "browser",
                 "clash",
             ),
-            ("sing-box 1.9.0", "singbox", "singbox"),
+            // UA 嗅探当前默认给完整配置；旧片段只在显式 ?target=singbox 时提供。
+            ("sing-box 1.14.9", "singbox", "singbox-full"),
             ("v2rayN/6.42", "v2rayn", "v2ray"),
             (
                 "Shadowrocket/2.2.0 CFNetwork",

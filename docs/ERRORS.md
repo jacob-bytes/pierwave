@@ -444,8 +444,9 @@ idempotent and keeps history; it writes system audit
 
 ## 请求体 JSON / Request body parsing
 
-所有 `Json<T>` 路由共享一层全局映射：请求体 JSON 合法但字段类型不匹配时，axum 原本
-返回 422 纯文本；现在统一返回标准错误信封，HTTP 状态保持 422：
+所有 `Json<T>` 路由共享一层全局映射：axum 的 `Json` 提取器拒绝统一返回标准错误信封，
+HTTP 状态保持原始语义——字段类型不匹配 **422**、JSON 语法错误/空 body **400**、
+缺少或错误的 `Content-Type` **415**（此前都是裸 `text/plain`）：
 
 ```json
 {
@@ -456,15 +457,20 @@ idempotent and keeps history; it writes system audit
 ```
 
 - `params.detail` 是底层反序列化错误原文（英文技术信息），只用于排查，不需要翻译；
-- 这层映射是**所有端点通用**的，不只 servers；已是 JSON 的 422 与其它状态码原样透传；
+- 这层映射是**所有端点通用**的，不只 servers；只改写正文确实是 `Json` 提取器拒绝的
+  `text/plain` 响应，业务自己返回的 400/415/422、query 提取失败（`request.invalid_query`）
+  以及已是 JSON 的响应都原样透传；
 - 典型例子：`price_cents: ""` 不是整数。清空价格请发 `price_cents: null`（并且与
   `currency` 一起清空，见费用与到期一节）。
 
-> Every `Json<T>` route shares one global mapping: a syntactically valid body whose field
-> types do not match used to return a plain-text 422. It now returns the standard error
-> envelope above, keeping HTTP 422. `params.detail` is the raw deserializer message (technical,
-> English) for debugging only. The mapping applies to **all** endpoints, not just servers;
-> JSON-shaped 422s and all other statuses pass through unchanged. Typical case:
+> Every `Json<T>` route shares one global mapping: rejections from axum's `Json` extractor
+> now return the standard error envelope while keeping the original HTTP status — **422** for
+> field type mismatches, **400** for JSON syntax errors / empty bodies, and **415** for a
+> missing or wrong `Content-Type` (all previously plain-text). `params.detail` is the raw
+> deserializer message (technical, English) for debugging only. The mapping applies to
+> **all** endpoints, not just servers; it only rewrites plain-text responses that really come
+> from the `Json` extractor, so app-returned 400/415/422 responses, query rejections
+> (`request.invalid_query`) and existing JSON responses pass through unchanged. Typical case:
 > `price_cents: ""` is not an integer — send `price_cents: null` to clear it (together with
 > `currency`, see below).
 
@@ -915,7 +921,7 @@ A hop with zero members remains `chain.group_empty`.
 |---|---|---|---|
 | `forward.protocol_invalid` | 转发协议「{protocol}」无效，只支持 tcp / udp / both | Invalid forward protocol "{protocol}"; expected tcp / udp / both | allowed, protocol |
 | `chain.protocol_invalid` | 链的转发协议「{protocol}」无效，只支持 tcp / udp / both | Invalid chain protocol "{protocol}"; expected tcp / udp / both | allowed, protocol |
-| `forward.protocol_udp_requires_native` | realm 引擎固定同时转发 TCP 与 UDP，不支持仅 UDP；请改用 native 或 nftables 引擎 | The realm engine always forwards both TCP and UDP; use the native or nftables engine for UDP-only | engine, feature, protocol |
+| `forward.protocol_udp_requires_native` | realm 引擎不支持仅 UDP：`protocol=tcp` 只转发 TCP，`protocol=both` 同时转发 TCP 与 UDP；仅 UDP 请改用 native 或 nftables 引擎 | The realm engine does not support UDP-only: `protocol=tcp` forwards TCP only, `protocol=both` forwards TCP and UDP; use native or nftables for UDP-only | engine, feature, protocol |
 | `chain.protocol_udp_with_tls` | 加密链只走 TCP，不能选择仅 UDP | Encrypted chains are TCP-only; UDP-only is not supported | protocol, transport |
 | `forward.protocol_requires_agent_upgrade` | 服务器「{server}」的 Agent 版本过旧（协议版本 {version}，需要 ≥ {required}），仅 UDP 转发需要先升级 Agent | Server "{server}" runs an agent that is too old for UDP-only forwarding (protocol {version}, requires >= {required}); upgrade the agent first | protocol, required, server, version |
 | `chain.protocol_requires_agent_upgrade` | 以下服务器的 Agent 版本过旧（需要协议版本 ≥ {required}），无法使用仅 UDP 链：{server} | The following servers run agents too old for a UDP-only chain (protocol >= {required} required): {server} | protocol, required, server, servers |

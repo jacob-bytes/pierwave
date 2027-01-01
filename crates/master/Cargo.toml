@@ -43,6 +43,11 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem
 # 轻量 getifaddrs 封装，不引入 tokio/rustls 那类大依赖。
 if-addrs = "0.13"
 
+[target.'cfg(unix)'.dependencies]
+# 启动时收紧进程 umask（见 main.rs）：备份快照 / SQLite 旁路文件 / 恢复临时文件
+# 从创建那一刻起就是 0600，不再依赖“落盘后再 chmod”的微秒窗口。
+libc = "0.2"
+
 [build-dependencies]
 mime_guess = "2"
 

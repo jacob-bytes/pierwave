@@ -1308,6 +1308,33 @@ pub async fn me_update(
         .await?
         .ok_or_else(|| AppError::not_found("me.forward_not_found", None, "转发规则不存在"))?;
 
+    // 成员自助启用/停用（以及历史遗留规则开启计费）也要留审计轨迹：
+    // 与 user_forward.create / user_chain.update 同口径，只记变化字段与终值，
+    // 不落目标明文或用户隐私字段。
+    let mut fields: Vec<&str> = Vec::new();
+    if req.enabled.is_some() && req.enabled != Some(existing.enabled) {
+        fields.push("enabled");
+    }
+    if req.count_traffic.is_some() && req.count_traffic != Some(existing.count_traffic) {
+        fields.push("count_traffic");
+    }
+    crate::audit::record(
+        &state,
+        &user.0,
+        "user_forward.update",
+        &forward.id,
+        json!({
+            "forward_id": &forward.id,
+            "server_id": &forward.server_id,
+            "server_name": &server.name,
+            "listen_port": forward.listen_port,
+            "fields": fields,
+            "enabled": forward.enabled,
+            "count_traffic": forward.count_traffic,
+        }),
+    )
+    .await;
+
     let confirmation = write_apply_change(&state, &headers, &server, "user_forward.update").await?;
 
     Ok(Json(super::desired::with_write_fields(
@@ -4719,6 +4746,62 @@ mod tests {
             );
             assert!(detail.contains("10.0.0.8"), "detail 必须带目标：{detail}");
         }
+    }
+
+    /// 成员自助启用/停用也要写审计（Wave 1-C-03）：与 create/delete 同表同口径。
+    #[tokio::test]
+    async fn user_forward_update_writes_audit() {
+        let (app, state, _admin_cookie, server_id) = setup().await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let package_id =
+            create_forward_package(&state, "审计卡", 1, std::slice::from_ref(&server_id)).await;
+        bind_user_to_package(&state, &alice_id, &package_id).await;
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "10.0.0.8", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let id = body["forward"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &format!("/api/v1/me/forwards/{id}"),
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+
+        type AuditRow = (String, Option<String>, Option<String>, Option<String>);
+        let rows: Vec<AuditRow> = sqlx::query_as(
+            "SELECT action, target, detail, actor_id FROM audit_log
+             WHERE action = 'user_forward.update'",
+        )
+        .fetch_all(&state.db.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows.len(),
+            1,
+            "启用/停用必须写一条 user_forward.update：{rows:?}"
+        );
+        let (action, target, detail, actor_id) = &rows[0];
+        assert_eq!(action, "user_forward.update");
+        assert_eq!(target.as_deref(), Some(id.as_str()));
+        assert_eq!(actor_id.as_deref(), Some(alice_id.as_str()));
+        let detail: Value = serde_json::from_str(detail.as_deref().unwrap()).unwrap();
+        assert_eq!(detail["forward_id"], id);
+        assert_eq!(detail["fields"], json!(["enabled"]));
+        assert_eq!(detail["enabled"], false);
+        assert!(
+            !detail.to_string().contains("alice"),
+            "detail 不能出现用户名：{detail}"
+        );
     }
 
     /// 未登录访问 `/me/forwards` 一律 401。

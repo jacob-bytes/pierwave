@@ -127,7 +127,7 @@ pub struct TemplateConfig {
 ///   `tunnel_security::normalize`；
 /// * 隧道：2–6 跳、每组 1 台、UDP 只支持 2 跳（`chain.tunnel_*`）；
 /// * nftables：多成员组的策略必须能由内核原语实现（`chain.nftables_strategy_unsupported`）；
-/// * realm 固定双开（`forward.protocol_udp_requires_native`）。
+/// * realm 不支持仅 UDP（`protocol=tcp` 仅 TCP，`both` 才同时 TCP+UDP；`forward.protocol_udp_requires_native`）。
 ///
 /// `groups` 必须已经过 [`normalize_groups`]（这里再查一次组数，防止调用方
 /// 传空数组绕过）。

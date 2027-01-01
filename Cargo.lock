@@ -1591,6 +1591,7 @@ dependencies = [
  "futures-util",
  "hex",
  "if-addrs",
+ "libc",
  "mime_guess",
  "pierwave-domain",
  "pierwave-mcp",

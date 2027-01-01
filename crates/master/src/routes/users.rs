@@ -1175,7 +1175,10 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let error = body["error"].as_str().unwrap();
-        assert!(error.contains("还有 1 个用户在用"), "unexpected: {error}");
+        assert!(
+            error.contains("还有 1 个有效实例在用"),
+            "references 统计的是有效实例，不是用户：{error}"
+        );
 
         // 解绑后套餐可以删除。
         let (status, body) = request(
