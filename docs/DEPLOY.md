@@ -71,10 +71,11 @@ docker compose up -d
 
 1. **WebSocket**：`/api/agent/ws` 与 `/api/v1/public/ws` 需要 upgrade 头；
 2. **真实客户端 IP**：用 `$remote_addr` **覆盖** `X-Forwarded-For`，不要追加；
-3. **协议与 Host**：透传 `X-Forwarded-Proto: https` 与原始 `Host`
-   （`X-Forwarded-Host` 可选）。nginx 要写 `proxy_set_header Host $http_host;`
-   ——`$host` 会丢掉非默认端口；否则生成的 Agent 安装命令会退回 `http://`，
-   面板的 CSRF 同源校验也会对不上；
+3. **协议与 Host**：透传 `X-Forwarded-Proto: https` 与原始 `Host`，**并用
+   `$http_host` 覆盖 `X-Forwarded-Host`**（不要透传客户端自带值；面板的 CSRF
+   同源校验优先采信 `X-Forwarded-Host`，不覆盖会让伪造头通过同源判定）。nginx 要写
+   `proxy_set_header Host $http_host;` ——`$host` 会丢掉非默认端口；否则生成的
+   Agent 安装命令会退回 `http://`，面板的 CSRF 同源校验也会对不上；
 4. **概览筛选查询串**：GET 的 `server_ids` 上限是 **128** 个（与 Web 的
    `SERVER_IDS_GET_LIMIT` 一致；128 个 legacy UUID 约 4.8 KB、compact 约
    2.7 KB，nginx 默认 `large_client_header_buffers 4 8k` 已足够，**不需要**
@@ -119,6 +120,8 @@ server {
         proxy_http_version 1.1;
         # 保留客户端原始 Host（含非默认端口）；$host 会丢掉端口。
         proxy_set_header Host $http_host;
+        # 覆盖而不是透传：CSRF 同源判定采信 X-Forwarded-Host，不能被客户端伪造。
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         # 覆盖而不是追加：不要让客户端自带的值传进来
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -172,16 +175,20 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > `PIERWAVE_UID=$(id -u) PIERWAVE_GID=$(id -g)` and the same service uses those ids.
 > The reverse proxy must upgrade WebSocket connections
 > (`/api/agent/ws`, `/api/v1/public/ws`), overwrite `X-Forwarded-For` with
-> `$remote_addr`, and forward `X-Forwarded-Proto: https` and the original `Host`
-> so generated install commands stay on `https://` and CSRF same-origin checks
-> pass. On nginx use `proxy_set_header Host $http_host;` (not `$host`, which drops
-> a non-default port) and raise the upload limit — nginx's `client_max_body_size`
+> `$remote_addr`, and forward `X-Forwarded-Proto: https` and the original `Host`,
+> **overwriting `X-Forwarded-Host` with `$http_host`** (the CSRF same-origin check
+> trusts that header, so it must never carry a client-supplied value) so generated
+> install commands stay on `https://` and CSRF same-origin checks pass. On nginx use
+> `proxy_set_header Host $http_host;` (not `$host`, which drops a non-default port)
+> and raise the upload limit — nginx's `client_max_body_size`
 > defaults to `1m` and answers **413** for backup restore uploads; set it to match
 > `PIERWAVE_BACKUP_MAX_BYTES` (default 2 GiB), for example `2g;`:
 >
 > ```nginx
 > # Preserve the client's Host including a non-default port; $host drops the port.
 > proxy_set_header Host $http_host;
+> # Overwrite X-Forwarded-Host: the CSRF check trusts it and it must not be spoofable.
+> proxy_set_header X-Forwarded-Host $http_host;
 > # Backup restore uploads are large; nginx's 1m default returns 413.
 > client_max_body_size 2g;
 > ```
@@ -521,12 +528,14 @@ x86_64 与 aarch64 的 `pierwave-agent-<target>`、`SHA256SUMS-<target>` 与 `.s
 用官方 `.dgst` 的 `SHA2-256` 校验后安装到 `/usr/local/bin/xray`（**不**创建 `xray.service`
 或 xray 配置文件），装完同样提示 `xray` 服务仍需自行启用。
 
-**Xray 26 的 VLESS 明文限制：** Xray 26 客户端拒绝「VLESS + 无 TLS/加密 + 公网 IP
-字面量」的出站（会报 `vless without TLS or other encryption is prohibited unless
-the server address is a private IP or domain`）。面板节点表单在命中该组合时会给出
-非阻断告警；建议优先使用 TLS / REALITY，或把服务器地址填成域名；VMess / Shadowsocks
-同条件可建立连接（但 Xray 26 已对它们发出弃用警告）。VLESS 回环地址的验证矩阵无法覆盖
-这条公网限制，见 [VERIFY-XRAY.md](VERIFY-XRAY.md)。
+**Xray 26 的 VLESS / Trojan 明文限制：** Xray 26 客户端拒绝「VLESS + 无 TLS/加密 +
+公网 IP 字面量」的出站（**任意传输**，包括 WS；报 `vless without TLS or other
+encryption is prohibited unless the server address is a private IP or domain`），也拒绝
+明文 Trojan（`trojan without TLS is prohibited unless the server address is a private
+IP or domain`，受支持组合里即 `trojan + tcp + none`）。面板节点表单命中「VLESS/Trojan +
+`security=none` + 公网 IP」时会给出非阻断告警；建议优先使用 TLS / REALITY，或把服务器
+地址填成域名；VMess / Shadowsocks 同条件可建立连接（但 Xray 26 已对它们发出弃用警告）。
+VLESS 回环地址的验证矩阵无法覆盖这条公网限制，见 [VERIFY-XRAY.md](VERIFY-XRAY.md)。
 
 **升级 / 卸载：** `upgrade` 新增版本目录 `releases/<version>` 并原子切换 `current`，同时更新
 `/opt/pierwave/agent-dist` 与 unit；`/opt/pierwave/web` 只在 `<0.20.5` 旧版本（含旧的显式前端包）时更新，
