@@ -174,15 +174,20 @@ test("语义色只用 token：异常数字 destructive / warning，0 值 muted",
   assert.match(kpiToneTextClass("destructive"), /\btext-destructive\b/);
   assert.doesNotMatch(kpiToneTextClass("neutral"), /warning|destructive/);
 
-  // 图标块无异常时必须是中性 muted 背景，不能沿用强调色 primary。
+  // 图标块无异常时必须是中性 muted 背景，不能沿用强调色 primary；亮色下
+  // warning / destructive 也收为中性，只有暗色才在图标块上显示语义色。
   assert.match(kpiToneIconClass("neutral"), /\bbg-muted\b/);
   assert.match(kpiToneIconClass("neutral"), /\btext-muted-foreground\b/);
   assert.doesNotMatch(kpiToneIconClass("neutral"), /primary|warning|destructive/);
 
-  assert.match(kpiToneIconClass("warning"), /\bbg-warning\/10\b/);
-  assert.match(kpiToneIconClass("warning"), /\btext-warning\b/);
-  assert.match(kpiToneIconClass("destructive"), /\bbg-destructive\/10\b/);
-  assert.match(kpiToneIconClass("destructive"), /\btext-destructive\b/);
+  assert.match(
+    kpiToneIconClass("warning"),
+    /^bg-muted text-muted-foreground dark:bg-warning\/10 dark:text-warning$/,
+  );
+  assert.match(
+    kpiToneIconClass("destructive"),
+    /^bg-muted text-muted-foreground dark:bg-destructive\/10 dark:text-destructive$/,
+  );
 });
 
 test("更新时间格式固定为 24 小时制 HH:MM", () => {

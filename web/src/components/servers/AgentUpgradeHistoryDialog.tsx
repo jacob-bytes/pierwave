@@ -63,8 +63,8 @@ const statusMeta: Record<
   },
   succeeded: {
     labelKey: "servers.historyDialog.status.succeeded",
-    badgeClass: "bg-primary/10 text-primary",
-    dotClass: "bg-primary",
+    badgeClass: "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
+    dotClass: "bg-success dark:bg-primary",
   },
   failed: {
     labelKey: "servers.historyDialog.status.failed",

@@ -151,7 +151,7 @@ export function ChainKpiCell({
         key={value}
         data-chain-kpi-value
         className={cn(
-          "mt-1 text-[28px] leading-none font-medium tracking-tight break-words tabular-nums",
+          "mt-1 text-[28px] leading-none font-semibold tracking-tight break-words tabular-nums dark:font-medium",
           "value-settle",
           TONE_CLASS[tone],
           valueClassName,

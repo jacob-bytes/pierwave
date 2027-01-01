@@ -384,7 +384,7 @@ function LeaderboardServerRow({ item }: { item: OverviewTopItem }) {
             className={cn(
               "size-2 shrink-0 rounded-full md:order-3",
               item.online
-                ? "bg-primary status-breathe"
+                ? "bg-success status-breathe dark:bg-primary"
                 : "bg-muted-foreground/40",
             )}
           />

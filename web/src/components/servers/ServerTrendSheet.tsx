@@ -98,7 +98,7 @@ function TrendStatusBadge({ server }: { server: Server }) {
           serviceDown
             ? "bg-destructive ring-2 ring-destructive/25"
             : online
-              ? "bg-primary ring-2 ring-primary/25"
+              ? "bg-success ring-2 ring-success/25 dark:bg-primary dark:ring-primary/25"
               : "border-2 border-muted-foreground/70 bg-transparent",
         )}
       />

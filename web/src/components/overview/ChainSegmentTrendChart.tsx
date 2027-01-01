@@ -103,12 +103,13 @@ function axisTick(ts: number, bucket: number): string {
 }
 
 /**
- * 成员状态点：与拓扑卡片同一套语义色（在线 primary / 离线 destructive /
+ * 成员状态点：与拓扑卡片同一套语义色（亮色在线 success 绿，暗色保留 primary /
+ * 离线 destructive /
  * 异常 warning / 未知 muted），不引入新色相。`status` 是契约原样透传的小写
  * 状态，未知值按 muted。
  */
 function memberDotClass(status: string | null): string {
-  if (status === "online") return "bg-primary";
+  if (status === "online") return "bg-success dark:bg-primary";
   if (status === "offline") return "bg-destructive";
   if (status === "degraded" || status === "abnormal" || status === "no_data") {
     return "bg-warning";

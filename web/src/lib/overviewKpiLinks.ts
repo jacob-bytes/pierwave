@@ -5,9 +5,10 @@
  * - `?view=...` 是**相对搜索串**：留在概览页，只切换下方视图 / 筛选；
  * - `/...` 是**绝对路径**：离开概览页（异常服务器列表、用户列表）。
  *
- * 状态色只服务于卡里的异常计数和右上角图标块：没有异常时保持中性 muted，
- * 有异常时才用 destructive / warning（与 `docs/DESIGN.md` 的状态色约定一致）。
- * 这里不碰 React / DOM / i18n，方便 `node:test` 直接覆盖边界。
+ * 状态色只服务于卡里的异常计数：暗色下右上角图标块同步使用 destructive /
+ * warning；亮色下图标块统一保持中性 muted，把彩色留给数字和异常提示，避免
+ * 四张白卡上出现过多高饱和色块（参考主题的白蓝卡片语言）。这里不碰 React /
+ * DOM / i18n，方便 `node:test` 直接覆盖边界。
  */
 
 /** KPI 卡的异常语义色；`neutral` 对应全站 muted。 */
@@ -21,8 +22,9 @@ const KPI_TONE_TEXT_CLASS: Record<KpiTone, string> = {
 
 const KPI_TONE_ICON_CLASS: Record<KpiTone, string> = {
   neutral: "bg-muted text-muted-foreground",
-  warning: "bg-warning/10 text-warning",
-  destructive: "bg-destructive/10 text-destructive",
+  warning: "bg-muted text-muted-foreground dark:bg-warning/10 dark:text-warning",
+  destructive:
+    "bg-muted text-muted-foreground dark:bg-destructive/10 dark:text-destructive",
 };
 
 /** 异常数字的语义色；0 值走 neutral，保持灰色。 */

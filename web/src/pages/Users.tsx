@@ -124,10 +124,10 @@ function UserStatusBadge({ status }: { status: UserView["status"] }) {
           : t("users.status.disabledTitle")
       }
       className={cn(
-        "gap-1.5 border-transparent font-normal",
+        "gap-1.5 font-normal",
         active
-          ? "bg-primary/10 text-primary"
-          : "bg-muted text-muted-foreground",
+          ? "border-border bg-card text-foreground dark:border-transparent dark:bg-primary/10 dark:text-primary"
+          : "border-transparent bg-muted text-muted-foreground",
       )}
     >
       <span
@@ -135,7 +135,7 @@ function UserStatusBadge({ status }: { status: UserView["status"] }) {
         className={cn(
           "size-1.5 rounded-full",
           active
-            ? "bg-primary motion-safe:animate-pulse"
+            ? "bg-success motion-safe:animate-pulse dark:bg-primary"
             : "bg-muted-foreground/40",
         )}
       />
@@ -184,10 +184,10 @@ function SubscriptionStatusBadge({ user }: { user: UserView }) {
     <Badge
       variant="outline"
       className={cn(
-        "border-transparent font-normal whitespace-nowrap",
+        "font-normal whitespace-nowrap",
         bound
-          ? "bg-primary/10 text-primary"
-          : "bg-muted text-muted-foreground",
+          ? "border-transparent bg-success/5 text-success dark:bg-primary/10 dark:text-primary"
+          : "border-transparent bg-muted text-muted-foreground",
       )}
     >
       {bound

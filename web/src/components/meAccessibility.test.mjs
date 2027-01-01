@@ -375,6 +375,7 @@ test("text tokens meet 4.5:1 in both themes (including 11px supporting text)", (
     ["muted-foreground", "muted"],
     ["muted-foreground", "background"],
     ["primary", "card"],
+    ["success", "card"],
     ["warning", "card"],
     ["destructive", "card"],
   ];
@@ -389,6 +390,8 @@ test("text tokens meet 4.5:1 in both themes (including 11px supporting text)", (
     // 门户里实际使用的带色底（修复后的 5% / 10% 组合）。
     const tinted = [
       ["destructive", mix(tokens.destructive, tokens.card, 0.05)],
+      // 亮色正向状态胶囊（active / paid / fulfilled / bound）改用 5% 绿底。
+      ["success", mix(tokens.success, tokens.card, 0.05)],
       ["warning", mix(tokens.warning, tokens.card, 0.1)],
       ["primary", mix(tokens.primary, tokens.card, 0.1)],
     ];

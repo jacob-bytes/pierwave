@@ -195,7 +195,7 @@ export function ChainTemplateTopology({
               <span className="inline-flex items-center gap-1">
                 <span
                   aria-hidden="true"
-                  className="size-2 rounded-full border border-primary"
+                  className="size-2 rounded-full border border-success dark:border-primary"
                 />
                 {translate("overview.chainTemplateInsight.online")}
               </span>

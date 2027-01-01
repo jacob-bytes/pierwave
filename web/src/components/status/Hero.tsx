@@ -452,9 +452,9 @@ const VERDICT_ICON: Record<StatusVerdict, LucideIcon> = {
  * 标签仍走前景与 muted 文字，保证 12px 小字在亮暗两套主题下都够读。
  */
 const HEADLINE_COUNT_FILL: Record<HeadlineCount["kind"], string> = {
-  // 在线不再用绿色：中性灰蓝，和 muted 文字同一色系；绿色只留给「全部正常」
-  // 胶囊的 success，不再出现在任何节点计数点上。
-  online: "bg-muted-foreground",
+  // 亮色下在线计数点用绿色（与节点状态圆点同一口径）；暗色保留原来的中性
+  // 灰蓝，绿色仍只出现在「全部正常」胶囊上。
+  online: "bg-success dark:bg-muted-foreground",
   abnormal: "bg-warning-fill",
   offline: "bg-destructive-fill",
 };
@@ -1125,7 +1125,7 @@ function RegionDistribution({
  * 把注意力从 KPI 上抢走。读屏文案由 `publicStatus.realtime.*` 提供。
  */
 const REALTIME_DOT_CLASS: Record<PublicRateStatus, string> = {
-  live: "bg-primary",
+  live: "bg-success dark:bg-primary",
   connecting: "bg-muted-foreground/70",
   fallback: "bg-muted-foreground/50",
   paused: "bg-muted-foreground/30",

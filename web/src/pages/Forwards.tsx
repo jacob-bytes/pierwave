@@ -78,8 +78,8 @@ const HEAD_CLASS =
   "h-9 px-4 text-xs font-medium tracking-wide text-muted-foreground";
 
 /**
- * 四种状态各自的视觉：停用/未上报走 muted，监听中走主色（在线态），
- * 失败走 destructive。颜色只取 token，不写死。
+ * 四种状态各自的视觉：停用/未上报走 muted，监听中亮色用绿色（在线/健康态，
+ * 暗色保留原主色），失败走 destructive。颜色只取 token，不写死。
  */
 const FORWARD_STATUS_META: Record<
   ForwardStatus,
@@ -97,8 +97,8 @@ const FORWARD_STATUS_META: Record<
   },
   listening: {
     labelKey: "forwards.status.listening",
-    dot: "bg-primary",
-    text: "text-primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-success dark:text-primary",
   },
   failed: {
     labelKey: "forwards.status.failed",

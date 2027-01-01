@@ -85,7 +85,7 @@ function LiveStatus({
             ? "bg-warning"
             : stale || disabled
               ? "bg-muted-foreground"
-              : "bg-primary",
+              : "bg-success dark:bg-primary",
           calm && "status-breathe",
         )}
       />

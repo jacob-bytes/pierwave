@@ -31,7 +31,7 @@ const STATUS_META: Record<
 > = {
   ok: {
     labelKey: "overview.chainTemplateInsight.statusOk",
-    dot: "bg-primary",
+    dot: "bg-success dark:bg-primary",
     text: "text-foreground",
     titleKey: "overview.chainTemplateInsight.statusOkTitle",
   },

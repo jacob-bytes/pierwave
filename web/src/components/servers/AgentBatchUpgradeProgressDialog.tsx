@@ -65,8 +65,8 @@ const batchStatusMeta: Record<
   },
   succeeded: {
     labelKey: "servers.batch.progress.batchStatus.succeeded",
-    badgeClass: "bg-primary/10 text-primary",
-    dotClass: "bg-primary",
+    badgeClass: "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
+    dotClass: "bg-success dark:bg-primary",
   },
   failed: {
     labelKey: "servers.batch.progress.batchStatus.failed",
@@ -101,8 +101,8 @@ const itemStatusMeta: Record<
   },
   succeeded: {
     labelKey: "servers.batch.progress.itemStatus.succeeded",
-    badgeClass: "bg-primary/10 text-primary",
-    dotClass: "bg-primary",
+    badgeClass: "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
+    dotClass: "bg-success dark:bg-primary",
   },
   failed: {
     labelKey: "servers.batch.progress.itemStatus.failed",

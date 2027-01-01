@@ -362,7 +362,7 @@ export function ServerFilter({
                             className={cn(
                               "size-1.5 shrink-0 rounded-full",
                               server.status === "online"
-                                ? "bg-primary"
+                                ? "bg-success dark:bg-primary"
                                 : server.status === "offline"
                                   ? "bg-destructive"
                                   : "bg-muted-foreground/40",

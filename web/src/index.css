@@ -10,6 +10,9 @@
 @import "@xyflow/react/dist/style.css" layer(base);
 
 @custom-variant dark (&:is(.dark *));
+/* 亮色专属样式：本轮精修只影响 `[data-theme=light]`，暗色保持原基线。
+   属性值故意不加引号，避免测试把注释误认成亮色 token 块。 */
+@custom-variant light (&:is([data-theme=light] *));
 
 /*
  * 动效 token（不进 `inline`，需要作为 CSS 变量被 `var()` 读取）。
@@ -121,6 +124,8 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --shadow-card: var(--card-shadow);
+  --shadow-card-hover: var(--card-shadow-hover);
+  --shadow-pop: var(--card-shadow-pop);
 }
 
 /*
@@ -291,8 +296,14 @@
   --sidebar-accent-foreground: oklch(0.359 0.046 260.9);
   --sidebar-border: oklch(0.94 0.009 264.5);
   --sidebar-ring: oklch(0.424 0.199 265.638);
-  /* 亮色下给卡片一层极淡的冷色投影，让白卡从冷白底上浮起来 */
-  --card-shadow: 0 1px 2px oklch(0.253 0.03 267.4 / 6%), 0 4px 12px oklch(0.253 0.03 267.4 / 4%);
+  /*
+   * 亮色阴影取自参考主题（monitor-theme-default）：卡片静止时只留很轻的
+   * 冷色落影，可交互卡片 hover 时再抬一层；弹层用更宽、更软的投影。
+   * 暗色不定义这两个 hover/pop 变量，仍沿用原有边框与阴影。
+   */
+  --card-shadow: 0 1px 2px 0 rgb(16 24 40 / 4%), 0 1px 3px -1px rgb(16 24 40 / 7%);
+  --card-shadow-hover: 0 6px 16px -4px rgb(16 24 40 / 10%), 0 2px 6px -2px rgb(16 24 40 / 6%);
+  --card-shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 16%), 0 4px 10px -4px rgb(16 24 40 / 8%);
 }
 
 /*

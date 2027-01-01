@@ -956,7 +956,7 @@ function HeatmapCard({
                             className={cn(
                               "size-1.5 shrink-0 rounded-full",
                               server.status === "online"
-                                ? "bg-primary"
+                                ? "bg-success dark:bg-primary"
                                 : server.status === "offline"
                                   ? "bg-muted-foreground/40"
                                   : "bg-muted-foreground/30",

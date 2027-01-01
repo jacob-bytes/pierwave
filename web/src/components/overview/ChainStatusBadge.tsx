@@ -32,9 +32,9 @@ export const CHAIN_HEALTH_STATE_META: Record<
   ok: {
     labelKey: CHAIN_STATE_LABEL_KEYS.ok,
     titleKey: "overview.chainLatency.healthHealthyTitle",
-    dot: "bg-primary",
-    text: "text-primary",
-    badge: "border-primary/40 text-primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-success dark:text-primary",
+    badge: "border-success/40 text-success dark:border-primary/40 dark:text-primary",
   },
   degraded: {
     labelKey: CHAIN_STATE_LABEL_KEYS.degraded,

@@ -839,7 +839,7 @@ function RuntimeCard({
       ? {
           key: "running",
           text: t("publicStatus.server.xrayRunning"),
-          className: "bg-primary",
+          className: "bg-success dark:bg-primary",
           textClass: "text-foreground",
         }
       : server.xray_running === false

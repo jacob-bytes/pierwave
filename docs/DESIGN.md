@@ -5,35 +5,59 @@
 
 ## 一、色彩
 
-全部走 shadcn 的 CSS 变量（`--background` / `--foreground` / `--card` / `--border` / `--muted` / `--ring` / `--primary`），
-禁止在组件里写死颜色值。基础色板用 **zinc**，只保留一个强调色：
+全部走 CSS 变量（`--background` / `--foreground` / `--card` / `--border` / `--muted` / `--ring` / `--primary`），
+禁止在组件里写死颜色值。默认深色，亮色通过 `[data-theme="light"]` 覆盖同一批变量；**新增亮色样式必须限定在 `light:` 或 `[data-theme=light]` 下**，暗色基线（`:root, .dark`）不动。
 
-| 角色 | 取值（oklch） | 用途 |
-|---|---|---|
-| background | `0.145 0.004 285` | 页面底 |
-| card | `0.175 0.005 285` | 卡片 / 表格容器 |
-| border | `1 0 0 / 8%`（`--border` 变量里表达） | 1px 分隔；卡片另加极轻落影 |
-| muted-foreground | `0.70 0.015 285` | 次要文本 |
-| primary | `0.673 0.182 277`（indigo-500 dark） | 主按钮、在线态、焦点环 |
-| primary-foreground | `0.257 0.09 281` | primary 上的文字 |
-| destructive | `0.62 0.20 25` | 删除、离线、错误 |
+| 角色 | 暗色（`:root, .dark`，oklch） | 亮色（`[data-theme=light]`，oklch） | 用途 |
+|---|---|---|---|
+| background | `0.145 0.004 285` | `0.979 0.003 264.5` | 页面底；亮色下为内容画布 |
+| card | `0.175 0.005 285` | `1 0 0` | 卡片 / 表格；亮色下也用于侧栏、顶栏 |
+| foreground | `0.965 0.003 285` | `0.253 0.03 267.4` | 正文 |
+| muted-foreground | `0.70 0.015 285` | `0.52 0.035 265.1` | 次要文本 |
+| primary | `0.662 0.179 264.6` | `0.424 0.199 265.638` | 主按钮、选中态、链接、焦点、图表与进度条（交互 / 数据） |
+| success | `0.73 0.16 152` | `0.52 0.14 152` | 亮色在线 / 健康圆点、正向状态；暗色在线点保留 primary |
+| warning | `0.82 0.16 80` | `0.53 0.146 49` | 告警、降级、即将到期 |
+| destructive | `0.62 0.2 25` | `0.57 0.208 25.3` | 删除、离线、错误 |
+| border | `1 0 0 / 8%` | `0.94 0.009 264.5` | 1px 分隔；亮色卡片另加极轻落影 |
 
-规则：**一屏最多一个 primary 按钮**；状态色只有「在线=primary、离线=muted、告警=amber、错误=destructive」四种，不自造颜色。
+规则：
 
-主题策略：**暗色优先**。`:root` 里保留 shadcn 的浅色默认值（以后接亮色零成本），但 `<html class="dark">` 常开；
-所有 token 必须成对写（`:root` / `.dark`），不许只写一半。
+1. **一屏最多一个 primary 实心按钮**；概览 / 设置等默认 tabs 的选中态保持实心深蓝胶囊（本轮明确保留），不把页签重新改成浅色胶囊。
+2. **亮色语义**：蓝色只做交互与数据；绿色表示在线 / 健康 / 正向状态。带圆点的状态胶囊（服务器 Online、用户 Active、公开状态）用**白底描边 + 绿色圆点**；无圆点的正向状态（套餐 active、订单 paid / fulfilled、订阅 bound）用 **5% 绿底 + 绿色文字**；警示 / 错误色不变。暗色维持原有品牌蓝在线点与状态胶囊。
+3. **暗色不动**：亮色精修用 `light:` 或 `dark:` 回退表达，暗色 token 与组件底色保持原基线。
+4. KPI 继续使用 28px 大数字与紧凑表格；亮色只把图标块收为中性并把数字字重提到 semibold，字号与密度不变。
+
+**English.** All colours come from CSS variables (`--background` / `--foreground`
+/ `--card` / `--border` / `--muted` / `--ring` / `--primary`). Dark is the default; light
+overrides the same variables through `[data-theme="light"]`. Light-only polish
+must be scoped with `light:` or `[data-theme=light]`; never change the dark
+baseline (`:root, .dark`).
+
+Colour rules: at most one solid primary button per screen; the default
+overview/settings tabs keep their solid deep-blue active pill (explicitly
+retained). In light mode, blue is reserved for interaction and data, while green
+marks online / healthy / positive states: status chips with a dot (Server
+Online, User Active, public status) use a white outline chip plus a green dot;
+text-only positive chips (package active, order paid / fulfilled, subscription
+bound) use a 5% green tint with green text. Warning and error colours stay
+unchanged. Dark keeps its existing brand-blue online dots and status chips.
+KPI values stay 28px and tables stay compact; light only neutralises the KPI
+icon tile and raises the value weight to semibold — no size or density change.
 
 ## 二、形状与密度
 
-- 圆角 `--radius: 0.625rem`；卡片 12px，按钮/输入 8px，徽章全圆。
+- 圆角 `--radius: 0.75rem`；卡片 `rounded-xl`（由 token 派生），按钮 / 输入 `rounded-md`，徽章全圆。
 - 表格行高 40px，`text-sm`，表头 `text-xs uppercase tracking-wide text-muted-foreground`。
-- 卡片用 1px ring（`ring-foreground/10`）+ 极轻落影 `shadow-card`，**不使用更重的阴影**；
-  Dialog / Dropdown 仍用一层轻阴影（`shadow-lg/40`）。
+- 卡片用 1px ring（`ring-foreground/10`）+ 极轻落影 `shadow-card`；亮色下可交互卡片 hover 抬升到 `shadow-card-hover`，弹层使用 `shadow-pop`；暗色保持原有阴影，不跟随亮色加厚。
+- 亮色壳层：侧栏与顶栏纯白，内容画布用 `--background`，卡片纯白；暗色保持「侧栏同底、内容抬一档」的原分层。
 - 间距走 4 的倍数，页面内边距 24px，卡片内 16–20px。
 
 **English**: Cards use a 1px ring (`ring-foreground/10`) plus the very light
-`shadow-card` elevation — never a heavier shadow. Only Dialog / Dropdown keep a
-single `shadow-lg/40` layer.
+`shadow-card` elevation. In light mode, interactive cards lift to
+`shadow-card-hover` on hover and overlays use `shadow-pop`; dark keeps its
+existing shadows. The light shell uses white sidebar and header over a cool
+`--background` canvas with white cards; dark keeps its original “sidebar on the
+page ground, content lifted” layers.
 
 ## 三、字号 / Typography
 

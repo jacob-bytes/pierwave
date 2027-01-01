@@ -223,9 +223,9 @@ const xrayMeta: Record<
 > = {
   running: {
     labelKey: "servers.xray.running",
-    dot: "bg-primary",
-    text: "text-primary",
-    tone: "primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-foreground dark:text-primary",
+    tone: "success",
   },
   stopped: {
     labelKey: "servers.xray.stopped",
@@ -272,13 +272,13 @@ function StatusBadge({
       variant="outline"
       title={serviceDown ? t("servers.serviceAbnormalTitle") : undefined}
       className={cn(
-        "border-transparent font-normal",
+        "font-normal",
         compact ? "gap-0 px-1.5" : "gap-1.5",
         serviceDown
-          ? "bg-destructive/10 text-destructive"
+          ? "border-transparent bg-destructive/10 text-destructive"
           : online
-            ? "bg-primary/10 text-primary"
-            : "bg-muted text-muted-foreground",
+            ? "border-border bg-card text-foreground dark:border-transparent dark:bg-primary/10 dark:text-primary"
+            : "border-transparent bg-muted text-muted-foreground",
       )}
     >
       {compact ? null : serviceDown ? (
@@ -289,7 +289,7 @@ function StatusBadge({
           className={cn(
             "size-1.5 rounded-full",
             online
-              ? "bg-primary status-breathe"
+              ? "bg-success status-breathe dark:bg-primary"
               : "bg-muted-foreground/40",
           )}
         />
@@ -619,7 +619,13 @@ function VersionCell({ server }: { server: Server }) {
   );
 }
 
-type DetailTone = "default" | "primary" | "warning" | "destructive" | "muted";
+type DetailTone =
+  | "default"
+  | "primary"
+  | "success"
+  | "warning"
+  | "destructive"
+  | "muted";
 
 function DetailRow({
   label,
@@ -641,6 +647,7 @@ function DetailRow({
         className={cn(
           "text-right text-foreground",
           tone === "primary" && "text-primary",
+          tone === "success" && "text-success dark:text-primary",
           tone === "warning" && "text-warning",
           tone === "destructive" && "text-destructive",
           tone === "muted" && "text-muted-foreground",
@@ -838,7 +845,7 @@ function ServerDetailsPopover({ server }: { server: Server }) {
                   ? t("servers.statusOnline")
                   : t("servers.statusOffline")
             }
-            tone={serviceDown ? "destructive" : online ? "primary" : "muted"}
+            tone={serviceDown ? "destructive" : online ? "success" : "muted"}
           />
           <DetailRow
             label="Xray"

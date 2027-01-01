@@ -57,7 +57,7 @@ function statusText(
 function statusDotClass(status: ChainTemplateMemberStatus): string {
   if (status === "offline") return "bg-destructive";
   if (status === "degraded") return "bg-warning";
-  if (status === "online") return "bg-primary";
+  if (status === "online") return "bg-success dark:bg-primary";
   return "bg-muted-foreground/40";
 }
 

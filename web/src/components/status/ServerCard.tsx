@@ -54,10 +54,11 @@ import { cn } from "@/lib/utils";
 /**
  * 三种状态各自的圆点与 chip 表面。状态不只靠颜色：在线是实心带光晕，
  * 离线是空心灰环，异常是实心红色 —— 即使分不清红绿，形状也不同。
+ * 亮色下在线用绿色（蓝色留给交互 / 数据）；暗色保持原来的品牌蓝。
  */
 const STATE_META: Record<ServerState, { dot: string; chip: string }> = {
   online: {
-    dot: "bg-primary ring-2 ring-primary/25",
+    dot: "bg-success ring-2 ring-success/25 dark:bg-primary dark:ring-primary/25",
     chip: "border-border bg-card text-foreground",
   },
   offline: {
@@ -458,7 +459,7 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
     >
       <Card
         className={cn(
-          "h-full min-w-0 gap-0 rounded-xl p-4 transition-[box-shadow,background-color] duration-150 [--card-spacing:--spacing(4)] group-hover:ring-1 group-hover:ring-primary/70 group-hover:shadow-sm",
+          "h-full min-w-0 gap-0 rounded-xl p-4 transition-[box-shadow,background-color] duration-150 [--card-spacing:--spacing(4)] group-hover:ring-1 group-hover:ring-primary/40 group-hover:shadow-card-hover dark:group-hover:ring-primary/70 dark:group-hover:shadow-sm",
           state !== "online" && "bg-muted/40",
         )}
       >

@@ -124,7 +124,7 @@ function KpiCard({
         size="sm"
         data-kpi-card
         data-kpi-tone={tone}
-        className="h-full gap-3 transition-[background-color,box-shadow] duration-150 group-hover:bg-muted/40 group-hover:ring-primary/40"
+        className="h-full gap-3 transition-[background-color,box-shadow] duration-150 group-hover:ring-primary/40 light:group-hover:shadow-card-hover dark:group-hover:bg-muted/40"
       >
         <CardHeader className="grid-cols-[1fr_auto] items-center gap-2">
           {/* 标签用普通文本而不是 CardDescription：后者会触发卡头的两行网格，
@@ -160,7 +160,7 @@ function KpiCard({
             // 相同，CSS 动画不会重播。
             key={settleKey}
             data-kpi-value
-            className="value-settle flex items-baseline text-[28px] leading-none font-medium tracking-tight tabular-nums"
+            className="value-settle flex items-baseline text-[28px] leading-none font-semibold tracking-tight tabular-nums dark:font-medium"
           >
             {value}
           </div>

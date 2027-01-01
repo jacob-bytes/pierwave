@@ -222,8 +222,8 @@ const CHAIN_STATUS_META: Record<
   ok: {
     labelKey: "chains.status.ok",
     titleKey: "chains.status.okTitle",
-    dot: "bg-primary",
-    text: "text-primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-success dark:text-primary",
   },
 };
 
@@ -237,8 +237,8 @@ const MEMBER_LISTENING_META: Record<
 > = {
   listening: {
     labelKey: "chains.member.listening",
-    dot: "bg-primary",
-    text: "text-primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-success dark:text-primary",
   },
   failed: {
     labelKey: "chains.member.listeningFailed",
@@ -259,8 +259,8 @@ const MEMBER_TARGET_META: Record<
 > = {
   reachable: {
     labelKey: "chains.member.targetReachable",
-    dot: "bg-primary",
-    text: "text-primary",
+    dot: "bg-success dark:bg-primary",
+    text: "text-success dark:text-primary",
   },
   unreachable: {
     labelKey: "chains.member.targetUnreachable",

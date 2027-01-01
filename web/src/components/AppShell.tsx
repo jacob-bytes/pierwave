@@ -551,8 +551,8 @@ export default function AppShell({ user }: { user: SessionUser }) {
       </a>
       <aside
         className={cn(
-          // 侧栏跟页面底同色，内容区再抬一档（bg-card/40），形成「深 → 浅」两层。
-          "hidden shrink-0 flex-col border-r border-sidebar-border bg-background transition-[width] duration-200 md:flex",
+          // 暗色沿用「侧栏同底、内容抬一档」；亮色反过来用白色 chrome + 冷灰画布。
+          "hidden shrink-0 flex-col border-r border-sidebar-border bg-card transition-[width] duration-200 dark:bg-background md:flex",
           collapsed ? "w-14" : "w-60",
         )}
       >
@@ -572,7 +572,7 @@ export default function AppShell({ user }: { user: SessionUser }) {
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent
           side="left"
-          className="w-64 gap-0 bg-background p-0"
+          className="w-64 gap-0 bg-card p-0 dark:bg-background"
           showCloseButton={false}
         >
           <SheetTitle className="sr-only">{panelName}</SheetTitle>
@@ -601,8 +601,8 @@ export default function AppShell({ user }: { user: SessionUser }) {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card/40">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background dark:bg-card/40">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6 dark:bg-transparent">
           <Button
             variant="ghost"
             size="icon-sm"
