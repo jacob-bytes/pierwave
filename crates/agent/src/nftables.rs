@@ -9,24 +9,31 @@
 //!
 //! 多目标选路在**一张独立的 vmap** 里完成，规则本身只做端口匹配：
 //!
-//! * `round_robin`：`numgen inc mod N vmap { 0 : dnat … }`；
-//! * `weighted`：`numgen random mod Σweight vmap { 0-2 : …, 3-9 : … }`（区间即权重）；
-//! * `ip_hashed`：`jhash ip saddr mod N vmap …`（IPv6 用 `jhash ip6 saddr`）；
+//! * `round_robin`：`numgen inc mod N vmap { 0 : goto 目标链, … }`；
+//! * `weighted`：`numgen random mod Σweight vmap { 0-2 : goto …, 3-9 : goto … }`（区间即权重）；
+//! * `ip_hashed`：`jhash ip saddr mod N vmap { … }`（IPv6 用 `jhash ip6 saddr`）；
 //! * `failover` / `lowest_latency` / `least_conn` 依赖健康探测或连接计数，
 //!   内核 DNAT 没有这些原语，主控保存时就拒绝；Agent 侧仍防御性拒绝，绝不
 //!   静默只发第一个目标。
 //!
+//! 选路值只写 `goto <目标链>`，目标链里再用 `meta l4proto tcp|udp dnat …`
+//! 做 DNAT。原因：nft 1.1.x（如 Debian 13 的 1.1.3）不再接受把 `dnat`
+//! statement 放进 vmap 值（`syntax error, unexpected dnat`），而 `goto` 是
+//! 1.0.x 与 1.1.x 都支持的 verdict；这样也**不必**用 `meta mark set` 选路，
+//! 不会污染用户自己的策略路由 mark。DNAT 端口映射在目标链里需要传输层匹配，
+//! 选择器已经按 `tcp/udp dport` 匹配过，目标链补 `meta l4proto tcp|udp`。
+//! 计数器挂在选择器规则上（按 (监听端口, 协议) 聚合）；目标链不重复计数。
+//!
 //! 按地址族拆开后，某族只剩 1 个有效目标时**直接生成普通 `dnat`**，不带
-//! vmap / `numgen` / `jhash`：`mod 1` 在老内核上会返回 `ERANGE`。只有 ≥2 个
-//! 目标的那一族才使用 vmap。
+//! vmap / `numgen` / `jhash` / 目标链：`mod 1` 在老内核上会返回 `ERANGE`。
+//! 只有 ≥2 个目标的那一族才使用 vmap + 目标链。
 //!
 //! nftables 的命名 map 无法用 `numgen` 的整数键（nft 至今没有对应的 key 类型），
 //! 所以这里生成的是匿名 vmap：它是内核里独立的一张 verdict map，但随表一起
-//! 原子重建，语义上仍是「单独一张 map」。不要为了命名 map 去 `meta mark set`，
-//! 那会污染用户自己的策略路由 mark。
+//! 原子重建，语义上仍是「单独一张 map」。
 //!
 //! 能力判定：`nft list tables` 必须成功（二进制存在 + CAP_NET_ADMIN），并且
-//! `nft -c` 能解析多目标探针脚本（numgen / vmap / jhash 语法可用）。
+//! `nft -c` 能解析多目标探针脚本（numgen / vmap goto / jhash 语法可用）。
 //! 失败时所有 nftables 规则上报 `listening=false`，native / realm 规则不受影响。
 //!
 //! 规则删除、监听端口变化或目标变化后，已建立的连接仍被旧 conntrack 条目钉在
@@ -110,15 +117,40 @@ const SPAWN_RETRY_ATTEMPTS: u32 = 3;
 /// `nft -c` 探针：只检查语法与内核表达式可用性，不提交任何规则。
 ///
 /// 覆盖三种能实现的多目标选路（round_robin / weighted / ip_hashed）以及
-/// IPv4/IPv6 的 family 匹配。表名/链名带 `probe` 前缀，避免与真实表冲突。
+/// IPv4/IPv6 的 family 匹配。表名带 `probe` 前缀，避免与真实表冲突；目标链只在
+/// 该 probe 表内引用。
 pub const SYNTAX_PROBE: &str = "\
 table inet pierwave_probe {
     chain probe {
         type nat hook prerouting priority dstnat; policy accept;
-        fib daddr type local meta nfproto ipv4 tcp dport 1 counter numgen inc mod 2 vmap { 0 : dnat ip to 127.0.0.1:1, 1 : dnat ip to 127.0.0.2:2 }
-        fib daddr type local meta nfproto ipv4 tcp dport 2 counter numgen random mod 3 vmap { 0-1 : dnat ip to 127.0.0.1:1, 2 : dnat ip to 127.0.0.2:2 }
-        fib daddr type local meta nfproto ipv4 tcp dport 3 counter jhash ip saddr mod 2 vmap { 0 : dnat ip to 127.0.0.1:1, 1 : dnat ip to 127.0.0.2:2 }
-        fib daddr type local meta nfproto ipv6 tcp dport 3 counter jhash ip6 saddr mod 2 vmap { 0 : dnat ip6 to [::1]:1, 1 : dnat ip6 to [::2]:2 }
+        fib daddr type local meta nfproto ipv4 tcp dport 1 counter numgen inc mod 2 vmap { 0 : goto p1, 1 : goto p2 }
+        fib daddr type local meta nfproto ipv4 udp dport 2 counter numgen random mod 3 vmap { 0-1 : goto p3, 2 : goto p4 }
+        fib daddr type local meta nfproto ipv4 tcp dport 3 counter jhash ip saddr mod 2 vmap { 0 : goto p5, 1 : goto p6 }
+        fib daddr type local meta nfproto ipv6 tcp dport 3 counter jhash ip6 saddr mod 2 vmap { 0 : goto p7, 1 : goto p8 }
+    }
+    chain p1 {
+        meta l4proto tcp dnat ip to 127.0.0.1:1
+    }
+    chain p2 {
+        meta l4proto tcp dnat ip to 127.0.0.2:2
+    }
+    chain p3 {
+        meta l4proto udp dnat ip to 127.0.0.1:1
+    }
+    chain p4 {
+        meta l4proto udp dnat ip to 127.0.0.2:2
+    }
+    chain p5 {
+        meta l4proto tcp dnat ip to 127.0.0.1:1
+    }
+    chain p6 {
+        meta l4proto tcp dnat ip to 127.0.0.2:2
+    }
+    chain p7 {
+        meta l4proto tcp dnat ip6 to [::1]:1
+    }
+    chain p8 {
+        meta l4proto tcp dnat ip6 to [::2]:2
     }
 }
 ";
@@ -1157,7 +1189,16 @@ pub fn unsupported_strategy_reason(strategy: ForwardStrategy) -> &'static str {
 /// 生成的规则同时放进 `prerouting`（外部入站）和 `output`（本机发起）两条链；
 /// 用 `fib daddr type local` 限定目的地址是本机，避免把本机访问外网的普通连接
 /// 也 DNAT 掉。指定了具体 `forward_bind` 时改用 `ip daddr` / `ip6 daddr`。
+///
+/// 多目标不再把 `dnat` 写进 vmap 值：nft 1.1.x 会拒绝这种语法。选择器规则保留
+/// `numgen` / `jhash` 的 vmap，但值改为 `goto <目标链>`，目标链里再 DNAT；既
+/// 避免了 `meta mark` 污染，也同时兼容 nft 1.0.6 与 1.1.3。`counter` 挂在选择器
+/// 规则上，按 (监听端口, 协议) 统计；目标链不重复计数。
 pub fn render_script(rules: &[(DesiredForward, Vec<ResolvedEndpoint>)], bind_host: &str) -> String {
+    let plans: Vec<(ForwardProtocol, RulePlan)> = rules
+        .iter()
+        .map(|(rule, targets)| (rule.effective_protocol(), plan_rule(rule.strategy, targets)))
+        .collect();
     let mut lines = vec![format!("table inet {TABLE} {{")];
     for (chain, hook, priority) in [
         ("prerouting", "prerouting", "dstnat"),
@@ -1167,7 +1208,9 @@ pub fn render_script(rules: &[(DesiredForward, Vec<ResolvedEndpoint>)], bind_hos
         lines.push(format!(
             "        type nat hook {hook} priority {priority}; policy accept;"
         ));
-        for (rule, targets) in rules {
+        for (index, ((rule, _targets), (protocol, plan))) in
+            rules.iter().zip(plans.iter()).enumerate()
+        {
             // 规则自带 listen_host 时只匹配该网卡地址；没有时退回全局 bind_host。
             let bind = rule
                 .listen_host
@@ -1179,71 +1222,134 @@ pub fn render_script(rules: &[(DesiredForward, Vec<ResolvedEndpoint>)], bind_hos
             let matcher = daddr_matcher(bind);
             // 读路径以 protocol 为准；旧主控的 udp=true 由 effective_protocol
             // 还原成 both。只生成所选协议的规则：仅 UDP 时不能留下 tcp dnat。
-            let protocol = rule.effective_protocol();
-            for action in target_actions(rule.strategy, targets) {
-                // `counter` 必须在选路/dnat 之前：这样每条规则都会累计命中字节，
-                // 心跳用 `nft -j list table` 读回（nft 默认不计数）。
-                let guard = if action.family_guard.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", action.family_guard)
-                };
-                if protocol.allows_tcp() {
-                    lines.push(format!(
-                        "        {matcher}{guard} tcp dport {} counter {}",
-                        rule.listen_port, action.action
-                    ));
-                }
-                if protocol.allows_udp() {
-                    lines.push(format!(
-                        "        {matcher}{guard} udp dport {} counter {}",
-                        rule.listen_port, action.action
-                    ));
+            for action in &plan.actions {
+                match action {
+                    TargetAction::Direct { family_guard, dnat } => {
+                        for proto in allowed_protocols(*protocol) {
+                            lines.push(format!(
+                                "        {matcher}{family_guard} {proto} dport {} counter {dnat}",
+                                rule.listen_port
+                            ));
+                        }
+                    }
+                    TargetAction::Selector {
+                        family_guard,
+                        family,
+                        targets,
+                    } => {
+                        for proto in allowed_protocols(*protocol) {
+                            let chains = target_chain_names(index, proto, family, targets.len());
+                            let selector =
+                                render_selector(plan.strategy, targets, *family == "v6", &chains);
+                            lines.push(format!(
+                                "        {matcher}{family_guard} {proto} dport {} counter {selector}",
+                                rule.listen_port
+                            ));
+                        }
+                    }
                 }
             }
         }
         lines.push("    }".to_string());
     }
+    // 目标链：`goto` 进入后按协议做 DNAT。DNAT 端口映射要求传输层匹配，
+    // 目标链用 `meta l4proto tcp|udp`；选择器规则已经按端口匹配过。
+    for (index, ((_rule, _targets), (protocol, plan))) in rules.iter().zip(plans.iter()).enumerate()
+    {
+        for action in &plan.actions {
+            if let TargetAction::Selector {
+                family, targets, ..
+            } = action
+            {
+                for proto in allowed_protocols(*protocol) {
+                    for (target_index, target) in targets.iter().enumerate() {
+                        lines.push(format!(
+                            "    chain {} {{",
+                            target_chain_name(index, proto, family, target_index)
+                        ));
+                        lines.push(format!(
+                            "        meta l4proto {proto} {}",
+                            render_dnat(target)
+                        ));
+                        lines.push("    }".to_string());
+                    }
+                }
+            }
+        }
+    }
     lines.push("}".to_string());
     lines.join("\n") + "\n"
 }
 
+/// 一条规则在两种协议里实际要生成的协议名；顺序固定为 tcp、udp。
+fn allowed_protocols(protocol: ForwardProtocol) -> Vec<&'static str> {
+    let mut protocols = Vec::with_capacity(2);
+    if protocol.allows_tcp() {
+        protocols.push("tcp");
+    }
+    if protocol.allows_udp() {
+        protocols.push("udp");
+    }
+    protocols
+}
+
+/// 一条规则的全部地址族动作（与具体协议无关，协议在渲染时展开）。
+struct RulePlan {
+    strategy: ForwardStrategy,
+    actions: Vec<TargetAction>,
+}
+
 /// 一条规则在某一协议上要生成的 (family 守卫, 动作)。
-struct TargetAction {
-    /// 空串 = 不守卫；否则形如 `meta nfproto ipv4`。
-    family_guard: String,
-    /// `dnat ip to …` 或 `numgen … vmap { … }`。
-    action: String,
+enum TargetAction {
+    /// 单目标：直接 `dnat …` 一行（兼容旧行为，不引入目标链）。
+    Direct {
+        /// 空串 = 不守卫；否则形如 ` meta nfproto ipv4`（带前导空格）。
+        family_guard: String,
+        dnat: String,
+    },
+    /// 多目标：vmap 选路跳转到目标链，再由目标链做 DNAT；目标链名按
+    /// (规则序号, 协议, 地址族, 目标序号) 在渲染时确定。
+    Selector {
+        /// 空串 = 不守卫；否则形如 ` meta nfproto ipv4`（带前导空格）。
+        family_guard: String,
+        /// `v4` / `v6`。
+        family: &'static str,
+        targets: Vec<ResolvedEndpoint>,
+    },
 }
 
 /// 把已解析目标变成 nft 动作。
 ///
-/// * 单目标：保持旧版 `dnat …` 一行，不引入 vmap；
+/// * 单目标：保持旧版 `dnat …` 一行，不引入 vmap / 目标链；
 /// * 多目标：按地址族拆开（v4 / v6），各自生成一个动作；某族只有 1 个目标时
-///   直接 `dnat …`，只有 ≥2 个目标才用 vmap——`mod 1` 在老内核上会 `ERANGE`；
-///   即使只有一种族也加 `meta nfproto` 守卫，避免 v6 客户端被 DNAT 到 v4 目标；
+///   直接 `dnat …`，只有 ≥2 个目标才用 vmap + 目标链——`mod 1` 在老内核上会
+///   `ERANGE`；即使只有一种族也加 `meta nfproto` 守卫，避免 v6 客户端被
+///   DNAT 到 v4 目标；
 /// * round_robin / weighted / ip_hashed 是三套选择器，互不复用。
-fn target_actions(strategy: ForwardStrategy, targets: &[ResolvedEndpoint]) -> Vec<TargetAction> {
+fn plan_rule(strategy: ForwardStrategy, targets: &[ResolvedEndpoint]) -> RulePlan {
     // 防御性去重：同名成员 / 同一域名解析到同一地址时，vmap 的重复键会让
     // nft 直接报错。正常路径已在 resolve_targets 去重。
-    let mut unique: Vec<&ResolvedEndpoint> = Vec::with_capacity(targets.len());
+    let mut unique: Vec<ResolvedEndpoint> = Vec::with_capacity(targets.len());
     for target in targets {
         if !unique.iter().any(|existing| existing.addr == target.addr) {
-            unique.push(target);
+            unique.push(target.clone());
         }
     }
     if unique.len() <= 1 {
-        return unique
-            .iter()
-            .map(|target| TargetAction {
-                family_guard: String::new(),
-                action: render_dnat(target),
-            })
-            .collect();
+        return RulePlan {
+            strategy,
+            actions: unique
+                .iter()
+                .map(|target| TargetAction::Direct {
+                    family_guard: String::new(),
+                    dnat: render_dnat(target),
+                })
+                .collect(),
+        };
     }
 
-    let mut v4: Vec<&ResolvedEndpoint> = Vec::new();
-    let mut v6: Vec<&ResolvedEndpoint> = Vec::new();
+    let mut v4: Vec<ResolvedEndpoint> = Vec::new();
+    let mut v6: Vec<ResolvedEndpoint> = Vec::new();
     for target in unique {
         match target.addr.ip() {
             IpAddr::V4(_) => v4.push(target),
@@ -1253,42 +1359,67 @@ fn target_actions(strategy: ForwardStrategy, targets: &[ResolvedEndpoint]) -> Ve
 
     let mut actions = Vec::with_capacity(2);
     if !v4.is_empty() {
-        actions.push(family_action(strategy, &v4, false, "meta nfproto ipv4"));
+        actions.push(family_action(&v4, "v4", " meta nfproto ipv4".to_string()));
     }
     if !v6.is_empty() {
-        actions.push(family_action(strategy, &v6, true, "meta nfproto ipv6"));
+        actions.push(family_action(&v6, "v6", " meta nfproto ipv6".to_string()));
     }
-    actions
+    RulePlan { strategy, actions }
 }
 
-/// 一个地址族的动作：单目标用普通 dnat，≥2 个目标才用 vmap 选择器。
-///
-/// 单目标族绝不能走 `render_selector`：那会生成 `mod 1`，老内核直接 ERANGE。
+/// 一个地址族的动作：单目标用普通 dnat，≥2 个目标才用 vmap + 目标链。
 fn family_action(
-    strategy: ForwardStrategy,
-    targets: &[&ResolvedEndpoint],
-    ipv6: bool,
-    family_guard: &str,
+    targets: &[ResolvedEndpoint],
+    family: &'static str,
+    family_guard: String,
 ) -> TargetAction {
-    TargetAction {
-        family_guard: family_guard.to_string(),
-        action: if targets.len() == 1 {
-            render_dnat(targets[0])
-        } else {
-            render_selector(strategy, targets, ipv6)
-        },
+    if targets.len() == 1 {
+        TargetAction::Direct {
+            family_guard,
+            dnat: render_dnat(&targets[0]),
+        }
+    } else {
+        TargetAction::Selector {
+            family_guard,
+            family,
+            targets: targets.to_vec(),
+        }
     }
 }
 
-/// 生成选择器：round_robin / weighted 用 numgen，ip_hashed 用 jhash。
-fn render_selector(strategy: ForwardStrategy, targets: &[&ResolvedEndpoint], ipv6: bool) -> String {
+/// 目标链命名：规则序号 + 协议 + 地址族 + 目标序号；同一份规则在两条基础链里
+/// 共享同一组目标链（DNAT 动作相同）。
+fn target_chain_name(
+    rule_index: usize,
+    protocol: &str,
+    family: &str,
+    target_index: usize,
+) -> String {
+    format!("pw_{rule_index}_{protocol}_{family}_{target_index}")
+}
+
+fn target_chain_names(rule_index: usize, protocol: &str, family: &str, len: usize) -> Vec<String> {
+    (0..len)
+        .map(|target_index| target_chain_name(rule_index, protocol, family, target_index))
+        .collect()
+}
+
+/// 生成选择器：round_robin / weighted 用 numgen，ip_hashed 用 jhash；值全部是
+/// `goto <目标链>`（不再把 dnat 放进 vmap，nft 1.1.x 才接受）。
+fn render_selector(
+    strategy: ForwardStrategy,
+    targets: &[ResolvedEndpoint],
+    ipv6: bool,
+    chains: &[String],
+) -> String {
+    debug_assert_eq!(targets.len(), chains.len());
     match strategy {
         ForwardStrategy::IpHashed => {
             let key = if ipv6 { "ip6 saddr" } else { "ip saddr" };
-            let entries = targets
+            let entries = chains
                 .iter()
                 .enumerate()
-                .map(|(index, target)| format!("{index} : {}", render_dnat(target)))
+                .map(|(index, chain)| format!("{index} : goto {chain}"))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("jhash {key} mod {} vmap {{ {entries} }}", targets.len())
@@ -1298,7 +1429,8 @@ fn render_selector(strategy: ForwardStrategy, targets: &[&ResolvedEndpoint], ipv
             let mut next = 0u32;
             let entries = targets
                 .iter()
-                .map(|target| {
+                .zip(chains.iter())
+                .map(|(target, chain)| {
                     let start = next;
                     next += target.weight;
                     let end = next - 1;
@@ -1307,7 +1439,7 @@ fn render_selector(strategy: ForwardStrategy, targets: &[&ResolvedEndpoint], ipv
                     } else {
                         format!("{start}-{end}")
                     };
-                    format!("{key} : {}", render_dnat(target))
+                    format!("{key} : goto {chain}")
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -1316,10 +1448,10 @@ fn render_selector(strategy: ForwardStrategy, targets: &[&ResolvedEndpoint], ipv
         // 其余多目标策略在保存/下发路径已经拒绝；这里退回轮询是最安全的可实现
         // 语义，但**绝不**只发第一个目标。
         _ => {
-            let entries = targets
+            let entries = chains
                 .iter()
                 .enumerate()
-                .map(|(index, target)| format!("{index} : {}", render_dnat(target)))
+                .map(|(index, chain)| format!("{index} : goto {chain}"))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("numgen inc mod {} vmap {{ {entries} }}", targets.len())
@@ -1660,27 +1792,33 @@ async fn run_command_capture_with_timeout(
     Err(format!("{label} {} 失败：{text}", args.join(" ")))
 }
 
-/// 规则表达式里是否真的包含 dnat。
+/// 规则表达式里是否包含「转发动作」。
 ///
-/// 单目标规则是顶层 `{"dnat": …}`；多目标规则把它藏在
-/// `vmap.data.set[*][1]` 的 verdict 里，所以必须递归找，不能只看第一层。
-/// 只用于识别「这条规则是 DNAT」，不解析目标本身。
-fn contains_dnat(value: &serde_json::Value) -> bool {
+/// 单目标规则是顶层 `{"dnat": …}`；多目标选择器规则是
+/// `vmap.data.set[*][1]` 里的 `{"goto": {"target": "pw_…"}}`（旧格式则是
+/// vmap 里的 dnat verdict）。两种都要递归识别；只用于区分「这条规则是我们的
+/// DNAT/选路规则」，不解析目标本身。目标链里的 dnat 规则没有 dport 匹配，
+/// 会在端点提取阶段被忽略，不会重复计数。
+fn contains_forward_action(value: &serde_json::Value) -> bool {
     match value {
         serde_json::Value::Object(map) => {
-            map.contains_key("dnat") || map.values().any(contains_dnat)
+            map.contains_key("dnat")
+                || map.contains_key("goto")
+                || map.contains_key("jump")
+                || map.values().any(contains_forward_action)
         }
-        serde_json::Value::Array(items) => items.iter().any(contains_dnat),
+        serde_json::Value::Array(items) => items.iter().any(contains_forward_action),
         _ => false,
     }
 }
 
-/// 从一条 `nft -j` 规则的 expr 中提取 DNAT 匹配的 `(listen_port, protocol)`。
+/// 从一条 `nft -j` 规则的 expr 中提取转发规则覆盖的 `(listen_port, protocol)`。
 ///
 /// 只用于识别「这条规则真的覆盖了哪个监听端口」，不比较目标地址与策略；
 /// 有没有 `counter` 都不影响识别（`nft reset counters` 不应被当成表丢失）。
-fn dnat_endpoint(exprs: &[serde_json::Value]) -> Option<(i64, String)> {
-    if !exprs.iter().any(contains_dnat) {
+/// 规则必须同时带 dport 匹配与转发动作（直接 dnat，或 vmap goto 目标链）。
+fn forward_endpoint(exprs: &[serde_json::Value]) -> Option<(i64, String)> {
+    if !exprs.iter().any(contains_forward_action) {
         return None;
     }
     let mut protocol: Option<String> = None;
@@ -1727,7 +1865,7 @@ pub fn parse_present_endpoints(raw: &str) -> Result<HashSet<(i64, String)>, Stri
         else {
             continue;
         };
-        if let Some(endpoint) = dnat_endpoint(exprs) {
+        if let Some(endpoint) = forward_endpoint(exprs) {
             present.insert(endpoint);
         }
     }
@@ -1756,7 +1894,7 @@ pub fn parse_counters(raw: &str) -> Result<HashMap<(i64, String), u64>, String> 
         else {
             continue;
         };
-        let Some((port, protocol)) = dnat_endpoint(exprs) else {
+        let Some((port, protocol)) = forward_endpoint(exprs) else {
             continue;
         };
         let bytes: u64 = exprs
@@ -2066,13 +2204,25 @@ mod tests {
 table inet pierwave {
     chain prerouting {
         type nat hook prerouting priority dstnat; policy accept;
-        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
-        fib daddr type local meta nfproto ipv4 udp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
+        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }
+        fib daddr type local meta nfproto ipv4 udp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_udp_v4_0, 1 : goto pw_0_udp_v4_1 }
     }
     chain output {
         type nat hook output priority -100; policy accept;
-        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
-        fib daddr type local meta nfproto ipv4 udp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
+        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }
+        fib daddr type local meta nfproto ipv4 udp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_udp_v4_0, 1 : goto pw_0_udp_v4_1 }
+    }
+    chain pw_0_tcp_v4_0 {
+        meta l4proto tcp dnat ip to 1.1.1.1:80
+    }
+    chain pw_0_tcp_v4_1 {
+        meta l4proto tcp dnat ip to 2.2.2.2:8080
+    }
+    chain pw_0_udp_v4_0 {
+        meta l4proto udp dnat ip to 1.1.1.1:80
+    }
+    chain pw_0_udp_v4_1 {
+        meta l4proto udp dnat ip to 2.2.2.2:8080
     }
 }
 ";
@@ -2094,9 +2244,18 @@ table inet pierwave {
             4,
             "TCP + UDP × 两条链：{script}"
         );
-        assert!(script.contains("0 : dnat ip to 1.1.1.1:80"));
-        assert!(script.contains("1 : dnat ip to 2.2.2.2:81"));
-        assert!(script.contains("2 : dnat ip to 3.3.3.3:82"));
+        assert!(script.contains("0 : goto pw_0_tcp_v4_0"));
+        assert!(script.contains("1 : goto pw_0_tcp_v4_1"));
+        assert!(script.contains("2 : goto pw_0_tcp_v4_2"));
+        assert!(script.contains("meta l4proto tcp dnat ip to 1.1.1.1:80"));
+        assert!(script.contains("meta l4proto tcp dnat ip to 2.2.2.2:81"));
+        assert!(script.contains("meta l4proto tcp dnat ip to 3.3.3.3:82"));
+        assert!(script.contains("meta l4proto udp dnat ip to 1.1.1.1:80"));
+        assert!(script.contains("meta l4proto udp dnat ip to 3.3.3.3:82"));
+        assert!(
+            !script.contains("vmap { 0 : dnat"),
+            "vmap 值里不能放 dnat（nft 1.1.x 语法拒绝）：{script}"
+        );
         assert_eq!(script.matches("tcp dport 8080").count(), 2);
         assert_eq!(script.matches("udp dport 9090").count(), 2);
         assert!(
@@ -2124,10 +2283,20 @@ table inet pierwave {
         );
         assert!(
             script.contains(
-                "numgen random mod 10 vmap { 0-2 : dnat ip to 1.1.1.1:80, 3-9 : dnat ip to 2.2.2.2:80 }"
+                "numgen random mod 10 vmap { 0-2 : goto pw_0_tcp_v4_0, 3-9 : goto pw_0_tcp_v4_1 }"
             ),
             "{script}"
         );
+        assert!(
+            script.contains(
+                "numgen random mod 10 vmap { 0-2 : goto pw_0_udp_v4_0, 3-9 : goto pw_0_udp_v4_1 }"
+            ),
+            "{script}"
+        );
+        assert!(script.contains("meta l4proto tcp dnat ip to 1.1.1.1:80"));
+        assert!(script.contains("meta l4proto tcp dnat ip to 2.2.2.2:80"));
+        assert!(script.contains("meta l4proto udp dnat ip to 1.1.1.1:80"));
+        assert!(script.contains("meta l4proto udp dnat ip to 2.2.2.2:80"));
     }
 
     /// 两族各只有 1 个目标：必须生成两条普通 `dnat`（带族守卫），
@@ -2183,14 +2352,20 @@ table inet pierwave {
         );
         assert!(
             script.contains(
-                "meta nfproto ipv4 tcp dport 8080 counter jhash ip saddr mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:80 }"
+                "meta nfproto ipv4 tcp dport 8080 counter jhash ip saddr mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }"
             ),
             "{script}"
         );
+        assert!(script.contains("meta l4proto tcp dnat ip to 1.1.1.1:80"));
+        assert!(script.contains("meta l4proto tcp dnat ip to 2.2.2.2:80"));
         assert!(
             script
                 .contains("meta nfproto ipv6 tcp dport 8080 counter dnat ip6 to [2001:db8::1]:443"),
             "{script}"
+        );
+        assert!(
+            !script.contains("ipv6 tcp dport 8080 counter jhash"),
+            "单目标 v6 族不能生成 jhash：{script}"
         );
         assert!(
             !contains_modulus_one(&script),
@@ -2276,13 +2451,19 @@ table inet pierwave {
 table inet pierwave {
     chain prerouting {
         type nat hook prerouting priority dstnat; policy accept;
-        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
+        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }
         fib daddr type local meta nfproto ipv6 tcp dport 8080 counter dnat ip6 to [2001:db8::1]:443
     }
     chain output {
         type nat hook output priority -100; policy accept;
-        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }
+        fib daddr type local meta nfproto ipv4 tcp dport 8080 counter numgen inc mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }
         fib daddr type local meta nfproto ipv6 tcp dport 8080 counter dnat ip6 to [2001:db8::1]:443
+    }
+    chain pw_0_tcp_v4_0 {
+        meta l4proto tcp dnat ip to 1.1.1.1:80
+    }
+    chain pw_0_tcp_v4_1 {
+        meta l4proto tcp dnat ip to 2.2.2.2:8080
     }
 }
 ";
@@ -2432,6 +2613,111 @@ table inet pierwave {
             None,
             "vmap 里没有 dnat 的规则不是转发流量"
         );
+    }
+
+    /// nft 1.1.x 的新形状：基础链规则是 dport + counter + `vmap goto 目标链`，
+    /// 目标链规则是 `meta l4proto` + dnat（没有 dport）。计数要落在选择器规则上，
+    /// 目标链不能重复计；没有 dport 的目标链规则也不能被当作独立端点。
+    #[test]
+    fn parses_counters_and_endpoints_for_vmap_goto_target_chains() {
+        let raw = r#"{"nftables":[
+            {"rule":{"family":"inet","table":"pierwave","chain":"prerouting","expr":[
+                {"match":{"op":"==","left":{"fib":{"result":"type","flags":["daddr"]}},"right":"local"}},
+                {"match":{"op":"==","left":{"payload":{"protocol":"tcp","field":"dport"}},"right":28080}},
+                {"counter":{"packets":4,"bytes":4000}},
+                {"vmap":{"key":{"numgen":{"mode":"inc","mod":2,"offset":0}},"data":{"set":[
+                    [0,{"goto":{"target":"pw_0_tcp_v4_0"}}],
+                    [1,{"goto":{"target":"pw_0_tcp_v4_1"}}]
+                ]}}}
+            ]}},
+            {"rule":{"family":"inet","table":"pierwave","chain":"prerouting","expr":[
+                {"match":{"op":"==","left":{"meta":{"key":"l4proto"}},"right":"tcp"}},
+                {"dnat":{"family":"ip","addr":"1.1.1.1","port":80}}
+            ]}},
+            {"rule":{"family":"inet","table":"pierwave","chain":"prerouting","expr":[
+                {"match":{"op":"==","left":{"payload":{"protocol":"udp","field":"dport"}},"right":28082}},
+                {"counter":{"packets":2,"bytes":200}},
+                {"vmap":{"key":{"numgen":{"mode":"inc","mod":2,"offset":0}},"data":{"set":[
+                    [0,{"goto":{"target":"pw_1_udp_v4_0"}}],
+                    [1,{"goto":{"target":"pw_1_udp_v4_1"}}]
+                ]}}}
+            ]}},
+            {"rule":{"family":"inet","table":"pierwave","chain":"prerouting","expr":[
+                {"match":{"op":"==","left":{"payload":{"protocol":"tcp","field":"dport"}},"right":9090}},
+                {"counter":{"packets":9,"bytes":999}}
+            ]}}
+        ]}"#;
+        let counters = parse_counters(raw).unwrap();
+        assert_eq!(counters.get(&(28080, "tcp".to_string())), Some(&4000));
+        assert_eq!(counters.get(&(28082, "udp".to_string())), Some(&200));
+        assert_eq!(
+            counters.get(&(9090, "tcp".to_string())),
+            None,
+            "没有 dnat 也没有 goto 的规则不是转发流量"
+        );
+        let present = parse_present_endpoints(raw).unwrap();
+        assert!(present.contains(&(28080, "tcp".to_string())));
+        assert!(present.contains(&(28082, "udp".to_string())));
+        assert!(
+            !present.contains(&(9090, "tcp".to_string())),
+            "普通计数器规则不能算作 DNAT 端点"
+        );
+    }
+
+    /// 多目标生成的每个 `goto` 目标链都必须恰好定义一次，且目标链里确实有
+    /// `meta l4proto tcp|udp dnat …`；目标链在 prerouting / output 间共享。
+    #[test]
+    fn vmap_goto_targets_are_defined_once_and_shared_by_both_base_chains() {
+        let mut spec = rule("f1", 8080, "1.1.1.1", 80);
+        spec.protocol = pierwave_proto::ForwardProtocol::Tcp;
+        spec.udp = false;
+        for strategy in [
+            ForwardStrategy::RoundRobin,
+            ForwardStrategy::Weighted,
+            ForwardStrategy::IpHashed,
+        ] {
+            spec.strategy = strategy;
+            let script = render_script(
+                &[(
+                    spec.clone(),
+                    vec![ep("1.1.1.1:80"), ep("2.2.2.2:81"), ep("3.3.3.3:82")],
+                )],
+                "0.0.0.0",
+            );
+            let goto_targets: Vec<String> = script
+                .split("goto ")
+                .skip(1)
+                .filter_map(|rest| rest.split([',', ' ', '\n']).next())
+                .filter(|chain| chain.starts_with("pw_"))
+                .map(str::to_string)
+                .collect();
+            // 选择器在 prerouting 与 output 各出现一次，目标链共享。
+            assert_eq!(
+                goto_targets.len(),
+                6,
+                "3 个 goto × 两条基础链：{strategy:?}\n{script}"
+            );
+            let mut unique = goto_targets.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), 3, "每条基础链共享 3 个目标链：{script}");
+            for chain in &unique {
+                let header = format!("    chain {chain} {{");
+                assert_eq!(
+                    script.matches(&header).count(),
+                    1,
+                    "目标链必须只定义一次：{chain}\n{script}"
+                );
+                assert!(
+                    script.contains("meta l4proto tcp dnat ip to "),
+                    "目标链必须按协议做 DNAT：{script}"
+                );
+            }
+            assert!(
+                !script.contains("vmap { 0 : dnat"),
+                "vmap 值里不能放 dnat：{script}"
+            );
+        }
     }
 
     #[test]
@@ -2894,8 +3180,16 @@ exit 0"#,
         let script = std::fs::read_to_string(dir.path().join(SCRIPT_FILE_NAME)).unwrap();
         assert!(
             script.contains(
-                "numgen inc mod 2 vmap { 0 : dnat ip to 1.1.1.1:80, 1 : dnat ip to 2.2.2.2:8080 }"
+                "numgen inc mod 2 vmap { 0 : goto pw_0_tcp_v4_0, 1 : goto pw_0_tcp_v4_1 }"
             ),
+            "{script}"
+        );
+        assert!(
+            script.contains("meta l4proto tcp dnat ip to 1.1.1.1:80"),
+            "{script}"
+        );
+        assert!(
+            script.contains("meta l4proto tcp dnat ip to 2.2.2.2:8080"),
             "{script}"
         );
     }
@@ -2934,6 +3228,18 @@ exit 0"#,
         let probe = std::fs::read_to_string(log).unwrap();
         assert!(probe.contains("numgen inc mod 2 vmap"), "{probe}");
         assert!(probe.contains("jhash ip saddr mod 2"), "{probe}");
+        assert!(
+            probe.contains("0 : goto p1, 1 : goto p2"),
+            "探针必须验证 vmap goto 选路（nft 1.1.x 只接受这种写法）：{probe}"
+        );
+        assert!(
+            probe.contains("meta l4proto tcp dnat ip to 127.0.0.1:1"),
+            "探针必须验证目标链内的 dnat：{probe}"
+        );
+        assert!(
+            probe.contains("meta l4proto tcp dnat ip6 to [::1]:1"),
+            "探针必须验证 IPv6 目标链：{probe}"
+        );
     }
 
     /// 表里的 counter 必须按 (端口, 协议) 汇总到对应规则：both 规则取
