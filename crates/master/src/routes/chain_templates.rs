@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use pierwave_domain::chain_templates::{self, TemplateConfig};
+use pierwave_domain::chains;
 use pierwave_domain::models::{ChainTemplate, ChainTemplateGroup};
 use pierwave_domain::repo;
 use pierwave_domain::{engine, hop_transport, protocol, tunnel_security};
@@ -69,6 +70,78 @@ async fn validate_server_ids_in(
             "chain_template.server_not_found",
             Some(json!({ "server_ids": missing })),
             format!("服务器不存在：{}", missing.join("、")),
+        ));
+    }
+    Ok(())
+}
+
+/// nftables 模板的能力预检（W1-C-06）：与建链 / 下发共用同一套门禁。
+///
+/// * 多成员组策略必须能由内核原语实现（`round_robin` / `weighted` /
+///   `ip_hashed`），且整链 Agent 协议版本 >= 29；
+/// * 模板引用的每台服务器都必须明确上报 `nftables_available = true`，否则
+///   保存后建链时才 400 `chain.nftables_unavailable`，用户会误以为模板可用。
+///
+/// realm 引擎保持既有口径（允许保存，运行期由 Agent 报「realm 未安装」），
+/// 这里只拦 nftables。在写锁内读取服务器行，与并发删除 / 心跳更新串行化。
+async fn validate_nftables_capabilities_in(
+    write: &mut repo::WriteTx,
+    engine_name: &str,
+    groups: &[ChainTemplateGroup],
+) -> AppResult<()> {
+    if !engine::is_nftables(engine_name) {
+        return Ok(());
+    }
+    let server_ids: Vec<String> = groups
+        .iter()
+        .flat_map(|group| group.server_ids.iter().cloned())
+        .collect();
+    let servers = repo::servers::list_by_ids_in(write.conn(), &server_ids).await?;
+    let by_id: HashMap<&str, &pierwave_domain::models::Server> = servers
+        .iter()
+        .map(|server| (server.id.as_str(), server))
+        .collect();
+    let strategies: Vec<(chains::GroupStrategy, usize)> = groups
+        .iter()
+        .map(|group| {
+            (
+                chains::GroupStrategy::from_db(&group.strategy),
+                group.server_ids.len(),
+            )
+        })
+        .collect();
+    let mut members: Vec<(&str, Option<i64>)> = Vec::new();
+    let mut unavailable: Vec<&str> = Vec::new();
+    for group in groups {
+        for server_id in &group.server_ids {
+            match by_id.get(server_id.as_str()) {
+                Some(server) => {
+                    members.push((server.name.as_str(), server.protocol_version));
+                    if server.nftables_available != Some(true) {
+                        unavailable.push(server.name.as_str());
+                    }
+                }
+                None => {
+                    // 更新时只改 engine、不替换 groups 的路径可能引用已删除服务器；
+                    // 缺失即无能力，按 id 点名（不额外报 server_not_found，避免
+                    // 连停用/改名都无法保存的旧问题）。
+                    members.push((server_id.as_str(), None));
+                    unavailable.push(server_id.as_str());
+                }
+            }
+        }
+    }
+    chains::validate_nftables_multi_target(&strategies, &members)?;
+    unavailable.sort_unstable();
+    unavailable.dedup();
+    if !unavailable.is_empty() {
+        return Err(AppError::coded(
+            "chain.nftables_unavailable",
+            Some(json!({ "servers": unavailable })),
+            format!(
+                "以下服务器没有可用的 nftables（需要安装 nft 并以 root 运行）：{}",
+                unavailable.join("、")
+            ),
         ));
     }
     Ok(())
@@ -224,6 +297,7 @@ pub async fn create(
     let _write_slot = state.acquire_write_tx().await?;
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     validate_server_ids_in(&mut write, &groups).await?;
+    validate_nftables_capabilities_in(&mut write, &config.engine, &groups).await?;
     let template = repo::chain_templates::create_in(
         write.conn(),
         repo::chain_templates::NewChainTemplate {
@@ -285,6 +359,7 @@ pub async fn update(
     Json(req): Json<PatchChainTemplate>,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
+    let engine_changed = req.engine.is_some();
 
     if req.name.is_none()
         && req.engine.is_none()
@@ -345,6 +420,11 @@ pub async fn update(
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;
     if let Some(groups) = &groups {
         validate_server_ids_in(&mut write, groups).await?;
+    }
+    // 仅改名 / 启停不应被历史模板引用的服务器能力卡住（用户需要能先停用）；
+    // 替换组或改引擎才重新做 nftables 能力预检。
+    if groups.is_some() || engine_changed {
+        validate_nftables_capabilities_in(&mut write, &engine, &effective_groups).await?;
     }
     let updated = repo::chain_templates::update_in(
         write.conn(),
@@ -589,6 +669,26 @@ mod tests {
             .collect()
     }
 
+    async fn set_server_capabilities(
+        state: &AppState,
+        server_id: &str,
+        nftables_available: Option<bool>,
+        protocol_version: Option<i64>,
+    ) {
+        repo::servers::update_health(
+            &state.db.pool,
+            server_id,
+            "0.21.0",
+            &repo::servers::HealthSnapshot {
+                nftables_available,
+                protocol_version,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+
     /// 直接走仓储建模板：跑的是写路径校验之后的落库形态，避免每个用例都
     /// 先拼一遍 admin HTTP 请求。
     async fn create_template(
@@ -687,6 +787,183 @@ mod tests {
     }
 
     /// 模板 CRUD 的校验：非法引擎 / 安全模式 / 加密模式 / 服务器。
+    /// W1-C-06：nftables 模板保存时必须预检服务器能力（与建链同一门禁），
+    /// 不能等用户建链时才 400；仅改名 / 启停不应被历史能力卡住。
+    #[tokio::test]
+    async fn nftables_template_requires_capable_servers_and_agent_protocol() {
+        let Fixture {
+            app,
+            state,
+            admin_cookie,
+            a,
+            b,
+            ..
+        } = setup().await;
+        let uri = "/api/v1/chain-templates";
+        let groups = json!([
+            {"strategy": "round_robin", "server_ids": [&a]},
+            {"strategy": "failover", "server_ids": [&b]},
+        ]);
+        let nft_body = |name: &str| {
+            json!({
+                "name": name,
+                "engine": "nftables",
+                "security": "tls",
+                "protocol": "tcp",
+                "groups": groups.clone(),
+            })
+        };
+
+        // 两台都没有上报 nftables_available：保存即拒绝，点名服务器，不落库。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            uri,
+            Some(nft_body("nft 模板")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.nftables_unavailable");
+        assert_eq!(body["params"]["servers"], json!(["hk-a", "jp-b"]));
+        assert!(
+            repo::chain_templates::list(&state.db.pool)
+                .await
+                .unwrap()
+                .is_empty(),
+            "能力不满足的 nftables 模板不能落库"
+        );
+
+        // 两台都上报 nftables 可用 + 新协议：保存成功。
+        set_server_capabilities(&state, &a, Some(true), Some(39)).await;
+        set_server_capabilities(&state, &b, Some(true), Some(39)).await;
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            uri,
+            Some(nft_body("nft 模板")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let template_id = body["template"]["id"].as_str().unwrap().to_string();
+
+        // 换组时能力变差：更新被拒，原模板保持不变。
+        set_server_capabilities(&state, &b, None, Some(39)).await;
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("{uri}/{template_id}"),
+            Some(json!({"groups": groups.clone()})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.nftables_unavailable");
+        assert_eq!(body["params"]["servers"], json!(["jp-b"]));
+
+        // 仅停用 / 改名不触发能力预检：历史模板仍可先停用。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("{uri}/{template_id}"),
+            Some(json!({"enabled": false, "name": "nft 模板（停用）"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["template"]["enabled"], false);
+
+        // 改引擎为 nftables：同样在保存时拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            uri,
+            Some(json!({
+                "name": "native 模板",
+                "engine": "native",
+                "groups": groups.clone(),
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let native_id = body["template"]["id"].as_str().unwrap().to_string();
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("{uri}/{native_id}"),
+            Some(json!({"engine": "nftables"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "chain.nftables_unavailable");
+        assert_eq!(body["params"]["servers"], json!(["jp-b"]));
+    }
+
+    /// nftables 多成员组（需要内核选路）在模板保存时同样要求整链 Agent >= 29。
+    #[tokio::test]
+    async fn nftables_multi_target_template_requires_protocol_29() {
+        let Fixture {
+            app,
+            state,
+            admin_cookie,
+            a,
+            b,
+            ..
+        } = setup().await;
+        let (c, _) = repo::servers::create(&state.db.pool, "sg-c", "10.0.0.3", "external")
+            .await
+            .unwrap();
+        let c = c.id;
+        set_server_capabilities(&state, &a, Some(true), Some(28)).await;
+        set_server_capabilities(&state, &b, Some(true), Some(39)).await;
+        set_server_capabilities(&state, &c, Some(true), Some(39)).await;
+        let body = json!({
+            "name": "nft 多目标",
+            "engine": "nftables",
+            "protocol": "tcp",
+            "groups": [
+                {"strategy": "round_robin", "server_ids": [&a]},
+                {"strategy": "round_robin", "server_ids": [&b, &c]},
+            ],
+        });
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/chain-templates",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(
+            body["code"],
+            "chain.nftables_multi_target_requires_agent_upgrade"
+        );
+        assert_eq!(body["params"]["servers"], json!(["hk-a"]));
+
+        set_server_capabilities(&state, &a, Some(true), Some(29)).await;
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/chain-templates",
+            Some(json!({
+                "name": "nft 多目标",
+                "engine": "nftables",
+                "protocol": "tcp",
+                "groups": [
+                    {"strategy": "round_robin", "server_ids": [&a]},
+                    {"strategy": "round_robin", "server_ids": [&b, &c]},
+                ],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+    }
+
     #[tokio::test]
     async fn admin_template_crud_rejects_invalid_combinations() {
         let Fixture {

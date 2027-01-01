@@ -5482,6 +5482,27 @@ pub mod servers {
             .collect())
     }
 
+    /// 事务内按 id 取服务器整行：链模板创建 / 更新在写锁内做 nftables 能力预检
+    /// （`nftables_available` / `protocol_version`），与并发删除服务器串行化。
+    pub async fn list_by_ids_in(
+        conn: &mut sqlx::SqliteConnection,
+        ids: &[String],
+    ) -> anyhow::Result<Vec<Server>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut builder = QueryBuilder::new("SELECT * FROM servers WHERE id IN (");
+        let mut separated = builder.separated(", ");
+        for id in ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        Ok(builder
+            .build_query_as::<Server>()
+            .fetch_all(&mut *conn)
+            .await?)
+    }
+
     /// 列表页专用：服务器 + 每台的节点统计。
     ///
     /// 一次 `GROUP BY` 查完：`node_count` / `node_enabled_count` 用条件聚合，
@@ -6829,6 +6850,33 @@ pub mod agent_upgrades {
         .bind(server_id)
         .fetch_optional(pool)
         .await?)
+    }
+
+    /// 给定服务器集合里每台仍在 pending 的升级记录（按 `server_id` 建索引）。
+    ///
+    /// 管理端服务器列表用它带出 `agent_upgrade_error` / `agent_upgrade_phase`：
+    /// Agent 失败重试期间记录仍是 pending，把最近一次失败原因直接放到行上，
+    /// 面板不必逐台请求升级历史。一次 `IN (...)` 查询完成，无 N+1。
+    pub async fn pending_by_server(
+        pool: &SqlitePool,
+        server_ids: &[String],
+    ) -> anyhow::Result<std::collections::HashMap<String, AgentUpgrade>> {
+        if server_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT * FROM agent_upgrades WHERE status = 'pending' AND server_id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for id in server_ids {
+            separated.push_bind(id.clone());
+        }
+        separated.push_unseparated(")");
+        let rows: Vec<AgentUpgrade> = builder.build_query_as().fetch_all(pool).await?;
+        Ok(rows
+            .into_iter()
+            .map(|upgrade| (upgrade.server_id.clone(), upgrade))
+            .collect())
     }
 
     /// 目标版本匹配的 pending 记录（按 `to_version` 规范化比较，忽略 `v` 前缀）。
@@ -13080,8 +13128,10 @@ mod legacy_forward_billing_migration_tests {
 ///   所属用户；管理员链（owner = NULL）没有可归属的套餐，与管理员转发一样
 ///   不采样。要停止计量就停用链（Agent 会移除规则、`forward_status` 随之消失），
 ///   与普通转发的 `enabled` 语义一致。
-/// * **旧数据不回归**：基线表初始为空，第一次看到某成员时只把基线对齐到
-///   当前累计值、不补记；升级前的链流量不会被回填。
+/// * **新链首窗计入（W1-C-01）**：新建用户链 / 新增入口成员 / 重新启用时写入
+///   `(0, 0, 0)` 零基线，第一轮采样即可把首窗流量计入；管理员链不采样。
+/// * **旧数据不回归**：升级前已存在且没有基线的用户链，第一次看到某成员时仍
+///   只把基线对齐到当前累计值、不补记；升级前的链流量不会被回填。
 ///
 /// 并发安全与普通转发相同：每个成员的「认领增量 + 日表 upsert + 用户/套餐
 /// 累加」在一个 `BEGIN IMMEDIATE` 事务里完成，基线用旧值做 CAS；两条采样线
@@ -13311,7 +13361,8 @@ pub mod chain_traffic {
         candidate: &Candidate,
         now: i64,
     ) -> anyhow::Result<(i64, i64)> {
-        // 第一次看到这个入口成员：只对齐基线，不补记。
+        // 旧链没有任何基线行：第一次看到这个入口成员时只对齐基线，不补记
+        // （升级口径；新建用户链由创建 / 重建路径预写零基线，见下方分支）。
         //
         // * 服务器在线：基线 = 当前累计计数，窗口从本轮开始；
         // * 服务器离线：旧心跳不可信，写「待对齐」哨兵，等重连后的第一轮
@@ -13345,6 +13396,38 @@ pub mod chain_traffic {
                     server_id = %candidate.server_id,
                     online = candidate.server_online,
                     "链入口首次采样：只对齐基线，不补记历史流量"
+                );
+            }
+            return Ok((0, 0));
+        }
+
+        // 新建 / 新增入口成员 / 重新启用预写的零基线（`last_sampled_at = 0`）
+        // 还没有经过任何一次采样：服务器离线时旧心跳不可信，先转成「待对齐」
+        // 哨兵，重连后的第一轮再对齐，避免把离线前的累计值当成本窗口新流量。
+        // 服务器在线则继续走正常增量路径：基线 0 对当前累计值，首窗即计入。
+        if candidate.last_in == 0
+            && candidate.last_out == 0
+            && candidate.last_sampled_at == 0
+            && !candidate.server_online
+        {
+            let updated = sqlx::query(
+                "UPDATE chain_traffic_baseline
+                    SET last_traffic_in = ?, last_traffic_out = ?, last_sampled_at = ?
+                  WHERE chain_id = ? AND server_id = ?
+                    AND last_traffic_in = 0 AND last_traffic_out = 0 AND last_sampled_at = 0",
+            )
+            .bind(PENDING_TRAFFIC_BASELINE)
+            .bind(PENDING_TRAFFIC_BASELINE)
+            .bind(now)
+            .bind(&candidate.chain_id)
+            .bind(&candidate.server_id)
+            .execute(&mut *conn)
+            .await?;
+            if updated.rows_affected() > 0 {
+                tracing::debug!(
+                    chain_id = %candidate.chain_id,
+                    server_id = %candidate.server_id,
+                    "链入口零基线首次采样时服务器离线：写入待对齐哨兵"
                 );
             }
             return Ok((0, 0));
@@ -13942,7 +14025,14 @@ pub mod chain_traffic {
 
             let entry_id = entry_forward_id(&chain, 0, &entry, 1);
             let hop_id = entry_forward_id(&chain, 1, &hop, 1);
-            // 入口已经是 5000：旧的（升级前 / 首轮之前的）累计值不能被补记。
+            // 模拟升级前已存在、没有零基线的旧用户链：入口已经是 5000，属于
+            // 升级前的累计值，首轮只能对齐基线、不能被补记。
+            sqlx::query("DELETE FROM chain_traffic_baseline WHERE chain_id = ?")
+                .bind(&chain)
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(baseline(&pool, &chain, &entry).await, None);
             save_counters(&pool, &entry, &entry_id, 5_000, 0).await;
             // 中转跳的累计值很大，但它不是入口，绝不能被计入。
             save_counters(&pool, &hop, &hop_id, 999_999, 999_999).await;
@@ -14554,17 +14644,211 @@ pub mod chain_traffic {
                 None,
                 "重建拓扑后旧基线必须清掉"
             );
+            assert_eq!(
+                baseline(&pool, &chain, &new_entry).await,
+                Some((0, 0, 0)),
+                "新入口成员必须写入零基线（W1-C-01：新拓扑首窗计入）"
+            );
 
             let new_id = entry_forward_id(&chain, 0, &new_entry, 1);
-            save_counters(&pool, &new_entry, &new_id, 0, 0).await;
+            // 新入口成员的计数器从 0 起步：该成员上出现的流量就是新拓扑的首窗
+            // 流量，必须计入；旧入口成员的历史 1000 不能被带过来（不补记）。
+            save_counters(&pool, &new_entry, &new_id, 300, 0).await;
             let resumed = round(&pool, now + 120).await;
             assert_eq!(resumed.chain_entries, 1);
-            assert_eq!(resumed.chain_bytes, 0, "新拓扑首轮只对齐，不补记");
-            save_counters(&pool, &new_entry, &new_id, 500, 0).await;
+            assert_eq!(resumed.chain_bytes, 300, "新入口成员首窗流量必须计入");
+            save_counters(&pool, &new_entry, &new_id, 800, 0).await;
             assert_eq!(round(&pool, now + 180).await.chain_bytes, 500);
             let day = crate::time::business_date(now + 180);
-            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_500);
-            assert_eq!(package_used(&pool, &package).await, 1_500);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_800);
+            assert_eq!(package_used(&pool, &package).await, 1_800);
+        }
+
+        /// W1-C-01：新建用户链写入入口成员零基线，首窗流量即可计入；管理员链
+        /// 不采样、也不写基线。
+        #[tokio::test]
+        async fn new_owned_chain_counts_first_window_traffic() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 2.0).await;
+            let chain =
+                create_chain(&pool, "fresh", Some(&user), &[&[entry.as_str()]], 34_000).await;
+
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                Some((0, 0, 0)),
+                "新建用户链必须为入口成员预写零基线"
+            );
+
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+            save_counters(&pool, &entry, &entry_id, 1_000, 400).await;
+            let now = at("2026-11-15T16:00:00+08:00");
+            let first = round(&pool, now + 60).await;
+            assert_eq!(first.chain_entries, 1);
+            assert_eq!(first.chain_bytes, 1_400, "首窗流量必须计入（不再只对齐）");
+            assert_eq!(first.chain_weighted, 2_800);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                Some((1_000, 400, now + 60))
+            );
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_400);
+            assert_eq!(daily_weighted(&pool, &day, &chain).await.unwrap(), 2_800);
+            assert_eq!(package_used(&pool, &package).await, 2_800);
+
+            // 管理员链不采样，也不写零基线。
+            let admin_chain =
+                create_chain(&pool, "admin", None, &[&[entry.as_str()]], 34_100).await;
+            assert_eq!(baseline(&pool, &admin_chain, &entry).await, None);
+        }
+
+        /// W1-C-01 边界：新增入口成员 / 移除入口成员 / 重新启用。持续存在的
+        /// 入口成员保留旧基线（不重复计费），新增成员写零基线并计入首窗；停用
+        /// 清基线、重新启用重新写零基线并计入新流量。
+        #[tokio::test]
+        async fn entry_member_changes_and_reenable_seed_only_new_members() {
+            let pool = setup().await;
+            let a = create_server(&pool, "entry-a").await;
+            let b = create_server(&pool, "entry-b").await;
+            let exit = create_server(&pool, "exit").await;
+            for server in [&a, &b, &exit] {
+                super::super::servers::mark_online(&pool, server)
+                    .await
+                    .unwrap();
+            }
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain = create_chain(
+                &pool,
+                "members",
+                Some(&user),
+                &[&[a.as_str()], &[exit.as_str()]],
+                35_000,
+            )
+            .await;
+            let make_group = |members: &[(&str, i64, i64)]| super::super::chains::NewChainGroup {
+                name: None,
+                strategy: "round_robin".into(),
+                cert_id: None,
+                public_port: None,
+                use_internal_address: false,
+                members: members
+                    .iter()
+                    .map(
+                        |(server_id, port, priority)| super::super::chains::NewChainGroupMember {
+                            server_id: (*server_id).into(),
+                            listen_port: *port,
+                            priority: *priority,
+                            weight: 1,
+                        },
+                    )
+                    .collect(),
+            };
+            let t0 = at("2026-11-15T16:10:00+08:00");
+            let a_single = entry_forward_id(&chain, 0, &a, 1);
+            assert_eq!(baseline(&pool, &chain, &a).await, Some((0, 0, 0)));
+            save_counters(&pool, &a, &a_single, 1_000, 0).await;
+            assert_eq!(round(&pool, t0).await.chain_bytes, 1_000);
+
+            // 入口组新增成员 b：a 的旧基线保留，b 写零基线。
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    groups: Some(vec![
+                        make_group(&[(&a, 35_010, 0), (&b, 35_011, 1)]),
+                        make_group(&[(&exit, 35_020, 0)]),
+                    ]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                baseline(&pool, &chain, &a).await,
+                Some((1_000, 0, t0)),
+                "持续存在的入口成员必须保留原基线，不能清零重复计费"
+            );
+            assert_eq!(
+                baseline(&pool, &chain, &b).await,
+                Some((0, 0, 0)),
+                "新增入口成员必须写零基线"
+            );
+            let a_multi = entry_forward_id(&chain, 0, &a, 2);
+            let b_multi = entry_forward_id(&chain, 0, &b, 2);
+            save_counters(&pool, &a, &a_multi, 1_500, 0).await;
+            save_counters(&pool, &b, &b_multi, 700, 0).await;
+            let t1 = t0 + 60;
+            let report = round(&pool, t1).await;
+            assert_eq!(report.chain_entries, 2);
+            assert_eq!(report.chain_bytes, 1_200, "a 增量 500 + b 首窗 700");
+            assert_eq!(baseline(&pool, &chain, &a).await, Some((1_500, 0, t1)));
+            assert_eq!(baseline(&pool, &chain, &b).await, Some((700, 0, t1)));
+
+            // 移除入口成员 b：b 的基线清掉，a 的基线保留。
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    groups: Some(vec![
+                        make_group(&[(&a, 35_030, 0)]),
+                        make_group(&[(&exit, 35_040, 0)]),
+                    ]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(baseline(&pool, &chain, &b).await, None);
+            assert_eq!(baseline(&pool, &chain, &a).await, Some((1_500, 0, t1)));
+
+            // 停用清空全部基线；重新启用补零基线，新流量首窗计入。
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    enabled: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(baseline(&pool, &chain, &a).await, None);
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    enabled: Some(true),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                baseline(&pool, &chain, &a).await,
+                Some((0, 0, 0)),
+                "重新启用必须写零基线"
+            );
+            let a_resumed = entry_forward_id(&chain, 0, &a, 1);
+            save_counters(&pool, &a, &a_resumed, 200, 0).await;
+            let t2 = t1 + 180;
+            let resumed = round(&pool, t2).await;
+            assert_eq!(resumed.chain_bytes, 200, "重新启用后的首窗流量必须计入");
+            let day = crate::time::business_date(t2);
+            assert_eq!(
+                daily_bytes(&pool, &day, &chain).await.unwrap(),
+                2_400,
+                "1000 + (500 + 700) + 200，无重复计费"
+            );
+            assert_eq!(package_used(&pool, &package).await, 2_400);
         }
     }
 }
@@ -15431,6 +15715,56 @@ pub mod chains {
         Ok(())
     }
 
+    /// 为链的入口组成员写入零基线（`last_sampled_at = 0` = 尚未采样）。
+    ///
+    /// 修复 W1-C-01：新建用户链 / 新增入口成员 / 重新启用后，第一轮链流量
+    /// 采样从 0 起算，首窗流量不再被「首次只对齐基线」吞掉。`INSERT OR IGNORE`
+    /// 保留已有成员的基线：拓扑重建时持续存在的入口成员不会被清零重复计费。
+    /// 管理员链（`owner_user_id IS NULL`）不采样，调用方不会调用。
+    async fn seed_entry_baselines_in(
+        conn: &mut sqlx::SqliteConnection,
+        chain_id: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT OR IGNORE INTO chain_traffic_baseline
+                (chain_id, server_id, last_traffic_in, last_traffic_out, last_sampled_at)
+             SELECT g.chain_id, m.server_id, 0, 0, 0
+               FROM chain_groups g
+               JOIN chain_group_members m ON m.group_id = g.id
+              WHERE g.chain_id = ?
+                AND g.seq = (SELECT MIN(g2.seq) FROM chain_groups g2 WHERE g2.chain_id = ?)",
+        )
+        .bind(chain_id)
+        .bind(chain_id)
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
+    }
+
+    /// 清理入口基线里已经不在入口组的成员（成员移除 / 入口拓扑变化）。
+    async fn prune_entry_baselines_in(
+        conn: &mut sqlx::SqliteConnection,
+        chain_id: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "DELETE FROM chain_traffic_baseline
+              WHERE chain_id = ?
+                AND server_id NOT IN (
+                    SELECT m.server_id
+                      FROM chain_groups g
+                      JOIN chain_group_members m ON m.group_id = g.id
+                     WHERE g.chain_id = ?
+                       AND g.seq = (SELECT MIN(g2.seq) FROM chain_groups g2 WHERE g2.chain_id = ?)
+                )",
+        )
+        .bind(chain_id)
+        .bind(chain_id)
+        .bind(chain_id)
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
+    }
+
     /// 在事务里写入链 + 组，返回新链 id。
     ///
     /// `template_id` / `owner_user_id` 只有用户自助建链时才非空；
@@ -15469,6 +15803,11 @@ pub mod chains {
         .execute(&mut *conn)
         .await?;
         insert_groups(conn, &id, &input.groups).await?;
+        // 用户链（owner 非空）创建时即写入入口成员零基线，首窗流量可计入。
+        // 管理员链不采样；停用态创建的链在重新启用时再补零基线。
+        if owner_user_id.is_some() && input.enabled {
+            seed_entry_baselines_in(conn, &id).await?;
+        }
         Ok(id)
     }
 
@@ -15903,6 +16242,16 @@ pub mod chains {
     /// 返回 `false` = 链不存在；调用方不要 COMMIT，直接丢弃事务即可回滚。
     pub async fn update_in(tx: &mut WriteTx, id: &str, input: UpdateChain) -> anyhow::Result<bool> {
         let conn = tx.conn();
+        // 先读旧状态：重新启用（disabled → enabled）需要给入口成员补零基线，
+        // 仅改名 / 保持启用不能触碰旧链「无基线只对齐」的升级口径。
+        let previous: Option<(Option<String>, i64)> =
+            sqlx::query_as("SELECT owner_user_id, enabled FROM chains WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await?;
+        let Some((_, previous_enabled)) = previous else {
+            return Ok(false);
+        };
         let res = sqlx::query(
             "UPDATE chains SET
                 name = COALESCE(?, name),
@@ -15955,22 +16304,38 @@ pub mod chains {
             return Ok(false);
         }
 
-        // 停用或重建拓扑后，Agent 会移除/重建监听、计数器从 0 重来；旧基线
-        // 不能再用来求增量。删掉基线，让下一轮重新对齐，避免把停用期间的
-        // 累计值（或新拓扑的初始值）误记成用户流量。
-        if input.enabled == Some(false) || input.groups.is_some() {
-            sqlx::query("DELETE FROM chain_traffic_baseline WHERE chain_id = ?")
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-        }
-
+        let groups_replaced = input.groups.is_some();
         if let Some(groups) = input.groups {
             sqlx::query("DELETE FROM chain_groups WHERE chain_id = ?")
                 .bind(id)
                 .execute(&mut *conn)
                 .await?;
             insert_groups(conn, id, &groups).await?;
+        }
+
+        // 基线维护（W1-C-01）：
+        // * 停用：清掉基线，重新启用时按零基线重新开始；
+        // * 重建拓扑 / 新增入口成员 / 重新启用：移除不在入口组的旧基线，并为
+        //   缺失的入口成员补零基线（保留持续存在成员的旧基线，避免重复计费）；
+        // * 其它更新（改名 / 改目标 / 保持启用）：完全不动基线，旧链无基线时
+        //   仍走采样时的「首次只对齐、不补记」升级口径。
+        let (owner_user_id, final_enabled): (Option<String>, i64) =
+            sqlx::query_as("SELECT owner_user_id, enabled FROM chains WHERE id = ?")
+                .bind(id)
+                .fetch_one(&mut *conn)
+                .await?;
+        let final_enabled = final_enabled != 0;
+        let was_enabled = previous_enabled != 0;
+        if !final_enabled || input.enabled == Some(false) {
+            sqlx::query("DELETE FROM chain_traffic_baseline WHERE chain_id = ?")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        } else if groups_replaced || (!was_enabled && final_enabled) {
+            prune_entry_baselines_in(conn, id).await?;
+            if owner_user_id.is_some() {
+                seed_entry_baselines_in(conn, id).await?;
+            }
         }
         Ok(true)
     }

@@ -381,7 +381,7 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 | `surfboard` | Surfboard | INI，Surge 的 Android 变体 |
 | `loon` | Loon | INI，WS 使用 `obfs-*` 字段 |
 | `qx` | Quantumult X | INI：`[server_local]` / `[policy]` / `[filter_local]` |
-| `singbox` | sing-box | JSON：`outbounds` + `route.rules` |
+| `singbox` | sing-box | JSON 片段：`outbounds` + `route.rules` + `route.rule_set`（无 DNS / 入站；sing-box 1.12+ 可加载） |
 | `uri` | 通用 / v2rayN | 每行一条 `vless://` / `vmess://` / `trojan://` / `ss://` |
 | `shadowrocket` | Shadowrocket | base64 的 URI 列表 |
 | `v2ray` | V2RayN / NG | base64 的 URI 列表（与 `shadowrocket` 同族） |
@@ -494,11 +494,14 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 
 > **Web UI 默认 / Web UI default**：用户订阅页的「sing-box」客户端快捷项现在指向
 > `singbox-full`（完整配置）；旧 `singbox` 片段仍保留在格式下拉里，并标为
-> 「仅兼容旧版」，选中时提示 sing-box 1.13+ 会拒绝其中的 `block` 出站。
+> 「sing-box（片段）」；片段已改用 sing-box 1.12+ 的 `rule_set` 与 `action: reject`，
+> 不再包含已被移除的旧版 `block` 出站；它不含 DNS 与入站，日常使用仍推荐
+> 「sing-box（完整配置）」。
 > The sing-box client shortcut on the user subscription page now selects
-> `singbox-full`; the legacy `singbox` fragment remains selectable, is labelled
-> “legacy only”, and shows a notice that sing-box 1.13+ rejects its `block`
-> outbound.
+> `singbox-full`; the `singbox` fragment remains selectable, is labelled
+> “sing-box (fragment)”; it now uses the sing-box 1.12+ `rule_set` and
+> `action: reject` and no longer contains the removed legacy `block` outbound; it
+> has no DNS or inbounds, so the complete config is still recommended for daily use.
 
 `?target=singbox` 只输出片段（`log.level` + `outbounds` + `route`）；`?target=singbox-full`
 补成可直接 `sing-box run -c` 的完整配置（面向 sing-box 1.12+ 的新配置格式）：
@@ -529,15 +532,19 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
   否则默认模板的 `GEOIP,CN,DIRECT` 对域名不生效、国内域名会全部走代理。只使用 `dns-local`
   （国内 DoH），因为裸 `resolve` 会走远程 DNS 把国内域名解析到海外 CDN；只有存在 IP 类规则
   时才插入，域名规则仍按原顺序先匹配。
-- 兼容性边界：`?target=singbox` 片段为了保持逐字节兼容，仍保留 legacy `block` 出站
-  （sing-box 1.13+ 会拒绝该字段）；新版本客户端请用 `singbox-full`。
+- 兼容性边界：`?target=singbox` 片段与完整配置共用同一套规则映射（GEOIP →
+  `rule_set`、REJECT → `action: reject`），不再输出已被移除的 legacy `geoip` /
+  `block`；但片段没有 DNS 小节，不能插入 `action: resolve`（会引用不存在的
+  `dns-local`），`GEOIP` 规则对域名的匹配取决于客户端自身的 DNS 配置，新版本
+  客户端仍推荐 `singbox-full`。
 - **sing-box 1.14 合法性**：`route.default_domain_resolver` 指向 `dns-local`。完整配置
   不输出已移除的 legacy `geoip` 字段：`GEOIP,CN,DIRECT` 改写成
   `route.rules[].rule_set: ["geoip-cn"]` + `route.rule_set` 里的远程
   `https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs`
   （`type: remote` / `format: binary`），所以默认模板在完整配置里仍有对应规则，
-  `MATCH` 仍落进 `route.final`。这会让用到 GEOIP 的完整配置在客户端运行时下载一次
-  `.srs`；`singbox` 片段继续保留旧客户端的 legacy `geoip` 语义，其它导出格式不变。
+  `MATCH` 仍落进 `route.final`。这会让用到 GEOIP 的配置在客户端运行时下载一次
+  `.srs`；`singbox` 片段同样输出 `route.rule_set` 与 `rule_set` 引用（只是不插
+  `resolve`），其它导出格式不变。
   规则模板保存时按「所有订阅客户端都能表达」校验：`GEOSITE`、`DST-PORT`、非 IP
   规则上的 `no-resolve` 等会被某些客户端丢弃的写法直接 400（规则序号 + 目标客户端 +
   中英原因），旧模板仍可读取。节点表达同步修正：
@@ -563,10 +570,12 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > — never an empty file or a skeleton with missing fields. Names go through `serde_json`,
 > so quotes, backslashes and newlines cannot break the JSON. `Content-Type` is
 > `application/json; charset=utf-8`. A `sing-box` UA now defaults to `singbox-full`;
-> the legacy `singbox` fragment is returned only for an explicit `?target=singbox`.
-> Compatibility
-> boundary: the `singbox` fragment keeps its legacy `block` outbound for byte-for-byte
-> compatibility (rejected by sing-box 1.13+); use `singbox-full` with newer clients.
+> the `singbox` fragment is returned only for an explicit `?target=singbox`.
+> Compatibility boundary: the `singbox` fragment now shares the same rule mapping
+> (`GEOIP` → `rule_set`, `REJECT` → `action: reject`) and no longer emits the removed
+> legacy `geoip` field or `block` outbound; it still lacks DNS, inbounds and
+> `default_domain_resolver` (and therefore the `action: resolve` rule), so
+> `singbox-full` remains the recommended target for newer clients.
 > **Automatic resolve before IP rules:** sing-box does not resolve domains for IP rules
 > (`rule_set` / `ip_cidr`) by default. The full config inserts
 > `{"action":"resolve","server":"dns-local"}` before the first IP rule, otherwise the
@@ -582,8 +591,8 @@ Surge / sing-box 等第二轮补——它们的差异主要在配置文件骨架
 > `https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs`, so the
 > default template still has a matching rule while `MATCH` remains `route.final`. Configs
 > using GEOIP therefore download that `.srs` once at client runtime; the `singbox`
-> fragment keeps legacy `geoip` semantics for older clients and other exports are
-> unchanged. Rule-template saves are validated against **every** subscription client's
+> fragment emits the same `route.rule_set` entries and `rule_set` references (without the
+> `resolve` action) and other exports are unchanged. Rule-template saves are validated against **every** subscription client's
 > capability: `GEOSITE`, `DST-PORT`, `no-resolve` on non-IP rules and similar values are
 > rejected with 400 (rule index + target clients + bilingual reason), while old templates
 > remain readable. Node shapes are fixed too: the Shadowsocks outbound `type` is
@@ -1165,13 +1174,28 @@ publicKey = base64url_no_pad( X25519(privateKey_bytes, basepoint) )
 表单新建 REALITY 节点时会自动生成 32 字节的 `privateKey`（URL-safe 无填充 base64，
 与 `xray x25519` 同格式）；后端创建 / 更新节点时同样校验 `privateKey` 必须存在且能
 解析成 32 字节，空私钥不会落库（`node.reality_private_key_required` /
-`node.reality_private_key_invalid`）。公钥始终由服务端反推，不写进入站片段。
+`node.reality_private_key_invalid`）。同时按 Xray 26 的入站必填项校验：
+`realitySettings.dest`（兼容旧写法 `target`）必须是非空字符串（如
+`www.apple.com:443`，`node.reality_dest_required`）；`serverNames`（兼容
+`serverName`）必须非空（`node.reality_server_names_required`）；`shortIds` 必须是
+非空数组，每项为长度不超过 16 的偶数位十六进制字符串（允许空字符串表示不校验
+shortId；`node.reality_short_ids_required` / `node.reality_short_id_invalid`）。
+缺字段的旧节点会被 `xray::node_issue` 标为问题并在 apply / 订阅中跳过，避免把
+不可加载的入站写进整份 Xray 配置。公钥始终由服务端反推，不写进入站片段。
 
 The node form generates a 32-byte `privateKey` when REALITY is selected (URL-safe
 unpadded base64, same format as `xray x25519`). Node create/update endpoints also require a
 non-empty `privateKey` that decodes to 32 bytes, so an empty key never reaches the database
-(`node.reality_private_key_required` / `node.reality_private_key_invalid`). The public key is
-always derived by the server and is never stored in the inbound fragment.
+(`node.reality_private_key_required` / `node.reality_private_key_invalid`). They also enforce
+the Xray 26 inbound requirements: `realitySettings.dest` (legacy alias `target`) must be a
+non-empty string such as `www.apple.com:443` (`node.reality_dest_required`); `serverNames`
+(legacy alias `serverName`) must be non-empty (`node.reality_server_names_required`); and
+`shortIds` must be a non-empty array of even-length hex strings of at most 16 characters
+(an empty string entry means no shortId check; `node.reality_short_ids_required` /
+`node.reality_short_id_invalid`). Legacy nodes missing these fields are flagged by
+`xray::node_issue` and skipped by apply / subscriptions so one bad inbound cannot make the
+whole Xray config fail to load. The public key is always derived by the server and is never
+stored in the inbound fragment.
 
 依赖 `x25519-dalek`，用 RFC 7748 §6.1 的官方测试向量做单测：
 `a = 77076d0a...2c2a` → `pub = 8520f009...4e6a`。

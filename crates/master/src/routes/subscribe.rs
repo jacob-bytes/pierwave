@@ -680,6 +680,7 @@ mod tests {
                         "network": "tcp",
                         "security": "reality",
                         "realitySettings": {
+                            "dest": "www.example.com:443",
                             "serverNames": ["www.example.com"],
                             "publicKey": "public-key-abc",
                             "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",

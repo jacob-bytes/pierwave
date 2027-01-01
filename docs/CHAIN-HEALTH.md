@@ -247,6 +247,18 @@ GET /api/v1/overview/chain-health?hours=24&bucket=900[&server_ids=...]
   该规则**不看策略**（即使是 `failover`，成员状态不明也降级）；
 - **`target` 不参与判定**：链目标节点没有成员，`members` 是空数组、`status`
   恒为 `null`；这个 `null` 不能把链判成 `node_unhealthy`；
+- **目标探测失败不回写 `status.kind`（W1-C-02 口径）**：`degraded` 来自 Agent 的
+  逐目标探测 / 运行态健康（末跳目标不可达时 `degraded = true`、`target_ok = false`），
+  而 `status.kind` 只回答「拓扑与成员能不能用」。因此 target down 时可能出现
+  `status = { kind: "ok" }` 且 `degraded = true`——这不是矛盾，列表 / 详情 / 概览
+  必须同时展示 `degraded`（前端在 `status.kind == "ok"` 且 `degraded == true` 时显示
+  「目标降级」提示，而不是只显示「正常」）。`target` 恢复后 `degraded` 自动回到 false。
+  English: a failed target probe does not rewrite `status.kind`. `degraded` reflects
+  the Agent's per-target probe / runtime health (target down → `degraded = true`,
+  `target_ok = false`), while `status.kind` only answers whether the topology and
+  members are usable. So `status.kind = "ok"` with `degraded = true` is expected;
+  the UI must surface `degraded` (show a "target degraded" hint when
+  `status.kind == "ok"` and `degraded == true`) instead of rendering "normal" alone.
 - **成员优先于数据质量**：成员离线必然让相关段在当前窗口缺样本，但结果会是
   `blocked` / `node_offline` 或 `degraded` / `node_offline`，**不是** `no_samples`。
   `missing_hops` 仍按 §2 的原口径（窗口内完全没有样本）计算，两者回答不同问题：

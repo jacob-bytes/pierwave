@@ -2006,6 +2006,21 @@ whenever the master installer template changes.
   pending, running batch item error updated too) so the panel sees the cause
   before the 900s timeout; tc errors are logged as master warnings. Nothing is
   sent when there is no error, and repeated errors are deduplicated.
+- **服务器列表直达升级失败原因（NEW-5）**：`GET /api/v1/servers` 的每个 item 新增
+  `agent_upgrade_error: string | null` 与 `agent_upgrade_phase: string | null`，取自
+  该服务器**最新 pending 升级记录**（`phase` 口径与升级历史一致：`waiting_ack` /
+  `stabilizing`；`error` 为空串时输出 `null`）。没有 pending 记录（含取消 / 已结束）
+  时两者均为 `null`。Agent 失败重试期间记录仍是 pending，面板可直接在「待升级」行
+  展示最近错误，不必等待 900 秒超时或逐台打开升级历史；历史接口与原字段不变。
+  English: each `GET /api/v1/servers` item now carries
+  `agent_upgrade_error: string | null` and `agent_upgrade_phase: string | null`,
+  taken from the server's latest **pending** upgrade record (same `phase` values as
+  the upgrade history: `waiting_ack` / `stabilizing`; an empty error is emitted as
+  `null`). Both are `null` when there is no pending record (including cancelled /
+  finished ones). While the Agent is retrying a failed upgrade the record stays
+  pending, so the panel can show the latest failure on the "pending upgrade" row
+  without waiting for the 900s timeout or opening each history dialog; the history
+  endpoint and existing fields are unchanged.
 - **tc 网卡消失**：删除自己的 qdisc 返回 `Cannot find device` / `No such device`
   / ENODEV 时视为 qdisc 已随网卡消失：清除 `applied` 与该接口的原始 root 快照，
   不再每轮重试；网卡恢复后重新快照并应用。其它删除错误仍保留 applied 重试。

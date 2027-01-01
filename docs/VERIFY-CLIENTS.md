@@ -131,7 +131,7 @@ REALITY 目标探测（`openssl s_client -tls1_3 -alpn h2` / curl 回退）失�
 
 | # | 位置 / 影响 | 修复后的输出形状 | 真实客户端证据 |
 |---|---|---|---|
-| 1 | `singbox-full` 写入了已移除的 `route.rules[].geoip` | 完整配置不写 legacy `geoip` 字段：默认 `GEOIP,CN,DIRECT` 改写成 `route.rules[].rule_set` 的 `geoip-cn` 引用 + 远程 `route.rule_set`（sing-geoip `.srs`），`MATCH,PROXY` 仍进入 `route.final`；`?target=singbox` 片段保留旧客户端的 geoip 语义（第十四轮剩余 P2 起，见 `ACCEPTANCE-ROUND-14-P2.md`） | 跳过版本已通过真实客户端验证；本轮改为 `rule_set` 后的输出由单测覆盖，真实客户端矩阵未复跑 |
+| 1 | `singbox-full` 写入了已移除的 `route.rules[].geoip` | 完整配置不写 legacy `geoip` 字段：默认 `GEOIP,CN,DIRECT` 改写成 `route.rules[].rule_set` 的 `geoip-cn` 引用 + 远程 `route.rule_set`（sing-geoip `.srs`），`MATCH,PROXY` 仍进入 `route.final`；后续 W0-A-01 修复后 `?target=singbox` 片段同样输出 `rule_set`（不再写 legacy `geoip` / `block`，且不插 `resolve`） | 跳过版本已通过真实客户端验证；改为 `rule_set` 后的输出由单测覆盖，真实客户端矩阵未复跑 |
 | 2 | `singbox-full` 缺 `route.default_domain_resolver` | 写入 `"default_domain_resolver": "dns-local"` | 全部已导出 sing-box 组合 `sing-box check` + 实跑 PASS |
 | 3 | `dns-local` 的 `detour: "direct"` 指向空 direct 出站 | `dns-local` 不写 `detour`；`dns-remote` 保留 `detour: selector` | 全部已导出 sing-box 组合 PASS，不再报 `detour to an empty direct outbound makes no sense` |
 | 4 | sing-box Shadowsocks outbound `type: "ss"` | 写 `"type": "shadowsocks"`（`singbox` 与 `singbox-full` 共用） | `shadowsocks tcp none` 在 sing-box PASS |
@@ -143,10 +143,12 @@ REALITY 目标探测（`openssl s_client -tls1_3 -alpn h2` / curl 回退）失�
 
 兼容性 / 网络依赖：
 
-- sing-box 完整配置 **不改变**其它导出格式，也**不改变** `singbox` 片段给旧客户端的
-  geoip 语义（片段仍按旧格式保留 `geoip` 与 legacy `block`）。完整配置在模板含
-  `GEOIP` 时写入远程 `rule_set`（官方 sing-geoip `.srs`），因此客户端运行时需要下载
-  一次；没有 GEOIP 规则时仍离线可启动。规则模板保存校验会拒绝 `GEOSITE` / `DST-PORT`
+- sing-box 完整配置 **不改变**其它导出格式；`singbox` 片段已同步到 sing-box 1.12+
+  规则格式（`GEOIP` → 远程 `rule_set`、`REJECT` → `action: reject`，不再输出 legacy
+  `geoip` / `block`），但片段没有 DNS / 入站 / `default_domain_resolver`，不能插
+  `action: resolve`，因此仍推荐 `singbox-full`。两种目标在模板含 `GEOIP` 时都会写入
+  远程 `rule_set`（官方 sing-geoip `.srs`），客户端运行时需要下载一次；没有 GEOIP 规则时
+  仍离线可启动。规则模板保存校验会拒绝 `GEOSITE` / `DST-PORT`
   等并非所有客户端都能表达的写法（400，带规则序号与目标列表）。
 - mihomo 新字段（`support-x25519mlkem768`、`xhttp-opts`、ws HTTPUpgrade 编码）由 `clash_proxy` /
   `clash_transport` 共用，因此 `clash` / `stash` 也同步得到；mihomo 1.19.35 实测接受。旧版通用
@@ -334,7 +336,7 @@ network.
 
 | # | Location / impact | Output shape after the fix | Real-client evidence |
 |---|---|---|---|
-| 1 | `singbox-full` emitted the removed `route.rules[].geoip` | The full config emits no legacy `geoip` field: default `GEOIP,CN,DIRECT` becomes a `route.rules[].rule_set` reference to `geoip-cn` plus a remote `route.rule_set` (sing-geoip `.srs`), while `MATCH,PROXY` still becomes `route.final`; the `?target=singbox` fragment keeps legacy geoip semantics for older clients (since Round 14 remaining P2, see `ACCEPTANCE-ROUND-14-P2.md`) | the skip version passed real-client checks; the new `rule_set` output is covered by unit tests and was not re-run through the real-client matrix |
+| 1 | `singbox-full` emitted the removed `route.rules[].geoip` | The full config emits no legacy `geoip` field: default `GEOIP,CN,DIRECT` becomes a `route.rules[].rule_set` reference to `geoip-cn` plus a remote `route.rule_set` (sing-geoip `.srs`), while `MATCH,PROXY` still becomes `route.final`; after the W0-A-01 fix the `?target=singbox` fragment also emits `rule_set` (no legacy `geoip` / `block`, no `resolve` action) | the skip version passed real-client checks; the new `rule_set` output is covered by unit tests and was not re-run through the real-client matrix |
 | 2 | `singbox-full` lacked `route.default_domain_resolver` | emits `"default_domain_resolver": "dns-local"` | all exported sing-box combos pass `sing-box check` and real traffic |
 | 3 | `dns-local` had `detour: "direct"` to an empty direct outbound | no `detour` on `dns-local`; `dns-remote` keeps `detour: selector` | all exported sing-box combos PASS; no `detour to an empty direct outbound makes no sense` |
 | 4 | sing-box Shadowsocks outbound wrote `type: "ss"` | writes `"type": "shadowsocks"` (shared by `singbox` and `singbox-full`) | `shadowsocks tcp none` PASS on sing-box |
@@ -371,6 +373,7 @@ New/updated subscription unit tests cover the real client config shapes:
 - sing-box `shadowsocks` outbound type, vmess+TLS `aes-128-gcm` (non-TLS stays `auto`);
 - `singbox-full` without legacy `geoip`, with `default_domain_resolver: dns-local`, no `detour` on
   `dns-local`, no legacy `block` outbound, and a runnable config after the default GEOIP rule is skipped;
+  the `singbox` fragment likewise uses `rule_set` + `action: reject` without legacy `geoip` / `block`;
 - updated golden output (`subscribe_golden_public_port_null.txt`) and helper example expectations
   (mihomo 4 skips, sing-box 5 skips).
 

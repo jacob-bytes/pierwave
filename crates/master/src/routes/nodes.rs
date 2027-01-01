@@ -369,11 +369,12 @@ fn validate_shadowsocks(protocol: &str, config: &Value) -> AppResult<()> {
     }
 }
 
-/// REALITY 的 `privateKey` 校验：必须存在、非空、且能解析成 32 字节密钥。
+/// REALITY 服务端 `realitySettings` 校验：与 Xray 26 入站必填项对齐。
 ///
-/// 与 `pierwave_domain::xray::node_problem` 的判定一致，但提前到写入入口拦截：
-/// 空私钥或写错的私钥一旦落库，只会在 apply 时被整条跳过，用户看到的是
-/// 「订阅里有、服务器上没有」。安全层以片段 `streamSettings` / `stream` 的
+/// 与 `pierwave_domain::xray::node_issue` 共用 `reality::server_settings_issue`
+/// 这一份判定，但提前到写入入口拦截：缺 `privateKey` / 不可解析密钥 / 缺
+/// `dest`（或 `target`）/ 缺 `serverNames` / `shortIds` 缺失或非法都不能先落库、
+/// 再等 apply 时被 Xray 拒绝。安全层以片段 `streamSettings` / `stream` 的
 /// `security` 为准，缺省回落到节点表的 `security` 列。
 fn validate_reality(security_hint: &str, config: &Value) -> AppResult<()> {
     let stream = config
@@ -391,28 +392,43 @@ fn validate_reality(security_hint: &str, config: &Value) -> AppResult<()> {
         return Ok(());
     }
 
-    let private_key = stream
+    let Some(reality_settings) = stream
         .and_then(|stream| stream.get("realitySettings"))
         .and_then(Value::as_object)
-        .and_then(|reality| reality.get("privateKey"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
-    let Some(private_key) = private_key else {
+    else {
         return Err(AppError::coded(
             "node.reality_private_key_required",
             None,
             "REALITY 节点必须填写 privateKey / REALITY nodes require a non-empty privateKey",
         ));
     };
-    if reality::public_key_from_private(private_key).is_none() {
-        return Err(AppError::coded(
-            "node.reality_private_key_invalid",
+    match reality::server_settings_issue(reality_settings) {
+        None => Ok(()),
+        Some(issue) => Err(AppError::coded(
+            issue.code(),
             None,
-            "REALITY 私钥无法解析，必须是 32 字节的 base64 密钥 / REALITY privateKey is invalid: it must decode to 32 bytes of base64",
-        ));
+            match issue {
+                reality::RealitySettingsIssue::PrivateKeyRequired => {
+                    "REALITY 节点必须填写 privateKey / REALITY nodes require a non-empty privateKey"
+                }
+                reality::RealitySettingsIssue::PrivateKeyInvalid => {
+                    "REALITY 私钥无法解析，必须是 32 字节的 base64 密钥 / REALITY privateKey is invalid: it must decode to 32 bytes of base64"
+                }
+                reality::RealitySettingsIssue::DestRequired => {
+                    "REALITY 节点必须填写 dest（如 www.apple.com:443） / REALITY nodes require a non-empty dest (e.g. www.apple.com:443)"
+                }
+                reality::RealitySettingsIssue::ServerNamesRequired => {
+                    "REALITY 节点必须填写非空的 serverNames 数组 / REALITY nodes require a non-empty serverNames array"
+                }
+                reality::RealitySettingsIssue::ShortIdsRequired => {
+                    "REALITY 节点必须填写非空的 shortIds 数组（可用空字符串表示不校验 shortId） / REALITY nodes require a non-empty shortIds array (an empty string entry means no shortId check)"
+                }
+                reality::RealitySettingsIssue::ShortIdInvalid => {
+                    "REALITY shortIds 每项必须是长度不超过 16 的偶数位十六进制字符串（允许空字符串） / each REALITY shortIds entry must be an even-length hex string of at most 16 characters (empty string allowed)"
+                }
+            },
+        )),
     }
-    Ok(())
 }
 
 /// 协议 / 传输 / 安全层三件套必须落在 Xray 26 支持矩阵内。
@@ -1647,6 +1663,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                         "shortIds": ["abcd1234"]
@@ -3280,6 +3297,91 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["node"]["enabled"], 0);
+    }
+
+    /// REALITY 服务端必填项与 Xray 26 对齐：缺 dest / serverNames / shortIds
+    /// 或 shortIds 非法都在创建入口 400 拒绝，不落库、不触发 apply。
+    #[tokio::test]
+    async fn reality_required_fields_are_validated_on_create() {
+        let (app, state, cookie) = setup().await;
+        let server_id = create_server(&app, &cookie).await;
+        let nodes_uri = format!("/api/v1/servers/{server_id}/nodes");
+
+        let cases: Vec<(Value, &str, &str)> = vec![
+            (json!({"dest": null}), "node.reality_dest_required", "dest"),
+            (json!({"dest": "  "}), "node.reality_dest_required", "dest"),
+            (
+                json!({"serverNames": []}),
+                "node.reality_server_names_required",
+                "serverNames",
+            ),
+            (
+                json!({"serverNames": [""]}),
+                "node.reality_server_names_required",
+                "serverNames",
+            ),
+            (
+                json!({"shortIds": null}),
+                "node.reality_short_ids_required",
+                "shortIds",
+            ),
+            (
+                json!({"shortIds": []}),
+                "node.reality_short_ids_required",
+                "shortIds",
+            ),
+            (
+                json!({"shortIds": ["abc"]}),
+                "node.reality_short_id_invalid",
+                "shortIds",
+            ),
+            (
+                json!({"shortIds": ["zz"]}),
+                "node.reality_short_id_invalid",
+                "shortIds",
+            ),
+            (
+                json!({"shortIds": ["0123456789abcdef00"]}),
+                "node.reality_short_id_invalid",
+                "shortIds",
+            ),
+        ];
+        for (overrides, expected_code, keyword) in cases {
+            let mut payload = vless_node();
+            for (key, value) in overrides.as_object().unwrap() {
+                payload["config"]["stream"]["realitySettings"][key] = value.clone();
+            }
+            let (status, body) =
+                request(&app, Some(&cookie), Method::POST, &nodes_uri, Some(payload)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{expected_code}: {body}");
+            assert_eq!(body["code"], expected_code, "{body}");
+            let message = body["error"].as_str().unwrap_or_default();
+            assert!(
+                message.contains(" / ") && message.contains(keyword),
+                "错误信息必须中英双语并提到 {keyword}：{message}"
+            );
+        }
+        assert!(
+            repo::nodes::list_by_server(&state.db.pool, &server_id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "校验失败的节点不能落库"
+        );
+
+        // 旧写法 `target` / `serverName` 仍被接受，且 shortIds 允许空字符串项。
+        let mut legacy = vless_node();
+        let settings = legacy["config"]["stream"]["realitySettings"]
+            .as_object_mut()
+            .unwrap();
+        settings.remove("dest");
+        settings.insert("target".into(), json!("www.example.com:443"));
+        settings.remove("serverNames");
+        settings.insert("serverName".into(), json!("www.example.com"));
+        settings.insert("shortIds".into(), json!(["", "abcd1234"]));
+        let (status, body) =
+            request(&app, Some(&cookie), Method::POST, &nodes_uri, Some(legacy)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
 
     #[tokio::test]

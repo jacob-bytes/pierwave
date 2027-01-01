@@ -1063,21 +1063,23 @@ pub fn node_issue(node: &Node) -> Option<DomainError> {
     }
 
     // 没有 realitySettings 时保持历史行为（导入配置可能把安全层完整写在别处）；
-    // 一旦给了 realitySettings，入站就必须有一把能解析的 privateKey。
+    // 一旦给了 realitySettings，入站必须满足 Xray 26 的 REALITY 必填项：
+    // privateKey、dest（或 target）、serverNames、shortIds。口径与 API 写入校验
+    // 共用 `pierwave_domain::reality::server_settings_issue`，缺 dest 的历史脏节点
+    // 会在 apply / 订阅 / 节点问题列表被跳过，而不是让整个 Xray 配置加载失败。
     let reality = stream
         .and_then(|stream| stream.get("realitySettings"))
         .and_then(Value::as_object)?;
-    match reality.get("privateKey").and_then(Value::as_str) {
-        Some(key) if crate::reality::public_key_from_private(key).is_some() => None,
-        Some(_) => Some(DomainError::new(
-            "node.reality_private_key_invalid",
-            "REALITY 私钥无法解析",
-        )),
-        None => Some(DomainError::new(
-            "node.reality_private_key_required",
-            "REALITY 缺少 privateKey",
-        )),
-    }
+    let issue = crate::reality::server_settings_issue(reality)?;
+    let message = match issue {
+        crate::reality::RealitySettingsIssue::PrivateKeyRequired => "REALITY 缺少 privateKey",
+        crate::reality::RealitySettingsIssue::PrivateKeyInvalid => "REALITY 私钥无法解析",
+        crate::reality::RealitySettingsIssue::DestRequired => "REALITY 缺少 dest",
+        crate::reality::RealitySettingsIssue::ServerNamesRequired => "REALITY 缺少 serverNames",
+        crate::reality::RealitySettingsIssue::ShortIdsRequired => "REALITY 缺少 shortIds",
+        crate::reality::RealitySettingsIssue::ShortIdInvalid => "REALITY shortIds 含非法值",
+    };
+    Some(DomainError::new(issue.code(), message))
 }
 
 /// 校验节点能否生成 Xray 可接受的 inbound；不能时返回中文原因。
@@ -3150,6 +3152,7 @@ mod tests {
                     }
                     if *security == "reality" {
                         stream["realitySettings"] = json!({
+                            "dest": "www.example.com:443",
                             "serverNames": ["www.example.com"],
                             "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
                             "shortIds": ["abcd1234"]

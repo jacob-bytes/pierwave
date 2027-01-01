@@ -243,10 +243,6 @@ final, PROXY
     {
       "tag": "direct",
       "type": "direct"
-    },
-    {
-      "tag": "blocker",
-      "type": "block"
     }
   ],
   "route": {

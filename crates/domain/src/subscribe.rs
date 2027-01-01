@@ -626,9 +626,9 @@ pub fn select_exporter(
         } else if user_agent.contains("v2rayng") || user_agent.contains("v2rayn") {
             "v2ray"
         } else if user_agent.contains("sing-box") || user_agent.contains("singbox") {
-            // sing-box 1.12+ 已移除片段里的 legacy `geoip` 字段与 `block` 出站，
-            // UA 嗅探若继续交付旧片段，直接粘贴订阅 URL 的 sing-box 客户端会
-            // 无法加载。默认给完整配置；需要旧片段的客户端显式带 ?target=singbox。
+            // sing-box 1.12+ 已移除 legacy `geoip` 字段与 `block` 出站；片段已
+            // 同步到新格式，但缺少 DNS / 入站 / default_domain_resolver，默认仍
+            // 交付可直接运行的完整配置；需要片段的客户端显式带 ?target=singbox。
             "singbox-full"
         } else if user_agent.contains("stash") {
             "stash"
@@ -1155,8 +1155,8 @@ pub fn rule_policy(rule: &str) -> Option<String> {
 /// * Clash / Stash 对规则类型不过滤（原样写出）；
 /// * mihomo、sing-box、sing-box-full 与全部 INI 格式只接受
 ///   `DOMAIN` / `DOMAIN-SUFFIX` / `DOMAIN-KEYWORD` / `GEOIP` / `IP-CIDR` /
-///   `IP-CIDR6` / `MATCH`（`GEOIP` 在 sing-box-full 映射成远程 rule-set，
-///   见 [`GeoipRuleMode`]）；
+///   `IP-CIDR6` / `MATCH`（`GEOIP` 在 sing-box 两种目标里都映射成远程
+///   `rule_set`，默认模板的 `GEOIP,CN,DIRECT` 因此仍保留）；
 /// * INI 渲染器只允许把 `no-resolve` 写在 IP 规则上，其它类型会整条跳过。
 ///
 /// 保存时若返回非空，调用方必须 400，不能静默接受后在客户端丢规则。
@@ -2781,19 +2781,11 @@ fn singbox_outbound(node: &SubNode) -> Option<Value> {
     Some(outbound)
 }
 
-/// sing-box 的 GEOIP 规则在片段与完整配置里的两种表达。
-///
-/// sing-box 1.12 移除了 legacy `route.rules[].geoip` 字段；片段为兼容旧客户端
-/// 继续写 legacy 字段，完整配置（面向 1.12+ / 1.14）改用内建的
-/// `rule_set` 引用，并下发 `route.rule_set` 的远程 geoip-<cc>.srs 定义。
-/// 这样默认模板的 `GEOIP,CN,DIRECT` 不会在完整配置里被静默丢掉。
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum GeoipRuleMode {
-    /// 片段：保留旧客户端的 legacy `geoip` 字段。
-    Legacy,
-    /// 完整配置：映射到官方 sing-geoip 的远程 rule-set。
-    RuleSet,
-}
+// sing-box 1.12 移除了 legacy `route.rules[].geoip` 字段与 1.13 移除了
+// legacy `block` 特殊出站：片段与完整配置现在都改用内建 `rule_set` 引用
+// （并下发 `route.rule_set` 的远程 geoip-<cc>.srs 定义）与 `action: reject`
+// 规则动作。默认模板的 `GEOIP,CN,DIRECT` 因此在两种目标里都有对应规则，
+// 显式 `?target=singbox` 也不会在 sing-box 1.12+ 启动失败。
 
 /// `GEOIP,CN,...` 的 country code → sing-geoip rule-set tag（`geoip-cn`）。
 fn singbox_geoip_tag(raw: &str) -> Option<String> {
@@ -2820,7 +2812,6 @@ fn singbox_geoip_rule_set_url(tag: &str) -> String {
 fn singbox_rule_with(
     rule: &str,
     policy: impl Fn(&str) -> Option<String>,
-    geoip: GeoipRuleMode,
 ) -> Option<(Value, Option<String>)> {
     let (kind, value, policy_raw, _no_resolve) = parse_rule(rule)?;
     let outbound = policy(&policy_raw)?;
@@ -2833,13 +2824,10 @@ fn singbox_rule_with(
         "DOMAIN-SUFFIX" => json!({ "domain_suffix": [value] }),
         "DOMAIN-KEYWORD" => json!({ "domain_keyword": [value] }),
         "IP-CIDR" | "IP-CIDR6" => json!({ "ip_cidr": [value] }),
-        "GEOIP" => match geoip {
-            GeoipRuleMode::Legacy => json!({ "geoip": [value.to_ascii_lowercase()] }),
-            GeoipRuleMode::RuleSet => {
-                let tag = singbox_geoip_tag(&value)?;
-                json!({ "rule_set": [tag] })
-            }
-        },
+        "GEOIP" => {
+            let tag = singbox_geoip_tag(&value)?;
+            json!({ "rule_set": [tag] })
+        }
         _ => return None,
     };
     let mut condition = condition;
@@ -2875,8 +2863,8 @@ fn singbox_plan_policy(raw: &str, plan: &GroupPlan) -> Option<String> {
 /// 节点出站 + 分组（模板生效时用模板组，否则固定 `AUTO` / `selector` / `direct`）。
 ///
 /// `singbox`（片段）与 `singbox-full`（完整配置）共用这一份节点与分组表达；
-/// 片段另加 legacy `block` 出站（保持原有逐字节输出），完整配置改用
-/// `action: reject` 规则动作——sing-box 1.13 起移除了 legacy 特殊出站。
+/// 两者都不再输出 legacy `block` 特殊出站（sing-box 1.13 起已移除），`REJECT`
+/// 规则改用 `action: reject` 规则动作。
 struct SingboxCore {
     outbounds: Vec<Value>,
     has_nodes: bool,
@@ -3034,14 +3022,13 @@ fn singbox_route(
     ctx: &SubContext<'_>,
     has_nodes: bool,
     plan: Option<&GroupPlan>,
-    geoip: GeoipRuleMode,
 ) -> (Vec<Value>, String) {
     let mut route_rules: Vec<Value> = Vec::new();
     let mut final_outbound = "selector".to_string();
     for rule in rules_or_default(ctx) {
         let mapped = match plan {
-            Some(plan) => singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan), geoip),
-            None => singbox_rule_with(&rule, |raw| singbox_builtin_policy(raw, has_nodes), geoip),
+            Some(plan) => singbox_rule_with(&rule, |raw| singbox_plan_policy(raw, plan)),
+            None => singbox_rule_with(&rule, |raw| singbox_builtin_policy(raw, has_nodes)),
         };
         let Some((condition, final_policy)) = mapped else {
             tracing::warn!(rule = %rule, "规则模板映射不了 sing-box 规则，跳过该条规则");
@@ -3058,24 +3045,24 @@ fn singbox_route(
 
 fn render_singbox(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox");
-    let (route_rules, final_outbound) = singbox_route(
-        ctx,
-        core.has_nodes,
-        core.plan.as_ref(),
-        GeoipRuleMode::Legacy,
-    );
-
-    // 片段保持升级前的输出：legacy `block` 出站仍在。
-    let mut outbounds = core.outbounds;
-    outbounds.push(json!({ "type": "block", "tag": "blocker" }));
+    // 片段已跟上 sing-box 1.12+：GEOIP → 远程 rule_set、REJECT → `action: reject`，
+    // 不再输出已移除的 legacy `geoip` 字段与 `block` 出站。片段没有 DNS 小节，
+    // 因此不插入完整配置里的 `action: resolve`（它引用 `dns-local`），其余规则
+    // 映射与完整配置完全同源。
+    let (route_rules, final_outbound, rule_sets) =
+        singbox_modern_route(ctx, core.has_nodes, core.plan.as_ref(), false);
+    let mut route = json!({
+        "rules": route_rules,
+        "final": final_outbound,
+    });
+    if !rule_sets.is_empty() {
+        route["rule_set"] = json!(rule_sets);
+    }
 
     let document = json!({
         "log": { "level": "info" },
-        "outbounds": outbounds,
-        "route": {
-            "rules": route_rules,
-            "final": final_outbound,
-        },
+        "outbounds": core.outbounds,
+        "route": route,
     });
     let body = serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string());
     SingboxOutput {
@@ -3084,21 +3071,23 @@ fn render_singbox(ctx: &SubContext<'_>) -> SingboxOutput {
     }
 }
 
-/// 完整配置的规则：复用 [`singbox_route`]，只把 `REJECT` 从 legacy `blocker`
-/// 出站换成 1.11+ 的 `action: reject` 规则动作。
+/// sing-box 1.12+ 的规则：复用 [`singbox_route`]，把 `REJECT` 从 legacy
+/// `blocker` 出站换成 `action: reject` 规则动作；GEOIP 已由 [`singbox_route`]
+/// 映射成 `rule_set` 引用。
 ///
 /// `MATCH,REJECT` 无法作为 `route.final`（它不是出站），改成末尾一条无条件的
-/// `reject` 规则，语义等价。
-fn singbox_full_route(
+/// `reject` 规则，语义等价。`add_resolve` 仅完整配置使用：它会在第一条 IP 类
+/// 规则前插入 `action: resolve`（使用完整配置里的 `dns-local`）；片段没有 DNS
+/// 小节，不能引用该 server。
+fn singbox_modern_route(
     ctx: &SubContext<'_>,
     has_nodes: bool,
     plan: Option<&GroupPlan>,
+    add_resolve: bool,
 ) -> (Vec<Value>, String, Vec<Value>) {
-    // sing-box 1.12+ 已移除 legacy `geoip` 字段：完整配置把 GEOIP 映射成
-    // `route.rule_set` 的远程 sing-geoip rule-set；其它规则照常映射，MATCH 仍是
-    // route.final。这样默认模板的 GEOIP,CN,DIRECT 不会在完整配置里消失。
-    let (route_rules, mut final_outbound) =
-        singbox_route(ctx, has_nodes, plan, GeoipRuleMode::RuleSet);
+    // GEOIP 映射成 `route.rule_set` 的远程 sing-geoip rule-set；其它规则照常
+    // 映射，MATCH 仍是 route.final。默认模板的 GEOIP,CN,DIRECT 不会消失。
+    let (route_rules, mut final_outbound) = singbox_route(ctx, has_nodes, plan);
     let mut rules: Vec<Value> = route_rules
         .into_iter()
         .map(|mut rule| {
@@ -3117,11 +3106,13 @@ fn singbox_full_route(
     // `dns-local`），域名规则在这个动作之前仍按原顺序先行匹配。
     // 只使用 `dns-local`：裸 `resolve` 会走 dns-remote，把国内域名解析成海外
     // CDN IP，GEOIP,CN 依然不命中。
-    let first_ip_rule = rules
-        .iter()
-        .position(|rule| rule.get("rule_set").is_some() || rule.get("ip_cidr").is_some());
-    if let Some(index) = first_ip_rule {
-        rules.insert(index, json!({ "action": "resolve", "server": "dns-local" }));
+    if add_resolve {
+        let first_ip_rule = rules
+            .iter()
+            .position(|rule| rule.get("rule_set").is_some() || rule.get("ip_cidr").is_some());
+        if let Some(index) = first_ip_rule {
+            rules.insert(index, json!({ "action": "resolve", "server": "dns-local" }));
+        }
     }
     if final_outbound == "blocker" {
         final_outbound = "selector".to_string();
@@ -3159,12 +3150,13 @@ fn singbox_full_route(
 /// detour，`route.default_domain_resolver` 指向 `dns-local`，`REJECT` 用规则动作而不是
 /// legacy `block` 出站；已移除的 legacy `GEOIP` 规则改写成官方 sing-geoip 的
 /// 远程 `rule_set`（默认模板的 `GEOIP,CN,DIRECT` 因此仍有对应规则）。
-/// 片段仍保留旧的 geoip 语义。空节点时仍是合法可运行的配置：`selector` 只含
-/// `direct`，DNS 仍指向真实存在的出站。
+/// 片段使用同一套 rule_set / reject 规则，但保留精简骨架（无 DNS / 入站）。
+/// 空节点时仍是合法可运行的配置：`selector` 只含 `direct`，DNS 仍指向真实
+/// 存在的出站。
 fn render_singbox_full(ctx: &SubContext<'_>) -> SingboxOutput {
     let core = singbox_core(ctx, "singbox-full");
     let (route_rules, final_outbound, rule_sets) =
-        singbox_full_route(ctx, core.has_nodes, core.plan.as_ref());
+        singbox_modern_route(ctx, core.has_nodes, core.plan.as_ref(), true);
     let mut route = json!({
         "rules": route_rules,
         "final": final_outbound,
@@ -3236,7 +3228,8 @@ impl Exporter for SingboxExporter {
 ///
 /// 与 `singbox` 的片段格式共用 [`singbox_core`] 与 [`singbox_route`]；完整配置额外
 /// 提供 DNS、mixed 入站、`default_domain_resolver` 与 `auto_detect_interface`，并跳过
-/// sing-box 1.12+ 已移除的 GEOIP 规则。片段保留旧客户端的 geoip 语义。
+/// sing-box 1.12+ 已移除的 legacy 字段。片段同样改用 rule_set / `action: reject`，
+/// 只是保留精简骨架。
 pub struct SingboxFullExporter;
 
 impl Exporter for SingboxFullExporter {
@@ -4258,6 +4251,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "publicKey": "public-key-xyz",
                         "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
@@ -4362,6 +4356,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "privateKey": private_key,
                         "shortIds": ["abcd1234"]
@@ -4408,6 +4403,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "privateKey": private_key,
                         "shortIds": ["abcd1234"],
@@ -4445,6 +4441,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "publicKey": "public-key-xyz",
                         "privateKey": "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
@@ -4476,6 +4473,7 @@ mod tests {
                     "network": "tcp",
                     "security": "reality",
                     "realitySettings": {
+                        "dest": "www.example.com:443",
                         "serverNames": ["www.example.com"],
                         "privateKey": private_key,
                         "shortIds": ["abcd1234"],
@@ -5297,11 +5295,20 @@ mod tests {
                 route_rules.iter().any(|rule| rule["outbound"] == "direct"),
                 "{id} 丢了默认 DIRECT 规则：{body}"
             );
-            if id == "singbox-full" {
-                assert_eq!(parsed["route"]["rule_set"][0]["tag"], "geoip-cn", "{body}");
-            } else {
-                assert_eq!(route_rules[0]["geoip"][0], "cn", "{body}");
-            }
+            // 片段与完整配置都已跟上 sing-box 1.12+：GEOIP → 远程 rule_set，
+            // 不再输出被移除的 legacy `geoip` 字段。
+            assert_eq!(parsed["route"]["rule_set"][0]["tag"], "geoip-cn", "{body}");
+            assert!(
+                route_rules.iter().all(|rule| rule.get("geoip").is_none()),
+                "{id} 不应输出已移除的 geoip 字段：{body}"
+            );
+            assert!(
+                route_rules
+                    .iter()
+                    .any(|rule| rule["rule_set"] == json!(["geoip-cn"])
+                        && rule["outbound"] == "direct"),
+                "{id} 丢了默认 GEOIP,DIRECT 规则：{body}"
+            );
         }
     }
 
@@ -5332,16 +5339,13 @@ mod tests {
             .iter()
             .filter_map(|outbound| outbound["tag"].as_str())
             .collect();
-        for expected in [
-            "香港-REALITY",
-            "日本-WS-TLS",
-            "AUTO",
-            "selector",
-            "direct",
-            "blocker",
-        ] {
+        for expected in ["香港-REALITY", "日本-WS-TLS", "AUTO", "selector", "direct"] {
             assert!(tags.contains(&expected), "缺少出站 {expected}: {tags:?}");
         }
+        assert!(
+            !tags.contains(&"blocker"),
+            "片段不应再输出已移除的 legacy blocker 出站：{tags:?}"
+        );
 
         let vless = outbounds
             .iter()
@@ -5366,9 +5370,22 @@ mod tests {
         assert_eq!(trojan["transport"]["path"], "/ws");
         assert_eq!(trojan["transport"]["headers"]["Host"], "cdn.example.com");
 
-        // 默认规则：GEOIP,CN,DIRECT → geoip + direct；MATCH,PROXY → route.final。
-        assert_eq!(parsed["route"]["rules"][0]["geoip"][0], "cn");
+        // 默认规则：GEOIP,CN,DIRECT → rule_set geoip-cn + direct；MATCH,PROXY → route.final。
+        assert_eq!(
+            parsed["route"]["rules"][0]["rule_set"],
+            json!(["geoip-cn"]),
+            "{parsed}"
+        );
         assert_eq!(parsed["route"]["rules"][0]["outbound"], "direct");
+        assert_eq!(
+            parsed["route"]["rule_set"][0]["tag"], "geoip-cn",
+            "{parsed}"
+        );
+        assert!(
+            !output.body.contains("\"geoip\""),
+            "片段不应输出已移除的 geoip 字段：{}",
+            output.body
+        );
         assert_eq!(parsed["route"]["final"], "selector");
     }
 
@@ -5434,7 +5451,7 @@ mod tests {
     }
 
     #[test]
-    fn singbox_without_nodes_still_has_the_three_required_outbounds() {
+    fn singbox_without_nodes_still_has_the_required_outbounds() {
         let nodes: Vec<SubNode> = Vec::new();
         let rules = default_rules();
         let ctx = sub_context(&nodes, &rules);
@@ -5442,14 +5459,18 @@ mod tests {
         let parsed: Value = serde_json::from_str(&output.body).expect("空节点也必须是合法 JSON");
 
         let outbounds = parsed["outbounds"].as_array().unwrap();
-        assert_eq!(outbounds.len(), 3);
+        assert_eq!(outbounds.len(), 2);
         let tags: Vec<&str> = outbounds
             .iter()
             .filter_map(|outbound| outbound["tag"].as_str())
             .collect();
-        for expected in ["direct", "blocker", "selector"] {
+        for expected in ["direct", "selector"] {
             assert!(tags.contains(&expected));
         }
+        assert!(
+            !tags.contains(&"blocker"),
+            "空节点片段也不应输出 legacy blocker：{tags:?}"
+        );
         assert_eq!(parsed["route"]["final"], "selector");
     }
 
@@ -6439,11 +6460,10 @@ mod tests {
                     for expected in ["direct", "selector"] {
                         assert!(tags.contains(&expected), "{id} 缺少 {expected}");
                     }
-                    // 片段保持 legacy `blocker`；完整配置改用规则动作。
-                    assert_eq!(
-                        tags.contains(&"blocker"),
-                        id == "singbox",
-                        "{id} 的 blocker 出站与格式约定不一致：{tags:?}"
+                    // 片段与完整配置都已改用 `action: reject`，不再输出 legacy blocker。
+                    assert!(
+                        !tags.contains(&"blocker"),
+                        "{id} 不应输出 legacy blocker 出站：{tags:?}"
                     );
                     if id == "singbox-full" {
                         for key in ["log", "dns", "inbounds", "route"] {
@@ -7350,37 +7370,25 @@ mod tests {
             // 兜底 selector 指向第一个 select 组，规则也指向它。
             assert_eq!(by_tag("selector")["default"], "节点选择", "{id}");
             assert_eq!(parsed["route"]["final"], "节点选择", "{id}");
-            if id == "singbox" {
-                // 片段保留旧客户端的 legacy geoip 语义。
-                assert!(
-                    parsed["route"]["rules"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|rule| rule["outbound"] == "direct"),
-                    "{id} 的 DIRECT 规则丢失：{body}"
-                );
-            } else {
-                // 完整配置面向 sing-box 1.12+：GEOIP 规则改写成 rule_set 引用
-                // （不是写成非法的 legacy geoip 字段），但仍然保留 direct 规则。
-                assert!(
-                    parsed["route"]["rules"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .all(|rule| rule.get("geoip").is_none()),
-                    "{id} 不应输出 legacy geoip 规则：{body}"
-                );
-                assert!(
-                    parsed["route"]["rules"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|rule| rule["rule_set"] == json!(["geoip-cn"])
-                            && rule["outbound"] == "direct"),
-                    "{id} 的默认 GEOIP 规则丢失：{body}"
-                );
-            }
+            // 片段与完整配置都面向 sing-box 1.12+：GEOIP 规则改写成 rule_set 引用
+            // （不是写成非法的 legacy geoip 字段），但仍然保留 direct 规则。
+            assert!(
+                parsed["route"]["rules"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|rule| rule.get("geoip").is_none()),
+                "{id} 不应输出 legacy geoip 规则：{body}"
+            );
+            assert!(
+                parsed["route"]["rules"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|rule| rule["rule_set"] == json!(["geoip-cn"])
+                        && rule["outbound"] == "direct"),
+                "{id} 的默认 GEOIP 规则丢失：{body}"
+            );
             if id == "singbox-full" {
                 assert_singbox_references_resolve(&parsed);
             }

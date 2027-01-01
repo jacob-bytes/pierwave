@@ -17,17 +17,22 @@ serves plain HTTP and TLS terminates at the reverse proxy.
 | 转发目标与跳间 / Targets & hop ports | 最后一跳 → 目标端口；链成员之间 `20000–29999`（或显式端口） | 中间跳端口只放行上一跳出口 IP；目标端口由最后一跳访问。UDP 规则使用 `udp`/`both` 协议时需放行 UDP；realm 的加密端点仍是无客户端认证的开放中继，必须用防火墙限制来源。 |
 | Xray 统计 API / Stats API | `127.0.0.1:10085/tcp`（本机回环） | Agent 的健康检查、流量采样与 `statsquery` 使用；**不要**暴露到公网，也不要用作转发/节点端口（保留端口）。 |
 | realm 引擎 / realm engine | 可选；`/usr/lib/pierwave/bin/realm` | 规则显式选择 realm，或需要 native/nftables 不支持的能力（例如 UDP 转发、`least_conn` 选路）时需要；`install.sh` 会尝试从 GitHub 下载并校验内联 sha256，失败只跳过安装（面板仍可用）。 |
-| nftables 引擎 / nftables engine | Linux 内核 `nf_tables`、`nft` 命令、`CAP_NET_ADMIN`、conntrack | Agent 以 root 运行 systemd unit 时具备 `CAP_NET_ADMIN`；需要 `nf_conntrack`（用于清理随规则删除的连接跟踪项）。非 Linux 或没有 `nft` 时该引擎不可用，改用 native/realm/tunnel。**实测 nft 1.0.6（Debian 12 默认）无法解析生成的 `numgen/jhash … vmap { … dnat ip to … }` 语法**，`nftables_available` 会为 false；请使用支持该语法的较新 nft（Debian 13 / 1.1.x 已实测可用）或改用 native / realm / tunnel。 |
+| nftables 引擎 / nftables engine | Linux 内核 `nf_tables`、`nft` 命令、`CAP_NET_ADMIN`、conntrack | Agent 以 root 运行 systemd unit 时具备 `CAP_NET_ADMIN`；需要 `nf_conntrack`（用于清理随规则删除的连接跟踪项）。非 Linux 或没有 `nft` 时该引擎不可用，改用 native/realm/tunnel。多目标选路使用 `vmap { … goto 目标链 }` + 目标链内 `meta l4proto tcp\|udp dnat …`：**修复后的 Agent 在 nft 1.0.6（Debian 12）与 1.1.3（Debian 13）上均可用**；**旧 Agent（仍生成 `vmap { … dnat … }`）在 nft 1.1.3 上会因语法探测失败而保持 `nftables_available=false`**，升级 Agent 后重新应用即可。另注意 nftables 的 DNAT 目标不要填 `127.0.0.1`：受内核 `route_localnet=0` 限制，回环目标可能无法送达；请使用该机非回环地址（如内网或公网 IP）。 |
 | tunnel 引擎 / tunnel engine | 链成员之间所选端口（TCP，`both` 时同端口 QUIC/UDP） | 自研 TLS/Noise 帧中继；`tls` 模式需要每跳受信证书（或主控 CA），`noise` 模式无需 CA；按 `protocol` 放行 TCP/UDP。 |
 | 主控出站 GitHub / Master outbound GitHub | `https://github.com`、`https://api.github.com`、`https://objects.githubusercontent.com`（443） | `install.sh` 下载主控/Agent 发布与 realm、主控为中转下载 Agent、更新检查、国家探测默认走 `https://www.cloudflare.com/cdn-cgi/trace`。离线或受限网络：用 `PIERWAVE_RELEASE_BASE` / `PIERWAVE_AGENT_RELEASE_BASE` / `PIERWAVE_AGENT_DIST` 提供本地镜像；在「设置」关闭更新检查（`update_check_enabled`）或关闭国家自动探测（`master_geo_auto=false`，可另配 `master_geo_url`）。 |
 | 外部回调 / External callbacks | 主控 → Webhook（仅 `https://`）、Telegram API、WebDAV | 告警与异地备份的出站；不需要任何入站回调端口。Webhook 仅接受 https，旧的 http 值会被保留但标记无效且不投递。 |
 
 能力边界：nftables 仅 Linux；Agent 侧转发/隧道依赖 systemd 与 root；统计 API 与主控回环地址不要通过反代暴露。
+nftables 补充：修复后的 Agent 用 `vmap goto` 目标链做 DNAT，nft 1.0.6 与 1.1.3 均已实测可用；旧 Agent 在 1.1.3 上仍不可用。DNAT 目标避免 `127.0.0.1`（`route_localnet=0`），改用该机非回环地址。
 `docs/DEPLOY.md` 各引擎章节给出具体配置与验证命令。
 
 > Capability boundaries: nftables is Linux-only; Agent forwarding/tunnels assume systemd and root;
 > never expose the stats API or the master loopback address through the reverse proxy. See the
 > engine sections below for configuration and verification commands.
+> nftables note: fixed agents emit `vmap { … goto target-chain }` plus target-chain DNAT and work
+> on both nft 1.0.6 and 1.1.3; older agents still fail the syntax probe on 1.1.3. Avoid
+> `127.0.0.1` as an nftables DNAT target (`route_localnet=0`); use a non-loopback address of
+> the host instead.
 
 ## Docker（推荐给只想快速看效果的人）
 

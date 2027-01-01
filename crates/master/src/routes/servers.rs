@@ -258,6 +258,11 @@ pub async fn list(
     user.require_admin()?;
     let servers = repo::servers::list_with_node_stats(&state.db.pool).await?;
     let base = public_url::resolve_checked(&state, &headers, PublicBaseKind::Agent).await?;
+    // 失败重试期间 pending 升级的最近错误直接带到行上（NEW-5）：面板无需逐台
+    // 拉升级历史即可在「待升级」行提示最近一次失败原因；没有 pending 时为 null。
+    let server_ids: Vec<String> = servers.iter().map(|row| row.server.id.clone()).collect();
+    let pending_upgrades =
+        repo::agent_upgrades::pending_by_server(&state.db.pool, &server_ids).await?;
     let items = servers
         .iter()
         .map(|row| {
@@ -266,6 +271,21 @@ pub async fn list(
             value["node_count"] = json!(row.node_count);
             value["node_enabled_count"] = json!(row.node_enabled_count);
             value["node_protocols"] = json!(row.node_protocols);
+            match pending_upgrades.get(&row.server.id) {
+                Some(upgrade) => {
+                    let error = upgrade.error.trim();
+                    value["agent_upgrade_error"] = if error.is_empty() {
+                        Value::Null
+                    } else {
+                        json!(error)
+                    };
+                    value["agent_upgrade_phase"] = json!(agent_upgrade_phase(upgrade));
+                }
+                None => {
+                    value["agent_upgrade_error"] = Value::Null;
+                    value["agent_upgrade_phase"] = Value::Null;
+                }
+            }
             Ok(value)
         })
         .collect::<AppResult<Vec<_>>>()?;
@@ -3316,6 +3336,92 @@ mod tests {
             "必须是 JSON boolean：{server}"
         );
         assert!(server["agent_target_version"].is_null());
+    }
+
+    /// NEW-5：服务器列表带出 pending 升级的最近错误与阶段，供面板在「待升级」
+    /// 行直接提示失败原因；无 pending 或取消后必须为 null。
+    #[tokio::test]
+    async fn server_list_exposes_pending_upgrade_error_and_phase() {
+        let (app, state, cookie) = setup().await;
+        repo::settings::set(
+            &state.db.pool,
+            "agent_base_url",
+            "https://panel.example.test",
+        )
+        .await
+        .unwrap();
+        let id = seed_server(&state, true, "0.20.7").await;
+
+        // 没有 pending：两个字段都存在且为 null。
+        let (status, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body["items"][0].get("agent_upgrade_error").is_some(),
+            "{body}"
+        );
+        assert!(body["items"][0]["agent_upgrade_error"].is_null(), "{body}");
+        assert!(body["items"][0]["agent_upgrade_phase"].is_null(), "{body}");
+
+        // 下发升级：pending / waiting_ack，暂无错误。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/agent-upgrade"),
+            json!({"version": "0.21.1"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        let row = &body["items"][0];
+        assert_eq!(row["agent_upgrade_phase"], "waiting_ack", "{row}");
+        assert!(row["agent_upgrade_error"].is_null(), "{row}");
+
+        // Agent 上报失败（RuntimeReport）：状态仍 pending，错误直接出现在行上。
+        let updated = repo::agent_upgrades::update_pending_error(
+            &state.db.pool,
+            &id,
+            "0.21.1",
+            "升级包 sha256 校验失败，拒绝升级",
+        )
+        .await
+        .unwrap();
+        assert!(updated.is_some(), "应命中 pending 记录");
+        let (_, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        let row = &body["items"][0];
+        assert_eq!(row["agent_upgrade_phase"], "waiting_ack", "{row}");
+        assert_eq!(
+            row["agent_upgrade_error"], "升级包 sha256 校验失败，拒绝升级",
+            "{row}"
+        );
+
+        // 新版本心跳已到时进入稳定观察窗口：phase 变为 stabilizing。
+        repo::agent_upgrades::mark_confirmed(
+            &state.db.pool,
+            updated.as_deref().unwrap(),
+            repo::now(),
+        )
+        .await
+        .unwrap();
+        let (_, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        assert_eq!(
+            body["items"][0]["agent_upgrade_phase"], "stabilizing",
+            "{body}"
+        );
+
+        // 取消后不再是 pending：字段回到 null（历史里的取消原因不带出）。
+        let (status, body) = send(
+            &app,
+            &cookie,
+            Method::POST,
+            &format!("/api/v1/servers/{id}/upgrade/cancel"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (_, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        assert!(body["items"][0]["agent_upgrade_error"].is_null(), "{body}");
+        assert!(body["items"][0]["agent_upgrade_phase"].is_null(), "{body}");
     }
 
     /// 公开可见性（迁移 0064 / 0102）：API 新建默认不公开（DB 迁移默认值

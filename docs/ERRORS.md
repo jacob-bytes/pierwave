@@ -1014,40 +1014,64 @@ nftables 引擎的同一入口端口可以按策略把新连接分配到多个�
 
 | 策略 / Strategy | 支持 / Supported | 生成规则 / Generated rule | 拒绝理由 / Reason |
 |---|---|---|---|
-| `round_robin` | ✅ | `numgen inc mod N vmap { 0 : dnat …, 1 : dnat … }` | — |
-| `weighted` | ✅ | `numgen random mod Σweight vmap { 0-2 : …, 3-9 : … }` | — |
-| `ip_hashed` | ✅ | `jhash ip saddr mod N vmap …`；IPv6 用 `jhash ip6 saddr` | — |
+| `round_robin` | ✅ | `numgen inc mod N vmap { 0 : goto t0, 1 : goto t1 }`；目标链 `meta l4proto tcp\|udp dnat …` | — |
+| `weighted` | ✅ | `numgen random mod Σweight vmap { 0-2 : goto t0, 3-9 : goto t1 }`；目标链同上 | — |
+| `ip_hashed` | ✅ | `jhash ip saddr mod N vmap { 0 : goto t0, … }`（IPv6 用 `jhash ip6 saddr`）；目标链同上 | — |
 | `failover` | ❌ | — | 需要健康探测与故障回切，内核 DNAT 没有该原语 / needs health probes and fail-back; kernel DNAT has none |
 | `lowest_latency` | ❌ | — | 需要逐目标延迟探测，内核拿不到该信号 / needs per-target latency probes, invisible to kernel DNAT |
 | `least_conn` | ❌ | — | 需要每目标连接计数，内核没有连接计数原语 / needs per-target connection counters; the kernel has none |
 
-- 目标池写在**一张独立的 vmap** 里，规则本身只做端口匹配；multi-target 规则按地址族
-  拆成 `meta nfproto ipv4` / `ipv6` 两条，避免 v6 客户端被 DNAT 到 v4 目标。
-  nft 至今不支持 `numgen` 整数键的**命名** map（没有对应 key 类型），所以生成的是
-  匿名 vmap；它仍是内核里独立的一张 verdict map，随 `inet pierwave` 表原子重建。
-  不要为了命名 map 去 `meta mark set`，那会污染用户自己的策略路由 mark。
+- **vmap 值只写 `goto 目标链`，不再把 `dnat` 放进 vmap**：nft 1.1.x（Debian 13 的
+  1.1.3 已实测）拒绝 `vmap { 0 : dnat … }`（`syntax error, unexpected dnat`），
+  而 `goto` 在 1.0.6 与 1.1.3 都可用；目标链里再用 `meta l4proto tcp|udp dnat …`
+  完成 DNAT（DNAT 端口映射需要传输层匹配）。这样也不必用 `meta mark set` 选路，
+  不会污染用户自己的策略路由 mark。旧 Agent（仍生成 vmap 内 dnat）在 1.1.3 上会
+  探针失败并保持 `nftables_available=false`，需升级 Agent 后重新应用。
+- 目标池仍写在**一张独立的匿名 vmap** 里（nft 不支持 `numgen` 整数键的命名 map），
+  随 `inet pierwave` 表原子重建；selector 规则只做端口匹配，按地址族拆成
+  `meta nfproto ipv4` / `ipv6`，避免 v6 客户端被 DNAT 到 v4 目标。
+- **counter 挂在 selector 规则上**（按 (监听端口, 协议) 聚合；`counter` 在选路前），
+  目标链不重复计数。`nft -j list table` 计数解析只统计同时带 `dport` 匹配与转发动作
+  （直接 `dnat`，或 `vmap` 里的 `goto`）的规则；目标链里的 dnat 规则没有 dport 匹配，
+  自然不会被重复计入。解析同时兼容**旧表**（`vmap` 值里直接是 dnat verdict 的旧
+  Agent 规则）与**新表**（vmap goto 目标链），升级过程中旧表仍能被正确读取。
 - 域名目标在 apply 时解析（与单目标一致）；任一目标解析失败会让整条规则失败，绝不静默
   少发一个目标。重复地址去重后只保留一个 vmap 键。
-- TCP / UDP 可以同端口混用：每条规则只生成所选协议的 vmap 行。
+- TCP / UDP 可以同端口混用：每条规则只生成所选协议的 vmap 行与对应协议的目标链
+  （目标链内用 `meta l4proto tcp|udp` 区分）。
 - 旧 Agent（协议 < 29）只认单目标：保存时返回
   `chain.nftables_multi_target_requires_agent_upgrade`，下发时整链 blocked，
   **绝不降级成单目标**（降级会让部分流量永远落到已删除/未升级的目标）。
 - 能力探测：`nft list tables` 成功后还要用 `nft -c -f -` 跑一段
-  `numgen`/`vmap`/`jhash` 探针；探针失败时规则状态里是
+  `numgen`/`vmap goto`/`jhash` + 目标链探针；探针失败时规则状态里是
   “`nft -c` 语法探测失败”的可读错误，而不是进程崩溃。
+- **DNAT 目标地址**：nftables 引擎不要用 `127.0.0.1` 作为转发目标——受
+  `route_localnet=0` 限制，回环目标可能无法送达；请使用该机的非回环地址（内网/公网 IP）。
 
 > The nftables engine can distribute new connections from one entry port across several
 > targets (protocol 29). `round_robin`, `weighted` and `ip_hashed` are generated as a vmap
 > (`numgen inc` / `numgen random` with weight ranges / `jhash ip saddr`, IPv6 uses
-> `jhash ip6 saddr`); `failover`, `lowest_latency` and `least_conn` are rejected with
+> `jhash ip6 saddr`) whose values are `goto target-chain`; the target chain then performs
+> `meta l4proto tcp|udp dnat …`. nft 1.1.x (1.1.3 tested) rejects `dnat` inside vmap values,
+> while `goto` works on both 1.0.6 and 1.1.3 and avoids `meta mark` pollution. Old agents that
+> still emit vmap-with-dnat fail the probe on 1.1.3 and keep `nftables_available=false` until
+> upgraded and reapplied.
+> The `counter` lives on the selector rule (aggregated per listen port + protocol); target
+> chains do not double count. `nft -j list table` parsing counts only rules that carry both a
+> `dport` match and a forwarding action (direct `dnat`, or `goto` inside the vmap); target-chain
+> dnat rules have no dport match and are ignored, and the parser accepts both legacy tables
+> (dnat verdicts directly in the vmap) and new target-chain tables.
+> `failover`, `lowest_latency` and `least_conn` are rejected with
 > `chain.nftables_strategy_unsupported` because kernel DNAT has no health probes or
-> connection counters. The target pool lives in a dedicated vmap; multi-target rules are split
-> into `meta nfproto ipv4` / `ipv6` rules. Domains resolve at apply time, duplicate addresses
-> are deduplicated, and any resolution failure fails the whole rule rather than silently
-> dropping a target. Older agents (protocol < 29) are blocked at save and delivery with
-> `chain.nftables_multi_target_requires_agent_upgrade`; the master never downgrades to a single
-> target. Availability additionally requires an `nft -c` probe over `numgen`/`vmap`/`jhash`;
-> a failed probe is reported as a readable rule error.
+> connection counters. The target pool lives in a dedicated anonymous vmap; multi-target rules
+> are split into `meta nfproto ipv4` / `ipv6` rules. Domains resolve at apply time, duplicate
+> addresses are deduplicated, and any resolution failure fails the whole rule rather than
+> silently dropping a target. Older agents (protocol < 29) are blocked at save and delivery
+> with `chain.nftables_multi_target_requires_agent_upgrade`; the master never downgrades to a
+> single target. Availability additionally requires an `nft -c` probe over
+> `numgen`/`vmap goto`/`jhash` and target chains; a failed probe is reported as a readable rule
+> error. Do not use `127.0.0.1` as an nftables DNAT target (`route_localnet=0` would block
+> it); use a non-loopback address of the host.
 
 ### 链路延迟历史与每跳流量 / Chain latency history and per-hop traffic
 

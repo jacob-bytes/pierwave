@@ -30,6 +30,11 @@
   隧道 2–6 跳且每组 1 台；tunnel 始终包含 TCP，`protocol = udp`（仅 UDP）直接拒绝
   （`chain.tunnel_udp_not_supported`）；Noise 需要成员 Agent ≥ 20、隧道 UDP 中继
   （`both`）需要 ≥ 21（建链时校验）；nftables 多成员组只允许轮询 / 加权 / IP 哈希；realm 不接受仅 UDP。
+- **nftables 能力预检在模板保存时完成**（`chain.nftables_unavailable`）：模板引用的
+  每台服务器都必须上报 `nftables_available = true`，多成员组还要求整链 Agent 协议
+  ≥ 29（`chain.nftables_multi_target_requires_agent_upgrade`），与建链 / 下发同一门禁，
+  不再等到建链时才报错。仅改名 / 启停不触发重检，历史模板仍可先停用。realm 保持
+  既有口径：允许保存，运行期由 Agent 报「realm 未安装」并降级。
 - 模板组里引用的服务器必须真实存在（`chain_template.server_not_found`）。
 - 归属：`chains.owner_user_id` 过滤用户列表；别人的链返回 404
   `me.chain_not_found`（不返回 403，避免枚举 id）。
@@ -55,6 +60,14 @@
   tunnel UDP relay (`both`) requires >= 21 when the chain is created. nftables:
   multi-member middle groups must use round robin, weighted or IP hashing. realm
   does not accept UDP-only.
+- **nftables capabilities are prechecked when the template is saved**
+  (`chain.nftables_unavailable`): every referenced server must report
+  `nftables_available = true`, and multi-member groups require agent protocol >= 29
+  chain-wide (`chain.nftables_multi_target_requires_agent_upgrade`), matching chain
+  creation / desired-state gates instead of failing only when a user creates a
+  chain. Rename / enable-only updates skip the recheck so old templates can still
+  be disabled first. realm keeps its existing contract: saving is allowed and the
+  agent reports "realm 未安装" at runtime.
 - Every server referenced by a template must exist.
 - Ownership: user lists are filtered by `chains.owner_user_id`; touching someone
   else's chain returns 404 `me.chain_not_found` (never 403, to avoid id enumeration).
