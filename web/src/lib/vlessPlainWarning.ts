@@ -1,10 +1,12 @@
 /**
- * VLESS 明文（`security=none`）建在公网 IP 上时的兼容性警告判定。
+ * VLESS / Trojan 明文（`security=none`）建在公网 IP 上时的兼容性警告判定。
  *
- * Xray 26.11.9 起，客户端会拒绝「VLESS 且未启用 TLS / REALITY」的出站，除非
- * 服务器地址是私网 IP 或域名：
+ * Xray 26.11.9 起，客户端会拒绝「VLESS 且未启用 TLS / REALITY」与明文 Trojan
+ * 的出站（VLESS 任意传输都受限），除非服务器地址是私网 IP 或域名：
  *   vless without TLS or other encryption is prohibited unless the server
  *   address is a private IP or domain
+ *   trojan without TLS is prohibited unless the server address is a private IP
+ *   or domain
  *
  * 面板的默认组合是 `vless + tcp + none`；建在公网 IP 服务器上的节点，订阅在
  * Xray 26 客户端直接无法启动。本模块只负责判定是否显示警告，**不阻止保存**：
@@ -165,12 +167,12 @@ export function isPublicIpLiteral(raw: string | null | undefined): boolean {
 }
 
 /**
- * 是否显示「VLESS 明文 + 公网 IP 会被 Xray 26 拒绝」的警告。
- * 条件：协议 `vless`、安全层 `none`，且服务器地址是公网 IP 字面量。
+ * 是否显示「VLESS / Trojan 明文 + 公网 IP 会被 Xray 26 拒绝」的警告。
+ * 条件：协议 `vless` 或 `trojan`、安全层 `none`，且服务器地址是公网 IP 字面量。
  */
 export function shouldWarnVlessPlain(input: VlessPlainWarningInput): boolean {
   return (
-    input.protocol === "vless" &&
+    (input.protocol === "vless" || input.protocol === "trojan") &&
     input.security === "none" &&
     isPublicIpLiteral(input.serverAddress)
   );

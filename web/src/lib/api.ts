@@ -1640,7 +1640,7 @@ export type UpdateRoutingRuleInput = Partial<CreateRoutingRuleInput>;
  * 转发引擎。
  *
  * - `native`：PierWave 自带实现（TCP/UDP，组内选路与降级）；
- * - `realm`：调用 realm 子进程（固定同时监听 TCP 与 UDP，带权重负载均衡）；
+ * - `realm`：调用 realm 子进程（按协议模式监听：`tcp` 仅 TCP，`both` 同时 TCP 与 UDP；带权重负载均衡）；
  * - `nftables`：内核 DNAT；
  * - `tunnel`：P16 自研加密隧道，**仅用于链**（实验性）。
  *

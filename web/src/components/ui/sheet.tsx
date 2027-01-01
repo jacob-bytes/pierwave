@@ -7,9 +7,23 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 import { t } from "@/i18n"
+import {
+  DialogFocusReturnContext,
+  focusReturnTarget,
+  useDialogFocusReturn,
+} from "@/lib/dialogFocus"
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+function Sheet({
+  open,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root>) {
+  // 与 Dialog 同一套焦点归还：受控 Sheet 没有 Trigger 时关闭后不要掉回 body。
+  const focusReturn = useDialogFocusReturn(open)
+  return (
+    <DialogFocusReturnContext.Provider value={focusReturn}>
+      <SheetPrimitive.Root data-slot="sheet" open={open} {...props} />
+    </DialogFocusReturnContext.Provider>
+  )
 }
 
 function SheetTrigger({
@@ -51,11 +65,13 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const focusReturn = React.useContext(DialogFocusReturnContext)
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -66,6 +82,18 @@ function SheetContent({
           "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg light:shadow-pop transition data-open:duration-200 data-closed:duration-150 ease-out-soft data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-[side=bottom]:data-open:slide-in-from-bottom-10 data-[side=left]:data-open:slide-in-from-left-10 data-[side=right]:data-open:slide-in-from-right-10 data-[side=top]:data-open:slide-in-from-top-10 data-closed:animate-out data-closed:fade-out-0 data-[side=bottom]:data-closed:slide-out-to-bottom-10 data-[side=left]:data-closed:slide-out-to-left-10 data-[side=right]:data-closed:slide-out-to-right-10 data-[side=top]:data-closed:slide-out-to-top-10",
           className
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          if (event.defaultPrevented || !focusReturn) return
+          const target = focusReturnTarget(
+            focusReturn.openerRef.current,
+            event.currentTarget as HTMLElement | null,
+            focusReturn.openRef.current === true
+          )
+          if (!target) return
+          event.preventDefault()
+          target.focus({ preventScroll: true })
+        }}
         {...props}
       >
         {children}

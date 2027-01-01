@@ -17,6 +17,7 @@ export const SUBSCRIPTION_FORMATS = [
   "loon",
   "qx",
   "singbox",
+  "uri",
   "shadowrocket",
   "v2ray",
   "singbox-full",

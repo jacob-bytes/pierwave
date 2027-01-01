@@ -3,11 +3,27 @@ import { cn } from "cn"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import {
+  DialogFocusReturnContext,
+  focusReturnTarget,
+  useDialogFocusReturn,
+} from "@/lib/dialogFocus"
 
 function AlertDialog({
+  open,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  // 与 Dialog 同一套焦点归还：确认框也常常是受控 open、没有 Trigger。
+  const focusReturn = useDialogFocusReturn(open)
+  return (
+    <DialogFocusReturnContext.Provider value={focusReturn}>
+      <AlertDialogPrimitive.Root
+        data-slot="alert-dialog"
+        open={open}
+        {...props}
+      />
+    </DialogFocusReturnContext.Provider>
+  )
 }
 
 function AlertDialogTrigger({
@@ -45,10 +61,12 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
 }) {
+  const focusReturn = React.useContext(DialogFocusReturnContext)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -59,6 +77,18 @@ function AlertDialogContent({
           "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-popover-foreground shadow-lg light:shadow-pop ring-1 ring-foreground/10 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:duration-200 data-open:fade-in-0 data-open:slide-in-from-top-1 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:slide-out-to-top-1 data-closed:zoom-out-95 ease-out-soft",
           className
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          if (event.defaultPrevented || !focusReturn) return
+          const target = focusReturnTarget(
+            focusReturn.openerRef.current,
+            event.currentTarget as HTMLElement | null,
+            focusReturn.openRef.current === true
+          )
+          if (!target) return
+          event.preventDefault()
+          target.focus({ preventScroll: true })
+        }}
         {...props}
       />
     </AlertDialogPortal>

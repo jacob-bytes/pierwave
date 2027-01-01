@@ -688,9 +688,15 @@ export default function OverviewPage() {
                   </span>
                 </span>
               }
-              hint={t("overview.usersAndPackagesHint", {
-                packages: stats.packages.total,
-              })}
+              hint={
+                stats.packages.total === 1
+                  ? t("overview.usersAndPackagesHintOne", {
+                      packages: stats.packages.total,
+                    })
+                  : t("overview.usersAndPackagesHint", {
+                      packages: stats.packages.total,
+                    })
+              }
               global
             />
             <KpiCard

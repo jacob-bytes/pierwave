@@ -12,13 +12,19 @@ import { ApiError } from "./apiError.ts";
  * 词典统一走 `getMessages()`：英文 chunk 未下载时返回中文，与 `t()` 的
  * 回落顺序一致，不会把键名或空串渲染给用户。
  */
-function errorDictionary(locale: Locale): Record<string, unknown> {
-  return getMessages(locale).errors as unknown as Record<string, unknown>;
+function errorDictionary(locale: Locale): Record<string, unknown> | undefined {
+  return getMessages(locale).errors as unknown as
+    | Record<string, unknown>
+    | undefined;
 }
 
 function lookupError(locale: Locale, code: string): string | undefined {
   const dictionary = errorDictionary(locale);
-  if (!Object.hasOwn(dictionary, code)) return undefined;
+  // 目标语言词典可能还没按需下载完成（`getMessages` 此时返回空占位 `{}`，
+  // `errors` 为 `undefined`）。英文会话未加载中文词典时回退查 zh-CN 会走到
+  // 这里；缺少判空会让 `Object.hasOwn(undefined, code)` 抛错并击穿整页。
+  // 查不到就返回 undefined，由调用方回退后端原文，绝不能抛异常。
+  if (!dictionary || !Object.hasOwn(dictionary, code)) return undefined;
   const value = dictionary[code];
   return typeof value === "string" ? value : undefined;
 }

@@ -69,6 +69,7 @@ import {
 } from "@/lib/settingsTabs";
 import { cn } from "@/lib/utils";
 import {
+  isKnownConsolePath,
   isMePath,
   parseSidebarPreference,
   resolveSidebarCollapsed,
@@ -475,7 +476,12 @@ export default function AppShell({ user }: { user: SessionUser }) {
     : storePage
       ? { to: "/store", labelKey: "nav.store", icon: ShoppingBagIcon }
       : (allNav.find((item) => isItemActive(item, pathname)) ?? allNav[0]);
-  const pageLabel = current ? t(current.labelKey) : t("app.defaultPage");
+  // 未知路径由 `*` 路由渲染 404；标题与面包屑不能回落到「概览」。
+  const pageLabel = isKnownConsolePath(pathname, user.role)
+    ? current
+      ? t(current.labelKey)
+      : t("app.defaultPage")
+    : t("notFound.pageTitle");
   // `/logs` 的 tab 决定面包屑第二级：日志 › 系统事件 / 操作审计。
   const logsTab =
     pathname === "/logs"
@@ -638,7 +644,12 @@ export default function AppShell({ user }: { user: SessionUser }) {
 
           <nav
             aria-label={t("app.breadcrumb")}
-            className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex"
+            /*
+              640–767 没有侧栏，面包屑放得下；768–1023 侧栏占掉 240px，
+              面包屑会被压成「Logs 12px / Operation audit 36px」。这一段改用
+              与手机相同的单行当前页标题，1024 起恢复完整面包屑。
+            */
+            className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex md:hidden lg:flex"
           >
             <Link
               to={homePath}
@@ -666,8 +677,8 @@ export default function AppShell({ user }: { user: SessionUser }) {
             ) : null}
           </nav>
 
-          {/* 手机上面包屑折叠成当前页标题，避免与刷新/账号按钮抢宽度。 */}
-          <span className="min-w-0 truncate text-sm font-medium sm:hidden">
+          {/* 手机与 768–1023 平板上面包屑折叠成当前页标题，避免挤成截断。 */}
+          <span className="min-w-0 truncate text-sm font-medium sm:hidden md:inline lg:hidden">
             {pageSubLabel ?? pageLabel}
           </span>
 

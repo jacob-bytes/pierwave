@@ -69,8 +69,14 @@ export function MobileDataCard({
       data-slot="mobile-data-card"
       className={cn("gap-0 py-0", className)}
     >
-      <div className="flex items-start gap-2 border-b border-border px-3 py-2.5">
-        <div className="min-w-0 flex-1">
+      {/*
+        窄屏（320–390）下状态徽章 + 44px 触控操作会占掉约 200px；标题若和它们
+        硬挤在同一行会被压到 0–50px（服务器名称几乎看不见）。标题保留 6rem
+        的最小基准宽度（单行时名称至少 72px > 63px 全文），放不下时整组
+        徽章/操作换到下一行；430 及以上英文仍保持原样。
+      */}
+      <div className="flex flex-wrap items-start gap-2 border-b border-border px-3 py-2.5">
+        <div className="min-w-0 flex-1 basis-24">
           <div className="flex min-w-0 items-center gap-1">
             <div
               className="min-w-0 flex-1 truncate text-sm font-medium"
@@ -109,9 +115,15 @@ export function MobileDataCard({
             </div>
           ) : null}
         </div>
-        {badge ? <div className="shrink-0">{badge}</div> : null}
-        {actions ? (
-          <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
+        {badge || actions ? (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {badge ? <div className="shrink-0">{badge}</div> : null}
+            {actions ? (
+              <div className="flex shrink-0 items-center gap-0.5">
+                {actions}
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <dl className="space-y-1.5 px-3 py-2.5">

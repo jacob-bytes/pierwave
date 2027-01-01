@@ -2,7 +2,8 @@ import { ArrowLeftIcon, CompassIcon, LayoutDashboardIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useI18n } from "@/i18n";
+import { useDocumentTitle, useI18n } from "@/i18n";
+import { usePanelName } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,14 +15,21 @@ import { cn } from "@/lib/utils";
  */
 export default function NotFoundPage({
   homePath = "/",
+  homeLabelKey = "notFound.console",
   standalone = false,
 }: {
   homePath?: string;
+  /** 主按钮文案键：管理员是「回控制台」，会员是「返回我的账户」。 */
+  homeLabelKey?: string;
   /** 公开区没有 AppShell，自己铺满视口。 */
   standalone?: boolean;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const panelName = usePanelName();
+
+  // 404 不在导航表里；不设的话标签页会停留在上一页（AppShell 的概览/我的）。
+  useDocumentTitle(`${t("notFound.pageTitle")} · ${panelName}`);
 
   function goBack() {
     if (window.history.length > 1) {
@@ -55,7 +63,7 @@ export default function NotFoundPage({
             <Button asChild>
               <Link to={homePath}>
                 <LayoutDashboardIcon aria-hidden="true" />
-                {t("notFound.console")}
+                {t(homeLabelKey)}
               </Link>
             </Button>
             <Button variant="outline" asChild>

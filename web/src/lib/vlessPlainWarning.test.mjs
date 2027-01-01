@@ -5,7 +5,7 @@ import {
   shouldWarnVlessPlain,
 } from "./vlessPlainWarning.ts";
 
-test("shouldWarnVlessPlain: 仅 VLESS + security=none + 公网 IP 才警告", () => {
+test("shouldWarnVlessPlain: VLESS / Trojan + security=none + 公网 IP 才警告", () => {
   const base = {
     protocol: "vless",
     security: "none",
@@ -15,7 +15,7 @@ test("shouldWarnVlessPlain: 仅 VLESS + security=none + 公网 IP 才警告", ()
   assert.equal(shouldWarnVlessPlain({ ...base, security: "tls" }), false);
   assert.equal(shouldWarnVlessPlain({ ...base, security: "reality" }), false);
   assert.equal(shouldWarnVlessPlain({ ...base, protocol: "vmess" }), false);
-  assert.equal(shouldWarnVlessPlain({ ...base, protocol: "trojan" }), false);
+  assert.equal(shouldWarnVlessPlain({ ...base, protocol: "trojan" }), true);
   assert.equal(shouldWarnVlessPlain({ ...base, protocol: "shadowsocks" }), false);
 });
 

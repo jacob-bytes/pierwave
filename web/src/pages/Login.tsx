@@ -98,6 +98,7 @@ export default function LoginPage() {
                   autoFocus
                   required
                   aria-required="true"
+                  aria-invalid={errorMessage !== null}
                   aria-describedby={errorMessage ? "login-error" : undefined}
                   placeholder="admin"
                 />
@@ -117,6 +118,7 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   required
                   aria-required="true"
+                  aria-invalid={errorMessage !== null}
                   aria-describedby={errorMessage ? "login-error" : undefined}
                   placeholder={t("login.passwordPlaceholder")}
                 />

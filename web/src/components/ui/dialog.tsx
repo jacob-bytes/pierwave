@@ -7,11 +7,24 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 import { t } from "@/i18n"
+import {
+  DialogFocusReturnContext,
+  focusReturnTarget,
+  useDialogFocusReturn,
+} from "@/lib/dialogFocus"
 
 function Dialog({
+  open,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  // 受控打开且没有 DialogTrigger 时，Radix 关闭后会把焦点丢给 body；
+  // 这里统一记录触发元素，由 DialogContent 的 onCloseAutoFocus 归还。
+  const focusReturn = useDialogFocusReturn(open)
+  return (
+    <DialogFocusReturnContext.Provider value={focusReturn}>
+      <DialogPrimitive.Root data-slot="dialog" open={open} {...props} />
+    </DialogFocusReturnContext.Provider>
+  )
 }
 
 function DialogTrigger({
@@ -52,10 +65,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const focusReturn = React.useContext(DialogFocusReturnContext)
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -65,6 +80,20 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-lg light:shadow-pop ring-1 ring-foreground/10 outline-none sm:max-w-sm data-open:animate-in data-open:duration-200 data-open:fade-in-0 data-open:slide-in-from-top-1 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:slide-out-to-top-1 data-closed:zoom-out-95 ease-out-soft",
           className
         )}
+        onCloseAutoFocus={(event) => {
+          // 调用方自己接管时（例如链详情按行精确归还）完全尊重它的决定。
+          onCloseAutoFocus?.(event)
+          if (event.defaultPrevented || !focusReturn) return
+          const target = focusReturnTarget(
+            focusReturn.openerRef.current,
+            event.currentTarget as HTMLElement | null,
+            focusReturn.openRef.current === true
+          )
+          if (!target) return
+          // 无 DialogTrigger 时 Radix 已 preventDefault 并放弃归还，这里接管。
+          event.preventDefault()
+          target.focus({ preventScroll: true })
+        }}
         {...props}
       >
         {children}

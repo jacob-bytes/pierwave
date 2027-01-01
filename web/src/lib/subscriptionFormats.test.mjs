@@ -21,6 +21,7 @@ test("SUBSCRIPTION_FORMATS matches the backend exporter registry order", () => {
     "loon",
     "qx",
     "singbox",
+    "uri",
     "shadowrocket",
     "v2ray",
     "singbox-full",
@@ -29,8 +30,8 @@ test("SUBSCRIPTION_FORMATS matches the backend exporter registry order", () => {
   assert.equal(DEFAULT_SUBSCRIPTION_FORMAT, "clash");
 });
 
-test("registry has 13 unique ids and egern builds a target URL", () => {
-  assert.equal(SUBSCRIPTION_FORMATS.length, 13);
+test("registry has 14 unique ids and egern builds a target URL", () => {
+  assert.equal(SUBSCRIPTION_FORMATS.length, 14);
   assert.equal(
     new Set(SUBSCRIPTION_FORMATS).size,
     SUBSCRIPTION_FORMATS.length,

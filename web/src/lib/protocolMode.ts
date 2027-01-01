@@ -4,7 +4,7 @@
  * 与后端 `crates/domain/src/protocol.rs` 对齐：
  * - `tcp` 只监听 TCP；`udp` 只监听 UDP（TCP 端口不监听）；
  * - `both` 在同一端口号上同时监听 TCP 与 UDP；
- * - `realm` 固定双开，不接受「仅 UDP」（`forward.protocol_udp_requires_native`）；
+ * - `realm` 不支持「仅 UDP」（`tcp` 仅 TCP，`both` 才双开；`forward.protocol_udp_requires_native`）；
  * - 加密链（`transport = tls`）只走 TCP，`udp` / `both` 都不可选；
  * - `tunnel` 链自带加密且当前只支持 TCP，`udp` / `both` 都不可选。
  *

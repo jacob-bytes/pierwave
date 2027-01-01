@@ -644,12 +644,13 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
           ) : null}
 
           <div className="grid gap-2 text-xs sm:grid-cols-2">
-            <div className="flex items-baseline justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2">
-              <span className="text-muted-foreground">
+            {/* 值放不下时整段换到下一行（而不是截断），窄屏与 768 两列都能看全。 */}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-lg border bg-muted/20 px-3 py-2">
+              <span className="shrink-0 text-muted-foreground">
                 {t("settings.backup.remote.lastSuccess")}
               </span>
               <span
-                className="truncate font-medium tabular-nums"
+                className="ml-auto min-w-0 text-right font-medium break-words tabular-nums"
                 title={
                   statusData?.last_success_at
                     ? formatAbsoluteTime(statusData.last_success_at)
@@ -662,13 +663,13 @@ function RemoteBackupForm({ initial }: { initial: Settings }) {
                 )}
               </span>
             </div>
-            <div className="flex items-baseline justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2">
-              <span className="text-muted-foreground">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-lg border bg-muted/20 px-3 py-2">
+              <span className="shrink-0 text-muted-foreground">
                 {t("settings.backup.remote.lastFailure")}
               </span>
               <span
                 className={cn(
-                  "truncate font-medium tabular-nums",
+                  "ml-auto min-w-0 text-right font-medium break-words tabular-nums",
                   tone === "failed" && "text-destructive",
                 )}
                 title={

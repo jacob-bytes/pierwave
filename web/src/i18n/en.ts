@@ -45,7 +45,9 @@ const en = {
   },
   notFound: {
     description: "This address does not exist or has been moved.",
+    pageTitle: "Page not found",
     console: "Back to console",
+    backAccount: "Back to my account",
     status: "View public status",
     back: "Go back",
   },
@@ -106,7 +108,7 @@ const en = {
       realm: {
         label: "realm",
         short: "realm subprocess · TCP/UDP",
-        desc: "Runs the realm (v2.9.6) subprocess: always listens on both TCP and UDP (UDP-only is not supported) with weighted load balancing; health can only be probed at the port level. If realm is not installed, the rule shows “not listening + realm not installed”.",
+        desc: "Runs the realm (v2.9.6) subprocess: listens according to protocol mode (tcp for TCP only, both for TCP and UDP; UDP-only is not supported) with weighted load balancing; health can only be probed at the port level. If realm is not installed, the rule shows “not listening + realm not installed”.",
         notInstalled: "realm is not installed on this server",
       },
       nftables: {
@@ -129,7 +131,7 @@ const en = {
     },
     udp: "UDP",
     udpRealmTitle:
-      "The realm engine always forwards both TCP and UDP; UDP-only is not supported.",
+      "The realm engine does not support UDP-only: protocol=tcp forwards TCP only, protocol=both forwards TCP and UDP.",
     protocol: {
       tcp: "TCP",
       udp: "UDP",
@@ -688,6 +690,7 @@ const en = {
     usersUnit: "users",
     instancesUnit: "instances",
     usersAndPackagesHint: "{packages} package templates",
+    usersAndPackagesHintOne: "{packages} package template",
     forwardChains: "Forward chains",
     forwardChainsHint: "Blocked {blocked} · degraded {degraded}",
     todayTraffic: "Traffic today",
@@ -1217,6 +1220,7 @@ const en = {
       mapStatusAbnormal: "Abnormal",
       mapLegendTiersTitle: "Nodes",
       mapLegendTier: "{range} nodes",
+      mapLegendTierOne: "{range} node",
       mapLegendNone: "No nodes",
       mapLegendOnline: "Online (no ring)",
       mapLegendOffline: "Offline",
@@ -1985,8 +1989,12 @@ const en = {
     packageBreakdown: {
       title: "Package details",
       desc: "{count} package instances; quota and status are calculated at this moment.",
+      descOne:
+        "{count} package instance; quota and status are calculated at this moment.",
       aria: "View {count} package details for {username}",
+      ariaOne: "View {count} package detail for {username}",
       triggerTitle: "{count} packages; click to view details",
+      triggerTitleOne: "{count} package; click to view details",
       onlyFirst:
         "Showing the first {shown} only; open Manage packages for the full list.",
     },
@@ -2177,6 +2185,7 @@ const en = {
       loon: "Loon",
       qx: "Quantumult X",
       singbox: "sing-box (fragment, legacy only)",
+      uri: "Generic URI",
       shadowrocket: "Shadowrocket",
       v2ray: "V2Ray",
       "singbox-full": "sing-box (full config)",
@@ -3138,6 +3147,7 @@ const en = {
     apiTokens: {
       title: "API access",
       desc: "For scripts and MCP; only a hash is stored, the plaintext is shown exactly once at creation.",
+      tableCaption: "API token list",
       create: "Create token",
       creating: "Creating…",
       created: "Token created",
@@ -3913,9 +3923,10 @@ const en = {
       certEmptySuffix: " and come back to bind it.",
       securityChanged:
         "Security changed from TLS to {security}; the certificate binding was cleared. Saving applies immediately.",
-      vlessPlainTitle: "Xray 26 clients will reject this node",
+      vlessPlainTitle:
+        "Xray 26 clients will reject this node (plaintext VLESS / Trojan)",
       vlessPlainBody:
-        "Server address {address} is a public IP: Xray 26 clients reject this subscription when VLESS has no TLS / REALITY. Use TLS / REALITY or a domain name instead.",
+        "Server address {address} is a public IP: Xray 26 clients reject this subscription when VLESS or Trojan has no TLS / REALITY (this applies to every VLESS transport and to plaintext Trojan). Use TLS / REALITY or a domain name instead.",
       enabled: "Enabled",
       enabledHint:
         "Disabled nodes are kept but are not written into the delivered config.",
@@ -5562,6 +5573,10 @@ const en = {
     "package.chain_template_not_found": "Chain template not found: {template_ids}",
     "package.forward_limit_invalid":
       "Self-service forward limit must not be negative (0 means not allowed)",
+    "package.forward_limit_zero":
+      "Self-service forwarding is not included in this package",
+    "package.forward_servers_empty":
+      "Self-service forwarding is enabled, but no server is authorized",
     "package.forward_server_invalid": "Server id must not be empty",
     "package.forward_server_not_found": "Server not found: {server_ids}",
     "chain.tunnel_noise_udp_requires_upgrade": "Noise-mode UDP relay needs agents on protocol {required} or newer; servers: {server}",
@@ -5627,7 +5642,7 @@ const en = {
     "chain.protocol_invalid": "Unsupported chain protocol \"{protocol}\" (choose tcp, udp or both)",
     "chain.protocol_udp_with_tls": "Encrypted chains only carry TCP; UDP-only is not allowed",
     "forward.protocol_invalid": "Unsupported forward protocol \"{protocol}\" (choose tcp, udp or both)",
-    "forward.protocol_udp_requires_native": "The realm engine always forwards both TCP and UDP; UDP-only requires the native or nftables engine",
+    "forward.protocol_udp_requires_native": "The realm engine does not support UDP-only: protocol=tcp forwards TCP only, protocol=both forwards TCP and UDP; use native or nftables for UDP-only",
     "chain.tls_requires_realm": "Hop-to-hop TLS requires the realm engine",
     "chain.tls_requires_two_hops": "Hop-to-hop TLS needs at least two groups",
     "chain.tls_udp_unsupported": "Encrypted chains do not support UDP; disable UDP on this chain",
@@ -6043,6 +6058,19 @@ const en = {
       "This action requires confirming sign-out of other sessions (missing others=1)",
     "settings.telegram_bot_token_invalid": "Telegram Bot Token is invalid",
     "settings.webhook_url_invalid": "Webhook URL is invalid",
+    "settings.contact_email_invalid": "Contact email is invalid",
+    "settings.contact_url_invalid": "Contact link must be a valid https:// URL",
+    "settings.contact_note_invalid": "Contact note is invalid",
+    "settings.contact_telegram_invalid": "Telegram contact must look like @name or https://t.me/name",
+    "settings.announcement_invalid": "Announcement is invalid",
+    "settings.announcement_level_invalid": "Announcement level must be info or warning",
+    "settings.master_country_override_invalid":
+      "Master country/region code must be a two-letter ISO code or blank",
+    "settings.master_geo_url_invalid": "Master location probe URL is invalid",
+    "settings.telegram_chat_id_invalid": "Telegram chat ID is invalid",
+    "settings.telegram_admin_chat_ids_invalid": "Telegram admin chat ID list is invalid",
+    "settings.user_bot_username_invalid": "User bot username is invalid",
+    "settings.alert_events_invalid": "Alert event list is invalid",
     "store.currency_unsupported": "Only CNY is supported; {currency} is not supported",
     "store.duplicate_pending":
       "You already have an order for this package in progress; wait for an administrator to confirm or activate it, or cancel the old pending order",

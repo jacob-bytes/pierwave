@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   ME_CONTENT_MAX_WIDTH,
   SIDEBAR_STORAGE_KEY,
+  isKnownConsolePath,
   isMePath,
   parseSidebarPreference,
   resolveSidebarCollapsed,
@@ -105,4 +106,81 @@ test("a manual choice always wins over the role / path default", () => {
 
 test("sidebar storage key stays stable", () => {
   assert.equal(SIDEBAR_STORAGE_KEY, "pierwave.sidebar");
+});
+
+test("admin known routes cover the console and /me sections", () => {
+  for (const path of [
+    "/",
+    "/servers",
+    "/servers/abc/nodes",
+    "/servers/abc/outbounds",
+    "/servers/abc/forwards",
+    "/chains",
+    "/chain-templates",
+    "/forward-usage",
+    "/nodes",
+    "/users",
+    "/subscriptions",
+    "/packages",
+    "/orders",
+    "/logs",
+    "/events",
+    "/audit",
+    "/rules",
+    "/certificates",
+    "/settings",
+    "/me",
+    "/me/subscription",
+    "/me/forwards",
+    "/me/packages",
+    "/me/store",
+    "/store",
+    "/login",
+    "/servers/", // 末尾斜杠归一化
+  ]) {
+    assert.equal(isKnownConsolePath(path, "admin"), true, path);
+  }
+  for (const path of [
+    "/does-not-exist",
+    "/servers/abc/unknown",
+    "/servers/abc/nodes/extra",
+    "/servers//nodes",
+    "/me/unknown",
+    "/settings/security",
+    "/logz",
+    "",
+    null,
+    undefined,
+  ]) {
+    assert.equal(isKnownConsolePath(path, "admin"), false, String(path));
+  }
+});
+
+test("member known routes exclude admin-only pages", () => {
+  for (const path of [
+    "/",
+    "/me",
+    "/me/subscription",
+    "/me/forwards",
+    "/me/packages",
+    "/me/store",
+    "/subscriptions",
+    "/store",
+    "/login",
+  ]) {
+    assert.equal(isKnownConsolePath(path, "user"), true, path);
+  }
+  for (const path of [
+    "/servers",
+    "/servers/abc/nodes",
+    "/users",
+    "/packages",
+    "/orders",
+    "/logs",
+    "/settings",
+    "/chains",
+    "/does-not-exist",
+  ]) {
+    assert.equal(isKnownConsolePath(path, "user"), false, path);
+  }
 });

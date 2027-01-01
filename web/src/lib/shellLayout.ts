@@ -22,6 +22,72 @@ export function isMePath(pathname: string | null | undefined): boolean {
   return pathname === "/me" || pathname.startsWith("/me/");
 }
 
+/** 去掉末尾斜杠，用于路由表匹配（`/servers/` 与 `/servers` 视为同一路径）。 */
+function normalizeRoutePath(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+/**
+ * 后台 / 自助区已注册的路径（与 App.tsx 路由表一一对应）。
+ *
+ * 未知路径由 `*` 路由渲染 404，但仍包在 AppShell 里；标题与面包屑如果只按
+ * 导航项回落，就会显示成「概览」。这里给 AppShell 一个角色相关的已知路径
+ * 判断：普通用户访问管理端路径（`/servers` 等）也应当算 404。
+ */
+const ADMIN_ROUTES = new Set([
+  "/",
+  "/login",
+  "/servers",
+  "/chains",
+  "/chain-templates",
+  "/forward-usage",
+  "/nodes",
+  "/users",
+  "/subscriptions",
+  "/packages",
+  "/orders",
+  "/logs",
+  "/events",
+  "/audit",
+  "/rules",
+  "/certificates",
+  "/settings",
+  "/me",
+  "/me/subscription",
+  "/me/forwards",
+  "/me/packages",
+  "/me/store",
+  "/store",
+]);
+
+const MEMBER_ROUTES = new Set([
+  "/",
+  "/login",
+  "/me",
+  "/me/subscription",
+  "/me/forwards",
+  "/me/packages",
+  "/me/store",
+  "/subscriptions",
+  "/store",
+]);
+
+const SERVER_SECTION_ROUTE = /^\/servers\/[^/]+\/(?:nodes|outbounds|forwards)$/;
+
+/** 当前路径是否是当前角色可到达的已注册路由（否则就是 404 页）。 */
+export function isKnownConsolePath(
+  pathname: string | null | undefined,
+  role: "admin" | "user",
+): boolean {
+  if (!pathname) return false;
+  const normalized = normalizeRoutePath(pathname);
+  if (SERVER_SECTION_ROUTE.test(normalized)) return role === "admin";
+  return role === "admin"
+    ? ADMIN_ROUTES.has(normalized)
+    : MEMBER_ROUTES.has(normalized);
+}
+
 /**
  * 解析 localStorage 里的原始值。
  *

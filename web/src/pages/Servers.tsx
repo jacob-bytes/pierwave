@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -746,6 +746,8 @@ function ServerNodeSummaryRow({ server }: { server: Server }) {
 
 /** 服务器详情入口；所有宽度都显示（桌面端 xl 以上列已展开也保留详情）。 */
 function ServerDetailsPopover({ server }: { server: Server }) {
+  // Popover 以 role="dialog" 呈现；用可见标题作为可访问名称，读屏才知道这是哪台服务器。
+  const titleId = useId();
   const state = xrayState(server);
   const percent = memoryPercent(server);
   const heartbeat = heartbeatInfo(server.health_at);
@@ -774,11 +776,14 @@ function ServerDetailsPopover({ server }: { server: Server }) {
       <PopoverContent
         align="end"
         collisionPadding={8}
+        aria-labelledby={titleId}
         data-server-details-popover
         className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto p-3.5"
       >
         <PopoverHeader>
-          <PopoverTitle className="text-sm">{server.name}</PopoverTitle>
+          <PopoverTitle id={titleId} className="text-sm">
+            {server.name}
+          </PopoverTitle>
           <PopoverDescription className="truncate font-mono text-[13px]">
             {server.address}
           </PopoverDescription>
@@ -1835,7 +1840,11 @@ export default function ServersPage() {
           title={
             <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
               {renderServerFlag(server)}
-              <span data-slot="server-name" className="min-w-0 truncate">
+              <span
+                data-slot="server-name"
+                className="min-w-0 truncate"
+                title={server.name}
+              >
                 {server.name}
               </span>
             </span>

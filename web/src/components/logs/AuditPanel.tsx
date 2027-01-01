@@ -267,10 +267,15 @@ function SummaryCell({
   const visible = items.slice(0, SUMMARY_LIMIT);
   const hidden = items.slice(SUMMARY_LIMIT);
 
+  // 桌面表格里保持单行；窄屏卡片（320/360）里长摘要（例如
+  // “User verify01: wrong password”）必须能在卡片内折行，不能被裁掉。
   return (
     <div className="flex max-w-[440px] flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
       {visible.map((item, index) => (
-        <span key={`${index}-${item}`} className="whitespace-nowrap">
+        <span
+          key={`${index}-${item}`}
+          className="min-w-0 max-w-full break-words whitespace-nowrap max-sm:whitespace-normal"
+        >
           {index > 0 ? (
             <span aria-hidden="true" className="px-1 text-muted-foreground">
               ·

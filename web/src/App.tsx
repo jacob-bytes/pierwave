@@ -337,7 +337,15 @@ function AuthenticatedApp() {
             />
             <Route path="store" element={<MeStorePage />} />
             <Route index element={<Navigate to="/me" replace />} />
-            <Route path="*" element={<NotFoundPage homePath="/me" />} />
+            <Route
+              path="*"
+              element={
+                <NotFoundPage
+                  homePath="/me"
+                  homeLabelKey="notFound.backAccount"
+                />
+              }
+            />
           </Route>
         )}
       </Routes>

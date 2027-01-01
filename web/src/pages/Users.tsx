@@ -3,7 +3,7 @@ import {
   useApplyPendingWatcher,
 } from "@/lib/useApplyPendingWatcher";
 import { ApplyPendingNotice } from "@/components/servers/ApplyPendingWatcher";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -216,6 +216,8 @@ function QuotaExceededBadge() {
 
 /** 套餐列的「N 张」入口：点开就能看到每张卡的 套餐名 · 已用/额度 · 状态。 */
 function PackageBreakdownPopover({ user }: { user: UserView }) {
+  // Popover 以 role="dialog" 呈现：用可见标题作为可访问名称。
+  const titleId = useId();
   const packages = user.packages ?? [];
   const count = user.package_count;
 
@@ -238,20 +240,39 @@ function PackageBreakdownPopover({ user }: { user: UserView }) {
           variant="outline"
           size="sm"
           className="h-6 rounded-full px-2 text-xs font-normal text-muted-foreground"
-          aria-label={t("users.packageBreakdown.aria", {
-            username: user.username,
-            count,
-          })}
-          title={t("users.packageBreakdown.triggerTitle", { count })}
+          aria-label={
+            count === 1
+              ? t("users.packageBreakdown.ariaOne", {
+                  username: user.username,
+                  count,
+                })
+              : t("users.packageBreakdown.aria", {
+                  username: user.username,
+                  count,
+                })
+          }
+          title={
+            count === 1
+              ? t("users.packageBreakdown.triggerTitleOne", { count })
+              : t("users.packageBreakdown.triggerTitle", { count })
+          }
         >
           {t("users.packageCount", { n: count })}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80">
+      <PopoverContent
+        align="start"
+        aria-labelledby={titleId}
+        className="w-80"
+      >
         <PopoverHeader>
-          <PopoverTitle className="text-sm">{t("users.packageBreakdown.title")}</PopoverTitle>
+          <PopoverTitle id={titleId} className="text-sm">
+            {t("users.packageBreakdown.title")}
+          </PopoverTitle>
           <PopoverDescription className="text-xs">
-            {t("users.packageBreakdown.desc", { count })}
+            {count === 1
+              ? t("users.packageBreakdown.descOne", { count })
+              : t("users.packageBreakdown.desc", { count })}
           </PopoverDescription>
         </PopoverHeader>
         <ul className="flex flex-col divide-y divide-border">
@@ -572,7 +593,7 @@ export default function UsersPage() {
       <div className="space-y-1">
         {user.package_count === 0 ? (
           <p
-            className="w-48 text-[13px] text-muted-foreground"
+            className="w-48 max-w-full text-[13px] text-muted-foreground"
             title={t("users.noPackagesTitle")}
           >
             —
@@ -583,7 +604,7 @@ export default function UsersPage() {
             quotaBytes={user.package_quota_bytes}
             label={null}
             align="end"
-            className="w-48"
+            className="w-48 max-w-full"
           />
         )}
         {user.quota_exceeded ? (

@@ -62,6 +62,7 @@ import {
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -330,6 +331,9 @@ export function ApiTokensCard() {
             <SkeletonTable rows={3} columns={COLUMN_COUNT} />
           ) : null}
           <Table className={cn("min-w-[860px]", tokens.isPending && "hidden")}>
+            <TableCaption className="sr-only">
+              {t("settings.apiTokens.tableCaption")}
+            </TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("settings.apiTokens.columns.name")}</TableHead>

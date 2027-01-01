@@ -579,7 +579,9 @@ export default function WorldNodeMap({
                     opacity: `calc(${TIER_DOT_ALPHA[tier]} * var(--world-map-dot-strength, 1))`,
                   }}
                 />
-                {t("overview.serverHealth.mapLegendTier", { range })}
+                {range === "1"
+                  ? t("overview.serverHealth.mapLegendTierOne", { range })
+                  : t("overview.serverHealth.mapLegendTier", { range })}
               </span>
             ))}
           </span>

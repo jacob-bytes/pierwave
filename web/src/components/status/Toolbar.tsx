@@ -271,6 +271,10 @@ export function Toolbar({
         value={filter}
         onChange={onFilter}
         label={t("publicStatus.toolbar.filter")}
+        // 320px 英文四个筛选标签总宽约 312px，放不下一行：允许该组自身换行，
+        // 页面不产生横向滚动。高度只在 <359px 放开（max-sm:h-12 在生成 CSS
+        // 里更靠后，所以这里要 !）；359px 起仍是原来的一行 48px，不回归。
+        className="max-sm:max-w-full max-sm:flex-wrap max-[359px]:h-auto!"
       />
 
       {narrowing ? (
