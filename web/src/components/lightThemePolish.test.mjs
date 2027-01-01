@@ -28,6 +28,10 @@ const meter = read("components/status/Meter.tsx");
 const skeleton = read("components/status/StatusSkeleton.tsx");
 const statusHeader = read("components/status/StatusHeader.tsx");
 const hero = read("components/status/Hero.tsx");
+const globe = read("components/status/NodeGlobe.tsx");
+const worldMap = read("components/overview/WorldNodeMap.tsx");
+const meTrafficBars = read("components/me/MeTrafficBars.tsx");
+const forwardUsage = read("components/me/MyForwardUsageCard.tsx");
 const servers = read("pages/Servers.tsx");
 const users = read("pages/Users.tsx");
 const statusDetail = read("pages/StatusDetail.tsx");
@@ -38,6 +42,9 @@ const chainBadge = read("components/overview/ChainStatusBadge.tsx");
 const chainsPage = read("pages/Chains.tsx");
 const flowCard = read("components/overview/chain-template-flow/FlowCard.tsx");
 const templateList = read("components/overview/ChainTemplateInsightList.tsx");
+const eventsPanel = read("components/logs/EventsPanel.tsx");
+const accountActivity = read("components/me/AccountActivityList.tsx");
+const mePackages = read("pages/me/Packages.tsx");
 const serverFilter = read("components/overview/ServerFilter.tsx");
 const serverHealth = read("components/overview/ServerHealthView.tsx");
 const segmentChart = read("components/overview/ChainSegmentTrendChart.tsx");
@@ -106,6 +113,29 @@ test("public status meters keep the original narrow 4px track in both themes", (
   assert.doesNotMatch(skeleton, /h-2/);
 });
 
+test("data series use a cool second colour in light; dark keeps warning orange", () => {
+  assert.match(css, /--chart-secondary:\s*var\(--warning\);/);
+  assert.match(css, /--chart-secondary:\s*var\(--chart-4\);/);
+  for (const source of [meTrafficBars, forwardUsage]) {
+    assert.match(source, /var\(--chart-secondary\)/);
+    assert.doesNotMatch(source, /var\(--warning\)/);
+  }
+  assert.match(forwardUsage, /bg-chart-secondary/);
+});
+
+test("light globe / map markers follow green online and amber partial; dark stays blue", () => {
+  assert.match(css, /--globe-marker-online: #16a34a;/);
+  assert.match(css, /--globe-marker-partial: #b45309;/);
+  assert.match(css, /--globe-arc: #3b5bdb;/);
+  // Dark block still carries the original brand blue for online + partial.
+  assert.match(css, /--globe-marker-online: #6b8af7;/);
+  assert.match(css, /--globe-marker-partial: #6b8af7;/);
+  assert.match(css, /\.globe-mark-partial[\s\S]{0,120}var\(--globe-marker-partial\)/);
+  assert.match(globe, /read\("--globe-marker-partial"\)/);
+  assert.match(globe, /runtime\.colors\.markerPartial/);
+  assert.match(worldMap, /online: "var\(--globe-marker-online\)"/);
+});
+
 test("online dots are green in light while dark keeps brand blue", () => {
   assert.match(
     serverCard,
@@ -135,6 +165,20 @@ test("online dots are green in light while dark keeps brand blue", () => {
   assert.match(
     batchUpgrade,
     /badgeClass: "bg-success\/5 text-success dark:bg-primary\/10 dark:text-primary"/,
+  );
+  // Positive activity events (recovered) read green; removed stays destructive.
+  assert.match(
+    eventsPanel,
+    /badge: "bg-success\/5 text-success dark:bg-primary\/10 dark:text-primary"/,
+  );
+  assert.match(eventsPanel, /dot: "bg-success dark:bg-primary"/);
+  assert.match(
+    accountActivity,
+    /restored: "bg-success\/5 text-success dark:bg-primary\/10 dark:text-primary"/,
+  );
+  assert.match(
+    mePackages,
+    /bg-success\/5 text-success dark:bg-primary\/10 dark:text-primary/,
   );
 });
 

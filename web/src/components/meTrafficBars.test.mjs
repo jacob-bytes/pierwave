@@ -62,7 +62,7 @@ test("bars: downlink and uplink are solid primary fills, no diagonal pattern", (
   assert.match(BARS, /flex-col-reverse/);
 });
 
-test("cumulative line: overlay, warning color, 3-tick right axis, tooltip row", () => {
+test("cumulative line: overlay, chart-secondary color, 3-tick right axis, tooltip row", () => {
   // 累计线按计费量（weighted）累加，与顶部 chip / 套餐卡同一口径。
   assert.match(BARS, /trafficWeightedCumulativePoints\(slots, range\)/);
   assert.match(BARS, /trafficWeightedDayTotal\(hovered\)/);
@@ -73,7 +73,7 @@ test("cumulative line: overlay, warning color, 3-tick right axis, tooltip row", 
   assert.match(BARS, /trafficCumulativeAxisTicks\(cumulativeTotal\)/);
   assert.match(BARS, /data-slot="me-traffic-cumulative"/);
   assert.match(BARS, /data-slot="me-traffic-cumulative-line"/);
-  assert.match(BARS, /stroke="var\(--warning\)"/);
+  assert.match(BARS, /stroke="var\(--chart-secondary\)"/);
   assert.match(BARS, /vectorEffect="non-scaling-stroke"/);
   assert.match(BARS, /data-slot="me-traffic-cumulative-dot"/);
   assert.match(BARS, /data-cumulative=\{point\.cumulative\}/);

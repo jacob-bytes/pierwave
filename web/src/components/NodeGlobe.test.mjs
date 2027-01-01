@@ -75,13 +75,14 @@ test("the globe is decorative and pointer-driven: no clicks, no drill-down", () 
   assert.match(globe, /removeEventListener\("pointerleave"/);
 });
 
-test("marker states: blue dot online, blue ring partial, red dot offline", () => {
+test("marker states: filled dot online, hollow ring partial, red dot offline", () => {
   // 颜色只来自 CSS 变量，成对定义。
   for (const variable of [
     "--globe-dot",
     "--globe-dot-center-alpha",
     "--globe-dot-edge-alpha",
     "--globe-marker-online",
+    "--globe-marker-partial",
     "--globe-marker-fill",
     "--globe-marker-stroke",
     "--globe-marker-ink",
@@ -99,7 +100,8 @@ test("marker states: blue dot online, blue ring partial, red dot offline", () =>
     "颜色必须走 CSS 变量",
   );
 
-  // 语义纯函数：只有蓝点 / 蓝圈 / 红点；红色只给离线，聚合只加数字。
+  // 语义纯函数仍用历史键名 blue/red 表示「实心点 / 空心圈 / 红点」；
+  // 具体颜色由 CSS token 按主题决定（亮色在线绿、部分离线琥珀，暗色品牌蓝）。
   assert.match(globe, /globeMarkerStyle\(node\)/);
   assert.match(globe, /style\.stroke === "blue"/);
   assert.match(globe, /style\.fill === "blue"/);
@@ -342,16 +344,16 @@ test("both locales carry the three-state legend and the hint", () => {
   }
   // 图例正文说明聚合数字，三态逐行给出；降级不再是红边。
   assert.match(zh, /一个点代表一个国家或地区，数字是节点数/);
-  assert.match(zh, /globeLegendOnline: "蓝点 = 在线"/);
-  assert.match(zh, /globeLegendPartial: "蓝圈 = 部分离线"/);
+  assert.match(zh, /globeLegendOnline: "实心点 = 在线"/);
+  assert.match(zh, /globeLegendPartial: "空心圈 = 部分离线"/);
   assert.match(zh, /globeLegendOffline: "红点 = 离线"/);
   assert.match(zh, /globeStatusOnline: "在线"/);
   assert.match(zh, /globeStatusPartial: "部分异常"/);
   assert.match(zh, /globeStatusDegraded: "降级"/);
   assert.match(zh, /globeStatusOffline: "离线"/);
   assert.match(en, /One dot per country or region/);
-  assert.match(en, /globeLegendOnline: "Blue dot = online"/);
-  assert.match(en, /globeLegendPartial: "Blue ring = partial"/);
+  assert.match(en, /globeLegendOnline: "Filled dot = online"/);
+  assert.match(en, /globeLegendPartial: "Hollow ring = partial offline"/);
   assert.match(en, /globeLegendOffline: "Red dot = offline"/);
   assert.match(en, /globeStatusOnline: "Online"/);
   assert.match(en, /globeStatusPartial: "Partial"/);

@@ -52,11 +52,11 @@ test("计费口径说明放在卡头右侧，不占数据行", () => {
   );
 });
 
-test("双线图：两条 path、primary / warning、图例明确", () => {
+test("双线图：两条 path、primary / chart-secondary、图例明确", () => {
   assert.match(source, /data-slot="me-forward-usage-line-forward"/);
   assert.match(source, /data-slot="me-forward-usage-line-chain"/);
   assert.match(source, /stroke="var\(--primary\)"/);
-  assert.match(source, /stroke="var\(--warning\)"/);
+  assert.match(source, /stroke="var\(--chart-secondary\)"/);
   // 自绘 SVG，不引入新的图表依赖；复用纯几何模块。
   assert.match(source, /<svg/);
   assert.doesNotMatch(source, /from "recharts"/);
@@ -71,7 +71,7 @@ test("双线图：两条 path、primary / warning、图例明确", () => {
   assert.match(source, /t\("forwardUsage\.forwardLabel"\)/);
   assert.match(source, /t\("forwardUsage\.chainLabel"\)/);
   // 图例样本与线同色。
-  assert.match(source, /series === "forward" \? "bg-primary" : "bg-warning"/);
+  assert.match(source, /series === "forward" \? "bg-primary" : "bg-chart-secondary"/);
 });
 
 test("x 轴 7 个日期，首尾贴边不越界", () => {

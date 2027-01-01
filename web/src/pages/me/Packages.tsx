@@ -228,7 +228,7 @@ function EventRow({
           "relative z-10 mt-0.5 grid size-7 shrink-0 place-items-center rounded-full ring-4 ring-card",
           removed
             ? "bg-destructive/10 text-destructive"
-            : "bg-primary/10 text-primary",
+            : "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
         )}
       >
         {removed ? (

@@ -59,7 +59,7 @@ const ICON_TONE: Record<string, string> = {
   login: "bg-primary/10 text-primary",
   fetch: "bg-muted text-muted-foreground",
   removed: "bg-destructive/5 text-destructive",
-  restored: "bg-primary/10 text-primary",
+  restored: "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
 };
 
 /**

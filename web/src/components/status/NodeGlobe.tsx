@@ -97,8 +97,9 @@ import { cn } from "@/lib/utils";
  *    左上弧加一圈很淡的蓝色边缘光（环状 mask 只保留最外圈的一段弧，不是
  *    均匀描边）。落影仍是 `0 24px 40px -24px` 的柔和投影。
  * 3. 节点只有三种状态形态，不再用红边表示异常：
- *    - 全部在线：品牌蓝实心点 7px（亮 / 暗各自一档，见 --globe-marker-online）；
- *    - 部分离线（含降级 / 部分在线）：蓝色空心圈 9px + 1.5px 蓝描边；
+ *    - 全部在线：实心点 7px（亮色绿 / 暗色品牌蓝，见 --globe-marker-online）；
+ *    - 部分离线（含降级 / 部分在线）：空心圈 9px + 1.5px 描边（亮色琥珀 /
+ *      暗色品牌蓝，见 --globe-marker-partial）；
  *    - 全部离线：红色实心点 7px（全图唯一红，也只有它有 2.4s 的淡呼吸脉冲；
  *      reduced-motion 下关闭）。
  *    聚合点只额外挂一个 10px 数字徽标，单点不写数字；悬停仍显示名称 / 延迟 /
@@ -294,8 +295,10 @@ interface GlobeColors {
   /** 当前主题的点阵透明度区间：暗色 0.5–0.9、亮色 0.25–0.7。 */
   dotCenterAlpha: number;
   dotEdgeAlpha: number;
-  /** 品牌蓝：在线实心点 / 部分离线空心圈。 */
+  /** 在线实心点：亮色绿 / 暗色品牌蓝。 */
   markerOnline: string | null;
+  /** 部分离线空心圈：亮色琥珀 / 暗色品牌蓝。 */
+  markerPartial: string | null;
   /** 空心圈与数字徽标的底（亮色白 / 暗色球面深底）。 */
   markerFill: string | null;
   markerStroke: string | null;
@@ -305,7 +308,7 @@ interface GlobeColors {
   markerHalo: string | null;
   /** 含离线聚合的红描边 / 离线单点的实心红；降级永远不用它。 */
   abnormal: string | null;
-  /** 主控连线的品牌蓝；缺失时回退到在线标记的品牌蓝。 */
+  /** 主控连线（数据）：保持品牌蓝；缺失时回退到在线标记色。 */
   arc: string | null;
 }
 
@@ -338,6 +341,7 @@ function readGlobeColors(): GlobeColors {
       dotCenterAlpha: GLOBE_DOT_CENTER_ALPHA,
       dotEdgeAlpha: GLOBE_DOT_EDGE_ALPHA,
       markerOnline: null,
+      markerPartial: null,
       markerFill: null,
       markerStroke: null,
       markerInk: null,
@@ -364,6 +368,7 @@ function readGlobeColors(): GlobeColors {
       GLOBE_DOT_EDGE_ALPHA,
     ),
     markerOnline: read("--globe-marker-online"),
+    markerPartial: read("--globe-marker-partial"),
     markerFill: read("--globe-marker-fill"),
     markerStroke: read("--globe-marker-stroke"),
     markerInk: read("--globe-marker-ink"),
@@ -900,8 +905,8 @@ export function NodeGlobe({
       }
 
       // 节点：一个国家 / 地区只画一盏灯，只有三种状态形态：
-      // - 全部在线 → 蓝色实心点 7px；
-      // - 部分离线 / 降级 → 蓝色空心圈 9px + 1.5px 蓝描边；
+      // - 全部在线 → 实心点 7px（亮绿 / 暗蓝）；
+      // - 部分离线 / 降级 → 空心圈 9px + 1.5px 描边（亮琥珀 / 暗蓝）；
       // - 全部离线 → 红色实心点 7px（唯一有呼吸脉冲的标记）。
       // 聚合点（total > 1）只额外画一个 10px 数字徽标，单点不写数字。
       // 屏幕空间过近的标记先做碰撞位移（沿两心连线垂直方向轻推），再画；
@@ -990,7 +995,7 @@ export function NodeGlobe({
           ctx.globalAlpha = 1;
         }
 
-        // 填充：蓝点 / 蓝圈底 / 红点。
+        // 填充：在线点 / 空心圈底 / 离线红点。
         const fill =
           style.fill === "blue"
             ? runtime.colors.markerOnline
@@ -1006,11 +1011,11 @@ export function NodeGlobe({
           ctx.globalAlpha = 1;
         }
 
-        // 只有空心圈有描边，且永远是品牌蓝。
-        if (style.stroke === "blue" && runtime.colors.markerOnline) {
+        // 只有部分离线的空心圈有描边：亮色琥珀 / 暗色品牌蓝。
+        if (style.stroke === "blue" && runtime.colors.markerPartial) {
           ctx.beginPath();
           ctx.ellipse(sx, sy, radiusX, radiusY, 0, 0, TAU);
-          ctx.strokeStyle = runtime.colors.markerOnline;
+          ctx.strokeStyle = runtime.colors.markerPartial;
           ctx.lineWidth = style.strokeWidth * runtime.dpr;
           ctx.globalAlpha = alpha;
           ctx.stroke();

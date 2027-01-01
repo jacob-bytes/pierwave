@@ -22,7 +22,7 @@
  * 五个 fixture：
  * - `ASIA`（CN / JP / SG / HK / KR）：全部在一个大洲，经度跨度 < 120° →
  *   初始视角对准质心、自转改为 ±35° 摆动；地区只有亚洲 → 一行文字、无进度条；
- *   CN 聚合含离线（红点）、JP 聚合仅含降级（蓝圈 + 内部空心点）。
+ *   CN 聚合含离线（红点）、JP 聚合仅含降级（空心圈 + 内部空心点）。
  * - `BROAD`（再加 US 与欧洲 8 国）：经度跨度 > 120° → 整圈自转；多地区 →
  *   保留 4px 分段条；欧洲密集国家触发屏幕空间碰撞偏移。
  * - `EDGE`：延迟 / 下行速率有首尾缺口与内部缺口，验证 KPI 边界。
@@ -1024,7 +1024,7 @@ function assertPureBehavior() {
     JSON.stringify(red.map((item) => item.node.country)),
   );
   check(
-    "标记语义：在线蓝点 7px / 部分离线蓝圈 9px / 离线红点 7px",
+    "标记语义：在线实心点 7px / 部分离线空心圈 9px / 离线红点 7px",
     GLOBE_ONLINE_DOT_RADIUS === 3.5 &&
       GLOBE_OFFLINE_DOT_RADIUS === 3.5 &&
       GLOBE_PARTIAL_RING_RADIUS === 4.5 &&

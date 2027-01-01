@@ -165,8 +165,8 @@ function clamp(value: number, min: number, max: number): number {
  * - 柱高按「下行 + 上行」占轴顶的比例，宽屏 420ms 从底部生长；30 根时
  *   单根更窄、入场延迟压缩，整组仍在 360ms 内长完；
  * - 累计曲线按计费量（`weighted`）累加，从 0 到窗口计费总量（与顶部
- *   chip、套餐卡同口径）；右轴 3 个刻度（0 / 中点 / 总量），用 `--warning`
- *   与蓝色柱子区分；空数据不画；
+ *   chip、套餐卡同口径）；右轴 3 个刻度（0 / 中点 / 总量），用 `--chart-secondary`
+ *   （亮色蓝紫 / 暗色 warning 橙）与蓝色柱子区分；空数据不画；
  * - 悬停某天给 tooltip（日期 / 下行 / 上行 / 合计 / 当天累计）；
  * - 7 天窗口每个日期都有 x 轴刻度；30 天只保留 6 个（首尾必选），避免拥挤；
  * - 整窗没有采样时画满 `range` 根 2px 空柱，chip 显示 `—`；
@@ -325,7 +325,7 @@ export function MeTrafficBars({
                   data-slot="me-traffic-cumulative-line"
                   d={cumulativePath}
                   fill="none"
-                  stroke="var(--warning)"
+                  stroke="var(--chart-secondary)"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -342,7 +342,7 @@ export function MeTrafficBars({
                   style={{
                     left: `${point.x}%`,
                     top: `${point.y}%`,
-                    backgroundColor: "var(--warning)",
+                    backgroundColor: "var(--chart-secondary)",
                   }}
                 />
               ))}
@@ -451,7 +451,7 @@ export function MeTrafficBars({
                   marker={
                     <span
                       className="h-0.5 w-3.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: "var(--warning)" }}
+                      style={{ backgroundColor: "var(--chart-secondary)" }}
                     />
                   }
                 />

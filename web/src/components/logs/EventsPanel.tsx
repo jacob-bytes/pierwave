@@ -57,8 +57,8 @@ const kindMeta: Record<
   },
   restored: {
     labelKey: "events.kind.restored",
-    badge: "bg-primary/10 text-primary",
-    dot: "bg-primary",
+    badge: "bg-success/5 text-success dark:bg-primary/10 dark:text-primary",
+    dot: "bg-success dark:bg-primary",
   },
 };
 

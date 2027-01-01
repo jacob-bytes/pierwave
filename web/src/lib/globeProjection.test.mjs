@@ -1081,7 +1081,7 @@ test("球缘标记：cos < 0.25 线性淡出到 0", () => {
   }
 });
 
-test("标记语义：只有蓝点 / 蓝圈 / 红点，红色只给离线", () => {
+test("标记语义：只有实心点 / 空心圈 / 红点，红色只给离线", () => {
   const single = (status, offline = 0, degraded = 0) => ({
     total: 1,
     offline,
@@ -1113,7 +1113,7 @@ test("标记语义：只有蓝点 / 蓝圈 / 红点，红色只给离线", () =>
     count: 0,
   });
 
-  // 聚合只加数字，不改变形态 / 尺寸；部分离线仍然是蓝圈，不是红边。
+  // 聚合只加数字，不改变形态 / 尺寸；部分离线仍然是空心圈，不是红边。
   const partialAggregate = globeMarkerStyle({
     total: 5,
     offline: 1,
@@ -1144,7 +1144,7 @@ test("标记语义：只有蓝点 / 蓝圈 / 红点，红色只给离线", () =>
   assert.equal(offlineAggregate.fill, "red");
   assert.equal(offlineAggregate.count, 2);
 
-  // 只有 offline 会出现红色填充；降级 / 部分在线永远是蓝圈。
+  // 只有 offline 会出现红色填充；降级 / 部分在线永远是空心圈。
   const styles = [
     globeMarkerStyle(single("online")),
     globeMarkerStyle(single("partial", 0, 1)),

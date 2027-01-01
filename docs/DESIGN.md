@@ -26,6 +26,8 @@
 2. **亮色语义**：蓝色只做交互与数据；绿色表示在线 / 健康 / 正向状态。带圆点的状态胶囊（服务器 Online、用户 Active、公开状态）用**白底描边 + 绿色圆点**；无圆点的正向状态（套餐 active、订单 paid / fulfilled、订阅 bound）用 **5% 绿底 + 绿色文字**；警示 / 错误色不变。暗色维持原有品牌蓝在线点与状态胶囊。
 3. **暗色不动**：亮色精修用 `light:` 或 `dark:` 回退表达，暗色 token 与组件底色保持原基线。
 4. KPI 继续使用 28px 大数字与紧凑表格；亮色只把图标块收为中性并把数字字重提到 semibold，字号与密度不变。
+5. **数据系列不借用警示色**：亮色下累计线 / 第二条数据系列使用 `--chart-secondary`（解析为 `--chart-4` 蓝紫），`warning` / `destructive` 只表达告警、降级与错误；暗色仍解析为原 warning 橙，保持基线。
+6. **地图 / 地球语义**：亮色下在线为绿色实心点、部分离线为琥珀空心圈、离线为红点；主控连线（数据）保持品牌蓝。图例使用“实心点 / 空心圈 / 红点”的形状描述，不写死颜色名；暗色保留品牌蓝在线 / 部分离线圈。
 
 **English.** All colours come from CSS variables (`--background` / `--foreground`
 / `--card` / `--border` / `--muted` / `--ring` / `--primary`). Dark is the default; light
@@ -43,6 +45,13 @@ bound) use a 5% green tint with green text. Warning and error colours stay
 unchanged. Dark keeps its existing brand-blue online dots and status chips.
 KPI values stay 28px and tables stay compact; light only neutralises the KPI
 icon tile and raises the value weight to semibold — no size or density change.
+Charts never borrow warning/error colours for neutral data series: in light,
+cumulative and secondary data lines use `--chart-secondary` (resolved to
+`--chart-4` violet); in dark it still resolves to the original warning orange.
+On maps and the globe in light, online is a green filled dot, partial offline an
+amber hollow ring and offline a red dot; the master connection arc stays brand
+blue as data. Legends describe the shape (filled dot / hollow ring / red dot)
+rather than naming a colour; dark keeps its brand-blue online/partial rings.
 
 ## 二、形状与密度
 

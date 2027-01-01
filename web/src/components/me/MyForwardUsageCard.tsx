@@ -68,7 +68,7 @@ function seriesSwatch(series: "forward" | "chain") {
       aria-hidden="true"
       className={cn(
         "h-0.5 w-4 shrink-0 rounded-full",
-        series === "forward" ? "bg-primary" : "bg-warning",
+        series === "forward" ? "bg-primary" : "bg-chart-secondary",
       )}
     />
   );
@@ -324,7 +324,7 @@ export function MyForwardUsageCard() {
                         data-slot="me-forward-usage-line-chain"
                         d={chart.chain}
                         fill="none"
-                        stroke="var(--warning)"
+                        stroke="var(--chart-secondary)"
                         strokeWidth={2}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -344,7 +344,7 @@ export function MyForwardUsageCard() {
                               aria-hidden="true"
                               className={cn(
                                 "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card",
-                                key === "forward" ? "bg-primary" : "bg-warning",
+                                key === "forward" ? "bg-primary" : "bg-chart-secondary",
                               )}
                               style={{
                                 left: `${point.x}%`,

@@ -55,7 +55,8 @@ const MARKER_LABEL_PX = 12;
 const MARKER_FOCUS_GAP_PX = 3;
 
 /**
- * 节点标记与探针地球同一套语言：在线小蓝实心点，离线 / 异常红点。
+ * 节点标记与探针地球同一套语言：在线实心点（亮色绿 / 暗色品牌蓝），
+ * 离线 / 异常红点。
  * 不再用大红色描边圈；状态差异交给颜色 + tooltip / 图例文字。
  */
 const STATUS_DOT_FILL = {

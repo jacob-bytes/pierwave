@@ -1034,7 +1034,7 @@ try {
     const onlineCodes = ["DE", "FR", "CA", "GB", "AU"];
     const redCodes = ["US", "JP", "BR"];
     check(
-      `${theme}/${width}: 在线蓝点、离线 / 异常红点，状态不再靠外环`,
+      `${theme}/${width}: 在线实心点、离线 / 异常红点，状态不再靠外环`,
       marker("DE")?.status === "online" &&
         marker("US")?.status === "offline" &&
         marker("JP")?.status === "abnormal" &&
@@ -1269,7 +1269,7 @@ try {
     await page.close();
   }
 
-  // ---- 1b. 全在线 / 全离线：蓝点 / 红点随状态切换，始终没有外环 ----
+  // ---- 1b. 全在线 / 全离线：在线点（亮绿 / 暗蓝）与红点随状态切换，始终没有外环 ----
   for (const statusMode of ["online", "offline"]) {
     const label = statusMode === "online" ? "全在线" : "全离线";
     for (const theme of ["dark", "light"]) {
@@ -1299,7 +1299,7 @@ try {
         );
         check(
           `${label}/${theme}/${width}: 标记全为 ${
-            statusMode === "online" ? "在线蓝点" : "离线红点"
+            statusMode === "online" ? "在线实心点" : "离线红点"
           }，无状态外环`,
           markers.every(
             (item) =>
