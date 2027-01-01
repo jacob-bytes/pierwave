@@ -289,15 +289,19 @@ test("normalizeServerHealth: 后端实际形状（online 布尔 / 顶层 hours /
   );
 });
 
-test("buildAnomalyWindows: 相邻桶合并、缺桶断开、进行中排在前面", () => {
+test("buildAnomalyWindows: 相邻桶合并、缺桶断开、当前离线时进行中排在前面", () => {
   const result = normalizeServerHealth(
     health([
-      server("a", [
-        bucket(BASE, { online_ratio: 0.9 }),
-        bucket(BASE + HOUR, { online_ratio: 0.8 }),
-        bucket(BASE + 2 * HOUR, { online_ratio: 1 }),
-        bucket(BASE + 4 * HOUR, { online_ratio: 0.7 }),
-      ]),
+      server(
+        "a",
+        [
+          bucket(BASE, { online_ratio: 0.9 }),
+          bucket(BASE + HOUR, { online_ratio: 0.8 }),
+          bucket(BASE + 2 * HOUR, { online_ratio: 1 }),
+          bucket(BASE + 4 * HOUR, { online_ratio: 0.7 }),
+        ],
+        { status: "offline" },
+      ),
     ]),
   );
   const snapshot = result.snapshot;
@@ -313,6 +317,144 @@ test("buildAnomalyWindows: 相邻桶合并、缺桶断开、进行中排在前�
   assert.equal(windows[1].startTs, BASE);
   assert.equal(windows[1].endTs, BASE + HOUR);
   assert.equal(anomalyWindowHours(windows[1], HOUR), 2);
+});
+
+test("buildAnomalyWindows: 当前在线 + 最新桶里有过离线 → 已结束时段，不是「至今」", () => {
+  const result = normalizeServerHealth(
+    health([
+      server(
+        "a",
+        [
+          bucket(BASE, { online_ratio: 1 }),
+          bucket(BASE + HOUR, { online_ratio: 0.8 }),
+          bucket(BASE + 2 * HOUR, { online_ratio: 0.9 }),
+        ],
+        { status: "online" },
+      ),
+    ], {}, { generated_at: BASE + 2 * HOUR }),
+  );
+  const snapshot = result.snapshot;
+  assert.equal(snapshot.servers[0].status, "online");
+  assert.equal(snapshot.latestTs, BASE + 2 * HOUR);
+  const windows = buildAnomalyWindows(
+    snapshot.servers,
+    snapshot.window.bucketSecs,
+    snapshot.latestTs,
+  );
+  assert.equal(windows.length, 1);
+  const offline = windows[0];
+  assert.equal(offline.metric, "offline");
+  // 最晚的异常桶确实落在最新桶上，但服务器当前在线：窗口按已结束处理，
+  // 起止时间与持续时长保留，UI 不会写成「离线 · … – 至今」。
+  assert.equal(offline.endTs, BASE + 2 * HOUR);
+  assert.equal(offline.ongoing, false);
+  assert.equal(offline.startTs, BASE + HOUR);
+  assert.equal(anomalyWindowHours(offline, HOUR), 2);
+
+  // 趋势阴影来自同一批离线窗口，不因 ongoing=false 消失。
+  const trend = buildUptimeTrend(snapshot, 3);
+  assert.deepEqual(trend.anomalyRanges, [
+    { startTs: BASE + HOUR, endTs: BASE + 2 * HOUR },
+  ]);
+});
+
+test("buildAnomalyWindows: 当前离线 → 最新离线窗口 ongoing=true", () => {
+  const result = normalizeServerHealth(
+    health([
+      server(
+        "a",
+        [
+          bucket(BASE, { online_ratio: 0.8 }),
+          bucket(BASE + HOUR, { online_ratio: 1 }),
+          bucket(BASE + 2 * HOUR, { online_ratio: 0.7 }),
+        ],
+        { status: "offline" },
+      ),
+    ]),
+  );
+  const snapshot = result.snapshot;
+  assert.equal(snapshot.servers[0].status, "offline");
+  const windows = buildAnomalyWindows(
+    snapshot.servers,
+    snapshot.window.bucketSecs,
+    snapshot.latestTs,
+  );
+  assert.equal(windows.length, 2);
+  // 结束于最新桶的窗口才是进行中；更早的已结束窗口不受当前离线影响。
+  assert.equal(windows[0].startTs, BASE + 2 * HOUR);
+  assert.equal(windows[0].ongoing, true);
+  assert.equal(windows[1].startTs, BASE);
+  assert.equal(windows[1].endTs, BASE);
+  assert.equal(windows[1].ongoing, false);
+});
+
+test("buildAnomalyWindows: 当前状态未知时离线窗口不算进行中", () => {
+  const result = normalizeServerHealth(
+    health([
+      // raw.status=unknown 且最新桶既不 0 也不 1 → normalize 保留 unknown。
+      server("a", [bucket(BASE, { online_ratio: 0.8 })], {
+        status: "unknown",
+      }),
+    ]),
+  );
+  const snapshot = result.snapshot;
+  assert.equal(snapshot.servers[0].status, "unknown");
+  const windows = buildAnomalyWindows(
+    snapshot.servers,
+    snapshot.window.bucketSecs,
+    snapshot.latestTs,
+  );
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].ongoing, false);
+});
+
+test("buildAnomalyWindows: 资源窗口不受当前在线状态影响", () => {
+  const make = (status) =>
+    normalizeServerHealth(
+      health([
+        server(
+          "a",
+          [
+            bucket(BASE, { online_ratio: 1, load1_max: 5, load1_avg: 4.5 }),
+            bucket(BASE + HOUR, {
+              online_ratio: 0.8,
+              load1_max: 6,
+              load1_avg: 5,
+              mem_ratio_max: 0.95,
+              disk_ratio_max: 0.92,
+            }),
+          ],
+          { status },
+        ),
+      ]),
+    ).snapshot;
+
+  const online = make("online");
+  const onlineWindows = Object.fromEntries(
+    buildAnomalyWindows(
+      online.servers,
+      online.window.bucketSecs,
+      online.latestTs,
+    ).map((window) => [window.metric, window]),
+  );
+  // 在线：离线窗口已结束；负载 / 内存 / 硬盘窗口仍按「延续到最新桶」= 进行中。
+  assert.equal(onlineWindows.offline.ongoing, false);
+  assert.equal(onlineWindows.load.ongoing, true);
+  assert.equal(onlineWindows.memory.ongoing, true);
+  assert.equal(onlineWindows.disk.ongoing, true);
+
+  const offline = make("offline");
+  const offlineWindows = Object.fromEntries(
+    buildAnomalyWindows(
+      offline.servers,
+      offline.window.bucketSecs,
+      offline.latestTs,
+    ).map((window) => [window.metric, window]),
+  );
+  assert.equal(offlineWindows.offline.ongoing, true);
+  assert.equal(offlineWindows.load.ongoing, true);
+  assert.equal(offlineWindows.memory.ongoing, true);
+  assert.equal(offlineWindows.disk.ongoing, true);
 });
 
 test("buildAnomalyWindows: 资源指标也生成窗口（负载 / 内存 / 硬盘）", () => {

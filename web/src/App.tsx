@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, type ReactNode } from "react";
 import {
   Navigate,
   Route,
@@ -18,6 +18,7 @@ import {
   isPublicStatusPath,
   publicStatusServerId,
 } from "@/lib/publicStatus";
+import { shouldResetPublicDetailScroll } from "@/lib/publicScroll";
 import { safeNextPath } from "@/lib/auth";
 import { errorText } from "@/lib/errors";
 import { useInputModality } from "@/lib/inputModality";
@@ -115,6 +116,12 @@ export default function App() {
   useAuthSync();
   const { t } = useI18n();
   const { pathname } = useLocation();
+  // 公开详情页是整页滚动（window）：从 `/status` 列表点卡片进来会沿用列表的
+  // scrollY，顶部的服务器名与可用率被卷走。进入 `/status/:id` 时在首帧绘制
+  // 前复位到顶部；只操作 window，管理端的 `#main-content` 滚动容器不受影响。
+  useLayoutEffect(() => {
+    if (shouldResetPublicDetailScroll(pathname)) window.scrollTo(0, 0);
+  }, [pathname]);
   // 已知公开路由 + 它们的未知子路径；`/statuses` 这类别的路径仍走登录守卫。
   const publicArea =
     isPublicStatusPath(pathname) || pathname.startsWith("/status/");

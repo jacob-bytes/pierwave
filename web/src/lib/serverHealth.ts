@@ -231,7 +231,12 @@ export interface AnomalyWindow {
   metric: ServerHealthMetric;
   startTs: number;
   endTs: number;
-  /** 该窗口是否延续到最后一个桶。 */
+  /**
+   * 窗口是否「进行中」：
+   * - 离线窗口：窗口延续到最后一个桶，且该服务器**当前确实离线**；
+   *   当前在线服务器的历史离线（即使落在当前小时桶里）只是已结束的时段。
+   * - 资源窗口：仍只看是否延续到最后一个桶（不受在线状态影响）。
+   */
   ongoing: boolean;
   /** 窗口内该指标的峰值（负载为 load1，其余为 0..1）。 */
   peak: number | null;
@@ -675,7 +680,10 @@ function isAnomalyBucket(
 
 /**
  * 连续异常窗口：同服务器 + 同指标 + 桶相邻才合并；中间缺桶或指标恢复就断开。
- * `latestTs` 是全局最后一个桶，用来判断「进行中」。
+ * `latestTs` 是全局最后一个桶。离线窗口的「进行中」还要求该服务器当前确实
+ * 离线（`server.status === "offline"`）：仅凭「结束于最新桶」会把当前在线
+ * 服务器在当前小时桶里的历史离线误标成「离线 · 15:00 – 至今」。资源窗口
+ * 保持原口径，仍按是否延续到最后一个桶判断。
  */
 export function buildAnomalyWindows(
   servers: readonly ServerHealthServer[],
@@ -699,7 +707,10 @@ export function buildAnomalyWindows(
 
       const close = () => {
         if (!open) return;
-        open.ongoing = latestTs !== null && open.endTs === latestTs;
+        const reachesLatest = latestTs !== null && open.endTs === latestTs;
+        open.ongoing =
+          reachesLatest &&
+          (open.metric === "offline" ? server.status === "offline" : true);
         windows.push(open);
         open = null;
       };

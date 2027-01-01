@@ -3913,6 +3913,9 @@ const en = {
       certEmptySuffix: " and come back to bind it.",
       securityChanged:
         "Security changed from TLS to {security}; the certificate binding was cleared. Saving applies immediately.",
+      vlessPlainTitle: "Xray 26 clients will reject this node",
+      vlessPlainBody:
+        "Server address {address} is a public IP: Xray 26 clients reject this subscription when VLESS has no TLS / REALITY. Use TLS / REALITY or a domain name instead.",
       enabled: "Enabled",
       enabledHint:
         "Disabled nodes are kept but are not written into the delivered config.",

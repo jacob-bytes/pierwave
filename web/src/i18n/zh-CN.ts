@@ -3722,6 +3722,9 @@ const zhCN = {
       certEmptySuffix: "后再回来绑定。",
       securityChanged:
         "安全层已从 TLS 改成 {security}，证书绑定已清除；保存后立即下发。",
+      vlessPlainTitle: "Xray 26 客户端会拒绝此节点",
+      vlessPlainBody:
+        "当前服务器地址 {address} 是公网 IP：VLESS 未启用 TLS / REALITY 时，Xray 26 客户端会拒绝该订阅。建议改用 TLS / REALITY 或域名。",
       enabled: "启用",
       enabledHint: "停用后节点仍保留，但不会写入下发的配置。",
       enabledOn: "保存后立即启用",

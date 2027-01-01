@@ -244,7 +244,7 @@ function SubscriptionCard({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <code
             data-slot="me-subscription-address"
-            className="order-1 min-w-0 flex-1 truncate whitespace-nowrap rounded-md bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground sm:order-2"
+            className="order-1 min-w-0 flex-1 break-all rounded-md bg-muted px-2.5 py-2 font-mono text-xs leading-normal text-muted-foreground sm:order-2 sm:truncate sm:whitespace-nowrap sm:break-normal"
             title={url}
           >
             {url}

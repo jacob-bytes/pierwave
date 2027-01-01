@@ -128,9 +128,17 @@ test("subscription format / address / copy / qr share one row at sm+", () => {
   assert.match(source, /sm:order-1/);
   assert.match(source, /sm:order-2/);
   assert.match(source, /sm:order-3/);
-  // 地址截断、不换行；复制是默认 primary 按钮。
+  // 地址在 390 允许折行（长链接不截断、不横向撑破卡片）；桌面仍单行省略。
   assert.match(source, /data-slot="me-subscription-address"/);
-  assert.match(source, /truncate whitespace-nowrap/);
+  const addressClass =
+    /data-slot="me-subscription-address"[\s\S]{0,160}?className="([^"]+)"/.exec(
+      source,
+    )?.[1] ?? "";
+  assert.match(addressClass, /break-all/);
+  assert.doesNotMatch(addressClass, /(^|\s)whitespace-nowrap(\s|$)/);
+  assert.doesNotMatch(addressClass, /(^|\s)truncate(\s|$)/);
+  assert.match(addressClass, /sm:truncate sm:whitespace-nowrap/);
+  assert.match(addressClass, /min-w-0 flex-1/);
   const copyAt = source.indexOf('data-slot="me-subscription-copy"');
   const copyBlock = source.slice(copyAt - 40, copyAt + 220);
   assert.match(copyBlock, /<Button/);

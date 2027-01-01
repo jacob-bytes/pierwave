@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2Icon, RotateCcwIcon } from "lucide-react";
+import { Loader2Icon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormRootError } from "@/components/FormField";
 import { UnsavedChangesAlert } from "@/components/common/UnsavedChangesAlert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,6 +80,7 @@ import {
 import { kbpsToMbpsInput, mbpsInputToKbps } from "@/lib/speed";
 import { joinList, splitList } from "@/lib/subscriptionTemplates";
 import { useUnsavedChangesGuard } from "@/lib/useUnsavedChangesGuard";
+import { shouldWarnVlessPlain } from "@/lib/vlessPlainWarning";
 import { t, useI18n } from "@/i18n";
 
 interface NodeFormDialogProps {
@@ -228,6 +230,13 @@ export function NodeFormDialog({
     protocol !== initial.protocol ||
     transport !== initial.transport ||
     security !== initial.security;
+  // VLESS 明文（无 TLS / REALITY）建在公网 IP 服务器上时，Xray 26 客户端会
+  // 拒绝该订阅；只提示，不阻断保存（旧客户端 / 存量节点仍可能需要）。
+  const vlessPlainWarning = shouldWarnVlessPlain({
+    protocol,
+    security,
+    serverAddress: server?.address,
+  });
   const allowMissingTlsCert =
     isEdit &&
     initial.security === "tls" &&
@@ -623,6 +632,22 @@ export function NodeFormDialog({
           className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
           onSubmit={onSubmit}
         >
+          {vlessPlainWarning ? (
+            <Alert
+              data-slot="vless-plain-warning"
+              className="mb-5 border-warning/40 bg-warning/10 text-warning"
+            >
+              <TriangleAlertIcon aria-hidden="true" />
+              <AlertTitle className="text-xs font-medium">
+                {t("nodes.form.vlessPlainTitle")}
+              </AlertTitle>
+              <AlertDescription className="text-xs leading-relaxed text-warning/90">
+                {t("nodes.form.vlessPlainBody", {
+                  address: server?.address ?? "",
+                })}
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <div className="space-y-4">
               <FormField
